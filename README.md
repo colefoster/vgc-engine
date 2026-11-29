@@ -14,7 +14,7 @@ It is not a bot. It simulates the turns your code chooses.
 
 ## Quickstart
 
-There is no PyPI package yet. Tagged releases attach prebuilt wheels (Linux x86_64/aarch64, macOS x86_64/arm64, Windows x64; Python 3.9-3.13) to [GitHub Releases](https://github.com/colefoster/vgc-engine/releases): `pip install <wheel URL>`. Until the first tag, or for other platforms, build from source. You need Rust (stable), Python 3.9+ and `curl`. The data build reads the `@pkmn/dex` JSON from `$VGC_DEX_DIR`; this fetches the pinned copy CI uses.
+There is no PyPI package yet. Tagged releases attach prebuilt wheels (Linux x86_64/aarch64, macOS x86_64/arm64, Windows x64; Python 3.9-3.13) to [GitHub Releases](https://github.com/colefoster/vgc-engine/releases): `pip install <wheel URL>`. Until the first tag, or for other platforms, build from source. You need Rust (stable), Python 3.9 to 3.13 (the pinned PyO3 does not build for 3.14) and `curl`. The data build reads the `@pkmn/dex` JSON from `$VGC_DEX_DIR`; this fetches the pinned copy CI uses.
 
 ```sh
 git clone https://github.com/colefoster/vgc-engine.git
@@ -25,13 +25,13 @@ mkdir -p .dex
 curl -fsSL https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz | tar xz -C .dex
 export VGC_DEX_DIR="$PWD/.dex/package/data"
 
-# Build and install the Python module (vgc_engine 0.5.0).
+# Build and install the Python module.
 # --features ps-rng enables ps_seed and Showdown sessions; without it they raise.
 python3 -m venv .venv
 .venv/bin/pip install maturin
 .venv/bin/maturin build --release -m crates/vgc-engine-py/Cargo.toml \
     --features ps-rng -i .venv/bin/python -o dist
-.venv/bin/pip install dist/vgc_engine-0.5.0-*.whl
+.venv/bin/pip install --force-reinstall --no-index --find-links dist vgc-engine
 .venv/bin/python -c "import vgc_engine; print('ok')"
 
 # Optional: the vgc CLI
@@ -39,7 +39,7 @@ cargo build --release -p vgc-engine-cli --bin vgc
 ./target/release/vgc calc chomp rillaboom eq
 ```
 
-Verified from a fresh clone at 0.5.0 on macOS arm64 with Python 3.9 and 3.12 (2026-10-24). On Linux, CI runs `cargo test`, and wheels for x86_64 serving hosts are built natively with `--features ps-rng` (see [`docs/releases.md`](docs/releases.md)). A wheel built without the flag is missing the Showdown-RNG entry points that bots and replay tooling call.
+Verified from a fresh clone at 0.6.0 on macOS arm64 with Python 3.9 and 3.13 (2026-11-28). On Linux, CI runs `cargo test`, and wheels for x86_64 serving hosts are built natively with `--features ps-rng` (see [`docs/releases.md`](docs/releases.md)). A wheel built without the flag is missing the Showdown-RNG entry points that bots and replay tooling call.
 
 ## Status
 
@@ -49,7 +49,7 @@ Verified from a fresh clone at 0.5.0 on macOS arm64 with Python 3.9 and 3.12 (20
 - **What hasn't passed yet:** the remaining 1–2% of battles diverge in rare interactions (added types, batched double switches, contact-ability procs, some terrain and Life Orb cases). The original phase gates in [`docs/PLAN.md`](docs/PLAN.md) are still formally open; see the [finish-line checklist](docs/finish-line-2026-10-06.md). No speedup is claimed until a representative workload is agreed and measured.
 - **0.6.0** closes most remaining Showdown gaps: 97.3% of uniform random legal games on unused seeds now replay byte-identically, up from 10%, at about 8% lower speed. Same-seed results change and older snapshots don't load. See [`docs/accuracy/2026-11-05-parity-rounds.md`](docs/accuracy/2026-11-05-parity-rounds.md).
 - **0.5.0** adds opt-in ally targets in `legal_choices` (off by default, because it changes the action space) and fixes niche doubles mechanics: Mean Look, Block, Jaw Lock and Fairy Lock traps, Parting Shot and Pollen Puff on an ally, Quick Guard with Triage and Gale Wings, Utility Umbrella, Weakness Policy, and the `to_bytes` / `from_bytes` round-trip. See [`docs/releases.md`](docs/releases.md).
-- **Since 0.5.0 (unreleased, on `main`):** the endgame solvers are budget-hardened. The hard deadline and `replay_budget` are checked before every simulated turn on every solver path; an over-budget solve returns a well-formed best-so-far result with `truncated` and a reason, and engine panics are caught. On 1,031 real positions the largest overrun was 0.5 ms (served 1.5 s config). A frontier-merge bug that made results depend on enumeration order was fixed, cutting the largest value error against a brute-force reference from 0.85 to 0.24. `solve_endgame_worlds` solves under several sampled opponent sets in one budget. `position_from_replay` now handles temporary formes such as Aegislash-Blade. See [`docs/solver_coverage_map.md`](docs/solver_coverage_map.md).
+- **Since 0.5.0 (included in 0.6.0):** the endgame solvers are budget-hardened. The hard deadline and `replay_budget` are checked before every simulated turn on every solver path; an over-budget solve returns a well-formed best-so-far result with `truncated` and a reason, and engine panics are caught. On 1,031 real positions the largest overrun was 0.5 ms (served 1.5 s config). A frontier-merge bug that made results depend on enumeration order was fixed, cutting the largest value error against a brute-force reference from 0.85 to 0.24. `solve_endgame_worlds` solves under several sampled opponent sets in one budget. `position_from_replay` now handles temporary formes such as Aegislash-Blade. See [`docs/solver_coverage_map.md`](docs/solver_coverage_map.md).
 - **Showdown reference:** `main` tracks Showdown `16db150a`. The accuracy figures above were measured against `a5df8274`. See [`docs/accuracy/2026-11-04-showdown-sync.md`](docs/accuracy/2026-11-04-showdown-sync.md).
 - **What the solver does not do:** in pre-registered tests in a downstream bot project, letting the solver override the bot's play model in endgames produced **no measurable win-rate lift** (sampled-worlds override vs the model alone: +0.12 pp, 95% CI −1.91 to +1.92). Its value is correct answers that arrive inside a guaranteed time budget, not stronger play on its own.
 - **Verification:** [`docs/accuracy/fix-log.md`](docs/accuracy/fix-log.md) records each fix with its Showdown source line. [`docs/accuracy/2026-09-accuracy-proof.md`](docs/accuracy/2026-09-accuracy-proof.md) is the earlier forced-RNG study. CI runs the workspace tests, including the strict golden-battle parity gate, on every PR.

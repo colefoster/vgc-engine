@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>vgc-engine — a doubles battle simulator built to be branched</title>
-<meta name="description" content="vgc-engine (v0.5.0, pre-1.0) is a data-oriented Rust battle simulator for Gen 9 doubles, with Python bindings, cloneable state and chance-frontier enumeration for search and ML developers.">
+<meta name="description" content="vgc-engine (v0.6.0, pre-1.0) is a data-oriented Rust battle simulator for Gen 9 doubles, with Python bindings, cloneable state and chance-frontier enumeration for search and ML developers.">
 <meta name="color-scheme" content="light dark">
 <link rel="canonical" href="https://vgc-engine.colefoster.ca/">
 <meta property="og:type" content="website">
@@ -49,7 +49,7 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="status-pill"><span class="dot" aria-hidden="true"></span> v0.5.0 · pre-1.0 · Gen 9 doubles</p>
+      <p class="status-pill"><span class="dot" aria-hidden="true"></span> v0.6.0 · pre-1.0 · Gen 9 doubles</p>
       <h1 id="hero-title">A doubles battle simulator <em>built to be branched.</em></h1>
       <p class="lede">vgc-engine is a from-scratch Pokémon battle simulator in Rust, designed for the people writing search and learning code: MCTS rollouts, endgame solvers, self-play data. Fixed-size state, a heap-free <code>step()</code>, cheap clones and a Python module you can import.</p>
       <div class="cta-row">
@@ -252,7 +252,7 @@
   <div class="wrap">
     <p class="kicker">04 · Quickstart</p>
     <h2 id="qs-title">From a team list to a branched turn.</h2>
-    <p class="section-lede">There is no PyPI package or GitHub release yet, so you build from source. You need Rust (stable), Python 3.9+ and <code>curl</code>. The data build reads the <code>@pkmn/dex</code> JSON from <code>VGC_DEX_DIR</code>; the steps below fetch the same pinned copy CI uses.</p>
+    <p class="section-lede">There is no PyPI package or GitHub release yet, so you build from source. You need Rust (stable), Python 3.9 to 3.13 (the pinned PyO3 does not build for 3.14) and <code>curl</code>. The data build reads the <code>@pkmn/dex</code> JSON from <code>VGC_DEX_DIR</code>; the steps below fetch the same pinned copy CI uses.</p>
 
     <div class="tabs" id="code-tabs">
       <div class="tablist" role="tablist" aria-label="Code examples">
@@ -272,13 +272,13 @@ mkdir -p .dex
 curl -fsSL https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz | tar xz -C .dex
 export VGC_DEX_DIR="$PWD/.dex/package/data"
 
-<span class="c"># Build and install the Python module (vgc_engine 0.5.0).</span>
+<span class="c"># Build and install the Python module.</span>
 <span class="c"># ps-rng enables ps_seed and Showdown sessions; without it they raise.</span>
 python3 -m venv .venv
 .venv/bin/pip install maturin
 .venv/bin/maturin build --release -m crates/vgc-engine-py/Cargo.toml \
     --features ps-rng -i .venv/bin/python -o dist
-.venv/bin/pip install dist/vgc_engine-0.5.0-*.whl
+.venv/bin/pip install --force-reinstall --no-index --find-links dist vgc-engine
 .venv/bin/python -c "import vgc_engine; print('ok')"
 
 <span class="c"># Optional: the vgc CLI</span>
@@ -358,7 +358,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
       <p class="sr-only" aria-live="polite" id="copy-live"></p>
     </div>
 
-    <p class="fine">Verified on macOS arm64 with Python 3.9 and 3.12 from a fresh clone of <code>main</code> at 0.5.0 (2026-10-24). On Linux, CI runs <code>cargo test</code>, and wheels for x86_64 serving hosts are built natively with <code>--features ps-rng</code>.</p>
+    <p class="fine">Verified on macOS arm64 with Python 3.9 and 3.13 from a fresh clone of <code>main</code> at 0.6.0 (2026-11-28). On Linux, CI runs <code>cargo test</code>, and wheels for x86_64 serving hosts are built natively with <code>--features ps-rng</code>.</p>
 
     <div class="cta-strip">
       <p>Full build notes, the Python API and protocol docs live in the repo.</p>
@@ -403,14 +403,19 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
         <p class="ledger-p"><a href="https://github.com/colefoster/vgc-engine/blob/main/docs/accuracy/2026-10-11-accuracy-report.md">Read the accuracy report</a></p>
       </div>
       <div class="ledger-col">
-        <h3><span class="tag tag-current">Current</span> Release 0.5.0</h3>
+        <h3><span class="tag tag-current">Current</span> Release 0.6.0</h3>
+        <ul class="ledger-list">
+          <li><span class="big">97.3%</span><span>of uniform random legal games on unused seeds replay byte-identically to Showdown, up from 10%, at about 8% lower speed. Same-seed results change and older snapshots don't load.</span></li>
+        </ul>
+        <p class="ledger-p"><a href="https://github.com/colefoster/vgc-engine/blob/main/docs/accuracy/2026-11-05-parity-rounds.md">Parity rounds</a></p>
+        <h3 class="mt">Release 0.5.0</h3>
         <ul class="ledger-list">
           <li><span class="big">opt-in</span><span>ally targets in <code>legal_choices</code>, checked against Showdown on 7 positions. Off by default.</span></li>
           <li><span class="big">fixes</span><span>for niche doubles mechanics: Mean Look, Block, Jaw Lock and Fairy Lock traps; Parting Shot and Pollen Puff on an ally; Quick Guard with Triage and Gale Wings; Utility Umbrella; Weakness Policy.</span></li>
           <li><span class="big">serde</span><span>fix: <code>to_bytes</code> / <code>from_bytes</code> round-trips again.</span></li>
         </ul>
         <p class="ledger-p"><a href="https://github.com/colefoster/vgc-engine/blob/main/docs/releases.md">Release notes</a> · <a href="https://github.com/colefoster/vgc-engine/blob/main/docs/accuracy/fix-log.md">Fix log</a></p>
-        <h3 class="mt"><span class="tag tag-current">Current</span> Solver budgets, on <code>main</code> since 0.5.0</h3>
+        <h3 class="mt"><span class="tag tag-current">Current</span> Solver budgets, new since 0.5.0 (in 0.6.0)</h3>
         <ul class="ledger-list">
           <li><span class="big">0.5 ms</span><span>largest overrun of the 1.5 s served budget on 1,031 real endgame positions. The deadline and <code>replay_budget</code> are checked before every simulated turn on every solver path; panics are caught.</span></li>
           <li><span class="big">0.85 → 0.24</span><span>largest value error against a brute-force reference, after a frontier-merge bug that made results depend on enumeration order was fixed.</span></li>
@@ -541,7 +546,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
 
 <footer class="site-footer">
   <div class="wrap footer-row">
-    <p><strong>vgc-engine</strong> · v0.5.0 · MIT OR Apache-2.0 · <a href="https://github.com/colefoster/vgc-engine">GitHub</a></p>
+    <p><strong>vgc-engine</strong> · v0.6.0 · MIT OR Apache-2.0 · <a href="https://github.com/colefoster/vgc-engine">GitHub</a></p>
     <p class="fine">Pokémon is a trademark of Nintendo, Creatures and GAME FREAK. vgc-engine is an independent project, not affiliated with them or with Pokémon Showdown. Demo and diagrams on this page use synthetic data.</p>
     <p><a href="#top">Back to top ↑</a></p>
   </div>

@@ -22,7 +22,7 @@ CARGO_BUILD_JOBS=4 maturin build --release --features ps-rng -i PYTHON -o ../../
 
 `.github/workflows/release.yml` builds wheels with `--features ps-rng` for CPython 3.9-3.13 on Linux x86_64/aarch64 (manylinux), macOS x86_64/arm64 and Windows x64, plus an sdist.
 
-- **Trigger:** push a `v*` tag (`git tag v0.5.0 && git push origin v0.5.0`). The wheels are attached to a GitHub Release for that tag.
+- **Trigger:** push a `v*` tag (`git tag v0.6.0 && git push origin v0.6.0`). The wheels are attached to a GitHub Release for that tag.
 - **PyPI is off.** Tag pushes never publish. The `pypi` job runs only from a manual dispatch (Actions > Release wheels > Run workflow) with `publish_pypi` ticked, which defaults to off.
 - **Trusted publishing setup (once, before the first PyPI run):**
   1. On pypi.org, add a pending trusted publisher: project `vgc-engine`, owner `colefoster`, repository `vgc-engine`, workflow `release.yml`, environment `pypi`.
