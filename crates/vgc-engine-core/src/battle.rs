@@ -14195,8 +14195,12 @@ self.trigger_emergency_exits();
             // and Life Orb. Fling's volatile drops the item in the user's turn
             // (data/moves.ts fling condition onUpdate), Disguise busts in the
             // holder's (data/abilities.ts disguise onUpdate).
-            let (order, k) = self.actives_by_speed();
-            for &(s, sl) in &order[..k] {
+            let (order, k) = self.update_event_order();
+            for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                // A spread move's targets each get a pass here, but PS runs one Update
+                // for the hit: its lines follow the holders' Speed order, not the
+                // targets' (a faster target's Berry before a slower one's Disguise).
+                self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
                 if (s, sl) == (ctx.actor_side, ctx.actor_slot) {
                     self.flush_fling_item();
                 }
@@ -14214,6 +14218,7 @@ self.trigger_emergency_exits();
                     busted = true;
                 }
             }
+            self.p_tag(crate::protocol::step::UPDATE, ctx.tside, ctx.tslot);
         }
         self.flush_fling_item();
         if disguised && !busted {
@@ -21540,16 +21545,12 @@ self.trigger_emergency_exits();
         self.syrup_bomb_update();
     }
 
-    /// `down_is_gone`: the Update follows a faintMessages whose `|faint|` lines the
-    /// residual window has not printed yet, so a source at 0 HP is already off the field.
-    #[cold]
-    #[inline(never)]
-    fn attract_update_cold(&mut self, down_is_gone: bool) {
-        // eachEvent('Update') runs in speed order.
+    /// The actives in eachEvent's order: by Speed, and under `ps-rng` by the cached
+    /// `Pokemon.speed` (sim/battle.ts eachEvent), which a boost or drop this action
+    /// gave has not reached yet. Ties keep side and slot order.
+    pub(crate) fn update_event_order(&self) -> ([(SideRef, u8); 4], usize) {
         #[allow(unused_mut)]
         let (mut order, k) = self.actives_by_speed();
-        // ...on the cached `Pokemon.speed` (sim/battle.ts eachEvent), which a boost
-        // this action gave has not reached yet.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             let mut keys = [0i64; 4];
@@ -21565,6 +21566,15 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        (order, k)
+    }
+
+    /// `down_is_gone`: the Update follows a faintMessages whose `|faint|` lines the
+    /// residual window has not printed yet, so a source at 0 HP is already off the field.
+    #[cold]
+    #[inline(never)]
+    fn attract_update_cold(&mut self, down_is_gone: bool) {
+        let (order, k) = self.update_event_order();
         for &(side, slot) in &order[..k] {
             let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
             let src_down = down_is_gone

@@ -2002,6 +2002,17 @@ impl Battle {
         }
     }
 
+    /// Tag the lines that follow with `step` at an explicit rank: an Update
+    /// handler's place in eachEvent's Speed order, whichever target's pass runs it.
+    #[inline(always)]
+    pub(crate) fn p_tag_rank(&mut self, step: u8, rank: u8) {
+        if self.plog() && !self.in_residual {
+            if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+                w.key = (w.hit as u32) << 16 | (step as u32) << 8 | (rank as u32) << 4;
+            }
+        }
+    }
+
     /// A TryHit line from a handler with `onTryHitPriority` (class 0 =
     /// Psychic Terrain's 4, 1 = Protect's 3; default handlers are class 2).
     #[inline(always)]
