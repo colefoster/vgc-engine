@@ -24144,6 +24144,12 @@ self.trigger_emergency_exits();
                 // (`if (moves.length) randomMove = this.sample(moves)`); an
                 // empty list fails with no draw.
                 if eligible > 0 {
+                    // `this.sample(moves)` of a single move still calls
+                    // random(1) (sim/battle.ts sample; data/moves.ts sleeptalk).
+                    #[cfg(feature = "ps-rng")]
+                    if eligible == 1 && self.rng.is_ps() {
+                        let _ = self.rng.ps_random_range("sample", 0, 1);
+                    }
                     let picked = self.rng.range(eligible);
                     let called = self.side(actor_side).active_mon(actor_slot as usize).and_then(|mon| {
                         mon.moves.iter().copied()
