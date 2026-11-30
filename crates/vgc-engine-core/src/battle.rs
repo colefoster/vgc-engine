@@ -9465,12 +9465,30 @@ self.trigger_emergency_exits();
         // (data/mods/champions/scripts.ts spreadMoveHit), so an earlier target's
         // Seed Sower or Sand Spit does not reach a later target's damage.
         let spread_field = (self.effective_weather(), self.terrain);
+        // A spread move settles every target's type immunity and damage before any
+        // target's DamagingHit reactions (data/mods/champions/scripts.ts
+        // spreadMoveHit): a terrain Seed Sower sets on the first hit retypes a
+        // Mimicry target too late for this move.
+        let mut type_snap = [([255u8; 2], 255u8, false); 4];
+        if targets.len() > 1 {
+            for (i, &(s, sl)) in targets.iter().enumerate().take(4) {
+                if let Some(d) = self.side(s).active_mon(sl as usize) {
+                    type_snap[i] = (d.type_override, d.added_type, true);
+                }
+            }
+        }
         for (ti, &(tside, tslot)) in targets.iter().enumerate() {
             if darts_phase[ti] == 2 && !darts_pass[ti - 2] {
                 continue;
             }
             let defender = match self.side(tside).active_mon(tslot as usize).cloned() {
-                Some(d) if d.is_alive() => d,
+                Some(mut d) if d.is_alive() => {
+                    if let Some(&(over, added, true)) = type_snap.get(ti) {
+                        d.type_override = over;
+                        d.added_type = added;
+                    }
+                    d
+                }
                 _ => continue,
             };
             had_live_target = true;
