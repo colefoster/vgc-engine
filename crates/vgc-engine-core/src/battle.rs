@@ -27873,10 +27873,10 @@ fn scan_aura_field(b: &Battle) -> (bool, bool, bool) {
             // Integer-id dispatch (was a `data::ABILITIES[id].slug` lookup +
             // string match) — this runs per damaging hit over all 4 active
             // mons, so the slug indirection showed up in the damage-path
-            // profile. Reads the raw `ability_id` exactly as before (no
-            // behaviour change).
+            // profile. The live ability: a Fairy Aura traded away by Skill Swap
+            // or suppressed no longer boosts (sim/battle.ts findPokemonEventHandlers).
             let aid = match b.side(s).active_mon(slot as usize) {
-                Some(m) if m.is_alive() && m.ability_id != u16::MAX => m.ability_id,
+                Some(m) if m.is_alive() => m.effective_ability_id(),
                 _ => continue,
             };
             match aid {
