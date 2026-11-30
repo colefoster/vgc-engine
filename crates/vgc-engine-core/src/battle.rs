@@ -15033,12 +15033,12 @@ self.trigger_emergency_exits();
         }) else {
             return;
         };
-        if self.plog() {
+        // Both lines name the thief's `[of]` before the swap's state changes.
+        let lines = self.plog().then(|| {
             let of = self.p_ident(source_side, source_slot);
             let name = crate::battle_protocol::item_name(item);
-            pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
-            pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
-        }
+            (of, name)
+        });
         if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
             s.item_id = u16::MAX;
             s.sync_can_mega_evolve();
@@ -15051,6 +15051,16 @@ self.trigger_emergency_exits();
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             t.item_id = item;
             t.sync_can_mega_evolve();
+        }
+        // setItem runs the stolen item's Start before pickpocket's own lines: a
+        // White Herb is used at once (data/abilities.ts pickpocket,
+        // data/items.ts whiteherb onStart).
+        if item == data::item_id::WHITEHERB {
+            crate::item::white_herb_on_start(self, tside, tslot);
+        }
+        if let Some((of, name)) = lines {
+            pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
+            pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
         }
     }
 
