@@ -201,6 +201,8 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("ate_berry", serde_json::json!(false)),
                             ("ssa_contact", serde_json::json!(false)),
                             ("ripen_weaken", serde_json::json!(false)),
+                            ("counter_armed", serde_json::json!(0)),
+                            ("foe_hits", serde_json::json!([0, 0, 0, 0])),
                             ("foe_boosts_pending", serde_json::json!([0, 0, 0, 0, 0, 0, 0])),
                             ("added_type", serde_json::json!(255)),
                             ("type_unseen", serde_json::json!(false)),
