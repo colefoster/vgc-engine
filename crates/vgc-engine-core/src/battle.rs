@@ -13460,34 +13460,6 @@ self.trigger_emergency_exits();
                 ctx.drag_target = Some((ctx.tside, ctx.tslot));
             }
 
-            // Defender thaw on Fire-type hit (PS cartridge rule —
-            // any Fire damaging move thaws the target) or on any
-            // explicit defrost-flagged move. Done after damage so a
-            // frozen mon that's KO'd by the hit doesn't get cured
-            // first. type code 1 = Fire.
-            // frz onDamagingHit reads move.type after ModifyType (Weather Ball in
-            // sun, data/conditions.ts).
-            let thawed = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
-                weather: self.effective_weather_for(ctx.actor_side, ctx.actor_slot),
-                terrain: self.terrain,
-                champions: self.champions,
-                ..DamageContext::default()
-            }) == 1 || move_is_defrost(m.slug);
-            if thawed {
-                let mut cured = false;
-                if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                    if t.is_alive() && matches!(t.status, Status::Freeze) {
-                        t.status = Status::None;
-                        cured = true;
-                    }
-                }
-                // frz onDamagingHit's cureStatus (data/conditions.ts frz).
-                if cured {
-                    self.p_tag(crate::protocol::step::DAMAGING_HIT, ctx.tside, ctx.tslot);
-                    pmon!(self, "-curestatus", ctx.tside, ctx.tslot, "|frz|[msg]");
-                }
-                // (Freeze is not a DOT — no status_dot bit change.)
-            }
         }
 
         // Drain — heal the attacker for `round(damage * num/den)`
@@ -13623,6 +13595,22 @@ self.trigger_emergency_exits();
             self.fling_secondary(ctx, hit_sub);
         }
         self.apply_move_specific_post_damage(ctx, hit_sub);
+        // frz onDamagingHit (data/conditions.ts frz): a Fire-type damaging hit
+        // thaws the target. spreadMoveHit runs DamagingHit after the hit's
+        // secondaries (sim/battle-actions.ts), so a burn that rolled found the
+        // target still frozen. move.type is read after ModifyType (Weather
+        // Ball in sun).
+        if !hit_sub && !disguised {
+            let fire = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
+                weather: self.effective_weather_for(ctx.actor_side, ctx.actor_slot),
+                terrain: self.terrain,
+                champions: self.champions,
+                ..DamageContext::default()
+            }) == 1;
+            if fire {
+                self.thaw_target(ctx.tside, ctx.tslot, crate::protocol::step::DAMAGING_HIT);
+            }
+        }
         let total_dealt = ctx.any_damage_dealt;
         let (ats, atsl, attacker_snapshot) = (ctx.actor_side, ctx.actor_slot, &ctx.attacker);
         self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
@@ -13915,6 +13903,23 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// frz's cureStatus from a hit (data/conditions.ts frz onDamagingHit /
+    /// onAfterMoveSecondary), with its `[msg]` line under `step`.
+    fn thaw_target(&mut self, tside: SideRef, tslot: u8, step: u8) {
+        let mut cured = false;
+        if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+            if t.is_alive() && matches!(t.status, Status::Freeze) {
+                // (Freeze is not a DOT — no status_dot bit change.)
+                t.status = Status::None;
+                cured = true;
+            }
+        }
+        if cured {
+            self.p_tag(step, tside, tslot);
+            pmon!(self, "-curestatus", tside, tslot, "|frz|[msg]");
+        }
+    }
+
     /// Red Card, then Eject Button, after a hit that reached the holder.
     fn apply_reactive_switch_items(
         &mut self,
@@ -13937,6 +13942,13 @@ self.trigger_emergency_exits();
             return;
         }
         if !hit_sub {
+            // frz onAfterMoveSecondary (data/conditions.ts frz): a thawsTarget
+            // move cures the freeze here, after every hit's secondaries. The
+            // status handler sorts ahead of the abilities and items below
+            // (sim/battle.ts resolvePriority).
+            if move_thaws_target(m.slug) {
+                self.thaw_target(tside, tslot, crate::protocol::step::AFTER_SECONDARY);
+            }
             // Reactive-switch items — PS `onAfterDamage` slot.
             //   Red Card (forces ATTACKER out) runs BEFORE Eject
             //   Button (forces holder out) in PS handler order:
@@ -27812,6 +27824,11 @@ pub(crate) fn is_sound_move(slug: &str) -> bool {
             | "torchsong"
             | "uproar"
     )
+}
+
+/// Moves with PS `thawsTarget: true` (data/moves.ts).
+fn move_thaws_target(slug: &str) -> bool {
+    matches!(slug, "scald" | "steameruption" | "scorchingsands" | "matchagotcha" | "hydrosteam")
 }
 
 fn move_is_defrost(slug: &str) -> bool {
