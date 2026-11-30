@@ -26550,8 +26550,15 @@ self.trigger_emergency_exits();
                 if move_id == data::move_id::BELLYDRUM {
                     self.p_direct_damage(actor_side, actor_slot, "");
                     self.p_boost_fx(crate::protocol::BoostFx::Silent);
-                    if self.plog() {
-                        pmon!(self, "-setboost", actor_side, actor_slot, "|atk|6|[from] move: Belly Drum");
+                    // battle.boost's bellydrum case prints the resulting stage
+                    // when it moved (sim/battle.ts boost); Contrary's
+                    // onChangeBoost turns the +12 into -12.
+                    let (before, contrary) = self.side(actor_side).active_mon(actor_slot as usize).map_or((0, false), |a| {
+                        (a.boosts[0], a.effective_ability_id() == data::ability_id::CONTRARY)
+                    });
+                    let after: i8 = if contrary { -6 } else { 6 };
+                    if after != before && self.plog() {
+                        pmon!(self, "-setboost", actor_side, actor_slot, "|atk|{after}|[from] move: Belly Drum");
                     }
                     self.apply_boosts(actor_side, actor_slot, boosts, actor_side, actor_slot);
                 } else {
