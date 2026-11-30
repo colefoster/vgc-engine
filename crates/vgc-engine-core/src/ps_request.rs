@@ -493,6 +493,11 @@ impl Battle {
         {
             return Some(true);
         }
+        // belch onDisableMove (data/moves.ts): `pokemon.ateBerry` survives
+        // switching and fainting.
+        if mv == data::move_id::BELCH && !m.ate_berry {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
