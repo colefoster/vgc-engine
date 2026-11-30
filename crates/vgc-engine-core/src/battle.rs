@@ -433,6 +433,12 @@ pub struct Battle {
     /// ability handler (Intimidate, priority 0) has run.
     #[serde(skip)]
     defer_white_herb: bool,
+    /// Set while a phazing move's drag runs and its user's Mold Breaker is
+    /// the active move's: the dragged mon's hazard SwitchIn sees breakable
+    /// abilities suppressed (sim/battle.ts runAction dragIn before
+    /// clearActiveMove, suppressingAbility).
+    #[serde(skip)]
+    drag_breaks_mold: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1082,6 +1088,7 @@ impl Battle {
             ps_no_maybe_trap: false,
             ally_targets: false,
             defer_white_herb: false,
+            drag_breaks_mold: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
@@ -3291,7 +3298,7 @@ impl Battle {
                     // ...and that Update ends an Attract whose source the faintMessages just took
                     // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
                     self.attract_update();
-                    self.run_pending_drags();
+                    self.run_pending_drags(order.get(idx).copied());
 self.trigger_emergency_exits();
                     // runAction's Update comes before a switch request
                     // (sim/battle.ts:2861, :2900).
@@ -3337,7 +3344,7 @@ self.trigger_emergency_exits();
                 // ...and that Update ends an Attract whose source the faintMessages just took
                 // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
                 self.attract_update();
-                self.run_pending_drags();
+                self.run_pending_drags(order.get(idx).copied());
                 self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
@@ -5328,7 +5335,7 @@ self.trigger_emergency_exits();
         // ...and that Update ends an Attract whose source the faintMessages just took
         // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
         self.attract_update();
-        self.run_pending_drags();
+        self.run_pending_drags(order.get(idx).copied());
         self.trigger_emergency_exits();
         self.ps_post_action_update();
         self.after_move_action(order, idx);
@@ -7642,8 +7649,10 @@ self.trigger_emergency_exits();
             if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
                 return;
             }
-            // Clear Body family / Clear Amulet veto the opposing Spe drop.
-            crate::ability::blocks_opposing_stat_drop_for(mon, 4)
+            // Clear Body family / Clear Amulet veto the opposing Spe drop;
+            // a Mold Breaker phazer's drag gets past the breakable ones.
+            let breaks = self.drag_breaks_mold && mon.item_id != data::item_id::ABILITYSHIELD;
+            crate::ability::blocks_move_stat_drop(mon, breaks, 4)
         };
         if blocked {
             // stickyweb onSwitchIn's `-activate`, then the veto's onTryBoost
@@ -19410,11 +19419,19 @@ self.trigger_emergency_exits();
     /// PS sim/battle.ts:2821-2829: after each action, every active mon with
     /// `forceSwitchFlag` (Red Card) still standing is dragged out for a
     /// random bench mon (`dragIn`, which re-runs the DragOut check).
-    fn run_pending_drags(&mut self) {
+    fn run_pending_drags(&mut self, mover: Option<crate::order::ScheduledAction>) {
         if self.force_switch_flags == [[false; 2]; 2] {
             return;
         }
         let flags = std::mem::take(&mut self.force_switch_flags);
+        // The action's move is still the active move here (gen 5+ clears it
+        // after the drags): a Mold Breaker user's move keeps the dragged
+        // mon's breakable abilities suppressed through its hazards.
+        self.drag_breaks_mold = mover.is_some_and(|a| {
+            matches!(a.choice, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. })
+                && self.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.is_alive())
+                && self.move_breaks_mold(a.side, a.actor_slot)
+        });
         for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
             for slot in 0..self.format().active_count().min(2) {
                 // Every flag setter already ran the DragOut check (with the
@@ -19428,6 +19445,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        self.drag_breaks_mold = false;
         // The action's Update sees the source gone (data/moves.ts attract onUpdate).
         self.attract_update();
     }
