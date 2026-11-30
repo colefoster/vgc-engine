@@ -1255,16 +1255,8 @@ impl Battle {
         }
         // The holder's handlers sort by its speed, ahead of the side's and field's,
         // which have none (sim/battle.ts resolvePriority).
-        // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
-        if self.side(side).conditions.safeguard_turns > 0
-            && user.is_some_and(|(us, usl)| {
-                us != side
-                    && !self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::INFILTRATOR)
-            })
-        {
-            pmon!(self, "-activate", side, slot, "|move: Safeguard");
-            return;
-        }
+        // A terrain's state has no `target`, so its handler keeps a plain
+        // condition's subOrder 2 and runs ahead of Safeguard's side condition (4).
         if m.is_grounded() && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
@@ -1274,6 +1266,16 @@ impl Battle {
                 pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
                 return;
             }
+        }
+        // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
+        if self.side(side).conditions.safeguard_turns > 0
+            && user.is_some_and(|(us, usl)| {
+                us != side
+                    && !self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::INFILTRATOR)
+            })
+        {
+            pmon!(self, "-activate", side, slot, "|move: Safeguard");
+            return;
         }
     }
 
