@@ -13055,8 +13055,14 @@ self.trigger_emergency_exits();
             && self.side(side).active_mon(slot as usize).is_some_and(|m| !m.holds_own_mega_stone());
         if can_knock {
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
+                let had_item = t.item_id != u16::MAX;
                 t.item_id = u16::MAX;
                 t.sync_can_mega_evolve();
+                // takeItem's TakeItem event: unburden onTakeItem adds its volatile
+                // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
+                if had_item && t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
             }
         }
     }
