@@ -694,6 +694,37 @@ fn park_bool_gates(table: &mut Table, acc: &AccBattle) {
     }
 }
 
+/// Confusion's self-hit gate (`randomChance(33, 100)`, data/conditions.ts
+/// confusion onBeforeMove) is the only `secondary` the driver records as a
+/// bool. Its envelope carries PS's `activeTarget`, which for a move with no
+/// chosen target (a spread move) is the foe `runMove` resolved at random; the
+/// engine keys the gate on the chosen target, `NO_SLOT` there. Left on PS's
+/// key, the move's own secondary roll on that foe consumes the gate and the
+/// repair pass hands the gate the secondary's roll.
+fn rekey_confusion_gates(table: &mut Table, acc: &AccBattle) {
+    for d in acc.turns.iter().flat_map(|t| t.base.draws.iter()) {
+        if d.decision != "secondary" || !d.raw_is_bool {
+            continue;
+        }
+        let Some(pass) = d.value.as_bool() else { continue };
+        let Some(target) = d.target.as_deref().and_then(crate::parse_slot_ref) else { continue };
+        let actor = d.actor.as_deref().and_then(crate::parse_slot_ref).unwrap_or(NO_SLOT);
+        let Some(mv) = d.move_slug.as_deref().and_then(|m| data::MOVES.iter().position(|x| x.slug == m)) else { continue };
+        // normal, adjacentAlly, adjacentAllyOrSelf, adjacentFoe, any: the
+        // choice names the target (sim/side.ts chooseMove) and both keys agree.
+        if matches!(data::MOVES[mv].target, 0 | 2 | 3 | 4 | 10) {
+            continue;
+        }
+        let key = RngKey { turn: d.turn, actor, target, move_id: mv as u16, decision: RngDecision::Secondary };
+        let ev = RngEvent::PercentRoll(if pass { 1 } else { 100 });
+        let Some(q) = table.get_mut(&key) else { continue };
+        if let Some(pos) = q.iter().position(|e| *e == ev) {
+            q.remove(pos);
+            table.entry(RngKey { target: NO_SLOT, ..key }).or_default().push_back(ev);
+        }
+    }
+}
+
 /// Convert a PS-recorded outcome to what an engine draw of `space` expects.
 fn convert(ev: RngEvent, space: &DrawSpace) -> Option<RngEvent> {
     match (space, ev) {
@@ -765,6 +796,7 @@ fn repaired_table(
     add_condition_samples(&mut table, acc);
     add_ability_samples(&mut table, acc);
     park_bool_gates(&mut table, acc);
+    rekey_confusion_gates(&mut table, acc);
     let mut repaired = 0u32;
     let (mut b, mut res, mut misses) = keyed_run(acc, &table);
     for _round in 0..40 {
