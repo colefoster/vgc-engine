@@ -830,6 +830,12 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_scripted_pick: [[u8; 2]; 2],
+    /// `ps-rng` only: the team index of the foe standing at that pick when the
+    /// turn was committed, PS's `originalTarget` (sim/battle-queue.ts
+    /// resolveAction); 255 = none.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default = "ps_no_original")]
+    pub(crate) ps_original_idx: [[u8; 2]; 2],
     /// `ps-rng` only: per active slot, the copied moves of a transformed
     /// mon that fainted this turn (its moves revert on faint, but PS's
     /// queued action keeps the chosen move for the re-sort's getTarget);
@@ -1113,6 +1119,8 @@ impl Battle {
             ps_instruct_pending: None,
             #[cfg(feature = "ps-rng")]
             ps_scripted_pick: [[255; 2]; 2],
+            #[cfg(feature = "ps-rng")]
+            ps_original_idx: [[255; 2]; 2],
             #[cfg(feature = "ps-rng")]
             ps_fainted_transform_moves: [[[u16::MAX; 4]; 2]; 2],
             receiver_possible: None,
@@ -4651,6 +4659,7 @@ self.trigger_emergency_exits();
         // commitChoices starts with updateSpeed() (sim/battle.ts:2999).
         self.ps_update_speed_all();
         self.ps_scripted_pick = [[255; 2]; 2];
+        self.ps_original_idx = [[255; 2]; 2];
         self.ps_fainted_transform_moves = [[[u16::MAX; 4]; 2]; 2];
         for (side, choices) in [(SideRef::P1, p1), (SideRef::P2, p2)] {
             let n_active = self.format().active_count();
@@ -4745,6 +4754,8 @@ self.trigger_emergency_exits();
                     // aim the locked move there (sim/battle.ts getTarget).
                     if last_pick != 0 {
                         self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = last_pick - 1;
+                        self.ps_original_idx[side as usize][(actor_slot as usize).min(1)] =
+                            self.side(side.opposing()).active.get(last_pick as usize - 1).copied().unwrap_or(255);
                     }
                     continue;
                 }
@@ -4776,6 +4787,8 @@ self.trigger_emergency_exits();
                         let alive = (0..n_active.min(2)).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive()));
                         if let Some(slot) = alive.clone().nth(pick).or(alive.last()) {
                             self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = slot as u8;
+                            self.ps_original_idx[side as usize][(actor_slot as usize).min(1)] =
+                                self.side(foe).active.get(slot).copied().unwrap_or(255);
                             if let Some(mon) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                                 mon.ps_resolve_pick = slot as u8 + 1;
                             }
@@ -8472,13 +8485,22 @@ self.trigger_emergency_exits();
             // keep the location resolveAction picked while its mon is active
             // (sim/battle.ts getTarget, sim/battle-queue.ts resolveAction).
             let (si, sl) = (actor_side as usize, (actor_slot as usize).min(1));
-            let original = self.ps_scripted_pick[si][sl];
+            // `originalTarget.isActive`: the Pokémon itself, wherever it stands
+            // now. Once it has left the field a randomNormal move draws anew.
+            let original_idx = self.ps_original_idx[si][sl];
+            let original = (0..self.format().active_count().min(2))
+                .find(|&s| {
+                    original_idx != 255
+                        && self.side(actor_side.opposing()).active.get(s).copied() == Some(original_idx)
+                        && self.side(actor_side.opposing()).active_mon(s).is_some_and(|d| d.is_alive())
+                })
+                .map_or(255, |s| s as u8);
             let tracked = target.is_none()
                 && !called
+                && self.ps_scripted_pick[si][sl] != 255
                 && original != 255
                 && m.target != 14
-                && matches!(attacker.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL)
-                && self.side(actor_side.opposing()).active_mon(original as usize).is_some_and(|d| d.is_alive());
+                && matches!(attacker.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL);
             // useMoveInner's getRandomTarget reads the dex's `normal` for a called
             // Curse: only resolveAction turns a non-Ghost's into 'self'.
             if called && move_id == data::move_id::CURSE && {
@@ -17591,7 +17613,10 @@ self.trigger_emergency_exits();
             pending_kind[sw_side as usize].swap(0, 1);
             // A scripted move's pick belongs to the mon that moved.
             #[cfg(feature = "ps-rng")]
-            self.ps_scripted_pick[sw_side as usize].swap(0, 1);
+            {
+                self.ps_scripted_pick[sw_side as usize].swap(0, 1);
+                self.ps_original_idx[sw_side as usize].swap(0, 1);
+            }
             self.pursuit_consumed[sw_side as usize].swap(0, 1);
             let k = &mut self.turn_keys;
             k.qc_bump[sw_side as usize].swap(0, 1);
@@ -26959,6 +26984,11 @@ fn status_bypasses_sub(slug: &str) -> bool {
         | "perishsong" | "playnice" | "powder" | "powerswap" | "psychup" | "reflecttype" | "roar" | "roleplay"
         | "screech" | "sing" | "sketch" | "skillswap" | "snatch" | "speedswap" | "spite" | "supersonic"
         | "taunt" | "teatime" | "torment" | "whirlwind")
+}
+
+#[cfg(feature = "ps-rng")]
+fn ps_no_original() -> [[u8; 2]; 2] {
+    [[255; 2]; 2]
 }
 
 fn no_move() -> u16 {
