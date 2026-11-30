@@ -8833,6 +8833,7 @@ self.trigger_emergency_exits();
                 return;
             };
             let before = self.status_effect_snapshot();
+            let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
             let bounce_holder = if m.is_reflectable { self.find_magic_bounce_target(actor_side, m, target) } else { None };
             let bounced = bounce_holder.is_some();
             self.resolve_status_move_branch(
@@ -8840,7 +8841,12 @@ self.trigger_emergency_exits();
             );
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
-            self.set_move_result(actor_side, actor_slot, r);
+            // The result stays with the user: Ally Switch has moved it to the
+            // other slot (pokemon.moveThisTurnResult, sim/battle-actions.ts runMove).
+            match self.side_mut(actor_side).team.get_mut(user_idx as usize) {
+                Some(u) => u.move_this_turn_result = r,
+                None => self.set_move_result(actor_side, actor_slot, r),
+            }
             // A status move that did nothing: runMoveEffects' `-fail` and
             // `[still]` (sim/battle-actions.ts:1303-1309), unless a more
             // specific line already explained it.
