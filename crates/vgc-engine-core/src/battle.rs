@@ -12188,6 +12188,67 @@ self.trigger_emergency_exits();
                 }
             }
         }
+
+        // Rapid Spin / Mortal Spin — PS `data/moves.ts:rapidspin` /
+        // `mortalspin` `onAfterHit` (+ `onAfterSubDamage` for Substitute
+        // hits). After a connecting hit, the user frees itself from Leech
+        // Seed and partial-trap and clears every entry hazard on ITS OWN
+        // side (Spikes / Toxic Spikes / Stealth Rock / Sticky Web —
+        // `gmaxsteelsurge` not modelled). Rapid Spin ALSO gains +1 Spe via
+        // its 100% self-secondary (Mortal Spin has no Spe boost — its
+        // secondary poisons the foes instead, handled by
+        // `apply_secondary_effect` per target). The whole `onAfterHit`
+        // body is gated on `!move.hasSheerForce` (a Sheer Force user skips
+        // the clears AND, for Rapid Spin, the Spe boost). The Spe boost is
+        // routed through `apply_boosts` (Contrary inverts it; Clear Body
+        // does NOT block self-boosts). Bulbapedia:
+        // <https://bulbapedia.bulbagarden.net/wiki/Rapid_Spin_(move)>
+        // <https://bulbapedia.bulbagarden.net/wiki/Mortal_Spin_(move)>.
+        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) {
+            let sheer_force = self
+                .side(actor_side)
+                .active_mon(actor_slot as usize)
+                .is_some_and(crate::damage::attacker_has_sheer_force)
+                && crate::damage::move_is_sheer_force_boosted(m);
+            // User must be alive (recoil / Rough Skin could have KO'd it;
+            // PS gates the sub-damage variant on `pokemon.hp`).
+            let user_alive = self
+                .side(actor_side)
+                .active_mon(actor_slot as usize)
+                .is_some_and(|a| a.is_alive());
+            // Champions runs AfterHit for a downed user too (data/mods/champions/scripts.ts:313);
+            // removeVolatile does nothing on it, the side conditions still go.
+            if !sheer_force && (user_alive || self.champions) {
+                // onAfterHit runs inside the hit, ahead of the loop's faintMessages.
+                let saved = self.p_key_save();
+                self.p_tag_step(crate::protocol::step::AFTER_HIT);
+                // onAfterHit: Leech Seed, then each hazard, each with its line; a partial
+                // trap ends silently (data/moves.ts rapidspin, mortalspin).
+                let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
+                if had_seed && self.plog() {
+                    let of = self.p_ident(actor_side, actor_slot);
+                    let name = crate::battle_protocol::move_name(move_id);
+                    pmon!(self, "-end", actor_side, actor_slot, "|Leech Seed|[from] move: {name}|[of] {of}");
+                }
+                if self.plog() {
+                    let sid = self.p_side_ident(actor_side);
+                    let of = self.p_ident(actor_side, actor_slot);
+                    let name = crate::battle_protocol::move_name(move_id);
+                    let c = &self.side(actor_side).conditions;
+                    let (sp, ts, sr, sw) = (c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.stealth_rock, c.sticky_web);
+                    if sp { self.p_push(format!("|-sideend|{sid}|Spikes|[from] move: {name}|[of] {of}")); }
+                    if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
+                    if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
+                    if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
+                }
+                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
+                    a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
+                }
+                self.clear_entry_hazards(actor_side);
+                self.p_key_restore(saved);
+            }
+        }
     }
 
     // ===== PR-LC4: cold helpers outlined from resolve_move_with_pending =====
@@ -14565,62 +14626,6 @@ self.trigger_emergency_exits();
         // first alive opposing slot the engine actually dealt damage
         // to (mirrors PS's "applied to the hit target").
         // (Partial trapping: `apply_partial_trap`, inside the hit.)
-
-        // Rapid Spin / Mortal Spin — PS `data/moves.ts:rapidspin` /
-        // `mortalspin` `onAfterHit` (+ `onAfterSubDamage` for Substitute
-        // hits). After a connecting hit, the user frees itself from Leech
-        // Seed and partial-trap and clears every entry hazard on ITS OWN
-        // side (Spikes / Toxic Spikes / Stealth Rock / Sticky Web —
-        // `gmaxsteelsurge` not modelled). Rapid Spin ALSO gains +1 Spe via
-        // its 100% self-secondary (Mortal Spin has no Spe boost — its
-        // secondary poisons the foes instead, handled by
-        // `apply_secondary_effect` per target). The whole `onAfterHit`
-        // body is gated on `!move.hasSheerForce` (a Sheer Force user skips
-        // the clears AND, for Rapid Spin, the Spe boost). The Spe boost is
-        // routed through `apply_boosts` (Contrary inverts it; Clear Body
-        // does NOT block self-boosts). Bulbapedia:
-        // <https://bulbapedia.bulbagarden.net/wiki/Rapid_Spin_(move)>
-        // <https://bulbapedia.bulbagarden.net/wiki/Mortal_Spin_(move)>.
-        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) {
-            let sheer_force = self
-                .side(actor_side)
-                .active_mon(actor_slot as usize)
-                .is_some_and(crate::damage::attacker_has_sheer_force)
-                && crate::damage::move_is_sheer_force_boosted(m);
-            // User must be alive (recoil / Rough Skin could have KO'd it;
-            // PS gates the sub-damage variant on `pokemon.hp`).
-            let user_alive = self
-                .side(actor_side)
-                .active_mon(actor_slot as usize)
-                .is_some_and(|a| a.is_alive());
-            if !sheer_force && user_alive {
-                // onAfterHit: Leech Seed, then each hazard, each with its line; a partial
-                // trap ends silently (data/moves.ts rapidspin, mortalspin).
-                let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
-                if had_seed && self.plog() {
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let name = crate::battle_protocol::move_name(move_id);
-                    pmon!(self, "-end", actor_side, actor_slot, "|Leech Seed|[from] move: {name}|[of] {of}");
-                }
-                if self.plog() {
-                    let sid = self.p_side_ident(actor_side);
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let name = crate::battle_protocol::move_name(move_id);
-                    let c = &self.side(actor_side).conditions;
-                    let (sp, ts, sr, sw) = (c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.stealth_rock, c.sticky_web);
-                    if sp { self.p_push(format!("|-sideend|{sid}|Spikes|[from] move: {name}|[of] {of}")); }
-                    if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
-                    if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
-                    if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
-                }
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
-                    a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
-                }
-                self.clear_entry_hazards(actor_side);
-            }
-        }
-
 
         // Throat Spray: sound damaging moves (Hyper Voice, Boomburst,
         // Overdrive...) trigger +1 SpA on the user after the hit. PS
