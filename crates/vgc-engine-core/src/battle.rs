@@ -10489,6 +10489,7 @@ self.trigger_emergency_exits();
                             self.p_push(format!("|-sideend|{s}|{label}"));
                         }
                     }
+                    self.p_tag(crate::protocol::step::CALC, tside, tslot);
                 }
                 let c = &mut self.side_mut(tside).conditions;
                 c.reflect_turns = 0;
@@ -24941,6 +24942,10 @@ self.trigger_emergency_exits();
                     a.current_hp = 0;
                     a.fainted = true;
                 }
+                // The hit loop's faintMessages prints the user's `faint` before
+                // AfterMove, so ahead of the target's White Herb
+                // (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+                self.hit_loop_end();
             }
             data::move_id::REVIVALBLESSING => {
                 // Revival Blessing — PS data/moves.ts:15110: onTryHit fails
