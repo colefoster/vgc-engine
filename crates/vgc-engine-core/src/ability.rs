@@ -672,7 +672,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
-        let fallen = battle.side(side).total_fainted().min(5);
+        // side.totalFainted counts a faint at faintMessages: a holder that this
+        // hit knocked out (Wandering Spirit) is not one of its own fallen yet.
+        let pending_self = battle.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) as u8;
+        let fallen = battle.side(side).total_fainted().saturating_sub(pending_self).min(5);
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.supreme_overlord_fallen = fallen;
         }
