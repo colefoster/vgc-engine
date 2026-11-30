@@ -5247,6 +5247,20 @@ self.trigger_emergency_exits();
                 m.hurt_this_turn = false;
             }
         }
+        // endTurn drops every attackedBy entry whose source has left the field
+        // (sim/battle.ts endTurn): Metal Burst no longer aims at a slot whose
+        // attacker fainted on an earlier turn.
+        for side in [SideRef::P1, SideRef::P2] {
+            let foe = side.opposing();
+            for slot in 0..self.format().active_count() {
+                let stale = self.side(side).active_mon(slot).map_or(0, |m| m.foe_hit_slot);
+                if stale != 0 && !self.side(foe).active_mon(stale as usize - 1).is_some_and(|d| d.is_alive()) {
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
+                        m.foe_hit_slot = 0;
+                    }
+                }
+            }
+        }
         if ps {
             #[cfg(feature = "ps-rng")]
             self.ps_resolve_action_draws(p1_choices, p2_choices);
