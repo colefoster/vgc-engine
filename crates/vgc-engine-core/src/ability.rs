@@ -2753,10 +2753,13 @@ pub fn on_damaging_hit(
     // (Poison Touch, Toxic Chain): findEventHandlers lists the target's handlers
     // first and neither has an order (sim/battle.ts runEvent, compareLeftToRightOrder).
     if ability_id == data::ability_id::WANDERINGSPIRIT && move_makes_contact_from_attacker {
+        // skillSwap checks `source.fainted`, which faintMessages sets after the
+        // move: an attacker the holder's Rocky Helmet just knocked out still
+        // swaps (sim/battle.ts skillSwap).
         let attacker_alive = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.is_alive());
+            .is_some();
         let attacker_id = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
