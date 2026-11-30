@@ -2493,6 +2493,13 @@ impl Battle {
                         continue;
                     }
                     if source_alive {
+                        // The bounce is a boost on the source: its own Contrary or
+                        // Simple changes it (data/abilities.ts contrary, simple onChangeBoost).
+                        let delta = match self.side(source_side).active_mon(source_slot as usize).map(|m| m.effective_ability_id()) {
+                            Some(data::ability_id::CONTRARY) => -delta,
+                            Some(data::ability_id::SIMPLE) => delta.saturating_mul(2),
+                            _ => delta,
+                        };
                         let mut moved = None;
                         if let Some(s) =
                             self.side_mut(source_side).active_mon_mut(source_slot as usize)
@@ -2501,8 +2508,10 @@ impl Battle {
                             let before = *stage;
                             *stage = (*stage + delta).clamp(-6, 6);
                             moved = Some((before - *stage).abs());
-                            if *stage != before {
+                            if *stage < before {
                                 s.stats_lowered_this_turn = true;
+                            } else if *stage > before {
+                                s.stats_raised_this_turn = true;
                             }
                         }
                         // mirrorarmor onTryBoost: `-ability`, then the bounced
@@ -2510,7 +2519,8 @@ impl Battle {
                         if let Some(by) = moved.filter(|_| self.plog()) {
                             pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
                             let stat = crate::battle_protocol::BOOST_NAMES[idx as usize];
-                            pmon!(self, "-unboost", source_side, source_slot, "|{stat}|{by}");
+                            let tag = if delta > 0 { "-boost" } else { "-unboost" };
+                            pmon!(self, tag, source_side, source_slot, "|{stat}|{by}");
                         }
                     }
                 } else if delta > 0 {
