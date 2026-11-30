@@ -993,7 +993,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         for s in 0..battle.format().active_count() as u8 {
             let Some(foe) = battle.side(side.opposing()).active_mon(s as usize).filter(|m| m.is_alive()) else { continue };
             for &mid in foe.moves.iter().filter(|&&id| id != u16::MAX) {
-                let mv = &data::MOVES[mid as usize];
+                // The format's own table: Champions changes base powers (Slash is 80).
+                let mv = &battle.moves()[mid as usize];
                 let mut bp = mv.base_power;
                 if matches!(mid, data::move_id::FISSURE | data::move_id::HORNDRILL | data::move_id::GUILLOTINE | data::move_id::SHEERCOLD) {
                     bp = 150;
