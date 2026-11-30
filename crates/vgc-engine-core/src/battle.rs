@@ -9658,6 +9658,8 @@ self.trigger_emergency_exits();
                     self.p_push("|-ohko".to_string());
                     pmon!(self, "-end", tside, tslot, "|Substitute");
                     any_damage_dealt = any_damage_dealt.saturating_add(1);
+                    // The doll took it: nothing for Shell Bell's `totalDamage`.
+                    self.move_sub_absorbed = self.move_sub_absorbed.saturating_add(1);
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
                         self.ps_loop_hits = self.ps_loop_hits.max(1);
@@ -16921,7 +16923,10 @@ self.trigger_emergency_exits();
         // (sim/battle-actions.ts useMoveInner).
         let sheer = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force)
             && crate::damage::move_is_sheer_force_boosted(m);
-        if attacker_item_id == data::item_id::SHELLBELL && real_damage > 0 && damaging && !sheer
+        // An OHKO's damage is `totalDamage` like any other (data/items.ts shellbell
+        // `if (move.totalDamage && ...)`); these moves have no base power.
+        let ohko = matches!(move_id, data::move_id::FISSURE | data::move_id::HORNDRILL | data::move_id::GUILLOTINE | data::move_id::SHEERCOLD);
+        if attacker_item_id == data::item_id::SHELLBELL && real_damage > 0 && (damaging || ohko) && !sheer
             && !self.force_switch_flags[actor_side as usize][(actor_slot as usize).min(1)]
         {
             let hp_before = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
