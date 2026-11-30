@@ -17726,7 +17726,20 @@ self.trigger_emergency_exits();
         // (PS routes through standard onDamage event). Rock Head does
         // NOT block (PS scopes Rock Head to the `recoil` effect id only).
         // PS data/moves.ts:steelbeam,mindblown,chloroblast.
-        if matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST) {
+        // A move that connected recoils only on damage dealt: the hit loop's
+        // applyRecoilDamage needs `move.totalDamage`, which an Endure at 1 HP or
+        // a Disguise leaves at 0 (data/mods/champions/scripts.ts
+        // hitStepMoveHitLoop); a Substitute's damage recoils from its
+        // onTryPrimaryHit (data/moves.ts substitute). One that failed takes Steel
+        // Beam's and Mind Blown's onMoveFail recoil instead; Chloroblast has none.
+        let connected = self.side(actor_side).active_mon(actor_slot as usize)
+            .is_some_and(|a| a.move_this_turn_result == crate::pokemon::MoveResult::Succeeded);
+        let max_hp_recoil = if connected {
+            any_damage_dealt > 0
+        } else {
+            move_id != data::move_id::CHLOROBLAST
+        };
+        if max_hp_recoil && matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST) {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
