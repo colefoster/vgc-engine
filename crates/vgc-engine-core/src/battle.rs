@@ -4416,7 +4416,11 @@ self.trigger_emergency_exits();
         // 4, before the secondaries and the DamagingHit procs). Multi-hit
         // moves run the steps once per hit, which a single sort can't model.
         let self_drop = self_stat_drops(md.slug, self.champions).is_some();
-        if !(spread || self_drop) || md.multihit_max > 1 {
+        // Parental Bond makes a single-target move a two-hit one
+        // (data/abilities.ts parentalbond onPrepareHit).
+        let bond = !spread
+            && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::PARENTALBOND);
+        if !(spread || self_drop) || md.multihit_max > 1 || bond {
             return false;
         }
         let trace = self.rng.ps_mut().and_then(|p| p.take_trace_raw());
@@ -11544,9 +11548,14 @@ self.trigger_emergency_exits();
                             let _ = self.rng.ps_random_range("selfdrop", 0, 100);
                         }
                         // selfDrops: boost(..., isSelf) prints no zero change.
+                        // It is this hit's step 4, before the next hit's lines.
+                        let saved = self.p_key_save();
+                        self.p_set_hit(hit_no);
+                        self.p_tag_step(crate::protocol::step::SELF_DROP);
                         self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
                         self.apply_boosts(actor_side, actor_slot, drops, actor_side, actor_slot);
                         crate::item::try_consume_white_herb(self, actor_side, actor_slot);
+                        self.p_key_restore(saved);
                     }
                 }
                 // The loop also ends once the user is knocked out (Rough
