@@ -24282,8 +24282,11 @@ self.trigger_emergency_exits();
                     return;
                 }
                 self.p_ability_change(ts, tslot, data::ability_id::INSOMNIA, cur, move_id, None);
-                if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
-                    if matches!(t.status, Status::Sleep) {
+                // `if (target.status === 'slp') target.cureStatus()`: the
+                // cure prints `-curestatus|slp|[msg]` (sim/pokemon.ts cureStatus).
+                if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && matches!(t.status, Status::Sleep)) {
+                    pmon!(self, "-curestatus", ts, tslot, "|slp|[msg]");
+                    if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                         t.status = Status::None;
                         t.set_sleep_turns(0);
                     }
