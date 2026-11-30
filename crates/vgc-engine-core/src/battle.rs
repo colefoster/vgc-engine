@@ -15635,6 +15635,21 @@ self.trigger_emergency_exits();
         }
         self.after_move_user = Some((actor_side, actor_slot, self.side(actor_side).active[actor_slot as usize]));
         self.p_move_announce(actor_side, actor_slot, move_id, attacker, target);
+        // getTarget's null (sim/battle.ts): useMoveInner's `[notarget]` and `-fail`
+        // right after the `|move|` line (sim/battle-actions.ts:525-529). runMove
+        // has spent the PP; Pressure's extra comes later.
+        if self.target_is_own_loc(actor_side, actor_slot, m, attacker, target) {
+            self.p_attr("[notarget]");
+            pmon!(self, "-fail", actor_side, actor_slot);
+            if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                mon.spend_pp(move_slot, 1);
+                mon.last_used_move_slot = move_slot;
+                mon.last_used_move_target = enc_target(target);
+                mon.lock_choice(move_slot);
+            }
+            self.note_last_move(move_id);
+            return MoveIdentityOutcome::Abort;
+        }
         if matches!(
             move_id,
             data::move_id::EXPLOSION
@@ -16963,15 +16978,26 @@ self.trigger_emergency_exits();
                     a.actor_slot ^= 1;
                 }
                 match &mut a.choice {
-                    Choice::Move { actor_slot, target, .. }
-                    | Choice::Terastallize { actor_slot, target, .. }
-                    | Choice::MegaEvolve { actor_slot, target, .. } => {
+                    Choice::Move { actor_slot, target, move_slot }
+                    | Choice::Terastallize { actor_slot, target, move_slot }
+                    | Choice::MegaEvolve { actor_slot, target, move_slot } => {
                         if a.side == sw_side {
                             *actor_slot ^= 1;
                         }
                         if let Some(t) = target {
                             if a.side == sw_side && t.side == sw_side {
-                                t.slot ^= 1;
+                                // getTarget (sim/battle.ts): a single-target move keeps its
+                                // location, which for the swapped side's own ally-aimed
+                                // move is now the user's.
+                                let mid = self.side(a.side).active_mon(*actor_slot as usize)
+                                    .and_then(|u| u.moves.get(*move_slot as usize).copied())
+                                    .unwrap_or(u16::MAX);
+                                let by_location = mid != u16::MAX
+                                    && mid != data::move_id::CURSE
+                                    && matches!(self.moves()[mid as usize].target, 0 | 2 | 3 | 10);
+                                if !by_location {
+                                    t.slot ^= 1;
+                                }
                             }
                         }
                     }
@@ -17184,6 +17210,19 @@ self.trigger_emergency_exits();
                         && m.moves.contains(&move_id)
                 })
             })
+    }
+
+    /// PS getTarget (sim/battle.ts): an adjacentAlly / any / normal move whose
+    /// chosen location is the user's own has no target. Choices never name it;
+    /// Ally Switch moving the user into the slot its move was aimed at does.
+    pub(crate) fn target_is_own_loc(&self, side: SideRef, slot: u8, m: &data::MoveDef, attacker: &Pokemon, target: Option<Target>) -> bool {
+        target.is_some_and(|t| t.side == side && t.slot == slot)
+            && matches!(m.target, 0 | 2 | 10)
+            && m.slug != "curse"
+            && self.called_from == u16::MAX
+            && self.format().active_count() >= 2
+            && attacker.charging_turns == 0
+            && attacker.lockin_turns == 0
     }
 
     /// Record the actor's PS `moveThisTurnResult`.

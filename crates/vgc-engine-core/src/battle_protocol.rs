@@ -1669,7 +1669,9 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_move_announce_cold(&mut self, side: SideRef, slot: u8, move_id: u16, attacker: &crate::pokemon::Pokemon, chosen: Option<crate::choice::Target>) {
-        let mut display = self.p_display_target(side, slot, move_id, chosen);
+        // getTarget's null for a location that is now the user's own.
+        let own_loc = self.target_is_own_loc(side, slot, &self.moves()[move_id as usize], attacker, chosen);
+        let mut display = if own_loc { None } else { self.p_display_target(side, slot, move_id, chosen) };
         // getMoveTargets' RedirectTarget (Follow Me, Rage Powder, Lightning
         // Rod; sim/pokemon.ts:829-831), after the `|move|` line, which is
         // then retargeted. Lightning Rod / Storm Drain announce themselves.
@@ -1729,7 +1731,7 @@ impl Battle {
         // addMove as `null` (sim/battle.ts getRandomTarget, addMove).
         let tgt = match display {
             Some((s, sl)) => self.p_ident(s, sl),
-            None if self.moves()[move_id as usize].target == 2 => "null".to_string(),
+            None if own_loc || self.moves()[move_id as usize].target == 2 => "null".to_string(),
             None => String::new(),
         };
         let locked = attacker.lockin_turns > 0 || attacker.charging_turns > 0;
