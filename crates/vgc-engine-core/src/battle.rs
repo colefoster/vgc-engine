@@ -13613,15 +13613,6 @@ self.trigger_emergency_exits();
                 Some(d) => (d.effective_ability_id(), d.current_hp, d.stats.hp),
                 None => (u16::MAX, 0, 0),
             };
-            if def_ability == data::ability_id::STURDY
-                && !ctx.attacker_breaks_mold
-                && def_cur == def_max
-                && capped >= def_cur
-            {
-                capped = def_cur - 1;
-                // sturdy onDamage (data/abilities.ts sturdy).
-                pmon!(self, "-ability", ctx.tside, ctx.tslot, "|Sturdy");
-            }
             // Endure volatile — PS `data/moves.ts` (Endure's volatile
             //   onDamagePriority: -10,
             //   onDamage(damage, target, source, effect) {
@@ -13631,7 +13622,8 @@ self.trigger_emergency_exits();
             // Survives a lethal MOVE hit from ANY HP (not just full),
             // NOT breakable by Mold Breaker. Caps move damage only —
             // residual (poison / sand / etc.) can still KO afterward.
-            // `def_cur > 0` guards the `- 1`.
+            // `def_cur > 0` guards the `- 1`. Endure (onDamagePriority -10)
+            // runs before Sturdy (-30), which then sees a non-lethal hit.
             let target_endured = self
                 .side(ctx.tside)
                 .active_mon(ctx.tslot as usize)
@@ -13639,6 +13631,15 @@ self.trigger_emergency_exits();
             if target_endured && capped >= def_cur && def_cur > 0 {
                 capped = def_cur - 1;
                 pmon!(self, "-activate", ctx.tside, ctx.tslot, "|move: Endure");
+            }
+            if def_ability == data::ability_id::STURDY
+                && !ctx.attacker_breaks_mold
+                && def_cur == def_max
+                && capped >= def_cur
+            {
+                capped = def_cur - 1;
+                // sturdy onDamage (data/abilities.ts sturdy).
+                pmon!(self, "-ability", ctx.tside, ctx.tslot, "|Sturdy");
             }
             // Pre-damage item hook (Focus Sash / Focus Band may cap
             // further). Focus Band draws RNG, so swap it out across the
