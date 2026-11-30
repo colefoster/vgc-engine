@@ -19824,12 +19824,14 @@ self.trigger_emergency_exits();
         //    LIVE source vs the current slot occupant.
         // PR-EOT1: hoist `active_count`.
         let n = self.format().active_count();
+        // The hits due this turn, in the order PS's residual sort runs their slot
+        // conditions: by the Speed of the mon in the slot (sim/battle.ts
+        // fieldEvent -> speedSort). Each hit draws its own accuracy, crit and roll.
+        let mut due = [(0i64, SideRef::P1, 0usize); 4];
+        let mut n_due = 0;
         for tside in [SideRef::P1, SideRef::P2] {
-            for tslot in 0..n {
-                let entry = match self.future_pending[tside as usize][tslot] {
-                    Some(e) => e,
-                    None => continue,
-                };
+            for tslot in 0..n.min(2) {
+                let Some(entry) = self.future_pending[tside as usize][tslot] else { continue };
                 let remaining = entry.turns.saturating_sub(1);
                 if remaining > 0 {
                     if let Some(e) = self.future_pending[tside as usize][tslot].as_mut() {
@@ -19837,6 +19839,15 @@ self.trigger_emergency_exits();
                     }
                     continue;
                 }
+                due[n_due] = (self.p_res_speed(tside, tslot as u8), tside, tslot);
+                n_due += 1;
+            }
+        }
+        // Stable: tied slots keep collection order.
+        due[..n_due].sort_by(|a, b| b.0.cmp(&a.0));
+        for &(_, tside, tslot) in due[..n_due].iter() {
+            {
+                let Some(entry) = self.future_pending[tside as usize][tslot] else { continue };
                 // Time's up: clear the slot, then deliver the hit.
                 self.future_pending[tside as usize][tslot] = None;
                 self.p_res(3, 0, Some((tside, tslot as u8)));
