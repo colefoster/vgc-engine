@@ -18317,11 +18317,20 @@ self.trigger_emergency_exits();
         if !a_ok || !b_ok {
             return false;
         }
+        // Both items leave through takeItem, whose TakeItem event latches Unburden
+        // (sim/pokemon.ts takeItem, data/abilities.ts unburden): it doubles Speed
+        // only while the holder ends up with nothing.
         if let Some(m) = self.side_mut(a_side).active_mon_mut(a_slot as usize) {
+            if a_item != u16::MAX && m.effective_ability_id() == data::ability_id::UNBURDEN {
+                m.unburden_active = true;
+            }
             m.item_id = b_item;
             m.sync_can_mega_evolve();
         }
         if let Some(m) = self.side_mut(b_side).active_mon_mut(b_slot as usize) {
+            if b_item != u16::MAX && m.effective_ability_id() == data::ability_id::UNBURDEN {
+                m.unburden_active = true;
+            }
             m.item_id = a_item;
             m.sync_can_mega_evolve();
         }
