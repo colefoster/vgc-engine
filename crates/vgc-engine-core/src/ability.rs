@@ -1043,6 +1043,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             let opp = side.opposing();
             let n = battle.format().active_count() as u8;
             let mut cands = [u16::MAX; 2];
+            let mut cand_slots = [0u8; 2];
             let mut n_cands = 0usize;
             for s in 0..n {
                 let candidate = match battle.side(opp).active_mon(s as usize) {
@@ -1056,6 +1057,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 // (data/abilities.ts:5136-5145).
                 if n_cands < cands.len() {
                     cands[n_cands] = candidate;
+                    cand_slots[n_cands] = s;
                     n_cands += 1;
                 }
             }
@@ -1072,18 +1074,18 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                     };
                     #[cfg(not(feature = "ps-rng"))]
                     let pick = trace_pick(battle, side, slot, n_cands);
-                    Some(cands[pick.min(n_cands - 1)])
+                    Some((cands[pick.min(n_cands - 1)], cand_slots[pick.min(n_cands - 1)]))
                 }
             };
-            if let Some(new_id) = found {
+            if let Some((new_id, src)) = found {
                 if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                     m.ability_override = new_id;
                     m.protean_used = false;
                 }
                 // trace onUpdate (data/abilities.ts:5135-5160).
                 if battle.plog() {
-                    let src = (0..n).find(|&s| battle.side(opp).active_mon(s as usize).is_some_and(|m| m.is_alive() && current_ability(m) == new_id));
-                    let of = src.map(|s| battle.p_ident(opp, s)).unwrap_or_default();
+                    // The sampled foe, also when both foes share the ability.
+                    let of = battle.p_ident(opp, src);
                     // setAbility's `-ability|<new>|<old>|[from] ...|[of] ...`
                     // (sim/pokemon.ts:1930-1936).
                     pmon!(battle, "-ability", side, slot, "|{}|Trace|[from] ability: Trace|[of] {of}", crate::battle_protocol::ability_name(new_id));
