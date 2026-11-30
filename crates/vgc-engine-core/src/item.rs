@@ -1796,6 +1796,9 @@ pub(crate) fn try_consume_red_card(
     // useItem's AfterUseItem: Symbiosis (data/abilities.ts symbiosis).
     crate::ability::on_item_consumed(battle, target_side, target_slot);
     if !battle.can_be_dragged_out(attacker_side, attacker_slot, false) {
+        // runEvent('DragOut'): the blocker's `-activate` (data/abilities.ts
+        // suctioncups, guarddog; data/moves.ts ingrain onDragOut).
+        battle.p_drag_blocked(attacker_side, attacker_slot);
         return false;
     }
     battle.force_switch_flags[attacker_side as usize][(attacker_slot as usize).min(1)] = true;

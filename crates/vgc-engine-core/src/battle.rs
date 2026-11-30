@@ -18946,7 +18946,7 @@ self.trigger_emergency_exits();
     /// volatile, not an ability). Returns true when the mon CAN be dragged.
     /// A blocked DragOut's line (data/moves.ts ingrain, data/abilities.ts
     /// suctioncups, guarddog onDragOut).
-    fn p_drag_blocked(&mut self, side: SideRef, slot: u8) {
+    pub(crate) fn p_drag_blocked(&mut self, side: SideRef, slot: u8) {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         if m.volatiles.has(crate::pokemon::VolatileKind::Ingrain) {
             pmon!(self, "-activate", side, slot, "|move: Ingrain");
