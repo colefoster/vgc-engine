@@ -9612,6 +9612,25 @@ self.trigger_emergency_exits();
                 data::move_id::FISSURE | data::move_id::HORNDRILL
                     | data::move_id::GUILLOTINE | data::move_id::SHEERCOLD);
             if is_ohko {
+                // Protect's onTryHit (hitStepTryHitEvent) stops it before
+                // hitStepTypeImmunity and hitStepAccuracy's level check and
+                // roll (sim/battle-actions.ts:504-629).
+                if m.blocked_by_protect && defender.protect_stops(m) && is_targeting_move(m.target) {
+                    let variant = defender.protect_variant();
+                    self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
+                    pmon!(self, "-activate", tside, tslot, "|move: Protect");
+                    if variant != 0 && crate::damage::move_makes_contact(&self.moves()[move_id as usize], &attacker) {
+                        self.apply_protect_punish(variant, actor_side, actor_slot, tside, tslot);
+                    }
+                    n_protected += 1;
+                    continue;
+                }
+                // sturdy onTryHit (data/abilities.ts), ahead of accuracy.
+                if !attacker_breaks_mold && defender.effective_ability_id() == data::ability_id::STURDY {
+                    self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
+                    pmon!(self, "-immune", tside, tslot, "|[from] ability: Sturdy");
+                    continue;
+                }
                 // Type immunity (Ground vs Flying / Levitate / Balloon
                 // already handled below for Fissure via the type-chart
                 // path; Sheer Cold vs Ice-type immunity is OHKO-specific
@@ -9659,25 +9678,6 @@ self.trigger_emergency_exits();
                         }
                         continue;
                     }
-                }
-                // Protect's onTryHit (hitStepTryHitEvent) stops it before
-                // hitStepAccuracy's level check and roll
-                // (sim/battle-actions.ts:504-629).
-                if m.blocked_by_protect && defender.protect_stops(m) && is_targeting_move(m.target) {
-                    let variant = defender.protect_variant();
-                    self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
-                    pmon!(self, "-activate", tside, tslot, "|move: Protect");
-                    if variant != 0 && crate::damage::move_makes_contact(&self.moves()[move_id as usize], &attacker) {
-                        self.apply_protect_punish(variant, actor_side, actor_slot, tside, tslot);
-                    }
-                    n_protected += 1;
-                    continue;
-                }
-                // sturdy onTryHit (data/abilities.ts), ahead of accuracy.
-                if !attacker_breaks_mold && defender.effective_ability_id() == data::ability_id::STURDY {
-                    self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
-                    pmon!(self, "-immune", tside, tslot, "|[from] ability: Sturdy");
-                    continue;
                 }
                 // Level gate: user must be >= target level.
                 if attacker.level < defender.level {
