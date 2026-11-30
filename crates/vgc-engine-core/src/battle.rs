@@ -13487,6 +13487,7 @@ self.trigger_emergency_exits();
         // `Battle::apply_damage_step`. See
         // `docs/damage-pipeline-design.md` PR-B.
         let mut hp_lost: u16 = 0;
+        let mut thaw_on_hit = false;
         if !hit_sub && !disguised {
             let res = self.apply_damage_step(DamageApplication {
                 effective_dmg,
@@ -13521,21 +13522,10 @@ self.trigger_emergency_exits();
                 champions: self.champions,
                 ..DamageContext::default()
             }) == 1 || move_is_defrost(m.slug);
-            if thawed {
-                let mut cured = false;
-                if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                    if t.is_alive() && matches!(t.status, Status::Freeze) {
-                        t.status = Status::None;
-                        cured = true;
-                    }
-                }
-                // frz onDamagingHit's cureStatus (data/conditions.ts frz).
-                if cured {
-                    self.p_tag(crate::protocol::step::DAMAGING_HIT, ctx.tside, ctx.tslot);
-                    pmon!(self, "-curestatus", ctx.tside, ctx.tslot, "|frz|[msg]");
-                }
-                // (Freeze is not a DOT — no status_dot bit change.)
-            }
+            // The cure itself waits for the DamagingHit event, after the
+            // secondaries: a burn chance fails on the still-frozen target
+            // (sim/battle-actions.ts spreadMoveHit).
+            thaw_on_hit = thawed;
         }
 
         // Drain — heal the attacker for `round(damage * num/den)`
@@ -13671,6 +13661,21 @@ self.trigger_emergency_exits();
             self.fling_secondary(ctx, hit_sub);
         }
         self.apply_move_specific_post_damage(ctx, hit_sub);
+        if thaw_on_hit {
+            let mut cured = false;
+            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                if t.is_alive() && matches!(t.status, Status::Freeze) {
+                    t.status = Status::None;
+                    cured = true;
+                }
+            }
+            // frz onDamagingHit's cureStatus (data/conditions.ts frz).
+            if cured {
+                self.p_tag(crate::protocol::step::DAMAGING_HIT, ctx.tside, ctx.tslot);
+                pmon!(self, "-curestatus", ctx.tside, ctx.tslot, "|frz|[msg]");
+            }
+            // (Freeze is not a DOT — no status_dot bit change.)
+        }
         let total_dealt = ctx.any_damage_dealt;
         let (ats, atsl, attacker_snapshot) = (ctx.actor_side, ctx.actor_slot, &ctx.attacker);
         self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
