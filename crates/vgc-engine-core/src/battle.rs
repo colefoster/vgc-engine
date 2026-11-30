@@ -19511,8 +19511,12 @@ self.trigger_emergency_exits();
             let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
             let capped = crate::item::on_before_damage(self, tside, tslot, capped, &mut rng).unwrap_or(capped);
             self.rng = rng;
+            // The HP the hit took: what Innards Out deals back (data/abilities.ts
+            // innardsout onDamagingHit's `damage`).
+            let mut lost = 0;
             if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
                 let dealt = capped;
+                lost = dealt.min(d.current_hp);
                 d.current_hp = d.current_hp.saturating_sub(dealt);
                 if d.current_hp == 0 {
                     d.fainted = true;
@@ -19533,7 +19537,7 @@ self.trigger_emergency_exits();
             let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x as usize == src_idx)
                 .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
                 .map_or(255u8, |sl| sl as u8);
-            self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, capped, capped, capped);
+            self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, capped, capped, lost);
             // Red Card's AfterMoveSecondary (data/items.ts:5176): Eject Button excludes
             // future moves (data/items.ts ejectbutton), Pickpocket needs contact.
             if src_slot != 255 {
