@@ -23871,15 +23871,18 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 let Some((ts, tslot)) = opp_target else { return };
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
-                self.apply_boosts(ts, tslot, &[(2, 1)], actor_side, actor_slot);
                 let before = self.side(ts).active_mon(tslot as usize).map_or(0, |t| t.boosts[2]);
+                self.apply_boosts(ts, tslot, &[(2, 1)], actor_side, actor_slot);
+                let boosted = self.side(ts).active_mon(tslot as usize).map_or(0, |t| t.boosts[2]) != before;
                 let hit = self.confuse_no_update(ts, tslot, actor_side, actor_slot);
                 if hit == SpreadHit::True {
                     crate::item::try_consume_persim_berry(self, ts, tslot);
                 }
-                // runMoveEffects: a capped boost (null) and a repeat confusion
-                // (false) combine to false: `-fail`, `[still]`, after the 0 line.
-                if hit == SpreadHit::False && before >= 6 {
+                // runMoveEffects: a boost that changed nothing (null) and a repeat
+                // confusion (false) combine to false: `-fail`, `[still]`, after the
+                // 0 line. A boost that landed keeps the move a success
+                // (sim/battle-actions.ts combineResults).
+                if hit == SpreadHit::False && !boosted {
                     self.p_try_fail(actor_side, actor_slot);
                 }
             }
