@@ -27068,11 +27068,19 @@ self.trigger_emergency_exits();
             | data::move_id::MOONLIGHT | data::move_id::SHOREUP => {
                 // The mod's Milk Drink can aim at the ally: `heal` lands on the target
                 // (data/mods/champions/moves.ts milkdrink).
+                let user_slot = actor_slot;
                 let actor_slot = match target {
                     Some(t) if move_id == data::move_id::MILKDRINK && t.side == actor_side
                         && self.side(t.side).active_mon(t.slot as usize).is_some_and(|p| p.is_alive()) => t.slot,
                     _ => actor_slot,
                 };
+                // An ally behind a Substitute: getDamage has nothing to give it, so
+                // `-fail` (data/moves.ts substitute onTryPrimaryHit).
+                if self.status_blocked_by_substitute(actor_side, actor_slot, actor_side, user_slot) {
+                    self.ps_status_sub_null = true;
+                    self.p_try_fail(actor_side, user_slot);
+                    return;
+                }
                 let hp_before = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
                 // Recover-class self heals. PS data/moves.ts: each entry
                 // either declares `heal: [1,2]` (flat 50%) or uses an
