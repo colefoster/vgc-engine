@@ -590,6 +590,12 @@ pub struct Battle {
     /// `None` between actions; a plain Copy field — no heap.
     #[serde(skip)]
     pub(crate) encore_requeue: Option<(SideRef, u8, u8, Option<Target>, u8)>,
+    /// `ps-rng` only: that re-queue brought a Counter / Mirror Coat, whose
+    /// beforeTurnMove action runs right after the Encore user's and ends with
+    /// its own Update. Cleared when that Update is drawn, within the action.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    pub(crate) ps_encore_before_turn: bool,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1075,6 +1081,8 @@ impl Battle {
             round_on_try: false,
             round_chain: [[false; 2]; 2],
             encore_requeue: None,
+            #[cfg(feature = "ps-rng")]
+            ps_encore_before_turn: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -5193,6 +5201,11 @@ self.trigger_emergency_exits();
             return;
         }
         self.ps_active_ties(false, "shuffle");
+        // The beforeTurnMove action of a Counter / Mirror Coat that Champions
+        // Encore just queued: its runAction ends with an Update as well.
+        if std::mem::take(&mut self.ps_encore_before_turn) {
+            self.ps_active_ties(false, "shuffle");
+        }
     }
 
     /// `ps-rng` only: the action Instruct queued (`ps_instruct_pending`),
@@ -9008,7 +9021,8 @@ self.trigger_emergency_exits();
                 return;
             }
             // counter / mirrorcoat onTry: no volatile (the move was not this turn's
-            // choice: a mid-turn Encore, Sleep Talk), no retaliation.
+            // choice: Sleep Talk), no retaliation. A mid-turn Champions Encore
+            // queues the beforeTurnMove action and arms it (`champions_encore_requeue`).
             let armed = |bit: u8| attacker.counter_armed & bit != 0;
             let ((src_side_byte, src_slot), dmg) = match move_id {
                 data::move_id::COUNTER => (attacker.last_phys_attacker, if armed(1) { attacker.last_phys_damage } else { 0 }),
@@ -19054,6 +19068,25 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && matches!(mid, data::move_id::COUNTER | data::move_id::MIRRORCOAT) {
             let _ = self.random_target_for(ts, tslot, mid);
+            self.ps_encore_before_turn = true;
+        }
+        // insertChoice resolves the new action with midTurn false, so that
+        // beforeTurnMove action is queued too and runs next: its
+        // beforeTurnCallback adds the counter / mirrorcoat volatile, which counts
+        // hits from here on (sim/battle-queue.ts insertChoice, resolveAction;
+        // data/moves.ts counter, mirrorcoat).
+        if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
+            match mid {
+                data::move_id::COUNTER => {
+                    t.counter_armed |= 1;
+                    t.last_phys_damage = 0;
+                }
+                data::move_id::MIRRORCOAT => {
+                    t.counter_armed |= 2;
+                    t.last_spec_damage = 0;
+                }
+                _ => {}
+            }
         }
         let target = self.random_target_for(ts, tslot, mid);
         // resolveAction then runs getActionSpeed -> getTarget
