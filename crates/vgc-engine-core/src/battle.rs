@@ -23355,6 +23355,7 @@ self.trigger_emergency_exits();
                             | data::ability_id::TURBOBLAZE
                     ));
                 let n = self.format().active_count() as u8;
+                let perish_type = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
                 for s in [SideRef::P1, SideRef::P2] {
                     for slot in 0..n {
                         // perishsong onHitField: Invulnerability's `-miss` first.
@@ -23384,6 +23385,37 @@ self.trigger_emergency_exits();
                                 perish_result = true;
                             }
                             continue;
+                        }
+                        // TryHit of the type absorbers, on the move's type after
+                        // ModifyType (Liquid Voice makes it Water, Galvanize Electric):
+                        // null, so the holder is not counted (data/abilities.ts dryskin,
+                        // waterabsorb, stormdrain, voltabsorb, lightningrod, motordrive).
+                        let ab = self.side(s).active_mon(slot as usize).map_or(0, |mon| mon.effective_ability_id());
+                        if (s, slot) != (actor_side, actor_slot) && !breaks_mold && matches!(perish_type, 2 | 3) {
+                            let heals = matches!((perish_type, ab), (2, data::ability_id::WATERABSORB | data::ability_id::DRYSKIN) | (3, data::ability_id::VOLTABSORB));
+                            let boost = match (perish_type, ab) {
+                                (2, data::ability_id::STORMDRAIN) | (3, data::ability_id::LIGHTNINGROD) => Some(2u8),
+                                (3, data::ability_id::MOTORDRIVE) => Some(4),
+                                _ => None,
+                            };
+                            if heals {
+                                let before = self.side(s).active_mon(slot as usize).map_or(0, |d| d.current_hp);
+                                if let Some(d) = self.side_mut(s).active_mon_mut(slot as usize) {
+                                    if !d.volatiles.has(crate::pokemon::VolatileKind::HealBlock) {
+                                        let quarter = (d.stats.hp as u32 / 4).max(1) as u16;
+                                        d.current_hp = (d.current_hp + quarter).min(d.stats.hp);
+                                    }
+                                }
+                                self.p_absorb_heal(s, slot, ab, before, actor_side, actor_slot);
+                                perish_result = true;
+                                continue;
+                            }
+                            if let Some(stat) = boost {
+                                self.p_absorb_boost_fx(s, slot, ab, stat, 1);
+                                self.apply_boosts(s, slot, &[(stat, 1)], s, slot);
+                                perish_result = true;
+                                continue;
+                            }
                         }
                         let fresh = self.side(s).active_mon(slot as usize).is_some_and(|mon| !mon.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
                         if let Some(mon) = self.side_mut(s).active_mon_mut(slot as usize) {
