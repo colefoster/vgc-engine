@@ -9597,15 +9597,24 @@ self.trigger_emergency_exits();
                 }
                 // Normal-type Horn Drill and Guillotine into a Ghost:
                 // hitStepTypeImmunity, before accuracy (sim/battle-actions.ts).
-                if matches!(move_id, data::move_id::HORNDRILL | data::move_id::GUILLOTINE) {
-                    let (t, n) = defender.effective_types();
-                    if t[..n as usize].contains(&13) && !defender.negates_type_immunity() {
-                        self.p_tag(crate::protocol::step::TYPE_IMMUNE, tside, tslot);
-                        pmon!(self, "-immune", tside, tslot);
-                        continue;
-                    }
+                // hitStepTypeImmunity reads the type after ModifyType: Aerilate
+                // makes Guillotine Flying, which a Ghost does not shrug off
+                // (sim/battle-actions.ts hitStepTypeImmunity; data/abilities.ts aerilate).
+                let ohko_type = crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
+                    weather: self.effective_weather_for(actor_side, actor_slot),
+                    terrain: self.terrain,
+                    champions: self.champions,
+                    ..DamageContext::default()
+                });
+                if ohko_type != 8
+                    && crate::damage::effectiveness_for_attack(&attacker, move_id, ohko_type, &defender) == crate::damage::TypeEff::Immune
+                    && !defender.negates_type_immunity()
+                {
+                    self.p_tag(crate::protocol::step::TYPE_IMMUNE, tside, tslot);
+                    pmon!(self, "-immune", tside, tslot);
+                    continue;
                 }
-                if move_id == data::move_id::FISSURE {
+                if ohko_type == 8 {
                     let g = if attacker_breaks_mold {
                         defender.is_grounded_for_mold_breaker()
                     } else {
