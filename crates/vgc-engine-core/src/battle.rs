@@ -19321,29 +19321,36 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             let m = &self.moves()[entry.move_id as usize];
+            // noguard onAnyAccuracy returns true, on either side (data/abilities.ts noguard).
+            let no_guard = src_mon.effective_ability_id() == data::ability_id::NOGUARD
+                || self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_ability_id() == data::ability_id::NOGUARD);
             let (immune, acc, crit_stage, crit_immune) = {
                 let attacker = &src_mon;
                 let Some(defender) = self.side(tside).active_mon(tslot as usize) else { return };
                 let immune = crate::damage::effectiveness_for_attack(attacker, entry.move_id, m.type_, defender)
                     .is_immune();
-                let boost = (attacker.boosts[5] as i32 - defender.boosts[6] as i32).clamp(-6, 6);
-                let acc: u32 = if boost > 0 {
-                    m.accuracy as u32 * (3 + boost as u32) / 3
+                // hitStepAccuracy as for any move: ModifyAccuracy (the target's Bright
+                // Powder, Sand Veil ...; the source's Wide Lens while it is on the field)
+                // and then the accuracy and evasion stages (sim/battle-actions.ts:752-816).
+                // The target has moved by now, for Zoom Lens.
+                let src_slot = if src_active {
+                    self.side(src_side).active.iter().position(|&a| a as usize == src_idx).unwrap_or(255) as u8
                 } else {
-                    m.accuracy as u32 * 3 / (3 + (-boost) as u32)
+                    255
                 };
+                let acc = crate::accuracy::effective_accuracy(
+                    self, attacker, defender, m, entry.move_id, src_side, src_slot, tside, tslot,
+                    attacker.effective_ability_id(), attacker.effective_item_id(), no_guard, true, &[[0; 2]; 2],
+                ).threshold;
                 let crit_immune = matches!(
                     defender.effective_ability_id(),
                     data::ability_id::SHELLARMOR | data::ability_id::BATTLEARMOR
                 );
                 (immune, acc, attacker.effective_crit_stage().saturating_add(m.crit_stage_delta), crit_immune)
             };
-            // noguard onAnyAccuracy returns true, on either side (data/abilities.ts noguard).
-            let no_guard = src_mon.effective_ability_id() == data::ability_id::NOGUARD
-                || self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_ability_id() == data::ability_id::NOGUARD);
             if !immune {
                 self.rng.set_decision(RngDecision::Accuracy);
-                if !no_guard && self.rng.percent_1_100_t(acc.min(100) as u8) as u32 > acc {
+                if acc.is_some_and(|acc| self.rng.percent_1_100_t(acc as u8) as u32 > acc) {
                     self.p_future_miss(src_side, src_idx as u8, tside, tslot);
                     return;
                 }
