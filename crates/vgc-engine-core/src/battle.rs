@@ -10026,7 +10026,8 @@ self.trigger_emergency_exits();
                             // back to a flavor message; effect is heal 1/4
                             // max HP and absorb the hit. Bulbapedia:
                             // <https://bulbapedia.bulbagarden.net/wiki/Volt_Absorb_(Ability)>.
-                            if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                            // Heal Block's onTryHeal fails the heal: `-immune` (data/moves.ts healblock).
+                            if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize).filter(|d| !d.is_heal_blocked()) {
                                 let heal = (d.stats.hp / 4).max(1);
                                 d.current_hp = d.current_hp.saturating_add(heal).min(d.stats.hp);
                             }
@@ -10126,7 +10127,8 @@ self.trigger_emergency_exits();
                 if def_ability == data::ability_id::EARTHEATER && !attacker_breaks_mold {
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                     let before = defender.current_hp;
-                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    // Heal Block's onTryHeal fails the heal: `-immune` (data/moves.ts healblock).
+                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize).filter(|d| !d.is_heal_blocked()) {
                         let heal = (d.stats.hp / 4).max(1);
                         d.current_hp = d.current_hp.saturating_add(heal).min(d.stats.hp);
                     }
@@ -10186,7 +10188,8 @@ self.trigger_emergency_exits();
                 if matches!(def_ability, data::ability_id::WATERABSORB | data::ability_id::DRYSKIN) && !attacker_breaks_mold {
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                     let before = defender.current_hp;
-                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    // Heal Block's onTryHeal fails the heal: `-immune` (data/moves.ts healblock).
+                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize).filter(|d| !d.is_heal_blocked()) {
                         let heal = (d.stats.hp / 4).max(1);
                         d.current_hp = d.current_hp.saturating_add(heal).min(d.stats.hp);
                     }
