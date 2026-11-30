@@ -10145,7 +10145,7 @@ self.trigger_emergency_exits();
                 // (data/mods/champions/scripts.ts:402, :575).
                 self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
                 self.damaging_hit_event(tside, tslot, actor_side, actor_slot, move_id, &attacker, false, false, capped, capped, capped);
-                self.apply_reactive_switch_items(tside, tslot, actor_side, actor_slot, false, capped, move_id);
+                self.apply_reactive_switch_items(tside, tslot, actor_side, actor_slot, false, capped, move_id, false);
                 continue;
             }
 
@@ -14478,6 +14478,7 @@ self.trigger_emergency_exits();
         hit_sub: bool,
         _effective_dmg: u16,
         move_id: u16,
+        eject_only: bool,
     ) {
         // Sheer Force skips the AfterMoveSecondary event, except in Champions
         // (sim/battle-actions.ts afterMoveSecondaryEvent; data/mods/champions/
@@ -14494,7 +14495,7 @@ self.trigger_emergency_exits();
             // move cures the freeze here, after every hit's secondaries. The
             // status handler sorts ahead of the abilities and items below
             // (sim/battle.ts resolvePriority).
-            if move_thaws_target(m.slug) {
+            if !eject_only && move_thaws_target(m.slug) {
                 self.thaw_target(tside, tslot, crate::protocol::step::AFTER_SECONDARY);
             }
             // Reactive-switch items — PS `onAfterDamage` slot.
@@ -14517,7 +14518,9 @@ self.trigger_emergency_exits();
             // items (sim/battle.ts resolvePriority): Pickpocket sees the Red Card still held,
             // and an item it steals runs no handler of its own.
             let item_before = self.side(tside).active_mon(tslot as usize).map_or(u16::MAX, |t| t.item_id);
-            self.try_pickpocket(tside, tslot, actor_side, actor_slot, move_id);
+            if !eject_only {
+                self.try_pickpocket(tside, tslot, actor_side, actor_slot, move_id);
+            }
             if item_before == u16::MAX {
                 return;
             }
@@ -14530,7 +14533,7 @@ self.trigger_emergency_exits();
                 && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive())
                 && self.has_eligible_bench(tside)
                 && self.can_be_dragged_out(tside, tslot, false);
-            if !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
+            if !eject_only && !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
                 let _ = crate::item::try_consume_red_card(
@@ -17392,12 +17395,26 @@ self.trigger_emergency_exits();
             self.rng = rng;
         }
 
+        // runEvent('AfterMoveSecondary') sorts every target's handlers together, by
+        // priority first: Eject Button's onAfterMoveSecondaryPriority 2 puts each
+        // target's ahead of another target's Red Card, Pickpocket or thaw
+        // (sim/battle.ts runEvent's speedSort; data/items.ts ejectbutton, redcard).
+        if self.after_secondary_pending.iter().flatten().count() > 1 {
+            for i in 0..self.after_secondary_pending.len() {
+                let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i] else { continue };
+                if self.side(ts).active_mon(tsl as usize).is_some_and(|t| t.effective_item_id() == data::item_id::EJECTBUTTON) {
+                    self.p_set_hit(255);
+                    self.p_tag_step(crate::protocol::step::AFTER_SECONDARY);
+                    self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id, true);
+                }
+            }
+        }
         for i in 0..self.after_secondary_pending.len() {
             if let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i].take() {
                 // After the loop's faints and `-hitcount`, so no hit index of its own.
                 self.p_set_hit(255);
                 self.p_tag(crate::protocol::step::AFTER_SECONDARY, ts, tsl);
-                self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id);
+                self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id, false);
             }
         }
         self.p_set_hit(255);
