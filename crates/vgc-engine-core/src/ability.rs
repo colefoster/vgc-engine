@@ -731,7 +731,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             let item_id = battle
                 .side(side)
                 .active_mon(slot as usize)
-                .map(|m| m.item_id)
+                .map(|m| m.effective_item_id())
                 .unwrap_or(u16::MAX);
             let extended = matches!(
                 (w, item_id),
@@ -1965,7 +1965,7 @@ pub fn on_damaging_hit(
         let holds_smooth_rock = battle
             .side(target_side)
             .active_mon(target_slot as usize)
-            .map(|m| m.item_id == data::item_id::SMOOTHROCK)
+            .map(|m| m.effective_item_id() == data::item_id::SMOOTHROCK)
             .unwrap_or(false);
         battle.weather_turns = if holds_smooth_rock { 8 } else { 5 };
         battle.refresh_forecast_formes();

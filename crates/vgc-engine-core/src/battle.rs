@@ -7416,10 +7416,12 @@ self.trigger_emergency_exits();
         plog!(self, "|-weather|{}", crate::battle_protocol::weather_id(w));
         // PR-LC1: weather field changed — refresh cache.
         self.sync_weather_terrain_cache();
+        // The weather's durationCallback reads source.hasItem, false under Magic
+        // Room, Embargo or Klutz (data/conditions.ts sandstorm et al.).
         let item_id = self
             .side(actor_side)
             .active_mon(actor_slot as usize)
-            .map(|m| m.item_id)
+            .map(|m| m.effective_item_id())
             .unwrap_or(u16::MAX);
         let extended = matches!(
             (w, item_id),
