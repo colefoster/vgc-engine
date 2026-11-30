@@ -627,11 +627,12 @@ pub struct Battle {
     /// between actions.
     #[serde(skip)]
     pub(crate) encore_charge: Option<(SideRef, u8, u16)>,
-    /// The status move being resolved swapped abilities: Skill Swap succeeds
-    /// even between two holders of the same ability (sim/battle.ts skillSwap,
-    /// gen 6+). Reset with each status move's snapshot.
+    /// The status move being resolved did its onHit even if the state reads
+    /// the same: Skill Swap between two holders of one ability (sim/battle.ts
+    /// skillSwap, gen 6+), Reflect Type onto a mon of that typing
+    /// (data/moves.ts reflecttype). Reset with each status move's snapshot.
     #[serde(skip)]
-    skill_swap_done: bool,
+    status_effect_done: bool,
     /// Mirror Armor bounced a drop of the status move being resolved onto its
     /// user: the target's boost() failed, so the stages it moved on the user
     /// are not the move's effect (data/abilities.ts mirrorarmor). Reset with
@@ -1150,7 +1151,7 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             ps_encore_before_turn: false,
             encore_charge: None,
-            skill_swap_done: false,
+            status_effect_done: false,
             mirror_bounced: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
@@ -9398,7 +9399,7 @@ self.trigger_emergency_exits();
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
             };
-            self.skill_swap_done = false;
+            self.status_effect_done = false;
             self.mirror_bounced = false;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
@@ -18604,8 +18605,9 @@ self.trigger_emergency_exits();
             "corrosivegas" => true,
             // onHit copies the stages, even all zero, and returns nothing.
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
-            // skillSwap swaps (and succeeds) even when both have the same ability.
-            "skillswap" if self.skill_swap_done => true,
+            // skillSwap swaps (and succeeds) even when both have the same ability;
+            // Reflect Type's onHit returns nothing once it printed its -start.
+            "skillswap" | "reflecttype" if self.status_effect_done => true,
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // A drop Mirror Armor bounced failed on the target: the user's moved
@@ -18967,7 +18969,7 @@ self.trigger_emergency_exits();
                     }
                 }
                 self.status_bounced = true;
-                self.skill_swap_done = false;
+                self.status_effect_done = false;
                 self.mirror_bounced = false;
                 let before = self.status_effect_snapshot();
                 self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
@@ -25185,6 +25187,7 @@ self.trigger_emergency_exits();
                     let of = self.p_ident(ts, tslot);
                     pmon!(self, "-start", actor_side, actor_slot, "|typechange|[from] move: Reflect Type|[of] {of}");
                 }
+                self.status_effect_done = true;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     let (old, n_old) = a.effective_types();
                     let was_unseen = a.type_unseen;
@@ -25564,7 +25567,7 @@ self.trigger_emergency_exits();
                             t.ability_override = source_eff_id;
                             t.protean_used = false;
                         }
-                        self.skill_swap_done = true;
+                        self.status_effect_done = true;
                         // battle.skillSwap's `-activate` (sim/battle.ts:1325-1332).
                         if self.plog() {
                             let of = self.p_ident(ts, tslot);
