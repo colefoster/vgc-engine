@@ -981,6 +981,10 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_status_fnt: [u8; 2],
+    /// Transient: Perish Song left the battle decided, and the residual runs on
+    /// to its next faintMessages (`resolve_end_of_turn`).
+    #[serde(skip)]
+    pub(crate) res_run_out: bool,
     /// `ps-rng` only, transient: this residual's handler order; see [`ResSeq`].
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
@@ -1241,6 +1245,7 @@ impl Battle {
             ps_recharge_changed: [0; 2],
             #[cfg(feature = "ps-rng")]
             ps_status_fnt: [0; 2],
+            res_run_out: false,
             #[cfg(feature = "ps-rng")]
             ps_res_seq: ResSeq::default(),
             #[cfg(feature = "ps-rng")]
@@ -20870,7 +20875,13 @@ self.trigger_emergency_exits();
         // Their handlers (order <= 22, or field and side) run before Perish Song's KO.
         self.p_residual_timer_ends();
         self.eot_perish_song(perish_order);
-        if self.eot_decided() { break 'res; }
+        // A count that ran out only queues its faint (sim/battle.ts:515-521): the
+        // handlers up to the next faintMessages still run, and the log drops what
+        // follows that one (`p_res_close`).
+        if self.eot_decided() {
+            if !self.plog() { break 'res; }
+            self.res_run_out = true;
+        }
         // After Yawn (order 23): data/moves.ts uproar condition, order 28.
         self.eot_uproar();
         self.eot_late_item_residual();
@@ -20905,6 +20916,7 @@ self.trigger_emergency_exits();
             }
         }
         }
+        self.res_run_out = false;
         self.flush_foe_boost_copies();
         self.p_res_close();
         // The residual action's faintMessages, before its Update.
@@ -22409,7 +22421,7 @@ self.trigger_emergency_exits();
     /// battle (sim/battle.ts:560-566).
     #[inline]
     fn eot_decided(&self) -> bool {
-        self.p1.is_defeated() || self.p2.is_defeated()
+        !self.res_run_out && (self.p1.is_defeated() || self.p2.is_defeated())
     }
 
     /// The Perish Song holders in the order PS runs their residual handlers:
