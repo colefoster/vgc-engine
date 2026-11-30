@@ -2926,6 +2926,10 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                 r.item_id = partner_item;
                 r.sync_can_mega_evolve();
             }
+            // setItem runs the item's Start before Symbiosis prints its own line:
+            // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
+            // airballoon onStart; data/abilities.ts symbiosis).
+            battle.p_air_balloon(side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);
