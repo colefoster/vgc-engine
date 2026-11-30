@@ -2692,6 +2692,87 @@ pub fn on_damaging_hit(
         }
     }
 
+    // Wandering Spirit — PS data/abilities.ts:wanderingspirit. On a
+    // contact hit, swap abilities between holder and attacker (unless
+    // the attacker's ability is in the un-swappable list). Coverage
+    // cut matches Mummy: alive + contact + ids both real + ids differ;
+    // permanent-ability gate deferred. Runerigus signature.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Wandering_Spirit_(Ability)>.
+    // The holder's onDamagingHit runs ahead of the attacker's onSourceDamagingHit
+    // (Poison Touch, Toxic Chain): findEventHandlers lists the target's handlers
+    // first and neither has an order (sim/battle.ts runEvent, compareLeftToRightOrder).
+    if ability_id == data::ability_id::WANDERINGSPIRIT && move_makes_contact_from_attacker {
+        let attacker_alive = battle
+            .side(attacker_side)
+            .active_mon(attacker_slot as usize)
+            .is_some_and(|a| a.is_alive());
+        let attacker_id = battle
+            .side(attacker_side)
+            .active_mon(attacker_slot as usize)
+            .map(current_ability)
+            .unwrap_or(u16::MAX);
+        let target_id = battle
+            .side(target_side)
+            .active_mon(target_slot as usize)
+            .map(current_ability)
+            .unwrap_or(u16::MAX);
+        // Ability Shield on either side cancels the swap — PS gates the
+        // swap on both `onSetAbility` (attacker) and `onCopyAbility`
+        // (target self).
+        let attacker_shielded = battle
+            .side(attacker_side)
+            .active_mon(attacker_slot as usize)
+            .is_some_and(has_ability_shield);
+        let target_shielded = battle
+            .side(target_side)
+            .active_mon(target_slot as usize)
+            .is_some_and(has_ability_shield);
+        // wanderingspirit onDamagingHit: `source.getAbility().flags['failskillswap']`
+        // leaves it alone (data/abilities.ts).
+        if attacker_alive
+            && attacker_id != u16::MAX
+            && target_id != u16::MAX
+            && !attacker_shielded
+            && !target_shielded
+            && !crate::battle::ability_fails_skill_swap(data::ABILITIES[attacker_id as usize].slug)
+        {
+            if let Some(a) = battle
+                .side_mut(attacker_side)
+                .active_mon_mut(attacker_slot as usize)
+            {
+                a.ability_override = target_id;
+                a.protean_used = false;
+            }
+            if let Some(t) = battle
+                .side_mut(target_side)
+                .active_mon_mut(target_slot as usize)
+            {
+                t.ability_override = attacker_id;
+                t.protean_used = false;
+            }
+            // battle.skillSwap(source = attacker, target = holder)
+            // (sim/battle.ts:1325-1332).
+            if battle.plog() {
+                let of = battle.p_ident(target_side, target_slot);
+                if attacker_side == target_side {
+                    pmon!(battle, "-activate", attacker_side, attacker_slot, "|Skill Swap|||[of] {of}");
+                    battle.p_push("|-hint|Skill Swap does not announce the abilities of the Pokémon when used between allies.".to_string());
+                } else {
+                    pmon!(battle, "-activate", attacker_side, attacker_slot, "|Skill Swap|{}|{}|[of] {of}", crate::battle_protocol::ability_name(target_id), crate::battle_protocol::ability_name(attacker_id));
+                }
+            }
+            // skillSwap's End for the lost abilities (sim/battle.ts skillSwap).
+            battle.p_swap_end_lines(attacker_side, attacker_slot, attacker_id);
+            // battle.skillSwap ends with singleEvent('Start') for each new ability.
+            on_start(battle, target_side, target_slot);
+            on_start(battle, attacker_side, attacker_slot);
+            // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
+            if attacker_id == data::ability_id::BERSERK && target_alive && !sheer_force {
+                berserk_after_move_secondary(battle, target_side, target_slot);
+            }
+        }
+    }
+
     // Poison Touch — PS `data/abilities.ts:3325`:
     //   onSourceDamagingHit(damage, target, source, move) {
     //     if (target.hasAbility('shielddust') || target.hasItem('covertcloak')) return;
@@ -2766,83 +2847,6 @@ pub fn on_damaging_hit(
         magician_steal(battle, target_side, target_slot, move_id, attacker_side, attacker_slot);
     }
 
-    // Wandering Spirit — PS data/abilities.ts:wanderingspirit. On a
-    // contact hit, swap abilities between holder and attacker (unless
-    // the attacker's ability is in the un-swappable list). Coverage
-    // cut matches Mummy: alive + contact + ids both real + ids differ;
-    // permanent-ability gate deferred. Runerigus signature.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Wandering_Spirit_(Ability)>.
-    if ability_id == data::ability_id::WANDERINGSPIRIT && move_makes_contact_from_attacker {
-        let attacker_alive = battle
-            .side(attacker_side)
-            .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.is_alive());
-        let attacker_id = battle
-            .side(attacker_side)
-            .active_mon(attacker_slot as usize)
-            .map(current_ability)
-            .unwrap_or(u16::MAX);
-        let target_id = battle
-            .side(target_side)
-            .active_mon(target_slot as usize)
-            .map(current_ability)
-            .unwrap_or(u16::MAX);
-        // Ability Shield on either side cancels the swap — PS gates the
-        // swap on both `onSetAbility` (attacker) and `onCopyAbility`
-        // (target self).
-        let attacker_shielded = battle
-            .side(attacker_side)
-            .active_mon(attacker_slot as usize)
-            .is_some_and(has_ability_shield);
-        let target_shielded = battle
-            .side(target_side)
-            .active_mon(target_slot as usize)
-            .is_some_and(has_ability_shield);
-        // wanderingspirit onDamagingHit: `source.getAbility().flags['failskillswap']`
-        // leaves it alone (data/abilities.ts).
-        if attacker_alive
-            && attacker_id != u16::MAX
-            && target_id != u16::MAX
-            && !attacker_shielded
-            && !target_shielded
-            && !crate::battle::ability_fails_skill_swap(data::ABILITIES[attacker_id as usize].slug)
-        {
-            if let Some(a) = battle
-                .side_mut(attacker_side)
-                .active_mon_mut(attacker_slot as usize)
-            {
-                a.ability_override = target_id;
-                a.protean_used = false;
-            }
-            if let Some(t) = battle
-                .side_mut(target_side)
-                .active_mon_mut(target_slot as usize)
-            {
-                t.ability_override = attacker_id;
-                t.protean_used = false;
-            }
-            // battle.skillSwap(source = attacker, target = holder)
-            // (sim/battle.ts:1325-1332).
-            if battle.plog() {
-                let of = battle.p_ident(target_side, target_slot);
-                if attacker_side == target_side {
-                    pmon!(battle, "-activate", attacker_side, attacker_slot, "|Skill Swap|||[of] {of}");
-                    battle.p_push("|-hint|Skill Swap does not announce the abilities of the Pokémon when used between allies.".to_string());
-                } else {
-                    pmon!(battle, "-activate", attacker_side, attacker_slot, "|Skill Swap|{}|{}|[of] {of}", crate::battle_protocol::ability_name(target_id), crate::battle_protocol::ability_name(attacker_id));
-                }
-            }
-            // skillSwap's End for the lost abilities (sim/battle.ts skillSwap).
-            battle.p_swap_end_lines(attacker_side, attacker_slot, attacker_id);
-            // battle.skillSwap ends with singleEvent('Start') for each new ability.
-            on_start(battle, target_side, target_slot);
-            on_start(battle, attacker_side, attacker_slot);
-            // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
-            if attacker_id == data::ability_id::BERSERK && target_alive && !sheer_force {
-                berserk_after_move_secondary(battle, target_side, target_slot);
-            }
-        }
-    }
 }
 
 /// berserk onAfterMoveSecondary (data/abilities.ts): +1 SpA when the move took
