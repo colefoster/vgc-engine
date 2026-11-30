@@ -2117,24 +2117,7 @@ pub fn on_damaging_hit(
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
     if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force {
-        if let Some(t) = battle.side(target_side).active_mon(target_slot as usize) {
-            let max = t.stats.hp as u32;
-            let post = t.current_hp as u32;
-            let dmg = t.last_damage_taken as u32;
-            let pre = post + dmg;
-            let half = max / 2;
-            // Crossed the half line: pre > half AND post <= half.
-            if pre > half && post <= half && dmg > 0 {
-                battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
-                // berserk onAfterMoveSecondary: after the hit loop's Update.
-                let saved = battle.p_key_save();
-                battle.p_set_hit(255);
-                battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
-                // Berserk self-boost (+1 SpA) on crossing 50%.
-                battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
-                battle.p_key_restore(saved);
-            }
-        }
+        berserk_after_move_secondary(battle, target_side, target_slot);
     }
     // Justified — PS `data/abilities.ts:justified`:
     //   onDamagingHit(damage, target, source, move) {
@@ -2854,7 +2837,33 @@ pub fn on_damaging_hit(
             // battle.skillSwap ends with singleEvent('Start') for each new ability.
             on_start(battle, target_side, target_slot);
             on_start(battle, attacker_side, attacker_slot);
+            // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
+            if attacker_id == data::ability_id::BERSERK && target_alive && !sheer_force {
+                berserk_after_move_secondary(battle, target_side, target_slot);
+            }
         }
+    }
+}
+
+/// berserk onAfterMoveSecondary (data/abilities.ts): +1 SpA when the move took
+/// the holder from above half its HP to half or less.
+fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, target_slot: u8) {
+    let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
+    let max = t.stats.hp as u32;
+    let post = t.current_hp as u32;
+    let dmg = t.last_damage_taken as u32;
+    let pre = post + dmg;
+    let half = max / 2;
+    // Crossed the half line: pre > half AND post <= half.
+    if pre > half && post <= half && dmg > 0 {
+        battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::BERSERK));
+        // berserk onAfterMoveSecondary: after the hit loop's Update.
+        let saved = battle.p_key_save();
+        battle.p_set_hit(255);
+        battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
+        // Berserk self-boost (+1 SpA) on crossing 50%.
+        battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
+        battle.p_key_restore(saved);
     }
 }
 
