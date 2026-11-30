@@ -6130,6 +6130,10 @@ self.trigger_emergency_exits();
             self.attract_update();
             self.update_hp_berries();
             self.in_residual = false;
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_res_seq = ResSeq::default();
+            }
             self.residual_emergency_exits(hp_before);
         }
         #[cfg(feature = "ps-rng")]
