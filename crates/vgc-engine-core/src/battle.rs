@@ -20168,7 +20168,13 @@ self.trigger_emergency_exits();
                         // The Leech Seed chip still drains the target, but a
                         // Heal-Blocked seeder gains no HP (PS `onTryHeal`).
                         if s.is_alive() && !s.is_heal_blocked() {
-                            s.current_hp = s.current_hp.saturating_add(actual).min(s.stats.hp);
+                            // Big Root's onTryHeal covers `leechseed`:
+                            // chainModify([5324, 4096]) (data/items.ts bigroot).
+                            let mut heal = actual as u32;
+                            if s.effective_item_id() == data::item_id::BIGROOT {
+                                heal = (heal * 5324 + 2047) / 4096;
+                            }
+                            s.current_hp = (s.current_hp as u32 + heal).min(s.stats.hp as u32) as u16;
                         }
                     }
                 }
