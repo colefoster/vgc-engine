@@ -10973,7 +10973,16 @@ self.trigger_emergency_exits();
             // for Flying-type defenders the chart returns 0 — that's
             // handled by a slug-override on the type chart side (added
             // alongside this PR, below).
-            if m.type_ == 8 && !defender_grounded && move_id != data::move_id::THOUSANDARROWS {
+            // runImmunity reads move.type after ModifyType: an Electrified
+            // Scorching Sands is no Ground move (data/moves.ts electrify).
+            let ground_move = m.type_ == 8
+                && crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
+                    weather: self.effective_weather(),
+                    terrain: self.terrain,
+                    champions: self.champions,
+                    ..DamageContext::default()
+                }) == 8;
+            if ground_move && !defender_grounded && move_id != data::move_id::THOUSANDARROWS {
                 // runImmunity's Ground check (sim/pokemon.ts runImmunity).
                 self.p_tag(crate::protocol::step::TYPE_IMMUNE, tside, tslot);
                 // runImmunity: isGrounded() is null (Levitate) only for a
