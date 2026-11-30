@@ -15240,6 +15240,11 @@ self.trigger_emergency_exits();
                 let mut inp = inv.inputs;
                 inp.crit = hc;
                 inp.defender_resist_berry = false;
+                // Each later hit runs getDamage again, on the field the
+                // earlier hits left: Seed Sower's Grassy Terrain or Sand Spit's
+                // sand from hit 1 (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+                inp.weather = self.effective_weather();
+                inp.terrain = self.terrain;
                 // A single-hit move only reaches a second hit through
                 // Parental Bond: x0.25 (data/mods/champions/scripts.ts:209).
                 inp.parental_bond_hit = hit_idx == 1 && data::MOVES[inv.move_id as usize].multihit_min == 0;
