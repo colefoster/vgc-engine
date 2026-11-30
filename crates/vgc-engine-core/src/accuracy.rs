@@ -66,6 +66,33 @@ pub(crate) fn effective_accuracy(
     damaging: bool,
     pending_kind: &[[u8; 2]; 2],
 ) -> AccuracyComputation {
+    effective_accuracy_at(
+        battle, attacker, defender, m, move_id, actor_side, actor_slot, tside, tslot,
+        attacker_ability_id, attacker_item_id, no_guard_pair, damaging, pending_kind, false,
+    )
+}
+
+/// [`effective_accuracy`], or with `later_hit` the check hitStepMoveHitLoop makes
+/// before hits 2+ of a `multiaccuracy` move (Triple Axel, Triple Kick, Population
+/// Bomb), which is not the same arithmetic.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn effective_accuracy_at(
+    battle: &Battle,
+    attacker: &Pokemon,
+    defender: &Pokemon,
+    m: &data::MoveDef,
+    move_id: u16,
+    actor_side: SideRef,
+    actor_slot: u8,
+    tside: SideRef,
+    tslot: u8,
+    attacker_ability_id: u16,
+    attacker_item_id: u16,
+    no_guard_pair: bool,
+    damaging: bool,
+    pending_kind: &[[u8; 2]; 2],
+    later_hit: bool,
+) -> AccuracyComputation {
     // Weather-modified base accuracy. See the inline call site for the PS
     // citations — the wiring is preserved verbatim.
     let weather_for_acc =
@@ -173,7 +200,7 @@ pub(crate) fn effective_accuracy(
             mult(4915);
         }
     }
-    if chain != 4096 {
+    if chain != 4096 && !later_hit {
         acc = ((acc * chain) + 2047) / 4096;
     }
     // ModifyBoost, then the stages. Unaware zeroes the other side's stage
@@ -188,6 +215,33 @@ pub(crate) fn effective_accuracy(
     } else {
         defender.boosts[6] as i32
     };
+    if later_hit {
+        // data/mods/champions/scripts.ts hitStepMoveHitLoop (as sim/battle-actions.ts):
+        // the stages come first, as float factors, the accuracy stage and then the
+        // evasion stage; runEvent('ModifyAccuracy') follows, and runEvent only applies
+        // its chained modifier to a whole number (sim/battle.ts runEvent:
+        // `relayVar === Math.abs(Math.floor(relayVar))`), so 90 at -1 is 67.5 whatever
+        // Sand Veil or Bright Powder say. `random(100) < accuracy` then hits.
+        const TABLE: [f64; 7] = [1.0, 4.0 / 3.0, 5.0 / 3.0, 2.0, 7.0 / 3.0, 8.0 / 3.0, 3.0];
+        let mut a = acc as f64;
+        let s = acc_stage.clamp(-6, 6);
+        if s > 0 {
+            a *= TABLE[s as usize];
+        } else {
+            a /= TABLE[(-s) as usize];
+        }
+        let e = eva_stage.clamp(-6, 6);
+        if e > 0 {
+            a /= TABLE[e as usize];
+        } else if e < 0 {
+            a *= TABLE[(-e) as usize];
+        }
+        if a == a.floor() {
+            a = (((a as u32 * chain) + 2047) / 4096) as f64;
+        }
+        // The caller's roll is `random(100) + 1`.
+        return AccuracyComputation { threshold: Some(a.ceil().min(100.0) as u32), consumed_micle: false };
+    }
     let boost = (acc_stage.clamp(-6, 6) - eva_stage).clamp(-6, 6);
     if boost > 0 {
         acc = acc * (3 + boost as u32) / 3;

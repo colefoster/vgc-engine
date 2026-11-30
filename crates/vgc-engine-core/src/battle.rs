@@ -12840,11 +12840,11 @@ self.trigger_emergency_exits();
             return false;
         }
         let m = &ctx.move_def;
-        let acc_comp = crate::accuracy::effective_accuracy(
+        let acc_comp = crate::accuracy::effective_accuracy_at(
             self, &ctx.attacker, &ctx.defender, m, ctx.move_id,
             ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot,
             ctx.attacker_ability_id, ctx.attacker_item_id, ctx.no_guard_pair,
-            ctx.damaging, &ctx.pending_kind,
+            ctx.damaging, &ctx.pending_kind, true,
         );
         if let Some(eff_acc) = acc_comp.threshold {
             // `damage_only` synth path: force hit / miss without a
