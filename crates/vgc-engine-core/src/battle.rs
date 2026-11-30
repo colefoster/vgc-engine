@@ -14157,6 +14157,14 @@ self.trigger_emergency_exits();
             self.p_tag(crate::protocol::step::AFTER_HIT, ctx.tside, ctx.tslot);
             let item_before = self.side(ctx.tside).active_mon(ctx.tslot as usize).map_or(u16::MAX, |t| t.item_id);
             self.thief_steal_item(ctx);
+            // source.setItem runs the item's Start: a stolen White Herb is used at once
+            // by a thief with a lowered stat, ahead of the move's own item lines
+            // (sim/pokemon.ts setItem; data/items.ts whiteherb onStart).
+            if item_before == data::item_id::WHITEHERB
+                && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.item_id == u16::MAX)
+            {
+                crate::item::white_herb_on_start(self, ctx.actor_side, ctx.actor_slot);
+            }
             // thief onAfterHit (data/moves.ts thief).
             if self.plog() && item_before != u16::MAX && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.item_id == u16::MAX) {
                 let of_user = self.p_ident(ctx.actor_side, ctx.actor_slot);
