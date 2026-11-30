@@ -15899,6 +15899,14 @@ self.trigger_emergency_exits();
                     // (sim/pokemon.ts:1473-1475); Champions' formeChange has no
                     // such default (data/mods/champions/scripts.ts:103).
                     if self.plog() {
+                        // The move's own onModifyMove runs before the ability's:
+                        // Struggle's `-activate` (sim/battle-actions.ts useMoveInner).
+                        if move_id == data::move_id::STRUGGLE {
+                            pmon!(self, "-activate", actor_side, actor_slot, "|move: Struggle");
+                            if let Some(l) = self.protocol.log_mut() {
+                                l.struggle_announced = true;
+                            }
+                        }
                         let name = data::SPECIES.get(target_species as usize).map(|s| s.name).unwrap_or("");
                         let from = if self.champions { "" } else { "|[from] ability: Stance Change" };
                         pmon!(self, "-formechange", actor_side, actor_slot, "|{name}|{from}");

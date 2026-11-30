@@ -1790,7 +1790,7 @@ impl Battle {
             self.p_push("|-hint|Body Press uses Def boosts when Wonder Room is active.".to_string());
         }
         // struggle onModifyMove, before the `|move|` line (data/moves.ts:18226).
-        if move_id == data::move_id::STRUGGLE {
+        if move_id == data::move_id::STRUGGLE && !self.protocol.log_mut().is_some_and(|l| std::mem::take(&mut l.struggle_announced)) {
             pmon!(self, "-activate", side, slot, "|move: Struggle");
         }
         // Expanding Force in Psychic Terrain re-picks its target after each
@@ -1849,6 +1849,7 @@ impl Battle {
     pub(crate) fn p_move_cancel(&mut self) {
         if let Some(l) = self.protocol.log_mut() {
             l.pending_move = None;
+            l.struggle_announced = false;
         }
     }
 

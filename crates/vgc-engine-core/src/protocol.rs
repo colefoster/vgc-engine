@@ -310,6 +310,8 @@ pub struct ProtocolLog {
     pub(crate) last_move: [[u16; 2]; 2],
     /// A defrost move thawed its user: print the cure after `|move|`.
     pub(crate) defrost_pending: bool,
+    /// Struggle's `-activate` already printed, ahead of Stance Change's forme change.
+    pub(crate) struggle_announced: bool,
     /// The next `apply_boosts` call's effect.
     pub(crate) boost_fx: BoostFx,
     /// The next status infliction's effect.
@@ -545,6 +547,7 @@ impl ProtocolLog {
             switch_ctx: None,
             last_move: [[u16::MAX; 2]; 2],
             defrost_pending: false,
+            struggle_announced: false,
             boost_fx: BoostFx::Move,
             status_fx: StatusFx::Plain,
             active_move: u16::MAX,
