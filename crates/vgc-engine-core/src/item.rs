@@ -106,8 +106,10 @@ pub fn try_consume_type_resist_berry(
     // eatItem's runEvent('EatItem'), ahead of onEat's return (sim/pokemon.ts eatItem,
     // data/abilities.ts cheekpouch).
     on_eat_item_event(battle, target_side, target_slot, item_id, None);
-    battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
+    // eatItem ends with runEvent('AfterUseItem') (Symbiosis), before the berry's
+    // own `[weaken]` line (sim/pokemon.ts eatItem).
     maybe_on_item_consumed(battle, target_side, target_slot, item_id);
+    battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
     true
 }
 
@@ -1645,8 +1647,10 @@ pub(crate) fn try_consume_mental_herb(battle: &mut Battle, side: SideRef, slot: 
         m.consume_item();
     }
     battle.p_item_line("-enditem", side, slot, item_id, "");
-    mental_herb_end(battle, side, slot, kinds);
+    // useItem ends with runEvent('AfterUseItem') (Symbiosis), before the
+    // volatiles go (sim/pokemon.ts useItem, data/items.ts mentalherb).
     maybe_on_item_consumed(battle, side, slot, item_id);
+    mental_herb_end(battle, side, slot, kinds);
 }
 
 fn mental_herb_end(battle: &mut Battle, side: SideRef, slot: u8, kinds: [(crate::pokemon::VolatileKind, &str); 6]) {
