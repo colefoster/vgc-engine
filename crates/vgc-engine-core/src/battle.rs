@@ -696,6 +696,12 @@ pub struct Battle {
     /// reachable joint states). Never serialized — recomputed per action.
     #[serde(skip)]
     pub(crate) multi_targeted_defenders: u8,
+    /// Transient (move-scoped): the targets of the spread move being resolved that
+    /// have not taken their hit yet (bit = side * 2 + slot). spreadMoveHit damages
+    /// every target before the hit's one eachEvent('Update'), so a hit's Update
+    /// leaves these to their own. Never serialized: set per target in the hit loop.
+    #[serde(skip)]
+    pub(crate) spread_unhit: u8,
     /// Transient (step-scoped) bitset of absolute active slots for which a
     /// SPREAD hit MAY still receive per-site hp_bucket segmentation this
     /// turn (Phase 1 of the coupling-graph plan,
@@ -1052,6 +1058,7 @@ impl Battle {
             fling_pending: None,
             healing_wish: [[false; 2]; 2],
             multi_targeted_defenders: 0,
+            spread_unhit: 0,
             spread_segmentable_defenders: 0,
             weather: crate::weather::Weather::None, weather_turns: 0,
             terrain: crate::terrain::Terrain::None, terrain_turns: 0,
@@ -9742,6 +9749,12 @@ self.trigger_emergency_exits();
         // Seed Sower or Sand Spit does not reach a later target's damage.
         let spread_field = (self.effective_weather(), self.terrain);
         for (ti, &(tside, tslot)) in targets.iter().enumerate() {
+            // Dragon Darts' hits are separate spreadMoveHit calls, each with its Update.
+            self.spread_unhit = if darts_phase[ti] != 0 {
+                0
+            } else {
+                targets.iter().skip(ti + 1).fold(0u8, |m, &(s, sl)| m | 1 << (s as u8 * 2 + sl.min(1)))
+            };
             if darts_phase[ti] == 2 && !darts_pass[ti - 2] {
                 continue;
             }
@@ -14151,6 +14164,12 @@ self.trigger_emergency_exits();
             for &(s, sl) in &order[..k] {
                 if (s, sl) == (ctx.actor_side, ctx.actor_slot) {
                     self.flush_fling_item();
+                }
+                // A spread move damages every target before its one Update
+                // (data/mods/champions/scripts.ts spreadMoveHit): a target still
+                // to be hit eats and cures in its own hit's pass, after its damage.
+                if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
+                    continue;
                 }
                 let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
                 crate::item::on_after_damage(self, s, sl, &mut rng);
