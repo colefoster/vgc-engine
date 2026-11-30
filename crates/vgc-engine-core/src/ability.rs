@@ -1595,7 +1595,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
     // Harvest — PS data/abilities.ts:1800 onResidual: in sun (no roll) or
     // on randomChance(1, 2), an itemless holder regains its last-used berry.
     if ability_id == data::ability_id::HARVEST {
-        let sunny = matches!(battle.weather, crate::weather::Weather::Sun);
+        // field.isWeather reads effectiveWeather: Cloud Nine / Air Lock hide the sun.
+        let sunny = matches!(battle.effective_weather(), crate::weather::Weather::Sun);
         if sunny || proc_chance(battle, rng, (side, slot), ability_id, 1, 2) {
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 let last = m.consumed_item;
