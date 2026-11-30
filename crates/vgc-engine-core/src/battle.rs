@@ -9936,10 +9936,14 @@ self.trigger_emergency_exits();
         // spreadMoveHit): a terrain Seed Sower sets on the first hit retypes a
         // Mimicry target too late for this move.
         let mut type_snap = [([255u8; 2], 255u8, false); 4];
+        // Its stat stages likewise: a Grassy Seed that terrain triggers boosts
+        // after this move's damage (data/items.ts grassyseed onTerrainChange).
+        let mut boost_snap = [[0i8; 7]; 4];
         if targets.len() > 1 {
             for (i, &(s, sl)) in targets.iter().enumerate().take(4) {
                 if let Some(d) = self.side(s).active_mon(sl as usize) {
                     type_snap[i] = (d.type_override, d.added_type, true);
+                    boost_snap[i] = d.boosts;
                 }
             }
         }
@@ -9958,6 +9962,9 @@ self.trigger_emergency_exits();
                     if let Some(&(over, added, true)) = type_snap.get(ti) {
                         d.type_override = over;
                         d.added_type = added;
+                        if darts_phase[ti] == 0 {
+                            d.boosts = boost_snap[ti];
+                        }
                     }
                     d
                 }
