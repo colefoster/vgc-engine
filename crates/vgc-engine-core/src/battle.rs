@@ -10907,7 +10907,11 @@ self.trigger_emergency_exits();
                         matches!(pending_kind[sd as usize][sl], 1 | 2)
                             && !(sd == actor_side && sl == actor_slot as usize)
                             && !self.replaced_mid_turn[sd as usize][sl]
-                            && self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive())
+                            // A spread move's damage is worked out for every target
+                            // before any is dealt (spreadMoveHit): a target it has
+                            // just KO'd was still going to move.
+                            && (self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive())
+                                || (is_spread && targets.iter().any(|&t| t == (sd, sl as u8))))
                     })
                 }),
                 champions: self.champions,
