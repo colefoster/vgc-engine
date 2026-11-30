@@ -9243,6 +9243,13 @@ self.trigger_emergency_exits();
         let ally_down = m.target == 2
             && self.format().active_count() > 1
             && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| !t.is_alive());
+        // Standard Curse's onModifyMove makes a non-Ghost user's Curse a
+        // self move before Protean's PrepareHit retype (data/moves.ts curse).
+        if !self.champions && move_id == data::move_id::CURSE && self.called_from == u16::MAX {
+            let (types, n) = attacker.effective_types();
+            self.curse_self_queued[actor_side as usize][(actor_slot as usize).min(1)] =
+                !(types[..n as usize].contains(&13) || attacker.added_type == 13);
+        }
         if !is_stall_prepare_hit_move(move_id) && !ally_down {
             if let Some(t) = self.protean_prepare_hit(actor_side, actor_slot, move_id, &attacker) {
                 // Refresh the attacker SNAPSHOT (cloned at the top of this
@@ -25484,6 +25491,9 @@ self.trigger_emergency_exits();
                 // Ghost user: pick the target foe (chosen if valid, else the
                 // resolved single-target fallback / bounce target).
                 let tgt = match target {
+                    // Standard Curse pinned to a user Protean made a Ghost:
+                    // the volatile lands on the user (data/moves.ts curse).
+                    _ if pinned && !self.champions => Some((actor_side, actor_slot)),
                     _ if pinned => {
                         let pick = self.random_target_for(actor_side, actor_slot, move_id).map(|t| (t.side, t.slot));
                         if let Some(t) = pick.and_then(|(ps, pslot)| self.side_mut(ps).active_mon_mut(pslot as usize)) {
