@@ -19551,6 +19551,9 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        // The action's Update comes after the drags (sim/battle.ts runAction): a
+        // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
+        self.update_hp_berries();
         // The action's Update sees the source gone (data/moves.ts attract onUpdate).
         self.attract_update();
     }
