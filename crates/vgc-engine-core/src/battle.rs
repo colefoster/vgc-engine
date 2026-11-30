@@ -5410,7 +5410,8 @@ self.trigger_emergency_exits();
                 };
                 let mut charged = false;
                 if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
-                    if a.is_alive() && a.moves.get(move_slot as usize) == Some(&data::move_id::BEAKBLAST) {
+                    // A recharging mon's action is `recharge`, whatever slot the choice names.
+                    if a.is_alive() && !a.must_recharge && a.moves.get(move_slot as usize) == Some(&data::move_id::BEAKBLAST) {
                         let _ = a.volatiles.add(crate::pokemon::Volatile {
                             kind: crate::pokemon::VolatileKind::BeakBlast,
                             turns_remaining: 1,
