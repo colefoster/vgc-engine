@@ -9663,6 +9663,7 @@ self.trigger_emergency_exits();
                     self.p_push("|-ohko".to_string());
                     pmon!(self, "-end", tside, tslot, "|Substitute");
                     any_damage_dealt = any_damage_dealt.saturating_add(1);
+                    move_hit = true;
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
                         self.ps_loop_hits = self.ps_loop_hits.max(1);
@@ -9727,6 +9728,8 @@ self.trigger_emergency_exits();
                     }
                 }
                 any_damage_dealt = any_damage_dealt.saturating_add(capped);
+                // The hit landed: moveThisTurnResult is true.
+                move_hit = true;
                 // An OHKO runs the same hit loop (data/mods/champions/scripts.ts).
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
