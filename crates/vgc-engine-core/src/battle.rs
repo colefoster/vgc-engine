@@ -5317,6 +5317,8 @@ self.trigger_emergency_exits();
         }
         let megas = self.mega_order(p1_choices, p2_choices);
         let charges = self.charge_order(p1_choices, p2_choices);
+        // Read: nothing of the commit sort outlives the step (a reload starts clean).
+        self.commit_charge_order = ([(0, 0); 4], 0);
         self.apply_pre_turn_switches(p1_choices, p2_choices);
         // The switch actions' faintMessages (a Pursuit KO).
         self.faint_forme_cleanup();
@@ -20866,6 +20868,8 @@ self.trigger_emergency_exits();
     }
 
     fn white_herb_after_move(&mut self) {
+        // The move is over: its Destiny Bond victims have fainted for good.
+        self.destiny_bond_downed = 0;
         self.locked_move_after_move();
         self.flush_foe_boost_copies();
         if !self.white_herb_move_defer {
