@@ -9569,15 +9569,12 @@ self.trigger_emergency_exits();
                 // path; Sheer Cold vs Ice-type immunity is OHKO-specific
                 // and handled here). For Fissure, also check the
                 // grounding immunity inline.
-                let def_types = defender.species().types;
-                let def_ntypes = defender.species().num_types as usize;
-                let is_ice = (0..def_ntypes).any(|i| def_types[i] == 5); // Ice = 5
-                if move_id == data::move_id::SHEERCOLD && is_ice {
-                    // sim/battle-actions.ts hitStepAccuracy: `-immune|[ohko]`.
-                    self.p_tag(crate::protocol::step::ACCURACY, tside, tslot);
-                    pmon!(self, "-immune", tside, tslot, "|[ohko]");
-                    continue;
-                }
+                // `target.hasType('Ice')` reads the current types (sim/pokemon.ts
+                // getTypes): Protean, Soak, an added type.
+                let is_ice = {
+                    let (t, n) = defender.effective_types();
+                    t[..n as usize].contains(&5) || defender.added_type == 5 // Ice = 5
+                };
                 // Normal-type Horn Drill and Guillotine into a Ghost:
                 // hitStepTypeImmunity, before accuracy (sim/battle-actions.ts).
                 if matches!(move_id, data::move_id::HORNDRILL | data::move_id::GUILLOTINE) {
@@ -9625,17 +9622,19 @@ self.trigger_emergency_exits();
                     pmon!(self, "-immune", tside, tslot, "|[from] ability: Sturdy");
                     continue;
                 }
-                // Level gate: user must be >= target level.
-                if attacker.level < defender.level {
+                // hitStepAccuracy's gate, after TryHit: the user must be >= the target's
+                // level, and Sheer Cold never hits an Ice type.
+                if attacker.level < defender.level || (move_id == data::move_id::SHEERCOLD && is_ice) {
                     self.p_tag(crate::protocol::step::ACCURACY, tside, tslot);
                     pmon!(self, "-immune", tside, tslot, "|[ohko]");
                     continue;
                 }
                 // Accuracy: 30 + (user.level - target.level), capped 100.
                 // Sheer Cold: 20 base if user is not Ice-type.
-                let attacker_types = attacker.species().types;
-                let attacker_ntypes = attacker.species().num_types as usize;
-                let user_is_ice = (0..attacker_ntypes).any(|i| attacker_types[i] == 5);
+                let user_is_ice = {
+                    let (t, n) = attacker.effective_types();
+                    t[..n as usize].contains(&5) || attacker.added_type == 5
+                };
                 let base = if move_id == data::move_id::SHEERCOLD && !user_is_ice { 20u32 } else { 30u32 };
                 let eff_acc = (base + (attacker.level as u32 - defender.level as u32)).min(100);
                 // No Guard (PS `onAnyAccuracy` → true) auto-hits OHKO moves
