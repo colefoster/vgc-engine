@@ -6777,6 +6777,7 @@ self.trigger_emergency_exits();
             incoming.turns_active = 0;
             incoming.move_actions = 0;
             incoming.added_type = 255;
+            incoming.ripen_berry_weaken = false;
             incoming.type_unseen = false;
             incoming.release_borrowed_slot();
             incoming.foe_hit_slot = 0;
@@ -11207,6 +11208,12 @@ self.trigger_emergency_exits();
             // damage-modifier the holder's item can do — it runs before
             // Sub interception so the sub sees the halved value too.
             if fixed_dmg_snapshot.is_none() && dmg > 0 {
+                // ripen onSourceModifyDamage spent its armed halving in this calc.
+                if defender.ripen_berry_weaken {
+                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                        d.ripen_berry_weaken = false;
+                    }
+                }
                 // The berry's onSourceModifyDamage, in this target's damage
                 // calc after its effectiveness line.
                 self.p_tag(crate::protocol::step::CALC, tside, tslot);
@@ -11593,9 +11600,16 @@ self.trigger_emergency_exits();
         if berry == u16::MAX {
             return;
         }
-        self.p_item_line("-enditem", side, slot, berry, "|[eat]");
+        // A forced eat skips TryEatItem: Ripen does not announce itself.
+        if self.plog() {
+            pmon!(self, "-enditem", side, slot, "|{}|[eat]", crate::battle_protocol::item_name(berry));
+        }
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
+            // ripen onEatItem (data/abilities.ts): a resist berry arms the halving.
+            if m.effective_ability_id() == data::ability_id::RIPEN {
+                m.ripen_berry_weaken = crate::item::is_type_resist_berry(berry);
+            }
         }
         let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
         crate::item::cud_chew_reeat(self, side, slot, berry, &mut rng);
@@ -15197,6 +15211,14 @@ self.trigger_emergency_exits();
                 inp.crit = hc;
                 // A resist berry is eaten on the first hit at most.
                 inp.defender_resist_berry = false;
+                // ripen's armed halving went with the first hit.
+                let unarmed;
+                let defender = if defender.ripen_berry_weaken {
+                    unarmed = { let mut d = defender.clone(); d.ripen_berry_weaken = false; d };
+                    &unarmed
+                } else {
+                    defender
+                };
                 let member_bp = 5 + (inv.beat_up_base_atks[hit_idx as usize] as u32 / 10);
                 // Beat Up multi-hit: per-member damage depends on ally HP and
                 // count varies; KO partition is too entangled. Pass `None`.
@@ -15237,6 +15259,14 @@ self.trigger_emergency_exits();
                 let mut inp = inv.inputs;
                 inp.crit = hc;
                 inp.defender_resist_berry = false;
+                // ripen's armed halving went with the first hit.
+                let unarmed;
+                let defender = if defender.ripen_berry_weaken {
+                    unarmed = { let mut d = defender.clone(); d.ripen_berry_weaken = false; d };
+                    &unarmed
+                } else {
+                    defender
+                };
                 // A single-hit move only reaches a second hit through
                 // Parental Bond: x0.25 (data/mods/champions/scripts.ts:209).
                 inp.parental_bond_hit = hit_idx == 1 && data::MOVES[inv.move_id as usize].multihit_min == 0;

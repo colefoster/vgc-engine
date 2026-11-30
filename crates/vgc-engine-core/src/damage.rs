@@ -2828,6 +2828,9 @@ pub(crate) fn calculate_damage_with_bp(
         if defender.effective_ability_id() == data::ability_id::RIPEN {
             dmg_mod = chain_modify(dmg_mod, 2048, 4096);
         }
+    } else if defender.ripen_berry_weaken && defender.effective_ability_id() == data::ability_id::RIPEN {
+        // A resist berry eaten earlier (Teatime) left berryWeaken set.
+        dmg_mod = chain_modify(dmg_mod, 2048, 4096);
     }
 
     // Apply the whole ModifyDamage chain in a single pokeRound (PS parity).

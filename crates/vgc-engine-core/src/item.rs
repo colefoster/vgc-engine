@@ -120,6 +120,17 @@ pub fn try_consume_type_resist_berry(
 /// `move.type` after onModifyType), and the super-effective gate is PS's
 /// `getMoveHitData(move).typeMod > 0`: effectiveness against the
 /// defender's current (Tera, Soak, Burn Up ...) types.
+/// The resist berries of ripen onEatItem's `weakenBerries` (data/abilities.ts).
+pub fn is_type_resist_berry(item_id: u16) -> bool {
+    use data::item_id as I;
+    matches!(
+        item_id,
+        I::OCCABERRY | I::PASSHOBERRY | I::WACANBERRY | I::RINDOBERRY | I::YACHEBERRY | I::CHOPLEBERRY
+            | I::KEBIABERRY | I::SHUCABERRY | I::COBABERRY | I::PAYAPABERRY | I::TANGABERRY | I::CHARTIBERRY
+            | I::KASIBBERRY | I::HABANBERRY | I::COLBURBERRY | I::BABIRIBERRY | I::ROSELIBERRY | I::CHILANBERRY
+    )
+}
+
 pub fn type_resist_berry_fires(
     battle: &Battle,
     target_side: SideRef,
