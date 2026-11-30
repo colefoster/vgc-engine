@@ -3476,7 +3476,7 @@ self.trigger_emergency_exits();
     /// `setSpecies` resets it to the raw Speed stat: switch-out, faint and
     /// forme changes such as Mega Evolution (sim/pokemon.ts:1418, :1559).
     #[cfg(feature = "ps-rng")]
-    fn ps_speed(&self, side: SideRef, slot: usize) -> Option<i64> {
+    pub(crate) fn ps_speed(&self, side: SideRef, slot: usize) -> Option<i64> {
         let s = self.side(side);
         let m = s.active_mon(slot)?;
         if !m.is_alive() && self.ps_entry_ko & (1 << (side as usize * 2 + slot.min(1))) == 0 {
@@ -11465,6 +11465,12 @@ self.trigger_emergency_exits();
             // the keyed gate here (same per-target move context) and feed the
             // doubled BP through roll_initial_damage's bp_override seam (x2 is
             // exact, no rounding). No Champions override.
+            // runEvent('BasePower') sorts its handlers before Fickle Beam's
+            // onBasePower draws (sim/battle-actions.ts getDamage).
+            #[cfg(feature = "ps-rng")]
+            if fixed_damage.is_none() {
+                self.ps_base_power_ties((actor_side, actor_slot), (tside, tslot));
+            }
             let fickle_override = if move_id == data::move_id::FICKLEBEAM
                 && fixed_damage.is_none()
                 && self.rng.chance_keyed(3, 10)
@@ -11612,6 +11618,11 @@ self.trigger_emergency_exits();
                     None
                 }
             };
+            #[cfg(feature = "ps-rng")]
+            if fixed_damage.is_none() {
+                let stats = crate::ps_events::ps_damage_stat_events(&attacker, move_id, inputs.ssa_physical);
+                self.ps_damage_stat_ties((actor_side, actor_slot), (tside, tslot), stats);
+            }
             let (mut dmg, beat_up_ctx_opt) =
                 self.roll_initial_damage(&attacker, &defender, move_id, fixed_damage, inputs, fickle_override, ko_split_hp);
             #[cfg(feature = "ps-rng")]
@@ -11835,6 +11846,8 @@ self.trigger_emergency_exits();
                 crit_stage,
                 base_hit_dmg,
                 fixed_dmg_snapshot,
+                #[cfg(feature = "ps-rng")]
+                ps_pair: (actor_side, actor_slot, tside, tslot),
             };
             let mut ctx = PerTargetContext {
                 tside,
@@ -16012,6 +16025,8 @@ self.trigger_emergency_exits();
                 } else {
                     defender
                 };
+                #[cfg(feature = "ps-rng")]
+                self.ps_later_hit_damage_ties(inv, attacker);
                 let member_bp = 5 + (inv.beat_up_base_atks[hit_idx as usize] as u32 / 10);
                 // Beat Up multi-hit: per-member damage depends on ally HP and
                 // count varies; KO partition is too entangled. Pass `None`.
@@ -16080,6 +16095,10 @@ self.trigger_emergency_exits();
                 } else {
                     None
                 };
+                #[cfg(feature = "ps-rng")]
+                if inv.fixed_dmg_snapshot.is_none() {
+                    self.ps_later_hit_damage_ties(inv, attacker);
+                }
                 // Multi-hit subsequent hit (hit_idx >= 1): cumulative damage
                 // across hits means a single-hit KO partition doesn't capture
                 // the per-hit reality. Pass `None`.
@@ -17012,6 +17031,12 @@ self.trigger_emergency_exits();
         self.rng.set_decision(RngDecision::Secondary);
         if self.rng.percent_1_100_t(33) > 33 {
             return PreMoveOutcome::Proceed;
+        }
+        // getConfusionDamage's two calculateStat calls, each a
+        // runEvent('ModifyBoost') on the user (sim/battle-actions.ts).
+        #[cfg(feature = "ps-rng")]
+        for _ in 0..2 {
+            self.ps_event_ties(crate::ps_events::PsEvent::ModifyBoost, (actor_side, actor_slot), None);
         }
         // Self-hit: 40-BP typeless physical confusion damage.
         //

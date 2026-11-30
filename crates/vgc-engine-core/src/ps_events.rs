@@ -1,0 +1,338 @@
+//! `ps-rng` only: the speed sort of PS's `runEvent` handler list for the
+//! stat and power events of a damage calc and of `getStat`.
+//!
+//! `runEvent` collects every handler of the event (sim/battle.ts
+//! findEventHandlers): the target's own `on<Event>` handlers (status,
+//! volatiles, ability, item), each living ally's and its own `onAlly` /
+//! `onAny`, each living foe's `onFoe` / `onAny`, the source's `onSource`,
+//! the sides' conditions and the field's weather and terrain. It collects
+//! them whether or not they apply (a suppressed ability or item is skipped
+//! only later), then `speedSort`s them by (order, priority, speed,
+//! subOrder) (comparePriority, resolvePriority) and shuffles each tied run,
+//! one `random(i, end)` per position but the last. The engine applies the
+//! modifiers its own way; this only makes the draws.
+//!
+//! The ability and item priorities below are PS's `on<Prefix><Event>Priority`
+//! from the Champions dex (none of these handlers has an order or a subOrder).
+
+use crate::battle::Battle;
+use crate::side::SideRef;
+use vgc_engine_data as data;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum PsEvent {
+    BasePower,
+    ModifyAtk,
+    ModifyDef,
+    ModifySpA,
+    ModifySpD,
+    ModifySpe,
+    ModifyBoost,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum PsPrefix {
+    On,
+    Ally,
+    Foe,
+    Source,
+    Any,
+}
+
+/// (priority, speed, subOrder) of one collected handler.
+type Key = (i64, i64, i64);
+const CAP: usize = 32;
+
+impl Battle {
+    /// `runEvent(ev, target, source)`'s speedSort draws.
+    pub(crate) fn ps_event_ties(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>) {
+        if !self.rng.is_ps() {
+            return;
+        }
+        let mut h = [(0i64, 0i64, 0i64); CAP];
+        let mut n = 0usize;
+        let (ts, tslot) = (target.0, target.1 as usize);
+        let n_active = self.format().active_count().min(2);
+        self.ps_mon_handlers(ev, PsPrefix::On, ts, tslot, &mut h, &mut n);
+        // alliesAndSelf / foes: the living actives (sim/side.ts allies).
+        for (side, pre) in [(ts, PsPrefix::Ally), (ts.opposing(), PsPrefix::Foe)] {
+            for slot in 0..n_active {
+                if self.side(side).active_mon(slot).is_some_and(|m| m.current_hp > 0) {
+                    self.ps_mon_handlers(ev, pre, side, slot, &mut h, &mut n);
+                    self.ps_mon_handlers(ev, PsPrefix::Any, side, slot, &mut h, &mut n);
+                }
+            }
+        }
+        if let Some((ss, sslot)) = source {
+            self.ps_mon_handlers(ev, PsPrefix::Source, ss, sslot as usize, &mut h, &mut n);
+        }
+        let mut push = |k: Key| {
+            if n < CAP {
+                h[n] = k;
+                n += 1;
+            }
+        };
+        // Side conditions: no holder Speed; subOrder 4. Tailwind's
+        // onModifySpe is the only one here, on the target's own side.
+        if ev == PsEvent::ModifySpe && self.side(ts).conditions.tailwind_turns > 0 {
+            push((0, 0, 4));
+        }
+        // Field: weather (subOrder 5) and terrain (a field condition, 5).
+        use crate::weather::Weather;
+        match (ev, self.weather) {
+            (PsEvent::ModifySpD, Weather::Sand) | (PsEvent::ModifyDef, Weather::Snow) => push((10, 0, 5)),
+            _ => {}
+        }
+        if ev == PsEvent::BasePower && !matches!(self.terrain, crate::terrain::Terrain::None) {
+            push((6, 0, 5));
+        }
+        let list = &mut h[..n];
+        list.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
+        let mut st = 0;
+        while st < n {
+            let mut end = st + 1;
+            while end < n && list[end] == list[st] {
+                end += 1;
+            }
+            for i in st..end - 1 {
+                let _ = self.rng.ps_random_range("shuffle", i as u32, end as u32);
+            }
+            st = end;
+        }
+    }
+
+    /// findPokemonEventHandlers(mon, `on<pre><ev>`): status (subOrder 0),
+    /// volatiles (2), ability (7), item (8), on the holder's cached Speed.
+    fn ps_mon_handlers(&self, ev: PsEvent, pre: PsPrefix, side: SideRef, slot: usize, h: &mut [Key; CAP], n: &mut usize) {
+        let Some(m) = self.side(side).active_mon(slot) else { return };
+        let spe = self.ps_speed(side, slot).unwrap_or(0);
+        let mut push = |k: Key| {
+            if *n < CAP {
+                h[*n] = k;
+                *n += 1;
+            }
+        };
+        use crate::pokemon::VolatileKind as V;
+        use PsEvent as E;
+        if pre == PsPrefix::On {
+            // par onModifySpePriority -101 (data/conditions.ts).
+            if ev == E::ModifySpe && m.status == crate::pokemon::Status::Paralysis {
+                push((-101, spe, 0));
+            }
+            // Volatiles: flashfire, protosynthesis / quarkdrive (every stat
+            // event; the callback picks the stat), unburden, helpinghand,
+            // charge, foresight / miracleeye.
+            let paradox = m.boosted_stat != 255;
+            let vol: [(bool, i64); 2] = match ev {
+                E::ModifyAtk | E::ModifySpA => [(m.volatiles.has(V::FlashFire), 5), (paradox, 5)],
+                E::ModifyDef | E::ModifySpD => [(paradox, 6), (false, 0)],
+                E::ModifySpe => [(paradox, 0), (m.unburden_active, 0)],
+                E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9)],
+                E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0)],
+            };
+            for (on, p) in vol {
+                if on {
+                    push((p, spe, 2));
+                }
+            }
+        }
+        let ability = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
+        if let Some(p) = ps_ability_handler(ev, pre, ability) {
+            push((p, spe, 7));
+        }
+        if let Some(p) = ps_item_handler(ev, pre, m.item_id) {
+            push((p, spe, 8));
+        }
+    }
+
+    /// `getStat(stat)` with boosts and modifiers: runEvent('ModifyBoost')
+    /// then runEvent('Modify<Stat>'), target the mon, no source
+    /// (sim/pokemon.ts getStat).
+    pub(crate) fn ps_get_stat_ties(&mut self, side: SideRef, slot: u8, stat: PsEvent) {
+        // A fainted mon is no longer active: no handlers (findEventHandlers).
+        if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::ModifyBoost, (side, slot), None);
+        self.ps_event_ties(stat, (side, slot), None);
+    }
+
+    /// A multi-hit move's later hit runs getDamage again: BasePower and the
+    /// stat events, after that hit's crit roll.
+    pub(crate) fn ps_later_hit_damage_ties(&mut self, inv: &crate::damage::PerHitInvariants, attacker: &crate::pokemon::Pokemon) {
+        let (us, usl, ts, tsl) = inv.ps_pair;
+        self.ps_base_power_ties((us, usl), (ts, tsl));
+        let stats = ps_damage_stat_events(attacker, inv.move_id, inv.inputs.ssa_physical);
+        self.ps_damage_stat_ties((us, usl), (ts, tsl), stats);
+    }
+
+    /// getDamage's runEvent('BasePower') after the crit roll (target the
+    /// user, source the target; sim/battle-actions.ts getDamage).
+    pub(crate) fn ps_base_power_ties(&mut self, user: (SideRef, u8), target: (SideRef, u8)) {
+        self.ps_event_ties(PsEvent::BasePower, user, Some(target));
+    }
+
+    /// getDamage's events after BasePower (sim/battle-actions.ts getDamage):
+    /// the user's and the target's calculateStat ModifyBoost, then the
+    /// user's Modify<Atk|SpA> (source the target) and the target's
+    /// Modify<Def|SpD> (source the user). `stats` is
+    /// [`ps_damage_stat_events`].
+    pub(crate) fn ps_damage_stat_ties(&mut self, user: (SideRef, u8), target: (SideRef, u8), stats: (bool, bool)) {
+        self.ps_event_ties(PsEvent::ModifyBoost, user, None);
+        self.ps_event_ties(PsEvent::ModifyBoost, target, None);
+        let atk = if stats.0 { PsEvent::ModifyAtk } else { PsEvent::ModifySpA };
+        let def = if stats.1 { PsEvent::ModifyDef } else { PsEvent::ModifySpD };
+        self.ps_event_ties(atk, user, Some(target));
+        self.ps_event_ties(def, target, Some(user));
+    }
+}
+
+/// Whether getDamage runs ModifyAtk (else ModifySpA) and ModifyDef (else
+/// ModifySpD): the attack event follows the move's category after
+/// onModifyMove (Photon Geyser, Tera Blast, Shell Side Arm), the defense
+/// event the stat read (Psyshock's overrideDefensiveStat).
+pub(crate) fn ps_damage_stat_events(attacker: &crate::pokemon::Pokemon, move_id: u16, ssa_physical: bool) -> (bool, bool) {
+    use data::move_id as M;
+    let boosted = |stat: u16, stage: i8| {
+        let (num, den) = if stage >= 0 { (2 + stage as u32, 2) } else { (2, 2 + (-stage) as u32) };
+        stat as u32 * num / den
+    };
+    let physical = if matches!(move_id, M::PHOTONGEYSER | M::LIGHTTHATBURNSTHESKY)
+        || (matches!(move_id, M::TERABLAST | M::TERASTARSTORM) && attacker.terastallized)
+    {
+        boosted(attacker.stats.atk, attacker.boosts[0]) > boosted(attacker.stats.spa, attacker.boosts[2])
+    } else if move_id == M::SHELLSIDEARM {
+        ssa_physical
+    } else {
+        data::MOVES[move_id as usize].category == 0
+    };
+    (physical, physical || matches!(move_id, M::PSYSHOCK | M::PSYSTRIKE | M::SECRETSWORD))
+}
+
+/// An ability's `on<pre><ev>Priority`, when it has that handler.
+pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<i64> {
+    use PsEvent as E;
+    use PsPrefix as P;
+    use data::ability_id as X;
+    let p = match (ev, pre) {
+        (E::BasePower, P::On) => match id {
+            X::DRAGONIZE | X::AERILATE | X::GALVANIZE | X::IRONFIST | X::NORMALIZE | X::PIXILATE | X::RECKLESS | X::REFRIGERATE => 23,
+            X::ANALYTIC | X::SANDFORCE | X::SHEERFORCE | X::SUPREMEOVERLORD | X::TOUGHCLAWS => 21,
+            X::FLAREBOOST | X::MEGALAUNCHER | X::SHARPNESS | X::STRONGJAW | X::TOXICBOOST => 19,
+            X::PUNKROCK => 7,
+            X::RIVALRY => 24,
+            X::TECHNICIAN => 30,
+            _ => return None,
+        },
+        (E::ModifyAtk, P::On) => match id {
+            X::FIREMANE | X::BLAZE | X::DEFEATIST | X::DRAGONSMAW | X::GUTS | X::HUGEPOWER | X::HUSTLE | X::ORICHALCUMPULSE | X::OVERGROW | X::PUREPOWER | X::ROCKYPAYLOAD | X::SLOWSTART | X::STAKEOUT | X::STEELWORKER | X::SWARM | X::TORRENT | X::TRANSISTOR => 5,
+            X::GORILLATACTICS => 1,
+            X::WATERBUBBLE => 0,
+            _ => return None,
+        },
+        (E::ModifySpA, P::On) => match id {
+            X::FIREMANE | X::BLAZE | X::DEFEATIST | X::DRAGONSMAW | X::HADRONENGINE | X::MINUS | X::OVERGROW | X::PLUS | X::ROCKYPAYLOAD | X::SOLARPOWER | X::STAKEOUT | X::STEELWORKER | X::SWARM | X::TORRENT | X::TRANSISTOR => 5,
+            X::WATERBUBBLE => 0,
+            _ => return None,
+        },
+        (E::BasePower, P::Ally) => match id {
+            X::BATTERY | X::POWERSPOT | X::STEELYSPIRIT => 22,
+            _ => return None,
+        },
+        (E::ModifySpD, P::Any) => match id {
+            X::BEADSOFRUIN => 0,
+            _ => return None,
+        },
+        (E::ModifySpe, P::On) => match id {
+            X::CHLOROPHYLL | X::QUICKFEET | X::SANDRUSH | X::SLOWSTART | X::SLUSHRUSH | X::SURGESURFER | X::SWIFTSWIM => 0,
+            _ => return None,
+        },
+        (E::BasePower, P::Any) => match id {
+            X::DARKAURA | X::FAIRYAURA => 20,
+            _ => return None,
+        },
+        (E::BasePower, P::Source) => match id {
+            X::DRYSKIN => 17,
+            _ => return None,
+        },
+        (E::ModifyAtk, P::Ally) => match id {
+            X::FLOWERGIFT => 3,
+            _ => return None,
+        },
+        (E::ModifySpD, P::Ally) => match id {
+            X::FLOWERGIFT => 4,
+            _ => return None,
+        },
+        (E::ModifyDef, P::On) => match id {
+            X::FURCOAT | X::GRASSPELT | X::MARVELSCALE => 6,
+            _ => return None,
+        },
+        (E::ModifyAtk, P::Source) => match id {
+            X::HEATPROOF | X::PURIFYINGSALT | X::THICKFAT => 6,
+            X::WATERBUBBLE => 5,
+            _ => return None,
+        },
+        (E::ModifySpA, P::Source) => match id {
+            X::HEATPROOF | X::PURIFYINGSALT | X::THICKFAT | X::WATERBUBBLE => 5,
+            _ => return None,
+        },
+        (E::ModifyDef, P::Any) => match id {
+            X::SWORDOFRUIN => 0,
+            _ => return None,
+        },
+        (E::ModifyAtk, P::Any) => match id {
+            X::TABLETSOFRUIN => 0,
+            _ => return None,
+        },
+        (E::ModifyBoost, P::Any) => match id {
+            X::UNAWARE => 0,
+            _ => return None,
+        },
+        (E::ModifySpA, P::Any) => match id {
+            X::VESSELOFRUIN => 0,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(p)
+}
+
+/// An item's `on<pre><ev>Priority`, when it has that handler.
+pub(crate) fn ps_item_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<i64> {
+    use PsEvent as E;
+    use PsPrefix as P;
+    use data::item_id as X;
+    let p = match (ev, pre) {
+        (E::BasePower, P::On) => match id {
+            X::ADAMANTCRYSTAL | X::ADAMANTORB | X::CORNERSTONEMASK | X::DRACOPLATE | X::DREADPLATE | X::EARTHPLATE | X::FISTPLATE | X::FLAMEPLATE | X::GRISEOUSCORE | X::GRISEOUSORB | X::HEARTHFLAMEMASK | X::ICICLEPLATE | X::INSECTPLATE | X::IRONPLATE | X::LUSTROUSGLOBE | X::LUSTROUSORB | X::MEADOWPLATE | X::MINDPLATE | X::PIXIEPLATE | X::SKYPLATE | X::SOULDEW | X::SPELLTAG | X::SPLASHPLATE | X::SPOOKYPLATE | X::STONEPLATE | X::TOXICPLATE | X::WELLSPRINGMASK | X::ZAPPLATE | X::BLACKBELT | X::BLACKGLASSES | X::CHARCOAL | X::DRAGONFANG | X::FAIRYFEATHER | X::HARDSTONE | X::MAGNET | X::METALCOAT | X::MIRACLESEED | X::MYSTICWATER | X::NEVERMELTICE | X::ODDINCENSE | X::POISONBARB | X::ROCKINCENSE | X::ROSEINCENSE | X::SEAINCENSE | X::SHARPBEAK | X::SILKSCARF | X::SILVERPOWDER | X::SOFTSAND | X::TWISTEDSPOON | X::WAVEINCENSE => 15,
+            X::PUNCHINGGLOVE => 23,
+            X::MUSCLEBAND | X::WISEGLASSES => 16,
+            X::PINKBOW | X::POLKADOTBOW => 0,
+            _ => return None,
+        },
+        (E::ModifySpD, P::On) => match id {
+            X::ASSAULTVEST => 1,
+            X::EVIOLITE | X::DEEPSEASCALE => 2,
+            _ => return None,
+        },
+        (E::ModifyAtk, P::On) => match id {
+            X::CHOICEBAND | X::LIGHTBALL | X::THICKCLUB => 1,
+            _ => return None,
+        },
+        (E::ModifySpA, P::On) => match id {
+            X::CHOICESPECS | X::DEEPSEATOOTH | X::LIGHTBALL => 1,
+            _ => return None,
+        },
+        (E::ModifyDef, P::On) => match id {
+            X::EVIOLITE | X::METALPOWDER => 2,
+            _ => return None,
+        },
+        (E::ModifySpe, P::On) => match id {
+            X::POWERANKLET | X::POWERBAND | X::POWERBELT | X::POWERBRACER | X::POWERLENS | X::POWERWEIGHT | X::CHOICESCARF | X::IRONBALL | X::MACHOBRACE | X::QUICKPOWDER => 0,
+            _ => return None,
+        },
+        _ => return None,
+    };
+    Some(p)
+}
+
