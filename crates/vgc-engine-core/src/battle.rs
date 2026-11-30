@@ -1147,9 +1147,9 @@ impl Battle {
             ps_commit_moves: ([(0, 0); 4], 0),
             keyed_commit_moves: ([(0, 0); 4], 0),
             commit_switch_order: None,
-            #[cfg(feature = "ps-rng")]
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
+            #[cfg(feature = "ps-rng")]
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_teras: ([(0, 0); 4], 0),
