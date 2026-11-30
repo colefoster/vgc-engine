@@ -742,6 +742,11 @@ impl ProtocolLog {
         self.lines.push(line);
     }
 
+    /// A line PS adds after the battle ended (`|win|` printed).
+    pub(crate) fn push_past_end(&mut self, line: String) {
+        self.lines.push(line);
+    }
+
     /// A line PS prints while choices commit, before the turn's `|` and
     /// `|t:|` (which the engine has already written when it rolls them).
     pub(crate) fn push_before_turn_start(&mut self, line: String) {

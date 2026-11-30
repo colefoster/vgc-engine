@@ -882,7 +882,18 @@ impl Battle {
         self.p_tag_step(crate::protocol::step::HITCOUNT);
         if let Some((s, sl, n)) = self.protocol.log_mut().and_then(|l| l.hitcount.take()) {
             let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
-            pmon!(self, "-hitcount", side, sl, "|{n}");
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                // The loop's resolveFaints just ended the battle (the user went
+                // down too): PS still adds the `-hitcount`, after `|win|`
+                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
+                // ended check).
+                let id = self.p_ident(side, sl);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
+                }
+            } else {
+                pmon!(self, "-hitcount", side, sl, "|{n}");
+            }
         }
     }
 
