@@ -1279,7 +1279,7 @@ impl Battle {
         for i in 0..k {
             self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
             let (side, slot) = leads[i];
-            crate::ability::on_switch_in(self, side, slot);
+            self.batch_switch_in_one(side, slot);
         }
         self.batch_balloons_end(&speed_order[..k]);
         self.defer_white_herb = false;
@@ -1332,7 +1332,34 @@ impl Battle {
         };
         for &(s2, sl2) in &speed[..upto] {
             if prio(self, s2, sl2) != 0 {
+                // Its entry hazards (side conditions' onSwitchIn, priority 0) first.
+                if let Some(l) = self.protocol.log_mut() {
+                    l.release_held(Some((s2 as u8, sl2)));
+                }
                 self.p_air_balloon_early(s2, sl2);
+            }
+        }
+    }
+
+    /// A switch-in batch's SwitchIn handler for a positive-priority ability:
+    /// its entry hazards' lines wait for their priority-0 place
+    /// ([`Battle::batch_balloons_before`]), not its own runSwitch turn.
+    pub(crate) fn batch_switch_in_one(&mut self, side: SideRef, slot: u8) {
+        let early = self.plog()
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0);
+        let stash = if early {
+            self.protocol.log_mut().map(|l| {
+                let (mine, keep): (Vec<_>, Vec<_>) = std::mem::take(&mut l.held).into_iter().partition(|(s, sl, _)| (*s, *sl) == (side as u8, slot));
+                l.held = keep;
+                mine
+            })
+        } else {
+            None
+        };
+        crate::ability::on_switch_in(self, side, slot);
+        if let Some(mine) = stash {
+            if let Some(l) = self.protocol.log_mut() {
+                l.held.extend(mine);
             }
         }
     }
@@ -1345,6 +1372,9 @@ impl Battle {
         }
         for &(s, sl) in speed {
             if self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0) {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.release_held(Some((s as u8, sl)));
+                }
                 self.p_air_balloon_early(s, sl);
                 let bit = 1u8 << (s as u8 * 2 + sl.min(1));
                 if let Some(l) = self.protocol.log_mut() {
@@ -6953,7 +6983,7 @@ self.trigger_emergency_exits();
             // at a positive priority) is announced before this one's ability.
             self.batch_balloons_before(i, &by_prio[..n], &item_order[..n]);
             let (side, slot) = by_prio[i];
-            crate::ability::on_switch_in(self, side, slot);
+            self.batch_switch_in_one(side, slot);
         }
         self.batch_balloons_end(&item_order[..n]);
         self.defer_white_herb = false;
