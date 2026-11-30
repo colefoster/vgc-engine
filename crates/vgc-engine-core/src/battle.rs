@@ -23266,10 +23266,14 @@ self.trigger_emergency_exits();
                 let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(255) as usize;
                 // cureStatus is false for a fainted member, whatever status it
                 // went down with (sim/pokemon.ts cureStatus).
+                // Soundproof only counts on the field: a benched ally ignores its
+                // ability (sim/pokemon.ts ignoringAbility, gen 5+ `!isActive`).
+                let n_active = self.format().active_count();
+                let on_field = |i: usize| self.side(actor_side).active.iter().take(n_active).any(|&a| a as usize == i);
                 let any = team.iter().enumerate().any(|(i, t)| {
                     t.is_alive()
                         && !matches!(t.status, Status::None)
-                        && (i == user_idx || !heal_bell || t.effective_ability_id() != data::ability_id::SOUNDPROOF)
+                        && (i == user_idx || !heal_bell || !on_field(i) || t.effective_ability_id() != data::ability_id::SOUNDPROOF)
                 });
                 if !any {
                     self.p_try_fail(actor_side, actor_slot);
@@ -23283,9 +23287,11 @@ self.trigger_emergency_exits();
                 //
                 // Heal Bell carries `flags.sound`: a non-source ally whose
                 // Soundproof is not suppressed is IMMUNE and is NOT cured
-                // (PS lines 8257-8260). This applies to benched allies too —
-                // PS iterates the full `side.pokemon` array and gates on
-                // `hasAbility('soundproof')`. `effective_ability_id()`
+                // (PS lines 8257-8260). PS iterates the full `side.pokemon`
+                // array and gates on `hasAbility('soundproof')`, which is false
+                // for a benched ally (sim/pokemon.ts ignoringAbility: gen 5+
+                // `!isActive`), so only an ally on the field is skipped.
+                // `effective_ability_id()`
                 // returns `u16::MAX` when the ability is suppressed (Gastro
                 // Acid), so a suppressed Soundproof correctly stops blocking.
                 // Aromatherapy has no sound flag, so Soundproof never gates
@@ -23297,13 +23303,21 @@ self.trigger_emergency_exits();
                 //             <https://bulbapedia.bulbagarden.net/wiki/Aromatherapy_(move)>
                 let is_heal_bell = move_id == data::move_id::HEALBELL;
                 let source_idx = self.side(actor_side).active[actor_slot as usize] as usize;
+                let n_active = self.format().active_count();
                 let side = self.side_mut(actor_side);
+                let mut fielded = [false; 6];
+                for &a in side.active.iter().take(n_active) {
+                    if let Some(f) = fielded.get_mut(a as usize) {
+                        *f = true;
+                    }
+                }
                 for (idx, mon) in side.team.iter_mut().enumerate() {
                     if !mon.is_alive() {
                         continue;
                     }
                     if is_heal_bell
                         && idx != source_idx
+                        && fielded.get(idx).copied().unwrap_or(false)
                         && mon.effective_ability_id() == data::ability_id::SOUNDPROOF
                     {
                         continue;
@@ -54597,9 +54611,11 @@ mod tests {
     }
 
     #[test]
-    fn heal_bell_skips_soundproof_ally_but_cures_user() {
+    fn heal_bell_cures_user_and_benched_soundproof_ally() {
         // PS healbell onHit: a non-source ally with (unsuppressed) Soundproof
-        // is immune to the cure; the user itself is always cured.
+        // is immune to the cure; the user itself is always cured. A benched
+        // ally ignores its ability (sim/pokemon.ts ignoringAbility, gen 5+
+        // `!isActive`), so its Soundproof does not keep the cure out.
         let p1_json = r#"[
             {"species":"blissey","level":50,"ability":"naturalcure","nature":"bold","moves":["healbell","aromatherapy","softboiled","seismictoss"]},
             {"species":"electrode","level":50,"ability":"soundproof","nature":"timid","moves":["thunderbolt","voltswitch","taunt","protect"]}
@@ -54620,8 +54636,8 @@ mod tests {
         assert_eq!(b.p1.team[0].status, Status::None, "user cured despite being sound move");
         assert_eq!(
             b.p1.team[1].status,
-            Status::Poison,
-            "Soundproof ally NOT cured by Heal Bell"
+            Status::None,
+            "benched Soundproof ally cured by Heal Bell: its ability is ignored off the field"
         );
     }
 
