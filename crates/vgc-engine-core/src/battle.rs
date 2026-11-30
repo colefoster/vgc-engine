@@ -9368,8 +9368,8 @@ self.trigger_emergency_exits();
         // fails it with `[notarget]` before PrepareHit (sim/battle-actions.ts
         // useMoveInner), so Protean / Libero never see the move.
         let ally_down = m.target == 2
-            && self.format().active_count() > 1
-            && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| !t.is_alive());
+            && (self.format().active_count() == 1
+                || self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| !t.is_alive()));
         // Standard Curse's onModifyMove makes a non-Ghost user's Curse a
         // self move before Protean's PrepareHit retype (data/moves.ts curse).
         if !self.champions && move_id == data::move_id::CURSE && self.called_from == u16::MAX {
@@ -23034,6 +23034,15 @@ self.trigger_emergency_exits();
                     return;
                 }
             }
+        }
+        // No ally at all (singles): getRandomTarget's null, then `[notarget]`
+        // and `-fail` (sim/battle.ts getRandomTarget; sim/battle-actions.ts
+        // useMoveInner).
+        if m.target == 2 && self.format().active_count() == 1 {
+            self.p_attr("[notarget]");
+            pmon!(self, "-fail", actor_side, actor_slot);
+            self.ps_status_failed();
+            return;
         }
         // A fainted ally: `[notarget]`, naming it (getMoveTargets, sim/pokemon.ts).
         if m.target == 2 && self.format().active_count() > 1 {
