@@ -45,6 +45,7 @@ const CAP: usize = 32;
 
 impl Battle {
     /// `runEvent(ev, target, source)`'s speedSort draws.
+    #[track_caller]
     pub(crate) fn ps_event_ties(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>) {
         if !self.rng.is_ps() {
             return;
@@ -148,6 +149,7 @@ impl Battle {
     /// `getStat(stat)` with boosts and modifiers: runEvent('ModifyBoost')
     /// then runEvent('Modify<Stat>'), target the mon, no source
     /// (sim/pokemon.ts getStat).
+    #[track_caller]
     pub(crate) fn ps_get_stat_ties(&mut self, side: SideRef, slot: u8, stat: PsEvent) {
         // A fainted mon is no longer active: no handlers (findEventHandlers).
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp > 0) {
@@ -155,6 +157,26 @@ impl Battle {
         }
         self.ps_event_ties(PsEvent::ModifyBoost, (side, slot), None);
         self.ps_event_ties(stat, (side, slot), None);
+    }
+
+    /// hitStepAccuracy's two runEvent('ModifyBoost') sorts, the user's
+    /// (accuracy) and the target's (evasion), after ModifyAccuracy when the
+    /// move has a numeric accuracy (sim/battle-actions.ts hitStepAccuracy).
+    /// Keen Eye, Illuminate and Mind's Eye, and the ignoreEvasion moves,
+    /// skip the target's.
+    pub(crate) fn ps_accuracy_boost_ties(&mut self, user: (SideRef, u8), target: (SideRef, u8), m: &data::MoveDef) {
+        if m.accuracy == 255 {
+            return;
+        }
+        self.ps_event_ties(PsEvent::ModifyBoost, user, None);
+        use data::ability_id as A;
+        let ignore_evasion = matches!(m.slug, "chipaway" | "darkestlariat" | "nihillight" | "sacredsword")
+            || self.side(user.0).active_mon(user.1 as usize).is_some_and(|u| {
+                matches!(u.effective_ability_id(), A::KEENEYE | A::ILLUMINATE | A::MINDSEYE)
+            });
+        if !ignore_evasion {
+            self.ps_event_ties(PsEvent::ModifyBoost, target, None);
+        }
     }
 
     /// A multi-hit move's later hit runs getDamage again: BasePower and the

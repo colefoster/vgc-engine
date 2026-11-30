@@ -3489,9 +3489,18 @@ self.trigger_emergency_exits();
         Some(self.ps_speed_cache[side as usize].get(i).copied().unwrap_or(m.stats.spe as i64))
     }
 
-    /// `ps-rng` only: PS `Pokemon.updateSpeed()` for one active slot.
+    /// `ps-rng` only: PS `Pokemon.updateSpeed()` for one active slot: its
+    /// getStat('spe') sorts the ModifyBoost and ModifySpe handlers first.
     #[cfg(feature = "ps-rng")]
+    #[track_caller]
     pub(crate) fn ps_update_speed(&mut self, side: SideRef, slot: usize) {
+        self.ps_get_stat_ties(side, slot as u8, crate::ps_events::PsEvent::ModifySpe);
+        self.ps_set_speed_cache(side, slot);
+    }
+
+    /// `ps-rng` only: refresh one slot's cached Speed without PS's draws.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_set_speed_cache(&mut self, side: SideRef, slot: usize) {
         let Some(spe) = self.ps_live_speed(side, slot) else { return };
         let i = self.side(side).active[slot] as usize;
         if i < 6 {
@@ -3501,6 +3510,7 @@ self.trigger_emergency_exits();
 
     /// `ps-rng` only: PS `Battle.updateSpeed()`, every living active.
     #[cfg(feature = "ps-rng")]
+    #[track_caller]
     pub(crate) fn ps_update_speed_all(&mut self) {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() {
@@ -4759,12 +4769,35 @@ self.trigger_emergency_exits();
                                 | data::move_id::COUNTER | data::move_id::MIRRORCOAT))
                         .then_some(id)
                     });
-                    if charge_move.is_some() && n_active > 1 {
-                        let foe = side.opposing();
-                        let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
-                        if n > 0 {
-                            let _ = self.rng.ps_random_range("random_target", 0, n as u32);
+                    // The extra actions' own getActionSpeed -> getStat('spe'), in
+                    // resolveAction's order: beforeTurnMove, megaEvo, terastallize,
+                    // priorityChargeMove (sim/battle-queue.ts resolveAction).
+                    let before_turn = charge_move.is_some_and(|id| matches!(id, data::move_id::COUNTER | data::move_id::MIRRORCOAT));
+                    let mon_ok = self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive() && !m.must_recharge);
+                    let charge_draws = |b: &mut Self| {
+                        if n_active > 1 {
+                            let foe = side.opposing();
+                            let n = (0..n_active).filter(|&s| b.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
+                            if n > 0 {
+                                let _ = b.rng.ps_random_range("random_target", 0, n as u32);
+                            }
                         }
+                        b.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
+                    };
+                    if before_turn {
+                        charge_draws(self);
+                    }
+                    if mon_ok && matches!(*c, Choice::MegaEvolve { .. }) {
+                        self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
+                    }
+                    if mon_ok
+                        && matches!(*c, Choice::Terastallize { .. })
+                        && self.side(side).active_mon(actor_slot as usize).is_some_and(|m| !m.terastallized)
+                    {
+                        self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
+                    }
+                    if charge_move.is_some() && !before_turn {
+                        charge_draws(self);
                     }
                 }
                 self.roll_quick_fractional(side, *c);
@@ -4772,6 +4805,11 @@ self.trigger_emergency_exits();
                     Choice::Move { actor_slot, move_slot, target }
                     | Choice::Terastallize { actor_slot, move_slot, target }
                     | Choice::MegaEvolve { actor_slot, move_slot, target } => (actor_slot, move_slot, target),
+                    // A switch action's getActionSpeed (sim/battle-queue.ts resolveAction).
+                    Choice::Switch { actor_slot, .. } => {
+                        self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
+                        continue;
+                    }
                     _ => continue,
                 };
                 if actor_slot as usize >= n_active {
@@ -4794,6 +4832,7 @@ self.trigger_emergency_exits();
                         }
                     }
                     self.ps_get_target_draw(side, actor_slot, data::move_id::HYPERBEAM, None);
+                    self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
                 let move_id = if move_slot == crate::choice::STRUGGLE_MOVE_SLOT {
@@ -4808,6 +4847,7 @@ self.trigger_emergency_exits();
                 let (types, nt) = mon.effective_types();
                 let ghost = types[..nt as usize].contains(&13) || mon.added_type == 13; // Ghost type index
                 if move_id == data::move_id::CURSE && !ghost {
+                    self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
                 // A lockedmove (Outrage) action keeps lastMoveTargetLoc, the
@@ -4827,12 +4867,14 @@ self.trigger_emergency_exits();
                         self.ps_original_idx[side as usize][(actor_slot as usize).min(1)] =
                             self.side(side.opposing()).active.get(last_pick as usize - 1).copied().unwrap_or(255);
                     }
+                    self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
                 if target.is_some() {
                     // A chosen target: only getActionSpeed -> getTarget,
                     // which redraws when that target already fainted.
                     self.ps_get_target_draw(side, actor_slot, move_id, target);
+                    self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
                 let n = match self.moves()[move_id as usize].target {
@@ -4869,6 +4911,7 @@ self.trigger_emergency_exits();
                 // location (the random pick) never validates for a spread
                 // or field move, so it draws again.
                 self.ps_get_target_draw(side, actor_slot, move_id, None);
+                self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
             }
         }
         // commitChoices -> queue.sort() (sim/battle.ts:3019): one speedSort
@@ -5055,6 +5098,7 @@ self.trigger_emergency_exits();
                 }
             };
             self.ps_get_target_draw(a.side, actor_slot, move_id, target);
+            self.ps_get_stat_ties(a.side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
         }
     }
 
@@ -7251,10 +7295,12 @@ self.trigger_emergency_exits();
         self.p_switch_in(side, actor_slot);
         // switchIn queues the runSwitch with insertChoice, which caches the
         // incoming mon's Speed (sim/battle-queue.ts:379); a drag
-        // (force_switch_random) skips it.
+        // (force_switch_random) skips it. insertChoice's resolveAction then runs
+        // the runSwitch action's getActionSpeed, a second getStat('spe').
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_update_speed(side, actor_slot as usize);
+            self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
         }
         // Apply switch-in hazards. PS runs hazards BEFORE ability triggers
         // (which fire in `apply_switches` / caller after this returns).
@@ -15627,6 +15673,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if !(m.blocked_by_protect && defender.protect_stops(m)) {
             self.ps_accuracy_ties(actor_side, actor_slot, tside, tslot);
+            self.ps_accuracy_boost_ties((actor_side, actor_slot), (tside, tslot), m);
         }
         let acc_comp = crate::accuracy::effective_accuracy(
             self,
@@ -18517,6 +18564,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if let Some((us, usl, ts, tsl)) = self.status_acc_pair {
             self.ps_accuracy_ties(us, usl, ts, tsl);
+            self.ps_accuracy_boost_ties((us, usl), (ts, tsl), m);
         }
         if m.accuracy == 255 || self.status_sure_hit {
             return true;
