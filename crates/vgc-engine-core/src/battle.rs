@@ -7404,7 +7404,9 @@ self.trigger_emergency_exits();
             .active_mon(slot as usize)
             .map(|m| m.species_id);
         if cur != Some(target_id) {
-            self.set_forme(side, slot, target_id, false);
+            // formeChange -> setSpecies recomputes storedStats, ending a Power Split
+            // (sim/pokemon.ts setSpecies).
+            self.set_forme(side, slot, target_id, true);
             // formeChange -> setSpecies caches the raw Speed (sim/pokemon.ts:1440).
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
