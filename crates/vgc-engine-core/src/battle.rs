@@ -25914,12 +25914,31 @@ self.trigger_emergency_exits();
                     let _ = crate::item::try_consume_eject_pack(self, opp, ts, true);
                 }
                 // Heal user (a plain `-heal`, battle.heal with the move as effect).
+                // Its TryHeal event: Big Root's chainModify([5324, 4096]), and
+                // Liquid Ooze on the target turns the unboosted amount into damage
+                // (data/items.ts bigroot, data/abilities.ts liquidooze).
+                let ooze = self.side(opp).active_mon(ts as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
+                let big_root = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::BIGROOT);
                 let mut healed = false;
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                if ooze {
+                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                        if a.is_alive() {
+                            a.current_hp = a.current_hp.saturating_sub(effective_atk.min(u16::MAX as u32) as u16);
+                            if a.current_hp == 0 {
+                                a.fainted = true;
+                            }
+                        }
+                    }
+                    if self.plog() {
+                        let of = self.p_ident(opp, ts);
+                        self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Liquid Ooze|[of] {of}"));
+                    }
+                } else if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
                         let max = a.stats.hp as u32;
+                        let amount = if big_root { (effective_atk * 5324 + 2047) / 4096 } else { effective_atk };
                         healed = (a.current_hp as u32) < max;
-                        a.current_hp = (a.current_hp as u32 + effective_atk).min(max) as u16;
+                        a.current_hp = (a.current_hp as u32 + amount).min(max) as u16;
                     }
                 }
                 if healed {
