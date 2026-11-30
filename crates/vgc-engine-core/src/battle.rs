@@ -8426,6 +8426,12 @@ self.trigger_emergency_exits();
         }
         if move_id == data::move_id::SHELLSIDEARM {
             self.shell_side_arm_modify_move(actor_side, &attacker, target, &mut m_owned);
+            // The Physical form makes contact: Poison Point, Rocky Helmet and
+            // the Protect punishers read it off the user for this move.
+            attacker.ssa_contact = m_owned.category == 0;
+            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                a.ssa_contact = m_owned.category == 0;
+            }
             // onPrepareHit: `attrLastMove('[anim] Shell Side Arm ' + category)`
             // unless aimed at an ally (data/moves.ts shellsidearm).
             if target.is_none_or(|t| t.side != actor_side) {

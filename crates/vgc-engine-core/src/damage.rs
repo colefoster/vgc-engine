@@ -46,7 +46,9 @@ pub(crate) fn move_is_sheer_force_boosted(m: &data::MoveDef) -> bool {
 /// helper rather than reading `MoveDef::makes_contact` directly when an
 /// attacker is in hand.
 pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
-    if !m.makes_contact {
+    // A Physical Shell Side Arm has the contact flag for that use
+    // (data/moves.ts shellsidearm onModifyMove: `move.flags.contact = 1`).
+    if !m.makes_contact && !(attacker.ssa_contact && m.slug == "shellsidearm") {
         return false;
     }
     if m.is_punch && attacker.effective_item_id() == data::item_id::PUNCHINGGLOVE {
