@@ -660,6 +660,18 @@ impl Battle {
             r.locked = true;
         } else {
             let mut valid = false;
+            // A fainted active lost the lock of a called move (clearVolatile,
+            // sim/pokemon.ts): slot 3 shows its real move again.
+            let unborrowed;
+            let m = if m.fainted && m.borrowed_slot.0 != u16::MAX {
+                let mut real = m.clone();
+                real.moves[3] = m.borrowed_slot.0;
+                real.pp[3] = m.borrowed_slot.1;
+                unborrowed = real;
+                &unborrowed
+            } else {
+                m
+            };
             for (i, &mv) in m.moves.iter().enumerate() {
                 if mv == u16::MAX {
                     continue;
