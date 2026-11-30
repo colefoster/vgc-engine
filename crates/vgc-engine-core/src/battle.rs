@@ -20888,9 +20888,13 @@ self.trigger_emergency_exits();
         }
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n {
+                // A holder Perish Song just took still runs this handler until a
+                // faintMessages marks it fainted (sim/battle.ts fieldEvent).
+                let pending = self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive() && m.volatiles.has(V::Uproar))
+                    && self.p_res_faint_pending(side, slot, 28, 1);
                 let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
                 let Some(v) = m.volatiles.get(V::Uproar).copied() else { continue };
-                if !m.is_alive() {
+                if !m.is_alive() && !pending {
                     continue;
                 }
                 let chop = m.volatiles.has(V::ThroatChop);

@@ -440,6 +440,31 @@ impl Battle {
         self.p_res_set_key(key);
     }
 
+    /// Whether the mon in `slot`, taken to 0 HP earlier in this residual, still
+    /// runs its handler `(order, sub)`. fieldEvent skips a handler only once its
+    /// holder is `fainted`, which faintMessages sets, and a duration that runs
+    /// out (Perish Song's count) is followed by none (sim/battle.ts fieldEvent:
+    /// `continue` after `handler.end`). True while no handler between the one
+    /// that queued the faint and this one runs faintMessages. Log-only: what
+    /// such a handler does to a mon about to faint leaves no state behind.
+    pub(crate) fn p_res_faint_pending(&self, side: SideRef, slot: u8, order: u8, sub: u8) -> bool {
+        let Some(l) = self.protocol.log() else { return false };
+        let Some(plan) = l.res_plan.as_deref() else { return false };
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(qi) = l.faint_queue.iter().position(|&q| q == (side as u8, idx)) else { return false };
+        let k = l.faint_keys.get(qi).copied().unwrap_or(0);
+        let pos = (k >> 16) as usize;
+        // As in `p_res_close`: handler `pos - 1`, or the one after a line between handlers.
+        let from = if k & 0x8000 != 0 && k & 0xF000 != 0xF000 { pos } else { pos.saturating_sub(1) };
+        let here = plan.entries.iter().position(|x| {
+            matches!(x.id, ResId::Mon(s, sl, o, sb) if s == side as u8 && sl == slot && o == order && sb == sub)
+        });
+        match here {
+            Some(here) if here >= from => !plan.entries[from..here].iter().any(|e| e.flushes),
+            _ => false,
+        }
+    }
+
     /// Start a side condition's residual handler (onSideResidualOrder 26).
     #[inline(always)]
     pub(crate) fn p_res_side(&mut self, side: SideRef, sub: u8) {
