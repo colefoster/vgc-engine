@@ -14520,6 +14520,10 @@ self.trigger_emergency_exits();
         if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
             s.item_id = u16::MAX;
             s.sync_can_mega_evolve();
+            // takeItem's TakeItem event: Unburden's onTakeItem adds its volatile.
+            if s.effective_ability_id() == data::ability_id::UNBURDEN {
+                s.unburden_active = true;
+            }
         }
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             t.item_id = item;
