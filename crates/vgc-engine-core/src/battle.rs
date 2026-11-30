@@ -7842,11 +7842,10 @@ self.trigger_emergency_exits();
                 // runPursuitActivation: BeforeSwitchOut and eachEvent('Update')
                 // (sim/battle.ts runAction, sim/battle-actions.ts, PS 437926906).
                 #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() && !revives && !both_sides
-                    && self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                        // Baton Pass and Shed Tail set skipPursuit (data/moves.ts:1110, :16186).
-                        m.is_alive() && !matches!(m.moves.get(m.last_used_move_slot as usize), Some(&data::move_id::BATONPASS | &data::move_id::SHEDTAIL))
-                    })
+                // Baton Pass and Shed Tail set skipPursuit (data/moves.ts:1110, :16186),
+                // a called one (Copycat) included.
+                if self.rng.is_ps() && !revives && !both_sides && !copies && !sheds_tail
+                    && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive())
                 {
                     self.ps_active_ties(false, "shuffle");
                 }
