@@ -1404,6 +1404,22 @@ impl Battle {
     /// `resolve_end_of_turn` catches any mutation site missing the
     /// call.
     pub(crate) fn sync_weather_terrain_cache(&mut self) {
+        self.sync_weather_terrain_cache_with(false);
+    }
+
+    /// [`Battle::sync_weather_terrain_cache`] for a field change made by a
+    /// hit's DamagingHit handler (Sand Spit, Seed Sower): PS has not run the
+    /// hit loop's faintMessages yet (data/mods/champions/scripts.ts:550), so
+    /// a mon the hit took to 0 HP is still in the WeatherChange /
+    /// TerrainChange speed sort.
+    #[cfg(feature = "ps-rng")]
+    fn sync_weather_terrain_cache_in_hit(&mut self) {
+        self.sync_weather_terrain_cache_with(true);
+    }
+
+    fn sync_weather_terrain_cache_with(&mut self, in_hit: bool) {
+        #[cfg(not(feature = "ps-rng"))]
+        let _ = in_hit;
         self.cached_weather = self.recompute_effective_weather();
         let old_terrain = self.cached_terrain;
         self.cached_terrain = self.recompute_effective_terrain();
@@ -1424,10 +1440,10 @@ impl Battle {
         if self.rng.is_ps() {
             if let Some((w, t)) = self.ps_field_seen {
                 if w != self.weather {
-                    self.ps_active_ties(false, "shuffle");
+                    self.ps_field_change_ties(in_hit);
                 }
                 if t != self.terrain {
-                    self.ps_active_ties(false, "shuffle");
+                    self.ps_field_change_ties(in_hit);
                 }
                 self.ps_field_seen = Some((self.weather, self.terrain));
             }
@@ -3532,6 +3548,38 @@ self.trigger_emergency_exits();
         let _ = self.ps_shuffle_ties(&keys[..n], op);
     }
 
+    /// `ps-rng` only: the `eachEvent('WeatherChange' / 'TerrainChange')` speed
+    /// sort (sim/field.ts setWeather / setTerrain). With `in_hit` (a hit's
+    /// DamagingHit set the field), a mon that hit took to 0 HP is not
+    /// `fainted` yet, so getAllActive still has it, on its cached Speed.
+    #[cfg(feature = "ps-rng")]
+    #[track_caller]
+    fn ps_field_change_ties(&mut self, in_hit: bool) {
+        let mut keys = [0i64; 4];
+        let mut n = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let s = self.side(side);
+                let Some(m) = s.active_mon(slot) else { continue };
+                let bit = 1 << (side as usize * 2 + slot);
+                let pending = in_hit && m.current_hp == 0 && self.ps_action_live & bit != 0;
+                let key = if pending {
+                    self.ps_speed_cache[side as usize].get(s.active[slot] as usize).copied()
+                } else if m.is_alive() {
+                    self.ps_speed(side, slot)
+                } else {
+                    None
+                };
+                if let Some(k) = key {
+                    keys[n] = k;
+                    n += 1;
+                }
+            }
+        }
+        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
+        let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+    }
+
     /// `ps-rng` only: runSwitch's `speedSort(getAllActive(true))`, which sets
     /// `speedOrder`, the order every SwitchIn handler of equal priority runs in
     /// (sim/battle-actions.ts:233-237, resolvePriority, sim/battle.ts:1016-1020).
@@ -3776,7 +3824,9 @@ self.trigger_emergency_exits();
         let mut h = [(0i64, 0i64); 6];
         let mut n = 0;
         for k in [V::Trapped, V::PartialTrap, V::Ingrain, V::Octolock] {
-            if m.volatiles.has(k) {
+            // No Retreat's trap is PS's `trapped` volatile, added by noretreat's
+            // onStart (data/moves.ts noretreat); the engine keeps only NoRetreat.
+            if m.volatiles.has(k) || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
                 h[n] = (spe, 2);
                 n += 1;
             }
@@ -5859,6 +5909,17 @@ self.trigger_emergency_exits();
             // sees the items back (data/moves.ts magicroom).
             self.tick_magic_room();
             magic_room_ticked = true;
+            // Heal Block's residual (data/moves.ts healblock, onResidualOrder 20)
+            // has run by now: one that just ran out no longer answers TryHeal,
+            // so the action's Update eats a held healing Berry right away.
+            for s in [SideRef::P1, SideRef::P2] {
+                let side = self.side_mut(s);
+                for &active_idx in side.active.iter() {
+                    if (active_idx as usize) < side.team.len() {
+                        side.team[active_idx as usize].tick_heal_block();
+                    }
+                }
+            }
             // PS: the residual action ends with eachEvent('Update').
             self.attract_update();
             self.update_hp_berries();
@@ -5918,11 +5979,6 @@ self.trigger_emergency_exits();
                     // condition, onResidualOrder 22 — counts down each end
                     // of turn, ends at 0 (2-turn lockout).
                     mon.tick_throat_chop();
-                    // Heal Block tick. PS Heal Block condition
-                    // `data/moves.ts:healblock`, onResidualOrder 20 — counts
-                    // down each end of turn, ends at 0 (2-turn lockout when
-                    // applied by Psychic Noise's `durationCallback`).
-                    mon.tick_heal_block();
                     // Ally Switch tick. PS data/moves.ts:allyswitch
                     // condition, duration 2 — counts down each end of turn,
                     // ends at 0, so the consecutive-use chain breaks once a
@@ -6941,8 +6997,12 @@ self.trigger_emergency_exits();
             incoming.foe_boosts_pending = [0; 7];
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
+            incoming.ripen_weaken = false; // abilityState is rebuilt on switch-in (sim/battle-actions.ts switchIn).
             incoming.metronome_count = 0;
-            incoming.metronome_move = u16::MAX;
+            // Metronome's volatile comes from the item's Start (data/items.ts
+            // metronome onStart), which Magic Room suppresses on this switch-in:
+            // no volatile until the next one (the u16::MAX - 1 mark).
+            incoming.metronome_move = if magic_room_active && incoming.item_id == data::item_id::METRONOME { u16::MAX - 1 } else { u16::MAX };
             incoming.supreme_overlord_fallen = u8::MAX; // re-latched by its onStart
             incoming.used_item_this_turn = false;
             incoming.move_this_turn_result = crate::pokemon::MoveResult::None;
@@ -7029,6 +7089,14 @@ self.trigger_emergency_exits();
             // Future Sight from the bench reads them at the hit.
             if outgoing_idx != team_index as usize {
                 s.team[outgoing_idx].boosts = [0; 7];
+            }
+            // A Baton-Passed partiallytrapped volatile keeps its
+            // effectState.sourceEffect (sim/pokemon.ts copyVolatileFrom), so
+            // the receiver's residual still names the binding move.
+            if copy_volatiles && outgoing_idx < 6 && (team_index as usize) < 6 {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.trap_move[side as usize][team_index as usize] = l.trap_move[side as usize][outgoing_idx];
+                }
             }
         } else {
             return false;
@@ -8610,6 +8678,12 @@ self.trigger_emergency_exits();
         }
         if move_id == data::move_id::SHELLSIDEARM {
             self.shell_side_arm_modify_move(actor_side, &attacker, target, &mut m_owned);
+            // The Physical form makes contact: Poison Point, Rocky Helmet and
+            // the Protect punishers read it off the user for this move.
+            attacker.ssa_contact = m_owned.category == 0;
+            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                a.ssa_contact = m_owned.category == 0;
+            }
             // onPrepareHit: `attrLastMove('[anim] Shell Side Arm ' + category)`
             // unless aimed at an ally (data/moves.ts shellsidearm).
             if target.is_none_or(|t| t.side != actor_side) {
@@ -11499,6 +11573,14 @@ self.trigger_emergency_exits();
                 // (`defender_resist_berry`); here the berry is only eaten.
                 let _ = halved;
             }
+            // ripen onSourceModifyDamage ran in this calc's ModifyDamage and
+            // cleared berryWeaken, whether a Berry eaten just above set it or an
+            // earlier Fling did (data/abilities.ts ripen).
+            if fixed_dmg_snapshot.is_none() && (defender.ripen_weaken || defender.effective_ability_id() == data::ability_id::RIPEN) {
+                if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    t.ripen_weaken = false;
+                }
+            }
 
             // Restore the fixed-damage value: every multiplier above was
             // skipped for fixed-damage moves, and `dmg` was never touched
@@ -11914,6 +11996,14 @@ self.trigger_emergency_exits();
         let saved = (mon.moves[3], mon.pp[3], mon.last_used_move_slot, mon.last_used_move_target, mon.moves_used);
         mon.moves[3] = called;
         mon.pp[3] = 1;
+        // A damaging called move runs the hit loop's EmergencyExit like any
+        // other (data/mods/champions/scripts.ts:583), though the action's
+        // chosen move (Copycat, Sleep Talk, Metronome) is a status move.
+        if self.moves()[called as usize].category != 2 {
+            if let Some((_, damaging)) = self.hp_before_action.as_mut() {
+                *damaging = true;
+            }
+        }
         let outer = self.called_from;
         self.called_from = from;
         self.called_ran = true;
@@ -13551,6 +13641,7 @@ self.trigger_emergency_exits();
                 let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
                 crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
                 self.rng = rng;
+                crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
                 crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
             }
         }
@@ -14255,6 +14346,24 @@ self.trigger_emergency_exits();
                 self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit,
             );
             self.rng = rng;
+            // Sand Spit / Seed Sower changed the field while the PRNG was lent
+            // out, and this hit took a mon to 0 HP: setWeather / setTerrain's
+            // eachEvent speed sort (sim/field.ts) still counts that mon, so it
+            // is drawn here, inside DamagingHit, and not at the next sync
+            // (after the loop's faintMessages), which is right only while
+            // every active the sort sees is still standing.
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps()
+                && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain)
+                && [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+                    (0..self.format().active_count().min(2)).any(|sl| {
+                        self.ps_action_live & (1 << (sd as usize * 2 + sl)) != 0
+                            && self.side(sd).active_mon(sl).is_some_and(|m| m.current_hp == 0)
+                    })
+                })
+            {
+                self.sync_weather_terrain_cache_in_hit();
+            }
             // Defender's held item reacts to the contact hit —
             // Rocky Helmet (1/6 max HP recoil). Same gate as Rough
             // Skin / Iron Barbs: contact-only, attacker not Magic-
@@ -14450,11 +14559,17 @@ self.trigger_emergency_exits();
             // aquaring, strengthsap}. We only fire it on drain
             // moves here; leech-seed / ingrain are handled when
             // their PRs land.
+            // The effective item: Magic Room / Klutz / Embargo switch Big
+            // Root off (sim/pokemon.ts ignoringItem).
             let attacker_item_id_now = self
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
-                .map(|a| a.item_id)
+                .map(|a| a.effective_item_id())
                 .unwrap_or(u16::MAX);
+            // Liquid Ooze's handler reads the amount while Big Root's
+            // chainModify is still pending in the TryHeal event, so its
+            // damage is the unboosted drain.
+            let ooze_dmg = heal.min(u16::MAX as u32) as u16;
             if attacker_item_id_now == data::item_id::BIGROOT {
                 // chainModify([5324, 4096]) rounds (data/items.ts bigroot onTryHeal).
                 heal = (heal * 5324 + 2047) / 4096;
@@ -14480,7 +14595,7 @@ self.trigger_emergency_exits();
             if target_has_liquid_ooze {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
-                        a.current_hp = a.current_hp.saturating_sub(heal);
+                        a.current_hp = a.current_hp.saturating_sub(ooze_dmg);
                         if a.current_hp == 0 {
                             a.fainted = true;
                         }
@@ -15352,6 +15467,21 @@ self.trigger_emergency_exits();
         if let Some(fd) = fixed_damage {
             return (fd, None);
         }
+        // wonderroom onModifyMove flips Body Press's overrideOffensiveStat to
+        // 'spd' (data/moves.ts wonderroom): getDamage then reads the user's SpD
+        // stage, and calculateStat('spd') under Wonder Room its stored Def
+        // (sim/battle-actions.ts getDamage, sim/pokemon.ts calculateStat). So
+        // the stat stays Def and only the stage changes; the calc reads the
+        // Def stage, which a scratch copy with the two stages swapped supplies.
+        let wr_body_press;
+        let attacker = if move_id == data::move_id::BODYPRESS && self.wonder_room_turns > 0 {
+            let mut a = attacker.clone();
+            a.boosts.swap(1, 3);
+            wr_body_press = a;
+            &wr_body_press
+        } else {
+            attacker
+        };
         // `damage_only` synthesis fast-path: skip the RNG draw entirely
         // and use the caller-forced bucket. Also skips the (lo, hi)
         // range computation on the hint-consuming RNG variants — we
@@ -15534,6 +15664,22 @@ self.trigger_emergency_exits();
                 let mut inp = inv.inputs;
                 inp.crit = hc;
                 inp.defender_resist_berry = false;
+                // The first hit's ModifyDamage spent Ripen's berryWeaken; `defender`
+                // is the snapshot from before it.
+                let unlatched;
+                let defender = if defender.ripen_weaken {
+                    let mut d = defender.clone();
+                    d.ripen_weaken = false;
+                    unlatched = d;
+                    &unlatched
+                } else {
+                    defender
+                };
+                // Each later hit runs getDamage again, on the field the
+                // earlier hits left: Seed Sower's Grassy Terrain or Sand Spit's
+                // sand from hit 1 (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+                inp.weather = self.effective_weather();
+                inp.terrain = self.terrain;
                 // A single-hit move only reaches a second hit through
                 // Parental Bond: x0.25 (data/mods/champions/scripts.ts:209).
                 inp.parental_bond_hit = hit_idx == 1 && data::MOVES[inv.move_id as usize].multihit_min == 0;
@@ -17082,6 +17228,7 @@ self.trigger_emergency_exits();
             }
         }
 
+        let mut user_recoiled = false;
         if m.recoil_num > 0 && any_damage_dealt > 0 {
             self.hit_loop_end();
             self.p_tag_step(crate::protocol::step::RECOIL);
@@ -17089,6 +17236,7 @@ self.trigger_emergency_exits();
             let skip_recoil = attacker_post.is_some_and(crate::ability::has_magic_guard)
                 || attacker_post.is_some_and(crate::ability::has_rock_head);
             if !skip_recoil {
+                user_recoiled = true;
                 let num = m.recoil_num as u32;
                 let den = m.recoil_den.max(1) as u32;
                 let recoil = ((any_damage_dealt as u32 * num + den / 2) / den).max(1) as u16;
@@ -17116,6 +17264,7 @@ self.trigger_emergency_exits();
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
             let skip = attacker_post.is_some_and(crate::ability::has_magic_guard);
             if !skip {
+                user_recoiled = true;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     // Math.round(maxhp / 2): odd max HP rounds up.
                     let recoil = a.stats.hp.div_ceil(2).max(1);
@@ -17157,6 +17306,18 @@ self.trigger_emergency_exits();
             }
             // struggleRecoil: directDamage's `[from] recoil` (sim/battle.ts:2247-2248).
             self.p_direct_damage(actor_side, actor_slot, "|[from] recoil");
+            user_recoiled = true;
+        }
+
+        // The hit loop's closing eachEvent('Update') comes right after
+        // applyRecoilDamage and before afterMoveSecondaryEvent and the
+        // targets' EmergencyExit (data/mods/champions/scripts.ts:562-583):
+        // a user the recoil left at half HP eats its Berry here.
+        if user_recoiled && !self.side(actor_side).active_mon(actor_slot as usize).map_or(true, crate::item::update_idle) {
+            self.p_tag_step(crate::protocol::step::RECOIL);
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
+            self.rng = rng;
         }
 
         for i in 0..self.after_secondary_pending.len() {
@@ -20643,10 +20804,32 @@ self.trigger_emergency_exits();
                 } else {
                     0
                 };
+                // Liquid Ooze on the seeded mon (data/abilities.ts liquidooze
+                // onSourceTryHeal covers `leechseed`): the seeder takes the
+                // heal as damage instead. Big Root's chainModify is still
+                // pending in the TryHeal event when the handler reads the
+                // amount, so the damage is the raw chip. Magic Guard's
+                // onDamage stops it with an `-activate` naming the Ooze holder.
+                let ooze = actual > 0
+                    && self.side(target_side).active_mon(target_slot as usize)
+                        .is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
+                let mut ooze_guarded = false;
+                if ooze {
+                    if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
+                        if crate::ability::has_magic_guard(s) {
+                            ooze_guarded = true;
+                        } else {
+                            s.current_hp = s.current_hp.saturating_sub(actual);
+                            if s.current_hp == 0 {
+                                s.fainted = true;
+                            }
+                        }
+                    }
+                }
                 // Heal source by the actual damage dealt (capped at
                 // missing HP). If source fainted or isn't in the same
                 // active slot anymore (switch), PS skips the heal too.
-                if actual > 0 {
+                if actual > 0 && !ooze {
                     if let Some(s) = self
                         .side_mut(source_side)
                         .active_mon_mut(source_slot as usize)
@@ -20654,7 +20837,13 @@ self.trigger_emergency_exits();
                         // The Leech Seed chip still drains the target, but a
                         // Heal-Blocked seeder gains no HP (PS `onTryHeal`).
                         if s.is_alive() && !s.is_heal_blocked() {
-                            s.current_hp = s.current_hp.saturating_add(actual).min(s.stats.hp);
+                            // Big Root's onTryHeal covers `leechseed`:
+                            // chainModify([5324, 4096]) (data/items.ts bigroot).
+                            let mut heal = actual as u32;
+                            if s.effective_item_id() == data::item_id::BIGROOT {
+                                heal = (heal * 5324 + 2047) / 4096;
+                            }
+                            s.current_hp = (s.current_hp as u32 + heal).min(s.stats.hp as u32) as u16;
                         }
                     }
                 }
@@ -20663,7 +20852,14 @@ self.trigger_emergency_exits();
                 if self.plog() {
                     let of = self.p_ident(source_side, source_slot);
                     self.p_damage(target_side, target_slot, &format!("|[from] Leech Seed|[of] {of}"));
-                    if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before) {
+                    if ooze {
+                        let holder = self.p_ident(target_side, target_slot);
+                        if ooze_guarded {
+                            pmon!(self, "-activate", target_side, target_slot, "|ability: Liquid Ooze");
+                        } else {
+                            self.p_damage(source_side, source_slot, &format!("|[from] ability: Liquid Ooze|[of] {holder}"));
+                        }
+                    } else if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before) {
                         self.p_hp("-heal", source_side, source_slot, "|[silent]");
                     }
                 }
@@ -24851,8 +25047,11 @@ self.trigger_emergency_exits();
                     return;
                 }
                 self.p_ability_change(ts, tslot, data::ability_id::INSOMNIA, cur, move_id, None);
-                if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
-                    if matches!(t.status, Status::Sleep) {
+                // `if (target.status === 'slp') target.cureStatus()`: the
+                // cure prints `-curestatus|slp|[msg]` (sim/pokemon.ts cureStatus).
+                if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && matches!(t.status, Status::Sleep)) {
+                    pmon!(self, "-curestatus", ts, tslot, "|slp|[msg]");
+                    if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                         t.status = Status::None;
                         t.set_sleep_turns(0);
                     }

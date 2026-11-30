@@ -1059,6 +1059,16 @@ pub struct Pokemon {
     /// PS `pokemon.ateBerry` (sim/pokemon.ts eatItem), for Belch. Survives switching.
     #[serde(default)]
     pub ate_berry: bool,
+    /// This mon's last Shell Side Arm came out Physical, which gives that use
+    /// the contact flag (data/moves.ts shellsidearm onModifyMove). Rewritten
+    /// by every Shell Side Arm; read only for that move.
+    #[serde(default)]
+    pub ssa_contact: bool,
+    /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
+    /// the holder ate a resist Berry, by any route, and the next damage calc
+    /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
+    #[serde(default)]
+    pub ripen_weaken: bool,
     /// PS `pokemon.addedType` (Trick-or-Treat, Forest's Curse); 255 = none. setType
     /// and switching out clear it.
     #[serde(default = "no_added_type")]
@@ -1216,6 +1226,8 @@ impl Pokemon {
             supreme_overlord_fallen: u8::MAX,
             used_item_this_turn: false,
             ate_berry: false,
+            ssa_contact: false,
+            ripen_weaken: false,
             added_type: 255,
             type_unseen: false,
             borrowed_slot: (u16::MAX, 0),

@@ -46,7 +46,9 @@ pub(crate) fn move_is_sheer_force_boosted(m: &data::MoveDef) -> bool {
 /// helper rather than reading `MoveDef::makes_contact` directly when an
 /// attacker is in hand.
 pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
-    if !m.makes_contact {
+    // A Physical Shell Side Arm has the contact flag for that use
+    // (data/moves.ts shellsidearm onModifyMove: `move.flags.contact = 1`).
+    if !m.makes_contact && !(attacker.ssa_contact && m.slug == "shellsidearm") {
         return false;
     }
     if m.is_punch && attacker.effective_item_id() == data::item_id::PUNCHINGGLOVE {
@@ -2838,6 +2840,10 @@ pub(crate) fn calculate_damage_with_bp(
         if defender.effective_ability_id() == data::ability_id::RIPEN {
             dmg_mod = chain_modify(dmg_mod, 2048, 4096);
         }
+    } else if defender.ripen_weaken && defender.effective_ability_id() == data::ability_id::RIPEN {
+        // berryWeaken left by a resist Berry eaten outside a damage calc (Fling,
+        // Bug Bite): Ripen halves this hit, whatever its type.
+        dmg_mod = chain_modify(dmg_mod, 2048, 4096);
     }
 
     // Apply the whole ModifyDamage chain in a single pokeRound (PS parity).

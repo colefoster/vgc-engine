@@ -604,7 +604,16 @@ impl Battle {
             if ghost {
                 continue;
             }
-            let species = &data::SPECIES[f.species_id as usize];
+            // `(source.illusion || source).species`: an Illusion foe is scanned
+            // as the species it shows (sim/battle.ts endTurn).
+            let shown = self
+                .protocol
+                .log()
+                .and_then(|l| l.illusion[foe as usize].get(self.side(foe).active[fs] as usize).copied())
+                .filter(|&i| i != 255)
+                .and_then(|i| self.side(foe).team.get(i as usize))
+                .map_or(f.species_id, |d| d.species_id);
+            let species = &data::SPECIES[shown as usize];
             let hide_others = self.ps_no_maybe_trap;
             let hits = |ab: u16| match ab {
                 data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
