@@ -610,6 +610,14 @@ fn hp_berries_on_update(
 /// `eatItem`'s EatItem event (sim/pokemon.ts eatItem): Cud Chew remembers the
 /// berry and Cheek Pouch heals. Runs after the berry's own onEat.
 fn after_berry_eaten(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16) {
+    // ripen onEatItem (data/abilities.ts): any Berry rewrites berryWeaken, so a
+    // non-resist one eaten after a Flung resist Berry disarms the halving.
+    if item_id != u16::MAX
+        && data::ITEMS[item_id as usize].is_berry
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == u16::MAX)
+    {
+        ripen_on_eat_item(battle, side, slot, item_id);
+    }
     // Cud Chew — PS `data/abilities.ts:732` `onEatItem`: when the holder
     // eats a Berry, store it on `effectState.berry` with `counter = 2` so
     // it is re-eaten one more time at the end of the next turn. We detect
