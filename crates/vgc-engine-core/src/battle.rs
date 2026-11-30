@@ -18115,7 +18115,10 @@ self.trigger_emergency_exits();
                 if self.replaced_mid_turn[si][sl] || self.pursuit_consumed[si][sl] {
                     return None;
                 }
-                let mid = self.side(a.side).active_mon(a.actor_slot as usize).and_then(|m| m.moves.get(slot as usize).copied());
+                // A recharging mon's action is the `recharge` move, whatever slot it names.
+                let mid = self.side(a.side).active_mon(a.actor_slot as usize)
+                    .filter(|m| !m.must_recharge)
+                    .and_then(|m| m.moves.get(slot as usize).copied());
                 (mid == Some(data::move_id::ROUND)).then_some((a.side, a.actor_slot))
             });
             if let Some((rside, rslot)) = next {
