@@ -494,8 +494,8 @@ impl Battle {
             return Some(true);
         }
         // belch onDisableMove (data/moves.ts): `pokemon.ateBerry` survives
-        // switching and fainting.
-        if mv == data::move_id::BELCH && !m.ate_berry {
+        // switching and fainting. Champions drops it (data/mods/champions/moves.ts belch).
+        if mv == data::move_id::BELCH && !m.ate_berry && !self.ps_champions() {
             return Some(true);
         }
         // A fainted active's volatiles and lastMove were cleared
