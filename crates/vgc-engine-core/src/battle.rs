@@ -18156,6 +18156,8 @@ self.trigger_emergency_exits();
                 pmon!(self, "-immune", side, slot, "|[from] ability: {name}");
                 return true;
             }
+            // The faster veil holder's onAllyTryAddVolatile runs first.
+            let mut veil: Option<(i64, u8, &str)> = None;
             for s in 0..self.format().active_count() as u8 {
                 let Some(h) = self.side(side).active_mon(s as usize).filter(|h| h.is_alive()) else { continue };
                 let name = match h.effective_ability_id() {
@@ -18163,6 +18165,12 @@ self.trigger_emergency_exits();
                     a::FLOWERVEIL if grass => "Flower Veil",
                     _ => continue,
                 };
+                let spe = self.handler_speed(side, s);
+                if veil.is_none_or(|(b, _, _)| spe > b) {
+                    veil = Some((spe, s, name));
+                }
+            }
+            if let Some((_, s, name)) = veil {
                 if self.plog() {
                     let of = self.p_ident(side, s);
                     pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
@@ -22608,6 +22616,22 @@ self.trigger_emergency_exits();
         self.p_res_speed(side, slot)
     }
 
+    /// The alive active on `side` holding `ability` whose onAlly handler runs
+    /// first: handlers sort by their holder's Speed (sim/battle.ts
+    /// comparePriority); a tie keeps field order.
+    pub(crate) fn fastest_ally_holder(&self, side: SideRef, ability: u16) -> Option<u8> {
+        let mut best: Option<(i64, u8)> = None;
+        for sl in 0..self.format().active_count() as u8 {
+            if self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability) {
+                let spe = self.handler_speed(side, sl);
+                if best.is_none_or(|(b, _)| spe > b) {
+                    best = Some((spe, sl));
+                }
+            }
+        }
+        best.map(|(_, sl)| sl)
+    }
+
     /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
     /// onAllySetStatus for a sleep on `side`: SetStatus handlers sort by
     /// their holder's Speed, and on a tie a condition's comes before an
@@ -26722,9 +26746,7 @@ self.trigger_emergency_exits();
                 // uproar onAnySetStatus runs ahead of the terrains' onSetStatus.
                 let n_uproar = self.format().active_count() as u8;
                 // data/abilities.ts sweetveil onAllySetStatus.
-                let veil = (0..self.format().active_count() as u8).find(|&sl| {
-                    self.side(actor_side).active_mon(sl as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::SWEETVEIL)
-                });
+                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
                 let uproar = |b: &Self, sd: SideRef, sl: u8| {
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };

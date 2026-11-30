@@ -1323,9 +1323,7 @@ impl Battle {
             _ => None,
         };
         if let Some((veil, name)) = veil {
-            let holder = (0..self.format().active_count() as u8).find(|&sl| {
-                self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == veil)
-            });
+            let holder = self.fastest_ally_holder(side, veil);
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
                 let of = self.p_ident(side, h);
                 pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
