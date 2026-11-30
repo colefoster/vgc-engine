@@ -632,6 +632,12 @@ pub struct Battle {
     /// gen 6+). Reset with each status move's snapshot.
     #[serde(skip)]
     skill_swap_done: bool,
+    /// Mirror Armor bounced a drop of the status move being resolved onto its
+    /// user: the target's boost() failed, so the stages it moved on the user
+    /// are not the move's effect (data/abilities.ts mirrorarmor). Reset with
+    /// each status move's snapshot.
+    #[serde(skip)]
+    mirror_bounced: bool,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1145,6 +1151,7 @@ impl Battle {
             ps_encore_before_turn: false,
             encore_charge: None,
             skill_swap_done: false,
+            mirror_bounced: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -2530,6 +2537,7 @@ impl Battle {
                         }
                         // mirrorarmor onTryBoost: `-ability`, then the bounced
                         // boost as a secondary (no announce; data/abilities.ts:2669-2670).
+                        self.mirror_bounced = true;
                         if let Some(by) = moved.filter(|_| self.plog()) {
                             pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
                             let stat = crate::battle_protocol::BOOST_NAMES[idx as usize];
@@ -9388,6 +9396,7 @@ self.trigger_emergency_exits();
                 return;
             };
             self.skill_swap_done = false;
+            self.mirror_bounced = false;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
             let bounce_holder = if m.is_reflectable { self.find_magic_bounce_target(actor_side, m, target) } else { None };
@@ -18580,6 +18589,15 @@ self.trigger_emergency_exits();
             "skillswap" if self.skill_swap_done => true,
             _ => {
                 let mut now = self.status_effect_snapshot();
+                // A drop Mirror Armor bounced failed on the target: the user's moved
+                // stages, and Memento's faint, are not the move succeeding.
+                if self.mirror_bounced {
+                    let (si, sl) = (side as usize, (slot as usize).min(1));
+                    now.mons[si][sl].boosts = before.mons[si][sl].boosts;
+                    if m.slug == "memento" {
+                        now.mons[si][sl].hp = before.mons[si][sl].hp;
+                    }
+                }
                 // Protean's PrepareHit type change isn't the move's effect.
                 if matches!(user.effective_ability_id(), data::ability_id::PROTEAN | data::ability_id::LIBERO)
                     && !matches!(m.slug, "conversion" | "conversion2" | "reflecttype" | "camouflage")
@@ -18931,6 +18949,7 @@ self.trigger_emergency_exits();
                 }
                 self.status_bounced = true;
                 self.skill_swap_done = false;
+                self.mirror_bounced = false;
                 let before = self.status_effect_snapshot();
                 self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
                 self.status_bounced = false;
