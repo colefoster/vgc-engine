@@ -14571,11 +14571,12 @@ self.trigger_emergency_exits();
                     }
                 }
                 if let Some((rslot, _)) = redirector {
-                    // Redirecting onto the original target itself is a
-                    // no-op (the attacker already chose the redirector).
+                    // The handler returned a target, so the priorityEvent
+                    // exits (fastExit, sim/battle.ts:914) even when that is
+                    // the chosen target: Lightning Rod / Storm Drain never run.
+                    redirected = true;
                     if (opp, rslot) != targets[0] {
                         targets = TargetBuf::single((opp, rslot));
-                        redirected = true;
                     }
                 }
             }
