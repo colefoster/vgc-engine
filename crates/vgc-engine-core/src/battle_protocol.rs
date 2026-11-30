@@ -1228,7 +1228,12 @@ impl Battle {
         let type_immune = match status {
             Status::Paralysis => has(3),
             Status::Burn => has(1),
-            Status::Poison | Status::Toxic => has(7) || has(16),
+            // setStatus skips runStatusImmunity for a Corrosion source's poison
+            // (sim/pokemon.ts setStatus): the later vetoes print instead.
+            Status::Poison | Status::Toxic => {
+                (has(7) || has(16))
+                    && !user.is_some_and(|(us, usl)| self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::CORROSION))
+            }
             Status::Freeze => has(5),
             _ => false,
         };
