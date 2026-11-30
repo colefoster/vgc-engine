@@ -14226,6 +14226,11 @@ self.trigger_emergency_exits();
         if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
             s.item_id = u16::MAX;
             s.sync_can_mega_evolve();
+            // takeItem's TakeItem event: unburden onTakeItem adds its volatile
+            // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
+            if s.is_alive() && s.effective_ability_id() == data::ability_id::UNBURDEN {
+                s.unburden_active = true;
+            }
         }
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             t.item_id = item;

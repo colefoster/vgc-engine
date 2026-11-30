@@ -1815,6 +1815,11 @@ pub(crate) fn magician_steal(
                 {
                     tm.item_id = u16::MAX;
                     tm.sync_can_mega_evolve();
+                    // takeItem's TakeItem event: unburden onTakeItem
+                    // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
+                    if tm.is_alive() && tm.effective_ability_id() == data::ability_id::UNBURDEN {
+                        tm.unburden_active = true;
+                    }
                 }
                 if let Some(am) =
                     battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize)
