@@ -667,7 +667,11 @@ impl BattleStream {
             _ => String::new(),
         };
         let turns = s.raw_lines().iter().rev().find_map(|l| l.strip_prefix("|turn|").and_then(|t| t.parse::<f64>().ok())).unwrap_or(0.0);
-        let left = |side: SideRef| b.side(side).team.iter().filter(|m| m.current_hp > 0).count() as f64;
+        // `side.pokemonLeft` only drops in faintMessages (sim/battle.ts): a mon at 0 HP
+        // whose `|faint|` never printed before the win still counts.
+        let left = |side: SideRef| {
+            b.side(side).team.iter().enumerate().filter(|(i, m)| m.current_hp > 0 || !b.p_faint_logged(side, *i as u8)).count() as f64
+        };
         let mut rec = Json::obj();
         rec.set("winner", Json::Str(winner));
         rec.set("seed", Json::Str(self.seed.clone()));
