@@ -9251,13 +9251,20 @@ self.trigger_emergency_exits();
             let retarget = (!attacker_present && matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE))
                 .then(|| (0..self.format().active_count() as u8).find(|&s| self.side(scr_side).active_mon(s as usize).is_some_and(|m| m.is_alive())))
                 .flatten();
+            // getMoveTargets then runs RedirectTarget: a foe's Follow Me or Rage
+            // Powder takes the move (sim/pokemon.ts getMoveTargets).
+            let redirect = |b: &Self, sd: SideRef, sl: u8| -> (SideRef, u8) {
+                let r = b.resolve_targets(actor_side, actor_slot, move_id, &attacker, m, TargetBuf::single((sd, sl)));
+                if r.len() == 1 { r[0] } else { (sd, sl) }
+            };
             if let Some(sl) = retarget {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     let _ = self.rng.ps_random_range("get_target", 0, 1);
                 }
-                target = Some(Target { side: scr_side, slot: sl });
-                self.p_retarget(scr_side, sl);
+                let (sd, sl) = redirect(self, scr_side, sl);
+                target = Some(Target { side: sd, slot: sl });
+                self.p_retarget(sd, sl);
             } else if !attacker_present {
                 // onRedirectTarget names the fainted slot: getMoveTargets finds nobody,
                 // and the line keeps its first target (data/moves.ts counter,
@@ -9266,9 +9273,10 @@ self.trigger_emergency_exits();
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
             } else {
-                target = Some(Target { side: scr_side, slot: scr_slot });
+                let (sd, sl) = redirect(self, scr_side, scr_slot);
+                target = Some(Target { side: sd, slot: sl });
                 // The onRedirectTarget's pick is what `|move|` names.
-                self.p_retarget(scr_side, scr_slot);
+                self.p_retarget(sd, sl);
             }
         }
 
@@ -15522,9 +15530,13 @@ self.trigger_emergency_exits();
         ) || move_id == data::move_id::SNIPESHOT;
 
         let mut redirected = false;
+        // `scripted` (14: Counter, Mirror Coat, Metal Burst, Comeuppance) is
+        // validTargetLoc's `normal` too: Follow Me and Rage Powder (priority 1)
+        // outrank Counter's own onRedirectTarget (-1) and follow Comeuppance's
+        // onModifyTarget (sim/battle.ts validTargetLoc, sim/pokemon.ts getMoveTargets).
         if !tracks_target
             && self.format().active_count() >= 2
-            && matches!(m.target, 0 | 4 | 10 | 13)
+            && matches!(m.target, 0 | 4 | 10 | 13 | 14)
             && targets.len() == 1
         {
             // onFoeRedirectTarget runs for the user's foes whatever side the
