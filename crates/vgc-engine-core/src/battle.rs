@@ -9073,8 +9073,9 @@ self.trigger_emergency_exits();
                 } else {
                     pmon!(self, "-start", actor_side, actor_slot, "|Doom Desire");
                 }
-                // futuresight onTry returns NOT_FAIL.
-                self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Skipped);
+                // futuresight onTry returns NOT_FAIL, which trySpreadMoveHit turns into a
+                // true result for a single-target move (sim/battle-actions.ts): Metronome counts it.
+                self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Succeeded);
             } else {
                 // addSlotCondition returned false (data/moves.ts futuresight onTry).
                 self.p_try_fail(actor_side, actor_slot);
