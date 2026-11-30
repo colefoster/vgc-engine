@@ -2688,6 +2688,11 @@ pub fn on_damaging_hit(
                         pmon!(battle, "-end", attacker_side, attacker_slot, "|fallen{fallen}|[silent]");
                     }
                 }
+                // Illusion's onEnd: `replace` and `-end` ahead of the `-activate`
+                // (data/abilities.ts illusion onEnd).
+                if attacker_curr_id == data::ability_id::ILLUSION {
+                    battle.p_illusion_break(attacker_side, attacker_slot);
+                }
                 if let Some(a) = battle
                     .side_mut(attacker_side)
                     .active_mon_mut(attacker_slot as usize)
