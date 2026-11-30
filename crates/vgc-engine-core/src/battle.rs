@@ -24272,13 +24272,11 @@ self.trigger_emergency_exits();
                 if let Some((ts, tslot)) = opp_target {
                     let target_alive = self.side(ts).active_mon(tslot as usize)
                         .is_some_and(|t| t.is_alive());
-                    let source_ability = self.side(actor_side)
-                        .active_mon(actor_slot as usize)
-                        .map(|s| s.effective_ability_slug())
-                        .unwrap_or("");
-                    let target_ability = self.side(ts).active_mon(tslot as usize)
-                        .map(|t| t.effective_ability_slug())
-                        .unwrap_or("");
+                    // `target.ability` / `source.ability`: the ability each has,
+                    // suppressed by Gastro Acid or Neutralizing Gas or not.
+                    let slug = |id: u16| data::ABILITIES.get(id as usize).map_or("", |a| a.slug);
+                    let source_ability = slug(self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, current_ability));
+                    let target_ability = slug(self.side(ts).active_mon(tslot as usize).map_or(u16::MAX, current_ability));
                     if target_alive
                         && source_ability != target_ability
                         && !ability_fails_skill_swap(target_ability)
@@ -24289,7 +24287,7 @@ self.trigger_emergency_exits();
                             .map(|t| if t.ability_override != u16::MAX { t.ability_override } else { t.ability_id })
                             .unwrap_or(u16::MAX);
                         if target_eff_id != u16::MAX {
-                            let old_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |s| s.effective_ability_id());
+                            let old_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, current_ability);
                             if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                                 s.ability_override = target_eff_id;
                                 s.protean_used = false;
