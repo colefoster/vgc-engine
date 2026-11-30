@@ -13819,15 +13819,27 @@ self.trigger_emergency_exits();
     /// holder has HP); a fainted user can't receive it (setItem), so the
     /// item stays put.
     fn thief_steal_item(&mut self, ctx: &PerTargetContext) {
-        let user_ok = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize)
-            .is_some_and(|a| a.is_alive() && a.item_id == u16::MAX);
+        let (user_ok, user_alive) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize)
+            .map_or((false, false), |a| (a.item_id == u16::MAX, a.is_alive()));
         // thief onAfterHit: `source.item || source.volatiles['gem']` keeps its hands
         // empty for the move that spent a Gem.
         let gem = ctx.attacker_item_id != u16::MAX && data::ITEMS[ctx.attacker_item_id as usize].slug.ends_with("gem");
-        if !user_ok || gem {
+        // Champions runs AfterHit for a downed user (data/mods/champions/scripts.ts
+        // spreadMoveHit); the standard hit loop needs `pokemon.hp`.
+        if !user_ok || gem || !(user_alive || self.champions) {
             return;
         }
         if self.sticky_hold_blocks(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot) {
+            return;
+        }
+        // takeItem's TakeItem event ran (Unburden's onTakeItem), then the downed
+        // user's setItem fails and the target gets the item back (sim/pokemon.ts setItem).
+        if !user_alive {
+            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                if t.item_id != u16::MAX && !t.holds_own_mega_stone() && t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
+            }
             return;
         }
         let item = self.side(ctx.tside).active_mon(ctx.tslot as usize).and_then(|t| {
@@ -17566,7 +17578,12 @@ self.trigger_emergency_exits();
         // steelroller onHit / onAfterSubDamage `this.field.clearTerrain()`).
         // Ice Spinner (data/moves.ts icespinner onAfterHit / onAfterSubDamage)
         // does the same.
-        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit {
+        // Outside Champions, Ice Spinner's AfterHit needs a user with HP
+        // (sim/battle-actions.ts spreadMoveHit `moveData.onAfterHit && pokemon.hp`).
+        let after_hit_ok = move_id != data::move_id::ICESPINNER
+            || self.champions
+            || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
+        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit && after_hit_ok {
             // clearTerrain's `-fieldend`: Steel Roller's onHit runs with the
             // move's effects, before DamagingHit (Rocky Helmet ...); Ice
             // Spinner's onAfterHit after it (sim/battle-actions.ts:1119-1127).
