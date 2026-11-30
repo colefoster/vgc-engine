@@ -13322,6 +13322,12 @@ self.trigger_emergency_exits();
         // Magic Bounce — PS data/abilities.ts:2392 magicbounce.
         if m.is_reflectable {
             if let Some((b_side, b_slot)) = self.find_magic_bounce_target(actor_side, m, target) {
+                // The copy's own hit loop reads these: clear a stale miss.
+                #[cfg(feature = "ps-rng")]
+                {
+                    self.ps_status_missed = false;
+                }
+                self.ps_status_sub_null = false;
                 // onTryHit's `this.actions.useMove(newMove, target, {target:
                 // source})`: the holder's own `|move|` line (data/abilities.ts
                 // magicbounce; sim/battle-actions.ts useMoveInner).
