@@ -11065,9 +11065,16 @@ self.trigger_emergency_exits();
                 && fixed_damage.is_none()
                 && self.rng.chance_keyed(3, 10)
             {
-                // ficklebeam onBasePower's message (data/moves.ts).
+                // ficklebeam onBasePower's message (data/moves.ts). A Substitute's
+                // onTryPrimaryHit calls getDamage itself, so the message precedes
+                // the Substitute's own line (data/moves.ts substitute).
                 self.p_attr("[anim] Fickle Beam All Out");
+                let saved = self.p_key_save();
+                if defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates {
+                    self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
+                }
                 pmon!(self, "-activate", actor_side, actor_slot, "|move: Fickle Beam");
+                self.p_key_restore(saved);
                 Some((self.moves()[move_id as usize].base_power as u32) * 2)
             } else if move_id == data::move_id::PAYBACK
                 && !matches!(pending_kind[tside as usize][(tslot as usize).min(1)], 1 | 2)
