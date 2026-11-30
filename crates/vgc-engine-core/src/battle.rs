@@ -27217,6 +27217,11 @@ self.trigger_emergency_exits();
                 // An ally in Dig or Fly is missed (hitStepInvulnerabilityEvent),
                 // ahead of the heal step.
                 let mut missed: Option<u8> = None;
+                // hitStepTryHitEvent: the ally's Water Absorb, Dry Skin or Storm Drain
+                // takes a Life Dew, Sap Sipper a Jungle Healing (onTryHit returns null:
+                // `target !== source`, data/abilities.ts); breakable.
+                let mut absorbed: Option<(u8, u16)> = None;
+                let breaks_mold = self.move_breaks_mold(actor_side, actor_slot);
                 for slot in [actor_slot, actor_slot ^ 1] {
                     if slot >= n {
                         continue;
@@ -27224,6 +27229,16 @@ self.trigger_emergency_exits();
                     if let Some(p) = self.side(actor_side).active_mon(slot as usize).filter(|p| p.is_alive()) {
                         if slot != actor_slot && p.semi_invuln != 0 {
                             missed = Some(slot);
+                            continue;
+                        }
+                        let ab = p.effective_ability_id();
+                        let absorbs = match move_id {
+                            data::move_id::LIFEDEW => matches!(ab, data::ability_id::WATERABSORB | data::ability_id::DRYSKIN | data::ability_id::STORMDRAIN),
+                            data::move_id::JUNGLEHEALING => ab == data::ability_id::SAPSIPPER,
+                            _ => false,
+                        };
+                        if slot != actor_slot && absorbs && !breaks_mold {
+                            absorbed = Some((slot, ab));
                             continue;
                         }
                         dew[slot as usize & 1] = Some(p.current_hp < p.stats.hp);
@@ -27236,8 +27251,29 @@ self.trigger_emergency_exits();
                     let of = self.p_ident(actor_side, m);
                     pmon!(self, "-miss", actor_side, actor_slot, "|{of}");
                 }
+                if let Some((slot, ab)) = absorbed {
+                    match ab {
+                        data::ability_id::STORMDRAIN => {
+                            self.p_absorb_boost_fx(actor_side, slot, ab, 2, 1);
+                            self.apply_boosts(actor_side, slot, &[(2, 1)], actor_side, slot);
+                        }
+                        data::ability_id::SAPSIPPER => {
+                            self.p_absorb_boost_fx(actor_side, slot, ab, 0, 1);
+                            self.apply_boosts(actor_side, slot, &[(0, 1)], actor_side, slot);
+                        }
+                        _ => {
+                            let before = self.side(actor_side).active_mon(slot as usize).map_or(0, |d| d.current_hp);
+                            if let Some(d) = self.side_mut(actor_side).active_mon_mut(slot as usize).filter(|d| !d.is_heal_blocked()) {
+                                let quarter = (d.stats.hp / 4).max(1);
+                                d.current_hp = d.current_hp.saturating_add(quarter).min(d.stats.hp);
+                            }
+                            self.p_absorb_heal(actor_side, slot, ab, before, actor_side, actor_slot);
+                        }
+                    }
+                }
+                let absorbed_slot = absorbed.map(|(sl, _)| sl);
                 for slot in [actor_slot, actor_slot ^ 1] {
-                    if slot >= n || missed == Some(slot) {
+                    if slot >= n || missed == Some(slot) || absorbed_slot == Some(slot) {
                         continue;
                     }
                     if let Some(p) = self.side_mut(actor_side).active_mon_mut(slot as usize) {
@@ -27269,7 +27305,7 @@ self.trigger_emergency_exits();
                     // A failed heal adds `[still]`; with every target failed the
                     // move fails too (a second `[still]`) and `[spread]` lists
                     // no slot, else it lists every target (sim/battle-actions.ts:618).
-                    let n_t = dew.iter().flatten().count() + usize::from(missed.is_some());
+                    let n_t = dew.iter().flatten().count() + usize::from(missed.is_some()) + usize::from(absorbed.is_some());
                     let n_ok = dew.iter().zip(dew_blocked).filter(|&(h, b)| *h == Some(true) && !b).count();
                     let s = actor_side as u8 + 1;
                     let mut slots: Vec<String> = Vec::new();
@@ -27297,7 +27333,7 @@ self.trigger_emergency_exits();
                         if n_ok == 0 {
                             // A missed ally leaves the failed heal's `[still]` alone:
                             // the hit loop's result is the one target's.
-                            if missed.is_none() {
+                            if missed.is_none() && absorbed.is_none() {
                                 self.p_attr("[still]");
                             }
                             slots.clear();
