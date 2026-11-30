@@ -18859,9 +18859,9 @@ self.trigger_emergency_exits();
             // that before the event (sim/pokemon.ts trySetStatus).
             let any = self.side(side).active_mon(slot as usize).is_some_and(|m| matches!(m.status, Status::None))
                 && (0..n).any(|sl| holder(self, SideRef::P1, sl) || holder(self, SideRef::P2, sl));
-            // Sweet Veil's onAllySetStatus stops the event first (data/abilities.ts sweetveil).
-            let veiled = (0..n).any(|sl| self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL));
-            if any && !veiled {
+            // A faster holder's Sweet Veil (onAllySetStatus) stops the event first
+            // (data/abilities.ts sweetveil).
+            if any && self.uproar_ahead_of_sweet_veil(side) {
                 let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
@@ -21279,6 +21279,38 @@ self.trigger_emergency_exits();
         for &(s, slot) in &order[..k] {
             crate::item::try_consume_terrain_seed(self, s, slot);
         }
+    }
+
+    /// PS `pokemon.speed`, the key an event handler held by the mon in
+    /// `slot` sorts on (sim/battle.ts resolvePriority).
+    fn handler_speed(&self, side: SideRef, slot: u8) -> i64 {
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            if let Some(spe) = self.ps_speed(side, slot as usize) {
+                return spe;
+            }
+        }
+        self.p_res_speed(side, slot)
+    }
+
+    /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
+    /// onAllySetStatus for a sleep on `side`: SetStatus handlers sort by
+    /// their holder's Speed, and on a tie a condition's comes before an
+    /// ability's (sim/battle.ts comparePriority, resolvePriority subOrder).
+    /// True without a Sweet Veil holder.
+    fn uproar_ahead_of_sweet_veil(&self, side: SideRef) -> bool {
+        let n = self.format().active_count() as u8;
+        let veil = (0..n)
+            .filter(|&sl| self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL))
+            .map(|sl| self.handler_speed(side, sl))
+            .max();
+        let Some(veil) = veil else { return true };
+        [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+            (0..n).any(|sl| {
+                self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
+                    && self.handler_speed(sd, sl) >= veil
+            })
+        })
     }
 
     /// The active slots in PS `speedSort` order by action speed (Trick
@@ -25206,7 +25238,12 @@ self.trigger_emergency_exits();
                 let veil = (0..self.format().active_count() as u8).find(|&sl| {
                     self.side(actor_side).active_mon(sl as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::SWEETVEIL)
                 });
-                if let Some(h) = veil {
+                let uproar = |b: &Self, sd: SideRef, sl: u8| {
+                    b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
+                };
+                let any_uproar = (0..n_uproar).any(|sl| uproar(self, SideRef::P1, sl) || uproar(self, SideRef::P2, sl));
+                // The faster holder's handler stops the event (uproar_ahead_of_sweet_veil).
+                if let Some(h) = veil.filter(|_| !(any_uproar && self.uproar_ahead_of_sweet_veil(actor_side))) {
                     if self.plog() {
                         let of = self.p_ident(actor_side, h);
                         pmon!(self, "-block", actor_side, actor_slot, "|ability: Sweet Veil|[of] {of}");
@@ -25214,10 +25251,7 @@ self.trigger_emergency_exits();
                     self.ps_status_failed();
                     return;
                 }
-                let uproar = |b: &Self, sd: SideRef, sl: u8| {
-                    b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
-                };
-                if (0..n_uproar).any(|sl| uproar(self, SideRef::P1, sl) || uproar(self, SideRef::P2, sl)) {
+                if any_uproar {
                     let msg = if uproar(self, actor_side, actor_slot) { "|[msg]" } else { "" };
                     pmon!(self, "-fail", actor_side, actor_slot, "|slp|[from] Uproar{msg}");
                     return;
