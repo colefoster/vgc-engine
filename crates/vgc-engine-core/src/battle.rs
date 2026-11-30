@@ -14889,8 +14889,9 @@ self.trigger_emergency_exits();
                 .active_mon(actor_slot as usize)
                 .is_some_and(|a| a.is_alive());
             if !sheer_force && user_alive {
-                // onAfterHit: Leech Seed, then each hazard, each with its line; a partial
-                // trap ends silently (data/moves.ts rapidspin, mortalspin).
+                // onAfterHit: Leech Seed, then each hazard, each with its line, then the
+                // partial trap, whose onEnd prints `-end|...|[partiallytrapped]`
+                // (data/moves.ts rapidspin, mortalspin; data/conditions.ts partiallytrapped).
                 let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
                 if had_seed && self.plog() {
                     let of = self.p_ident(actor_side, actor_slot);
@@ -14907,6 +14908,9 @@ self.trigger_emergency_exits();
                     if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
                     if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
                     if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
+                }
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)) {
+                    self.p_trap_end(actor_side, actor_slot, "");
                 }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
