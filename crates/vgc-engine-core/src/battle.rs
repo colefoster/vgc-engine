@@ -483,6 +483,10 @@ pub struct Battle {
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
+    /// Pressure PP a called move owes its caller while the called move sits in the
+    /// caller's own slot 3 (`run_called_move` pays it on the way out).
+    #[serde(skip)]
+    called_pp_debt: u8,
     /// PS `battle.lastMove` (sim/battle.ts clearActiveMove), for Copycat.
     #[serde(default = "no_move")]
     last_move_any: u16,
@@ -1033,6 +1037,7 @@ impl Battle {
             status_sub_blocks: false,
             called_from: u16::MAX,
             called_ran: false,
+            called_pp_debt: 0,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
             fling_pending: None,
@@ -8421,10 +8426,16 @@ self.trigger_emergency_exits();
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, ps_pick.or(target));
             let caller = self.called_from;
             if extra > 0 {
+                let mut paid = false;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if let Some(slot) = a.moves.iter().position(|&id| id == caller) {
                         a.spend_pp(slot as u8, extra);
+                        paid = true;
                     }
+                }
+                // The caller is in slot 3, which the called move holds for now.
+                if !paid {
+                    self.called_pp_debt = self.called_pp_debt.saturating_add(extra);
                 }
             }
         }
@@ -11610,6 +11621,7 @@ self.trigger_emergency_exits();
         let outer = self.called_from;
         self.called_from = from;
         self.called_ran = true;
+        let outer_debt = std::mem::take(&mut self.called_pp_debt);
         let action = ScheduledAction {
             side,
             actor_slot: slot,
@@ -11658,6 +11670,8 @@ self.trigger_emergency_exits();
         }
         self.called_from = outer;
         self.called_ran = true;
+        let debt = std::mem::replace(&mut self.called_pp_debt, outer_debt);
+        let saved = (saved.0, if saved.0 == from { saved.1.saturating_sub(debt) } else { saved.1 }, saved.2, saved.3, saved.4);
         if let Some(mon) = self.side_mut(side).team.get_mut(caller_idx) {
             mon.last_used_move_slot = saved.2;
             // twoturnmove onStart: a called charge move keeps its target's location
