@@ -10109,6 +10109,28 @@ self.trigger_emergency_exits();
                     champions: self.champions,
                     ..DamageContext::default()
                 });
+                // hitStepTryHitEvent precedes the type immunity: Earth Eater's onTryHit
+                // takes a Fissure, healing a quarter or `-immune` at full HP; Volt Absorb,
+                // Water Absorb and Dry Skin a Horn Drill an -ate ability retyped
+                // (data/abilities.ts eartheater, voltabsorb, waterabsorb, dryskin).
+                let heal_absorber = match defender.effective_ability_id() {
+                    data::ability_id::EARTHEATER => ohko_type == 8,
+                    data::ability_id::VOLTABSORB => ohko_type == 3,
+                    data::ability_id::WATERABSORB | data::ability_id::DRYSKIN => ohko_type == 2,
+                    _ => false,
+                };
+                if heal_absorber && !attacker_breaks_mold {
+                    let def_ability = defender.effective_ability_id();
+                    self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
+                    let before = defender.current_hp;
+                    // Heal Block's onTryHeal fails the heal: `-immune` (data/moves.ts healblock).
+                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize).filter(|d| !d.is_heal_blocked()) {
+                        let heal = (d.stats.hp / 4).max(1);
+                        d.current_hp = d.current_hp.saturating_add(heal).min(d.stats.hp);
+                    }
+                    self.p_absorb_heal(tside, tslot, def_ability, before, actor_side, actor_slot);
+                    continue;
+                }
                 if ohko_type != 8
                     && crate::damage::effectiveness_for_attack(&attacker, move_id, ohko_type, &defender) == crate::damage::TypeEff::Immune
                     && !defender.negates_type_immunity()
