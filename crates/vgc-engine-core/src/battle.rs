@@ -23258,6 +23258,18 @@ self.trigger_emergency_exits();
                 self.side_mut(opp_side).conditions.note_hazard(3);
             }
             data::move_id::HEALBELL | data::move_id::AROMATHERAPY => {
+                // The move targets the user and its active ally (`allyTeam`,
+                // sim/pokemon.ts getMoveTargets): the ally's Soundproof answers
+                // TryHit with its own `-immune`, ahead of onHit's
+                // (data/abilities.ts soundproof onTryHit).
+                if move_id == data::move_id::HEALBELL && self.format().active_count() > 1 {
+                    let ally = actor_slot ^ 1;
+                    if self.side(actor_side).active_mon(ally as usize).is_some_and(|t| {
+                        t.is_alive() && t.effective_ability_id() == data::ability_id::SOUNDPROOF
+                    }) {
+                        pmon!(self, "-immune", actor_side, ally, "|[from] ability: Soundproof");
+                    }
+                }
                 pmon!(self, "-activate", actor_side, actor_slot, "|move: {}", m.name);
                 self.p_cure_team_lines(actor_side, actor_slot, move_id == data::move_id::HEALBELL);
                 // onHit returns `success`: nobody cured means `-fail` and `[still]`.
