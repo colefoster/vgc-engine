@@ -77,6 +77,10 @@ fn speed_sort<T: Copy>(list: &mut [T], key: impl Fn(&T) -> (i64, i64, i64, i64),
     }
 }
 
+/// Low key bits of a handler's lines that follow the faintMessages it ran
+/// (`p_res_after_faints`): just past the faints' own 0x7FFF.
+const AFTER_FAINTS: u32 = 0x8001;
+
 impl Battle {
     /// A replaying harness's recorded tie shuffles: (turn, kind, a, b,
     /// result) for each `random(a, b)` of a residual `speedSort` shuffle,
@@ -430,6 +434,18 @@ impl Battle {
         self.p_res_set_key(key);
     }
 
+    /// The rest of a mon's residual handler, after the faintMessages its hit ran
+    /// (a future move's hit loop): Life Orb's recoil follows the target's `|faint|`.
+    pub(crate) fn p_res_after_faints(&mut self, order: u8, sub: u8, side: SideRef, slot: u8) {
+        if self.plog() {
+            let k = (order as i64, 0, self.p_res_speed(side, slot), sub as i64);
+            let key = self.p_res_pos(ResId::Mon(side as u8, slot, order, sub), k);
+            if key & 0x8000 == 0 {
+                self.p_res_set_key(key | AFTER_FAINTS);
+            }
+        }
+    }
+
     /// Start a side condition's residual handler (onSideResidualOrder 26).
     #[inline(always)]
     pub(crate) fn p_res_side(&mut self, side: SideRef, sub: u8) {
@@ -544,7 +560,9 @@ impl Battle {
             let last = self.protocol.log().and_then(|l| l.last_faint).map(|s| if s == 0 { SideRef::P1 } else { SideRef::P2 });
             if self.p_winner(last).is_some() {
                 if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-                    w.entries.retain(|(k, _)| *k <= key);
+                    // The handler's own lines after its faintMessages still print:
+                    // futuremove's checkWin comes last (data/conditions.ts).
+                    w.entries.retain(|(k, _)| *k <= key || *k == (key & !0xFFFF) | AFTER_FAINTS);
                 }
                 self.p_check_win(last);
                 return;

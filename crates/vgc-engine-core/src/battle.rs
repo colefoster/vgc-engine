@@ -19346,8 +19346,9 @@ self.trigger_emergency_exits();
         // The hit loop's Update follows the hit (data/mods/champions/scripts.ts
         // hitStepMoveHitLoop): a Sitrus Berry is eaten here, not at the end of the
         // residuals.
+        // The hit's own steps moved the log key: back to this residual handler.
+        self.p_res(3, 0, Some((tside, tslot)));
         if probe(self) != before {
-            self.p_res(3, 0, Some((tside, tslot)));
             self.update_hp_berries();
         }
         // futuremove onEnd runs the source's Life Orb after the hit, whatever came of it
@@ -19366,6 +19367,7 @@ self.trigger_emergency_exits();
                         a.fainted = true;
                     }
                 }
+                self.p_res_after_faints(3, 0, tside, tslot);
                 self.p_damage(src_side, sl as u8, "|[from] item: Life Orb");
             }
         }
