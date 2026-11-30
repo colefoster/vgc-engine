@@ -18397,7 +18397,7 @@ self.trigger_emergency_exits();
             // A consecutive Destiny Bond removes the volatile and fails.
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
             // onHit fails on a target that has the type (or missed).
-            "trickortreat" | "forestscurse" | "spite" | "courtchange" => !self.status_hit_failed,
+            "trickortreat" | "forestscurse" | "spite" | "courtchange" | "reflecttype" => !self.status_hit_failed,
             // forceSwitch counts once the flag is set, the drag comes later
             // (runMoveEffects' didSomething, sim/battle-actions.ts).
             "roar" | "whirlwind" => self.force_switch_flags.iter().flatten().any(|&f| f),
@@ -22564,6 +22564,10 @@ self.trigger_emergency_exits();
         pending_kind: &[[u8; 2]; 2],
         will_act: bool,
     ) {
+        // Reflect Type's onHit clears it once it reaches its typechange.
+        if move_id == data::move_id::REFLECTTYPE {
+            self.status_hit_failed = true;
+        }
         self.resolve_status_move_inner(
             actor_side, actor_slot, m, move_id, target, None, pending_kind, will_act,
         )
@@ -24974,6 +24978,8 @@ self.trigger_emergency_exits();
                 let (types, n) = t.effective_types();
                 if n == 0 { return; }
                 let (first, second) = (types[0], (n > 1).then_some(types[1]));
+                // onHit returns nothing from here, even onto the same types.
+                self.status_hit_failed = false;
                 if self.plog() {
                     let of = self.p_ident(ts, tslot);
                     pmon!(self, "-start", actor_side, actor_slot, "|typechange|[from] move: Reflect Type|[of] {of}");
