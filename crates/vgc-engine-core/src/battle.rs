@@ -14079,6 +14079,10 @@ self.trigger_emergency_exits();
                 .active_mon(actor_slot as usize)
                 .map(|a| a.item_id)
                 .unwrap_or(u16::MAX);
+            // Liquid Ooze's handler reads the amount while Big Root's
+            // chainModify is still pending in the TryHeal event, so its
+            // damage is the unboosted drain.
+            let ooze_dmg = heal.min(u16::MAX as u32) as u16;
             if attacker_item_id_now == data::item_id::BIGROOT {
                 // chainModify([5324, 4096]) rounds (data/items.ts bigroot onTryHeal).
                 heal = (heal * 5324 + 2047) / 4096;
@@ -14103,7 +14107,7 @@ self.trigger_emergency_exits();
             if target_has_liquid_ooze {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
-                        a.current_hp = a.current_hp.saturating_sub(heal);
+                        a.current_hp = a.current_hp.saturating_sub(ooze_dmg);
                         if a.current_hp == 0 {
                             a.fainted = true;
                         }
