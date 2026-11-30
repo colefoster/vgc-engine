@@ -22891,12 +22891,20 @@ self.trigger_emergency_exits();
         best.map(|(_, sl)| sl)
     }
 
+    /// An Uproar holder is on the field (data/moves.ts uproar condition).
+    pub(crate) fn any_uproar(&self) -> bool {
+        let n = self.format().active_count() as u8;
+        [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+            (0..n).any(|sl| self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar)))
+        })
+    }
+
     /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
     /// onAllySetStatus for a sleep on `side`: SetStatus handlers sort by
     /// their holder's Speed, and on a tie a condition's comes before an
     /// ability's (sim/battle.ts comparePriority, resolvePriority subOrder).
     /// True without a Sweet Veil holder.
-    fn uproar_ahead_of_sweet_veil(&self, side: SideRef) -> bool {
+    pub(crate) fn uproar_ahead_of_sweet_veil(&self, side: SideRef) -> bool {
         let n = self.format().active_count() as u8;
         let veil = (0..n)
             .filter(|&sl| self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL))

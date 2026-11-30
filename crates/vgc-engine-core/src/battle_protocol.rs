@@ -1331,6 +1331,11 @@ impl Battle {
             Status::Poison | Status::Toxic => Some((data::ability_id::PASTELVEIL, "Pastel Veil")),
             _ => None,
         };
+        // Uproar's onAnySetStatus ran first and printed its own `-fail`
+        // (try_set_status_from_src): a slower Sweet Veil never sees the event.
+        if status == Status::Sleep && self.any_uproar() && self.uproar_ahead_of_sweet_veil(side) {
+            return;
+        }
         if let Some((veil, name)) = veil {
             let holder = self.fastest_ally_holder(side, veil);
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
