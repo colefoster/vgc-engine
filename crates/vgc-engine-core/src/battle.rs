@@ -16695,6 +16695,7 @@ self.trigger_emergency_exits();
             }
         }
 
+        let mut user_recoiled = false;
         if m.recoil_num > 0 && any_damage_dealt > 0 {
             self.hit_loop_end();
             self.p_tag_step(crate::protocol::step::RECOIL);
@@ -16702,6 +16703,7 @@ self.trigger_emergency_exits();
             let skip_recoil = attacker_post.is_some_and(crate::ability::has_magic_guard)
                 || attacker_post.is_some_and(crate::ability::has_rock_head);
             if !skip_recoil {
+                user_recoiled = true;
                 let num = m.recoil_num as u32;
                 let den = m.recoil_den.max(1) as u32;
                 let recoil = ((any_damage_dealt as u32 * num + den / 2) / den).max(1) as u16;
@@ -16729,6 +16731,7 @@ self.trigger_emergency_exits();
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
             let skip = attacker_post.is_some_and(crate::ability::has_magic_guard);
             if !skip {
+                user_recoiled = true;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     // Math.round(maxhp / 2): odd max HP rounds up.
                     let recoil = a.stats.hp.div_ceil(2).max(1);
@@ -16770,6 +16773,18 @@ self.trigger_emergency_exits();
             }
             // struggleRecoil: directDamage's `[from] recoil` (sim/battle.ts:2247-2248).
             self.p_direct_damage(actor_side, actor_slot, "|[from] recoil");
+            user_recoiled = true;
+        }
+
+        // The hit loop's closing eachEvent('Update') comes right after
+        // applyRecoilDamage and before afterMoveSecondaryEvent and the
+        // targets' EmergencyExit (data/mods/champions/scripts.ts:562-583):
+        // a user the recoil left at half HP eats its Berry here.
+        if user_recoiled && !self.side(actor_side).active_mon(actor_slot as usize).map_or(true, crate::item::update_idle) {
+            self.p_tag_step(crate::protocol::step::RECOIL);
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
+            self.rng = rng;
         }
 
         for i in 0..self.after_secondary_pending.len() {
