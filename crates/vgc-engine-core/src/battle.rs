@@ -25201,13 +25201,25 @@ self.trigger_emergency_exits();
                 let Some((ts, tslot)) = opp_target else { return };
                 let Some(t) = self.side(ts).active_mon(tslot as usize) else { return };
                 let i = t.last_used_move_slot as usize;
-                let Some(&mid) = t.moves.get(i).filter(|&&x| x != u16::MAX) else { return };
-                let pp = t.pp.get(i).copied().unwrap_or(0);
+                // A calling move in slot 4 that lent its slot to a locking called
+                // move (Copycat -> Uproar) is still the lastMove; its PP is the
+                // borrowed one.
+                let borrowed = i == 3 && t.borrowed_slot.0 != u16::MAX;
+                let (mid, pp) = if borrowed {
+                    t.borrowed_slot
+                } else {
+                    let Some(&mid) = t.moves.get(i).filter(|&&x| x != u16::MAX) else { return };
+                    (mid, t.pp.get(i).copied().unwrap_or(0))
+                };
                 let took = pp.min(4);
                 if took == 0 { return; }
                 self.status_hit_failed = false;
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
-                    t.pp[i] = pp - took;
+                    if borrowed {
+                        t.borrowed_slot.1 = pp - took;
+                    } else {
+                        t.pp[i] = pp - took;
+                    }
                 }
                 let name = self.moves()[mid as usize].name;
                 pmon!(self, "-activate", ts, tslot, "|move: Spite|{name}|{took}");
