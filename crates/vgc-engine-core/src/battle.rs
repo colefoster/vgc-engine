@@ -17012,7 +17012,7 @@ self.trigger_emergency_exits();
                         if let Some(t) = target {
                             if t.side == sw_side {
                                 // getTarget (sim/battle.ts): a tracksTarget move (Stalwart,
-                                // Propeller Tail, Snipe Shot, Champions Curse) follows
+                                // Propeller Tail, Snipe Shot, Sky Drop) follows
                                 // resolveAction's `originalTarget` to its new slot; any
                                 // other single-target move keeps its location, which for
                                 // the swapped side's own ally-aimed move is now the user's.
@@ -17020,8 +17020,7 @@ self.trigger_emergency_exits();
                                     (u.moves.get(*move_slot as usize).copied().unwrap_or(u16::MAX), u.effective_ability_id())
                                 });
                                 let tracks = matches!(ability, data::ability_id::STALWART | data::ability_id::PROPELLERTAIL)
-                                    || mid == data::move_id::SNIPESHOT
-                                    || (self.champions && mid == data::move_id::CURSE);
+                                    || matches!(mid, data::move_id::SNIPESHOT | data::move_id::SKYDROP);
                                 let by_location = mid != u16::MAX
                                     && mid != data::move_id::CURSE
                                     && matches!(self.moves()[mid as usize].target, 0 | 2 | 3 | 10);
