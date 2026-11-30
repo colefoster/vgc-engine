@@ -1229,7 +1229,14 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 if alive && !drop {
                     pmon!(battle, "-immune", opp, s);
                 }
-                if drop {
+                // The veto prints its `-fail|unboost` in the target's turn of the loop
+                // (data/abilities.ts clearbody onTryBoost: the effect is the ability,
+                // not a move with secondaries).
+                let vetoed = drop
+                    && battle.side(opp).active_mon(s as usize).is_some_and(|t| blocks_opposing_stat_drop_for(t, 6));
+                if vetoed {
+                    battle.p_drop_blocked(opp, s, &[6]);
+                } else if drop {
                     battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                     // A plain `this.boost` from an opposing source: Clear
                     // Body / White Smoke / Full Metal Body / Clear Amulet veto
