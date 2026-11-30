@@ -17949,7 +17949,7 @@ self.trigger_emergency_exits();
             // A consecutive Destiny Bond removes the volatile and fails.
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
             // onHit fails on a target that has the type (or missed).
-            "trickortreat" | "forestscurse" | "spite" => !self.status_hit_failed,
+            "trickortreat" | "forestscurse" | "spite" | "courtchange" => !self.status_hit_failed,
             // forceSwitch counts once the flag is set, the drag comes later
             // (runMoveEffects' didSomething, sim/battle-actions.ts).
             "roar" | "whirlwind" => self.force_switch_flags.iter().flatten().any(|&f| f),
@@ -23377,7 +23377,7 @@ self.trigger_emergency_exits();
                 // Of these, the MODELLED SideConditions fields are
                 // tailwind / reflect / lightscreen / auroraveil / stealth
                 // rock / toxicspikes / spikes / stickyweb — swap exactly
-                // those. mist / safeguard / the pledges / luckychant / gmax
+                // those, with safeguard and mist. The pledges / luckychant / gmax
                 // hazards are NOT modelled (no fields) — noted, not swapped.
                 // Single-turn protect flags (Wide/Quick Guard, Round) and
                 // `tera_used` are NOT in PS's swap list and stay put.
@@ -23392,15 +23392,31 @@ self.trigger_emergency_exits();
                         self.side_mut(opp).conditions.$field = a;
                     }};
                 }
+                // `success` is any listed condition on either side; with none the
+                // handler returns false. Otherwise `-swapsideconditions` and the
+                // `-activate` follow the swap.
+                let any = |c: &crate::side::SideConditions| {
+                    c.tailwind_turns > 0 || c.reflect_turns > 0 || c.light_screen_turns > 0 || c.aurora_veil_turns > 0
+                        || c.safeguard_turns > 0 || c.mist_turns > 0
+                        || c.stealth_rock || c.toxic_spikes_layers > 0 || c.spikes_layers > 0 || c.sticky_web
+                };
+                self.status_hit_failed = !(any(&self.side(actor_side).conditions) || any(&self.side(opp).conditions));
+                if self.status_hit_failed {
+                    return;
+                }
                 swap_cond!(tailwind_turns);
                 swap_cond!(reflect_turns);
                 swap_cond!(light_screen_turns);
                 swap_cond!(aurora_veil_turns);
+                swap_cond!(safeguard_turns);
+                swap_cond!(mist_turns);
                 swap_cond!(stealth_rock);
                 swap_cond!(toxic_spikes_layers);
                 swap_cond!(hazard_order);
                 swap_cond!(spikes_layers);
                 swap_cond!(sticky_web);
+                plog!(self, "|-swapsideconditions");
+                pmon!(self, "-activate", actor_side, actor_slot, "|move: Court Change");
             }
             data::move_id::PERISHSONG => {
                 let mut perish_msg = false;
