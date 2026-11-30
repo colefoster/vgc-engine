@@ -17649,6 +17649,9 @@ self.trigger_emergency_exits();
                 self.ps_original_idx[sw_side as usize].swap(0, 1);
             }
             self.pursuit_consumed[sw_side as usize].swap(0, 1);
+            // So does the move each one still has queued: Champions Encore compares
+            // it with the Encored move (data/mods/champions/moves.ts encore).
+            self.queued_move_slot[sw_side as usize].swap(0, 1);
             let k = &mut self.turn_keys;
             k.qc_bump[sw_side as usize].swap(0, 1);
             k.frac[sw_side as usize].swap(0, 1);
