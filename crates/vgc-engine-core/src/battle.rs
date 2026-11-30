@@ -19283,7 +19283,16 @@ self.trigger_emergency_exits();
     /// isn't worth it. PS `data/conditions.ts:394-422`.
     fn resolve_future_hit(&mut self, tside: SideRef, tslot: u8, entry: FutureEffect) {
         let target_up = self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive());
+        let probe = |b: &Self| b.side(tside).active_mon(tslot as usize).map_or((0, 0), |m| (m.current_hp, m.substitute_hp()));
+        let before = probe(self);
         self.resolve_future_hit_inner(tside, tslot, entry);
+        // The hit loop's Update follows the hit (data/mods/champions/scripts.ts
+        // hitStepMoveHitLoop): a Sitrus Berry is eaten here, not at the end of the
+        // residuals.
+        if probe(self) != before {
+            self.p_res(3, 0, Some((tside, tslot)));
+            self.update_hp_berries();
+        }
         // futuremove onEnd runs the source's Life Orb after the hit, whatever came of it
         // (data/conditions.ts futuremove, data/items.ts lifeorb).
         let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
