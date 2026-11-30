@@ -12015,6 +12015,15 @@ self.trigger_emergency_exits();
         let Some(item) = self.flung_item(ctx.actor_side, ctx.actor_slot) else { return };
         let (ts, tslot) = (ctx.tside, ctx.tslot);
         if !self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive()) {
+            // onHit still runs on a target the hit took to 0 HP (not `fainted`
+            // before faintMessages). Every berry's onEat needs HP but Leppa's,
+            // which restores PP and says so (data/items.ts leppaberry onEat).
+            if item == data::item_id::LEPPABERRY && self.side(ts).active_mon(tslot as usize).is_some() {
+                self.p_tag(crate::protocol::step::EFFECTS, ts, tslot);
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                crate::item::eat_effect(self, ts, tslot, item, &mut rng, Some((ctx.actor_side, ctx.actor_slot)));
+                self.rng = rng;
+            }
             return;
         }
         self.p_tag(crate::protocol::step::EFFECTS, ts, tslot);
