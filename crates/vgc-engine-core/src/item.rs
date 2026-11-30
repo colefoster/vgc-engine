@@ -88,6 +88,7 @@ pub fn try_consume_type_resist_berry(
     move_id: u16,
     move_type: u8,
     defender: &crate::pokemon::Pokemon,
+    attacker: Option<(SideRef, u8)>,
 ) -> bool {
     if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender) {
         return false;
@@ -104,8 +105,10 @@ pub fn try_consume_type_resist_berry(
     // onSourceModifyDamage `[weaken]` (data/items.ts occaberry et al.).
     battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[eat]");
     // eatItem's runEvent('EatItem'), ahead of onEat's return (sim/pokemon.ts eatItem,
-    // data/abilities.ts cheekpouch).
-    on_eat_item_event(battle, target_side, target_slot, item_id, None);
+    // data/abilities.ts cheekpouch). The eat happens inside the attacker's
+    // ModifyDamage event, so eatItem's source is the attacker and Cheek Pouch's
+    // heal names it with `[of]` (sim/pokemon.ts eatItem, sim/battle.ts heal).
+    on_eat_item_event(battle, target_side, target_slot, item_id, attacker);
     // eatItem ends with runEvent('AfterUseItem') (Symbiosis), before the berry's
     // own `[weaken]` line (sim/pokemon.ts eatItem).
     maybe_on_item_consumed(battle, target_side, target_slot, item_id);

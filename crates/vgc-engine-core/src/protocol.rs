@@ -375,6 +375,9 @@ pub struct ProtocolLog {
     pub(crate) held: Vec<(u8, u8, WinEntry)>,
     /// Unnerve holders already announced ahead of a switch-in batch.
     pub(crate) pre_announced: u8,
+    /// Air Balloons already announced for a switch-in batch, ahead of their
+    /// holders' late (`onSwitchInPriority` < 0) abilities.
+    pub(crate) balloon_announced: u8,
     /// PS `side.pokemon` order (position -> team index); switches swap.
     pub(crate) pos: [[u8; 6]; 2],
     /// Illusion disguise per team index (255 = none).
@@ -601,6 +604,7 @@ impl ProtocolLog {
             hold_for: None,
             held: Vec::new(),
             pre_announced: 0,
+            balloon_announced: 0,
             pos: [[0, 1, 2, 3, 4, 5]; 2],
             illusion: [[255; 6]; 2],
             picked_team_size: 0,
@@ -742,6 +746,11 @@ impl ProtocolLog {
             w.entries.push((w.key, WinEntry::Line(line)));
             return;
         }
+        self.lines.push(line);
+    }
+
+    /// A line PS adds after the battle ended (`|win|` printed).
+    pub(crate) fn push_past_end(&mut self, line: String) {
         self.lines.push(line);
     }
 

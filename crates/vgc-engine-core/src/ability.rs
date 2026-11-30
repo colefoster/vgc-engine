@@ -632,7 +632,7 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Air Balloon's onStart sits at priority 0, ahead of the -1 and -2 abilities.
     let late = battle.side(side).active_mon(slot as usize).is_some_and(|m| switch_in_priority(m.effective_ability_id()) < 0);
     if late {
-        battle.p_air_balloon(side, slot);
+        battle.p_air_balloon_late(side, slot);
     }
     on_start(battle, side, slot);
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
@@ -1229,7 +1229,14 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 if alive && !drop {
                     pmon!(battle, "-immune", opp, s);
                 }
-                if drop {
+                // The veto prints its `-fail|unboost` in the target's turn of the loop
+                // (data/abilities.ts clearbody onTryBoost: the effect is the ability,
+                // not a move with secondaries).
+                let vetoed = drop
+                    && battle.side(opp).active_mon(s as usize).is_some_and(|t| blocks_opposing_stat_drop_for(t, 6));
+                if vetoed {
+                    battle.p_drop_blocked(opp, s, &[6]);
+                } else if drop {
                     battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                     // A plain `this.boost` from an opposing source: Clear
                     // Body / White Smoke / Full Metal Body / Clear Amulet veto
@@ -2885,7 +2892,11 @@ pub fn on_damaging_hit(
     // fires once: after the first steal the holder is no longer item-less.
     // Hoopa / Delphox / Klefki signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Magician_(Ability)>.
-    if attacker_ability_id == data::ability_id::MAGICIAN && target_alive {
+    // Thief's and Covet's own onAfterHit takes the item first, earlier in the hit
+    // (data/moves.ts thief, covet): the holder's hands are full by AfterMoveSecondarySelf.
+    if attacker_ability_id == data::ability_id::MAGICIAN && target_alive
+        && !matches!(move_id, data::move_id::THIEF | data::move_id::COVET)
+    {
         magician_steal(battle, target_side, target_slot, move_id, attacker_side, attacker_slot);
     }
 
@@ -2974,6 +2985,10 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                 r.item_id = partner_item;
                 r.sync_can_mega_evolve();
             }
+            // setItem runs the item's Start before Symbiosis prints its own line:
+            // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
+            // airballoon onStart; data/abilities.ts symbiosis).
+            battle.p_air_balloon(side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);

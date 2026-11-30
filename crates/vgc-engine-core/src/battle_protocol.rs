@@ -963,7 +963,18 @@ impl Battle {
         self.p_tag_step(crate::protocol::step::HITCOUNT);
         if let Some((s, sl, n)) = self.protocol.log_mut().and_then(|l| l.hitcount.take()) {
             let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
-            pmon!(self, "-hitcount", side, sl, "|{n}");
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                // The loop's resolveFaints just ended the battle (the user went
+                // down too): PS still adds the `-hitcount`, after `|win|`
+                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
+                // ended check).
+                let id = self.p_ident(side, sl);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
+                }
+            } else {
+                pmon!(self, "-hitcount", side, sl, "|{n}");
+            }
         }
     }
 
@@ -1203,12 +1214,15 @@ impl Battle {
         let user_idx = self.side(side).active.get(user_slot as usize).copied().unwrap_or(255);
         let order = self.side(side).ps_order;
         let n = self.side(side).team.len().min(6);
+        let n_active = self.format().active_count();
         for &i in order.iter().take(n) {
             let Some(mon) = self.side(side).team.get(i as usize) else { continue };
             if !mon.is_alive() {
                 continue;
             }
-            if heal_bell && i != user_idx && mon.effective_ability_id() == data::ability_id::SOUNDPROOF {
+            // hasAbility is false off the field (sim/pokemon.ts ignoringAbility).
+            let on_field = self.side(side).active.iter().take(n_active).any(|&a| a == i);
+            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::SOUNDPROOF {
                 let id = self.p_ident_idx(side, i);
                 self.p_push(format!("|-immune|{id}|[from] ability: Soundproof"));
                 continue;
@@ -1570,6 +1584,34 @@ impl Battle {
         }
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_item_id() == data::item_id::AIRBALLOON) {
             pmon!(self, "-item", side, slot, "|Air Balloon");
+        }
+    }
+
+    /// A switch-in's Air Balloon announced at its Speed's place among the batch's
+    /// priority-0 SwitchIn handlers, ahead of a slower mon's ability; its own
+    /// ability (priority -1 / -2) runs later (sim/battle.ts fieldEvent's sort).
+    pub(crate) fn p_air_balloon_early(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        if self.protocol.log().is_none_or(|l| l.balloon_announced & bit != 0) {
+            return;
+        }
+        self.p_air_balloon(side, slot);
+        if let Some(l) = self.protocol.log_mut() {
+            l.balloon_announced |= bit;
+        }
+    }
+
+    /// The Air Balloon of a mon whose late ability is about to run, unless its
+    /// batch announced it already.
+    pub(crate) fn p_air_balloon_late(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        let was = self.protocol.log_mut().is_some_and(|l| {
+            let was = l.balloon_announced & bit != 0;
+            l.balloon_announced &= !bit;
+            was
+        });
+        if !was {
+            self.p_air_balloon(side, slot);
         }
     }
 
@@ -2084,11 +2126,28 @@ impl Battle {
             // first: the priority class is the major nibble, then the rank.
             w.key = if step == crate::protocol::step::TRYHIT {
                 (w.hit as u32) << 16 | (step as u32) << 8 | 2 << 4 | rank as u32
+            } else if step == crate::protocol::step::DAMAGING_HIT {
+                // runEvent('DamagingHit', targets) sorts every target's handlers by
+                // onDamagingHitOrder before the target's index (sim/battle.ts
+                // compareLeftToRightOrder): the order class (`p_sub`: 1, Rocky
+                // Helmet's 2, 3 for the rest) is the major nibble, then the rank.
+                (w.hit as u32) << 16 | (step as u32) << 8 | 3 << 4 | rank as u32
             } else {
                 (w.hit as u32) << 16 | (step as u32) << 8 | (rank as u32) << 4
             };
             if step == crate::protocol::step::CALC {
                 w.hit_ranks |= 1 << rank;
+            }
+        }
+    }
+
+    /// Tag the lines that follow with `step` at an explicit rank: an Update
+    /// handler's place in eachEvent's Speed order, whichever target's pass runs it.
+    #[inline(always)]
+    pub(crate) fn p_tag_rank(&mut self, step: u8, rank: u8) {
+        if self.plog() && !self.in_residual {
+            if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+                w.key = (w.hit as u32) << 16 | (step as u32) << 8 | (rank as u32) << 4;
             }
         }
     }
@@ -2135,7 +2194,12 @@ impl Battle {
             return;
         }
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-            w.key = (w.key & !0xF) | (sub as u32 & 0xF);
+            // DamagingHit keeps the target's rank in the low nibble (`p_tag`).
+            w.key = if (w.key >> 8) & 0xFF == crate::protocol::step::DAMAGING_HIT as u32 {
+                (w.key & !0xF0) | (sub as u32 & 0xF) << 4
+            } else {
+                (w.key & !0xF) | (sub as u32 & 0xF)
+            };
         }
     }
 
