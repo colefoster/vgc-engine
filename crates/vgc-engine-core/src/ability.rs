@@ -1792,10 +1792,15 @@ pub(crate) fn magician_steal(
     attacker_slot: u8,
 ) {
     if move_id != data::move_id::FLING {
+        // `source.volatiles['gem']` (data/abilities.ts magician): a holder that
+        // spent its Normal Gem on this move (the volatile lasts the turn) takes
+        // nothing.
         let attacker_itemless = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.item_id == u16::MAX);
+            .is_some_and(|a| {
+                a.item_id == u16::MAX && !(a.used_item_this_turn && a.consumed_item == data::item_id::NORMALGEM)
+            });
         let held = attacker_itemless && !battle.sticky_hold_blocks(target_side, target_slot, attacker_side, attacker_slot);
         let stealable = battle
             .side(target_side)
@@ -1817,6 +1822,11 @@ pub(crate) fn magician_steal(
                 {
                     tm.item_id = u16::MAX;
                     tm.sync_can_mega_evolve();
+                    // takeItem's TakeItem event: unburden onTakeItem
+                    // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
+                    if tm.is_alive() && tm.effective_ability_id() == data::ability_id::UNBURDEN {
+                        tm.unburden_active = true;
+                    }
                 }
                 if let Some(am) =
                     battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize)
@@ -2572,11 +2582,32 @@ pub fn on_damaging_hit(
                 || battle.destiny_bond_downed & (1 << (attacker_side as u8 * 2 + attacker_slot.min(1))) != 0)
         {
             // The disabled slot is the attacker's move-array index that
-            // holds the move that just hit (PS disables `lastMove.id`).
-            let move_slot = battle
+            // holds its `lastMove` (sim/battle-actions.ts runMove moveUsed): the
+            // move it selected, so the caller when the hit came from a called
+            // move. disable onStart fails when that slot is out of PP
+            // (data/moves.ts disable).
+            let caller = battle.called_from;
+            let saved3 = battle.called_saved3;
+            let last = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
-                .and_then(|a| a.moves.iter().position(|&mid| mid == move_id));
+                .and_then(|a| {
+                    if caller == u16::MAX {
+                        a.moves.iter().position(|&mid| mid == move_id).map(|i| (i, a.pp[i]))
+                    } else if let Some(i) = a.moves[..3].iter().position(|&mid| mid == caller) {
+                        Some((i, a.pp[i]))
+                    } else if saved3.0 == caller {
+                        Some((3, saved3.1))
+                    } else {
+                        None
+                    }
+                });
+            let move_id = if caller == u16::MAX { move_id } else { caller };
+            let move_slot = match last {
+                Some((_, 0)) => None,
+                Some((i, _)) => Some(i),
+                None => None,
+            };
             if let Some(slot) = move_slot {
                 if let Some(a) = battle
                     .side_mut(attacker_side)
