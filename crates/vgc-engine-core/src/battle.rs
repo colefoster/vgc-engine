@@ -26782,12 +26782,16 @@ self.trigger_emergency_exits();
                 // Hyper Cutter's Atk-only onTryBoost) comes first.
                 let blocked = self.side(opp).active_mon(ts as usize)
                     .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 0));
+                let mut blocked = blocked;
                 if blocked {
                     self.p_drop_blocked(opp, ts, &[0]);
                 } else {
                     // Opposing drop — source is the Strength Sap user.
                     let before = self.side(opp).active_mon(ts as usize).map_or([0; 7], |t| t.boosts);
                     self.apply_boosts(opp, ts, &[(0, -1)], actor_side, actor_slot);
+                    // boost() reports no success when Flower Veil, Mist or Mirror Armor
+                    // took the drop out of the table (sim/battle.ts boost).
+                    blocked = self.side(opp).active_mon(ts as usize).is_some_and(|t| t.boosts[0] == before[0]);
                     // boost()'s AfterEachBoost: Defiant / Competitive answer the drop
                     // before the heal (sim/battle.ts boost; data/abilities.ts competitive).
                     let _ = self.after_drop_no_herb(opp, ts, before, false, opp != actor_side);
