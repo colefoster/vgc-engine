@@ -487,6 +487,10 @@ pub struct Battle {
     /// Double Shock's self effect already ran inside this move's hit.
     #[serde(skip)]
     double_shock_hit: bool,
+    /// `ps-rng`: a Fling that hit nothing left its volatile's Update tie with
+    /// Attract for the action's closing Update.
+    #[serde(skip)]
+    ps_fling_update_tie: bool,
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
@@ -1041,6 +1045,7 @@ impl Battle {
             called_from: u16::MAX,
             called_saved3: (u16::MAX, 0),
             double_shock_hit: false,
+            ps_fling_update_tie: false,
             called_ran: false,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
@@ -5115,12 +5120,17 @@ self.trigger_emergency_exits();
     /// re-sort's shuffle of tied moves.
     #[cfg(feature = "ps-rng")]
     fn ps_post_action_update(&mut self) {
+        let fling_tie = std::mem::take(&mut self.ps_fling_update_tie);
         // runAction's faintMessages ends the battle once a side is out,
         // before the Update (sim/battle.ts:2834-2835).
         if self.p1.is_defeated() || self.p2.is_defeated() {
             return;
         }
         self.ps_active_ties(false, "shuffle");
+        // A Fling that did not hit: its volatile's onUpdate waits for this Update.
+        if fling_tie && self.rng.is_ps() {
+            let _ = self.rng.ps_random_range("shuffle", 0, 2);
+        }
     }
 
     /// `ps-rng` only: the action Instruct queued (`ps_instruct_pending`),
@@ -11846,6 +11856,14 @@ self.trigger_emergency_exits();
     /// then AfterUseItem (Unburden, Symbiosis).
     pub(crate) fn flush_fling_item(&mut self) {
         if let Some((side, slot, item)) = self.fling_pending.take() {
+            // The fling volatile's onUpdate ties with Attract's in the holder's
+            // runEvent('Update') (data/moves.ts fling, attract): a hit draws it
+            // with its own Update, anything else with the action's.
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_fling_update_tie = self.side(side).active_mon(slot as usize)
+                    .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract));
+            }
             self.p_item_line("-enditem", side, slot, item, "|[from] move: Fling");
             crate::ability::on_item_consumed(self, side, slot);
         }
@@ -13862,6 +13880,7 @@ self.trigger_emergency_exits();
             }
             if fling_tie {
                 let _ = self.rng.ps_random_range("shuffle", 0, 2);
+                self.ps_fling_update_tie = false;
             }
             if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.disguise_busted)
                 && self.disguise_hit_this_move
