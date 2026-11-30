@@ -12008,6 +12008,12 @@ self.trigger_emergency_exits();
             self.apply_boosts(side, slot, &buf[..k], side, slot);
         }
         pmon!(self, "-end", side, slot, "|Stockpile");
+        // stockpile onEnd's hint, when a layer could not raise one of the stats
+        // (data/moves.ts stockpile condition).
+        let layers = (state & 3) as i8;
+        if self.plog() && (def != layers || spd != layers) {
+            self.p_push("|-hint|In Gen 7, Stockpile keeps track of how many times it successfully altered each stat individually.".to_string());
+        }
     }
 
     /// sim/pokemon.ts eatItem(true) for Teatime and Stuff Cheeks: `-enditem|[eat]`,
