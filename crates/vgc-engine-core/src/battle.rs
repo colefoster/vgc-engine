@@ -627,6 +627,11 @@ pub struct Battle {
     /// between actions.
     #[serde(skip)]
     pub(crate) encore_charge: Option<(SideRef, u8, u16)>,
+    /// The status move being resolved swapped abilities: Skill Swap succeeds
+    /// even between two holders of the same ability (sim/battle.ts skillSwap,
+    /// gen 6+). Reset with each status move's snapshot.
+    #[serde(skip)]
+    skill_swap_done: bool,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1139,6 +1144,7 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             ps_encore_before_turn: false,
             encore_charge: None,
+            skill_swap_done: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -9369,6 +9375,7 @@ self.trigger_emergency_exits();
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
             };
+            self.skill_swap_done = false;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
             let bounce_holder = if m.is_reflectable { self.find_magic_bounce_target(actor_side, m, target) } else { None };
@@ -18553,6 +18560,8 @@ self.trigger_emergency_exits();
             "corrosivegas" => true,
             // onHit copies the stages, even all zero, and returns nothing.
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
+            // skillSwap swaps (and succeeds) even when both have the same ability.
+            "skillswap" if self.skill_swap_done => true,
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // Protean's PrepareHit type change isn't the move's effect.
@@ -18905,6 +18914,7 @@ self.trigger_emergency_exits();
                     }
                 }
                 self.status_bounced = true;
+                self.skill_swap_done = false;
                 let before = self.status_effect_snapshot();
                 self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
                 self.status_bounced = false;
@@ -25500,6 +25510,7 @@ self.trigger_emergency_exits();
                             t.ability_override = source_eff_id;
                             t.protean_used = false;
                         }
+                        self.skill_swap_done = true;
                         // battle.skillSwap's `-activate` (sim/battle.ts:1325-1332).
                         if self.plog() {
                             let of = self.p_ident(ts, tslot);
