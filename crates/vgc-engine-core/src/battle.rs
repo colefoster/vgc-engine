@@ -26895,6 +26895,9 @@ self.trigger_emergency_exits();
                     }),
                     _ => None,
                 };
+                // A second Roost this turn (Instruct) finds the volatile up:
+                // addVolatile fails silently, so no -singleturn (sim/pokemon.ts addVolatile).
+                let had_roost = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Roost));
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() && a.current_hp < a.stats.hp {
                         let max = a.stats.hp as u32;
@@ -26922,7 +26925,7 @@ self.trigger_emergency_exits();
                     let now = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
                     if now != hp_before {
                         self.p_heal(actor_side, actor_slot, "");
-                        if move_id == data::move_id::ROOST && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Roost)) {
+                        if move_id == data::move_id::ROOST && !had_roost && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Roost)) {
                             pmon!(self, "-singleturn", actor_side, actor_slot, "|move: Roost");
                         }
                         // roost onStart on a Terastallized Flying type
