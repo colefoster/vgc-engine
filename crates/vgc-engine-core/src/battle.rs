@@ -16588,6 +16588,9 @@ self.trigger_emergency_exits();
                     if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize) {
                         attacker.species_id = live.species_id;
                         attacker.stats = live.stats;
+                        // setSpecies' setType ended a Soak (sim/pokemon.ts setSpecies).
+                        attacker.type_override = live.type_override;
+                        attacker.added_type = live.added_type;
                     }
                     // Stance Change's onModifyMove formeChange (data/abilities.ts
                     // stancechange): in gen 9 its source defaults to the running
