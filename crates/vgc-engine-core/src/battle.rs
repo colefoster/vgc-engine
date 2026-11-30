@@ -4762,13 +4762,29 @@ self.trigger_emergency_exits();
                     }
                     Choice::Move { move_slot, .. } | Choice::Terastallize { move_slot, .. } | Choice::MegaEvolve { move_slot, .. } => {
                         moved[slot.min(1)] = true;
+                        let m = self.side(side).active_mon(slot).expect("checked above");
+                        // resolveAction unshifts a move's extra actions ahead of it, ending
+                        // up as priorityChargeMove (order 107), terastallize, megaEvo,
+                        // beforeTurnMove (order 5), move (sim/battle-queue.ts:205-248). They
+                        // take no part in the move order, but speedSort's selection swaps
+                        // move the entries around them (sim/battle.ts speedSort), which
+                        // decides how a later speed tie falls.
+                        let callback_move = if m.must_recharge { u16::MAX } else { m.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX) };
+                        if matches!(
+                            callback_move,
+                            data::move_id::BEAKBLAST | data::move_id::FOCUSPUNCH | data::move_id::SHELLTRAP | data::move_id::CHILLYRECEPTION
+                        ) {
+                            push((107, 0, 0, -spe), 0);
+                        }
                         match *c {
                             Choice::Terastallize { .. } => push((106, 0, 0, -spe), 4),
                             Choice::MegaEvolve { .. } => push((104, 0, 0, -spe), 2),
                             _ => {}
                         }
+                        if matches!(callback_move, data::move_id::COUNTER | data::move_id::MIRRORCOAT | data::move_id::PURSUIT) {
+                            push((5, 0, 0, -spe), 0);
+                        }
                         let pri = crate::order::state_priority(self, side, slot as u8, move_slot) as i64;
-                        let m = self.side(side).active_mon(slot).expect("checked above");
                         let status = m
                             .moves
                             .get(move_slot as usize)
