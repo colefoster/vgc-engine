@@ -4916,8 +4916,8 @@ self.trigger_emergency_exits();
             return None;
         }
         // Champions Curse: a non-Ghost user's is a self move (no draw, as in
-        // resolveAction); a Ghost's tracks its target
-        // (data/mods/champions/moves.ts curse `tracksTarget: true`).
+        // resolveAction). A Ghost's is an ordinary `normal` move: no
+        // tracksTarget at the oracle's commit (data/mods/champions/moves.ts curse).
         let curse = move_id == data::move_id::CURSE;
         if curse {
             let (types, nt) = user.effective_types();
@@ -4934,8 +4934,7 @@ self.trigger_emergency_exits();
             }
             _ => target,
         };
-        let tracks = curse
-            || move_id == data::move_id::SNIPESHOT
+        let tracks = move_id == data::move_id::SNIPESHOT
             || ability == data::ability_id::STALWART
             || ability == data::ability_id::PROPELLERTAIL;
         if let Some(t) = target {
@@ -14596,10 +14595,7 @@ self.trigger_emergency_exits();
         let tracks_target = matches!(
             attacker.effective_ability_id(),
             data::ability_id::STALWART | data::ability_id::PROPELLERTAIL
-        ) || move_id == data::move_id::SNIPESHOT
-            // Champions Curse carries `tracksTarget: true`
-            // (data/mods/champions/moves.ts:165-167).
-            || (self.champions && move_id == data::move_id::CURSE);
+        ) || move_id == data::move_id::SNIPESHOT;
 
         let mut redirected = false;
         if !tracks_target
