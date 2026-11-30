@@ -20970,8 +20970,11 @@ self.trigger_emergency_exits();
         if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Yawn) {
             return;
         }
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
+        // The Residual handlers run fastest first (sim/battle.ts fieldEvent), so when
+        // two mons fall asleep at once their sleep-length draws come in that order.
+        let (order, k) = self.residual_speed_order();
+        {
+            for &(side, slot) in &order[..k] {
                 let fire = match self.side(side).active_mon(slot as usize) {
                     Some(m) if m.is_alive() => m
                         .volatiles
