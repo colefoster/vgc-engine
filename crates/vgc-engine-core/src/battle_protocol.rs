@@ -1553,8 +1553,6 @@ impl Battle {
                 | a::TURBOBLAZE
                 | a::PRESSURE
                 | a::UNNERVE
-                | a::AIRLOCK
-                | a::CLOUDNINE
                 | a::FAIRYAURA
                 | a::DARKAURA
                 | a::AURABREAK

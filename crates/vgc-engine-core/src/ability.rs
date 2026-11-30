@@ -634,6 +634,14 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if late {
         battle.p_air_balloon_late(side, slot);
     }
+    // cloudnine / airlock print in onSwitchIn, then call onStart: a Trace, Skill
+    // Swap or Role Play acquisition runs onStart alone (data/abilities.ts).
+    if battle.plog() {
+        let ab = battle.side(side).active_mon(slot as usize).map_or(u16::MAX, |m| m.effective_ability_id());
+        if matches!(ab, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+            pmon!(battle, "-ability", side, slot, "|{}", crate::battle_protocol::ability_name(ab));
+        }
+    }
     on_start(battle, side, slot);
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
     // (data/abilities.ts zerotohero).
