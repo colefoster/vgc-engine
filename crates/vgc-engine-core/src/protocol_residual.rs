@@ -484,7 +484,9 @@ impl Battle {
     #[inline(never)]
     fn p_res_update_cold(&mut self, _order: u8) {
         let base = self.p_res_pos(ResId::Weather, (1, 0, 0, 5));
-        self.p_res_set_key(base | 0xF000);
+        // Below the handler's faints (`0x7FFF`): eachEvent('Weather') runs its
+        // Update before fieldEvent's faintMessages (sim/battle.ts eachEvent, fieldEvent).
+        self.p_res_set_key(base | 0x7000);
     }
 
     /// Close the residual: each faint prints after the first handler at or
