@@ -24175,10 +24175,17 @@ self.trigger_emergency_exits();
                     let target_ability = self.side(ts).active_mon(tslot as usize)
                         .map(|t| t.effective_ability_slug())
                         .unwrap_or("");
+                    // roleplay onTryHit (data/moves.ts): the target's `failroleplay`
+                    // (the `failskillswap` set plus Flower Gift, Forecast, Imposter,
+                    // Power of Alchemy, Receiver and Trace), the user's `cantsuppress`.
+                    let target_fails = ability_fails_skill_swap(target_ability)
+                        || matches!(target_ability, "flowergift" | "forecast" | "imposter" | "powerofalchemy" | "receiver" | "trace");
+                    let source_fails = self.side(actor_side).active_mon(actor_slot as usize)
+                        .is_some_and(|s| ps_cantsuppress(s.effective_ability_id()));
                     if target_alive
                         && source_ability != target_ability
-                        && !ability_fails_skill_swap(target_ability)
-                        && !ability_fails_skill_swap(source_ability)
+                        && !target_fails
+                        && !source_fails
                     {
                         let target_eff_id = self.side(ts)
                             .active_mon(tslot as usize)
