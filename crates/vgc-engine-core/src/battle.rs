@@ -7096,6 +7096,11 @@ self.trigger_emergency_exits();
             .map(|m| m.species_id);
         if cur != Some(target_id) {
             self.set_forme(side, slot, target_id, false);
+            // formeChange -> setSpecies caches the raw Speed (sim/pokemon.ts:1440).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_reset_speed(side, slot as usize);
+            }
             // formeChange(forme, this.effect, false, '0', '[msg]') (data/abilities.ts forecast).
             if self.plog() {
                 pmon!(self, "-formechange", side, slot, "|{}|[msg]|[from] ability: Forecast", data::SPECIES[target_id as usize].name);
