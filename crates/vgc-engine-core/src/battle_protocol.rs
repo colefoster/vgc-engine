@@ -500,6 +500,83 @@ impl Battle {
         }
     }
 
+    /// eachEvent('Update') still reaches a mon at 0 HP until faintMessages
+    /// marks it fainted: its ability's onUpdate announces itself, and the
+    /// cureStatus / removeVolatile that follows does nothing without HP
+    /// (data/abilities.ts waterbubble, limber, owntempo ...; sim/pokemon.ts
+    /// cureStatus, removeVolatile). Log only.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_downed_ability_update(&mut self, side: SideRef, slot: u8) {
+        use crate::pokemon::{Status, VolatileKind as VK};
+        use data::ability_id as A;
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        if m.current_hp != 0 || self.p_faint_logged(side, idx) {
+            return;
+        }
+        let ability = m.effective_ability_id();
+        let fires = match ability {
+            A::IMMUNITY | A::PASTELVEIL => matches!(m.status, Status::Poison | Status::Toxic),
+            A::INSOMNIA | A::VITALSPIRIT => m.status == Status::Sleep,
+            A::LIMBER => m.status == Status::Paralysis,
+            A::MAGMAARMOR => m.status == Status::Freeze,
+            A::THERMALEXCHANGE | A::WATERBUBBLE | A::WATERVEIL => m.status == Status::Burn,
+            A::OWNTEMPO => m.volatiles.has(VK::Confusion),
+            _ => false,
+        };
+        if fires {
+            pmon!(self, "-activate", side, slot, "|ability: {}", ability_name(ability));
+        }
+    }
+
+    /// Where the log stands before a Faint event's handlers print:
+    /// (raw lines, open window's entries).
+    pub(crate) fn p_faint_event_mark(&self) -> (usize, usize) {
+        self.protocol.log().map_or((0, 0), |l| (l.lines.len(), l.window.as_deref().map_or(0, |w| w.entries.len())))
+    }
+
+    /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line
+    /// (sim/battle.ts:2555); the engine runs it once the batch of faints has
+    /// printed. Move the lines written since `mark` up behind the mon's line.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_faint_event_place(&mut self, mark: (usize, usize), side: SideRef, slot: u8) {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let tag = slot_tag(side, slot);
+        let faint = format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let Some(l) = self.protocol.log_mut() else { return };
+        if let Some(w) = l.window.as_deref_mut() {
+            let from = mark.1.min(w.entries.len());
+            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else { return };
+            if from == w.entries.len() || at + 1 == from {
+                let key = w.entries[at].0;
+                for e in &mut w.entries[from..] {
+                    e.0 = key;
+                }
+                return;
+            }
+            let key = w.entries[at].0;
+            let moved: Vec<_> = w.entries.drain(from..).map(|(_, e)| (key, e)).collect();
+            w.entries.splice(at + 1..at + 1, moved);
+            return;
+        }
+        let from = mark.0.min(l.lines.len());
+        let n = l.lines.len() - from;
+        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else { return };
+        // Never across an input stop.
+        if n == 0 || at + 1 == from || l.sync.last().is_some_and(|sp| sp.line > at) || l.cuts.last().is_some_and(|&c| c > at) {
+            return;
+        }
+        let moved: Vec<String> = l.lines.drain(from..).collect();
+        l.lines.splice(at + 1..at + 1, moved);
+        if let Some(m) = l.last_move_line.as_mut() {
+            if *m > at {
+                *m += n;
+            }
+        }
+    }
+
     /// PS `faintMessages` (sim/battle.ts:2535): `|faint|` for every queued
     /// mon, then the win check.
     pub(crate) fn p_faint_messages(&mut self) {
@@ -1199,7 +1276,12 @@ impl Battle {
         let type_immune = match status {
             Status::Paralysis => has(3),
             Status::Burn => has(1),
-            Status::Poison | Status::Toxic => has(7) || has(16),
+            // setStatus skips runStatusImmunity for a Corrosion source's poison
+            // (sim/pokemon.ts setStatus): the later vetoes print instead.
+            Status::Poison | Status::Toxic => {
+                (has(7) || has(16))
+                    && !user.is_some_and(|(us, usl)| self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::CORROSION))
+            }
             Status::Freeze => has(5),
             _ => false,
         };
@@ -1762,7 +1844,7 @@ impl Battle {
             self.p_push("|-hint|Body Press uses Def boosts when Wonder Room is active.".to_string());
         }
         // struggle onModifyMove, before the `|move|` line (data/moves.ts:18226).
-        if move_id == data::move_id::STRUGGLE {
+        if move_id == data::move_id::STRUGGLE && !self.protocol.log_mut().is_some_and(|l| std::mem::take(&mut l.struggle_announced)) {
             pmon!(self, "-activate", side, slot, "|move: Struggle");
         }
         // Expanding Force in Psychic Terrain re-picks its target after each
@@ -1821,6 +1903,7 @@ impl Battle {
     pub(crate) fn p_move_cancel(&mut self) {
         if let Some(l) = self.protocol.log_mut() {
             l.pending_move = None;
+            l.struggle_announced = false;
         }
     }
 

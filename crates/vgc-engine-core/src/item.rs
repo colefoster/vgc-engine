@@ -106,8 +106,10 @@ pub fn try_consume_type_resist_berry(
     // eatItem's runEvent('EatItem'), ahead of onEat's return (sim/pokemon.ts eatItem,
     // data/abilities.ts cheekpouch).
     on_eat_item_event(battle, target_side, target_slot, item_id, None);
-    battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
+    // eatItem ends with runEvent('AfterUseItem') (Symbiosis), before the berry's
+    // own `[weaken]` line (sim/pokemon.ts eatItem).
     maybe_on_item_consumed(battle, target_side, target_slot, item_id);
+    battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
     true
 }
 
@@ -384,6 +386,23 @@ fn hp_berries_on_update(
     // pinch stat berries, Figy family, Micle, Lansat, Starf). If an
     // opposing mon has Unnerve, none of them may be eaten.
     if !can_eat_berry(battle, side, item_id) {
+        return;
+    }
+    // berserk onTryEatItem: no healing berry until the move's AfterMoveSecondary
+    // has checked Berserk (data/abilities.ts berserk).
+    if battle.berserk_unchecked & (1 << (side as u8 * 2 + slot)) != 0
+        && matches!(
+            item_id,
+            data::item_id::SITRUSBERRY
+                | data::item_id::ORANBERRY
+                | data::item_id::FIGYBERRY
+                | data::item_id::WIKIBERRY
+                | data::item_id::MAGOBERRY
+                | data::item_id::AGUAVBERRY
+                | data::item_id::IAPAPABERRY
+        )
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::BERSERK)
+    {
         return;
     }
     // Healing berries' onTryEatItem asks runEvent('TryHeal'), and Heal Block's
@@ -1647,8 +1666,10 @@ pub(crate) fn try_consume_mental_herb(battle: &mut Battle, side: SideRef, slot: 
         m.consume_item();
     }
     battle.p_item_line("-enditem", side, slot, item_id, "");
-    mental_herb_end(battle, side, slot, kinds);
+    // useItem ends with runEvent('AfterUseItem') (Symbiosis), before the
+    // volatiles go (sim/pokemon.ts useItem, data/items.ts mentalherb).
     maybe_on_item_consumed(battle, side, slot, item_id);
+    mental_herb_end(battle, side, slot, kinds);
 }
 
 fn mental_herb_end(battle: &mut Battle, side: SideRef, slot: u8, kinds: [(crate::pokemon::VolatileKind, &str); 6]) {
@@ -1808,6 +1829,9 @@ pub(crate) fn try_consume_red_card(
     // useItem's AfterUseItem: Symbiosis (data/abilities.ts symbiosis).
     crate::ability::on_item_consumed(battle, target_side, target_slot);
     if !battle.can_be_dragged_out(attacker_side, attacker_slot, false) {
+        // runEvent('DragOut'): the blocker's `-activate` (data/abilities.ts
+        // suctioncups, guarddog; data/moves.ts ingrain onDragOut).
+        battle.p_drag_blocked(attacker_side, attacker_slot);
         return false;
     }
     battle.force_switch_flags[attacker_side as usize][(attacker_slot as usize).min(1)] = true;
