@@ -20882,6 +20882,9 @@ self.trigger_emergency_exits();
             if !self.plog() { break 'res; }
             self.res_run_out = true;
         }
+        // The terrain's handler (onFieldResidualOrder 27) ends it by duration
+        // before the order-28 handlers.
+        self.eot_terrain_end();
         // After Yawn (order 23): data/moves.ts uproar condition, order 28.
         self.eot_uproar();
         self.eot_late_item_residual();
@@ -22418,6 +22421,27 @@ self.trigger_emergency_exits();
             // holders' counts alone (:560-566).
             if !fainted && self.eot_decided() {
                 return;
+            }
+        }
+    }
+
+    /// A terrain whose duration runs out this turn ends at its own residual
+    /// handler (order 27, subOrder 7; sim/battle.ts fieldEvent's `handler.end`):
+    /// clearTerrain's eachEvent('TerrainChange') (sim/field.ts) runs there, so
+    /// the later handlers see no terrain. One set during this residual had no
+    /// handler and keeps its count.
+    fn eot_terrain_end(&mut self) {
+        if self.terrain_turns != 1 || self.terrain_set_in_residual || self.terrain == crate::terrain::Terrain::None {
+            return;
+        }
+        self.p_res(27, 7, None);
+        self.terrain_turns = 0;
+        self.terrain = crate::terrain::Terrain::None;
+        self.sync_weather_terrain_cache();
+        let n = self.format().active_count() as u8;
+        for s in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                crate::ability::refresh_paradox_booster(self, s, slot);
             }
         }
     }
