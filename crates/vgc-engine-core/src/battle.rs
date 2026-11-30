@@ -24044,8 +24044,10 @@ self.trigger_emergency_exits();
                     if res[i] == SpreadHit::Sub {
                         continue;
                     }
+                    // takeItem's TakeItem event: Sticky Hold's `-activate` comes first
+                    // (data/abilities.ts stickyhold onTakeItem).
+                    let sticky = self.sticky_hold_blocks(ts, sl, actor_side, actor_slot);
                     let taken = self.side(ts).active_mon(sl as usize).and_then(|t| {
-                        let sticky = t.effective_ability_id() == data::ability_id::STICKYHOLD;
                         (t.item_id != u16::MAX && !sticky && !t.holds_own_mega_stone()).then_some(t.item_id)
                     });
                     match taken {
