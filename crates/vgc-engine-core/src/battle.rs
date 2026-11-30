@@ -1388,6 +1388,22 @@ impl Battle {
     /// `resolve_end_of_turn` catches any mutation site missing the
     /// call.
     pub(crate) fn sync_weather_terrain_cache(&mut self) {
+        self.sync_weather_terrain_cache_with(false);
+    }
+
+    /// [`Battle::sync_weather_terrain_cache`] for a field change made by a
+    /// hit's DamagingHit handler (Sand Spit, Seed Sower): PS has not run the
+    /// hit loop's faintMessages yet (data/mods/champions/scripts.ts:550), so
+    /// a mon the hit took to 0 HP is still in the WeatherChange /
+    /// TerrainChange speed sort.
+    #[cfg(feature = "ps-rng")]
+    fn sync_weather_terrain_cache_in_hit(&mut self) {
+        self.sync_weather_terrain_cache_with(true);
+    }
+
+    fn sync_weather_terrain_cache_with(&mut self, in_hit: bool) {
+        #[cfg(not(feature = "ps-rng"))]
+        let _ = in_hit;
         self.cached_weather = self.recompute_effective_weather();
         let old_terrain = self.cached_terrain;
         self.cached_terrain = self.recompute_effective_terrain();
@@ -1408,10 +1424,10 @@ impl Battle {
         if self.rng.is_ps() {
             if let Some((w, t)) = self.ps_field_seen {
                 if w != self.weather {
-                    self.ps_active_ties(false, "shuffle");
+                    self.ps_field_change_ties(in_hit);
                 }
                 if t != self.terrain {
-                    self.ps_active_ties(false, "shuffle");
+                    self.ps_field_change_ties(in_hit);
                 }
                 self.ps_field_seen = Some((self.weather, self.terrain));
             }
@@ -3514,6 +3530,38 @@ self.trigger_emergency_exits();
         }
         keys[..n].sort_unstable_by(|a, b| b.cmp(a));
         let _ = self.ps_shuffle_ties(&keys[..n], op);
+    }
+
+    /// `ps-rng` only: the `eachEvent('WeatherChange' / 'TerrainChange')` speed
+    /// sort (sim/field.ts setWeather / setTerrain). With `in_hit` (a hit's
+    /// DamagingHit set the field), a mon that hit took to 0 HP is not
+    /// `fainted` yet, so getAllActive still has it, on its cached Speed.
+    #[cfg(feature = "ps-rng")]
+    #[track_caller]
+    fn ps_field_change_ties(&mut self, in_hit: bool) {
+        let mut keys = [0i64; 4];
+        let mut n = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let s = self.side(side);
+                let Some(m) = s.active_mon(slot) else { continue };
+                let bit = 1 << (side as usize * 2 + slot);
+                let pending = in_hit && m.current_hp == 0 && self.ps_action_live & bit != 0;
+                let key = if pending {
+                    self.ps_speed_cache[side as usize].get(s.active[slot] as usize).copied()
+                } else if m.is_alive() {
+                    self.ps_speed(side, slot)
+                } else {
+                    None
+                };
+                if let Some(k) = key {
+                    keys[n] = k;
+                    n += 1;
+                }
+            }
+        }
+        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
+        let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
     }
 
     /// `ps-rng` only: runSwitch's `speedSort(getAllActive(true))`, which sets
@@ -13912,6 +13960,24 @@ self.trigger_emergency_exits();
                 self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit,
             );
             self.rng = rng;
+            // Sand Spit / Seed Sower changed the field while the PRNG was lent
+            // out, and this hit took a mon to 0 HP: setWeather / setTerrain's
+            // eachEvent speed sort (sim/field.ts) still counts that mon, so it
+            // is drawn here, inside DamagingHit, and not at the next sync
+            // (after the loop's faintMessages), which is right only while
+            // every active the sort sees is still standing.
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps()
+                && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain)
+                && [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+                    (0..self.format().active_count().min(2)).any(|sl| {
+                        self.ps_action_live & (1 << (sd as usize * 2 + sl)) != 0
+                            && self.side(sd).active_mon(sl).is_some_and(|m| m.current_hp == 0)
+                    })
+                })
+            {
+                self.sync_weather_terrain_cache_in_hit();
+            }
             // Defender's held item reacts to the contact hit —
             // Rocky Helmet (1/6 max HP recoil). Same gate as Rough
             // Skin / Iron Barbs: contact-only, attacker not Magic-
