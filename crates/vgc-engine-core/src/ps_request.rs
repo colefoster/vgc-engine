@@ -480,6 +480,20 @@ impl Battle {
         if self.ps_champions() && m.move_actions > 0 && matches!(mv, data::move_id::FAKEOUT | data::move_id::FIRSTIMPRESSION) {
             return Some(true);
         }
+        // gravity onDisableMove (data/moves.ts gravity condition, flags.gravity): a
+        // field handler, so it also runs for a fainted active (sim/battle.ts
+        // findEventHandlers).
+        if self.gravity_turns > 0
+            && matches!(
+                mv,
+                data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP
+                    | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK
+                    | data::move_id::SPLASH | data::move_id::MAGNETRISE
+                    | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS
+            )
+        {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
@@ -498,18 +512,6 @@ impl Battle {
             return Some(true);
         }
         if m.throat_chop_turns() > 0 && md.is_sound {
-            return Some(true);
-        }
-        // gravity onDisableMove (data/moves.ts gravity condition, flags.gravity).
-        if self.gravity_turns > 0
-            && matches!(
-                mv,
-                data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP
-                    | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK
-                    | data::move_id::SPLASH | data::move_id::MAGNETRISE
-                    | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS
-            )
-        {
             return Some(true);
         }
         if m.taunt_turns() > 0 && md.category == 2 && mv != data::move_id::MEFIRST {
