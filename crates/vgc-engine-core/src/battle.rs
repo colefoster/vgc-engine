@@ -19527,29 +19527,46 @@ self.trigger_emergency_exits();
         // runs faintMessages after each (sim/battle.ts:484-567); the engine
         // runs them family by family. The log sorts them back.
         self.p_res_open();
+        // Perish Song's handlers in PS's order: speed read when the residual
+        // collects them (sim/battle.ts:490-506), ties in collection order.
+        let perish_order = self.eot_perish_order();
+        // faintMessages after a handler can end the battle (sim/battle.ts:560-566,
+        // `if (this.ended) return`): no later handler runs.
+        'res: {
         self.eot_weather_chip();
+        if self.eot_decided() { break 'res; }
         self.eot_future_sight_delivery();
+        if self.eot_decided() { break 'res; }
         self.eot_wish();
         self.eot_grassy_terrain_heal();
         self.eot_cure_abilities();
         self.eot_item_residual();
+        if self.eot_decided() { break 'res; }
         self.eot_aqua_ring();
         self.eot_ingrain(self.format().active_count() as u8);
         self.eot_leech_seed();
+        if self.eot_decided() { break 'res; }
         self.eot_status_dot();
+        if self.eot_decided() { break 'res; }
         self.eot_curse();
+        if self.eot_decided() { break 'res; }
         self.eot_partial_trap();
+        if self.eot_decided() { break 'res; }
         self.eot_salt_cure();
+        if self.eot_decided() { break 'res; }
         self.eot_octolock();
         self.eot_syrup_bomb();
         self.eot_yawn();
         // Their handlers (order <= 22, or field and side) run before Perish Song's KO.
         self.p_residual_timer_ends();
-        self.eot_perish_song();
+        self.eot_perish_song(perish_order);
+        if self.eot_decided() { break 'res; }
         // After Yawn (order 23): data/moves.ts uproar condition, order 28.
         self.eot_uproar();
         self.eot_late_item_residual();
+        if self.eot_decided() { break 'res; }
         self.eot_ability_residual();
+        if self.eot_decided() { break 'res; }
         // 29. Shields Down (data/abilities.ts:4253-4265) and Hunger Switch
         // (:1896-1902), both onResidualOrder 29.
         // Magic Room's own residual (order 27) has already ended it for the items below.
@@ -19570,6 +19587,7 @@ self.trigger_emergency_exits();
                 // whiteherb onResidual, order 29 (data/items.ts whiteherb).
                 crate::item::try_consume_white_herb(self, side, slot);
             }
+        }
         }
         self.flush_foe_boost_copies();
         self.p_res_close();
@@ -20893,7 +20911,7 @@ self.trigger_emergency_exits();
     /// pre-F3 inline version; the section's own PS-citation comments
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
-    fn eot_perish_song(&mut self) {
+    fn eot_perish_song(&mut self, order: ([(SideRef, u8); 4], usize)) {
         // 24. Perish Song. PS `data/moves.ts:perishsong` condition,
         //     `onResidualOrder: 24` — fires after the status/Salt-Cure
         //     chip (order 13) but before the late item (28) and ability
@@ -20905,33 +20923,72 @@ self.trigger_emergency_exits();
         //     No RNG, no allocation. Cleared on switch-out via the blanket
         //     `volatiles.clear()`. Bulbapedia:
         //     <https://bulbapedia.bulbagarden.net/wiki/Perish_Song_(move)>.
-        // PR-EOT1: hoist `active_count`.
-        let n = self.format().active_count() as u8;
-        // PR-EOT2: skip if no active mon carries Perish Song.
-        if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::PerishSong) {
-            return;
-        }
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                let had = self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
-                // The handler's key (and the earlier handlers' faints) first.
-                if had && self.plog() {
-                    self.p_res(24, 0, Some((side, slot)));
-                }
-                if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-                    m.tick_perish_song();
-                }
-                // perishsong onResidual / onEnd (data/moves.ts perishsong).
-                if had && self.plog() {
-                    let left = self.side(side).active_mon(slot as usize).map_or(0, |m| m.perish_turns());
-                    let fainted = self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive());
-                    pmon!(self, "-start", side, slot, "|perish{}", if fainted { 0 } else { left });
-                    // onEnd's target.faint() queues it under this handler.
-                    self.p_queue_faint_if_down(side, slot);
-
-                }
+        let (order, n) = order;
+        for &(side, slot) in &order[..n] {
+            let had = self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
+            if !had {
+                continue;
+            }
+            // The handler's key (and the earlier handlers' faints) first.
+            self.p_res(24, 0, Some((side, slot)));
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.tick_perish_song();
+            }
+            let fainted = self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive());
+            // perishsong onResidual / onEnd (data/moves.ts perishsong).
+            if self.plog() {
+                let left = self.side(side).active_mon(slot as usize).map_or(0, |m| m.perish_turns());
+                pmon!(self, "-start", side, slot, "|perish{}", if fainted { 0 } else { left });
+                // onEnd's target.faint() queues it under this handler.
+                self.p_queue_faint_if_down(side, slot);
+            }
+            // A count that ended only queues the faint (sim/battle.ts:515-521,
+            // `continue`). The next holder's onResidual is followed by
+            // faintMessages, and a battle that ends there leaves the slower
+            // holders' counts alone (:560-566).
+            if !fainted && self.eot_decided() {
+                return;
             }
         }
+    }
+
+    /// A side has nothing left: the residual's next faintMessages ends the
+    /// battle (sim/battle.ts:560-566).
+    #[inline]
+    fn eot_decided(&self) -> bool {
+        self.p1.is_defeated() || self.p2.is_defeated()
+    }
+
+    /// The Perish Song holders in the order PS runs their residual handlers:
+    /// by the speed each has when the residual starts (comparePriority,
+    /// sim/battle.ts:404-411), ties in collection order.
+    fn eot_perish_order(&self) -> ([(SideRef, u8); 4], usize) {
+        let mut order = [(SideRef::P1, 0u8); 4];
+        let mut speed = [0i64; 4];
+        let mut n = 0;
+        let active = (self.format().active_count() as u8).min(2);
+        if !self.eot_any_active_has_volatile(active, crate::pokemon::VolatileKind::PerishSong) {
+            return (order, 0);
+        }
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..active {
+                let holds = self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
+                if !holds {
+                    continue;
+                }
+                let spe = self.p_res_speed(side, slot);
+                let mut i = n;
+                while i > 0 && speed[i - 1] < spe {
+                    order[i] = order[i - 1];
+                    speed[i] = speed[i - 1];
+                    i -= 1;
+                }
+                order[i] = (side, slot);
+                speed[i] = spe;
+                n += 1;
+            }
+        }
+        (order, n)
     }
 
     /// EOT sub-phase `late_item_residual`. Extracted from
