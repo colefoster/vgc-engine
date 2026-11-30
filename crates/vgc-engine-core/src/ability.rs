@@ -2573,6 +2573,9 @@ pub fn on_damaging_hit(
             && !matches!(move_id, data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE)
             && proc_chance(battle, rng, (target_side, target_slot), ability_id, 3, 10)
             && !aroma_veil_protects
+            // addVolatile does nothing for a source at 0 HP, after the roll
+            // (sim/pokemon.ts addVolatile): Misty Explosion, a Rocky Helmet KO.
+            && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive())
         {
             // The disabled slot is the attacker's move-array index that
             // holds the move that just hit (PS disables `lastMove.id`).
