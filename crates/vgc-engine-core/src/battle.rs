@@ -26976,6 +26976,14 @@ self.trigger_emergency_exits();
                 if shielded {
                     return;
                 }
+                // The holder's own onSetStatus (purifyingsalt, leafguard) sorts by its
+                // Speed, ahead of the terrain's field handler (sim/battle.ts
+                // speedSort): it fails the move quietly.
+                if ability == "purifyingsalt"
+                    || (ability == "leafguard" && matches!(self.effective_weather(), crate::weather::Weather::Sun))
+                {
+                    return;
+                }
                 // setStatus: data/moves.ts electricterrain, mistyterrain onSetStatus;
                 // uproar condition onAnySetStatus.
                 if grounded && matches!(self.terrain, crate::terrain::Terrain::Electric) {
@@ -26984,11 +26992,6 @@ self.trigger_emergency_exits();
                     return;
                 }
                 if grounded && matches!(self.terrain, crate::terrain::Terrain::Misty) {
-                    return;
-                }
-                if ability == "purifyingsalt"
-                    || (ability == "leafguard" && matches!(self.effective_weather(), crate::weather::Weather::Sun))
-                {
                     return;
                 }
                 // conditions.ts slp onStart draws its duration even for Rest,
