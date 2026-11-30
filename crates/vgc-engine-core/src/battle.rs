@@ -14012,6 +14012,9 @@ self.trigger_emergency_exits();
             t.is_alive() && t.effective_ability_id() == data::ability_id::ANGERPOINT && t.boosts[0] < 6
         }) {
             self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
+            // After the move's own onHit lines (Bug Bite's stolen Berry): runMoveEffects
+            // runs singleEvent('Hit', moveData) before runEvent('Hit').
+            self.p_sub(8);
             self.p_boost_fx(crate::protocol::BoostFx::Silent);
             pmon!(self, "-setboost", ctx.tside, ctx.tslot, "|atk|6|[from] ability: Anger Point");
             self.apply_boosts(ctx.tside, ctx.tslot, &[(0, 12)], ctx.tside, ctx.tslot);
