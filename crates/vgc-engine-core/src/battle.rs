@@ -14790,12 +14790,13 @@ self.trigger_emergency_exits();
                     }
                 }
                 if let Some((rslot, _)) = redirector {
-                    // Redirecting onto the original target itself is a
-                    // no-op (the attacker already chose the redirector).
+                    // The handler returned a target, so the priorityEvent stops
+                    // here (sim/battle.ts priorityEvent fastExit) even when it is
+                    // the one already chosen: Lightning Rod never gets its turn.
                     if (opp, rslot) != targets[0] {
                         targets = TargetBuf::single((opp, rslot));
-                        redirected = true;
                     }
+                    redirected = true;
                 }
             }
         }
