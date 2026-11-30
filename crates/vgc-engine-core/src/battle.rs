@@ -20109,6 +20109,26 @@ self.trigger_emergency_exits();
             if src_slot != 255 {
                 let _ = crate::item::try_consume_red_card(self, tside, tslot, src_side, src_slot);
             }
+            // The hit loop's EmergencyExit for the target, straight after the hit
+            // rather than once the whole residual is over
+            // (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+            if self.decision_phases {
+                let fires = self.side(tside).active_mon(tslot as usize).is_some_and(|t| {
+                    let half = t.stats.hp / 2;
+                    t.is_alive()
+                        && t.effective_ability_id() == data::ability_id::EMERGENCYEXIT
+                        && t.current_hp <= half
+                        && t.current_hp + lost > half
+                        && !t.pending_self_switch()
+                }) && !self.force_switch_flags[tside as usize][(tslot as usize).min(1)]
+                    && self.first_bench_index(tside).is_some();
+                if fires {
+                    self.p_emergency_exit(tside, tslot);
+                    if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                        t.set_pending_forced_switch();
+                    }
+                }
+            }
         }
     }
 
