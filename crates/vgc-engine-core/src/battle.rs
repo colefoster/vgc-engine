@@ -10186,7 +10186,19 @@ self.trigger_emergency_exits();
                 // Sash's on_before_damage cap will reduce to hp-1 if
                 // applicable. PS's onDamage gates fire on `damage > 0`.
                 let raw_dmg = defender.current_hp;
-                let capped = {
+                // disguise onDamage (priority 1) takes any Move's damage to 0, ahead of
+                // Sturdy, Endure and Focus Sash; the 0 still prints and the bust waits
+                // for the hit's Update (data/abilities.ts disguise).
+                let disguised = !attacker_breaks_mold
+                    && !defender.disguise_busted
+                    && defender.effective_ability_id() == data::ability_id::DISGUISE
+                    && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM);
+                if disguised {
+                    self.disguise_hit_this_move = true;
+                    self.zero_hit_this_move = true;
+                    pmon!(self, "-activate", tside, tslot, "|ability: Disguise");
+                }
+                let capped = if disguised { 0 } else {
                     let (def_ability, def_cur, def_max) = (
                         defender.effective_ability_id(),
                         defender.current_hp,
@@ -10267,6 +10279,11 @@ self.trigger_emergency_exits();
                 // The hit's DamagingHit and AfterMoveSecondary run as for any other move
                 // (data/mods/champions/scripts.ts:402, :575).
                 self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
+                if disguised {
+                    self.damaging_hit_event(tside, tslot, actor_side, actor_slot, move_id, &attacker, false, false, raw_dmg, 0, 0);
+                    self.disguise_bust_at(tside, tslot);
+                    continue;
+                }
                 self.damaging_hit_event(tside, tslot, actor_side, actor_slot, move_id, &attacker, false, false, capped, capped, capped);
                 self.apply_reactive_switch_items(tside, tslot, actor_side, actor_slot, false, capped, move_id, false);
                 continue;
