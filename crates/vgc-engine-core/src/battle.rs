@@ -23549,6 +23549,10 @@ self.trigger_emergency_exits();
                     });
                 if !self.can_be_dragged_out(ts, tslot, breaks_mold) {
                     self.p_drag_blocked(ts, tslot);
+                    // onDragOut returns null, not false: forceSwitch leaves the
+                    // hit standing, so the move succeeded and the hit loop runs
+                    // its Updates (sim/battle-actions.ts forceSwitch, runMoveEffects).
+                    self.ps_status_sub_null = true;
                     return;
                 }
                 // The move only sets `forceSwitchFlag`; runAction drags the
