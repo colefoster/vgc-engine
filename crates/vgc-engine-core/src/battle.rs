@@ -5245,7 +5245,19 @@ self.trigger_emergency_exits();
         // 0. Per-turn volatile reset on every mon.
         for s in [SideRef::P1, SideRef::P2] {
             self.ps_damaged_by = [0; 4];
+            // endTurn drops `attackedBy` entries whose source left the field
+            // (sim/battle.ts endTurn).
+            let mut foe_active = [u8::MAX; 2];
+            for fs in 0..self.format().active_count().min(2) {
+                let foe = self.side(s.opposing());
+                if foe.active_mon(fs).is_some_and(|f| f.is_alive()) {
+                    foe_active[fs] = foe.active[fs];
+                }
+            }
             for m in self.side_mut(s).team.iter_mut() {
+                if m.foe_hit_slot != 0 {
+                    m.retain_foe_hits(|idx| foe_active.contains(&idx));
+                }
                 m.set_protected(false);
                 m.clear_used_stall_this_turn();
                 m.set_flinched(false);
@@ -6754,6 +6766,7 @@ self.trigger_emergency_exits();
             incoming.type_unseen = false;
             incoming.release_borrowed_slot();
             incoming.foe_hit_slot = 0;
+            incoming.foe_hits = [0; 4];
             incoming.set_flinched(false);
             incoming.set_helping_handed(false);
             incoming.set_redirecting(false, false);
@@ -8159,6 +8172,8 @@ self.trigger_emergency_exits();
 
         #[allow(unused_mut)]
         let mut ps_pick: Option<Target> = None;
+        #[allow(unused_mut)]
+        let mut ps_scripted_repick: Option<Target> = None;
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             // runMove's getTarget passes `originalTarget`: Stalwart / Propeller Tail
@@ -8200,6 +8215,11 @@ self.trigger_emergency_exits();
             // (sim/pokemon.ts moveUsed), so only the hit takes the pick.
             if matches!(m.target, 0 | 4 | 10 | 13) && pick.is_some() {
                 ps_pick = pick;
+            }
+            // A scripted move whose resolveAction pick fainted: getTarget's new
+            // foe is the one Pressure sees (sim/pokemon.ts getMoveTargets).
+            if m.target == 14 && pick.is_some() {
+                ps_scripted_repick = pick;
             }
             // useMoveInner's getRandomTarget for a called move.
             if called && pick.is_some() {
@@ -8423,7 +8443,7 @@ self.trigger_emergency_exits();
         // A called move's Pressure charge falls on the calling move
         // (sim/battle-actions.ts useMoveInner callerMoveForPressure).
         if called {
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, ps_pick.or(target));
+            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, ps_pick.or(ps_scripted_repick).or(target));
             let caller = self.called_from;
             if extra > 0 {
                 let mut paid = false;
@@ -8440,7 +8460,7 @@ self.trigger_emergency_exits();
             }
         }
         if !called && !move_locked {
-            self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(target), skip_pp_deduct);
+            self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
         }
         // Metronome's volatile onTryMove (data/items.ts metronome): `skip_pp_deduct`
         // is a two-turn move's release, when `twoturnmove` is still up.
@@ -14166,6 +14186,7 @@ self.trigger_emergency_exits();
         }
         let mut result = ApplyResult::default();
         let cross_side = app.target_side != app.attacker_side;
+        let attacker_idx = self.side(app.attacker_side).active.get(app.attacker_slot as usize).copied().unwrap_or(0);
         if let Some(t) = self
             .side_mut(app.target_side)
             .active_mon_mut(app.target_slot as usize)
@@ -14198,7 +14219,7 @@ self.trigger_emergency_exits();
                 t.last_attacker_category = app.move_category;
                 t.last_damage_taken = app.effective_dmg;
                 t.last_foe_damage = app.effective_dmg;
-                t.foe_hit_slot = app.attacker_slot + 1;
+                t.record_foe_hit(attacker_idx, app.attacker_slot);
                 // Per-category attribution for Counter / Mirror Coat.
                 if app.move_category == 0 {
                     t.last_phys_attacker = (aside_byte, app.attacker_slot);
@@ -26660,6 +26681,18 @@ fn pressure_extra_pp(
             };
             let slot = if dmg > 0 && by_side == opp as u8 {
                 by_slot as usize
+            } else if matches!(m.slug, "metalburst" | "comeuppance") && a.foe_hit_slot != 0 {
+                // onModifyTarget names the slot of the last foe hit from any turn; a
+                // fainted occupant makes getMoveTargets take another foe
+                // (data/moves.ts metalburst, sim/pokemon.ts getLastDamagedBy).
+                let stale = (a.foe_hit_slot - 1) as usize;
+                if battle.side(opp).active_mon(stale).is_some_and(|d| d.is_alive()) {
+                    stale
+                } else {
+                    (0..active_n).find(|&s| battle.side(opp).active_mon(s).is_some_and(|d| d.is_alive())).unwrap_or(usize::MAX)
+                }
+            } else if let Some(t) = chosen.filter(|t| t.side == opp) {
+                t.slot as usize
             } else {
                 // Only ps-rng keeps resolveAction's pick; otherwise no foe is charged.
                 #[cfg(feature = "ps-rng")]

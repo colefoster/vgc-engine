@@ -938,6 +938,11 @@ pub struct Pokemon {
     /// (Pokemon.attackedBy, cleared on switching, sim/pokemon.ts getLastDamagedBy).
     #[serde(default)]
     pub foe_hit_slot: u8,
+    /// The foes behind `foe_hit_slot`, oldest first: `(team index << 1 | slot at
+    /// the hit) + 1`, 0 = empty. A foe that left the field is dropped at the end
+    /// of the turn (sim/battle.ts endTurn, `attackedBy.splice`).
+    #[serde(default)]
+    pub foe_hits: [u8; 4],
     /// Runtime battle-type override (Protean / Libero / Color Change /
     /// Reflect Type / Conversion). `[255, 255]` = no override (use the
     /// species' innate types). Otherwise `type_override[0]` is the
@@ -1180,6 +1185,7 @@ impl Pokemon {
             truant_loafing: false,
             times_attacked: 0,
             foe_hit_slot: 0,
+            foe_hits: [0; 4],
             type_override: [255, 255],
             protean_used: false,
             disguise_busted: false,
@@ -1488,6 +1494,39 @@ impl Pokemon {
     /// Bestow, Magician, Symbiosis, Sticky Barb), which must keep clearing
     /// `item_id` directly WITHOUT touching `consumed_item`.
     #[inline]
+    /// PS `gotAttacked` for a damaging hit from the foe at `team_idx` / `slot`.
+    pub fn record_foe_hit(&mut self, team_idx: u8, slot: u8) {
+        let mut kept = [0u8; 4];
+        let mut n = 0;
+        for &e in self.foe_hits.iter() {
+            if e != 0 && (e - 1) >> 1 != team_idx {
+                kept[n] = e;
+                n += 1;
+            }
+        }
+        if n == kept.len() {
+            kept.copy_within(1.., 0);
+            n -= 1;
+        }
+        kept[n] = ((team_idx << 1) | (slot & 1)) + 1;
+        self.foe_hits = kept;
+        self.foe_hit_slot = slot + 1;
+    }
+
+    /// Keeps the `foe_hits` whose source `is_active` says is still on the field.
+    pub fn retain_foe_hits(&mut self, is_active: impl Fn(u8) -> bool) {
+        let mut kept = [0u8; 4];
+        let mut n = 0;
+        for &e in self.foe_hits.iter() {
+            if e != 0 && is_active((e - 1) >> 1) {
+                kept[n] = e;
+                n += 1;
+            }
+        }
+        self.foe_hits = kept;
+        self.foe_hit_slot = if n == 0 { 0 } else { ((kept[n - 1] - 1) & 1) + 1 };
+    }
+
     /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX
