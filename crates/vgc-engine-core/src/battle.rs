@@ -7343,6 +7343,46 @@ self.trigger_emergency_exits();
                 .max()
         };
         let p2_first = matches!((fastest(self, SideRef::P1), fastest(self, SideRef::P2)), (Some(a), Some(b)) if b > a);
+        // Both sides flagged at this one switch request (a pivot move into
+        // Champions' Eject Button, which leaves the user's switchFlag alone,
+        // data/mods/champions/items.ts ejectbutton): their instaswitch
+        // actions (order 3) all run before the runSwitch they queue (order
+        // 101, sim/battle-queue.ts), and runSwitch batches the switchers into
+        // one fieldEvent('SwitchIn') (sim/battle-actions.ts runSwitch).
+        let both_sides = fastest(self, SideRef::P1).is_some() && fastest(self, SideRef::P2).is_some();
+        let mut entered = [(SideRef::P1, 0u8); 4];
+        let mut n_entered = 0usize;
+        // runAction runs each flagged mon's runPursuitActivation before the one
+        // request (sim/battle.ts runAction); the request's commitChoices then
+        // sorts the instaswitch actions after updateSpeed, and leavers tied on
+        // Speed shuffle (sim/battle.ts:2999, sim/battle-queue.ts sort).
+        #[cfg(feature = "ps-rng")]
+        let p2_first = if both_sides && self.rng.is_ps() {
+            let mut leaver = [None; 2];
+            let mut single = true;
+            for side in [SideRef::P1, SideRef::P2] {
+                for slot in 0..n_sw {
+                    let Some(m) = self.side(side).active_mon(slot).filter(|m| m.pending_self_switch()) else { continue };
+                    single &= leaver[side as usize].replace(slot).is_none();
+                    if m.is_alive() && !m.pending_switch_revives()
+                        && !matches!(m.moves.get(m.last_used_move_slot as usize), Some(&data::move_id::BATONPASS | &data::move_id::SHEDTAIL))
+                    {
+                        self.ps_active_ties(false, "shuffle");
+                    }
+                }
+            }
+            ps_committed = true;
+            self.ps_update_speed_all();
+            match (leaver, single) {
+                ([Some(a), Some(b)], true) => {
+                    let (a, b) = (self.ps_speed(SideRef::P1, a).unwrap_or(0), self.ps_speed(SideRef::P2, b).unwrap_or(0));
+                    b > a || (a == b && self.rng.ps_random_range("shuffle", 0, 2) == 1)
+                }
+                _ => p2_first,
+            }
+        } else {
+            p2_first
+        };
         let order = if p2_first {
             [(SideRef::P2, p2_choices), (SideRef::P1, p1_choices)]
         } else {
@@ -7428,7 +7468,7 @@ self.trigger_emergency_exits();
                 // runPursuitActivation: BeforeSwitchOut and eachEvent('Update')
                 // (sim/battle.ts runAction, sim/battle-actions.ts, PS 437926906).
                 #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() && !revives
+                if self.rng.is_ps() && !revives && !both_sides
                     && self.side(side).active_mon(slot as usize).is_some_and(|m| {
                         // Baton Pass and Shed Tail set skipPursuit (data/moves.ts:1110, :16186).
                         m.is_alive() && !matches!(m.moves.get(m.last_used_move_slot as usize), Some(&data::move_id::BATONPASS | &data::move_id::SHEDTAIL))
@@ -7498,6 +7538,15 @@ self.trigger_emergency_exits();
                     n_switched += 1;
                 }
             }
+            if both_sides {
+                for &slot in &switched_slots[..n_switched] {
+                    if n_entered < entered.len() {
+                        entered[n_entered] = (side, slot);
+                        n_entered += 1;
+                    }
+                }
+                continue;
+            }
             // The batched runSwitch: speedSort(allActive), the switch-ins,
             // then its Update (sim/battle-actions.ts:171-189).
             #[cfg(feature = "ps-rng")]
@@ -7510,6 +7559,44 @@ self.trigger_emergency_exits();
             }
             #[cfg(feature = "ps-rng")]
             if n_switched > 0 && self.rng.is_ps() {
+                self.ps_active_ties(false, "shuffle");
+            }
+        }
+        if n_entered > 0 {
+            // SwitchIn handlers of equal priority run in Speed order
+            // (speedOrder, sim/battle-actions.ts runSwitch); abilities (0)
+            // before the items' negative onSwitchInPriority.
+            let mut keys = [0i32; 4];
+            for (k, &(side, slot)) in keys.iter_mut().zip(&entered[..n_entered]) {
+                let tw = self.side(side).conditions.tailwind_turns > 0;
+                let spe = self.side(side).active_mon(slot as usize)
+                    .map_or(0, |m| crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain)) as i32;
+                *k = if self.trick_room_turns > 0 { spe } else { -spe };
+            }
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                let (ps_order, len) = self.ps_run_switch_order();
+                for (k, e) in keys.iter_mut().zip(&entered[..n_entered]) {
+                    *k = ps_order[..len].iter().position(|o| o == e).unwrap_or(len) as i32;
+                }
+            }
+            // Stable insertion sort: ties keep the switch order.
+            for i in 1..n_entered {
+                let mut j = i;
+                while j > 0 && keys[j - 1] > keys[j] {
+                    keys.swap(j - 1, j);
+                    entered.swap(j - 1, j);
+                    j -= 1;
+                }
+            }
+            for &(side, slot) in &entered[..n_entered] {
+                crate::ability::on_switch_in(self, side, slot);
+            }
+            for &(side, slot) in &entered[..n_entered] {
+                crate::item::on_switch_in(self, side, slot);
+            }
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
                 self.ps_active_ties(false, "shuffle");
             }
         }
