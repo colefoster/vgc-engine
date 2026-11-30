@@ -1174,6 +1174,18 @@ pub fn on_attacker_contact_hit(
 /// Ripen (Tropius/Bounsweet/etc.) isn't wired yet — Jaboca always uses
 /// the /8 branch here. Magic Guard on the attacker blocks the recoil.
 /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Jaboca_Berry>.
+/// airballoon onDamagingHit (data/items.ts): the balloon pops.
+pub(crate) fn pop_air_balloon(battle: &mut Battle, side: SideRef, slot: u8) {
+    if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        t.consume_item();
+        // The pop clears the item without setting lastItem: Recycle can't bring
+        // it back (data/items.ts airballoon).
+        t.consumed_item = u16::MAX;
+    }
+    battle.p_item_line("-enditem", side, slot, data::item_id::AIRBALLOON, "");
+    crate::ability::on_item_consumed(battle, side, slot);
+}
+
 pub fn on_damaging_hit(
     battle: &mut Battle,
     target_side: SideRef,
@@ -1192,17 +1204,7 @@ pub fn on_damaging_hit(
         None => return,
     };
     if raw_item_id == data::item_id::AIRBALLOON {
-        if let Some(t) = battle
-            .side_mut(target_side)
-            .active_mon_mut(target_slot as usize)
-        {
-            t.consume_item();
-            // The pop clears the item without setting lastItem: Recycle can't bring
-            // it back (data/items.ts airballoon).
-            t.consumed_item = u16::MAX;
-        }
-        battle.p_item_line("-enditem", target_side, target_slot, raw_item_id, "");
-        crate::ability::on_item_consumed(battle, target_side, target_slot);
+        pop_air_balloon(battle, target_side, target_slot);
     }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),

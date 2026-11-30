@@ -2849,6 +2849,14 @@ pub fn on_damaging_hit(
     // PS (a5df8274) returns before the roll when the target has Shield Dust
     // or Covert Cloak, and rolls even when the hit knocked the target out
     // (trySetStatus then fails).
+    // DamagingHit keeps the handlers in the order found, not by Speed
+    // (sim/battle.ts runEvent compareLeftToRightOrder): the target's own items
+    // come before the attacker's onSourceDamagingHit, so Air Balloon pops first.
+    if matches!(attacker_ability_id, data::ability_id::POISONTOUCH | data::ability_id::TOXICCHAIN)
+        && battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.effective_item_id() == data::item_id::AIRBALLOON)
+    {
+        crate::item::pop_air_balloon(battle, target_side, target_slot);
+    }
     let poison_touch_blocked = battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| {
         t.effective_ability_id() == data::ability_id::SHIELDDUST || t.effective_item_id() == data::item_id::COVERTCLOAK
     });
