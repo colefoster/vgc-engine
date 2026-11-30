@@ -7743,6 +7743,7 @@ self.trigger_emergency_exits();
         let both_sides = fastest(self, SideRef::P1).is_some() && fastest(self, SideRef::P2).is_some();
         let mut entered = [(SideRef::P1, 0u8); 4];
         let mut n_entered = 0usize;
+        let mut any_switched = false;
         // runAction runs each flagged mon's runPursuitActivation before the one
         // request (sim/battle.ts runAction); the request's commitChoices then
         // sorts the instaswitch actions after updateSpeed, and leavers tied on
@@ -7929,6 +7930,7 @@ self.trigger_emergency_exits();
                     self.attract_update();
                 }
                 if switched && n_switched < switched_slots.len() {
+                    any_switched = true;
                     self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
                     switched_slots[n_switched] = slot;
                     n_switched += 1;
@@ -8005,6 +8007,11 @@ self.trigger_emergency_exits();
         // effective weather/terrain must be refreshed here or the EOT residual
         // pass (and the debug-rescan assertion) sees a stale cache.
         self.sync_weather_terrain_cache();
+        // The runSwitch action's resolveFaints (sim/battle.ts runAction): a
+        // mon its entry hazards knocked out faints before the next action.
+        if any_switched {
+            self.faint_forme_cleanup();
+        }
     }
 
     /// PR-LC5: single-walk Ruin field scan used by `resolve_move_with_pending`.
