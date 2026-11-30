@@ -2652,14 +2652,16 @@ pub fn on_damaging_hit(
     // skipping Grass-type attackers. Overcoat/Safety Goggles deferred.
     if ability_id == data::ability_id::EFFECTSPORE {
         if move_makes_contact_from_attacker {
-            // source.runStatusImmunity('powder'): alive, not Grass, no Overcoat or
+            // source.runStatusImmunity('powder'): not fainted, not Grass, no Overcoat or
             // Safety Goggles. An already-statused source still rolls
-            // (data/abilities.ts effectspore).
+            // (data/abilities.ts effectspore), and so does one a Rocky Helmet just
+            // KO'd: `fainted` is only set in faintMessages (sim/pokemon.ts).
+            let attacker_present = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some();
             let attacker_alive = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
                 .is_some_and(|a| a.is_alive());
-            if attacker_alive && !battle.target_is_powder_immune(attacker_side, attacker_slot) {
+            if attacker_present && !battle.target_is_powder_immune(attacker_side, attacker_slot) {
                 // PS uses `random(100)` returning 0..=99. Our percent_1_100
                 // returns 1..=100. Translate: r in 1..=11 → slp, 12..=21
                 // → par, 22..=30 → psn (matches PS's `< 11`, `< 21`, `< 30`
@@ -2675,7 +2677,7 @@ pub fn on_damaging_hit(
                 } else {
                     None
                 };
-                if let Some(s) = to_apply {
+                if let Some(s) = to_apply.filter(|_| attacker_alive) {
                     battle.p_status_fx(crate::protocol::StatusFx::Ability(ability_id, target_side as u8, target_slot));
                     // Effect Spore: the holder (defender) is the source, so
                     // Safeguard on the attacker's side vetoes it.
