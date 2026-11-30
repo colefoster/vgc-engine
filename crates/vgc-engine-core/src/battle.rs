@@ -27321,6 +27321,9 @@ self.trigger_emergency_exits();
                 // An ally in Dig or Fly is missed (hitStepInvulnerabilityEvent),
                 // ahead of the heal step.
                 let mut missed: Option<u8> = None;
+                // An ally's Good as Gold answers TryHit (data/abilities.ts goodasgold).
+                let mut gold: Option<u8> = None;
+                let breaks = self.move_breaks_mold(actor_side, actor_slot);
                 for slot in [actor_slot, actor_slot ^ 1] {
                     if slot >= n {
                         continue;
@@ -27328,6 +27331,10 @@ self.trigger_emergency_exits();
                     if let Some(p) = self.side(actor_side).active_mon(slot as usize).filter(|p| p.is_alive()) {
                         if slot != actor_slot && p.semi_invuln != 0 {
                             missed = Some(slot);
+                            continue;
+                        }
+                        if slot != actor_slot && !breaks && p.effective_ability_id() == data::ability_id::GOODASGOLD {
+                            gold = Some(slot);
                             continue;
                         }
                         dew[slot as usize & 1] = Some(p.current_hp < p.stats.hp);
@@ -27340,8 +27347,11 @@ self.trigger_emergency_exits();
                     let of = self.p_ident(actor_side, m);
                     pmon!(self, "-miss", actor_side, actor_slot, "|{of}");
                 }
+                if let Some(g) = gold {
+                    pmon!(self, "-immune", actor_side, g, "|[from] ability: Good as Gold");
+                }
                 for slot in [actor_slot, actor_slot ^ 1] {
-                    if slot >= n || missed == Some(slot) {
+                    if slot >= n || missed == Some(slot) || gold == Some(slot) {
                         continue;
                     }
                     if let Some(p) = self.side_mut(actor_side).active_mon_mut(slot as usize) {
@@ -27373,7 +27383,7 @@ self.trigger_emergency_exits();
                     // A failed heal adds `[still]`; with every target failed the
                     // move fails too (a second `[still]`) and `[spread]` lists
                     // no slot, else it lists every target (sim/battle-actions.ts:618).
-                    let n_t = dew.iter().flatten().count() + usize::from(missed.is_some());
+                    let n_t = dew.iter().flatten().count() + usize::from(missed.is_some()) + usize::from(gold.is_some());
                     let n_ok = dew.iter().zip(dew_blocked).filter(|&(h, b)| *h == Some(true) && !b).count();
                     let s = actor_side as u8 + 1;
                     let mut slots: Vec<String> = Vec::new();
@@ -27401,7 +27411,7 @@ self.trigger_emergency_exits();
                         if n_ok == 0 {
                             // A missed ally leaves the failed heal's `[still]` alone:
                             // the hit loop's result is the one target's.
-                            if missed.is_none() {
+                            if missed.is_none() && gold.is_none() {
                                 self.p_attr("[still]");
                             }
                             slots.clear();
