@@ -19229,7 +19229,15 @@ self.trigger_emergency_exits();
                         a.fainted = true;
                     }
                 }
+                // The hit's own faintMessages printed the target's `faint` before
+                // this (trySpreadMoveHit inside futuremove onEnd). A source the
+                // recoil knocks out keeps the handler's key for its own faint.
+                let saved = self.p_key_save();
+                if self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()) {
+                    self.p_res_after_faints();
+                }
                 self.p_damage(src_side, sl as u8, "|[from] item: Life Orb");
+                self.p_key_restore(saved);
             }
         }
     }
