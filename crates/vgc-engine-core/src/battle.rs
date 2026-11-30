@@ -22218,6 +22218,33 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// The hit loop's eachEvent('Update') after a resolveFaints that ended the
+    /// battle: `add` has no ended check, so an Attract whose source fainted
+    /// still ends after `|win|` (data/mods/champions/scripts.ts
+    /// hitStepMoveHitLoop, data/moves.ts attract condition onUpdate).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn attract_update_past_end(&mut self) {
+        let n = self.format().active_count() as u8;
+        if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract) {
+            return;
+        }
+        let (order, k) = self.update_event_order();
+        for &(side, slot) in &order[..k] {
+            let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
+            if self.attract_source_on_field(src_side, src_idx) {
+                continue;
+            }
+            if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                a.clear_attract();
+            }
+            let id = self.p_ident(side, slot);
+            if let Some(l) = self.protocol.log_mut() {
+                l.push_past_end(format!("|-end|{id}|Attract|[silent]"));
+            }
+        }
+    }
+
     fn white_herb_after_move(&mut self) {
         // The move is over: its Destiny Bond victims have fainted for good.
         self.destiny_bond_downed = 0;

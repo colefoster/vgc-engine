@@ -976,6 +976,9 @@ impl Battle {
                 pmon!(self, "-hitcount", side, sl, "|{n}");
             }
         }
+        if self.protocol.log().is_some_and(|l| l.ended) {
+            self.attract_update_past_end();
+        }
     }
 
     /// `|-activate|..|ability: Emergency Exit|` once per action
