@@ -2830,6 +2830,10 @@ pub(crate) fn calculate_damage_with_bp(
         if defender.effective_ability_id() == data::ability_id::RIPEN {
             dmg_mod = chain_modify(dmg_mod, 2048, 4096);
         }
+    } else if defender.ripen_weaken && defender.effective_ability_id() == data::ability_id::RIPEN {
+        // berryWeaken left by a resist Berry eaten outside a damage calc (Fling,
+        // Bug Bite): Ripen halves this hit, whatever its type.
+        dmg_mod = chain_modify(dmg_mod, 2048, 4096);
     }
 
     // Apply the whole ModifyDamage chain in a single pokeRound (PS parity).

@@ -769,6 +769,7 @@ fn eat_heal(battle: &mut Battle, side: SideRef, slot: u8, amount: u16, name: &st
 /// runEvent('EatItem') for a berry fed from outside (Fling): Cud Chew schedules
 /// the re-eat, Cheek Pouch heals (data/abilities.ts cudchew, cheekpouch).
 pub(crate) fn on_eat_item_event(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, of: Option<(SideRef, u8)>) {
+    ripen_on_eat_item(battle, side, slot, berry_id);
     let in_residual = battle.in_residual;
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         if m.effective_ability_id() == data::ability_id::CUDCHEW {
@@ -777,6 +778,24 @@ pub(crate) fn on_eat_item_event(battle: &mut Battle, side: SideRef, slot: u8, be
         }
     }
     on_cheek_pouch(battle, side, slot, berry_id, of);
+}
+
+/// data/abilities.ts ripen onEatItem: `abilityState.berryWeaken` records whether
+/// the Berry just eaten is one of the resist Berries, whoever fed it (its own
+/// trigger, Fling, Bug Bite). Ripen's onSourceModifyDamage halves the next
+/// damage calc against the holder and clears it.
+pub(crate) fn ripen_on_eat_item(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
+    use data::item_id as I;
+    let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
+    if m.effective_ability_id() != data::ability_id::RIPEN {
+        return;
+    }
+    m.ripen_weaken = matches!(
+        berry_id,
+        I::BABIRIBERRY | I::CHARTIBERRY | I::CHILANBERRY | I::CHOPLEBERRY | I::COBABERRY | I::COLBURBERRY
+            | I::HABANBERRY | I::KASIBBERRY | I::KEBIABERRY | I::OCCABERRY | I::PASSHOBERRY | I::PAYAPABERRY
+            | I::RINDOBERRY | I::ROSELIBERRY | I::SHUCABERRY | I::TANGABERRY | I::WACANBERRY | I::YACHEBERRY
+    );
 }
 
 /// data/abilities.ts cheekpouch onEatItem: heals a third; `[of]` an outside source.

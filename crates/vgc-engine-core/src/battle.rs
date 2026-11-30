@@ -6841,6 +6841,7 @@ self.trigger_emergency_exits();
             incoming.foe_boosts_pending = [0; 7];
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
+            incoming.ripen_weaken = false; // abilityState is rebuilt on switch-in (sim/battle-actions.ts switchIn).
             incoming.metronome_count = 0;
             // Metronome's volatile comes from the item's Start (data/items.ts
             // metronome onStart), which Magic Room suppresses on this switch-in:
@@ -11265,6 +11266,14 @@ self.trigger_emergency_exits();
                 // (`defender_resist_berry`); here the berry is only eaten.
                 let _ = halved;
             }
+            // ripen onSourceModifyDamage ran in this calc's ModifyDamage and
+            // cleared berryWeaken, whether a Berry eaten just above set it or an
+            // earlier Fling did (data/abilities.ts ripen).
+            if fixed_dmg_snapshot.is_none() && (defender.ripen_weaken || defender.effective_ability_id() == data::ability_id::RIPEN) {
+                if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    t.ripen_weaken = false;
+                }
+            }
 
             // Restore the fixed-damage value: every multiplier above was
             // skipped for fixed-damage moves, and `dmg` was never touched
@@ -13259,6 +13268,7 @@ self.trigger_emergency_exits();
                 let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
                 crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
                 self.rng = rng;
+                crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
                 crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
             }
         }
@@ -15263,6 +15273,17 @@ self.trigger_emergency_exits();
                 let mut inp = inv.inputs;
                 inp.crit = hc;
                 inp.defender_resist_berry = false;
+                // The first hit's ModifyDamage spent Ripen's berryWeaken; `defender`
+                // is the snapshot from before it.
+                let unlatched;
+                let defender = if defender.ripen_weaken {
+                    let mut d = defender.clone();
+                    d.ripen_weaken = false;
+                    unlatched = d;
+                    &unlatched
+                } else {
+                    defender
+                };
                 // Each later hit runs getDamage again, on the field the
                 // earlier hits left: Seed Sower's Grassy Terrain or Sand Spit's
                 // sand from hit 1 (data/mods/champions/scripts.ts hitStepMoveHitLoop).
