@@ -14176,6 +14176,15 @@ self.trigger_emergency_exits();
                 }
                 self.p_item_line("-item", ctx.actor_side, ctx.actor_slot, item_before, &format!("|[from] move: {mv}|[of] {of_tgt}"));
             }
+            // Magician's AfterMoveSecondarySelf comes after the move's own steal
+            // (data/abilities.ts magician): it only has a turn if that left the user empty-handed.
+            if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive())
+                && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| {
+                    a.is_alive() && a.effective_ability_id() == data::ability_id::MAGICIAN
+                })
+            {
+                crate::ability::magician_steal(self, ctx.tside, ctx.tslot, ctx.move_id, ctx.actor_side, ctx.actor_slot);
+            }
         }
 
         // Pinch berries (Sitrus / Starf etc.) are eaten at the hit loop's
