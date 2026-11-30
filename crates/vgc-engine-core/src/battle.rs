@@ -9639,7 +9639,13 @@ self.trigger_emergency_exits();
                         // Ground into an airborne target: runImmunity's `-immune`, or
                         // Levitate's onTryHit line (data/abilities.ts levitate).
                         self.p_tag(crate::protocol::step::TYPE_IMMUNE, tside, tslot);
-                        if matches!(defender.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE) {
+                        // isGrounded() is false, not null, for a Flying holder: no
+                        // ability named (sim/pokemon.ts isGrounded, runImmunity).
+                        let flying = {
+                            let (t, n) = defender.effective_types();
+                            t[..n as usize].contains(&9)
+                        };
+                        if matches!(defender.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE) && !attacker_breaks_mold && !flying {
                             pmon!(self, "-immune", tside, tslot, "|[from] ability: {}", crate::battle_protocol::ability_name(defender.effective_ability_id()));
                         } else {
                             pmon!(self, "-immune", tside, tslot);
