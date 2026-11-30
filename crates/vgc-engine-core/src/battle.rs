@@ -732,6 +732,12 @@ pub struct Battle {
     /// leaves these to their own. Never serialized: set per target in the hit loop.
     #[serde(skip)]
     pub(crate) spread_unhit: u8,
+    /// Transient (move-scoped): a spread hit's DamagingHit handlers waiting for a
+    /// later target's lower-order ones: (target, attacker, move, contact, lost HP,
+    /// attacker ability, crit, classes still to run). Never serialized: empty
+    /// between moves.
+    #[serde(skip)]
+    pub(crate) dh_deferred: [Option<(SideRef, u8, SideRef, u8, u16, bool, bool, u16, bool, u8)>; 3],
     /// Transient (step-scoped) bitset of absolute active slots for which a
     /// SPREAD hit MAY still receive per-site hp_bucket segmentation this
     /// turn (Phase 1 of the coupling-graph plan,
@@ -1105,6 +1111,7 @@ impl Battle {
             healing_wish: [[false; 2]; 2],
             multi_targeted_defenders: 0,
             spread_unhit: 0,
+            dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
             weather: crate::weather::Weather::None, weather_turns: 0,
             terrain: crate::terrain::Terrain::None, terrain_turns: 0,
@@ -11947,6 +11954,18 @@ self.trigger_emergency_exits();
             any_damage_dealt = ctx.any_damage_dealt;
             drag_target = ctx.drag_target;
         }
+        // A target still to be hit held back an earlier one's DamagingHit handlers
+        // and then took no hit: they run now, and the hit's Update after them.
+        if self.dh_deferred[0].is_some() {
+            self.dh_flush(true);
+            let (order, k) = self.update_event_order();
+            for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                crate::item::on_after_damage(self, s, sl, &mut rng);
+                self.rng = rng;
+            }
+        }
 
         // Crash damage — Jump Kick / High Jump Kick / Axe Kick / Supercell Slam
         // deal 1/2 the user's max HP to the USER when the move fails to connect
@@ -14706,31 +14725,111 @@ self.trigger_emergency_exits();
         // PS collects DamagingHit targets by `typeof damage[i] === 'number'`
         // (data/mods/champions/scripts.ts:402, sim/battle-actions.ts:1113),
         // so a hit capped to 0 (Endure at 1 HP) still fires it.
+        // PS fires onDamagingHit regardless of whether the target survived
+        // (Rough Skin / Static / Flame Body tick on a KO hit too). Individual
+        // ability arms in `on_damaging_hit` gate on `target_is_alive` when
+        // relevant (Stamina only boosts a live target).
+        // A spread hit runs one DamagingHit event over every target, its handlers
+        // sorted by onDamagingHitOrder before the target (sim/battle.ts runEvent,
+        // compareLeftToRightOrder): Rough Skin / Iron Barbs (order 1), Rocky
+        // Helmet (2), then the unordered ones (Static, Flame Body, items, the
+        // attacker's Poison Touch). The engine resolves target by target, so an
+        // earlier target's later-order handlers wait in `dh_deferred` while a
+        // target still to be hit has a lower-order one.
         if !hit_sub {
-            // PS fires onDamagingHit regardless of whether the
-            // target survived (Rough Skin / Static / Flame Body
-            // tick on a KO hit too). Individual ability arms in
-            // `on_damaging_hit` gate on `target_is_alive` when
-            // relevant (Stamina only boosts a live target).
-            // DamagingHit order: Rough Skin / Iron Barbs (order 1), Rocky
-            // Helmet (2), then the unordered abilities (Flame Body, Static…)
-            // (data/items.ts rockyhelmet onDamagingHitOrder; data/abilities.ts).
             let contact = crate::damage::move_makes_contact(&self.moves()[move_id as usize], attacker);
-            let order1 = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
-                matches!(d.effective_ability_id(), data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS)
-            });
-            if contact && !order1 {
-                crate::item::on_attacker_contact_hit(self, tside, tslot, actor_side, actor_slot);
+            let attacker_ability = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_ability_id());
+            let entry = (tside, tslot, actor_side, actor_slot, move_id, contact, lost_hp, attacker_ability, crit, 0b110u8);
+            self.dh_run_classes(entry, 0b001);
+            if let Some(q) = self.dh_deferred.iter_mut().find(|q| q.is_none()) {
+                *q = Some(entry);
+            } else {
+                self.dh_run_classes(entry, 0b110);
             }
+        }
+        self.dh_flush(false);
+    }
+
+    /// The lowest DamagingHit order among the spread move's targets still to be hit:
+    /// 1 (Rough Skin, Iron Barbs, Aftermath, Innards Out), 2 (Rocky Helmet), else 3.
+    fn dh_pending_min_order(&self) -> u8 {
+        let mut min = 3u8;
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..self.format().active_count().min(2) as u8 {
+                if self.spread_unhit & (1 << (s as u8 * 2 + sl)) == 0 {
+                    continue;
+                }
+                let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
+                if matches!(
+                    m.effective_ability_id(),
+                    data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS | data::ability_id::AFTERMATH | data::ability_id::INNARDSOUT
+                ) {
+                    return 1;
+                }
+                if m.effective_item_id() == data::item_id::ROCKYHELMET {
+                    min = 2;
+                }
+            }
+        }
+        min
+    }
+
+    /// Run the deferred DamagingHit classes that no target still to be hit can
+    /// precede: class 2 (Rocky Helmet) for every waiting target, then class 3.
+    /// `all`: the move's targets are done, run whatever is left.
+    fn dh_flush(&mut self, all: bool) {
+        if self.dh_deferred[0].is_none() {
+            return;
+        }
+        let min = if all { 3 } else { self.dh_pending_min_order() };
+        for (class, bit) in [(2u8, 0b010u8), (3, 0b100)] {
+            if min < class {
+                break;
+            }
+            for i in 0..self.dh_deferred.len() {
+                let Some(mut e) = self.dh_deferred[i] else { continue };
+                if e.9 & bit != 0 {
+                    e.9 &= !bit;
+                    self.dh_deferred[i] = Some(e);
+                    self.dh_run_classes(e, bit);
+                }
+            }
+        }
+        if self.dh_deferred.iter().all(|q| q.map_or(true, |e| e.9 == 0)) {
+            self.dh_deferred = [None; 3];
+        }
+    }
+
+    /// One target's DamagingHit handlers of the given classes (bit 0: order 1,
+    /// bit 1: Rocky Helmet, bit 2: unordered).
+    fn dh_run_classes(&mut self, e: (SideRef, u8, SideRef, u8, u16, bool, bool, u16, bool, u8), classes: u8) {
+        let (tside, tslot, actor_side, actor_slot, move_id, contact, lost_hp, attacker_ability, crit, _) = e;
+        self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
+        self.p_sub(3);
+        let order1 = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            matches!(d.effective_ability_id(), data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS)
+        });
+        if classes & 0b001 != 0 && order1 {
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
+            self.rng = rng;
+        }
+        // Defender's held item reacts to the contact hit — Rocky Helmet (1/6
+        // max HP recoil). Contact-only, attacker not Magic-Guarded. PS
+        // `data/items.ts:rockyhelmet`.
+        if classes & 0b010 != 0 && contact {
+            crate::item::on_attacker_contact_hit(self, tside, tslot, actor_side, actor_slot);
+        }
+        if classes & 0b100 != 0 {
             // Illusion's onDamagingHit has no order, so the disguise still
             // names the holder in Rocky Helmet's line (data/abilities.ts illusion).
             if lost_hp {
                 self.p_illusion_break(tside, tslot);
             }
             let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-            crate::ability::on_damaging_hit(
-                self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit,
-            );
+            if !order1 {
+                crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
+            }
             self.rng = rng;
             // Sand Spit / Seed Sower changed the field while the PRNG was lent
             // out, and this hit took a mon to 0 HP: setWeather / setTerrain's
@@ -14750,22 +14849,18 @@ self.trigger_emergency_exits();
             {
                 self.sync_weather_terrain_cache_in_hit();
             }
-            // Defender's held item reacts to the contact hit —
-            // Rocky Helmet (1/6 max HP recoil). Same gate as Rough
-            // Skin / Iron Barbs: contact-only, attacker not Magic-
-            // Guarded. PS `data/items.ts:rockyhelmet`.
-            if contact && order1 {
-                crate::item::on_attacker_contact_hit(
-                    self, tside, tslot, actor_side, actor_slot,
-                );
-            }
             // Defender items with non-contact onDamagingHit triggers
             // (Jaboca Berry — physical category gate). Runs on every
             // damaging hit regardless of contact. PS
             // `data/items.ts:jabocaberry`.
-            crate::item::on_damaging_hit(
-                self, tside, tslot, actor_side, actor_slot, move_id,
-            );
+            crate::item::on_damaging_hit(self, tside, tslot, actor_side, actor_slot, move_id);
+            // The attacker's onSourceDamagingHit (Poison Touch, Toxic Chain)
+            // comes after the target's own handlers (sim/battle.ts findEventHandlers).
+            if attacker_ability != u16::MAX {
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, false, attacker_ability);
+                self.rng = rng;
+            }
         }
     }
 
