@@ -8425,7 +8425,14 @@ self.trigger_emergency_exits();
             self.round_on_try = true;
         }
         if move_id == data::move_id::SHELLSIDEARM {
-            self.shell_side_arm_modify_move(actor_side, &attacker, target, &mut m_owned);
+            // onModifyMove gets the target runMove's getTarget settled on: a fainted
+            // pick's replacement, not the slot the choice named (data/moves.ts
+            // shellsidearm, sim/battle-actions.ts runMove).
+            let ssa_target = match target {
+                Some(t) if !self.side(t.side).active_mon(t.slot as usize).is_some_and(|d| d.is_alive()) => ps_pick,
+                other => other,
+            };
+            self.shell_side_arm_modify_move(actor_side, &attacker, ssa_target, &mut m_owned);
             // onPrepareHit: `attrLastMove('[anim] Shell Side Arm ' + category)`
             // unless aimed at an ally (data/moves.ts shellsidearm).
             if target.is_none_or(|t| t.side != actor_side) {
