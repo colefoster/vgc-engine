@@ -27071,6 +27071,8 @@ fn move_fails_instruct(slug: &str) -> bool {
             | "naturepower" | "noxioustorque" | "obstruct" | "outrage"
             | "petaldance" | "phantomforce" | "razorwind" | "rollout"
             | "shadowforce" | "shelltrap" | "sketch" | "skullbash" | "skyattack"
+            // flags.charge (data/moves.ts instruct onHit).
+            | "electroshot" | "meteorbeam"
             | "skydrop" | "sleeptalk" | "solarbeam" | "solarblade" | "struggle"
             | "thrash" | "transform" | "uproar" | "wickedtorque"
     )
