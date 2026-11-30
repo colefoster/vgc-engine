@@ -791,6 +791,12 @@ pub struct Pokemon {
     /// this turn. Read by Mirror Coat (`data/moves.ts:mirrorcoat`).
     pub last_spec_attacker: (u8, u8),
     pub last_spec_damage: u16,
+    /// The duration-1 `counter` (bit 0) / `mirrorcoat` (bit 1) volatile their
+    /// beforeTurnCallback adds when the move is the one chosen for the turn
+    /// (data/moves.ts counter, mirrorcoat). Without it the move's onTry fails:
+    /// a Counter reached through a mid-turn Encore or Sleep Talk.
+    #[serde(default)]
+    pub counter_armed: u8,
     /// Slot index of the most recent move this mon used (PP-consumed),
     /// or 255 if it hasn't moved yet on the field. Cleared on switch-
     /// out. Used by Encore to determine the lock target.
@@ -944,6 +950,11 @@ pub struct Pokemon {
     /// (Pokemon.attackedBy, cleared on switching, sim/pokemon.ts getLastDamagedBy).
     #[serde(default)]
     pub foe_hit_slot: u8,
+    /// The foes behind `foe_hit_slot`, oldest first: `(team index << 1 | slot at
+    /// the hit) + 1`, 0 = empty. A foe that left the field is dropped at the end
+    /// of the turn (sim/battle.ts endTurn, `attackedBy.splice`).
+    #[serde(default)]
+    pub foe_hits: [u8; 4],
     /// Runtime battle-type override (Protean / Libero / Color Change /
     /// Reflect Type / Conversion). `[255, 255]` = no override (use the
     /// species' innate types). Otherwise `type_override[0]` is the
@@ -1171,6 +1182,7 @@ impl Pokemon {
             last_phys_damage: 0,
             last_spec_attacker: (255, 255),
             last_spec_damage: 0,
+            counter_armed: 0,
             terastallized: false,
             stellar_boosted_types: 0,
             semi_invuln: 0,
@@ -1187,6 +1199,7 @@ impl Pokemon {
             truant_loafing: false,
             times_attacked: 0,
             foe_hit_slot: 0,
+            foe_hits: [0; 4],
             type_override: [255, 255],
             protean_used: false,
             disguise_busted: false,
@@ -1495,6 +1508,47 @@ impl Pokemon {
     /// Bestow, Magician, Symbiosis, Sticky Barb), which must keep clearing
     /// `item_id` directly WITHOUT touching `consumed_item`.
     #[inline]
+    /// PS `gotAttacked` for a damaging hit from the foe at `team_idx` / `slot`.
+    pub fn record_foe_hit(&mut self, team_idx: u8, slot: u8) {
+        let mut kept = [0u8; 4];
+        let mut n = 0;
+        for &e in self.foe_hits.iter() {
+            if e != 0 && (e - 1) >> 1 != team_idx {
+                kept[n] = e;
+                n += 1;
+            }
+        }
+        if n == kept.len() {
+            kept.copy_within(1.., 0);
+            n -= 1;
+        }
+        kept[n] = ((team_idx << 1) | (slot & 1)) + 1;
+        self.foe_hits = kept;
+        self.foe_hit_slot = slot + 1;
+    }
+
+    /// Keeps the `foe_hits` whose source `is_active` says is still on the field.
+    pub fn retain_foe_hits(&mut self, is_active: impl Fn(u8) -> bool) {
+        let mut kept = [0u8; 4];
+        let mut n = 0;
+        for &e in self.foe_hits.iter() {
+            if e != 0 && is_active((e - 1) >> 1) {
+                kept[n] = e;
+                n += 1;
+            }
+        }
+        self.foe_hits = kept;
+        self.foe_hit_slot = if n == 0 { 0 } else { ((kept[n - 1] - 1) & 1) + 1 };
+    }
+
+    /// Whether `id` is in the real moveset (PS `moveSlots`): slot 3 may be lent
+    /// to a called locking move.
+    pub fn knows_move(&self, id: u16) -> bool {
+        self.moves.iter().enumerate().any(|(i, &m)| {
+            if i == 3 && self.borrowed_slot.0 != u16::MAX { self.borrowed_slot.0 == id } else { m == id }
+        })
+    }
+
     /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX

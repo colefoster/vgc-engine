@@ -535,7 +535,7 @@ impl Battle {
         let foe = self.side(side.opposing());
         mv != data::move_id::STRUGGLE
             && (0..self.format().active_count()).any(|s| {
-                foe.active_mon(s).is_some_and(|f| f.is_alive() && f.volatiles.has(VolatileKind::Imprison) && f.moves.contains(&mv))
+                foe.active_mon(s).is_some_and(|f| f.is_alive() && f.volatiles.has(VolatileKind::Imprison) && f.knows_move(mv))
             })
     }
 
@@ -550,10 +550,13 @@ impl Battle {
     fn ps_trap_state(&self, side: SideRef, slot: usize) -> (Option<bool>, bool) {
         let Some(m) = self.side(side).active_mon(slot) else { return (None, false) };
         let (types, n_types) = m.effective_types();
-        let ghost = (0..n_types as usize).any(|i| types[i] == 13);
+        // hasType counts the added type (Trick-or-Treat; sim/pokemon.ts getTypes).
+        let ghost = (0..n_types as usize).any(|i| types[i] == 13) || m.added_type == 13;
         let steel = (0..n_types as usize).any(|i| types[i] == 16);
         let mut trapped: Option<bool> = None; // Some(true) = 'hidden'
         let mut maybe = false;
+        // Set by the species loop that runs after the MaybeTrapPokemon event.
+        let mut maybe_species = false;
         if !ghost {
             if m.volatiles.get(VolatileKind::PartialTrap).is_some_and(|v| self.partial_trap_source_active(v.payload))
                 || m.volatiles.has(VolatileKind::NoRetreat)
@@ -603,23 +606,30 @@ impl Battle {
             }
             let species = &data::SPECIES[f.species_id as usize];
             let hide_others = self.ps_no_maybe_trap;
-            for ab in std::iter::once(fa).chain(species.legal_abilities.iter().copied().filter(|&a| !hide_others && a != u16::MAX && a != fa)) {
-                let hit = match ab {
-                    data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
-                    data::ability_id::ARENATRAP => m.is_grounded(),
-                    data::ability_id::MAGNETPULL => steel,
-                    _ => false,
-                };
-                if hit {
-                    maybe = true;
-                }
+            let hits = |ab: u16| match ab {
+                data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
+                data::ability_id::ARENATRAP => m.is_grounded(),
+                data::ability_id::MAGNETPULL => steel,
+                _ => false,
+            };
+            if hits(fa) {
+                maybe = true;
+            }
+            // The species loop compares an ability name to `source.ability`, an
+            // id, so it never skips the foe's current ability
+            // (sim/battle.ts endTurn, `abilityName === source.ability`).
+            if !hide_others && species.legal_abilities.iter().any(|&a| a != u16::MAX && hits(a)) {
+                maybe_species = true;
             }
         }
-        // Shed Shell (data/items.ts:5639) and Champions Run Away clear both.
-        if m.item_id == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
+        // Shed Shell (data/items.ts:5639) and Champions Run Away clear both, at
+        // priority -10 of the TrapPokemon / MaybeTrapPokemon events: the species
+        // loop runs after them.
+        if m.effective_item_id() == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
             trapped = None;
             maybe = false;
         }
+        maybe |= maybe_species;
         // Commander (data/conditions.ts:820, :834): `trapped = true`.
         if m.commanding || m.commanded {
             trapped = Some(false);
@@ -650,6 +660,18 @@ impl Battle {
             r.locked = true;
         } else {
             let mut valid = false;
+            // A fainted active lost the lock of a called move (clearVolatile,
+            // sim/pokemon.ts): slot 3 shows its real move again.
+            let unborrowed;
+            let m = if m.fainted && m.borrowed_slot.0 != u16::MAX {
+                let mut real = m.clone();
+                real.moves[3] = m.borrowed_slot.0;
+                real.pp[3] = m.borrowed_slot.1;
+                unborrowed = real;
+                &unborrowed
+            } else {
+                m
+            };
             for (i, &mv) in m.moves.iter().enumerate() {
                 if mv == u16::MAX {
                     continue;

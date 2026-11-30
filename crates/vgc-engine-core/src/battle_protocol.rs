@@ -586,20 +586,23 @@ impl Battle {
         self.p_print_win(winner);
     }
 
+    /// PS `side.pokemonLeft`: the team less the faints already printed. A mon a
+    /// later residual handler downed after the battle ended still counts.
+    pub(crate) fn p_pokemon_left(&self, s: SideRef) -> usize {
+        let bit_base = s as u16 * 8;
+        let logged = self.protocol.log().map(|l| l.fainted_logged).unwrap_or(0);
+        self.side(s)
+            .team
+            .iter()
+            .enumerate()
+            .filter(|(i, m)| !(m.fainted && logged & (1 << (bit_base + *i as u16)) != 0))
+            .count()
+    }
+
     /// PS `checkWin` by the faints already printed (`pokemonLeft`):
     /// `Some(winner)` (`Some(None)` a tie) once a side has none left.
     pub(crate) fn p_winner(&self, last_faint: Option<SideRef>) -> Option<Option<SideRef>> {
-        let left = |b: &Battle, s: SideRef| {
-            let bit_base = s as u16 * 8;
-            let logged = b.protocol.log().map(|l| l.fainted_logged).unwrap_or(0);
-            b.side(s)
-                .team
-                .iter()
-                .enumerate()
-                .filter(|(i, m)| !(m.fainted && logged & (1 << (bit_base + *i as u16)) != 0))
-                .count()
-        };
-        let (l1, l2) = (left(self, SideRef::P1), left(self, SideRef::P2));
+        let (l1, l2) = (self.p_pokemon_left(SideRef::P1), self.p_pokemon_left(SideRef::P2));
         match (l1, l2) {
             (0, 0) => Some(last_faint),
             (0, _) => Some(Some(SideRef::P2)),

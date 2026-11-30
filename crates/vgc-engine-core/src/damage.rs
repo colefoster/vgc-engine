@@ -1480,8 +1480,19 @@ pub(crate) fn calculate_damage_with_bp(
     // Grassy Terrain weakens Earthquake/Bulldoze/Magnitude to ×0.5 against a
     // grounded target — PS data/moves.ts:grassyterrain `onBasePower`
     // (`chainModify(0.5)`), for a grounded, not semi-invulnerable target.
+    // A Mold Breaker's move sees through the target's Levitate / Eelevate
+    // (sim/pokemon.ts isGrounded, sim/battle.ts suppressingAbility).
+    let defender_grounded = if matches!(
+        attacker.effective_ability_id(),
+        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+    ) && defender.effective_item_id() != data::item_id::ABILITYSHIELD
+    {
+        defender.is_grounded_for_mold_breaker()
+    } else {
+        defender.is_grounded()
+    };
     if matches!(ctx.terrain, crate::terrain::Terrain::Grassy)
-        && defender.is_grounded()
+        && defender_grounded
         && defender.semi_invuln == 0
         && matches!(
             move_id,
@@ -1494,7 +1505,7 @@ pub(crate) fn calculate_damage_with_bp(
     // data/moves.ts:mistyterrain `onBasePower` (`chainModify(0.5)`), for a
     // grounded, not semi-invulnerable target. Dragon = type code 14.
     if matches!(ctx.terrain, crate::terrain::Terrain::Misty)
-        && defender.is_grounded()
+        && defender_grounded
         && defender.semi_invuln == 0
         && move_type == 14
     {
@@ -2214,16 +2225,15 @@ pub(crate) fn calculate_damage_with_bp(
         attacker.effective_ability_id(),
         data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
     );
-    let defender_breaks_mold = matches!(
-        defender.effective_ability_id(),
-        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-    );
     let mut atk_policy = if ctx.crit { BoostIgnore::Negative } else { BoostIgnore::None };
     let mut def_policy = if ctx.crit { BoostIgnore::Positive } else { BoostIgnore::None };
     if defender_unaware && !attacker_breaks_mold {
         atk_policy = BoostIgnore::All;
     }
-    if (attacker_unaware && !defender_breaks_mold) || ignores_defensive_boosts(move_id) {
+    // The attacker's own Unaware is never suppressed by the target's Mold
+    // Breaker: suppressingAbility needs the Mold Breaker to be the one moving
+    // (sim/battle.ts suppressingAbility, data/abilities.ts unaware).
+    if attacker_unaware || ignores_defensive_boosts(move_id) {
         def_policy = BoostIgnore::All;
     }
     let eff_atk_stage = atk_policy.project(atk_stage);
