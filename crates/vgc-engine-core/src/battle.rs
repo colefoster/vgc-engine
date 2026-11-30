@@ -14374,8 +14374,9 @@ self.trigger_emergency_exits();
         // thaws the target. spreadMoveHit runs DamagingHit after the hit's
         // secondaries (sim/battle-actions.ts), so a burn that rolled found the
         // target still frozen. move.type is read after ModifyType (Weather
-        // Ball in sun).
-        if !hit_sub && !disguised {
+        // Ball in sun). Disguise's 0 is a number, so DamagingHit runs and a
+        // blocked hit thaws too.
+        if !hit_sub {
             let fire = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
                 weather: self.effective_weather_for(ctx.actor_side, ctx.actor_slot),
                 terrain: self.terrain,
