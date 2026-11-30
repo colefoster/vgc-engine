@@ -452,6 +452,36 @@ impl Battle {
         }
     }
 
+    /// eachEvent('Update') still reaches a mon at 0 HP until faintMessages
+    /// marks it fainted: its ability's onUpdate announces itself, and the
+    /// cureStatus / removeVolatile that follows does nothing without HP
+    /// (data/abilities.ts waterbubble, limber, owntempo ...; sim/pokemon.ts
+    /// cureStatus, removeVolatile). Log only.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_downed_ability_update(&mut self, side: SideRef, slot: u8) {
+        use crate::pokemon::{Status, VolatileKind as VK};
+        use data::ability_id as A;
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        if m.current_hp != 0 || self.p_faint_logged(side, idx) {
+            return;
+        }
+        let ability = m.effective_ability_id();
+        let fires = match ability {
+            A::IMMUNITY | A::PASTELVEIL => matches!(m.status, Status::Poison | Status::Toxic),
+            A::INSOMNIA | A::VITALSPIRIT => m.status == Status::Sleep,
+            A::LIMBER => m.status == Status::Paralysis,
+            A::MAGMAARMOR => m.status == Status::Freeze,
+            A::THERMALEXCHANGE | A::WATERBUBBLE | A::WATERVEIL => m.status == Status::Burn,
+            A::OWNTEMPO => m.volatiles.has(VK::Confusion),
+            _ => false,
+        };
+        if fires {
+            pmon!(self, "-activate", side, slot, "|ability: {}", ability_name(ability));
+        }
+    }
+
     /// Where the log stands before a Faint event's handlers print:
     /// (raw lines, open window's entries).
     pub(crate) fn p_faint_event_mark(&self) -> (usize, usize) {

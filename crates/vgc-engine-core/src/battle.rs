@@ -13984,6 +13984,9 @@ self.trigger_emergency_exits();
                 let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.rng = rng;
+                if self.plog() {
+                    self.p_downed_ability_update(s, sl);
+                }
                 if disguised && !busted && (s, sl) == (ctx.tside, ctx.tslot) {
                     self.disguise_bust(ctx);
                     busted = true;
