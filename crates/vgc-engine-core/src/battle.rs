@@ -21462,7 +21462,25 @@ self.trigger_emergency_exits();
     #[inline(never)]
     fn attract_update_cold(&mut self, down_is_gone: bool) {
         // eachEvent('Update') runs in speed order.
-        let (order, k) = self.actives_by_speed();
+        #[allow(unused_mut)]
+        let (mut order, k) = self.actives_by_speed();
+        // ...on the cached `Pokemon.speed` (sim/battle.ts eachEvent), which a boost
+        // this action gave has not reached yet.
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            let mut keys = [0i64; 4];
+            for (key, &(side, slot)) in keys.iter_mut().zip(&order[..k]) {
+                *key = self.ps_speed(side, slot as usize).unwrap_or(0);
+            }
+            for i in 1..k {
+                let mut j = i;
+                while j > 0 && keys[j - 1] < keys[j] {
+                    keys.swap(j - 1, j);
+                    order.swap(j - 1, j);
+                    j -= 1;
+                }
+            }
+        }
         for &(side, slot) in &order[..k] {
             let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
             let src_down = down_is_gone
