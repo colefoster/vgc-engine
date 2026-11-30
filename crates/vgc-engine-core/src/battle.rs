@@ -9393,8 +9393,16 @@ self.trigger_emergency_exits();
                 let (fs, fsl) = bounce_holder.unwrap_or((actor_side, actor_slot));
                 self.p_status_fail_fallback(fs, fsl);
             }
-            // charge onAfterMove: any Electric move but Charge ends it.
+            // charge onAfterMove: any Electric move but Charge ends it, after the
+            // hit loop's eachEvent('Update') (a Cheri Berry the move's paralysis
+            // set off; data/mods/champions/scripts.ts hitStepMoveHitLoop).
             if m.type_ == 3 && move_id != data::move_id::CHARGE {
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.is_charged()) {
+                    let (order, k) = self.update_event_order();
+                    for &(s, sl) in &order[..k] {
+                        crate::item::on_update_cures(self, s, sl);
+                    }
+                }
                 self.end_charge(actor_side, actor_slot);
             }
             return;
