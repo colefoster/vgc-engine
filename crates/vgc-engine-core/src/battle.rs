@@ -8499,18 +8499,8 @@ self.trigger_emergency_exits();
         if called {
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, ps_pick.or(target));
             let caller = self.called_from;
-            if extra > 0 {
-                // The caller in slot 4 lent its slot to the called move: its PP is
-                // the saved one, put back when the call ends.
-                let saved3 = self.called_saved3;
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    if let Some(slot) = a.moves[..3].iter().position(|&id| id == caller) {
-                        a.spend_pp(slot as u8, extra);
-                    } else if saved3.0 == caller {
-                        self.called_saved3.1 = saved3.1.saturating_sub(extra);
-                    }
-                }
-            }
+            let _ = caller;
+            self.spend_caller_pp(actor_side, actor_slot, extra);
         }
         if !called && !move_locked {
             self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(target), skip_pp_deduct);
@@ -11677,6 +11667,25 @@ self.trigger_emergency_exits();
     fn note_last_move(&mut self, move_id: u16) {
         self.last_move_before = self.last_move_any;
         self.last_move_any = move_id;
+    }
+
+    /// Pressure's extra PP for a called move, charged to the calling move
+    /// (sim/battle-actions.ts useMoveInner callerMoveForPressure). The caller in
+    /// slot 4 lent its slot to the called move: its PP is the saved one, put back
+    /// when the call ends.
+    fn spend_caller_pp(&mut self, side: SideRef, slot: u8, extra: u8) {
+        if extra == 0 {
+            return;
+        }
+        let caller = self.called_from;
+        let saved3 = self.called_saved3;
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            if let Some(i) = a.moves[..3].iter().position(|&id| id == caller) {
+                a.spend_pp(i as u8, extra);
+            } else if saved3.0 == caller {
+                self.called_saved3.1 = saved3.1.saturating_sub(extra);
+            }
+        }
     }
 
     /// sim/battle-actions.ts useMove from a calling move: the called move runs in
@@ -15525,8 +15534,15 @@ self.trigger_emergency_exits();
                     // Charge turn: deduct PP (+ Pressure extra, which PS
                     // applies on turn 1 only), set charging state, return.
                     let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                    // A called move pays no PP of its own (sim/battle-actions.ts useMove).
+                    let called = self.called_from != u16::MAX;
+                    if called {
+                        self.spend_caller_pp(actor_side, actor_slot, extra);
+                    }
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                        a.spend_pp(move_slot, 1 + extra);
+                        if !called {
+                            a.spend_pp(move_slot, 1 + extra);
+                        }
                         a.last_used_move_slot = move_slot;
                         a.last_used_move_target = enc_target(target);
                         a.charging_turns = 1;
@@ -15563,8 +15579,15 @@ self.trigger_emergency_exits();
                 // Turn 1: enter semi-invuln, deduct PP (+ Pressure extra,
                 // applied turn 1 only per PS), no damage.
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                // A called move pays no PP of its own (sim/battle-actions.ts useMove).
+                let called = self.called_from != u16::MAX;
+                if called {
+                    self.spend_caller_pp(actor_side, actor_slot, extra);
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    a.spend_pp(move_slot, 1 + extra);
+                    if !called {
+                        a.spend_pp(move_slot, 1 + extra);
+                    }
                     a.last_used_move_slot = move_slot;
                     a.last_used_move_target = enc_target(target);
                     a.charging_turns = 1;
