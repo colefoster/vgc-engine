@@ -19885,6 +19885,29 @@ self.trigger_emergency_exits();
             self.p_future_miss(src_side, src_idx as u8, tside, tslot);
             return;
         }
+        // hitStepTryHitEvent comes first: Wonder Guard's onTryHit stops anything
+        // short of super effective with its own `-immune` (data/abilities.ts
+        // wonderguard, breakable). A source off the field has no Mold Breaker.
+        let wonder_guarded = {
+            let attacker = &src_mon;
+            let ty = self.moves()[entry.move_id as usize].type_;
+            let breaks = matches!(
+                attacker.effective_ability_id(),
+                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+            );
+            !breaks
+                && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+                    d.effective_ability_id() == data::ability_id::WONDERGUARD
+                        && !matches!(
+                            crate::damage::effectiveness_for_attack(attacker, entry.move_id, ty, d),
+                            crate::damage::TypeEff::DoubleX | crate::damage::TypeEff::QuadrupleX | crate::damage::TypeEff::OctupleX
+                        )
+                })
+        };
+        if wonder_guarded {
+            pmon!(self, "-immune", tside, tslot, "|[from] ability: Wonder Guard");
+            return;
+        }
         // trySpreadMoveHit's hitStepTypeImmunity: `-immune` and no rolls
         // (sim/battle-actions.ts:654-664).
         let immune_target = {
