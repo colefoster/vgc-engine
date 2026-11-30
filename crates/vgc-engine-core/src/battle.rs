@@ -23926,9 +23926,9 @@ self.trigger_emergency_exits();
                     if tc.safeguard_turns > 0 { self.p_push(format!("|-sideend|{sid}|Safeguard")); }
                     if tc.mist_turns > 0 { self.p_push(format!("|-sideend|{sid}|Mist")); }
                     self.p_defog_hazards(ts, &of);
+                    // Screens, Safeguard and Mist come off without counting as
+                    // success (`if (!removeAll.includes(...)) continue;`).
                     let tc = &mut self.side_mut(ts).conditions;
-                    defog_success |= tc.reflect_turns > 0 || tc.light_screen_turns > 0 || tc.aurora_veil_turns > 0
-                        || tc.safeguard_turns > 0 || tc.mist_turns > 0;
                     tc.reflect_turns = 0;
                     tc.light_screen_turns = 0;
                     tc.aurora_veil_turns = 0;
