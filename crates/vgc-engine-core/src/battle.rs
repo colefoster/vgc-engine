@@ -12012,7 +12012,10 @@ self.trigger_emergency_exits();
 
     /// sim/pokemon.ts eatItem(true) for Teatime and Stuff Cheeks: `-enditem|[eat]`,
     /// then the berry's Eat.
-    fn eat_item_forced(&mut self, side: SideRef, slot: u8) {
+    /// `of`: eatItem's source when the eat runs inside another mon's event (Teatime's
+    /// HitField target); a heal then names it with `[of]` (sim/pokemon.ts eatItem,
+    /// sim/battle.ts heal).
+    fn eat_item_forced(&mut self, side: SideRef, slot: u8, of: Option<(SideRef, u8)>) {
         let Some(berry) = self.side(side).active_mon(slot as usize).map(|m| m.item_id) else { return };
         if berry == u16::MAX {
             return;
@@ -12022,7 +12025,7 @@ self.trigger_emergency_exits();
             m.consume_item();
         }
         let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-        crate::item::cud_chew_reeat(self, side, slot, berry, &mut rng);
+        crate::item::eat_effect(self, side, slot, berry, &mut rng, of.filter(|&o| o != (side, slot)));
         self.rng = rng;
         // eatItem's AfterUseItem (sim/pokemon.ts): Unburden, Symbiosis.
         crate::ability::on_item_consumed(self, side, slot);
@@ -24289,7 +24292,7 @@ self.trigger_emergency_exits();
                 self.apply_boosts(actor_side, actor_slot, &[(1, 2)], actor_side, actor_slot);
                 let after = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.boosts[1]);
                 if before != after {
-                    self.eat_item_forced(actor_side, actor_slot);
+                    self.eat_item_forced(actor_side, actor_slot, None);
                 }
             }
             data::move_id::TEATIME => {
@@ -24328,8 +24331,13 @@ self.trigger_emergency_exits();
                     self.p_attr("[still]");
                     return;
                 }
+                // onHitField's event target is the move's first target: the first of
+                // the user's side still standing (`all`: alliesAndSelf, then the foes;
+                // sim/pokemon.ts getMoveTargets). eatItem takes it as the source, so
+                // another mon's Berry heal carries `[of]` it (data/moves.ts teatime).
+                let first = (0..n).find(|&sl| self.side(actor_side).active_mon(sl as usize).is_some_and(|t| t.is_alive()));
                 for &(s2, sl) in &eat[..e] {
-                    self.eat_item_forced(s2, sl);
+                    self.eat_item_forced(s2, sl, first.map(|f| (actor_side, f)));
                 }
             }
             data::move_id::POWERSPLIT => {
