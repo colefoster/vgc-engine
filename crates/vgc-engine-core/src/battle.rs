@@ -911,6 +911,11 @@ pub struct Battle {
     /// PS's commitChoices queue.sort left them; read within the same step.
     #[serde(skip)]
     commit_charge_order: ([(u8, u8); 4], u8),
+    /// Bit `side * 2 + slot`: an attacker Destiny Bond took down in the move
+    /// being resolved. PS faints it at the hit loop's faintMessages, so the
+    /// DamagingHit handlers still see it standing. Cleared as a move starts.
+    #[serde(skip)]
+    pub(crate) destiny_bond_downed: u8,
     /// `ps-rng` only: this turn's Mega Evolutions in commit-sort order.
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
@@ -1132,6 +1137,7 @@ impl Battle {
             commit_switch_order: None,
             #[cfg(feature = "ps-rng")]
             commit_charge_order: ([(0, 0); 4], 0),
+            destiny_bond_downed: 0,
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_teras: ([(0, 0); 4], 0),
@@ -5602,6 +5608,7 @@ self.trigger_emergency_exits();
             return;
         }
         self.white_herb_move_defer = true;
+        self.destiny_bond_downed = 0;
         self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
         // PS `Battle.queue.willAct()` (sim/battle-queue.ts:315): true iff any
         // action after the current one this turn is a move/switch/instaswitch/
@@ -19174,6 +19181,7 @@ self.trigger_emergency_exits();
             if a.is_alive() {
                 a.current_hp = 0;
                 a.fainted = true;
+                self.destiny_bond_downed |= 1 << (attacker_side as u8 * 2 + attacker_slot.min(1));
             }
         }
         // destinybond onFaint: the attacker faints after the holder's

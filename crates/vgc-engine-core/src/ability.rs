@@ -2575,7 +2575,8 @@ pub fn on_damaging_hit(
             && !aroma_veil_protects
             // addVolatile does nothing for a source at 0 HP, after the roll
             // (sim/pokemon.ts addVolatile): Misty Explosion, a Rocky Helmet KO.
-            && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive())
+            && (battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive())
+                || battle.destiny_bond_downed & (1 << (attacker_side as u8 * 2 + attacker_slot.min(1))) != 0)
         {
             // The disabled slot is the attacker's move-array index that
             // holds the move that just hit (PS disables `lastMove.id`).
