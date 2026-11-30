@@ -16985,17 +16985,22 @@ self.trigger_emergency_exits();
                             *actor_slot ^= 1;
                         }
                         if let Some(t) = target {
-                            if a.side == sw_side && t.side == sw_side {
-                                // getTarget (sim/battle.ts): a single-target move keeps its
-                                // location, which for the swapped side's own ally-aimed
-                                // move is now the user's.
-                                let mid = self.side(a.side).active_mon(*actor_slot as usize)
-                                    .and_then(|u| u.moves.get(*move_slot as usize).copied())
-                                    .unwrap_or(u16::MAX);
+                            if t.side == sw_side {
+                                // getTarget (sim/battle.ts): a tracksTarget move (Stalwart,
+                                // Propeller Tail, Snipe Shot, Champions Curse) follows
+                                // resolveAction's `originalTarget` to its new slot; any
+                                // other single-target move keeps its location, which for
+                                // the swapped side's own ally-aimed move is now the user's.
+                                let (mid, ability) = self.side(a.side).active_mon(*actor_slot as usize).map_or((u16::MAX, 0), |u| {
+                                    (u.moves.get(*move_slot as usize).copied().unwrap_or(u16::MAX), u.effective_ability_id())
+                                });
+                                let tracks = matches!(ability, data::ability_id::STALWART | data::ability_id::PROPELLERTAIL)
+                                    || mid == data::move_id::SNIPESHOT
+                                    || (self.champions && mid == data::move_id::CURSE);
                                 let by_location = mid != u16::MAX
                                     && mid != data::move_id::CURSE
                                     && matches!(self.moves()[mid as usize].target, 0 | 2 | 3 | 10);
-                                if !by_location {
+                                if tracks || (a.side == sw_side && !by_location) {
                                     t.slot ^= 1;
                                 }
                             }
