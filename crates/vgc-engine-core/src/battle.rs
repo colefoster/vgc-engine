@@ -15871,6 +15871,11 @@ self.trigger_emergency_exits();
             if let Some(target_species) = target_species {
                 if target_species != cur {
                     self.set_forme(actor_side, actor_slot, target_species, true);
+                    // formeChange -> setSpecies caches the raw Speed (sim/pokemon.ts:1440).
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() {
+                        self.ps_reset_speed(actor_side, actor_slot as usize);
+                    }
                     if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize) {
                         attacker.species_id = live.species_id;
                         attacker.stats = live.stats;
