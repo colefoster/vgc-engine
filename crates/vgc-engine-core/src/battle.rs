@@ -15928,6 +15928,11 @@ self.trigger_emergency_exits();
                 mon.lock_choice(move_slot);
             }
             self.note_last_move(move_id);
+            // burnup / doubleshock onTryMove return null, not false: no failure
+            // for Stomping Tantrum (sim/battle-actions.ts useMoveInner).
+            if burn_up_fails {
+                self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Skipped);
+            }
             return MoveIdentityOutcome::Abort;
         }
 
