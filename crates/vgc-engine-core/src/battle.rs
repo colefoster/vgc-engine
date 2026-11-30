@@ -7755,6 +7755,11 @@ self.trigger_emergency_exits();
                 if switched && self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
                 }
+                // That Update ends an Attract whose source just left, ahead of
+                // runSwitch's abilities (data/moves.ts attract onUpdate).
+                if switched {
+                    self.attract_update();
+                }
                 if switched && n_switched < switched_slots.len() {
                     self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
                     switched_slots[n_switched] = slot;
