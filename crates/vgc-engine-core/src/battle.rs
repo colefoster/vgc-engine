@@ -5273,6 +5273,7 @@ self.trigger_emergency_exits();
                 m.last_phys_damage = 0;
                 m.last_spec_attacker = (255, 255);
                 m.last_spec_damage = 0;
+                m.counter_armed = 0;
                 m.set_pending_self_switch(false);
                 // Endure is a duration-1 volatile (PS `data/moves.ts:4823`
                 // `condition: { duration: 1 }`): it protects only on the
@@ -5365,6 +5366,15 @@ self.trigger_emergency_exits();
                 };
                 let mut charged = false;
                 if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
+                    // counter / mirrorcoat beforeTurnCallback: the volatile their
+                    // onTry needs (data/moves.ts).
+                    if a.is_alive() && !a.must_recharge {
+                        match a.moves.get(move_slot as usize) {
+                            Some(&data::move_id::COUNTER) => a.counter_armed |= 1,
+                            Some(&data::move_id::MIRRORCOAT) => a.counter_armed |= 2,
+                            _ => {}
+                        }
+                    }
                     if a.is_alive() && a.moves.get(move_slot as usize) == Some(&data::move_id::BEAKBLAST) {
                         let _ = a.volatiles.add(crate::pokemon::Volatile {
                             kind: crate::pokemon::VolatileKind::BeakBlast,
@@ -6767,6 +6777,7 @@ self.trigger_emergency_exits();
             incoming.release_borrowed_slot();
             incoming.foe_hit_slot = 0;
             incoming.foe_hits = [0; 4];
+            incoming.counter_armed = 0;
             incoming.set_flinched(false);
             incoming.set_helping_handed(false);
             incoming.set_redirecting(false, false);
@@ -8679,9 +8690,12 @@ self.trigger_emergency_exits();
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
             }
+            // counter / mirrorcoat onTry: no volatile (the move was not this turn's
+            // choice: a mid-turn Encore, Sleep Talk), no retaliation.
+            let armed = |bit: u8| attacker.counter_armed & bit != 0;
             let ((src_side_byte, src_slot), dmg) = match move_id {
-                data::move_id::COUNTER => (attacker.last_phys_attacker, attacker.last_phys_damage),
-                data::move_id::MIRRORCOAT => (attacker.last_spec_attacker, attacker.last_spec_damage),
+                data::move_id::COUNTER => (attacker.last_phys_attacker, if armed(1) { attacker.last_phys_damage } else { 0 }),
+                data::move_id::MIRRORCOAT => (attacker.last_spec_attacker, if armed(2) { attacker.last_spec_damage } else { 0 }),
                 // getLastDamagedBy(true): only a foe's hit counts (data/moves.ts
                 // metalburst onTry; last_damage_taken also records an ally's).
                 _ => (attacker.last_attacker, attacker.last_foe_damage),
@@ -26716,8 +26730,8 @@ fn pressure_extra_pp(
         14 => {
             let Some(a) = battle.side(actor_side).active_mon(actor_slot as usize) else { return 0 };
             let ((by_side, by_slot), dmg) = match m.slug {
-                "counter" => (a.last_phys_attacker, a.last_phys_damage),
-                "mirrorcoat" => (a.last_spec_attacker, a.last_spec_damage),
+                "counter" => (a.last_phys_attacker, if a.counter_armed & 1 != 0 { a.last_phys_damage } else { 0 }),
+                "mirrorcoat" => (a.last_spec_attacker, if a.counter_armed & 2 != 0 { a.last_spec_damage } else { 0 }),
                 _ => (a.last_attacker, a.last_foe_damage),
             };
             let slot = if dmg > 0 && by_side == opp as u8 {

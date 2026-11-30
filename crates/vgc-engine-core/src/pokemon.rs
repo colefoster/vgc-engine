@@ -791,6 +791,12 @@ pub struct Pokemon {
     /// this turn. Read by Mirror Coat (`data/moves.ts:mirrorcoat`).
     pub last_spec_attacker: (u8, u8),
     pub last_spec_damage: u16,
+    /// The duration-1 `counter` (bit 0) / `mirrorcoat` (bit 1) volatile their
+    /// beforeTurnCallback adds when the move is the one chosen for the turn
+    /// (data/moves.ts counter, mirrorcoat). Without it the move's onTry fails:
+    /// a Counter reached through a mid-turn Encore or Sleep Talk.
+    #[serde(default)]
+    pub counter_armed: u8,
     /// Slot index of the most recent move this mon used (PP-consumed),
     /// or 255 if it hasn't moved yet on the field. Cleared on switch-
     /// out. Used by Encore to determine the lock target.
@@ -1170,6 +1176,7 @@ impl Pokemon {
             last_phys_damage: 0,
             last_spec_attacker: (255, 255),
             last_spec_damage: 0,
+            counter_armed: 0,
             terastallized: false,
             stellar_boosted_types: 0,
             semi_invuln: 0,
