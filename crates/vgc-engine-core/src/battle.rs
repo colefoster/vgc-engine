@@ -18403,7 +18403,7 @@ self.trigger_emergency_exits();
             // A consecutive Destiny Bond removes the volatile and fails.
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
             // onHit fails on a target that has the type (or missed).
-            "trickortreat" | "forestscurse" | "spite" | "courtchange" | "reflecttype" => !self.status_hit_failed,
+            "trickortreat" | "forestscurse" | "spite" | "courtchange" | "reflecttype" | "defog" => !self.status_hit_failed,
             // forceSwitch counts once the flag is set, the drag comes later
             // (runMoveEffects' didSomething, sim/battle-actions.ts).
             "roar" | "whirlwind" => self.force_switch_flags.iter().flatten().any(|&f| f),
@@ -22577,8 +22577,8 @@ self.trigger_emergency_exits();
         pending_kind: &[[u8; 2]; 2],
         will_act: bool,
     ) {
-        // Reflect Type's onHit clears it once it reaches its typechange.
-        if move_id == data::move_id::REFLECTTYPE {
+        // Reflect Type's and Defog's onHit set it once they run.
+        if move_id == data::move_id::REFLECTTYPE || move_id == data::move_id::DEFOG {
             self.status_hit_failed = true;
         }
         self.resolve_status_move_inner(
@@ -23973,6 +23973,9 @@ self.trigger_emergency_exits();
                 self.terrain_turns = 0;
                 // PR-LC1: terrain field changed — refresh cache.
                 self.sync_weather_terrain_cache();
+                // onHit's `return success` is the move's result: a drop Mirror
+                // Armor bounced back changes the user, not the success.
+                self.status_hit_failed = !defog_success;
                 if !defog_success {
                     self.p_try_fail(actor_side, actor_slot);
                 }
