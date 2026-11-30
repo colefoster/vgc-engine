@@ -20040,7 +20040,8 @@ self.trigger_emergency_exits();
                 let shields_down_blocks = Self::shields_down_shielded(m);
                 // Every status-veto ability above but Shields Down is
                 // breakable: a Mold Breaker source's move ignores it
-                // (sim/battle.ts suppressingAbility).
+                // (sim/battle.ts suppressingAbility). Comatose can't be
+                // suppressed (data/abilities.ts comatose onSetStatus).
                 let breakable_block = purifying_salt_blocks || leaf_guard_blocks || match status {
                     // Thermal Exchange: data/abilities.ts:5002 onSetStatus.
                     Status::Burn => ab == data::ability_id::WATERBUBBLE
@@ -20057,7 +20058,8 @@ self.trigger_emergency_exits();
                     Status::None => false,
                 };
                 let ability_status_block = (breakable_block && !source_breaks_mold)
-                    || shields_down_blocks;
+                    || shields_down_blocks
+                    || ab == data::ability_id::COMATOSE;
                 // runStatusImmunity reads the live typing (sim/pokemon.ts
                 // getTypes: Tera, Mimicry, Soak ...).
                 let type_immune = is_type_immune_to_status(m.effective_types(), status)
