@@ -23791,7 +23791,11 @@ self.trigger_emergency_exits();
                 // sim/pokemon.ts getMoveTargets): the ally's Soundproof answers
                 // TryHit with its own `-immune`, ahead of onHit's
                 // (data/abilities.ts soundproof onTryHit).
-                if move_id == data::move_id::HEALBELL && self.format().active_count() > 1 {
+                // Soundproof is breakable: a Mold Breaker user's Heal Bell
+                // reaches it, and onHit's `!suppressingAbility(ally)` gate
+                // cures it too (data/moves.ts healbell).
+                let sound_gated = move_id == data::move_id::HEALBELL && !self.move_breaks_mold(actor_side, actor_slot);
+                if sound_gated && self.format().active_count() > 1 {
                     let ally = actor_slot ^ 1;
                     if self.side(actor_side).active_mon(ally as usize).is_some_and(|t| {
                         t.is_alive() && t.effective_ability_id() == data::ability_id::SOUNDPROOF
@@ -23800,9 +23804,9 @@ self.trigger_emergency_exits();
                     }
                 }
                 pmon!(self, "-activate", actor_side, actor_slot, "|move: {}", m.name);
-                self.p_cure_team_lines(actor_side, actor_slot, move_id == data::move_id::HEALBELL);
+                self.p_cure_team_lines(actor_side, actor_slot, sound_gated);
                 // onHit returns `success`: nobody cured means `-fail` and `[still]`.
-                let heal_bell = move_id == data::move_id::HEALBELL;
+                let heal_bell = sound_gated;
                 let team = &self.side(actor_side).team;
                 let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(255) as usize;
                 // cureStatus is false for a fainted member, whatever status it
@@ -23842,7 +23846,7 @@ self.trigger_emergency_exits();
                 //
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Heal_Bell_(move)>
                 //             <https://bulbapedia.bulbagarden.net/wiki/Aromatherapy_(move)>
-                let is_heal_bell = move_id == data::move_id::HEALBELL;
+                let is_heal_bell = sound_gated;
                 let source_idx = self.side(actor_side).active[actor_slot as usize] as usize;
                 let n_active = self.format().active_count();
                 let side = self.side_mut(actor_side);
