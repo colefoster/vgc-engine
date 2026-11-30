@@ -18919,6 +18919,14 @@ self.trigger_emergency_exits();
                 hit[i] = false;
                 self.p_absorb_boost_fx(ts, tsl, data::ability_id::SAPSIPPER, 0, 1);
                 self.apply_boosts(ts, tsl, &[(0, 1)], ts, tsl);
+            } else if ab == data::ability_id::OVERCOAT && m.is_powder && (ts, tsl) != (us, usl) && {
+                let (types, n) = t.effective_types();
+                !(types[..n as usize].contains(&4) || t.added_type == 4)
+            } {
+                // overcoat onTryHit: a powder move's TryHit, with its own line
+                // (data/abilities.ts overcoat).
+                hit[i] = false;
+                pmon!(self, "-immune", ts, tsl, "|[from] ability: Overcoat");
             }
         }
         for (i, &(ts, tsl)) in tgts.iter().enumerate() {
