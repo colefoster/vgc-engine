@@ -13916,7 +13916,18 @@ self.trigger_emergency_exits();
         // (data/mods/champions/scripts.ts:270-285), then the damage step.
         if self.plog() && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
             let crit = if hit_idx == 0 { ctx.crit } else { self.protocol.log().is_some_and(|l| l.hit_crit) };
-            self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit);
+            // A Disguise an earlier hit of this move busted no longer answers
+            // Effectiveness (data/abilities.ts disguise onEffectiveness: Mimikyu only,
+            // not Mimikyu-Busted): the later hits print `-resisted` / `-supereffective`.
+            let busted_since = !ctx.defender.disguise_busted
+                && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.disguise_busted);
+            if busted_since {
+                let mut now = ctx.defender.clone();
+                now.disguise_busted = true;
+                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &now, crit);
+            } else {
+                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit);
+            }
             // The bypassed Protect (data/mods/champions/scripts.ts:298-305):
             // the ability that broke it, then `-zbroken`.
             if ctx.piercing_drill_quarter {
