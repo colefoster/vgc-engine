@@ -2035,6 +2035,12 @@ impl Battle {
             // first: the priority class is the major nibble, then the rank.
             w.key = if step == crate::protocol::step::TRYHIT {
                 (w.hit as u32) << 16 | (step as u32) << 8 | 2 << 4 | rank as u32
+            } else if step == crate::protocol::step::DAMAGING_HIT {
+                // runEvent('DamagingHit', targets) sorts every target's handlers by
+                // onDamagingHitOrder before the target's index (sim/battle.ts
+                // compareLeftToRightOrder): the order class (`p_sub`: 1, Rocky
+                // Helmet's 2, 3 for the rest) is the major nibble, then the rank.
+                (w.hit as u32) << 16 | (step as u32) << 8 | 3 << 4 | rank as u32
             } else {
                 (w.hit as u32) << 16 | (step as u32) << 8 | (rank as u32) << 4
             };
@@ -2097,7 +2103,12 @@ impl Battle {
             return;
         }
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-            w.key = (w.key & !0xF) | (sub as u32 & 0xF);
+            // DamagingHit keeps the target's rank in the low nibble (`p_tag`).
+            w.key = if (w.key >> 8) & 0xFF == crate::protocol::step::DAMAGING_HIT as u32 {
+                (w.key & !0xF0) | (sub as u32 & 0xF) << 4
+            } else {
+                (w.key & !0xF) | (sub as u32 & 0xF)
+            };
         }
     }
 
