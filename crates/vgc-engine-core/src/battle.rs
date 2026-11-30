@@ -25249,12 +25249,15 @@ self.trigger_emergency_exits();
                 }
             }
             data::move_id::MAGNETICFLUX => {
-                // data/moves.ts magneticflux onHitSide: +1 Def/SpD for Plus and Minus allies.
+                // data/moves.ts magneticflux onHitSide: +1 Def/SpD for Plus and Minus allies,
+                // boosted with isSelf: a capped stat prints nothing, and no stat raised
+                // leaves the move failed (sim/battle.ts boost).
                 for sl in 0..self.format().active_count() as u8 {
                     let eligible = self.side(actor_side).active_mon(sl as usize).is_some_and(|t| {
                         t.is_alive() && matches!(t.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
                     });
                     if eligible {
+                        self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
                         self.apply_boosts(actor_side, sl, &[(1, 1), (3, 1)], actor_side, actor_slot);
                     }
                 }
