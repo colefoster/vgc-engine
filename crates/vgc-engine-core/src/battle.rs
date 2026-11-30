@@ -11995,10 +11995,10 @@ self.trigger_emergency_exits();
             return;
         }
         match effect {
-            1 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Burn, ctx.actor_slot),
-            2 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Paralysis, ctx.actor_slot),
-            3 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Poison, ctx.actor_slot),
-            4 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Toxic, ctx.actor_slot),
+            1 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Burn, ctx.actor_side, ctx.actor_slot),
+            2 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Paralysis, ctx.actor_side, ctx.actor_slot),
+            3 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Poison, ctx.actor_side, ctx.actor_slot),
+            4 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Toxic, ctx.actor_side, ctx.actor_slot),
             _ => {
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                     if t.is_alive() {
@@ -18164,21 +18164,21 @@ self.trigger_emergency_exits();
         }
     }
 
-    fn apply_status_to_target(&mut self, tside: SideRef, tslot: u8, status: Status, source_slot: u8) {
+    fn apply_status_to_target(&mut self, tside: SideRef, tslot: u8, status: Status, source_side: SideRef, source_slot: u8) {
         let before = self.side(tside).active_mon(tslot as usize).map(|m| m.status);
         if self.status_sub_blocks && self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.substitute_hp() > 0) {
             return;
         }
-        self.apply_status_to_target_inner(tside, tslot, status, source_slot);
+        self.apply_status_to_target_inner(tside, tslot, status, source_side, source_slot);
         self.p_status_move_outcome(tside, tslot, status, before);
     }
 
-    fn apply_status_to_target_inner(&mut self, tside: SideRef, tslot: u8, status: Status, source_slot: u8) {
+    fn apply_status_to_target_inner(&mut self, tside: SideRef, tslot: u8, status: Status, source_side: SideRef, source_slot: u8) {
         if self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive()) {
-            // Foe-targeting status move: source is on the opposing side, so
-            // Safeguard on the target's side vetoes it. `source_slot` carries
-            // the inflicting mon so Synchronize can reflect.
-            self.try_set_status_from_src(tside, tslot, status, tside.opposing(), source_slot);
+            // The source is the move's user, a foe or (Thunder Wave aimed at a
+            // partner) an ally: Safeguard on the target's side vetoes either, and
+            // Synchronize reflects onto that mon.
+            self.try_set_status_from_src(tside, tslot, status, source_side, source_slot);
         }
     }
 
@@ -19372,16 +19372,15 @@ self.trigger_emergency_exits();
         // Eaten at the next Update (item::on_update_cures).
 
         // Synchronize — PS `data/abilities.ts:synchronize` `onAfterSetStatus`:
-        // when an OPPONENT inflicts a status on the holder, the same status is
-        // set on that source. PS excludes slp / frz (and toxic-spikes, which
-        // reaches us with `source_slot == u8::MAX`). Toxic reflects as Toxic.
-        // The reflected set uses the holder as ITS source (`source_side =
-        // side`) so Safeguard on the source's side and the already-statused
-        // guard apply; it goes through the plain 4-arg path (source_slot MAX)
-        // so it can't re-trigger Synchronize — no ping-pong (and PS terminates
-        // the same way, since the holder is already statused).
+        // when ANOTHER mon, foe or ally (`source !== target`), inflicts a status
+        // on the holder, the same status is set on that source. PS excludes
+        // slp / frz (and toxic-spikes, which reaches us with `source_slot ==
+        // u8::MAX`). Toxic reflects as Toxic. The reflected set has the holder
+        // as ITS source, so Safeguard on the source's side applies, and a
+        // source with Synchronize of its own activates in turn: its reflection
+        // fails on the already statused holder (`-fail|holder|status`).
         if source_slot != u8::MAX
-            && source_side != side
+            && (source_side, source_slot) != (side, slot)
             && matches!(
                 status,
                 Status::Burn | Status::Paralysis | Status::Poison | Status::Toxic
@@ -19411,12 +19410,12 @@ self.trigger_emergency_exits();
                         self.p_attr("[still]");
                     } else if immune {
                         pmon!(self, "-immune", source_side, source_slot);
-                    } else if source_side != side && self.side(source_side).conditions.safeguard_turns > 0 {
+                    } else if self.side(source_side).conditions.safeguard_turns > 0 {
                         // data/moves.ts safeguard onSetStatus names Synchronize.
                         pmon!(self, "-activate", source_side, source_slot, "|move: Safeguard");
                     }
                 }
-                self.try_set_status_from(source_side, source_slot, status, side);
+                self.try_set_status_from_src(source_side, source_slot, status, side, slot);
             }
         }
     }
@@ -23641,7 +23640,7 @@ self.trigger_emergency_exits();
                 }
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_status_to_target(ts, tslot, Status::Paralysis, actor_slot);
+                    self.apply_status_to_target(ts, tslot, Status::Paralysis, actor_side, actor_slot);
                 }
             }
             data::move_id::GLARE => {
@@ -23659,7 +23658,7 @@ self.trigger_emergency_exits();
                     // an Electric target takes the roll and trySetStatus prints
                     // `-immune` (sim/battle-actions.ts, sim/pokemon.ts setStatus).
                     if self.rolled_accuracy_passed(m) {
-                        self.apply_status_to_target(ts, tslot, Status::Paralysis, actor_slot);
+                        self.apply_status_to_target(ts, tslot, Status::Paralysis, actor_side, actor_slot);
                     }
                 }
             }
@@ -23955,7 +23954,7 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
                     if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
-                    self.apply_status_to_target(ts, tslot, Status::Paralysis, actor_slot);
+                    self.apply_status_to_target(ts, tslot, Status::Paralysis, actor_side, actor_slot);
                 }
             }
             data::move_id::TOXICTHREAD => {
@@ -23977,7 +23976,7 @@ self.trigger_emergency_exits();
                 if ts != actor_side {
                     self.after_foe_drop(ts, tslot, before, true);
                 }
-                self.apply_status_to_target(ts, tslot, Status::Poison, actor_slot);
+                self.apply_status_to_target(ts, tslot, Status::Poison, actor_side, actor_slot);
             }
             data::move_id::TOPSYTURVY => {
                 // data/moves.ts topsyturvy onHit.
@@ -24085,7 +24084,7 @@ self.trigger_emergency_exits();
             data::move_id::WILLOWISP => {
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_status_to_target(ts, tslot, Status::Burn, actor_slot);
+                    self.apply_status_to_target(ts, tslot, Status::Burn, actor_side, actor_slot);
                 }
             }
             data::move_id::TOXIC => {
@@ -24098,7 +24097,7 @@ self.trigger_emergency_exits();
                 });
                 if !poison_user && !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_status_to_target(ts, tslot, Status::Toxic, actor_slot);
+                    self.apply_status_to_target(ts, tslot, Status::Toxic, actor_side, actor_slot);
                 }
             }
             data::move_id::SLEEPTALK => {
@@ -25148,7 +25147,7 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 // Powder gate: Grass / Overcoat / Safety Goggles.
                 if let Some((opp, slot)) = opp_target {
-                    self.apply_status_to_target(opp, slot, Status::Poison, actor_slot);
+                    self.apply_status_to_target(opp, slot, Status::Poison, actor_side, actor_slot);
                 }
             }
             data::move_id::PARTINGSHOT => {
