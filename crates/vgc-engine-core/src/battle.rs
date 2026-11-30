@@ -13083,9 +13083,13 @@ self.trigger_emergency_exits();
     /// stickyhold onTakeItem `if (!pokemon.hp ...) return`). A target the hit
     /// knocked out still loses its item.
     fn knock_off_take_item(&mut self, side: SideRef, slot: u8, user_side: SideRef, user_slot: u8) {
-        // knockoff onAfterHit has no `source.hp` check at the oracle's commit: a
-        // user Rough Skin or Destiny Bond takes down still knocks the item off.
-        let can_knock = !self.sticky_hold_blocks(side, slot, user_side, user_slot)
+        // AfterHit needs the user's HP in standard play (sim/battle-actions.ts
+        // spreadMoveHit: `moveData.onAfterHit && pokemon.hp`). Champions' copy of
+        // spreadMoveHit drops the check (data/mods/champions/scripts.ts): a user
+        // Rough Skin or Destiny Bond takes down still knocks the item off.
+        let user_up = self.champions
+            || self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| a.current_hp > 0);
+        let can_knock = user_up && !self.sticky_hold_blocks(side, slot, user_side, user_slot)
             && self.side(side).active_mon(slot as usize).is_some_and(|m| !m.holds_own_mega_stone());
         if can_knock {
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -13722,7 +13726,9 @@ self.trigger_emergency_exits();
             let knocked = self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| {
                 t.item_id == u16::MAX || (t.current_hp == 0 && !t.holds_own_mega_stone())
             });
-            if self.plog() && item_before != u16::MAX && knocked {
+            let user_up = self.champions
+                || self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.current_hp > 0);
+            if self.plog() && item_before != u16::MAX && knocked && user_up {
                 let of = self.p_ident(ctx.actor_side, ctx.actor_slot);
                 self.p_item_line("-enditem", ctx.tside, ctx.tslot, item_before, &format!("|[from] move: Knock Off|[of] {of}"));
             }
