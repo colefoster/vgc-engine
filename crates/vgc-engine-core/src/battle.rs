@@ -12215,6 +12215,26 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// hitStepInvulnerabilityEvent for a single-target Status move: a target in
+    /// Dig, Fly ... dodges it, unless either side has No Guard, a Poison type
+    /// uses Toxic, or the move is Helping Hand (sim/battle-actions.ts:683-704).
+    fn status_target_dodges(&self, actor_side: SideRef, actor_slot: u8, move_id: u16, m: &data::MoveDef, ts: SideRef, tslot: u8) -> bool {
+        if !matches!(m.target, 0 | 2 | 4 | 10) || move_id == data::move_id::HELPINGHAND {
+            return false;
+        }
+        let toxic_sure = move_id == data::move_id::TOXIC && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| {
+            let (types, n) = u.effective_types();
+            types[..n as usize].contains(&7)
+        });
+        let no_guard = |s: SideRef, sl: u8| {
+            self.side(s).active_mon(sl as usize).is_some_and(|x| x.effective_ability_id() == data::ability_id::NOGUARD)
+        };
+        !toxic_sure
+            && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.semi_invuln != 0)
+            && !no_guard(ts, tslot)
+            && !no_guard(actor_side, actor_slot)
+    }
+
     /// The target's ability TryHit handlers for a Status move (Good as Gold, the
     /// type absorbers, Soundproof, Oblivious; data/abilities.ts), behind Protect's.
     /// True when one of them stopped the move.
@@ -12227,6 +12247,11 @@ self.trigger_emergency_exits();
         tside: SideRef,
         tslot: u8,
     ) -> bool {
+        // The invulnerability step comes before TryHit: the dodge is a `-miss`,
+        // printed by the hit steps, and no ability answers.
+        if self.status_target_dodges(actor_side, actor_slot, move_id, m, tside, tslot) {
+            return false;
+        }
         let is_self = tside == actor_side && tslot == actor_slot;
         let target_good_as_gold = self
             .side(tside)
@@ -21494,20 +21519,9 @@ self.trigger_emergency_exits();
                 let (types, n) = u.effective_types();
                 !(types[..n as usize].contains(&13) || u.added_type == 13)
             });
-        // Toxic from a Poison type hits through it (hitStepInvulnerabilityEvent).
-        let toxic_sure = move_id == data::move_id::TOXIC && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| {
-            let (types, n) = u.effective_types();
-            types[..n as usize].contains(&7)
-        });
-        if matches!(m.target, 0 | 4 | 10) && !self_curse && !toxic_sure {
+        if !self_curse && matches!(m.target, 0 | 4 | 10) {
             if let Some((ts, tslot)) = opp_target {
-                let no_guard = |b: &Self, s: SideRef, sl: u8| {
-                    b.side(s).active_mon(sl as usize).is_some_and(|x| x.effective_ability_id() == data::ability_id::NOGUARD)
-                };
-                if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.semi_invuln != 0)
-                    && !no_guard(self, ts, tslot)
-                    && !no_guard(self, actor_side, actor_slot)
-                {
+                if self.status_target_dodges(actor_side, actor_slot, move_id, m, ts, tslot) {
                     self.p_miss(actor_side, actor_slot, ts, tslot);
                     self.ps_status_failed();
                     return;
