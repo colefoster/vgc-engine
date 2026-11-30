@@ -6881,6 +6881,14 @@ self.trigger_emergency_exits();
             if outgoing_idx != team_index as usize {
                 s.team[outgoing_idx].boosts = [0; 7];
             }
+            // A Baton-Passed partiallytrapped volatile keeps its
+            // effectState.sourceEffect (sim/pokemon.ts copyVolatileFrom), so
+            // the receiver's residual still names the binding move.
+            if copy_volatiles && outgoing_idx < 6 && (team_index as usize) < 6 {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.trap_move[side as usize][team_index as usize] = l.trap_move[side as usize][outgoing_idx];
+                }
+            }
         } else {
             return false;
         }
