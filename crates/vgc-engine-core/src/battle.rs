@@ -6946,7 +6946,29 @@ self.trigger_emergency_exits();
                     }
                 }
             }
+            // The hazards are priority-0 handlers too, in Speed order: a faster
+            // replacement's hazards come first even when its ability runs at
+            // another priority (an Unnerve at 1 has already gone; one at -1 waits),
+            // and every hazard precedes a negative-priority ability.
+            let p = prio(self, side, slot);
+            if p <= 0 {
+                let pos = item_order[..n].iter().position(|&o| o == (side, slot)).unwrap_or(0);
+                let upto = if p < 0 { n } else { pos };
+                for &(s2, sl2) in &item_order[..upto] {
+                    if prio(self, s2, sl2) != 0 || p < 0 {
+                        self.run_pending_hazards(s2, sl2);
+                    }
+                }
+            }
+            let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+            let held = if p > 0 { self.hazards_pending & bit } else { 0 };
+            self.hazards_pending &= !held;
             crate::ability::on_switch_in(self, side, slot);
+            self.hazards_pending |= held;
+        }
+        // Hazards of a batch whose abilities all ran ahead of priority 0.
+        for &(s2, sl2) in &item_order[..n] {
+            self.run_pending_hazards(s2, sl2);
         }
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
