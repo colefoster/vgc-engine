@@ -22469,8 +22469,11 @@ self.trigger_emergency_exits();
                 let heal_bell = move_id == data::move_id::HEALBELL;
                 let team = &self.side(actor_side).team;
                 let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(255) as usize;
+                // cureStatus is false for a fainted member, whatever status it
+                // went down with (sim/pokemon.ts cureStatus).
                 let any = team.iter().enumerate().any(|(i, t)| {
-                    !matches!(t.status, Status::None)
+                    t.is_alive()
+                        && !matches!(t.status, Status::None)
                         && (i == user_idx || !heal_bell || t.effective_ability_id() != data::ability_id::SOUNDPROOF)
                 });
                 if !any {
