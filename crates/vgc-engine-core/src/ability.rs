@@ -634,6 +634,13 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if late {
         battle.p_air_balloon_late(side, slot);
     }
+    // Cloud Nine / Air Lock announce from onSwitchIn, so a Skill Swap or other
+    // setAbility onStart stays silent (data/abilities.ts cloudnine, airlock).
+    if let Some(ab) = battle.side(side).active_mon(slot as usize).map(|m| m.effective_ability_id()) {
+        if matches!(ab, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+            battle.p_ability_announce(side, slot, ab);
+        }
+    }
     on_start(battle, side, slot);
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
     // (data/abilities.ts zerotohero).
@@ -659,7 +666,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
-    battle.p_ability_announce(side, slot, ability_id);
+    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+        battle.p_ability_announce(side, slot, ability_id);
+    }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
@@ -1595,7 +1604,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
     // Harvest — PS data/abilities.ts:1800 onResidual: in sun (no roll) or
     // on randomChance(1, 2), an itemless holder regains its last-used berry.
     if ability_id == data::ability_id::HARVEST {
-        let sunny = matches!(battle.weather, crate::weather::Weather::Sun);
+        // field.isWeather reads effectiveWeather: Cloud Nine / Air Lock hide the sun.
+        let sunny = matches!(battle.effective_weather(), crate::weather::Weather::Sun);
         if sunny || proc_chance(battle, rng, (side, slot), ability_id, 1, 2) {
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 let last = m.consumed_item;
@@ -2642,14 +2652,16 @@ pub fn on_damaging_hit(
     // skipping Grass-type attackers. Overcoat/Safety Goggles deferred.
     if ability_id == data::ability_id::EFFECTSPORE {
         if move_makes_contact_from_attacker {
-            // source.runStatusImmunity('powder'): alive, not Grass, no Overcoat or
+            // source.runStatusImmunity('powder'): not fainted, not Grass, no Overcoat or
             // Safety Goggles. An already-statused source still rolls
-            // (data/abilities.ts effectspore).
+            // (data/abilities.ts effectspore), and so does one a Rocky Helmet just
+            // KO'd: `fainted` is only set in faintMessages (sim/pokemon.ts).
+            let attacker_present = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some();
             let attacker_alive = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
                 .is_some_and(|a| a.is_alive());
-            if attacker_alive && !battle.target_is_powder_immune(attacker_side, attacker_slot) {
+            if attacker_present && !battle.target_is_powder_immune(attacker_side, attacker_slot) {
                 // PS uses `random(100)` returning 0..=99. Our percent_1_100
                 // returns 1..=100. Translate: r in 1..=11 → slp, 12..=21
                 // → par, 22..=30 → psn (matches PS's `< 11`, `< 21`, `< 30`
@@ -2665,7 +2677,7 @@ pub fn on_damaging_hit(
                 } else {
                     None
                 };
-                if let Some(s) = to_apply {
+                if let Some(s) = to_apply.filter(|_| attacker_alive) {
                     battle.p_status_fx(crate::protocol::StatusFx::Ability(ability_id, target_side as u8, target_slot));
                     // Effect Spore: the holder (defender) is the source, so
                     // Safeguard on the attacker's side vetoes it.

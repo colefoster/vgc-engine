@@ -7842,11 +7842,10 @@ self.trigger_emergency_exits();
                 // runPursuitActivation: BeforeSwitchOut and eachEvent('Update')
                 // (sim/battle.ts runAction, sim/battle-actions.ts, PS 437926906).
                 #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() && !revives && !both_sides
-                    && self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                        // Baton Pass and Shed Tail set skipPursuit (data/moves.ts:1110, :16186).
-                        m.is_alive() && !matches!(m.moves.get(m.last_used_move_slot as usize), Some(&data::move_id::BATONPASS | &data::move_id::SHEDTAIL))
-                    })
+                // Baton Pass and Shed Tail set skipPursuit (data/moves.ts:1110, :16186),
+                // a called one (Copycat) included.
+                if self.rng.is_ps() && !revives && !both_sides && !copies && !sheds_tail
+                    && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive())
                 {
                     self.ps_active_ties(false, "shuffle");
                 }
@@ -10125,8 +10124,14 @@ self.trigger_emergency_exits();
                 let eff_acc = (base + (attacker.level as u32 - defender.level as u32)).min(100);
                 // No Guard (PS `onAnyAccuracy` → true) auto-hits OHKO moves
                 // too: skip the accuracy roll entirely (no PRNG draw), same
-                // as a sure-hit move.
-                if !no_guard_pair {
+                // as a sure-hit move. hitStepAccuracy's Accuracy event also
+                // reaches the target's Glaive Rush (onAccuracy) and the user's
+                // Lock-On (onSourceAccuracy) (data/moves.ts glaiverush, lockon).
+                let locked_on = attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| {
+                    v.payload == (tside as u8 as u32) << 1 | tslot as u32 | (self.side(tside).active[tslot as usize] as u32) << 8
+                });
+                let sure_hit = locked_on || defender.volatiles.has(crate::pokemon::VolatileKind::GlaiveRush);
+                if !no_guard_pair && !sure_hit {
                     // OHKO accuracy: threshold-aware draw, eff_acc is the
                     // level-adjusted hit %. PS `sim/battle-actions.ts`
                     // OHKO check. Behavior unchanged.
@@ -10158,6 +10163,11 @@ self.trigger_emergency_exits();
                         if self.ps_inline_hit_updates {
                             self.ps_hit_update();
                         }
+                    }
+                    // King's Rock's appended flinch still rolls at the doll's null
+                    // target (sim/battle-actions.ts secondaries).
+                    if adds_flinch_roll(self, None, actor_side, actor_slot, m.slug) {
+                        let _ = self.rng.percent_1_100();
                     }
                     continue;
                 }
@@ -10241,6 +10251,20 @@ self.trigger_emergency_exits();
                         self.p_push("|-ohko".to_string());
                         self.p_key_restore(saved);
                     }
+                }
+                // King's Rock / Razor Fang / Stench append a 10% flinch secondary to the
+                // OHKO move, rolled before DamagingHit (data/items.ts kingsrock,
+                // sim/battle-actions.ts secondaries).
+                {
+                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    rng.set_decision(RngDecision::Secondary);
+                    if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0) {
+                        apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
+                    } else if adds_flinch_roll(self, Some((tside, tslot)), actor_side, actor_slot, m.slug) {
+                        // The KO'd target still rolls; the flinch has no one to stop.
+                        let _ = rng.percent_1_100();
+                    }
+                    self.rng = rng;
                 }
                 self.apply_destiny_bond_counter_faint(actor_side, actor_slot, tside, tslot);
                 // The hit's DamagingHit and AfterMoveSecondary run as for any other move
@@ -12266,6 +12290,12 @@ self.trigger_emergency_exits();
         let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4) } else { saved };
         self.called_saved3 = outer_saved3;
         self.called_ran = true;
+        // The caller reached its onHit, so its own hit loop runs whatever the
+        // called move's accuracy did (data/moves.ts copycat, sleeptalk).
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_status_missed = false;
+        }
         if let Some(mon) = self.side_mut(side).team.get_mut(caller_idx) {
             mon.last_used_move_slot = saved.2;
             // twoturnmove onStart: a called charge move keeps its target's location
@@ -13322,6 +13352,12 @@ self.trigger_emergency_exits();
         // Magic Bounce — PS data/abilities.ts:2392 magicbounce.
         if m.is_reflectable {
             if let Some((b_side, b_slot)) = self.find_magic_bounce_target(actor_side, m, target) {
+                // The copy's own hit loop reads these: clear a stale miss.
+                #[cfg(feature = "ps-rng")]
+                {
+                    self.ps_status_missed = false;
+                }
+                self.ps_status_sub_null = false;
                 // onTryHit's `this.actions.useMove(newMove, target, {target:
                 // source})`: the holder's own `|move|` line (data/abilities.ts
                 // magicbounce; sim/battle-actions.ts useMoveInner).
@@ -13401,6 +13437,11 @@ self.trigger_emergency_exits();
                 // onTry fails without a Stockpile, before the hit loop
                 // (data/moves.ts swallow).
                 || (m.slug == "swallow" && had_stockpile)
+                // Ally Switch with no partner: onHit's NOT_FAIL after onPrepareHit
+                // added the volatile (data/mods/champions/moves.ts allyswitch).
+                || (m.slug == "allyswitch"
+                    && self.side(actor_side).active_mon(actor_slot as usize)
+                        .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::AllySwitch)))
                 || (matches!(m.slug, "roar" | "whirlwind")
                     && self.force_switch_flags.iter().flatten().any(|&f| f)))
         {
@@ -18368,7 +18409,7 @@ self.trigger_emergency_exits();
             // A consecutive Destiny Bond removes the volatile and fails.
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
             // onHit fails on a target that has the type (or missed).
-            "trickortreat" | "forestscurse" | "spite" | "courtchange" => !self.status_hit_failed,
+            "trickortreat" | "forestscurse" | "spite" | "courtchange" | "reflecttype" | "defog" => !self.status_hit_failed,
             // forceSwitch counts once the flag is set, the drag comes later
             // (runMoveEffects' didSomething, sim/battle-actions.ts).
             "roar" | "whirlwind" => self.force_switch_flags.iter().flatten().any(|&f| f),
@@ -18390,6 +18431,13 @@ self.trigger_emergency_exits();
             "corrosivegas" => true,
             // onHit copies the stages, even all zero, and returns nothing.
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
+            // The user's ifHit faint isn't the move's effect: blocked drops fail it
+            // (sim/battle-actions.ts spreadMoveHit, data/moves.ts memento).
+            "memento" => {
+                let mut now = self.status_effect_snapshot();
+                now.mons[side as usize][slot as usize].hp = before.mons[side as usize][slot as usize].hp;
+                now != *before
+            }
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // Protean's PrepareHit type change isn't the move's effect.
@@ -22535,6 +22583,10 @@ self.trigger_emergency_exits();
         pending_kind: &[[u8; 2]; 2],
         will_act: bool,
     ) {
+        // Reflect Type's and Defog's onHit set it once they run.
+        if move_id == data::move_id::REFLECTTYPE || move_id == data::move_id::DEFOG {
+            self.status_hit_failed = true;
+        }
         self.resolve_status_move_inner(
             actor_side, actor_slot, m, move_id, target, None, pending_kind, will_act,
         )
@@ -23927,6 +23979,9 @@ self.trigger_emergency_exits();
                 self.terrain_turns = 0;
                 // PR-LC1: terrain field changed — refresh cache.
                 self.sync_weather_terrain_cache();
+                // onHit's `return success` is the move's result: a drop Mirror
+                // Armor bounced back changes the user, not the success.
+                self.status_hit_failed = !defog_success;
                 if !defog_success {
                     self.p_try_fail(actor_side, actor_slot);
                 }
@@ -24945,6 +25000,8 @@ self.trigger_emergency_exits();
                 let (types, n) = t.effective_types();
                 if n == 0 { return; }
                 let (first, second) = (types[0], (n > 1).then_some(types[1]));
+                // onHit returns nothing from here, even onto the same types.
+                self.status_hit_failed = false;
                 if self.plog() {
                     let of = self.p_ident(ts, tslot);
                     pmon!(self, "-start", actor_side, actor_slot, "|typechange|[from] move: Reflect Type|[of] {of}");
