@@ -634,6 +634,13 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if late {
         battle.p_air_balloon_late(side, slot);
     }
+    // Cloud Nine / Air Lock announce from onSwitchIn, so a Skill Swap or other
+    // setAbility onStart stays silent (data/abilities.ts cloudnine, airlock).
+    if let Some(ab) = battle.side(side).active_mon(slot as usize).map(|m| m.effective_ability_id()) {
+        if matches!(ab, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+            battle.p_ability_announce(side, slot, ab);
+        }
+    }
     on_start(battle, side, slot);
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
     // (data/abilities.ts zerotohero).
@@ -659,7 +666,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
-    battle.p_ability_announce(side, slot, ability_id);
+    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+        battle.p_ability_announce(side, slot, ability_id);
+    }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
