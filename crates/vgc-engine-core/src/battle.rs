@@ -21575,8 +21575,12 @@ self.trigger_emergency_exits();
                     m.lockin_turns = 0;
                     m.lockin_move_slot = 255;
                     m.release_borrowed_slot();
-                    self.p_res(28, 1, Some((side, slot)));
-                    pmon!(self, "-end", side, slot, "|Uproar");
+                    // removeVolatile does nothing at 0 HP (sim/pokemon.ts): a
+                    // holder Perish Song just took ends it without the line.
+                    if !pending {
+                        self.p_res(28, 1, Some((side, slot)));
+                        pmon!(self, "-end", side, slot, "|Uproar");
+                    }
                 } else {
                     let _ = m.volatiles.add(crate::pokemon::Volatile { payload: left, ..v });
                     self.p_res(28, 1, Some((side, slot)));
