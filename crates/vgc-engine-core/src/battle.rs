@@ -21507,11 +21507,37 @@ self.trigger_emergency_exits();
             } else {
                 None
             };
+            // The reaction to an earlier stat's drop comes before the drop of the
+            // stat it raises: Memento's Atk drop gives Competitive its +2 while
+            // Sp. Atk is still at its old stage (a `-boost|spa|0` at +6), then
+            // Sp. Atk falls and the second +2 lands.
+            let (r, r_delta, first) = self.side(side).active_mon(slot as usize).map_or((7, 0, 7), |m| {
+                let r = if m.effective_ability_id() == data::ability_id::DEFIANT { 0 } else { 2 };
+                let first = (0..7).find(|&i| m.boosts[i] < before[i]).unwrap_or(7);
+                (r, m.boosts[r] - before[r], first)
+            });
+            let deferred = reacts && r_delta < 0 && first < r;
+            if deferred {
+                if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    m.boosts[r] = before[r];
+                }
+            }
+            let mut stat = first;
             for i in 0..lowered {
+                if deferred && stat == r {
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                        m.boosts[r] = (m.boosts[r] + r_delta).max(-6);
+                    }
+                }
                 if let Some(line) = held.as_ref().and_then(|h| h.get(i)) {
                     self.p_push(line.clone());
                 }
                 crate::ability::react_to_opposing_stat_drop(self, side, slot);
+                // The next lowered stat, in boost order. The deferred one still
+                // reads its old stage until its turn.
+                stat = (stat + 1..7)
+                    .find(|&j| (deferred && j == r) || self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[j] < before[j]))
+                    .unwrap_or(7);
             }
         }
         if eject {
