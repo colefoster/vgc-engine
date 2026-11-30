@@ -14071,9 +14071,16 @@ self.trigger_emergency_exits();
         // `ctx.defender` is the pre-move snapshot; show the damage calc
         // the current HP for later hits, then restore the snapshot.
         let snap_hp = ctx.defender.current_hp;
+        // Likewise each hit's getDamage reads the abilities live: an earlier hit's
+        // Wandering Spirit or Mummy has replaced them (data/abilities.ts).
+        let snap_abilities = (ctx.attacker.ability_override, ctx.defender.ability_override);
         if hit_idx >= 1 {
             if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
                 ctx.defender.current_hp = d.current_hp;
+                ctx.defender.ability_override = d.ability_override;
+            }
+            if let Some(a) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize) {
+                ctx.attacker.ability_override = a.ability_override;
             }
         }
         let mut dmg: u16 = self.compute_per_hit_damage(
@@ -14084,6 +14091,7 @@ self.trigger_emergency_exits();
             &mut ctx.pipeline,
         );
         ctx.defender.current_hp = snap_hp;
+        (ctx.attacker.ability_override, ctx.defender.ability_override) = snap_abilities;
         #[cfg(feature = "ps-rng")]
         if hit_idx >= 1 && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
             self.ps_modify_damage_ties(ctx.actor_side, ctx.actor_slot as u8, ctx.tside, ctx.tslot);
