@@ -9159,7 +9159,13 @@ self.trigger_emergency_exits();
         // first (sim/battle-actions.ts:826-828), so when it fails Protean
         // never fires: those moves retype in their success branch
         // (`resolve_status_move`) instead.
-        if !is_stall_prepare_hit_move(move_id) {
+        // An `adjacentAlly` move whose ally is down has no target: useMoveInner
+        // fails it with `[notarget]` before PrepareHit (sim/battle-actions.ts
+        // useMoveInner), so Protean / Libero never see the move.
+        let ally_down = m.target == 2
+            && self.format().active_count() > 1
+            && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| !t.is_alive());
+        if !is_stall_prepare_hit_move(move_id) && !ally_down {
             if let Some(t) = self.protean_prepare_hit(actor_side, actor_slot, move_id, &attacker) {
                 // Refresh the attacker SNAPSHOT (cloned at the top of this
                 // fn, before this retype) so the damage calc sees the new
