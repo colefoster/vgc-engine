@@ -16307,7 +16307,11 @@ self.trigger_emergency_exits();
         // disable check runs at `onBeforeMove` priority 7, before the
         // lock-in move-id is substituted, so the original-slot comparison
         // is the PS-correct behavior.
-        if attacker.disabled_move_slot() == move_slot {
+        // The condition names its move by id (`move.id === this.effectState.move`):
+        // a called two-turn move releasing from the borrowed slot 3 is not the move
+        // that slot really holds.
+        let borrowed_other = move_slot == 3 && attacker.borrowed_slot.0 != u16::MAX && attacker.borrowed_slot.0 != move_id;
+        if attacker.disabled_move_slot() == move_slot && !borrowed_other {
             pmon!(self, "cant", actor_side, actor_slot, "|Disable|{}", m.name);
             return PreMoveOutcome::Abort;
         }
