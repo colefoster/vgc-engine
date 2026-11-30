@@ -25106,7 +25106,11 @@ self.trigger_emergency_exits();
                     self.p_drop_blocked(opp, ts, &[0]);
                 } else {
                     // Opposing drop — source is the Strength Sap user.
+                    let before = self.side(opp).active_mon(ts as usize).map_or([0; 7], |t| t.boosts);
                     self.apply_boosts(opp, ts, &[(0, -1)], actor_side, actor_slot);
+                    // boost()'s AfterEachBoost: Defiant / Competitive answer the drop
+                    // before the heal (sim/battle.ts boost; data/abilities.ts competitive).
+                    let _ = self.after_drop_no_herb(opp, ts, before, false, opp != actor_side);
                     crate::item::try_consume_white_herb(self, opp, ts);
                     let _ = crate::item::try_consume_eject_pack(self, opp, ts, true);
                 }
