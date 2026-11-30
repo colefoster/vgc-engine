@@ -850,6 +850,12 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_inline_hit_updates: bool,
+    /// `ps-rng` only, transient: replacements their entry hazards knocked out in
+    /// `do_switch` (bit = side * 2 + slot). PS applies hazards in runSwitch, so
+    /// until then these still sort as living actives on their cached Speed.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    pub(crate) ps_entry_ko: u8,
     /// `ps-rng` only: PS `Pokemon.speed` per team member, the cached Speed
     /// every speed sort reads. See [`Battle::ps_update_speed`].
     #[cfg(feature = "ps-rng")]
@@ -1125,6 +1131,8 @@ impl Battle {
             receiver_possible: None,
             #[cfg(feature = "ps-rng")]
             ps_inline_hit_updates: false,
+            #[cfg(feature = "ps-rng")]
+            ps_entry_ko: 0,
             #[cfg(feature = "ps-rng")]
             ps_speed_cache: [[0; 6]; 2],
             #[cfg(feature = "ps-rng")]
@@ -3406,7 +3414,7 @@ self.trigger_emergency_exits();
     fn ps_speed(&self, side: SideRef, slot: usize) -> Option<i64> {
         let s = self.side(side);
         let m = s.active_mon(slot)?;
-        if !m.is_alive() {
+        if !m.is_alive() && self.ps_entry_ko & (1 << (side as usize * 2 + slot.min(1))) == 0 {
             // faintMessages' clearVolatile -> setSpecies(baseSpecies) resets
             // a fainted Transform user's `speed` to its own stat
             // (sim/battle.ts:2103, sim/pokemon.ts setSpecies).
@@ -3547,7 +3555,8 @@ self.trigger_emergency_exits();
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n_active {
-                let alive = self.side(side).active_mon(slot).is_some_and(|m| m.is_alive());
+                let alive = self.side(side).active_mon(slot).is_some_and(|m| m.is_alive())
+                    || self.ps_entry_ko & (1 << (side as usize * 2 + slot.min(1))) != 0;
                 if !(alive || include_fainted && self.side(side).active_mon(slot).is_some()) {
                     continue;
                 }
@@ -6665,8 +6674,33 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() {
             let mut queue = [0i64; 4];
             let mut len = 0usize;
+            // A replacement its hazards knocked out is not down yet for PS: the
+            // hazards run in runSwitch, after these sorts (sim/battle-actions.ts
+            // runSwitch), so it keeps its place in them on its own Speed.
+            for &(_, side, slot) in &entered[..n] {
+                if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
+                    self.ps_entry_ko |= 1 << (side as usize * 2 + (slot as usize).min(1));
+                }
+            }
             for &(_, side, slot) in &entered[..n] {
                 self.ps_update_speed(side, slot as usize);
+                // ...the Speed its switchIn cached while it stood (insertChoice's
+                // updateSpeed, sim/battle-queue.ts): item and ability, no hazard yet.
+                if self.ps_entry_ko & (1 << (side as usize * 2 + (slot as usize).min(1))) != 0 {
+                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    let (weather, terrain, tr) = (self.effective_weather(), self.terrain, self.trick_room_turns > 0);
+                    let i = self.side(side).active[slot as usize] as usize;
+                    if let Some(m) = self.side(side).active_mon(slot as usize) {
+                        let mut up = m.clone();
+                        up.fainted = false;
+                        up.current_hp = 1;
+                        up.boosts = Default::default();
+                        let spe = crate::order::effective_speed(&up, tw, weather, terrain) as i64;
+                        if i < 6 {
+                            self.ps_speed_cache[side as usize][i] = (if tr { 10000 - spe } else { spe }) & 0x1FFF;
+                        }
+                    }
+                }
                 let Some(spe) = self.ps_speed(side, slot as usize) else { continue };
                 let first = (0..len).find(|&i| spe >= queue[i]);
                 let idx = match first {
@@ -6688,6 +6722,7 @@ self.trigger_emergency_exits();
             }
             self.ps_active_ties(false, "shuffle");
             speed_order = self.ps_run_switch_order();
+            self.ps_entry_ko = 0;
         }
         // That last instaswitch's Update runs before any runSwitch, so HP
         // berries eat while the entering Unnerve holders have not started.
