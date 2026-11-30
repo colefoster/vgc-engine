@@ -12933,7 +12933,9 @@ self.trigger_emergency_exits();
             let (types, n) = attacker.effective_types();
             !(types[..n as usize].contains(&13) || attacker.added_type == 13)
         };
-        if is_targeting_move(m.target) && !self_curse {
+        // An allAdjacent move (Teeter Dance, Corrosive Gas) runs TryHit per target
+        // in its own spread gate: one immune target does not stop the others.
+        if is_targeting_move(m.target) && !self_curse && m.target != 5 {
             // Mycelium Might joins the mold-breaker set for Status moves
             // (PS data/abilities.ts:myceliummight onModifyMove sets
             // move.ignoreAbility for Status). This block only runs for
