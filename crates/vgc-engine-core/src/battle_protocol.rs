@@ -1315,6 +1315,9 @@ impl Battle {
             pmon!(self, "-immune", side, slot);
             return;
         }
+        // A Mold Breaker user's move ignores the breakable vetoes (all but
+        // Comatose and Shields Down; sim/battle.ts suppressingAbility).
+        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
         let veil = match status {
@@ -1349,9 +1352,6 @@ impl Battle {
         }
         let ab = m.effective_ability_id();
         use data::ability_id as a;
-        // A Mold Breaker user's move ignores the breakable vetoes (all but
-        // Comatose and Shields Down; sim/battle.ts suppressingAbility).
-        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
         let blocks = !mold && match status {
             Status::Burn => matches!(ab, a::WATERVEIL | a::WATERBUBBLE | a::THERMALEXCHANGE),
             Status::Paralysis => ab == a::LIMBER,
