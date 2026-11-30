@@ -11237,7 +11237,9 @@ self.trigger_emergency_exits();
             // Consumed on use. Berry-resist is the FIRST non-Splash
             // damage-modifier the holder's item can do — it runs before
             // Sub interception so the sub sees the halved value too.
-            if fixed_dmg_snapshot.is_none() && dmg > 0 {
+            // Beat Up's damage is worked out per member in the hit loop, with the
+            // berry's halving in the first hit's calc: it is eaten here all the same.
+            if fixed_dmg_snapshot.is_none() && (dmg > 0 || move_id == data::move_id::BEATUP) {
                 // The berry's onSourceModifyDamage, in this target's damage
                 // calc after its effectiveness line.
                 self.p_tag(crate::protocol::step::CALC, tside, tslot);
