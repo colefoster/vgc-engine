@@ -907,6 +907,10 @@ pub struct Battle {
     /// or draw again. `None` when no commit sort ran.
     #[serde(skip)]
     commit_switch_order: Option<([(u8, u8); 4], u8)>,
+    /// This turn's priorityChargeMove actions as (side, slot) in the order
+    /// PS's commitChoices queue.sort left them; read within the same step.
+    #[serde(skip)]
+    commit_charge_order: ([(u8, u8); 4], u8),
     /// `ps-rng` only: this turn's Mega Evolutions in commit-sort order.
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
@@ -1127,6 +1131,7 @@ impl Battle {
             keyed_commit_moves: ([(0, 0); 4], 0),
             commit_switch_order: None,
             #[cfg(feature = "ps-rng")]
+            commit_charge_order: ([(0, 0); 4], 0),
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_teras: ([(0, 0); 4], 0),
@@ -4757,6 +4762,11 @@ self.trigger_emergency_exits();
                             Choice::MegaEvolve { .. } => push((104, 0, 0, -spe), 2),
                             _ => {}
                         }
+                        // priorityChargeMove (order 107): getActionSpeed gives
+                        // only 'move' actions a priority (sim/battle.ts).
+                        if self.charge_move_choice(side, *c).is_some() {
+                            push((107, 0, 0, -spe), 5);
+                        }
                         let pri = crate::order::state_priority(self, side, slot as u8, move_slot) as i64;
                         let m = self.side(side).active_mon(slot).expect("checked above");
                         let status = m
@@ -4793,12 +4803,14 @@ self.trigger_emergency_exits();
         let mut megas = ([(0u8, 0u8); 4], 0u8);
         let mut switches = ([(0u8, 0u8); 4], 0u8);
         let mut teras = ([(0u8, 0u8); 4], 0u8);
+        let mut charges = ([(0u8, 0u8); 4], 0u8);
         for &(side, slot, kind) in &items[..k] {
             let list = match kind {
                 1 => &mut moves,
                 2 => &mut megas,
                 3 => &mut switches,
                 4 => &mut teras,
+                5 => &mut charges,
                 _ => continue,
             };
             if (list.1 as usize) < 4 {
@@ -4809,6 +4821,7 @@ self.trigger_emergency_exits();
         self.ps_commit_moves = moves;
         self.ps_commit_megas = megas;
         self.ps_commit_teras = teras;
+        self.commit_charge_order = charges;
         self.commit_switch_order = Some(switches);
         // beforeTurn action: eachEvent('BeforeTurn') + the post-action
         // eachEvent('Update').
@@ -5297,6 +5310,7 @@ self.trigger_emergency_exits();
             self.keyed_commit_sort(p1_choices, p2_choices);
         }
         let megas = self.mega_order(p1_choices, p2_choices);
+        let charges = self.charge_order(p1_choices, p2_choices);
         self.apply_pre_turn_switches(p1_choices, p2_choices);
         // The switch actions' faintMessages (a Pursuit KO).
         self.faint_forme_cleanup();
@@ -5333,19 +5347,9 @@ self.trigger_emergency_exits();
         //     `priorityChargeMove` action (sim/battle-queue.ts:242,
         //     sim/battle.ts:2739), after switches and Mega Evolution, before
         //     any move: the user gains the beakblast volatile.
-        for (side, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
-            let mut seen = [false; 2];
-            for c in choices {
-                let slot = (c.actor_slot() as usize).min(1);
-                if std::mem::replace(&mut seen[slot], true) {
-                    continue;
-                }
-                let (Choice::Move { actor_slot, move_slot, .. }
-                | Choice::Terastallize { actor_slot, move_slot, .. }
-                | Choice::MegaEvolve { actor_slot, move_slot, .. }) = *c
-                else {
-                    continue;
-                };
+        //     The actions run in the commit sort's Speed order.
+        {
+            for &(side, actor_slot, move_slot) in &charges.0[..charges.1] {
                 let mut charged = false;
                 if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() && a.moves.get(move_slot as usize) == Some(&data::move_id::BEAKBLAST) {
@@ -5976,6 +5980,75 @@ self.trigger_emergency_exits();
             return StepResult::Ended { winner: w };
         }
         StepResult::Continue
+    }
+
+    /// The (slot, move slot) of a choice that queues a priorityChargeMove
+    /// action: a move with a priorityChargeCallback (Beak Blast, Chilly
+    /// Reception, Focus Punch, Shell Trap), not replaced by a locked move or
+    /// a recharge turn (sim/battle-queue.ts resolveAction, sim/side.ts chooseMove).
+    fn charge_move_choice(&self, side: SideRef, c: Choice) -> Option<(u8, u8)> {
+        let (Choice::Move { actor_slot, move_slot, .. }
+        | Choice::Terastallize { actor_slot, move_slot, .. }
+        | Choice::MegaEvolve { actor_slot, move_slot, .. }) = self.locked_move_choice(side, c)
+        else {
+            return None;
+        };
+        let m = self.side(side).active_mon(actor_slot as usize)?;
+        let id = *m.moves.get(move_slot as usize)?;
+        (m.is_alive()
+            && !m.must_recharge
+            && matches!(
+                id,
+                data::move_id::BEAKBLAST | data::move_id::CHILLYRECEPTION | data::move_id::FOCUSPUNCH | data::move_id::SHELLTRAP
+            ))
+        .then_some((actor_slot, move_slot))
+    }
+
+    /// This turn's priorityChargeMove actions as (side, slot, move slot) in
+    /// the order they run: PS sorts them at commit by Speed alone (order 107,
+    /// no priority; sim/battle.ts comparePriority), ties shuffled. Without
+    /// PS's PRNG a tie keeps p1 first.
+    fn charge_order(&self, p1: &[Choice], p2: &[Choice]) -> ([(SideRef, u8, u8); 4], usize) {
+        let mut out = [(SideRef::P1, 0u8, 0u8); 4];
+        let mut keys = [0i64; 4];
+        let mut n = 0;
+        let trick_room = self.trick_room_turns > 0;
+        #[cfg(feature = "ps-rng")]
+        let ranked = self.rng.is_ps();
+        #[cfg(not(feature = "ps-rng"))]
+        let ranked = false;
+        for (side, choices) in [(SideRef::P1, p1), (SideRef::P2, p2)] {
+            let mut seen = [false; 2];
+            for c in choices {
+                let slot = (c.actor_slot() as usize).min(1);
+                if std::mem::replace(&mut seen[slot], true) {
+                    continue; // a later choice for a slot is a mid-turn pick
+                }
+                let Some((actor_slot, move_slot)) = self.charge_move_choice(side, *c) else { continue };
+                let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
+                if n < out.len() {
+                    out[n] = (side, actor_slot, move_slot);
+                    keys[n] = if ranked {
+                        let (co, cn) = self.commit_charge_order;
+                        co[..cn as usize].iter().position(|&(s, sl)| s == side as u8 && sl == actor_slot).unwrap_or(4) as i64
+                    } else {
+                        let tw = self.side(side).conditions.tailwind_turns > 0;
+                        let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
+                        if trick_room { spe } else { -spe }
+                    };
+                    n += 1;
+                }
+            }
+        }
+        for i in 1..n {
+            let mut j = i;
+            while j > 0 && keys[j] < keys[j - 1] {
+                keys.swap(j, j - 1);
+                out.swap(j, j - 1);
+                j -= 1;
+            }
+        }
+        (out, n)
     }
 
     /// This turn's Mega Evolutions in PS's order. megaEvo actions (order
