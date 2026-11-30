@@ -623,6 +623,12 @@ pub struct Battle {
     /// move). With `pending_kind` it answers PS `queue.willMove(target)`
     /// for Upper Hand's priority check.
     pub(crate) queued_move_slot: [[u8; 2]; 2],
+    /// Champions: the active's queued Curse was resolved while its user was
+    /// not a Ghost, which pins that action's move to a self target
+    /// (sim/battle-queue.ts resolveAction). It stays pinned if the user turns
+    /// Ghost before it moves (Mega Absol Z).
+    #[serde(default)]
+    pub(crate) curse_self_queued: [[bool; 2]; 2],
     /// Set true for the duration of a single Pursuit switch-interception
     /// `resolve_move_with_pending` re-entry (from `apply_switches`). Read
     /// by the damage calc (BP ×2) and the accuracy block (no accuracy
@@ -1068,6 +1074,7 @@ impl Battle {
             status_bounced: false,
             mega_keeps_stall: [[false; 2]; 2],
             queued_move_slot: [[255; 2]; 2],
+            curse_self_queued: [[false; 2]; 2],
             pursuit_intercepting: false,
             pursuit_consumed: [[false; 2]; 2],
             replaced_mid_turn: [[false; 2]; 2],
@@ -4938,7 +4945,7 @@ self.trigger_emergency_exits();
         let curse = move_id == data::move_id::CURSE;
         if curse {
             let (types, nt) = user.effective_types();
-            if !(types[..nt as usize].contains(&13) || user.added_type == 13) {
+            if !(types[..nt as usize].contains(&13) || user.added_type == 13) || self.curse_pinned_self(side, slot) {
                 return None;
             }
         }
@@ -5329,6 +5336,22 @@ self.trigger_emergency_exits();
         // pre-Mega state PS sorted.
         if self.rng.is_oracle_keyed() {
             self.keyed_commit_sort(p1_choices, p2_choices);
+        }
+        // commitChoices' resolveAction sees each Curse user's type before the
+        // turn's switches and Mega Evolutions (sim/battle-queue.ts:262-265).
+        self.curse_self_queued = [[false; 2]; 2];
+        for (side, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
+            for c in choices {
+                if let Choice::Move { actor_slot, move_slot, .. }
+                | Choice::Terastallize { actor_slot, move_slot, .. }
+                | Choice::MegaEvolve { actor_slot, move_slot, .. } = self.locked_move_choice(side, *c)
+                {
+                    let mid = self.side(side).active_mon(actor_slot as usize)
+                        .and_then(|a| a.moves.get(move_slot as usize).copied())
+                        .unwrap_or(u16::MAX);
+                    self.curse_self_queued[side as usize][(actor_slot as usize).min(1)] = self.curse_resolves_self(side, actor_slot, mid);
+                }
+            }
         }
         let megas = self.mega_order(p1_choices, p2_choices);
         self.apply_pre_turn_switches(p1_choices, p2_choices);
@@ -12581,10 +12604,10 @@ self.trigger_emergency_exits();
         // fails it with `[notarget]` before any accuracy roll
         // (sim/battle-actions.ts:427-431; getMoveTargets drops fainted mons).
         // A non-Ghost's Curse is 'self' by now (data/mods/champions/moves.ts:168-171).
-        let self_curse = move_id == data::move_id::CURSE && {
+        let self_curse = move_id == data::move_id::CURSE && ({
             let (t, n) = attacker.effective_types();
             !t[..n as usize].contains(&13)
-        };
+        } || self.curse_pinned_self(actor_side, actor_slot));
         if !self_curse && matches!(m.target, 0 | 4 | 6 | 10 | 13) && self.format().active_count() > 1 {
             let opp = actor_side.opposing();
             let ally_target = target.is_some_and(|t| {
@@ -12739,10 +12762,10 @@ self.trigger_emergency_exits();
         }
         // Good as Gold — PS data/abilities.ts:1585 goodasgold. A non-Ghost Curse
         // targets the user (data/mods/champions/moves.ts curse onModifyMove).
-        let self_curse = move_id == data::move_id::CURSE && {
+        let self_curse = move_id == data::move_id::CURSE && ({
             let (types, n) = attacker.effective_types();
             !(types[..n as usize].contains(&13) || attacker.added_type == 13)
-        };
+        } || self.curse_pinned_self(actor_side, actor_slot));
         if is_targeting_move(m.target) && !self_curse {
             // Mycelium Might joins the mold-breaker set for Status moves
             // (PS data/abilities.ts:myceliummight onModifyMove sets
@@ -18747,6 +18770,7 @@ self.trigger_emergency_exits();
         if self.side(ts).active_mon(tslot as usize).is_some_and(|m| m.must_recharge) {
             self.ps_recharge_changed[ts as usize] |= 1 << tslot;
         }
+        self.curse_self_queued[si][sl] = self.curse_resolves_self(ts, tslot, mid);
         // Counter / Mirror Coat first resolve their beforeTurnMove action, which
         // picks a random foe too (sim/battle-queue.ts:106-112).
         #[cfg(feature = "ps-rng")]
@@ -18805,6 +18829,25 @@ self.trigger_emergency_exits();
     /// self / ally-side / field moves (no draw), the living adjacent ally for
     /// adjacentAlly moves (`sample` of one; nothing in singles or without
     /// one), else a `sample` over the living foes (no draw in singles).
+    /// Champions resolveAction: a Curse queued by a user that is not a Ghost
+    /// gets `move.target = 'self'` on the action's own move
+    /// (sim/battle-queue.ts:262-265).
+    fn curse_resolves_self(&self, side: SideRef, slot: u8, mid: u16) -> bool {
+        self.champions
+            && mid == data::move_id::CURSE
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                let (types, n) = m.effective_types();
+                !(types[..n as usize].contains(&13) || m.added_type == 13)
+            })
+    }
+
+    /// Whether the slot's queued Curse runs as the self-targeting move
+    /// resolveAction made it, whatever its user's type is now. A called
+    /// Curse is a fresh dex move (sim/battle-actions.ts useMove).
+    pub(crate) fn curse_pinned_self(&self, side: SideRef, slot: u8) -> bool {
+        self.called_from == u16::MAX && self.curse_self_queued[side as usize][(slot as usize).min(1)]
+    }
+
     fn random_target_for(&mut self, side: SideRef, slot: u8, mid: u16) -> Option<Target> {
         let n_active = self.format().active_count();
         let tcode = self.moves()[mid as usize].target;
@@ -21807,10 +21850,10 @@ self.trigger_emergency_exits();
         // 0) lets it through. Seen as Decorate on an ally mid Phantom Force.
         // A non-Ghost Curse targets the user (data/mods/champions/moves.ts curse onModifyMove).
         let self_curse = move_id == data::move_id::CURSE
-            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| {
+            && (self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| {
                 let (types, n) = u.effective_types();
                 !(types[..n as usize].contains(&13) || u.added_type == 13)
-            });
+            }) || self.curse_pinned_self(actor_side, actor_slot));
         if !self_curse && matches!(m.target, 0 | 4 | 10) {
             if let Some((ts, tslot)) = opp_target {
                 if self.status_target_dodges(actor_side, actor_slot, move_id, m, ts, tslot) {
@@ -24358,9 +24401,29 @@ self.trigger_emergency_exits();
                     let _ = crate::item::try_consume_eject_pack(self, actor_side, actor_slot, true);
                     return;
                 }
+                // A Curse pinned to its user (queued before the user became a
+                // Ghost) hits the user: onTryHit fails on the user's own curse,
+                // and onHit, finding an ally as its target, takes
+                // getRandomTarget's foe and restarts that foe's curse
+                // (data/mods/champions/moves.ts curse).
+                let pinned = self.curse_pinned_self(actor_side, actor_slot);
+                if pinned
+                    && self.side(actor_side).active_mon(actor_slot as usize)
+                        .is_some_and(|u| u.volatiles.has(crate::pokemon::VolatileKind::Curse))
+                {
+                    self.p_try_fail(actor_side, actor_slot);
+                    return;
+                }
                 // Ghost user: pick the target foe (chosen if valid, else the
                 // resolved single-target fallback / bounce target).
                 let tgt = match target {
+                    _ if pinned => {
+                        let pick = self.random_target_for(actor_side, actor_slot, move_id).map(|t| (t.side, t.slot));
+                        if let Some(t) = pick.and_then(|(ps, pslot)| self.side_mut(ps).active_mon_mut(pslot as usize)) {
+                            t.volatiles.remove(crate::pokemon::VolatileKind::Curse);
+                        }
+                        pick
+                    }
                     Some(t)
                         if forced_target.is_none()
                             && t.side == opp_side
