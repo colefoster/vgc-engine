@@ -2008,10 +2008,14 @@ impl Battle {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         if m.effective_ability_id() != data::ability_id::HUNGERSWITCH
             || m.transform_base.is_some()
-            || !m.is_alive()
             || m.terastallized
             || !crate::pokemon::is_morpeko(m.species_id)
         {
+            return;
+        }
+        // A Morpeko Perish Song just took still changes forme (and logs it) when no
+        // faintMessages has marked it fainted yet (sim/battle.ts fieldEvent).
+        if !m.is_alive() && !self.p_res_faint_pending(side, slot, 29, 7) {
             return;
         }
         let target = if m.species_id == MORPEKO { MORPEKOHANGRY } else { MORPEKO };
