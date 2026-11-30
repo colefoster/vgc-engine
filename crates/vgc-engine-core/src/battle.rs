@@ -13842,9 +13842,6 @@ self.trigger_emergency_exits();
         self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
         // Handlers without onDamagingHitOrder run after the ordered ones.
         self.p_sub(3);
-        if !hit_sub && hp_lost > 0 {
-            self.p_illusion_break(tside, tslot);
-        }
 
         // Aftermath (onDamagingHitOrder 1): a holder KO'd by a contact move costs the
         // attacker 1/4 of its HP; Damp stops it (data/abilities.ts aftermath, damp).
@@ -13904,7 +13901,7 @@ self.trigger_emergency_exits();
         // sub-absorbed hits skipped. PS runs DamagingHit before the move's
         // AfterHit (data/mods/champions/scripts.ts spreadMoveHit).
         self.apply_on_hit_reactions(
-            tside, tslot, actor_side, actor_slot, move_id, attacker, crit, hit_sub, effective_dmg,
+            tside, tslot, actor_side, actor_slot, move_id, attacker, crit, hit_sub, effective_dmg, hp_lost > 0,
         );
 
     }
@@ -13938,6 +13935,7 @@ self.trigger_emergency_exits();
         crit: bool,
         hit_sub: bool,
         _effective_dmg: u16,
+        lost_hp: bool,
     ) {
         // PS collects DamagingHit targets by `typeof damage[i] === 'number'`
         // (data/mods/champions/scripts.ts:402, sim/battle-actions.ts:1113),
@@ -13957,6 +13955,11 @@ self.trigger_emergency_exits();
             });
             if contact && !order1 {
                 crate::item::on_attacker_contact_hit(self, tside, tslot, actor_side, actor_slot);
+            }
+            // Illusion's onDamagingHit has no order, so the disguise still
+            // names the holder in Rocky Helmet's line (data/abilities.ts illusion).
+            if lost_hp {
+                self.p_illusion_break(tside, tslot);
             }
             let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
             crate::ability::on_damaging_hit(
