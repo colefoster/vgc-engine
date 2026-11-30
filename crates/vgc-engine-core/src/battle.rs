@@ -27423,6 +27423,12 @@ self.trigger_emergency_exits();
                     self.p_try_fail(actor_side, actor_slot);
                 }
             }
+            // splash onTryHit (data/moves.ts splash).
+            data::move_id::SPLASH => {
+                if self.plog() {
+                    self.p_push("|-nothing".to_string());
+                }
+            }
             _ => {
                 // Foe-stat-lowering STATUS moves (Growl, Leer, Tail Whip,
                 // Tickle, Charm, Screech, Fake Tears, Scary Face, …). PS:
