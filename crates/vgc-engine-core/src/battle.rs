@@ -1785,6 +1785,13 @@ impl Battle {
     /// The hit loop's end (data/mods/champions/scripts.ts:547): its
     /// faintMessages, then each new faint's Faint event.
     #[inline(always)]
+    fn hit_loop_end_once(&mut self, done: &mut bool) {
+        if !std::mem::replace(done, true) {
+            self.hit_loop_end();
+        }
+    }
+
+    #[inline(always)]
     fn hit_loop_end(&mut self) {
         self.p_loop_end();
         if self.receiver_possible != Some(false) {
@@ -1825,6 +1832,7 @@ impl Battle {
                     continue;
                 }
                 self.side_mut(side).conditions.faint_handled |= bit;
+                let mark = self.p_faint_event_mark();
                 // soulheart onAnyFaint (data/abilities.ts): every holder on the field.
                 for hs in [SideRef::P1, SideRef::P2] {
                     for hsl in 0..n as u8 {
@@ -1836,6 +1844,9 @@ impl Battle {
                 }
                 if n == 2 {
                     self.receiver_on_ally_faint(side, 1 - slot as u8, slot as u8);
+                }
+                if self.plog() {
+                    self.p_faint_event_place(mark, side, slot as u8);
                 }
             }
         }
@@ -16695,6 +16706,9 @@ self.trigger_emergency_exits();
         _attacker_item_id: u16,
         damaging: bool,
     ) {
+        // The hit loop ends once: a user its own recoil downs after that waits for
+        // the action's faintMessages, and so does its Faint event (sim/battle.ts runAction).
+        let mut loop_ended = false;
         // Self effects run in spreadMoveHit's selfDrops step (before the
         // secondaries); the window sorts them there.
         self.p_tag_step(crate::protocol::step::SELF_DROP);
@@ -16885,7 +16899,7 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Scale_Shot_(move)>.
         if m.slug == "scaleshot" && move_hit {
             // After the whole hit step (sim/battle-actions.ts:520).
-            self.hit_loop_end();
+            self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::SELF_BOOST);
             // selfBoost runs with isSelf: a stat at its limit prints nothing.
             self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
@@ -16904,7 +16918,7 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Clanging_Scales_(move)>.
         if m.slug == "clangingscales" && move_hit {
             // After the whole hit step (sim/battle-actions.ts:520).
-            self.hit_loop_end();
+            self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::SELF_BOOST);
             self.apply_boosts(actor_side, actor_slot, &[(1, -1)], actor_side, actor_slot);
             crate::item::try_consume_white_herb(self, actor_side, actor_slot);
@@ -16967,7 +16981,7 @@ self.trigger_emergency_exits();
         }
 
         if m.recoil_num > 0 && any_damage_dealt > 0 {
-            self.hit_loop_end();
+            self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
             let skip_recoil = attacker_post.is_some_and(crate::ability::has_magic_guard)
@@ -16995,7 +17009,7 @@ self.trigger_emergency_exits();
         // NOT block (PS scopes Rock Head to the `recoil` effect id only).
         // PS data/moves.ts:steelbeam,mindblown,chloroblast.
         if matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST) {
-            self.hit_loop_end();
+            self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
             let skip = attacker_post.is_some_and(crate::ability::has_magic_guard);
@@ -17030,7 +17044,7 @@ self.trigger_emergency_exits();
         if move_id == data::move_id::STRUGGLE
             && move_hit
         {
-            self.hit_loop_end();
+            self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 let recoil = ((a.stats.hp + 2) / 4).max(1);
@@ -17060,7 +17074,7 @@ self.trigger_emergency_exits();
         // routes through the standard onDamage event.
         // The hit loop is over: faintMessages, `-hitcount`, then the
         // AfterMoveSecondary lines; the window closes before AfterMoveSecondarySelf.
-        self.hit_loop_end();
+        self.hit_loop_end_once(&mut loop_ended);
         self.p_emergency_exit_targets(actor_side, actor_slot);
         self.p_close_move_window();
         // The Update after the hit step: Attract ends once its source fainted

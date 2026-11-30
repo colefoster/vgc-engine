@@ -452,6 +452,53 @@ impl Battle {
         }
     }
 
+    /// Where the log stands before a Faint event's handlers print:
+    /// (raw lines, open window's entries).
+    pub(crate) fn p_faint_event_mark(&self) -> (usize, usize) {
+        self.protocol.log().map_or((0, 0), |l| (l.lines.len(), l.window.as_deref().map_or(0, |w| w.entries.len())))
+    }
+
+    /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line
+    /// (sim/battle.ts:2555); the engine runs it once the batch of faints has
+    /// printed. Move the lines written since `mark` up behind the mon's line.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_faint_event_place(&mut self, mark: (usize, usize), side: SideRef, slot: u8) {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let tag = slot_tag(side, slot);
+        let faint = format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let Some(l) = self.protocol.log_mut() else { return };
+        if let Some(w) = l.window.as_deref_mut() {
+            let from = mark.1.min(w.entries.len());
+            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else { return };
+            if from == w.entries.len() || at + 1 == from {
+                let key = w.entries[at].0;
+                for e in &mut w.entries[from..] {
+                    e.0 = key;
+                }
+                return;
+            }
+            let key = w.entries[at].0;
+            let moved: Vec<_> = w.entries.drain(from..).map(|(_, e)| (key, e)).collect();
+            w.entries.splice(at + 1..at + 1, moved);
+            return;
+        }
+        let from = mark.0.min(l.lines.len());
+        let n = l.lines.len() - from;
+        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else { return };
+        // Never across an input stop.
+        if n == 0 || at + 1 == from || l.sync.last().is_some_and(|sp| sp.line > at) || l.cuts.last().is_some_and(|&c| c > at) {
+            return;
+        }
+        let moved: Vec<String> = l.lines.drain(from..).collect();
+        l.lines.splice(at + 1..at + 1, moved);
+        if let Some(m) = l.last_move_line.as_mut() {
+            if *m > at {
+                *m += n;
+            }
+        }
+    }
+
     /// PS `faintMessages` (sim/battle.ts:2535): `|faint|` for every queued
     /// mon, then the win check.
     pub(crate) fn p_faint_messages(&mut self) {
