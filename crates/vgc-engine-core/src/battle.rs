@@ -21406,11 +21406,16 @@ self.trigger_emergency_exits();
                 m.volatiles.remove(V::Uproar);
                 let left = v.payload.saturating_sub(1);
                 if left == 0 || chop {
+                    let down = !m.is_alive();
                     m.lockin_turns = 0;
                     m.lockin_move_slot = 255;
                     m.release_borrowed_slot();
-                    self.p_res(28, 1, Some((side, slot)));
-                    pmon!(self, "-end", side, slot, "|Uproar");
+                    // removeVolatile does nothing on a mon at 0 HP (sim/pokemon.ts):
+                    // no onEnd line.
+                    if !down {
+                        self.p_res(28, 1, Some((side, slot)));
+                        pmon!(self, "-end", side, slot, "|Uproar");
+                    }
                 } else {
                     let _ = m.volatiles.add(crate::pokemon::Volatile { payload: left, ..v });
                     self.p_res(28, 1, Some((side, slot)));
