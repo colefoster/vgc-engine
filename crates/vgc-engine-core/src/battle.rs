@@ -8496,9 +8496,14 @@ self.trigger_emergency_exits();
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, ps_pick.or(target));
             let caller = self.called_from;
             if extra > 0 {
+                // The caller in slot 4 lent its slot to the called move: its PP is
+                // the saved one, put back when the call ends.
+                let saved3 = self.called_saved3;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    if let Some(slot) = a.moves.iter().position(|&id| id == caller) {
+                    if let Some(slot) = a.moves[..3].iter().position(|&id| id == caller) {
                         a.spend_pp(slot as u8, extra);
+                    } else if saved3.0 == caller {
+                        self.called_saved3.1 = saved3.1.saturating_sub(extra);
                     }
                 }
             }
@@ -11753,6 +11758,8 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
         }
         self.called_from = outer;
+        // Pressure may have charged the caller's own PP in the lent slot.
+        let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4) } else { saved };
         self.called_saved3 = outer_saved3;
         self.called_ran = true;
         if let Some(mon) = self.side_mut(side).team.get_mut(caller_idx) {
