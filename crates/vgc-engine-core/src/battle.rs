@@ -18419,6 +18419,13 @@ self.trigger_emergency_exits();
             "corrosivegas" => true,
             // onHit copies the stages, even all zero, and returns nothing.
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
+            // The user's ifHit faint isn't the move's effect: blocked drops fail it
+            // (sim/battle-actions.ts spreadMoveHit, data/moves.ts memento).
+            "memento" => {
+                let mut now = self.status_effect_snapshot();
+                now.mons[side as usize][slot as usize].hp = before.mons[side as usize][slot as usize].hp;
+                now != *before
+            }
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // Protean's PrepareHit type change isn't the move's effect.
