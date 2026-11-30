@@ -439,6 +439,12 @@ pub struct Battle {
     /// in the move lands first. Cleared by [`Battle::white_herb_after_move`].
     #[serde(skip)]
     white_herb_move_defer: bool,
+    /// Bit `side * 2 + slot`: a Berserk holder a single-hit move has just
+    /// damaged. Its `checkedBerserk` is false until the move's
+    /// AfterMoveSecondary, and its onTryEatItem keeps the healing berries
+    /// uneaten that long (data/abilities.ts berserk). Zero between actions.
+    #[serde(skip)]
+    pub(crate) berserk_unchecked: u8,
     /// The current move hit a Disguise (no damage dealt, but PS's
     /// moveResult is true, so Life Orb's AfterMoveSecondarySelf runs).
     #[serde(default)]
@@ -1026,6 +1032,7 @@ impl Battle {
             ally_targets: false,
             defer_white_herb: false,
             white_herb_move_defer: false,
+            berserk_unchecked: 0,
             disguise_hit_this_move: false,
             in_residual: false,
             unnerve_unstarted: 0,
@@ -8225,6 +8232,7 @@ self.trigger_emergency_exits();
 
         self.disguise_hit_this_move = false;
         self.zero_hit_this_move = false;
+        self.berserk_unchecked = 0;
         // PS `runMove` (sim/battle-actions.ts:217) counts the action before
         // any beforeMove check can stop it.
         // useMove from a calling move doesn't pass through runMove (First Impression
@@ -13938,6 +13946,17 @@ self.trigger_emergency_exits();
         // draws RNG for its random-stat pick, so swap self.rng out across
         // the borrow (mem::replace idiom).
         self.p_tag(crate::protocol::step::UPDATE, ctx.tside, ctx.tslot);
+        // berserk onDamage: `checkedBerserk` is false after a single-hit move's
+        // damage, unless Sheer Force is suppressing the move's secondaries.
+        if !hit_sub
+            && effective_dmg > 0
+            && ctx.hits == 1
+            && m.multihit_min == 0
+            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK)
+            && !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug)
+        {
+            self.berserk_unchecked |= 1 << (ctx.tside as u8 * 2 + ctx.tslot);
+        }
         let mut busted = false;
         let update_idle = self.fling_pending.is_none()
             && !disguised
@@ -17078,6 +17097,9 @@ self.trigger_emergency_exits();
         // The hit loop is over: faintMessages, `-hitcount`, then the
         // AfterMoveSecondary lines; the window closes before AfterMoveSecondarySelf.
         self.hit_loop_end_once(&mut loop_ended);
+        // berserk onAfterMoveSecondary: `checkedBerserk = true`; the berry is
+        // eaten at the next Update, the action's.
+        self.berserk_unchecked = 0;
         self.p_emergency_exit_targets(actor_side, actor_slot);
         self.p_close_move_window();
         // The Update after the hit step: Attract ends once its source fainted

@@ -386,6 +386,23 @@ fn hp_berries_on_update(
     if !can_eat_berry(battle, side, item_id) {
         return;
     }
+    // berserk onTryEatItem: no healing berry until the move's AfterMoveSecondary
+    // has checked Berserk (data/abilities.ts berserk).
+    if battle.berserk_unchecked & (1 << (side as u8 * 2 + slot)) != 0
+        && matches!(
+            item_id,
+            data::item_id::SITRUSBERRY
+                | data::item_id::ORANBERRY
+                | data::item_id::FIGYBERRY
+                | data::item_id::WIKIBERRY
+                | data::item_id::MAGOBERRY
+                | data::item_id::AGUAVBERRY
+                | data::item_id::IAPAPABERRY
+        )
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::BERSERK)
+    {
+        return;
+    }
     // Healing berries' onTryEatItem asks runEvent('TryHeal'), and Heal Block's
     // onTryHeal says no, so they stay uneaten (data/items.ts sitrusberry et al.,
     // data/moves.ts healblock).
