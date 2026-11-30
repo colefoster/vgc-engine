@@ -6502,7 +6502,6 @@ self.trigger_emergency_exits();
             let mut queue = [0i64; 4];
             let mut len = 0usize;
             for &(_, side, slot) in &entered[..n] {
-                self.ps_update_speed(side, slot as usize);
                 let Some(spe) = self.ps_speed(side, slot as usize) else { continue };
                 let first = (0..len).find(|&i| spe >= queue[i]);
                 let idx = match first {
