@@ -625,7 +625,7 @@ impl Battle {
         // Shed Shell (data/items.ts:5639) and Champions Run Away clear both, at
         // priority -10 of the TrapPokemon / MaybeTrapPokemon events: the species
         // loop runs after them.
-        if m.item_id == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
+        if m.effective_item_id() == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
             trapped = None;
             maybe = false;
         }
