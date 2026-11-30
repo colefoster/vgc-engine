@@ -8586,8 +8586,10 @@ self.trigger_emergency_exits();
                     },
                     // allAdjacent / allAdjacentFoes — spread reaching foes.
                     5 | 6 => true,
-                    // `all` minus Perish Song / Flower Shield / Rototiller.
-                    12 => !matches!(
+                    // Of the `all` moves only Perish Song / Flower Shield /
+                    // Rototiller are stopped: the handler returns early for
+                    // every other one (Fairy Lock, the weathers, the rooms).
+                    12 => matches!(
                         move_id,
                         data::move_id::PERISHSONG
                             | data::move_id::FLOWERSHIELD
