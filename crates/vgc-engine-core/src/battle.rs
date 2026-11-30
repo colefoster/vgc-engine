@@ -12656,7 +12656,10 @@ self.trigger_emergency_exits();
             let (types, n) = attacker.effective_types();
             !(types[..n as usize].contains(&13) || attacker.added_type == 13)
         };
-        if is_targeting_move(m.target) && !self_curse {
+        // Corrosive Gas and Teeter Dance run each target's TryHit themselves
+        // (`spread_status_gate`): one target's Good as Gold does not stop the rest.
+        let own_gate = matches!(move_id, data::move_id::CORROSIVEGAS | data::move_id::TEETERDANCE);
+        if is_targeting_move(m.target) && !self_curse && !own_gate {
             // Mycelium Might joins the mold-breaker set for Status moves
             // (PS data/abilities.ts:myceliummight onModifyMove sets
             // move.ignoreAbility for Status). This block only runs for
