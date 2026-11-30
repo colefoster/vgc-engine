@@ -10477,8 +10477,11 @@ self.trigger_emergency_exits();
             // Brick Break / Psychic Fangs / Raging Bull (data/moves.ts
             // onTryHit): the target's side loses its screens.
             if matches!(move_id, data::move_id::BRICKBREAK | data::move_id::PSYCHICFANGS | data::move_id::RAGINGBULL) {
-                // removeSideCondition's onSideEnd for each screen.
+                // removeSideCondition's onSideEnd for each screen. The move's
+                // TryHit comes before TryPrimaryHit: ahead of a Substitute's
+                // lines (sim/battle-actions.ts spreadMoveHit).
                 if self.plog() {
+                    self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
                     let c = self.side(tside).conditions;
                     let s = self.p_side_ident(tside);
                     for (on, label) in [(c.reflect_turns > 0, "Reflect"), (c.light_screen_turns > 0, "move: Light Screen"), (c.aurora_veil_turns > 0, "move: Aurora Veil")] {
