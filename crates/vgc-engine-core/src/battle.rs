@@ -484,6 +484,9 @@ pub struct Battle {
     /// and PP there.
     #[serde(skip, default = "no_borrowed3")]
     pub(crate) called_saved3: (u16, u8),
+    /// Double Shock's self effect already ran inside this move's hit.
+    #[serde(skip)]
+    double_shock_hit: bool,
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
@@ -1037,6 +1040,7 @@ impl Battle {
             status_sub_blocks: false,
             called_from: u16::MAX,
             called_saved3: (u16::MAX, 0),
+            double_shock_hit: false,
             called_ran: false,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
@@ -8099,6 +8103,7 @@ self.trigger_emergency_exits();
 
         self.disguise_hit_this_move = false;
         self.zero_hit_this_move = false;
+        self.double_shock_hit = false;
         // PS `runMove` (sim/battle-actions.ts:217) counts the action before
         // any beforeMove check can stop it.
         // useMove from a calling move doesn't pass through runMove (First Impression
@@ -13729,6 +13734,13 @@ self.trigger_emergency_exits();
         self.apply_move_specific_post_damage(ctx, hit_sub);
         let total_dealt = ctx.any_damage_dealt;
         let (ats, atsl, attacker_snapshot) = (ctx.actor_side, ctx.actor_slot, &ctx.attacker);
+        if ctx.move_id == data::move_id::DOUBLESHOCK && !self.double_shock_hit {
+            self.double_shock_hit = true;
+            let saved = self.p_key_save();
+            self.p_tag_step(crate::protocol::step::SELF_DROP);
+            self.double_shock_self_hit(ats, atsl);
+            self.p_key_restore(saved);
+        }
         self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
 
         // Knock Off's AfterHit takes the item after the DamagingHit
@@ -13862,6 +13874,31 @@ self.trigger_emergency_exits();
     /// spreadMoveHit's runEvent('DamagingHit') for one target (data/mods/champions/scripts.ts:402):
     /// Illusion, Aftermath, Innards Out, the on-hit abilities and items.
     #[allow(clippy::too_many_arguments)]
+    /// Double Shock's `self.onHit` (data/moves.ts doubleshock): the user's Electric
+    /// type becomes '???'. It runs in the hit's selfDrops step, ahead of the
+    /// DamagingHit event (data/mods/champions/scripts.ts spreadMoveHit), so Static
+    /// can paralyse the user that same hit.
+    fn double_shock_self_hit(&mut self, actor_side: SideRef, actor_slot: u8) {
+            // setType(types with Electric -> "???") (data/moves.ts doubleshock).
+            let shown = self.plog().then(|| {
+                self.side(actor_side).active_mon(actor_slot as usize).map(|a| {
+                    let (t, n) = a.effective_types();
+                    // setType refuses a Terastallized mon, whose getTypes()
+                    // is its Tera type (sim/pokemon.ts setType / getTypes).
+                    if a.terastallized {
+                        return t[..n as usize].iter().map(|&x| crate::battle_protocol::type_name(x)).collect::<Vec<_>>().join("/");
+                    }
+                    t[..n as usize].iter().map(|&x| if x == 3 { "???" } else { crate::battle_protocol::type_name(x) }).collect::<Vec<_>>().join("/")
+                })
+            }).flatten();
+            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                a.lose_type(3);
+            }
+            if let Some(types) = shown {
+                pmon!(self, "-start", actor_side, actor_slot, "|typechange|{types}|[from] move: Double Shock");
+            }
+    }
+
     fn damaging_hit_event(
         &mut self,
         tside: SideRef,
@@ -16588,26 +16625,10 @@ self.trigger_emergency_exits();
                 a.lose_fire_type();
             }
         }
-        // Double Shock's self.onHit: Electric becomes '???'.
-        if move_id == data::move_id::DOUBLESHOCK && move_hit {
-            // setType(types with Electric -> "???") (data/moves.ts doubleshock).
-            let shown = self.plog().then(|| {
-                self.side(actor_side).active_mon(actor_slot as usize).map(|a| {
-                    let (t, n) = a.effective_types();
-                    // setType refuses a Terastallized mon, whose getTypes()
-                    // is its Tera type (sim/pokemon.ts setType / getTypes).
-                    if a.terastallized {
-                        return t[..n as usize].iter().map(|&x| crate::battle_protocol::type_name(x)).collect::<Vec<_>>().join("/");
-                    }
-                    t[..n as usize].iter().map(|&x| if x == 3 { "???" } else { crate::battle_protocol::type_name(x) }).collect::<Vec<_>>().join("/")
-                })
-            }).flatten();
-            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                a.lose_type(3);
-            }
-            if let Some(types) = shown {
-                pmon!(self, "-start", actor_side, actor_slot, "|typechange|{types}|[from] move: Double Shock");
-            }
+        // Double Shock's self.onHit: Electric becomes '???'. A hit that reached
+        // the DamagingHit event already ran it there.
+        if move_id == data::move_id::DOUBLESHOCK && move_hit && !std::mem::take(&mut self.double_shock_hit) {
+            self.double_shock_self_hit(actor_side, actor_slot);
         }
 
         if move_id == data::move_id::FINALGAMBIT && any_damage_dealt > 0 {
