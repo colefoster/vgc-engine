@@ -5384,6 +5384,9 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
             self.resolve_move_with_pending(action, pending_kind, will_act);
         }
+        // An instructed Round's onTry moves the next queued Round up, the
+        // instructed mon's own included (data/moves.ts round, instruct).
+        self.apply_round_on_try(order, idx);
         if self.ps_loop_hits > 0 {
             if windowed {
                 self.ps_hit_update();
@@ -18078,6 +18081,33 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// round onTry (data/moves.ts): the first Round left in the queue, of
+    /// either side, moves up with this Round as its source effect.
+    fn apply_round_on_try(&mut self, order: &mut ActionOrder, idx: usize) {
+        if std::mem::take(&mut self.round_on_try) {
+            let next = order.as_mut_slice()[idx + 1..].iter().find_map(|a| {
+                let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
+                let slot = match a.choice {
+                    Choice::Move { move_slot, .. } | Choice::Terastallize { move_slot, .. } | Choice::MegaEvolve { move_slot, .. } => move_slot,
+                    _ => return None,
+                };
+                if self.replaced_mid_turn[si][sl] || self.pursuit_consumed[si][sl] {
+                    return None;
+                }
+                // A recharging mon's action is the `recharge` move, whatever slot it names.
+                let mid = self.side(a.side).active_mon(a.actor_slot as usize)
+                    .filter(|m| !m.must_recharge)
+                    .and_then(|m| m.moves.get(slot as usize).copied());
+                (mid == Some(data::move_id::ROUND)).then_some((a.side, a.actor_slot))
+            });
+            if let Some((rside, rslot)) = next {
+                order.reorder_remaining(idx, rside, rslot, true);
+                self.turn_keys.bias[rside as usize][(rslot as usize).min(1)] = -1;
+                self.round_chain[rside as usize][(rslot as usize).min(1)] = true;
+            }
+        }
+    }
+
     /// End-of-move cleanup. Applies the After You / Quash queue reorder
     /// the move requested (if any), resolves a pending Ally Switch slot
     /// swap, and clears any pursuit-interception bookkeeping. Runs once
@@ -18103,30 +18133,7 @@ self.trigger_emergency_exits();
             // the gen-8+ re-sort keeps (sim/battle-queue.ts:290).
             self.turn_keys.bias[rside as usize][(rslot as usize).min(1)] = if to_front { -1 } else { 1 };
         }
-        // round onTry (data/moves.ts): the first Round left in the queue, of
-        // either side, moves up with this Round as its source effect.
-        if std::mem::take(&mut self.round_on_try) {
-            let next = order.as_mut_slice()[idx + 1..].iter().find_map(|a| {
-                let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
-                let slot = match a.choice {
-                    Choice::Move { move_slot, .. } | Choice::Terastallize { move_slot, .. } | Choice::MegaEvolve { move_slot, .. } => move_slot,
-                    _ => return None,
-                };
-                if self.replaced_mid_turn[si][sl] || self.pursuit_consumed[si][sl] {
-                    return None;
-                }
-                // A recharging mon's action is the `recharge` move, whatever slot it names.
-                let mid = self.side(a.side).active_mon(a.actor_slot as usize)
-                    .filter(|m| !m.must_recharge)
-                    .and_then(|m| m.moves.get(slot as usize).copied());
-                (mid == Some(data::move_id::ROUND)).then_some((a.side, a.actor_slot))
-            });
-            if let Some((rside, rslot)) = next {
-                order.reorder_remaining(idx, rside, rslot, true);
-                self.turn_keys.bias[rside as usize][(rslot as usize).min(1)] = -1;
-                self.round_chain[rside as usize][(rslot as usize).min(1)] = true;
-            }
-        }
+        self.apply_round_on_try(order, idx);
         // Champions Encore re-queued the target's action
         // (`champions_encore_requeue`): it now uses the Encored move at the
         // target drawn then, keeping its Tera / Mega form and its fixed sort
