@@ -9609,7 +9609,12 @@ self.trigger_emergency_exits();
             // PS data/abilities.ts:2960. We mirror the existing
             // `accuracy == 255` sure-hit convention (skip the roll, draw no
             // PRNG value) so draw order is unchanged.
-            let no_guard_pair = attacker_no_guard
+            // A `selfdestruct: 'always'` user is at 0 HP before the hit steps
+            // (sim/battle-actions.ts:564), and `foes()` / `alliesAndSelf()`
+            // skip it, so its own onAny* handlers are not found
+            // (sim/battle.ts findEventHandlers, sim/side.ts allies).
+            let no_guard_pair = (attacker_no_guard
+                && !matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION))
                 || defender.effective_ability_id() == data::ability_id::NOGUARD;
 
             // Semi-invulnerable defender: dodge unless the incoming move
