@@ -901,6 +901,24 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         }
     }
 
+    // Download onStart (data/abilities.ts download): the foes' Defense and
+    // Special Defense totals, boosted but unmodified (getStat(stat, false,
+    // true)); Special Attack when Defense is the larger or tied, else Attack.
+    if ability_id == data::ability_id::DOWNLOAD {
+        let (mut def, mut spd) = (0u32, 0u32);
+        for s in 0..battle.format().active_count() {
+            if let Some(foe) = battle.side(side.opposing()).active_mon(s).filter(|m| m.is_alive()) {
+                def += crate::damage::apply_boost(foe.stats.def as u32, foe.boosts[1]);
+                spd += crate::damage::apply_boost(foe.stats.spd as u32, foe.boosts[3]);
+            }
+        }
+        let stat = if def != 0 && def >= spd { Some(2u8) } else if spd != 0 { Some(0u8) } else { None };
+        if let Some(stat) = stat {
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
+        }
+    }
+
     // Embody Aspect (Ogerpon Tera forms): on switch-in while
     // Terastallized, raise one stat by +1. PS handler in
     // `data/abilities.ts:embodyaspect{teal/wellspring/hearthflame/cornerstone}`:
