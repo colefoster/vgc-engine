@@ -19977,6 +19977,9 @@ self.trigger_emergency_exits();
                 .side(source_side)
                 .active_mon(source_slot as usize)
                 .is_some_and(|s| s.effective_ability_id() == data::ability_id::CORROSION);
+        let source_breaks_mold = source_slot != u8::MAX
+            && (source_side, source_slot) != (side, slot)
+            && self.move_breaks_mold(source_side, source_slot);
         let (immune, terrain_blocks, ability_blocks) = match self.side(side).active_mon(slot as usize) {
             Some(m) if m.is_alive() => {
                 if !matches!(m.status, Status::None) {
@@ -20010,8 +20013,7 @@ self.trigger_emergency_exits();
                 //   - Water Veil:  brn.  PS data/abilities.ts:waterveil
                 //   - Vital Spirit:slp.  PS data/abilities.ts:vitalspirit
                 //   - Insomnia:    slp.  PS data/abilities.ts:insomnia
-                // None of these are in PS's breakable list — Mold Breaker
-                // does NOT bypass. Bulbapedia: e.g.
+                // All are breakable (see `breakable_block`). Bulbapedia: e.g.
                 // <https://bulbapedia.bulbagarden.net/wiki/Limber_(Ability)>.
                 let ab = m.effective_ability_id();
                 // Purifying Salt — PS `data/abilities.ts:3573` `onSetStatus`
@@ -20036,7 +20038,10 @@ self.trigger_emergency_exits();
                 // returns false for every status while the holder is
                 // Minior-Meteor and not transformed.
                 let shields_down_blocks = Self::shields_down_shielded(m);
-                let ability_status_block = purifying_salt_blocks || leaf_guard_blocks || shields_down_blocks || match status {
+                // Every status-veto ability above but Shields Down is
+                // breakable: a Mold Breaker source's move ignores it
+                // (sim/battle.ts suppressingAbility).
+                let breakable_block = purifying_salt_blocks || leaf_guard_blocks || match status {
                     // Thermal Exchange: data/abilities.ts:5002 onSetStatus.
                     Status::Burn => ab == data::ability_id::WATERBUBBLE
                         || ab == data::ability_id::WATERVEIL
@@ -20051,6 +20056,8 @@ self.trigger_emergency_exits();
                     Status::Sleep => ab == data::ability_id::VITALSPIRIT || ab == data::ability_id::INSOMNIA,
                     Status::None => false,
                 };
+                let ability_status_block = (breakable_block && !source_breaks_mold)
+                    || shields_down_blocks;
                 // runStatusImmunity reads the live typing (sim/pokemon.ts
                 // getTypes: Tera, Mimicry, Soak ...).
                 let type_immune = is_type_immune_to_status(m.effective_types(), status)
@@ -20090,7 +20097,7 @@ self.trigger_emergency_exits();
                     )
                 })
                 && holder(data::ability_id::FLOWERVEIL);
-            (veil_id != u16::MAX && holder(veil_id)) || flower_veil
+            (veil_id != u16::MAX && holder(veil_id) && !source_breaks_mold) || flower_veil
         };
         // Harsh sunlight prevents freeze. PS `data/conditions.ts` sunnyday /
         // desolateland `onImmunity(type) { if (type === 'frz') return false; }`
