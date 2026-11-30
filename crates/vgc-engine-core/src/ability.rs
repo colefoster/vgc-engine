@@ -2692,7 +2692,7 @@ pub(crate) fn on_damaging_hit_parts(
                     // Effect Spore: the holder (defender) is the source, so
                     // Safeguard on the attacker's side vetoes it.
                     battle.with_rng_installed(rng, |b| {
-                        b.try_set_status_from(attacker_side, attacker_slot, s, attacker_side.opposing())
+                        b.try_set_status_from_src(attacker_side, attacker_slot, s, target_side, target_slot)
                     });
                 }
             }
@@ -2903,7 +2903,7 @@ pub(crate) fn on_damaging_hit_parts(
             });
         if !blocked && proc_chance(battle, rng, (attacker_side, attacker_slot), attacker_ability_id, 3, 10) {
             battle.p_status_fx(crate::protocol::StatusFx::Ability(attacker_ability_id, attacker_side as u8, attacker_slot));
-            battle.try_set_status(target_side, target_slot, crate::pokemon::Status::Toxic);
+            battle.try_set_status_from_src(target_side, target_slot, crate::pokemon::Status::Toxic, attacker_side, attacker_slot);
         }
     }
 

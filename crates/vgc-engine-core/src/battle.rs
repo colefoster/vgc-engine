@@ -14356,7 +14356,7 @@ self.trigger_emergency_exits();
             && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive())
         {
             self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
-            self.try_set_status_from(ctx.actor_side, ctx.actor_slot, Status::Burn, ctx.tside);
+            self.try_set_status_from_src(ctx.actor_side, ctx.actor_slot, Status::Burn, ctx.tside, ctx.tslot);
         }
         // Secondary if target still alive — and the sub didn't take
         // the hit. PS: Substitute blocks all secondaries that target
@@ -19975,10 +19975,10 @@ self.trigger_emergency_exits();
                 {
                     pmon!(self, "-activate", atk_side, atk_slot, "|move: Safeguard");
                 }
-                self.try_set_status_from(atk_side, atk_slot, Status::Poison, def_side);
+                self.try_set_status_from_src(atk_side, atk_slot, Status::Poison, def_side, def_slot);
             }
             protect_variant::BURNING => {
-                self.try_set_status_from(atk_side, atk_slot, Status::Burn, def_side);
+                self.try_set_status_from_src(atk_side, atk_slot, Status::Burn, def_side, def_slot);
             }
             protect_variant::KINGS | protect_variant::OBSTRUCT | protect_variant::SILK => {
                 let deltas: &[(u8, i8)] = match variant {
