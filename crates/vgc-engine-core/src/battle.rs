@@ -14164,12 +14164,30 @@ self.trigger_emergency_exits();
         }
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it.
         if hit_sub && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
+            // The Substitute's own applyRecoilDamage runs before AfterSubDamage
+            // (data/moves.ts substitute onTryPrimaryHit): the pop's lines go just
+            // after the move's recoil line.
+            let saved = if ctx.move_def.recoil_num > 0 {
+                self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).map(|w| {
+                    let k = (w.key, w.hit);
+                    w.key = 255 << 16 | (crate::protocol::step::RECOIL as u32) << 8 | 1;
+                    k
+                })
+            } else {
+                None
+            };
             if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                 t.consume_item();
                 t.consumed_item = u16::MAX;
             }
             self.p_item_line("-enditem", ctx.tside, ctx.tslot, data::item_id::AIRBALLOON, "");
             crate::ability::on_item_consumed(self, ctx.tside, ctx.tslot);
+            if let Some((key, hit)) = saved {
+                if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+                    w.key = key;
+                    w.hit = hit;
+                }
+            }
         }
         // timesAttacked += hit - 1, only for a target still in targetsCopy after the last
         // hit: a Substitute's hit nulls it, so a hit that stops at the doll doesn't count
