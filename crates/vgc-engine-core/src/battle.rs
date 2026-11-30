@@ -9882,6 +9882,46 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        // A spread move's Protect TryHit runs for every target before any of them is
+        // hit (sim/battle-actions.ts trySpreadMoveHit, hitStepTryHitEvent): a later
+        // protected target's Spiky Shield / Burning Bulwark / King's Shield punish
+        // lands before an earlier target's damage. Applied here, in target order.
+        let mut pre_punished = 0u8;
+        if targets.len() > 1
+            && damaging
+            && m.blocked_by_protect
+            && m.priority <= 0
+            && is_targeting_move(m.target)
+            && crate::damage::move_makes_contact(&self.moves()[move_id as usize], &attacker)
+            && !(matches!(attacker_ability_id, data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST))
+        {
+            for (ti, &(tside, tslot)) in targets.iter().enumerate().take(4) {
+                if darts_phase[ti] != 0 {
+                    continue;
+                }
+                let c = &self.side(tside).conditions;
+                if (c.wide_guard_this_turn && matches!(m.target, 5 | 6 | 11)) || c.mat_block_this_turn {
+                    continue;
+                }
+                let variant = match self.side(tside).active_mon(tslot as usize) {
+                    Some(d) if d.is_alive() && !d.commanding && d.semi_invuln == 0 && d.is_protected_this_turn() => d.protect_variant(),
+                    _ => continue,
+                };
+                if variant == 0 {
+                    continue;
+                }
+                self.p_tag_tryhit(1, tside, tslot);
+                pmon!(self, "-activate", tside, tslot, "|move: Protect");
+                self.apply_protect_punish(variant, actor_side, actor_slot, tside, tslot);
+                pre_punished |= 1 << ti;
+            }
+            if pre_punished != 0 {
+                if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize) {
+                    attacker.boosts = live.boosts;
+                    attacker.status = live.status;
+                }
+            }
+        }
         for (ti, &(tside, tslot)) in targets.iter().enumerate() {
             // Dragon Darts' hits are separate spreadMoveHit calls, each with its Update.
             self.spread_unhit = if darts_phase[ti] != 0 {
@@ -10417,6 +10457,10 @@ self.trigger_emergency_exits();
                     // protect et al. onTryHit (data/moves.ts protect condition):
                     // a smartTarget move (Dragon Darts) is blocked silently.
                     // The first such block clears smartTarget; later ones print.
+                    if pre_punished & (1 << ti) != 0 {
+                        n_protected += 1;
+                        continue;
+                    }
                     if darts_phase[ti] == 1 && darts_smart {
                         darts_smart = false;
                     } else {
