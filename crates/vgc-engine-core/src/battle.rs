@@ -9930,6 +9930,13 @@ self.trigger_emergency_exits();
                         self.apply_protect_punish(
                             variant, actor_side, actor_slot, tside, tslot,
                         );
+                        // The punish lands in hitStepTryHitEvent, ahead of the damage
+                        // of a spread move's other targets
+                        // (sim/battle-actions.ts trySpreadMoveHit).
+                        if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize) {
+                            attacker.boosts = live.boosts;
+                            attacker.status = live.status;
+                        }
                     }
                     n_protected += 1;
                     continue;
