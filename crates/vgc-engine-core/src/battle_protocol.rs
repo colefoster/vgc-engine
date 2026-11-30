@@ -382,6 +382,46 @@ impl Battle {
         }
     }
 
+    /// heal(..., 'drain') for the mon in `slot`, already applied: `heal` is
+    /// the amount before the max-HP cap, `hp_before` its HP before it. A
+    /// full-HP user prints nothing (sim/battle.ts heal).
+    #[inline(always)]
+    pub(crate) fn p_drain_heal(&mut self, side: SideRef, slot: u8, heal: u16, hp_before: u16, suffix: &str) {
+        if self.plog() {
+            self.p_drain_heal_cold(side, slot, heal, hp_before, suffix);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn p_drain_heal_cold(&mut self, side: SideRef, slot: u8, heal: u16, hp_before: u16, suffix: &str) {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(m) = self.side(side).team.get(idx as usize) else { return };
+        let (maxhp, status, now) = (m.stats.hp, status_id(m.status), m.current_hp);
+        let head = format!("|-heal|{}|", self.p_ident_idx(side, idx));
+        let (sec, shr) = self.p_health_idx(side, idx);
+        let written = (hp_before < now).then(|| format!("{head}{sec}{suffix}"));
+        let shared = written.is_some().then(|| format!("{head}{shr}{suffix}"));
+        let champions = self.protocol_champions();
+        if let Some(l) = self.protocol.log_mut() {
+            l.push_drain(
+                crate::protocol::DrainLine {
+                    key: 0,
+                    side: side as u8,
+                    heal,
+                    hp_before,
+                    maxhp,
+                    status,
+                    champions,
+                    head,
+                    tail: suffix.to_string(),
+                    written,
+                },
+                shared,
+            );
+        }
+    }
+
     /// `-damage` from directDamage (Substitute, Belly Drum, Struggle's recoil ...),
     /// which runs no Damage event (no Focus Band roll) and doesn't set hurtThisTurn
     /// (sim/battle.ts:2224 directDamage).

@@ -14159,6 +14159,7 @@ self.trigger_emergency_exits();
                 .map(|d| d.effective_ability_id() == data::ability_id::LIQUIDOOZE)
                 .unwrap_or(false);
             let hp_before_drain = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
+            let mut healed = 0;
             if target_has_liquid_ooze {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
@@ -14181,13 +14182,14 @@ self.trigger_emergency_exits();
                 if a.is_alive() && !a.is_heal_blocked() {
                     let max = a.stats.hp;
                     a.current_hp = (a.current_hp as u32 + heal as u32).min(max as u32) as u16;
+                    healed = heal;
                 }
             }
             // heal(..., 'drain') (sim/battle.ts:2282-2283); a full-HP user
             // prints nothing (heal returns false).
-            if self.plog() && !target_has_liquid_ooze && hp_before_drain < self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp) {
+            if self.plog() && healed > 0 {
                 let of = self.p_ident(tside, tslot);
-                self.p_heal(actor_side, actor_slot, &format!("|[from] drain|[of] {of}"));
+                self.p_drain_heal(actor_side, actor_slot, healed, hp_before_drain, &format!("|[from] drain|[of] {of}"));
             }
         }
     }
