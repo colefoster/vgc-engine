@@ -8653,70 +8653,17 @@ self.trigger_emergency_exits();
         //   <https://bulbapedia.bulbagarden.net/wiki/Dazzling_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Queenly_Majesty_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Armor_Tail_(Ability)>
-        {
-            // Effective priority — the same value the order sort used.
-            let eff_priority = crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category);
-            if eff_priority > 0 {
+        if let Some(hs) = self.priority_block_holder(actor_side, &attacker, move_id, m, target) {
+            // dazzling onFoeTryMove: `[still]`, then the holder's `cant`.
+            if self.plog() {
                 let opp = actor_side.opposing();
-                // Does the move reach the protected (opposing) side? PS's
-                // `source.isAlly(holder)` means the move's target sits on the
-                // holder's side. `all` (12, minus the three field-wide
-                // exceptions) hits everyone; `foeSide` (11) is excluded;
-                // self/ally codes target the user's own side.
-                let targets_protected_side = match m.target {
-                    // normal / adjacentFoe / any / randomNormal — honor an
-                    // explicit slot; auto-resolved singles default to a foe.
-                    0 | 4 | 10 | 13 => match target {
-                        Some(t) => t.side == opp,
-                        None => true,
-                    },
-                    // allAdjacent / allAdjacentFoes — spread reaching foes.
-                    5 | 6 => true,
-                    // `all` minus Perish Song / Flower Shield / Rototiller.
-                    12 => !matches!(
-                        move_id,
-                        data::move_id::PERISHSONG
-                            | data::move_id::FLOWERSHIELD
-                            | data::move_id::ROTOTILLER
-                    ),
-                    _ => false,
-                };
-                if targets_protected_side {
-                    let attacker_breaks_mold = matches!(
-                        attacker.effective_ability_id(),
-                        data::ability_id::MOLDBREAKER
-                            | data::ability_id::TERAVOLT
-                            | data::ability_id::TURBOBLAZE
-                    );
-                    if !attacker_breaks_mold {
-                        let n = self.format().active_count() as u8;
-                        let blocked = (0..n).any(|slot| {
-                            self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
-                                mon.is_alive()
-                                    && matches!(
-                                        mon.effective_ability_id(),
-                                        data::ability_id::DAZZLING
-                                            | data::ability_id::QUEENLYMAJESTY
-                                            | data::ability_id::ARMORTAIL
-                                    )
-                            })
-                        });
-                        if blocked {
-                            // dazzling onFoeTryMove: `[still]`, then the holder's `cant`.
-                            if self.plog() {
-                                self.p_attr("[still]");
-                                if let Some(hs) = (0..n).find(|&slot| self.side(opp).active_mon(slot as usize).is_some_and(|mon| mon.is_alive() && matches!(mon.effective_ability_id(), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL))) {
-                                    let ab = self.side(opp).active_mon(hs as usize).map(|mon| mon.effective_ability_id()).unwrap_or(0);
-                                    // dazzling onFoeTryMove: `[of] ${target}`, its target being the move's user.
-                                    let of = self.p_ident(actor_side, actor_slot);
-                                    pmon!(self, "cant", opp, hs, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
-                                }
-                            }
-                            return;
-                        }
-                    }
-                }
+                self.p_attr("[still]");
+                let ab = self.side(opp).active_mon(hs as usize).map(|mon| mon.effective_ability_id()).unwrap_or(0);
+                // dazzling onFoeTryMove: `[of] ${target}`, its target being the move's user.
+                let of = self.p_ident(actor_side, actor_slot);
+                pmon!(self, "cant", opp, hs, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
             }
+            return;
         }
 
         // Future Sight / Doom Desire — delayed damaging moves. PS
@@ -15801,6 +15748,48 @@ self.trigger_emergency_exits();
         (targets.len() == 1).then(|| targets[0])
     }
 
+    /// The foe whose Dazzling / Queenly Majesty / Armor Tail stops this move
+    /// (`onFoeTryMove`, data/abilities.ts dazzling / queenlymajesty / armortail).
+    /// runEvent('TryMove') comes before the move's own onTry
+    /// (sim/battle-actions.ts useMoveInner), so the `cant` wins over a `-fail`.
+    fn priority_block_holder(&self, actor_side: SideRef, attacker: &Pokemon, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> Option<u8> {
+        // Effective priority — the same value the order sort used.
+        let eff_priority = crate::order::effective_move_priority(self, attacker, move_id, m.priority as i32, m.category);
+        if eff_priority <= 0 {
+            return None;
+        }
+        let opp = actor_side.opposing();
+        // Does the move reach the protected (opposing) side? PS's
+        // `source.isAlly(holder)` means the move's target sits on the
+        // holder's side. `all` (12, minus the three field-wide
+        // exceptions) hits everyone; `foeSide` (11) is excluded;
+        // self/ally codes target the user's own side.
+        let targets_protected_side = match m.target {
+            // normal / adjacentFoe / any / randomNormal — honor an
+            // explicit slot; auto-resolved singles default to a foe.
+            0 | 4 | 10 | 13 => match target {
+                Some(t) => t.side == opp,
+                None => true,
+            },
+            // allAdjacent / allAdjacentFoes — spread reaching foes.
+            5 | 6 => true,
+            // `all` minus Perish Song / Flower Shield / Rototiller.
+            12 => !matches!(move_id, data::move_id::PERISHSONG | data::move_id::FLOWERSHIELD | data::move_id::ROTOTILLER),
+            _ => false,
+        };
+        if !targets_protected_side
+            || matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        {
+            return None;
+        }
+        let n = self.format().active_count() as u8;
+        (0..n).find(|&slot| {
+            self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
+                mon.is_alive() && matches!(mon.effective_ability_id(), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
+            })
+        })
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn check_move_identity_pre_use(
         &mut self,
@@ -16040,7 +16029,7 @@ self.trigger_emergency_exits();
                     Some((side, slot)) if side == foe => attacking(slot as usize & 1),
                     _ => (0..pending_kind[opp].len()).any(attacking),
                 };
-            if !ok {
+            if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -16071,7 +16060,7 @@ self.trigger_emergency_exits();
                 pending_kind[opp as usize][k] == 1
                     && crate::order::state_priority(self, opp, ts, self.queued_move_slot[opp as usize][k]) > 0
             });
-            if !ok {
+            if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -16169,7 +16158,9 @@ self.trigger_emergency_exits();
         //    `onTry`: `if (source.activeMoveActions > 1) return false`.
         //    First Impression has the same onTry (data/moves.ts
         //    firstimpression).
-        if (matches!(move_id, data::move_id::FAKEOUT | data::move_id::FIRSTIMPRESSION) && attacker.move_actions > 1)
+        if (matches!(move_id, data::move_id::FAKEOUT | data::move_id::FIRSTIMPRESSION)
+            && attacker.move_actions > 1
+            && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none())
             || burn_up_fails
         {
             if self.plog() {
