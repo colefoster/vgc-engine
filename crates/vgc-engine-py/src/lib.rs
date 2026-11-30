@@ -27,6 +27,7 @@ fn weather_slug(w: core::Weather) -> &'static str {
         core::Weather::Sun => "sun",
         core::Weather::Sand => "sand",
         core::Weather::Snow => "snow",
+        core::Weather::DeltaStream => "deltastream",
     }
 }
 

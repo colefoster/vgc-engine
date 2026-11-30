@@ -529,6 +529,11 @@ pub struct Battle {
     pub weather: crate::weather::Weather,
     /// Remaining-turn counter for weather. 0 when `weather == None`.
     pub weather_turns: u8,
+    /// A strong weather's source (`weatherState.source`) as `side * 8 +
+    /// team index`, 255 when the weather is not a strong one: Desolate Land
+    /// (`Sun`), Primordial Sea (`Rain`), Delta Stream (data/abilities.ts).
+    #[serde(default = "no_primal")]
+    pub primal_weather_src: u8,
     /// Active terrain (Electric / Grassy / Psychic / Misty). 0 turns
     /// when `terrain == None`. 5-turn duration; Terrain Extender → 8
     /// is deferred.
@@ -1113,7 +1118,7 @@ impl Battle {
             multi_targeted_defenders: 0,
             spread_unhit: 0,
             spread_segmentable_defenders: 0,
-            weather: crate::weather::Weather::None, weather_turns: 0,
+            weather: crate::weather::Weather::None, weather_turns: 0, primal_weather_src: 255,
             terrain: crate::terrain::Terrain::None, terrain_turns: 0,
             trick_room_turns: 0,
             gravity_turns: 0,
@@ -2003,6 +2008,8 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
+                    // faintMessages runs the ability's End (sim/battle.ts).
+                    self.primal_weather_end(side, slot);
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
                     self.gulp_missile_leave_field(side, slot);
@@ -7047,6 +7054,7 @@ self.trigger_emergency_exits();
                 && s_view.team[team_index as usize].is_alive()
             {
                 crate::ability::on_switch_out(self, side, actor_slot);
+                self.primal_weather_end(side, actor_slot);
                 // switchIn runs the leaving mon's ability End
                 // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`).
                 #[cfg(feature = "ps-rng")]
@@ -7346,12 +7354,111 @@ self.trigger_emergency_exits();
     /// 8 when `effect.id` is the corresponding move. Same shape as the
     /// ability weather path (`ability.rs`) and Chilly Reception's Icy Rock
     /// extension; both route weather through `field.setWeather`.
+    /// The ability behind the current strong weather, if it is one.
+    pub(crate) fn primal_weather_ability(&self) -> Option<u16> {
+        if self.primal_weather_src == 255 {
+            return None;
+        }
+        match self.weather {
+            crate::weather::Weather::Sun => Some(data::ability_id::DESOLATELAND),
+            crate::weather::Weather::Rain => Some(data::ability_id::PRIMORDIALSEA),
+            crate::weather::Weather::DeltaStream => Some(data::ability_id::DELTASTREAM),
+            _ => None,
+        }
+    }
+
+    /// The weather condition's name for `-weather` lines.
+    pub(crate) fn weather_name(&self) -> &'static str {
+        match self.primal_weather_ability() {
+            Some(data::ability_id::DESOLATELAND) => "DesolateLand",
+            Some(data::ability_id::PRIMORDIALSEA) => "PrimordialSea",
+            _ => crate::battle_protocol::weather_id(self.weather),
+        }
+    }
+
+    /// A strong weather's onAnySetWeather (data/abilities.ts desolateland,
+    /// primordialsea, deltastream): while a holder of the weather's own
+    /// ability is out, any other (non-strong) weather fails. Returns the
+    /// weather id the failure line names.
+    pub(crate) fn primal_blocks_weather(&self) -> Option<&'static str> {
+        let ab = self.primal_weather_ability()?;
+        let n = self.format().active_count();
+        let held = [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+            (0..n).any(|sl| self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ab))
+        });
+        held.then_some(match ab {
+            data::ability_id::DESOLATELAND => "desolateland",
+            data::ability_id::PRIMORDIALSEA => "primordialsea",
+            _ => "deltastream",
+        })
+    }
+
+    /// Desolate Land / Primordial Sea / Delta Stream onStart:
+    /// `field.setWeather` of the strong weather (sim/field.ts setWeather;
+    /// data/conditions.ts onFieldStart). The same weather already up fails
+    /// silently; another strong weather never blocks it.
+    pub(crate) fn primal_weather_start(&mut self, side: SideRef, slot: u8, ability: u16) {
+        let w = match ability {
+            data::ability_id::DESOLATELAND => crate::weather::Weather::Sun,
+            data::ability_id::PRIMORDIALSEA => crate::weather::Weather::Rain,
+            data::ability_id::DELTASTREAM => crate::weather::Weather::DeltaStream,
+            _ => return,
+        };
+        if self.primal_weather_ability() == Some(ability) {
+            return;
+        }
+        let Some(&idx) = self.side(side).active.get(slot as usize) else { return };
+        self.weather = w;
+        self.weather_turns = 0;
+        self.primal_weather_src = side as u8 * 8 + idx;
+        if self.plog() {
+            let of = self.p_ident(side, slot);
+            let name = self.weather_name();
+            self.p_push(format!("|-weather|{name}|[from] ability: {}|[of] {of}", crate::battle_protocol::ability_name(ability)));
+        }
+        self.sync_weather_terrain_cache();
+        self.refresh_forecast_formes();
+    }
+
+    /// A strong weather ability's onEnd (its holder leaves, faints, loses
+    /// or has its ability suppressed): the weather passes to another active
+    /// holder of the same ability, or clears (data/abilities.ts deltastream
+    /// et al. onEnd; sim/field.ts clearWeather).
+    pub(crate) fn primal_weather_end(&mut self, side: SideRef, slot: u8) {
+        let Some(ab) = self.primal_weather_ability() else { return };
+        let Some(&idx) = self.side(side).active.get(slot as usize) else { return };
+        if self.primal_weather_src != side as u8 * 8 + idx {
+            return;
+        }
+        let n = self.format().active_count();
+        for sd in [SideRef::P1, SideRef::P2] {
+            for sl in 0..n {
+                if (sd, sl as u8) == (side, slot) {
+                    continue;
+                }
+                if self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ab) {
+                    self.primal_weather_src = sd as u8 * 8 + self.side(sd).active[sl];
+                    return;
+                }
+            }
+        }
+        plog!(self, "|-weather|none");
+        self.weather_turns = 0;
+        self.end_weather();
+    }
+
     fn set_weather_from_move(
         &mut self,
         w: crate::weather::Weather,
         actor_side: SideRef,
         actor_slot: u8,
+        move_id: u16,
     ) {
+        // A strong weather's onAnySetWeather veto (sim/field.ts setWeather).
+        if let Some(id) = self.primal_blocks_weather() {
+            pmon!(self, "-fail", actor_side, actor_slot, "|{}|[from] {id}", crate::battle_protocol::move_name(move_id));
+            return;
+        }
         if self.weather == w {
             return;
         }
@@ -16684,6 +16791,42 @@ self.trigger_emergency_exits();
             }
         }
 
+        // Desolate Land / Primordial Sea onTryMove (data/conditions.ts): a
+        // damaging Water / Fire move fails (`[still]`, then `-fail`), PP spent.
+        // A weather handler, so Cloud Nine suppresses it.
+        let primal = self.primal_weather_ability();
+        if m.category != 2
+            && matches!(primal, Some(data::ability_id::DESOLATELAND | data::ability_id::PRIMORDIALSEA))
+            && self.effective_weather() == self.weather
+        {
+            let move_type = crate::damage::move_type_in_ctx(attacker, move_id, &DamageContext {
+                weather: self.effective_weather_for(actor_side, actor_slot),
+                terrain: self.terrain,
+                champions: self.champions,
+                ..DamageContext::default()
+            });
+            let (blocked, from) = if primal == Some(data::ability_id::DESOLATELAND) {
+                (move_type == 2, "Desolate Land")
+            } else {
+                (move_type == 1, "Primordial Sea")
+            };
+            if blocked {
+                if self.plog() {
+                    self.p_attr("[still]");
+                    pmon!(self, "-fail", actor_side, actor_slot, "|{}|[from] {from}", m.name);
+                }
+                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    mon.spend_pp(move_slot, 1 + extra);
+                    mon.last_used_move_slot = move_slot;
+                    mon.last_used_move_target = enc_target(target);
+                    mon.lock_choice(move_slot);
+                }
+                self.note_last_move(move_id);
+                return MoveIdentityOutcome::Abort;
+            }
+        }
+
         // 1g. Pollen Puff — PS data/moves.ts:13577-13583 onTryMove: aimed
         // at an ally by a Heal-Blocked user it fails (`[still]`, then
         // `cant`). Only reachable when Heal Block lands earlier in the same
@@ -18155,6 +18298,8 @@ self.trigger_emergency_exits();
             }
             pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
         }
+        // ...and a strong weather's onEnd (data/abilities.ts desolateland et al.).
+        self.primal_weather_end(side, slot);
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             t.ability_override = ability;
             t.protean_used = false;
@@ -20923,7 +21068,8 @@ self.trigger_emergency_exits();
             if self.weather_turns == 1 {
                 self.p_push("|-weather|none".to_string());
             } else {
-                self.p_push(format!("|-weather|{}|[upkeep]", crate::battle_protocol::weather_id(self.weather)));
+                let name = self.weather_name();
+                self.p_push(format!("|-weather|{name}|[upkeep]"));
             }
         }
         // PS fieldEvent('Residual') (sim/battle.ts:515-521) decrements the
@@ -20946,7 +21092,7 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() {
             let upkeep = match self.weather {
                 crate::weather::Weather::None => false,
-                crate::weather::Weather::Rain | crate::weather::Weather::Sun => true,
+                crate::weather::Weather::Rain | crate::weather::Weather::Sun | crate::weather::Weather::DeltaStream => true,
                 w => self.cached_weather == w,
             };
             if upkeep {
@@ -21194,6 +21340,7 @@ self.trigger_emergency_exits();
 
     fn end_weather(&mut self) {
         self.weather = crate::weather::Weather::None;
+        self.primal_weather_src = 255;
         // PR-LC1: weather field changed — refresh cache.
         self.sync_weather_terrain_cache();
         // Weather just expired — refresh paradox boosters on
@@ -26167,6 +26314,8 @@ self.trigger_emergency_exits();
                             });
                         }
                     }
+                    // gastroacid onStart runs the ability's End (data/moves.ts).
+                    self.primal_weather_end(opp, slot);
                 }
             }
             data::move_id::DESTINYBOND => {
@@ -26536,7 +26685,7 @@ self.trigger_emergency_exits();
                 // cosmetic `priorityChargeCallback` flavor is skipped.
                 // field.setWeather fails when Snow is already up, so a
                 // repeat use does not refresh the duration (Icy Rock 8).
-                self.set_weather_from_move(crate::weather::Weather::Snow, actor_side, actor_slot);
+                self.set_weather_from_move(crate::weather::Weather::Snow, actor_side, actor_slot, move_id);
                 if self.has_eligible_bench(actor_side) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
@@ -26568,7 +26717,7 @@ self.trigger_emergency_exits();
                     data::move_id::SNOWSCAPE => crate::weather::Weather::Snow,
                     _ => unreachable!(),
                 };
-                self.set_weather_from_move(w, actor_side, actor_slot);
+                self.set_weather_from_move(w, actor_side, actor_slot, move_id);
             }
             data::move_id::BELLYDRUM | data::move_id::FILLETAWAY | data::move_id::CLANGOROUSSOUL => {
                 // PS data/moves.ts: each pays HP up-front, then applies a
@@ -27782,6 +27931,10 @@ fn ps_no_original() -> [[u8; 2]; 2] {
 
 fn no_move() -> u16 {
     u16::MAX
+}
+
+fn no_primal() -> u8 {
+    255
 }
 
 fn no_borrowed3() -> (u16, u8) {

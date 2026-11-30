@@ -704,9 +704,21 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::ability_id::SNOWWARNING => Some(crate::weather::Weather::Snow),
         _ => None,
     };
+    // Desolate Land / Primordial Sea / Delta Stream onStart.
+    if matches!(ability_id, data::ability_id::DESOLATELAND | data::ability_id::PRIMORDIALSEA | data::ability_id::DELTASTREAM) {
+        battle.primal_weather_start(side, slot, ability_id);
+    }
+    // A strong weather's onAnySetWeather veto (sim/field.ts setWeather:
+    // `-ability|<holder>|<ability>|[from] <weather>|[fail]`).
+    let new_weather = match (new_weather, battle.primal_blocks_weather()) {
+        (Some(_), Some(id)) => {
+            pmon!(battle, "-ability", side, slot, "|{}|[from] {id}|[fail]", crate::battle_protocol::ability_name(ability_id));
+            None
+        }
+        (w, _) => w,
+    };
     if let Some(w) = new_weather {
-        // Replace the current weather. Strong-weather override rules
-        // (Primal Rain etc.) don't apply in this format.
+        // Replace the current weather.
         if battle.weather != w {
             battle.weather = w;
             // The weather's onFieldStart (data/conditions.ts:498-503 et al.).
@@ -1985,8 +1997,18 @@ pub fn on_damaging_hit(
     // `!= Sand` guard mirrors PS `setWeather` returning false when the same
     // weather is already up (no duration refresh). Sandaconda's signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Sand_Spit_(Ability)>.
+    let sand_spit_blocked = ability_id == data::ability_id::SANDSPIT && battle.weather != crate::weather::Weather::Sand && {
+        match battle.primal_blocks_weather() {
+            Some(id) => {
+                pmon!(battle, "-ability", target_side, target_slot, "|Sand Spit|[from] {id}|[fail]");
+                true
+            }
+            None => false,
+        }
+    };
     if ability_id == data::ability_id::SANDSPIT
         && battle.weather != crate::weather::Weather::Sand
+        && !sand_spit_blocked
     {
         battle.weather = crate::weather::Weather::Sand;
         // PR-LC1: weather field changed — refresh cache.

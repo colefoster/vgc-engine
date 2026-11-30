@@ -549,6 +549,7 @@ fn weather_token(w: Weather) -> Option<&'static str> {
         Weather::Sun => Some("sun"),
         Weather::Sand => Some("sand"),
         Weather::Snow => Some("snow"),
+        Weather::DeltaStream => Some("deltastream"),
     }
 }
 

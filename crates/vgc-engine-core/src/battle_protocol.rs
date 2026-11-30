@@ -50,6 +50,7 @@ pub(crate) fn weather_id(w: crate::weather::Weather) -> &'static str {
         Weather::Sun => "SunnyDay",
         Weather::Sand => "Sandstorm",
         Weather::Snow => "Snowscape",
+        Weather::DeltaStream => "DeltaStream",
     }
 }
 
