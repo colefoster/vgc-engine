@@ -12189,6 +12189,134 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// The target's ability TryHit handlers for a Status move (Good as Gold, the
+    /// type absorbers, Soundproof, Oblivious; data/abilities.ts), behind Protect's.
+    /// True when one of them stopped the move.
+    fn status_try_hit_ability(
+        &mut self,
+        actor_side: SideRef,
+        actor_slot: u8,
+        move_id: u16,
+        m: &data::MoveDef,
+        tside: SideRef,
+        tslot: u8,
+    ) -> bool {
+        let is_self = tside == actor_side && tslot == actor_slot;
+        let target_good_as_gold = self
+            .side(tside)
+            .active_mon(tslot as usize)
+            .map(|tm| tm.is_alive() && tm.effective_ability_id() == data::ability_id::GOODASGOLD)
+            .unwrap_or(false);
+        if !is_self && target_good_as_gold {
+            // Protect's TryHit (priority 3) precedes Good as Gold's.
+            if m.blocked_by_protect && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.protect_stops(m)) {
+                pmon!(self, "-activate", tside, tslot, "|move: Protect");
+            } else {
+                pmon!(self, "-immune", tside, tslot, "|[from] ability: Good as Gold");
+            }
+            return true;
+        }
+        // Sap Sipper / Soundproof / Oblivious onTryHit block
+        // status moves as well (data/abilities.ts sapsipper,
+        // soundproof, oblivious). Sap Sipper's +1 Atk is the
+        // holder's own boost.
+        let t_ability = self
+            .side(tside)
+            .active_mon(tslot as usize)
+            .filter(|tm| tm.is_alive())
+            .map(|tm| tm.effective_ability_id());
+        // Protect's TryHit (onTryHitPriority 3) runs before these
+        // abilities' (default priority): a protected target blocks
+        // first (sim/battle.ts runEvent priority order).
+        let protected = m.blocked_by_protect
+            && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.protect_stops(m));
+        if !is_self && !protected {
+            match t_ability {
+                Some(data::ability_id::SAPSIPPER) if m.type_ == 4 => {
+                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::SAPSIPPER, 0, 1);
+                    self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
+                    return true;
+                }
+                // Lightning Rod / Storm Drain onTryHit absorb any
+                // Electric / Water move, Status included, for +1 SpA
+                // (data/abilities.ts lightningrod / stormdrain).
+                Some(data::ability_id::LIGHTNINGROD) if m.type_ == 3 => {
+                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::LIGHTNINGROD, 2, 1);
+                    self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
+                    return true;
+                }
+                Some(data::ability_id::STORMDRAIN) if m.type_ == 2 => {
+                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::STORMDRAIN, 2, 1);
+                    self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
+                    return true;
+                }
+                // onTryHit of the healing and boosting absorbers on a
+                // Status move: Thunder Wave, Soak, Sand Attack,
+                // Will-O-Wisp (data/abilities.ts voltabsorb ...).
+                Some(ab @ (data::ability_id::VOLTABSORB | data::ability_id::WATERABSORB | data::ability_id::DRYSKIN | data::ability_id::EARTHEATER))
+                    if m.type_ == match ab {
+                        data::ability_id::VOLTABSORB => 3,
+                        data::ability_id::EARTHEATER => 8,
+                        _ => 2,
+                    } =>
+                {
+                    let before = self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp);
+                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                        if !d.volatiles.has(crate::pokemon::VolatileKind::HealBlock) {
+                            let quarter = (d.stats.hp as u32 / 4).max(1) as u16;
+                            d.current_hp = (d.current_hp + quarter).min(d.stats.hp);
+                        }
+                    }
+                    self.p_absorb_heal(tside, tslot, ab, before, actor_side, actor_slot);
+                    return true;
+                }
+                Some(data::ability_id::MOTORDRIVE) if m.type_ == 3 => {
+                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::MOTORDRIVE, 4, 1);
+                    self.apply_boosts(tside, tslot, &[(4, 1)], tside, tslot);
+                    return true;
+                }
+                Some(data::ability_id::WELLBAKEDBODY) if m.type_ == 1 => {
+                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::WELLBAKEDBODY, 1, 2);
+                    self.apply_boosts(tside, tslot, &[(1, 2)], tside, tslot);
+                    return true;
+                }
+                // Flash Fire onTryHit absorbs a Fire Status move
+                // (Will-O-Wisp) and starts the flashfire boost
+                // (data/abilities.ts flashfire).
+                Some(data::ability_id::FLASHFIRE) if m.type_ == 1 => {
+                    if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.volatiles.has(crate::pokemon::VolatileKind::FlashFire)) {
+                        pmon!(self, "-immune", tside, tslot, "|[from] ability: Flash Fire");
+                    } else {
+                        pmon!(self, "-start", tside, tslot, "|ability: Flash Fire");
+                    }
+                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                        d.volatiles.add(crate::pokemon::Volatile {
+                            kind: crate::pokemon::VolatileKind::FlashFire,
+                            turns_remaining: 0,
+                            payload: 0,
+                        });
+                    }
+                    return true;
+                }
+                Some(data::ability_id::SOUNDPROOF) if m.is_sound => {
+                    pmon!(self, "-immune", tside, tslot, "|[from] ability: Soundproof");
+                    return true;
+                }
+                Some(data::ability_id::OBLIVIOUS)
+                    if matches!(
+                        move_id,
+                        data::move_id::ATTRACT | data::move_id::CAPTIVATE | data::move_id::TAUNT
+                    ) =>
+                {
+                    pmon!(self, "-immune", tside, tslot, "|[from] ability: Oblivious");
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// Status-move dispatch — extracted from `resolve_move_with_pending`
     /// in PR-LC4. Runs the Prankster-vs-Dark immunity, Psychic-Terrain
     /// priority block, Good-as-Gold target gate, Crafty Shield gate,
@@ -12410,118 +12538,8 @@ self.trigger_emergency_exits();
                     }
                 };
                 if let Some((tside, tslot)) = resolved {
-                    let is_self = tside == actor_side && tslot == actor_slot;
-                    let target_good_as_gold = self
-                        .side(tside)
-                        .active_mon(tslot as usize)
-                        .map(|tm| tm.is_alive() && tm.effective_ability_id() == data::ability_id::GOODASGOLD)
-                        .unwrap_or(false);
-                    if !is_self && target_good_as_gold {
-                        // Protect's TryHit (priority 3) precedes Good as Gold's.
-                        if m.blocked_by_protect && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.protect_stops(m)) {
-                            pmon!(self, "-activate", tside, tslot, "|move: Protect");
-                        } else {
-                            pmon!(self, "-immune", tside, tslot, "|[from] ability: Good as Gold");
-                        }
+                    if self.status_try_hit_ability(actor_side, actor_slot, move_id, m, tside, tslot) {
                         return;
-                    }
-                    // Sap Sipper / Soundproof / Oblivious onTryHit block
-                    // status moves as well (data/abilities.ts sapsipper,
-                    // soundproof, oblivious). Sap Sipper's +1 Atk is the
-                    // holder's own boost.
-                    let t_ability = self
-                        .side(tside)
-                        .active_mon(tslot as usize)
-                        .filter(|tm| tm.is_alive())
-                        .map(|tm| tm.effective_ability_id());
-                    // Protect's TryHit (onTryHitPriority 3) runs before these
-                    // abilities' (default priority): a protected target blocks
-                    // first (sim/battle.ts runEvent priority order).
-                    let protected = m.blocked_by_protect
-                        && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.protect_stops(m));
-                    if !is_self && !protected {
-                        match t_ability {
-                            Some(data::ability_id::SAPSIPPER) if m.type_ == 4 => {
-                                self.p_absorb_boost_fx(tside, tslot, data::ability_id::SAPSIPPER, 0, 1);
-                                self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
-                                return;
-                            }
-                            // Lightning Rod / Storm Drain onTryHit absorb any
-                            // Electric / Water move, Status included, for +1 SpA
-                            // (data/abilities.ts lightningrod / stormdrain).
-                            Some(data::ability_id::LIGHTNINGROD) if m.type_ == 3 => {
-                                self.p_absorb_boost_fx(tside, tslot, data::ability_id::LIGHTNINGROD, 2, 1);
-                                self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
-                                return;
-                            }
-                            Some(data::ability_id::STORMDRAIN) if m.type_ == 2 => {
-                                self.p_absorb_boost_fx(tside, tslot, data::ability_id::STORMDRAIN, 2, 1);
-                                self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
-                                return;
-                            }
-                            // onTryHit of the healing and boosting absorbers on a
-                            // Status move: Thunder Wave, Soak, Sand Attack,
-                            // Will-O-Wisp (data/abilities.ts voltabsorb ...).
-                            Some(ab @ (data::ability_id::VOLTABSORB | data::ability_id::WATERABSORB | data::ability_id::DRYSKIN | data::ability_id::EARTHEATER))
-                                if m.type_ == match ab {
-                                    data::ability_id::VOLTABSORB => 3,
-                                    data::ability_id::EARTHEATER => 8,
-                                    _ => 2,
-                                } =>
-                            {
-                                let before = self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp);
-                                if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-                                    if !d.volatiles.has(crate::pokemon::VolatileKind::HealBlock) {
-                                        let quarter = (d.stats.hp as u32 / 4).max(1) as u16;
-                                        d.current_hp = (d.current_hp + quarter).min(d.stats.hp);
-                                    }
-                                }
-                                self.p_absorb_heal(tside, tslot, ab, before, actor_side, actor_slot);
-                                return;
-                            }
-                            Some(data::ability_id::MOTORDRIVE) if m.type_ == 3 => {
-                                self.p_absorb_boost_fx(tside, tslot, data::ability_id::MOTORDRIVE, 4, 1);
-                                self.apply_boosts(tside, tslot, &[(4, 1)], tside, tslot);
-                                return;
-                            }
-                            Some(data::ability_id::WELLBAKEDBODY) if m.type_ == 1 => {
-                                self.p_absorb_boost_fx(tside, tslot, data::ability_id::WELLBAKEDBODY, 1, 2);
-                                self.apply_boosts(tside, tslot, &[(1, 2)], tside, tslot);
-                                return;
-                            }
-                            // Flash Fire onTryHit absorbs a Fire Status move
-                            // (Will-O-Wisp) and starts the flashfire boost
-                            // (data/abilities.ts flashfire).
-                            Some(data::ability_id::FLASHFIRE) if m.type_ == 1 => {
-                                if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.volatiles.has(crate::pokemon::VolatileKind::FlashFire)) {
-                                    pmon!(self, "-immune", tside, tslot, "|[from] ability: Flash Fire");
-                                } else {
-                                    pmon!(self, "-start", tside, tslot, "|ability: Flash Fire");
-                                }
-                                if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-                                    d.volatiles.add(crate::pokemon::Volatile {
-                                        kind: crate::pokemon::VolatileKind::FlashFire,
-                                        turns_remaining: 0,
-                                        payload: 0,
-                                    });
-                                }
-                                return;
-                            }
-                            Some(data::ability_id::SOUNDPROOF) if m.is_sound => {
-                                pmon!(self, "-immune", tside, tslot, "|[from] ability: Soundproof");
-                                return;
-                            }
-                            Some(data::ability_id::OBLIVIOUS)
-                                if matches!(
-                                    move_id,
-                                    data::move_id::ATTRACT | data::move_id::CAPTIVATE | data::move_id::TAUNT
-                                ) =>
-                            {
-                                pmon!(self, "-immune", tside, tslot, "|[from] ability: Oblivious");
-                                return
-                            }
-                            _ => {}
-                        }
                     }
                 }
             }
@@ -12591,6 +12609,13 @@ self.trigger_emergency_exits();
                         l.pending_move = Some(line);
                         l.since_move = 0;
                     }
+                }
+                // The copy is a move of the holder's at the first user, whose own
+                // TryHit abilities answer it: Lightning Rod draws in a reflected
+                // Eerie Impulse (hitStepTryHitEvent; data/abilities.ts magicbounce
+                // `this.actions.useMove(newMove, target, { target: source })`).
+                if self.status_try_hit_ability(b_side, b_slot, move_id, m, actor_side, actor_slot) {
+                    return;
                 }
                 self.resolve_status_move_inner(
                     b_side,
