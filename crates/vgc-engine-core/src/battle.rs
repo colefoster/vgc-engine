@@ -26639,7 +26639,11 @@ self.trigger_emergency_exits();
                         && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| p.is_alive() && p.semi_invuln != 0);
                     let howl_ally_blocked = howl_ally_blocked && !howl_ally_missed;
                     if howl_ally_missed {
+                        // Two targets make it a spreadHit: `-miss` without `[miss]`
+                        // (sim/battle-actions.ts hitStepInvulnerabilityEvent).
+                        let was = std::mem::replace(&mut self.status_spread_rolls, true);
                         self.p_miss(actor_side, actor_slot, actor_side, actor_slot ^ 1);
+                        self.status_spread_rolls = was;
                     }
                     if howl_ally_blocked {
                         let ab = self.side(actor_side).active_mon((actor_slot ^ 1) as usize).map_or(0, |p| p.effective_ability_id());
