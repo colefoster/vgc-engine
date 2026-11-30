@@ -1958,6 +1958,11 @@ impl Battle {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.revert_transform();
                         m.change_forme(m.species_id, true);
+                        // clearVolatile: `this.ability = this.baseAbility`. A Skill
+                        // Swapped ability no longer sits in the slot: its residual
+                        // handler is gone from fieldEvent's sort, and the request
+                        // shows the base ability (sim/pokemon.ts clearVolatile).
+                        m.ability_override = u16::MAX;
                     }
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
