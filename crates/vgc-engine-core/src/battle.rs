@@ -5390,6 +5390,10 @@ self.trigger_emergency_exits();
             for m in self.p1.team.iter_mut().chain(self.p2.team.iter_mut()) {
                 m.used_item_this_turn = false;
                 m.hurt_this_turn = false;
+                // Also statsRaised / LoweredThisTurn: a faint replacement's
+                // switch-in boost (Download) is cleared before the next turn.
+                m.stats_raised_this_turn = false;
+                m.stats_lowered_this_turn = false;
             }
         }
         if ps {
