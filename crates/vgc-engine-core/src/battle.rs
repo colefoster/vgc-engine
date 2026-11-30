@@ -26293,6 +26293,10 @@ self.trigger_emergency_exits();
                     // The volatile's onStart prints `-endability`.
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive()) {
                         pmon!(self, "-endability", opp, slot, "");
+                        // ...then the ability's End (data/abilities.ts flashfire,
+                        // supremeoverlord onEnd).
+                        let old = self.side(opp).active_mon(slot as usize).map_or(u16::MAX, current_ability);
+                        self.p_swap_end_lines(opp, slot, old);
                     }
                     if let Some(target) = self.side_mut(opp).active_mon_mut(slot as usize) {
                         if target.is_alive() {
