@@ -24402,9 +24402,10 @@ self.trigger_emergency_exits();
                 }
                 let my_item = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.item_id);
                 let your_item = self.side(ts).active_mon(tslot as usize).map_or(u16::MAX, |t| t.item_id);
-                self.swap_held_items(actor_side, actor_slot, ts, tslot);
-                // trick / switcheroo onHit (data/moves.ts trick).
-                let swapped = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.item_id) == your_item
+                let did_swap = self.swap_held_items(actor_side, actor_slot, ts, tslot);
+                // trick / switcheroo onHit (data/moves.ts trick). Two identical
+                // items look unchanged, so the veto is read from the swap itself.
+                let swapped = did_swap && self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.item_id) == your_item
                     && self.side(ts).active_mon(tslot as usize).map_or(u16::MAX, |t| t.item_id) == my_item
                     && (my_item != u16::MAX || your_item != u16::MAX);
                 if self.plog() && swapped {
