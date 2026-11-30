@@ -1790,10 +1790,15 @@ pub(crate) fn magician_steal(
     attacker_slot: u8,
 ) {
     if move_id != data::move_id::FLING {
+        // `source.volatiles['gem']` (data/abilities.ts magician): a holder that
+        // spent its Normal Gem on this move (the volatile lasts the turn) takes
+        // nothing.
         let attacker_itemless = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.item_id == u16::MAX);
+            .is_some_and(|a| {
+                a.item_id == u16::MAX && !(a.used_item_this_turn && a.consumed_item == data::item_id::NORMALGEM)
+            });
         let held = attacker_itemless && !battle.sticky_hold_blocks(target_side, target_slot, attacker_side, attacker_slot);
         let stealable = battle
             .side(target_side)
