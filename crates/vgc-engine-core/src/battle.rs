@@ -12648,7 +12648,7 @@ self.trigger_emergency_exits();
     /// Dig, Fly ... dodges it, unless either side has No Guard, a Poison type
     /// uses Toxic, or the move is Helping Hand (sim/battle-actions.ts:683-704).
     fn status_target_dodges(&self, actor_side: SideRef, actor_slot: u8, move_id: u16, m: &data::MoveDef, ts: SideRef, tslot: u8) -> bool {
-        if !matches!(m.target, 0 | 2 | 4 | 10) || move_id == data::move_id::HELPINGHAND {
+        if !matches!(m.target, 0 | 2 | 3 | 4 | 10) || move_id == data::move_id::HELPINGHAND {
             return false;
         }
         let toxic_sure = move_id == data::move_id::TOXIC && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| {
@@ -22322,6 +22322,19 @@ self.trigger_emergency_exits();
             if let Some((ts, tslot)) = opp_target {
                 if self.status_target_dodges(actor_side, actor_slot, move_id, m, ts, tslot) {
                     self.p_miss(actor_side, actor_slot, ts, tslot);
+                    self.ps_status_failed();
+                    return;
+                }
+            }
+        }
+        // Acupressure aimed at a partner mid Bounce or Dig misses the same way
+        // (adjacentAllyOrSelf; hitStepInvulnerabilityEvent has no ally exception).
+        if m.target == 3 {
+            if let Some(t) = target.filter(|t| t.side == actor_side && t.slot != actor_slot) {
+                if self.side(t.side).active_mon(t.slot as usize).is_some_and(|a| a.is_alive())
+                    && self.status_target_dodges(actor_side, actor_slot, move_id, m, t.side, t.slot)
+                {
+                    self.p_miss(actor_side, actor_slot, t.side, t.slot);
                     self.ps_status_failed();
                     return;
                 }
