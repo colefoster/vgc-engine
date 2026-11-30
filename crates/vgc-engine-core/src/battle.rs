@@ -19421,6 +19421,8 @@ self.trigger_emergency_exits();
                         a.fainted = true;
                     }
                 }
+                // The hit loop's faintMessages come first, on the handler's own key.
+                self.p_queue_faint_if_down(tside, tslot);
                 self.p_res_after_faints(3, 0, tside, tslot);
                 self.p_damage(src_side, sl as u8, "|[from] item: Life Orb");
             }

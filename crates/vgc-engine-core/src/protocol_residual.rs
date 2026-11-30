@@ -441,7 +441,13 @@ impl Battle {
             let k = (order as i64, 0, self.p_res_speed(side, slot), sub as i64);
             let key = self.p_res_pos(ResId::Mon(side as u8, slot, order, sub), k);
             if key & 0x8000 == 0 {
-                self.p_res_set_key(key | AFTER_FAINTS);
+                // The faints print under the first flushing entry from this one on
+                // (`p_res_close`): stay right behind them.
+                let pos = (key >> 16) as usize - 1;
+                let q = self.protocol.log().and_then(|l| l.res_plan.as_deref())
+                    .and_then(|plan| plan.entries.get(pos..).and_then(|e| e.iter().position(|x| x.flushes)))
+                    .map_or(pos, |i| pos + i);
+                self.p_res_set_key(((q as u32 + 1) << 16) | AFTER_FAINTS);
             }
         }
     }
