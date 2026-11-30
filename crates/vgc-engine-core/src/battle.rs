@@ -3808,7 +3808,9 @@ self.trigger_emergency_exits();
         let mut h = [(0i64, 0i64); 6];
         let mut n = 0;
         for k in [V::Trapped, V::PartialTrap, V::Ingrain, V::Octolock] {
-            if m.volatiles.has(k) {
+            // No Retreat's trap is PS's `trapped` volatile, added by noretreat's
+            // onStart (data/moves.ts noretreat); the engine keeps only NoRetreat.
+            if m.volatiles.has(k) || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
                 h[n] = (spe, 2);
                 n += 1;
             }
