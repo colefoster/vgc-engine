@@ -406,6 +406,16 @@ impl Battle {
         }
     }
 
+    /// Key the lines that follow below the faints of a landing slot
+    /// condition's handler. The plan lists it twice (its onResidual and its
+    /// end), so the faints print at `0x7FFF` of this entry or of its twin
+    /// right after: one position on, in the gap before the next handler.
+    pub(crate) fn p_res_after_faints(&mut self) {
+        if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+            w.key = (w.key & !0xFFFF) + 0x1_8000;
+        }
+    }
+
     /// Start a residual handler of a field effect (`mon` None) or a mon.
     #[inline(always)]
     pub(crate) fn p_res(&mut self, order: u8, sub: u8, mon: Option<(SideRef, u8)>) {

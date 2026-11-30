@@ -179,11 +179,19 @@ impl Battle {
         let (Some(pos), Some(name)) = (ident.get(..3), ident.get(5..)) else { return ident.to_string() };
         let side = if pos.starts_with("p1") { SideRef::P1 } else { SideRef::P2 };
         let slot = pos.as_bytes()[2].wrapping_sub(b'a');
-        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) && self.p_ident(side, slot).ends_with(name) {
-            ident.to_string()
-        } else {
-            format!("{}: {name}", &pos[..2])
+        let here = |s: u8| {
+            self.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive()) && self.p_ident(side, s).get(5..) == Some(name)
+        };
+        if here(slot) {
+            return ident.to_string();
         }
+        // It moved to another slot (Ally Switch, a later switch-in).
+        for s in 0..self.format().active_count() as u8 {
+            if s != slot && here(s) {
+                return self.p_ident(side, s);
+            }
+        }
+        format!("{}: {name}", &pos[..2])
     }
 
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {
@@ -371,6 +379,46 @@ impl Battle {
         let shared = format!("|{tag}|{id}|{shr}{suffix}");
         if let Some(l) = self.protocol.log_mut() {
             l.push_split(side as u8, secret, Some(shared));
+        }
+    }
+
+    /// heal(..., 'drain') for the mon in `slot`, already applied: `heal` is
+    /// the amount before the max-HP cap, `hp_before` its HP before it. A
+    /// full-HP user prints nothing (sim/battle.ts heal).
+    #[inline(always)]
+    pub(crate) fn p_drain_heal(&mut self, side: SideRef, slot: u8, heal: u16, hp_before: u16, suffix: &str) {
+        if self.plog() {
+            self.p_drain_heal_cold(side, slot, heal, hp_before, suffix);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn p_drain_heal_cold(&mut self, side: SideRef, slot: u8, heal: u16, hp_before: u16, suffix: &str) {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(m) = self.side(side).team.get(idx as usize) else { return };
+        let (maxhp, status, now) = (m.stats.hp, status_id(m.status), m.current_hp);
+        let head = format!("|-heal|{}|", self.p_ident_idx(side, idx));
+        let (sec, shr) = self.p_health_idx(side, idx);
+        let written = (hp_before < now).then(|| format!("{head}{sec}{suffix}"));
+        let shared = written.is_some().then(|| format!("{head}{shr}{suffix}"));
+        let champions = self.protocol_champions();
+        if let Some(l) = self.protocol.log_mut() {
+            l.push_drain(
+                crate::protocol::DrainLine {
+                    key: 0,
+                    side: side as u8,
+                    heal,
+                    hp_before,
+                    maxhp,
+                    status,
+                    champions,
+                    head,
+                    tail: suffix.to_string(),
+                    written,
+                },
+                shared,
+            );
         }
     }
 
@@ -1210,16 +1258,8 @@ impl Battle {
         }
         // The holder's handlers sort by its speed, ahead of the side's and field's,
         // which have none (sim/battle.ts resolvePriority).
-        // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
-        if self.side(side).conditions.safeguard_turns > 0
-            && user.is_some_and(|(us, usl)| {
-                us != side
-                    && !self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::INFILTRATOR)
-            })
-        {
-            pmon!(self, "-activate", side, slot, "|move: Safeguard");
-            return;
-        }
+        // A terrain's state has no `target`, so its handler keeps a plain
+        // condition's subOrder 2 and runs ahead of Safeguard's side condition (4).
         if m.is_grounded() && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
@@ -1229,6 +1269,16 @@ impl Battle {
                 pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
                 return;
             }
+        }
+        // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
+        if self.side(side).conditions.safeguard_turns > 0
+            && user.is_some_and(|(us, usl)| {
+                us != side
+                    && !self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::INFILTRATOR)
+            })
+        {
+            pmon!(self, "-activate", side, slot, "|move: Safeguard");
+            return;
         }
     }
 
@@ -1932,6 +1982,11 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_tag_cold(&mut self, step: u8, side: SideRef, slot: u8) {
+        // The residual's window is keyed by handler (protocol_residual.rs): a
+        // future move landing there keeps its handler's place.
+        if self.in_residual {
+            return;
+        }
         let rank = self.p_rank(side, slot);
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             // runEvent('TryHit') sorts every target's handlers by priority
@@ -1959,6 +2014,9 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_tag_tryhit_cold(&mut self, class: u8, side: SideRef, slot: u8) {
+        if self.in_residual {
+            return;
+        }
         let rank = self.p_rank(side, slot);
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             w.key = (w.hit as u32) << 16 | (crate::protocol::step::TRYHIT as u32) << 8 | (class as u32) << 4 | rank as u32;
@@ -1982,6 +2040,9 @@ impl Battle {
     /// Sub-order within the current step/target (handler `...Order`), 0-15.
     #[inline]
     pub(crate) fn p_sub(&mut self, sub: u8) {
+        if self.in_residual {
+            return;
+        }
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             w.key = (w.key & !0xF) | (sub as u32 & 0xF);
         }
@@ -1990,6 +2051,9 @@ impl Battle {
     /// Tag the lines that follow with a target-less step.
     #[inline]
     pub(crate) fn p_tag_step(&mut self, step: u8) {
+        if self.in_residual {
+            return;
+        }
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             w.key = (w.hit as u32) << 16 | (step as u32) << 8;
         }

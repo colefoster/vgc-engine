@@ -449,6 +449,28 @@ pub(crate) enum WinEntry {
     Split(u8, String, String),
 }
 
+/// A drain `-heal` written inside a reorder window. PS heals in step order
+/// (a Substitute's hit and its drain run in TryPrimaryHit, ahead of every
+/// other target's damage), so when the window reorders the heals each line's
+/// HP is recomputed in that order on close.
+#[derive(Debug, Clone)]
+pub(crate) struct DrainLine {
+    pub(crate) key: u32,
+    pub(crate) side: u8,
+    /// HP the heal adds before the max-HP cap.
+    pub(crate) heal: u16,
+    /// The user's HP before this heal, in engine order.
+    pub(crate) hp_before: u16,
+    pub(crate) maxhp: u16,
+    pub(crate) status: &'static str,
+    pub(crate) champions: bool,
+    /// `|-heal|<ident>|` and the `|[from] drain|[of] ...` tail.
+    pub(crate) head: String,
+    pub(crate) tail: String,
+    /// The secret line written in engine order (`None`: full HP, no line).
+    pub(crate) written: Option<String>,
+}
+
 /// A reorder window: the engine resolves a spread move target by target,
 /// PS step by step across all targets (sim/battle-actions.ts
 /// trySpreadMoveHit / spreadMoveHit). Lines are tagged with the current
@@ -464,6 +486,8 @@ pub(crate) struct Window {
     pub(crate) n_ranks: u8,
     /// The hit number of the lines that follow (255 = after the loop).
     pub(crate) hit: u8,
+    /// The drain heals written in this window, in engine order.
+    pub(crate) drains: Vec<DrainLine>,
 }
 
 /// A residual handler PS collects (see protocol_residual.rs).
@@ -782,6 +806,24 @@ impl ProtocolLog {
         self.lines.push(shared.unwrap_or_default());
     }
 
+    /// A drain `-heal` (`shared` = the public line; both absent for a
+    /// full-HP user). Inside a window it is also kept for `window_close`.
+    pub(crate) fn push_drain(&mut self, mut d: DrainLine, shared: Option<String>) {
+        if self.ended {
+            return;
+        }
+        let windowed = self.hold_for.is_none() && self.window.is_some();
+        if let (Some(secret), Some(shared)) = (d.written.clone(), shared) {
+            self.push_split(d.side, secret, Some(shared));
+        }
+        if windowed {
+            if let Some(w) = self.window.as_deref_mut() {
+                d.key = w.key;
+                w.drains.push(d);
+            }
+        }
+    }
+
     pub(crate) fn push_move(&mut self, line: String) {
         if self.ended {
             return;
@@ -810,6 +852,38 @@ impl ProtocolLog {
     /// Close the window: its lines, stably sorted by key, join the log.
     pub(crate) fn window_close(&mut self) {
         let Some(mut w) = self.window.take() else { return };
+        // Drain heals the sort moves past each other (a Substitute target
+        // listed after a real hit): each line shows the user's HP after the
+        // heals PS ran before it (sim/battle.ts heal caps at max HP and
+        // prints nothing for a full-HP user).
+        if w.drains.windows(2).any(|p| p[1].key < p[0].key) {
+            let mut drains = std::mem::take(&mut w.drains);
+            let mut hp = drains[0].hp_before;
+            drains.sort_by_key(|d| d.key);
+            let mut gone = Vec::new();
+            for d in drains {
+                let at = d.written.as_ref().and_then(|s| {
+                    w.entries.iter().position(|(k, e)| *k == d.key && matches!(e, WinEntry::Split(_, a, _) if a == s))
+                });
+                let new = (hp as u32 + d.heal as u32).min(d.maxhp as u32) as u16;
+                if new > hp {
+                    let (secret, shared) = health(new, d.maxhp, d.status, d.champions);
+                    let shared = if self.exact_hp { secret.clone() } else { shared };
+                    let e = WinEntry::Split(d.side, format!("{}{secret}{}", d.head, d.tail), format!("{}{shared}{}", d.head, d.tail));
+                    match at {
+                        Some(i) => w.entries[i].1 = e,
+                        None => w.entries.push((d.key, e)),
+                    }
+                } else if let Some(i) = at {
+                    gone.push(i);
+                }
+                hp = new;
+            }
+            gone.sort_unstable();
+            for i in gone.into_iter().rev() {
+                w.entries.remove(i);
+            }
+        }
         w.entries.sort_by_key(|(k, _)| *k);
         for (_, e) in w.entries {
             match e {
