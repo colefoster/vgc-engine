@@ -904,16 +904,22 @@ impl Battle {
     /// The hit loop's EmergencyExit for the move's targets, after
     /// afterMoveSecondaryEvent (data/mods/champions/scripts.ts:578-589).
     #[inline(always)]
-    pub(crate) fn p_emergency_exit_targets(&mut self, actor_side: SideRef, actor_slot: u8) {
+    pub(crate) fn p_emergency_exit_targets(&mut self, actor_side: SideRef, actor_slot: u8, move_id: u16) {
         if self.plog() {
-            self.p_emergency_exit_targets_cold(actor_side, actor_slot);
+            self.p_emergency_exit_targets_cold(actor_side, actor_slot, move_id);
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn p_emergency_exit_targets_cold(&mut self, actor_side: SideRef, actor_slot: u8) {
+    fn p_emergency_exit_targets_cold(&mut self, actor_side: SideRef, actor_slot: u8, move_id: u16) {
         let Some((snap, true)) = self.hp_before_action else { return };
+        // spreadMoveHit's forceSwitch step has already raised forceSwitchFlag on a
+        // Dragon Tail or Circle Throw target, and onEmergencyExit returns on it
+        // (sim/battle-actions.ts spreadMoveHit, data/mods/champions/abilities.ts).
+        let drags = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
+        let breaks_mold = self.move_breaks_mold(actor_side, actor_slot);
         self.p_tag_step(crate::protocol::step::EMERGENCY_EXIT);
         for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
             for slot in 0..self.format().active_count().min(2) {
@@ -930,6 +936,8 @@ impl Battle {
                             && m.current_hp <= half
                             && !m.pending_self_switch()
                     })
+                    && !self.force_switch_flags[si][slot]
+                    && !(drags && self.has_eligible_bench(side) && self.can_be_dragged_out(side, slot as u8, breaks_mold))
                     && self.first_bench_index(side).is_some();
                 if fires {
                     self.p_emergency_exit(side, slot as u8);

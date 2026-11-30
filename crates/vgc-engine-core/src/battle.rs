@@ -17353,7 +17353,7 @@ self.trigger_emergency_exits();
         self.p_tag_step(crate::protocol::step::RECOIL);
         self.p_sub(15);
         self.attract_update();
-        self.p_emergency_exit_targets(actor_side, actor_slot);
+        self.p_emergency_exit_targets(actor_side, actor_slot, move_id);
         self.p_close_move_window();
         // AfterMoveSecondarySelf reads the item held now: Pickpocket or Magician may
         // have moved it during the hit (data/items.ts lifeorb, shellbell).
@@ -18874,6 +18874,7 @@ self.trigger_emergency_exits();
                             && m.current_hp <= half
                             && !m.pending_self_switch()
                     })
+                    && !self.force_switch_flags[si][slot.min(1)]
                     && self.first_bench_index(side).is_some();
                 if !fires {
                     continue;
