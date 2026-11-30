@@ -4351,27 +4351,11 @@ self.trigger_emergency_exits();
             if d.volatiles.has(V::Telekinesis) {
                 push(&mut h, (-1, spe, 2));
             }
-            // onModifyAccuracy: Bright Powder, Lax Incense (-2), Sand Veil,
-            // Snow Cloak, Tangled Feet (-1) (data/items.ts, data/abilities.ts).
-            if matches!(d.item_id, data::item_id::BRIGHTPOWDER | data::item_id::LAXINCENSE) {
-                push(&mut h, (-2, spe, 8));
-            }
-            if matches!(d.effective_ability_id(), data::ability_id::SANDVEIL | data::ability_id::SNOWCLOAK | data::ability_id::TANGLEDFEET) {
-                push(&mut h, (-1, spe, 7));
-            }
         }
         if let Some(a) = self.side(atk_side).active_mon(atk_slot as usize) {
             let spe = self.ps_speed(atk_side, atk_slot as usize).unwrap_or(0);
             if a.micle_next_move {
                 push(&mut h, (0, spe, 2));
-            }
-            // onSourceModifyAccuracy: Wide Lens, Zoom Lens (-2), Compound Eyes,
-            // Hustle (-1).
-            if matches!(a.item_id, data::item_id::WIDELENS | data::item_id::ZOOMLENS) {
-                push(&mut h, (-2, spe, 8));
-            }
-            if matches!(a.effective_ability_id(), data::ability_id::COMPOUNDEYES | data::ability_id::HUSTLE) {
-                push(&mut h, (-1, spe, 7));
             }
         }
         if n < 2 {
