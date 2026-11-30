@@ -18854,9 +18854,6 @@ self.trigger_emergency_exits();
         (tgts, k)
     }
 
-    /// attract / captivate onTryImmunity (data/moves.ts): false unless the user and
-    /// the target have opposite genders. hitStepTryImmunity asks it before the
-    /// Prankster check, so its `-immune` comes without the Dark hint.
     /// The move's own immunity answers before the Prankster check, with a plain
     /// `-immune`: its onTryImmunity (Attract's gender, Worry Seed's Insomnia /
     /// Truant, Leech Seed's Grass, Trick's Sticky Hold) or Thunder Wave's type
@@ -18866,6 +18863,9 @@ self.trigger_emergency_exits();
             || (!matches!(move_id, data::move_id::ATTRACT | data::move_id::CAPTIVATE) && self.status_gate_has_own_immunity(move_id, ts, tsl))
     }
 
+    /// attract / captivate onTryImmunity (data/moves.ts): false unless the user and
+    /// the target have opposite genders. hitStepTryImmunity asks it before the
+    /// Prankster check, so its `-immune` comes without the Dark hint.
     fn gender_try_immunity_fails(&self, slug: &str, us: SideRef, usl: u8, ts: SideRef, tsl: u8) -> bool {
         if !matches!(slug, "attract" | "captivate") {
             return false;
@@ -25408,6 +25408,13 @@ self.trigger_emergency_exits();
                 // `-fail|target|move: Corrosive Gas` when nothing was taken, and
                 // the handler's undefined relays true either way.
                 let (tgts, k) = self.all_adjacent_targets(actor_side, actor_slot);
+                // getMoveTargets: a target outside the list (a fainted foe) is
+                // retargeted to the list's last (sim/pokemon.ts getMoveTargets).
+                let shown = self.protocol.log().and_then(|l| l.move_target)
+                    .map(|(s, sl)| (if s == 0 { SideRef::P1 } else { SideRef::P2 }, sl));
+                if k > 0 && shown.is_some_and(|t| !tgts[..k].contains(&t)) {
+                    self.p_retarget(tgts[k - 1].0, tgts[k - 1].1);
+                }
                 let mut hit = [false; 3];
                 self.spread_status_gate(actor_side, actor_slot, m, move_id, &tgts[..k], &mut hit, pending_kind, will_act);
                 let mut res = [SpreadHit::True; 3];
