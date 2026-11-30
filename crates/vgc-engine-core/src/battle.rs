@@ -7646,6 +7646,10 @@ self.trigger_emergency_exits();
             crate::ability::blocks_opposing_stat_drop_for(mon, 4)
         };
         if blocked {
+            // stickyweb onSwitchIn's `-activate`, then the veto's onTryBoost
+            // line (data/abilities.ts clearbody, data/items.ts clearamulet).
+            pmon!(self, "-activate", side, slot, "|move: Sticky Web");
+            self.p_drop_blocked(side, slot, &[4]);
             return;
         }
         // Spe is boost index 4. Source = the Sticky Web setter's side,
