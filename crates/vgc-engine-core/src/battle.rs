@@ -12773,7 +12773,7 @@ self.trigger_emergency_exits();
         // A non-Ghost's Curse is 'self' by now (data/mods/champions/moves.ts:168-171).
         let self_curse = move_id == data::move_id::CURSE && {
             let (t, n) = attacker.effective_types();
-            !t[..n as usize].contains(&13)
+            !(t[..n as usize].contains(&13) || attacker.added_type == 13)
         };
         if !self_curse && matches!(m.target, 0 | 4 | 6 | 10 | 13) && self.format().active_count() > 1 {
             let opp = actor_side.opposing();
@@ -24697,8 +24697,9 @@ self.trigger_emergency_exits();
                     .side(actor_side)
                     .active_mon(actor_slot as usize)
                     .is_some_and(|u| {
+                        // hasType counts a Trick-or-Treat Ghost (sim/pokemon.ts getTypes).
                         let (ts, num) = u.effective_types();
-                        (0..num as usize).any(|i| ts[i] == 13)
+                        (0..num as usize).any(|i| ts[i] == 13) || u.added_type == 13
                     });
                 if !is_ghost {
                     // Non-Ghost: self-target Atk +1 / Def +1 / Spe −1.
