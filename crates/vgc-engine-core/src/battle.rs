@@ -19737,6 +19737,19 @@ self.trigger_emergency_exits();
     fn resolve_future_hit(&mut self, tside: SideRef, tslot: u8, entry: FutureEffect) {
         let target_up = self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive());
         self.resolve_future_hit_inner(tside, tslot, entry);
+        // The hit loop's faintMessages, then its closing Update: Attract ends once the
+        // hit took its source (sim/battle-actions.ts hitStepMoveHitLoop, data/moves.ts
+        // attract onUpdate), ahead of the source's Life Orb.
+        let n = self.format().active_count() as u8;
+        if target_up
+            && self.side(tside).active_mon(tslot as usize).is_some_and(|m| !m.is_alive())
+            && self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract)
+        {
+            let saved = self.p_key_save();
+            self.p_res_after_faints();
+            self.attract_update_cold(true);
+            self.p_key_restore(saved);
+        }
         // futuremove onEnd runs the source's Life Orb after the hit, whatever came of it
         // (data/conditions.ts futuremove, data/items.ts lifeorb).
         let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
@@ -21438,19 +21451,23 @@ self.trigger_emergency_exits();
     pub(crate) fn attract_update(&mut self) {
         let n = self.format().active_count() as u8;
         if self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract) {
-            self.attract_update_cold();
+            self.attract_update_cold(false);
         }
         self.syrup_bomb_update();
     }
 
+    /// `down_is_gone`: the Update follows a faintMessages whose `|faint|` lines the
+    /// residual window has not printed yet, so a source at 0 HP is already off the field.
     #[cold]
     #[inline(never)]
-    fn attract_update_cold(&mut self) {
+    fn attract_update_cold(&mut self, down_is_gone: bool) {
         // eachEvent('Update') runs in speed order.
         let (order, k) = self.actives_by_speed();
         for &(side, slot) in &order[..k] {
             let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
-            if self.attract_source_on_field(src_side, src_idx) {
+            let src_down = down_is_gone
+                && self.side(if src_side == 0 { SideRef::P1 } else { SideRef::P2 }).team.get(src_idx as usize).is_some_and(|m| !m.is_alive());
+            if !src_down && self.attract_source_on_field(src_side, src_idx) {
                 continue;
             }
             if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
