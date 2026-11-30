@@ -6209,6 +6209,13 @@ self.trigger_emergency_exits();
             m.clear_type_override();
             m.protean_used = false;
         }
+        // Cloud Nine gone (Altaria -> Pixilate): the weather acts again
+        // (data/abilities.ts cloudnine `suppressWeather`, onEnd).
+        if lost_ability != mega_ability
+            && matches!(lost_ability, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+        {
+            self.sync_weather_terrain_cache();
+        }
         self.side_mut(side).conditions.mega_used = true;
         if lost_ability != mega_ability {
             self.p_swap_end_lines(side, actor_slot, lost_ability);
