@@ -620,6 +620,13 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_encore_before_turn: bool,
+    /// A Focus Punch / Beak Blast / Chilly Reception / Shell Trap that
+    /// Champions Encore just queued: resolveAction queued its
+    /// priorityChargeMove action too, which runs right after the Encore
+    /// user's action (sim/battle-queue.ts resolveAction). Always `None`
+    /// between actions.
+    #[serde(skip)]
+    pub(crate) encore_charge: Option<(SideRef, u8, u16)>,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1131,6 +1138,7 @@ impl Battle {
             encore_requeue: None,
             #[cfg(feature = "ps-rng")]
             ps_encore_before_turn: false,
+            encore_charge: None,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -5250,6 +5258,7 @@ self.trigger_emergency_exits();
     /// it also draws the Update's speed ties, `updateSpeed()`, each queued
     /// move's `getTarget` and the re-sort's tie shuffle.
     fn after_move_action(&mut self, order: &mut ActionOrder, idx: usize) {
+        self.run_encore_charge();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_after_move_action(order, idx);
@@ -5289,6 +5298,40 @@ self.trigger_emergency_exits();
         // Encore just queued: its runAction ends with an Update as well.
         if std::mem::take(&mut self.ps_encore_before_turn) {
             self.ps_active_ties(false, "shuffle");
+        }
+        self.run_encore_charge();
+    }
+
+    /// The priorityChargeMove action Champions Encore queued
+    /// (`encore_charge`): the move's priorityChargeCallback, then runAction's
+    /// Update (sim/battle.ts runAction 'priorityChargeMove').
+    fn run_encore_charge(&mut self) {
+        let Some((side, slot, mid)) = self.encore_charge.take() else { return };
+        if !self.side(side).active_mon(slot as usize).is_some_and(|a| a.is_alive() && !a.must_recharge) {
+            return;
+        }
+        match mid {
+            // beakblast / focuspunch condition onStart (data/moves.ts).
+            data::move_id::BEAKBLAST => {
+                if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    let _ = a.volatiles.add(crate::pokemon::Volatile {
+                        kind: crate::pokemon::VolatileKind::BeakBlast,
+                        turns_remaining: 1,
+                        payload: 0,
+                    });
+                }
+                pmon!(self, "-singleturn", side, slot, "|move: Beak Blast");
+            }
+            data::move_id::FOCUSPUNCH => pmon!(self, "-singleturn", side, slot, "|move: Focus Punch"),
+            _ => {}
+        }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_active_ties(false, "shuffle");
+            let i = self.side(side).active[slot as usize] as usize;
+            if i < 8 && mid != data::move_id::BEAKBLAST {
+                self.ps_charge_volatile[side as usize] |= 1 << i;
+            }
         }
     }
 
@@ -19605,6 +19648,15 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && matches!(mid, data::move_id::COUNTER | data::move_id::MIRRORCOAT) {
             let _ = self.random_target_for(ts, tslot, mid);
             self.ps_encore_before_turn = true;
+        }
+        // A priorityChargeCallback move queues its priorityChargeMove action the
+        // same way; resolving it picks an (unused) random target as well.
+        if matches!(mid, data::move_id::BEAKBLAST | data::move_id::CHILLYRECEPTION | data::move_id::FOCUSPUNCH | data::move_id::SHELLTRAP) {
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                let _ = self.random_target_for(ts, tslot, mid);
+            }
+            self.encore_charge = Some((ts, tslot, mid));
         }
         // insertChoice resolves the new action with midTurn false, so that
         // beforeTurnMove action is queued too and runs next: its
