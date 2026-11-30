@@ -5781,6 +5781,17 @@ self.trigger_emergency_exits();
             // sees the items back (data/moves.ts magicroom).
             self.tick_magic_room();
             magic_room_ticked = true;
+            // Heal Block's residual (data/moves.ts healblock, onResidualOrder 20)
+            // has run by now: one that just ran out no longer answers TryHeal,
+            // so the action's Update eats a held healing Berry right away.
+            for s in [SideRef::P1, SideRef::P2] {
+                let side = self.side_mut(s);
+                for &active_idx in side.active.iter() {
+                    if (active_idx as usize) < side.team.len() {
+                        side.team[active_idx as usize].tick_heal_block();
+                    }
+                }
+            }
             // PS: the residual action ends with eachEvent('Update').
             self.attract_update();
             self.update_hp_berries();
@@ -5840,11 +5851,6 @@ self.trigger_emergency_exits();
                     // condition, onResidualOrder 22 — counts down each end
                     // of turn, ends at 0 (2-turn lockout).
                     mon.tick_throat_chop();
-                    // Heal Block tick. PS Heal Block condition
-                    // `data/moves.ts:healblock`, onResidualOrder 20 — counts
-                    // down each end of turn, ends at 0 (2-turn lockout when
-                    // applied by Psychic Noise's `durationCallback`).
-                    mon.tick_heal_block();
                     // Ally Switch tick. PS data/moves.ts:allyswitch
                     // condition, duration 2 — counts down each end of turn,
                     // ends at 0, so the consecutive-use chain breaks once a
