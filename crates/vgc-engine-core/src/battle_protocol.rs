@@ -1238,6 +1238,12 @@ impl Battle {
                 self.p_push(format!("|-immune|{id}|[from] ability: Soundproof"));
                 continue;
             }
+            // healbell onHit's Good as Gold check (data/moves.ts healbell).
+            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::GOODASGOLD {
+                let id = self.p_ident_idx(side, i);
+                self.p_push(format!("|-immune|{id}|[from] ability: Good as Gold"));
+                continue;
+            }
             let st = status_id(mon.status);
             if !st.is_empty() {
                 let id = self.p_ident_idx(side, i);

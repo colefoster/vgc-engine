@@ -24027,7 +24027,8 @@ self.trigger_emergency_exits();
                 let any = team.iter().enumerate().any(|(i, t)| {
                     t.is_alive()
                         && !matches!(t.status, Status::None)
-                        && (i == user_idx || !heal_bell || !on_field(i) || t.effective_ability_id() != data::ability_id::SOUNDPROOF)
+                        && (i == user_idx || !heal_bell || !on_field(i)
+                            || !matches!(t.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD))
                 });
                 if !any {
                     self.p_try_fail(actor_side, actor_slot);
@@ -24072,7 +24073,7 @@ self.trigger_emergency_exits();
                     if is_heal_bell
                         && idx != source_idx
                         && fielded.get(idx).copied().unwrap_or(false)
-                        && mon.effective_ability_id() == data::ability_id::SOUNDPROOF
+                        && matches!(mon.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
                     {
                         continue;
                     }
