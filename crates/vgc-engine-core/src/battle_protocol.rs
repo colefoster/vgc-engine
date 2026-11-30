@@ -1975,6 +1975,11 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_tag_cold(&mut self, step: u8, side: SideRef, slot: u8) {
+        // The residual's window is keyed by handler (protocol_residual.rs): a
+        // future move landing there keeps its handler's place.
+        if self.in_residual {
+            return;
+        }
         let rank = self.p_rank(side, slot);
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             // runEvent('TryHit') sorts every target's handlers by priority
@@ -2002,6 +2007,9 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_tag_tryhit_cold(&mut self, class: u8, side: SideRef, slot: u8) {
+        if self.in_residual {
+            return;
+        }
         let rank = self.p_rank(side, slot);
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             w.key = (w.hit as u32) << 16 | (crate::protocol::step::TRYHIT as u32) << 8 | (class as u32) << 4 | rank as u32;
@@ -2025,6 +2033,9 @@ impl Battle {
     /// Sub-order within the current step/target (handler `...Order`), 0-15.
     #[inline]
     pub(crate) fn p_sub(&mut self, sub: u8) {
+        if self.in_residual {
+            return;
+        }
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             w.key = (w.key & !0xF) | (sub as u32 & 0xF);
         }
@@ -2033,6 +2044,9 @@ impl Battle {
     /// Tag the lines that follow with a target-less step.
     #[inline]
     pub(crate) fn p_tag_step(&mut self, step: u8) {
+        if self.in_residual {
+            return;
+        }
         if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
             w.key = (w.hit as u32) << 16 | (step as u32) << 8;
         }
