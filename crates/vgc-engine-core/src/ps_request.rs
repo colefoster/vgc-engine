@@ -632,6 +632,20 @@ impl Battle {
         let s = self.side(side);
         let mut r = ActiveRequest::default();
         let Some(m) = s.active_mon(slot) else { return r };
+        // A fainted mon's volatiles are gone (sim/pokemon.ts clearVolatile): a called
+        // locking move no longer holds its fourth slot, which shows its own move.
+        let unlent;
+        let m = if m.fainted && m.borrowed_slot.0 != u16::MAX {
+            unlent = {
+                let mut c = m.clone();
+                c.moves[3] = c.borrowed_slot.0;
+                c.pp[3] = c.borrowed_slot.1;
+                c
+            };
+            &unlent
+        } else {
+            m
+        };
         let locked = self.ps_locked_move(m);
         let hard_locked = locked.is_some();
         let is_last = self.ps_is_last_active(side, slot);
