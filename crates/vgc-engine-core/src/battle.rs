@@ -10432,6 +10432,12 @@ self.trigger_emergency_exits();
                 if self.side(tside).active_mon(tslot as usize).is_some_and(|a| a.current_hp != before) {
                     self.p_heal(tside, tslot, "");
                 }
+                // The hit loop reports 0 for it, healed or not (hitStepMoveHitLoop,
+                // `damage[i] = md === true || !md ? 0 : md`), so trySpreadMoveHit keeps
+                // the target and the move succeeded: AfterMoveSecondarySelf runs
+                // (Life Orb, sim/battle-actions.ts useMoveInner).
+                self.zero_hit_this_move = true;
+                move_hit = true;
                 continue;
             }
             // Poltergeist (data/moves.ts:13607-13609).
