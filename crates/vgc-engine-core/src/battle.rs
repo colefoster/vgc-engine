@@ -18901,57 +18901,72 @@ self.trigger_emergency_exits();
                 self.p_miss(us, usl, ts, tsl);
             }
         }
-        for (i, &(ts, tsl)) in tgts.iter().enumerate() {
-            if !hit[i] {
-                continue;
-            }
-            let Some(t) = self.side(ts).active_mon(tsl as usize) else { continue };
-            let ab = t.effective_ability_id();
-            if m.blocked_by_protect && self.side(ts).conditions.wide_guard_this_turn {
-                hit[i] = false;
-                pmon!(self, "-activate", ts, tsl, "|move: Wide Guard");
-            } else if m.blocked_by_protect && t.protect_stops(m) {
-                hit[i] = false;
-                pmon!(self, "-activate", ts, tsl, "|move: Protect");
-            } else if breaks {
-            } else if ab == data::ability_id::MAGICBOUNCE && m.is_reflectable && !self.status_bounced && t.semi_invuln == 0 {
-                // magicbounce onTryHit (data/abilities.ts:2440-2448): useMove against the
-                // source, which for a spread move means all the holder's foes. This
-                // target drops out; the source's other targets carry on.
-                hit[i] = false;
-                if self.plog() {
-                    let holder = self.p_ident(ts, tsl);
-                    let at = self.p_ident(us, usl);
-                    let line = format!("|move|{holder}|{}|{at}|[from] ability: Magic Bounce", m.name);
-                    if let Some(l) = self.protocol.log_mut() {
-                        l.flush_pending_move();
-                        l.pending_move = Some(line);
-                        l.since_move = 0;
-                    }
+        // runEvent('TryHit', targets) sorts every target's handlers by priority
+        // first (sim/battle.ts compareLeftToRightOrder): Wide Guard / Protect (3),
+        // then Magic Bounce / Overcoat (1), then the rest, each across the targets.
+        for pass in 0..3u8 {
+            for (i, &(ts, tsl)) in tgts.iter().enumerate() {
+                if !hit[i] {
+                    continue;
                 }
-                self.status_bounced = true;
-                let before = self.status_effect_snapshot();
-                self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
-                self.status_bounced = false;
-                self.ps_bounced_hit_loop(ts, tsl, m, None, &before);
-            } else if ab == data::ability_id::GOODASGOLD {
-                hit[i] = false;
-                pmon!(self, "-immune", ts, tsl, "|[from] ability: Good as Gold");
-            } else if ab == data::ability_id::SOUNDPROOF && m.is_sound {
-                hit[i] = false;
-                pmon!(self, "-immune", ts, tsl, "|[from] ability: Soundproof");
-            } else if ab == data::ability_id::SAPSIPPER && m.type_ == 4 {
-                hit[i] = false;
-                self.p_absorb_boost_fx(ts, tsl, data::ability_id::SAPSIPPER, 0, 1);
-                self.apply_boosts(ts, tsl, &[(0, 1)], ts, tsl);
-            } else if ab == data::ability_id::OVERCOAT && m.is_powder && (ts, tsl) != (us, usl) && {
-                let (types, n) = t.effective_types();
-                !(types[..n as usize].contains(&4) || t.added_type == 4)
-            } {
-                // overcoat onTryHit: a powder move's TryHit, with its own line
-                // (data/abilities.ts overcoat).
-                hit[i] = false;
-                pmon!(self, "-immune", ts, tsl, "|[from] ability: Overcoat");
+                let Some(t) = self.side(ts).active_mon(tsl as usize) else { continue };
+                let ab = t.effective_ability_id();
+                let class = if m.blocked_by_protect && (self.side(ts).conditions.wide_guard_this_turn || t.protect_stops(m)) {
+                    0
+                } else if matches!(ab, data::ability_id::MAGICBOUNCE | data::ability_id::OVERCOAT) {
+                    1
+                } else {
+                    2
+                };
+                if class != pass {
+                    continue;
+                }
+                if m.blocked_by_protect && self.side(ts).conditions.wide_guard_this_turn {
+                    hit[i] = false;
+                    pmon!(self, "-activate", ts, tsl, "|move: Wide Guard");
+                } else if m.blocked_by_protect && t.protect_stops(m) {
+                    hit[i] = false;
+                    pmon!(self, "-activate", ts, tsl, "|move: Protect");
+                } else if breaks {
+                } else if ab == data::ability_id::MAGICBOUNCE && m.is_reflectable && !self.status_bounced && t.semi_invuln == 0 {
+                    // magicbounce onTryHit (data/abilities.ts:2440-2448): useMove against the
+                    // source, which for a spread move means all the holder's foes. This
+                    // target drops out; the source's other targets carry on.
+                    hit[i] = false;
+                    if self.plog() {
+                        let holder = self.p_ident(ts, tsl);
+                        let at = self.p_ident(us, usl);
+                        let line = format!("|move|{holder}|{}|{at}|[from] ability: Magic Bounce", m.name);
+                        if let Some(l) = self.protocol.log_mut() {
+                            l.flush_pending_move();
+                            l.pending_move = Some(line);
+                            l.since_move = 0;
+                        }
+                    }
+                    self.status_bounced = true;
+                    let before = self.status_effect_snapshot();
+                    self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
+                    self.status_bounced = false;
+                    self.ps_bounced_hit_loop(ts, tsl, m, None, &before);
+                } else if ab == data::ability_id::GOODASGOLD {
+                    hit[i] = false;
+                    pmon!(self, "-immune", ts, tsl, "|[from] ability: Good as Gold");
+                } else if ab == data::ability_id::SOUNDPROOF && m.is_sound {
+                    hit[i] = false;
+                    pmon!(self, "-immune", ts, tsl, "|[from] ability: Soundproof");
+                } else if ab == data::ability_id::SAPSIPPER && m.type_ == 4 {
+                    hit[i] = false;
+                    self.p_absorb_boost_fx(ts, tsl, data::ability_id::SAPSIPPER, 0, 1);
+                    self.apply_boosts(ts, tsl, &[(0, 1)], ts, tsl);
+                } else if ab == data::ability_id::OVERCOAT && m.is_powder && (ts, tsl) != (us, usl) && {
+                    let (types, n) = t.effective_types();
+                    !(types[..n as usize].contains(&4) || t.added_type == 4)
+                } {
+                    // overcoat onTryHit: a powder move's TryHit, with its own line
+                    // (data/abilities.ts overcoat).
+                    hit[i] = false;
+                    pmon!(self, "-immune", ts, tsl, "|[from] ability: Overcoat");
+                }
             }
         }
         for (i, &(ts, tsl)) in tgts.iter().enumerate() {
