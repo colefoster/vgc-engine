@@ -1106,7 +1106,9 @@ impl Battle {
             data::ability_id::FLASHFIRE if !fainting && m.volatiles.has(crate::pokemon::VolatileKind::FlashFire) => {
                 pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
             }
-            data::ability_id::SUPREMEOVERLORD => {
+            // A switch-out sets beingCalledBack, which skips the line
+            // (sim/battle-actions.ts switchIn).
+            data::ability_id::SUPREMEOVERLORD if fainting => {
                 // No line without fallen allies (data/abilities.ts supremeoverlord
                 // onEnd, PS d39cea805).
                 let n = m.supreme_overlord_fallen;
