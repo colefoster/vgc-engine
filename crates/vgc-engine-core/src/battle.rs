@@ -23114,7 +23114,11 @@ self.trigger_emergency_exits();
                         .side(ts)
                         .active_mon(tslot as usize)
                         .is_some_and(|t| t.effective_item_id() == data::item_id::MENTALHERB);
-                    if queued != last && !herb {
+                    // A recharging target's queued action is the locked
+                    // 'recharge' move, never the Encored one
+                    // (data/conditions.ts mustrecharge onLockMove).
+                    let recharging = self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.must_recharge);
+                    if (queued != last || recharging) && !herb {
                         self.champions_encore_requeue((actor_side, actor_slot), move_id, (ts, tslot), last, pending_kind);
                     }
                 }
