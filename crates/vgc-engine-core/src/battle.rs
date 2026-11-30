@@ -15175,9 +15175,11 @@ self.trigger_emergency_exits();
                 for side in [SideRef::P1, SideRef::P2] {
                     let tailwind = self.side(side).conditions.tailwind_turns > 0;
                     for slot in 0..n {
-                        // Never redirect onto the attacker, and skip a
-                        // no-op onto the move's existing target.
-                        if (side == actor_side && slot == actor_slot) || (side, slot) == orig {
+                        // Never redirect onto the attacker. The move's own target
+                        // counts as a holder: priorityEvent stops at the fastest
+                        // handler, and a faster target keeps the move
+                        // (sim/pokemon.ts getMoveTargets, sim/battle.ts priorityEvent).
+                        if side == actor_side && slot == actor_slot {
                             continue;
                         }
                         let Some(p) = self.side(side).active_mon(slot as usize) else {
@@ -15193,7 +15195,7 @@ self.trigger_emergency_exits();
                         }
                     }
                 }
-                if let Some(holder) = best {
+                if let Some(holder) = best.filter(|&h| h != orig) {
                     targets = TargetBuf::single(holder);
                 }
             }
