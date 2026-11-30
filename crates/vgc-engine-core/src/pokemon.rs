@@ -868,6 +868,12 @@ pub struct Pokemon {
     /// lockedmove's `trueDuration` (data/conditions.ts); `lockin_turns` is its `duration`.
     #[serde(default)]
     pub lockin_true: u8,
+    /// The foe slot + 1 that Showdown's resolveAction picked for this mon's last
+    /// targetless move action (0 = none): the `lastMoveTargetLoc` a lockedmove turn
+    /// is aimed at (sim/side.ts chooseMove, sim/battle-queue.ts resolveAction).
+    /// Written only under Showdown's PRNG.
+    #[serde(default)]
+    pub ps_resolve_pick: u8,
     /// Tera type. PS `pokemon.teraType` — encoded as a type code
     /// 0..=17 (same indexing as `species().types`). 255 = none assigned
     /// (legacy / set without teratype). Set at team load from the JSON
@@ -1174,6 +1180,7 @@ impl Pokemon {
             lockin_turns: 0,
             lockin_move_slot: 255,
             lockin_true: 0,
+            ps_resolve_pick: 0,
             lost_focus: false,
             volatiles: VolatileSet::default(),
             slow_start_active_turns: 0,

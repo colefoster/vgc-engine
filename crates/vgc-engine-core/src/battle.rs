@@ -4670,8 +4670,15 @@ self.trigger_emergency_exits();
                 // resolveAction draws no random target; getActionSpeed's
                 // getTarget still draws for the randomNormal move.
                 if mon.lockin_turns > 0 && mon.lockin_move_slot != 255 {
+                    let last_pick = mon.ps_resolve_pick;
                     if let Some(&id) = mon.moves.get(mon.lockin_move_slot as usize) {
                         self.ps_get_target_draw(side, actor_slot, id, None);
+                    }
+                    // Its `originalTarget` is whoever stands at that location now
+                    // (sim/battle-queue.ts resolveAction): Stalwart / Propeller Tail
+                    // aim the locked move there (sim/battle.ts getTarget).
+                    if last_pick != 0 {
+                        self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = last_pick - 1;
                     }
                     continue;
                 }
@@ -4703,6 +4710,9 @@ self.trigger_emergency_exits();
                         let alive = (0..n_active.min(2)).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive()));
                         if let Some(slot) = alive.clone().nth(pick).or(alive.last()) {
                             self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = slot as u8;
+                            if let Some(mon) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
+                                mon.ps_resolve_pick = slot as u8 + 1;
+                            }
                         }
                     }
                 }
