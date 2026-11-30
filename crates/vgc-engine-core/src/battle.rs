@@ -3586,6 +3586,9 @@ self.trigger_emergency_exits();
     fn ps_bounced_hit_loop(&mut self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>, before: &StatusEffectSnapshot) {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps()
+            // A side move goes through tryMoveHit, which has no hit loop
+            // (sim/battle-actions.ts:569).
+            && !matches!(m.target, 8 | 9 | 11 | 12)
             && self.ps_status_move_landed(side, slot, m, target)
             && (self.ps_status_sub_null
                 || self.status_move_result(side, slot, m, target, before, false) == crate::pokemon::MoveResult::Succeeded)
