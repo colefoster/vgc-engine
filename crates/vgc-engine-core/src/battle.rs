@@ -18755,8 +18755,15 @@ self.trigger_emergency_exits();
         // and the slot's fractional key is recomputed for the forced move,
         // so insertChoice and the re-sort below use it.
         let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-        let quick = crate::order::quick_fractional_roll(self, ts, tslot, mid, &mut rng);
+        let src = crate::order::quick_fractional_source(self, ts, tslot, mid, &mut rng);
+        let quick = src != 0;
         self.rng = rng;
+        // quickdraw / quickclaw onFractionalPriority's `-activate`, after
+        // Encore's `-start`.
+        if quick {
+            let what = if src == 1 { "ability: Quick Draw" } else { "item: Quick Claw" };
+            pmon!(self, "-activate", ts, tslot, "|{what}");
+        }
         let (si, sl) = (ts as usize, (tslot as usize).min(1));
         if let Some(q) = self.quick_frac.as_mut() {
             q[si][sl] = quick;
