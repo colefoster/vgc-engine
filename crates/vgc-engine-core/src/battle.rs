@@ -10124,8 +10124,14 @@ self.trigger_emergency_exits();
                 let eff_acc = (base + (attacker.level as u32 - defender.level as u32)).min(100);
                 // No Guard (PS `onAnyAccuracy` → true) auto-hits OHKO moves
                 // too: skip the accuracy roll entirely (no PRNG draw), same
-                // as a sure-hit move.
-                if !no_guard_pair {
+                // as a sure-hit move. hitStepAccuracy's Accuracy event also
+                // reaches the target's Glaive Rush (onAccuracy) and the user's
+                // Lock-On (onSourceAccuracy) (data/moves.ts glaiverush, lockon).
+                let locked_on = attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| {
+                    v.payload == (tside as u8 as u32) << 1 | tslot as u32 | (self.side(tside).active[tslot as usize] as u32) << 8
+                });
+                let sure_hit = locked_on || defender.volatiles.has(crate::pokemon::VolatileKind::GlaiveRush);
+                if !no_guard_pair && !sure_hit {
                     // OHKO accuracy: threshold-aware draw, eff_acc is the
                     // level-adjusted hit %. PS `sim/battle-actions.ts`
                     // OHKO check. Behavior unchanged.
