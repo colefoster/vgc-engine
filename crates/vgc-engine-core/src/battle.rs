@@ -20157,10 +20157,32 @@ self.trigger_emergency_exits();
                 } else {
                     0
                 };
+                // Liquid Ooze on the seeded mon (data/abilities.ts liquidooze
+                // onSourceTryHeal covers `leechseed`): the seeder takes the
+                // heal as damage instead. Big Root's chainModify is still
+                // pending in the TryHeal event when the handler reads the
+                // amount, so the damage is the raw chip. Magic Guard's
+                // onDamage stops it with an `-activate` naming the Ooze holder.
+                let ooze = actual > 0
+                    && self.side(target_side).active_mon(target_slot as usize)
+                        .is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
+                let mut ooze_guarded = false;
+                if ooze {
+                    if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
+                        if crate::ability::has_magic_guard(s) {
+                            ooze_guarded = true;
+                        } else {
+                            s.current_hp = s.current_hp.saturating_sub(actual);
+                            if s.current_hp == 0 {
+                                s.fainted = true;
+                            }
+                        }
+                    }
+                }
                 // Heal source by the actual damage dealt (capped at
                 // missing HP). If source fainted or isn't in the same
                 // active slot anymore (switch), PS skips the heal too.
-                if actual > 0 {
+                if actual > 0 && !ooze {
                     if let Some(s) = self
                         .side_mut(source_side)
                         .active_mon_mut(source_slot as usize)
@@ -20183,7 +20205,14 @@ self.trigger_emergency_exits();
                 if self.plog() {
                     let of = self.p_ident(source_side, source_slot);
                     self.p_damage(target_side, target_slot, &format!("|[from] Leech Seed|[of] {of}"));
-                    if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before) {
+                    if ooze {
+                        let holder = self.p_ident(target_side, target_slot);
+                        if ooze_guarded {
+                            pmon!(self, "-activate", target_side, target_slot, "|ability: Liquid Ooze");
+                        } else {
+                            self.p_damage(source_side, source_slot, &format!("|[from] ability: Liquid Ooze|[of] {holder}"));
+                        }
+                    } else if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before) {
                         self.p_hp("-heal", source_side, source_slot, "|[silent]");
                     }
                 }
