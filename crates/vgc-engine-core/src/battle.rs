@@ -14074,10 +14074,12 @@ self.trigger_emergency_exits();
             // aquaring, strengthsap}. We only fire it on drain
             // moves here; leech-seed / ingrain are handled when
             // their PRs land.
+            // The effective item: Magic Room / Klutz / Embargo switch Big
+            // Root off (sim/pokemon.ts ignoringItem).
             let attacker_item_id_now = self
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
-                .map(|a| a.item_id)
+                .map(|a| a.effective_item_id())
                 .unwrap_or(u16::MAX);
             // Liquid Ooze's handler reads the amount while Big Root's
             // chainModify is still pending in the TryHeal event, so its
