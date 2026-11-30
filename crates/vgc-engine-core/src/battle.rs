@@ -8100,6 +8100,19 @@ self.trigger_emergency_exits();
         // effective weather/terrain must be refreshed here or the EOT residual
         // pass (and the debug-rescan assertion) sees a stale cache.
         self.sync_weather_terrain_cache();
+        // The switch actions' runAction ends with faintMessages: a replacement
+        // its entry hazards knocked out faints now, before the next move
+        // (sim/battle.ts runAction).
+        if self.plog() && n_sw > 0 {
+            for side in [SideRef::P1, SideRef::P2] {
+                for slot in 0..n_sw as u8 {
+                    if self.replaced_mid_turn[side as usize][(slot as usize).min(1)] {
+                        self.p_queue_faint_if_down(side, slot);
+                    }
+                }
+            }
+            self.p_faint_messages();
+        }
     }
 
     /// PR-LC5: single-walk Ruin field scan used by `resolve_move_with_pending`.
