@@ -13252,7 +13252,7 @@ self.trigger_emergency_exits();
                             pmon!(self, "-activate", opp2, ts, "|move: Protect");
                         } else {
                             // The move's own onTryImmunity answers first, with no hint.
-                            if !self.gender_try_immunity_fails(m.slug, actor_side, actor_slot, opp2, ts)
+                            if !self.own_immunity_before_prankster(move_id, m.slug, actor_side, actor_slot, opp2, ts)
                                 && !prankster_immunity_is_known(m.slug, self.side(opp2).active_mon(ts as usize))
                             {
                                 self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
@@ -18832,6 +18832,15 @@ self.trigger_emergency_exits();
     /// attract / captivate onTryImmunity (data/moves.ts): false unless the user and
     /// the target have opposite genders. hitStepTryImmunity asks it before the
     /// Prankster check, so its `-immune` comes without the Dark hint.
+    /// The move's own immunity answers before the Prankster check, with a plain
+    /// `-immune`: its onTryImmunity (Attract's gender, Worry Seed's Insomnia /
+    /// Truant, Leech Seed's Grass, Trick's Sticky Hold) or Thunder Wave's type
+    /// (sim/battle-actions.ts hitStepTypeImmunity, hitStepTryImmunity).
+    fn own_immunity_before_prankster(&self, move_id: u16, slug: &str, us: SideRef, usl: u8, ts: SideRef, tsl: u8) -> bool {
+        self.gender_try_immunity_fails(slug, us, usl, ts, tsl)
+            || (!matches!(move_id, data::move_id::ATTRACT | data::move_id::CAPTIVATE) && self.status_gate_has_own_immunity(move_id, ts, tsl))
+    }
+
     fn gender_try_immunity_fails(&self, slug: &str, us: SideRef, usl: u8, ts: SideRef, tsl: u8) -> bool {
         if !matches!(slug, "attract" | "captivate") {
             return false;
@@ -18927,7 +18936,7 @@ self.trigger_emergency_exits();
                 // hitStepTryImmunity asks the move's own onTryImmunity first: Attract or
                 // Captivate into the wrong gender is a plain `-immune`, with no hint
                 // (sim/battle-actions.ts hitStepTryImmunity; data/moves.ts attract, captivate).
-                let own_immunity = self.gender_try_immunity_fails(m.slug, us, usl, ts, tsl);
+                let own_immunity = self.own_immunity_before_prankster(move_id, m.slug, us, usl, ts, tsl);
                 if !own_immunity && !prankster_immunity_is_known(m.slug, self.side(ts).active_mon(tsl as usize)) {
                     self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
                 }
