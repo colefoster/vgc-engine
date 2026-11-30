@@ -1594,7 +1594,8 @@ impl Battle {
     }
 
     /// clearTerrain / setTerrain's eachEvent('TerrainChange'): every active's
-    /// Mimicry, in Speed order (sim/field.ts, sim/battle.ts eachEvent).
+    /// Mimicry and terrain seed, mon by mon in Speed order (sim/field.ts,
+    /// sim/battle.ts eachEvent; data/items.ts electricseed et al.).
     pub(crate) fn apply_mimicry_all(&mut self) {
         let mut v = [(0i64, SideRef::P1, 0u8); 4];
         let mut k = 0;
@@ -1609,6 +1610,7 @@ impl Battle {
         v[..k].sort_by(|a, b| b.0.cmp(&a.0));
         for &(_, side, slot) in &v[..k] {
             self.apply_mimicry(side, slot);
+            crate::item::try_consume_terrain_seed(self, side, slot);
         }
     }
 
