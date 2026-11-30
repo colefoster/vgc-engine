@@ -22278,11 +22278,6 @@ self.trigger_emergency_exits();
             let reacts = self.side(side).active_mon(slot as usize).is_some_and(|m| {
                 matches!(m.effective_ability_id(), data::ability_id::DEFIANT | data::ability_id::COMPETITIVE)
             });
-            let held = if lowered > 1 && reacts {
-                self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered, "|-unboost|"))
-            } else {
-                None
-            };
             // The reaction to an earlier stat's drop comes before the drop of the
             // stat it raises: Memento's Atk drop gives Competitive its +2 while
             // Sp. Atk is still at its old stage (a `-boost|spa|0` at +6), then
@@ -22292,6 +22287,24 @@ self.trigger_emergency_exits();
                 let first = (0..7).find(|&i| m.boosts[i] < before[i]).unwrap_or(7);
                 (r, m.boosts[r] - before[r], first)
             });
+            // A raised stat already at -6 gets a capped 0 (getCappedBoost runs once,
+            // before the loop): its zero line follows the earlier stat's reaction and
+            // reads `-boost` once the stage is off -6 (sim/battle.ts boost).
+            let zero_line = (reacts && r < 7 && before[r] == -6 && first < r && self.plog())
+                .then(|| format!("|-unboost|{}|{}|0", self.p_ident(side, slot), crate::battle_protocol::BOOST_NAMES[r]));
+            let mut held = None;
+            if let Some(z) = zero_line.as_ref() {
+                held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered + 1, "|-unboost|"));
+                if held.as_ref().is_some_and(|h| !h.contains(z)) {
+                    for line in held.take().unwrap_or_default() {
+                        self.p_push(line);
+                    }
+                }
+            }
+            let zero_held = held.is_some();
+            if !zero_held && lowered > 1 && reacts {
+                held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered, "|-unboost|"));
+            }
             let deferred = reacts && r_delta < 0 && first < r;
             if deferred {
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -22299,14 +22312,26 @@ self.trigger_emergency_exits();
                 }
             }
             let mut stat = first;
-            for i in 0..lowered {
+            let mut li = 0;
+            for _ in 0..lowered {
                 if deferred && stat == r {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.boosts[r] = (m.boosts[r] + r_delta).max(-6);
                     }
                 }
-                if let Some(line) = held.as_ref().and_then(|h| h.get(i)) {
-                    self.p_push(line.clone());
+                if let Some(line) = held.as_ref().and_then(|h| h.get(li)) {
+                    let line = line.clone();
+                    li += 1;
+                    if zero_line.as_ref() == Some(&line) {
+                        let off = self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[r] > -6);
+                        self.p_push(if off { line.replacen("|-unboost|", "|-boost|", 1) } else { line });
+                        if let Some(next) = held.as_ref().and_then(|h| h.get(li)) {
+                            self.p_push(next.clone());
+                            li += 1;
+                        }
+                    } else {
+                        self.p_push(line);
+                    }
                 }
                 crate::ability::react_to_opposing_stat_drop(self, side, slot);
                 // The next lowered stat, in boost order. The deferred one still
@@ -22314,6 +22339,14 @@ self.trigger_emergency_exits();
                 stat = (stat + 1..7)
                     .find(|&j| (deferred && j == r) || self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[j] < before[j]))
                     .unwrap_or(7);
+            }
+            // A zero line after the last lowered stat.
+            while let Some(line) = held.as_ref().and_then(|h| h.get(li)) {
+                let line = line.clone();
+                li += 1;
+                let off = zero_line.as_ref() == Some(&line)
+                    && self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[r] > -6);
+                self.p_push(if off { line.replacen("|-unboost|", "|-boost|", 1) } else { line });
             }
         }
         if eject {
