@@ -11621,6 +11621,14 @@ self.trigger_emergency_exits();
         let saved = (mon.moves[3], mon.pp[3], mon.last_used_move_slot, mon.last_used_move_target, mon.moves_used);
         mon.moves[3] = called;
         mon.pp[3] = 1;
+        // A damaging called move runs the hit loop's EmergencyExit like any
+        // other (data/mods/champions/scripts.ts:583), though the action's
+        // chosen move (Copycat, Sleep Talk, Metronome) is a status move.
+        if self.moves()[called as usize].category != 2 {
+            if let Some((_, damaging)) = self.hp_before_action.as_mut() {
+                *damaging = true;
+            }
+        }
         let outer = self.called_from;
         self.called_from = from;
         self.called_ran = true;
