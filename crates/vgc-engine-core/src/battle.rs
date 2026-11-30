@@ -2094,6 +2094,18 @@ impl Battle {
     /// fainted on the bench.
     fn faint_forme_cleanup(&mut self) {
         self.p_faint_messages();
+        // A fainted Cloud Nine / Air Lock holder's onEnd runs in faintMessages:
+        // eachEvent('WeatherChange') reaches Forecast at once (data/abilities.ts
+        // cloudnine onEnd, forecast onWeatherChange).
+        let n = self.format().active_count();
+        if [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+            (0..n).any(|sl| self.side(sd).active_mon(sl).is_some_and(|m| {
+                m.fainted && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+            }))
+        }) {
+            self.sync_weather_terrain_cache();
+            self.refresh_forecast_formes();
+        }
         if self.receiver_possible != Some(false) {
             self.faint_events();
         }
