@@ -21862,9 +21862,18 @@ self.trigger_emergency_exits();
             && !matches!(move_id, data::move_id::CURSE)
         {
             if let Some((ts, tslot)) = opp_target {
+                // Entrainment's own onTryHit fails in spreadMoveHit before the
+                // TryPrimaryHit step (data/mods/champions/scripts.ts:332, :345;
+                // data/moves.ts entrainment): its arm reports that failure.
+                let entrain_fails = move_id == data::move_id::ENTRAINMENT && {
+                    let src = self.side(actor_side).active_mon(actor_slot as usize).map(current_ability).unwrap_or(u16::MAX);
+                    let cur = self.side(ts).active_mon(tslot as usize).map(current_ability).unwrap_or(u16::MAX);
+                    cur == src || ps_cantsuppress(cur) || cur == data::ability_id::TRUANT || ps_noentrain(src)
+                };
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot)
                     && !(m.is_powder && self.target_is_powder_immune(ts, tslot))
                     && !self.status_gate_has_own_immunity(move_id, ts, tslot)
+                    && !entrain_fails
                 {
                     // onTryPrimaryHit: getDamage is undefined for a status move, so
                     // `-fail`, `[still]` and null (data/moves.ts substitute).
