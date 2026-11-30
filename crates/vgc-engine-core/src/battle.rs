@@ -8474,6 +8474,13 @@ self.trigger_emergency_exits();
         }
 
         let m = &self.moves()[move_id as usize];
+        // The move that runs decides whether the hit loop's EmergencyExit events
+        // fire, not the slot chosen: Struggle has no slot, and Encore swaps it.
+        if m.category != 2 {
+            if let Some((_, damaging)) = self.hp_before_action.as_mut() {
+                *damaging = true;
+            }
+        }
 
         #[allow(unused_mut)]
         let mut ps_pick: Option<Target> = None;
