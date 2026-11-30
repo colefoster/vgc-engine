@@ -27047,7 +27047,17 @@ self.trigger_emergency_exits();
             | data::move_id::SYNTHESIS | data::move_id::MORNINGSUN
             | data::move_id::MOONLIGHT | data::move_id::SHOREUP => {
                 // The mod's Milk Drink can aim at the ally: `heal` lands on the target
-                // (data/mods/champions/moves.ts milkdrink).
+                // (data/mods/champions/moves.ts milkdrink). An ally behind a
+                // Substitute stops it: substitute onTryPrimaryHit's getDamage finds
+                // nothing, `-fail` on the user (data/moves.ts substitute).
+                if let Some(t) = target.filter(|t| move_id == data::move_id::MILKDRINK && t.side == actor_side && t.slot != actor_slot) {
+                    if self.side(t.side).active_mon(t.slot as usize).is_some_and(|p| p.is_alive())
+                        && self.status_blocked_by_substitute(t.side, t.slot, actor_side, actor_slot)
+                    {
+                        self.p_try_fail(actor_side, actor_slot);
+                        return;
+                    }
+                }
                 let actor_slot = match target {
                     Some(t) if move_id == data::move_id::MILKDRINK && t.side == actor_side
                         && self.side(t.side).active_mon(t.slot as usize).is_some_and(|p| p.is_alive()) => t.slot,
