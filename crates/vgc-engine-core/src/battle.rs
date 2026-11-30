@@ -1543,12 +1543,7 @@ impl Battle {
         self.cached_terrain = self.recompute_effective_terrain();
         // Mimicry's onTerrainChange (data/abilities.ts mimicry).
         if old_terrain != self.cached_terrain {
-            let n = self.format().active_count() as u8;
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..n {
-                    self.apply_mimicry(side, slot);
-                }
-            }
+            self.apply_mimicry_all();
         }
         // PS field.setWeather / clearWeather / setTerrain / clearTerrain
         // each end with eachEvent('WeatherChange' / 'TerrainChange')
@@ -1565,6 +1560,25 @@ impl Battle {
                 }
                 self.ps_field_seen = Some((self.weather, self.terrain));
             }
+        }
+    }
+
+    /// clearTerrain / setTerrain's eachEvent('TerrainChange'): every active's
+    /// Mimicry, in Speed order (sim/field.ts, sim/battle.ts eachEvent).
+    pub(crate) fn apply_mimicry_all(&mut self) {
+        let mut v = [(0i64, SideRef::P1, 0u8); 4];
+        let mut k = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) as u8 {
+                if self.side(side).active_mon(slot as usize).is_some() {
+                    v[k] = (self.handler_speed(side, slot), side, slot);
+                    k += 1;
+                }
+            }
+        }
+        v[..k].sort_by(|a, b| b.0.cmp(&a.0));
+        for &(_, side, slot) in &v[..k] {
+            self.apply_mimicry(side, slot);
         }
     }
 
