@@ -1534,6 +1534,14 @@ impl Pokemon {
         self.foe_hit_slot = if n == 0 { 0 } else { ((kept[n - 1] - 1) & 1) + 1 };
     }
 
+    /// Whether `id` is in the real moveset (PS `moveSlots`): slot 3 may be lent
+    /// to a called locking move.
+    pub fn knows_move(&self, id: u16) -> bool {
+        self.moves.iter().enumerate().any(|(i, &m)| {
+            if i == 3 && self.borrowed_slot.0 != u16::MAX { self.borrowed_slot.0 == id } else { m == id }
+        })
+    }
+
     /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX

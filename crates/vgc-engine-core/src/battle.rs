@@ -17274,7 +17274,7 @@ self.trigger_emergency_exits();
                 foe.active_mon(s).is_some_and(|m| {
                     m.is_alive()
                         && m.volatiles.has(crate::pokemon::VolatileKind::Imprison)
-                        && m.moves.contains(&move_id)
+                        && m.knows_move(move_id)
                 })
             })
     }

@@ -536,7 +536,7 @@ impl Battle {
         let foe = self.side(side.opposing());
         mv != data::move_id::STRUGGLE
             && (0..self.format().active_count()).any(|s| {
-                foe.active_mon(s).is_some_and(|f| f.is_alive() && f.volatiles.has(VolatileKind::Imprison) && f.moves.contains(&mv))
+                foe.active_mon(s).is_some_and(|f| f.is_alive() && f.volatiles.has(VolatileKind::Imprison) && f.knows_move(mv))
             })
     }
 
