@@ -12290,6 +12290,12 @@ self.trigger_emergency_exits();
         let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4) } else { saved };
         self.called_saved3 = outer_saved3;
         self.called_ran = true;
+        // The caller reached its onHit, so its own hit loop runs whatever the
+        // called move's accuracy did (data/moves.ts copycat, sleeptalk).
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_status_missed = false;
+        }
         if let Some(mon) = self.side_mut(side).team.get_mut(caller_idx) {
             mon.last_used_move_slot = saved.2;
             // twoturnmove onStart: a called charge move keeps its target's location
