@@ -11490,12 +11490,14 @@ self.trigger_emergency_exits();
                 if used {
                     // useItem's gem message (sim/pokemon.ts:1829), in TryPrimaryHit
                     // ahead of a Substitute's (data/items.ts normalgem).
-                    if defender.substitute_hp() > 0 {
-                        self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
-                    }
+                    // Without a Substitute here it still sits in this target's
+                    // TryPrimaryHit, ahead of a later target's Substitute.
+                    let saved = (defender.substitute_hp() == 0).then(|| self.p_key_save()).flatten();
+                    self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
                     if self.plog() {
                         pmon!(self, "-enditem", actor_side, actor_slot, "|Normal Gem|[from] gem|[move] {}", m.name);
                     }
+                    self.p_key_restore(saved);
                     // addVolatile('gem'), duration 1 (data/conditions.ts gem,
                     // data/items.ts normalgem): in the residual's sort.
                     #[cfg(feature = "ps-rng")]
