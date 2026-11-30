@@ -2908,21 +2908,8 @@ pub fn on_damaging_hit(
         }
     }
 
-    // Magician — PS data/abilities.ts:magician `onAfterMoveSecondarySelf`:
-    // after the holder's DAMAGING move hits, if the holder has NO item it
-    // steals the target's item. takeItem fails for Sticky Hold holders and
-    // unremovable items (a mon's own Mega Stone), and the steal is skipped on
-    // Fling (the item was already flung). On a multihit move this naturally
-    // fires once: after the first steal the holder is no longer item-less.
-    // Hoopa / Delphox / Klefki signature. Bulbapedia:
-    // <https://bulbapedia.bulbagarden.net/wiki/Magician_(Ability)>.
-    // Thief's and Covet's own onAfterHit takes the item first, earlier in the hit
-    // (data/moves.ts thief, covet): the holder's hands are full by AfterMoveSecondarySelf.
-    if attacker_ability_id == data::ability_id::MAGICIAN && target_alive
-        && !matches!(move_id, data::move_id::THIEF | data::move_id::COVET)
-    {
-        magician_steal(battle, target_side, target_slot, move_id, attacker_side, attacker_slot);
-    }
+    // Magician (data/abilities.ts magician onAfterMoveSecondarySelf) runs once the
+    // move is over, after its recoil: see the move's closing steps in battle.rs.
 
 }
 
