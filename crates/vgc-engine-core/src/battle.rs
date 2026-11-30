@@ -17503,7 +17503,13 @@ self.trigger_emergency_exits();
         // steelroller onHit / onAfterSubDamage `this.field.clearTerrain()`).
         // Ice Spinner (data/moves.ts icespinner onAfterHit / onAfterSubDamage)
         // does the same.
-        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit {
+        // Standard formats only run onAfterHit while the user stands
+        // (sim/battle-actions.ts:1180 `moveData.onAfterHit && pokemon.hp`);
+        // Champions drops that check (data/mods/champions/scripts.ts:411).
+        let after_hit_ok = move_id != data::move_id::ICESPINNER
+            || self.champions
+            || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.current_hp > 0);
+        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit && after_hit_ok {
             // clearTerrain's `-fieldend`: Steel Roller's onHit runs with the
             // move's effects, before DamagingHit (Rocky Helmet ...); Ice
             // Spinner's onAfterHit after it (sim/battle-actions.ts:1119-1127).
