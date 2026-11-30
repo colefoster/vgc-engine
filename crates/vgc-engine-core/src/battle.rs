@@ -1276,9 +1276,12 @@ impl Battle {
         });
         self.defer_white_herb = true;
         self.p_pre_announce(&leads[..k]);
-        for &(side, slot) in &leads[..k] {
+        for i in 0..k {
+            self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
+            let (side, slot) = leads[i];
             crate::ability::on_switch_in(self, side, slot);
         }
+        self.batch_balloons_end(&speed_order[..k]);
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
         for &(side, slot) in &leads[..k] {
@@ -1293,6 +1296,61 @@ impl Battle {
         self.defer_white_herb = false;
         for &(side, slot) in &speed_order[..k] {
             crate::item::try_consume_white_herb(self, side, slot);
+        }
+    }
+
+    /// Air Balloon's onStart is a priority-0 SwitchIn handler: in a switch-in
+    /// batch it runs at its holder's Speed among the priority-0 abilities,
+    /// whatever the holder's own ability priority (sim/battle.ts fieldEvent).
+    /// Called before the `i`th handler of `by_prio` runs; `speed` is the
+    /// batch in Speed order.
+    pub(crate) fn batch_balloons_before(&mut self, i: usize, by_prio: &[(SideRef, u8)], speed: &[(SideRef, u8)]) {
+        if !self.plog() {
+            return;
+        }
+        let prio = |b: &Self, s: SideRef, sl: u8| {
+            b.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id()))
+        };
+        let (side, slot) = by_prio[i];
+        let p = prio(self, side, slot);
+        if p > 0 {
+            // Its own SwitchIn handler skips the balloon; it waits for its place.
+            let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+            if let Some(l) = self.protocol.log_mut() {
+                l.balloon_announced |= bit;
+            }
+            return;
+        }
+        // A priority-0 ability: the faster balloons of the other holders first.
+        // The first negative-priority ability: every balloon left.
+        let upto = if p == 0 {
+            speed.iter().position(|&o| o == (side, slot)).unwrap_or(0)
+        } else if i == 0 || prio(self, by_prio[i - 1].0, by_prio[i - 1].1) >= 0 {
+            speed.len()
+        } else {
+            0
+        };
+        for &(s2, sl2) in &speed[..upto] {
+            if prio(self, s2, sl2) != 0 {
+                self.p_air_balloon_early(s2, sl2);
+            }
+        }
+    }
+
+    /// The batch's end: the balloons of positive-priority holders not yet
+    /// announced (no slower priority-0 or negative-priority handler followed).
+    pub(crate) fn batch_balloons_end(&mut self, speed: &[(SideRef, u8)]) {
+        if !self.plog() {
+            return;
+        }
+        for &(s, sl) in speed {
+            if self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0) {
+                self.p_air_balloon_early(s, sl);
+                let bit = 1u8 << (s as u8 * 2 + sl.min(1));
+                if let Some(l) = self.protocol.log_mut() {
+                    l.balloon_announced &= !bit;
+                }
+            }
         }
     }
 
@@ -6871,23 +6929,19 @@ self.trigger_emergency_exits();
             }
             self.p_pre_announce(&order[..n]);
         }
-        for &(_, side, slot) in &entered[..n] {
+        let mut by_prio = [(SideRef::P1, 0u8); 4];
+        for (o, &(_, s, sl)) in by_prio.iter_mut().zip(&entered[..n]) {
+            *o = (s, sl);
+        }
+        for i in 0..n {
             // The batch's priority-0 SwitchIn handlers run in Speed order: a faster
-            // replacement's Air Balloon (its own ability waits at -1 / -2) is
-            // announced before this one's ability (sim/battle.ts fieldEvent).
-            let prio = |b: &Self, s: SideRef, sl: u8| {
-                b.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id()))
-            };
-            if self.plog() && prio(self, side, slot) == 0 {
-                let pos = item_order[..n].iter().position(|&o| o == (side, slot)).unwrap_or(0);
-                for &(s2, sl2) in &item_order[..pos] {
-                    if prio(self, s2, sl2) < 0 {
-                        self.p_air_balloon_early(s2, sl2);
-                    }
-                }
-            }
+            // replacement's Air Balloon (its own ability at -1 / -2, or already run
+            // at a positive priority) is announced before this one's ability.
+            self.batch_balloons_before(i, &by_prio[..n], &item_order[..n]);
+            let (side, slot) = by_prio[i];
             crate::ability::on_switch_in(self, side, slot);
         }
+        self.batch_balloons_end(&item_order[..n]);
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
         for &(_, side, slot) in &entered[..n] {

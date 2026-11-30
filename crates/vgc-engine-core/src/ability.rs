@@ -654,7 +654,8 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
         }
     }
     if !late {
-        battle.p_air_balloon(side, slot);
+        // A batch defers a positive-priority holder's balloon (batch_balloons_before).
+        battle.p_air_balloon_late(side, slot);
     }
 }
 
