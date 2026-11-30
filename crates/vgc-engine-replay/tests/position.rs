@@ -229,6 +229,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("boost_changes", serde_json::json!(0)),
                     ("zero_hit_this_move", serde_json::json!(false)),
                     ("mega_keeps_stall", serde_json::json!([[false, false], [false, false]])),
+                    ("curse_self_queued", serde_json::json!([[false, false], [false, false]])),
                 ] {
                     if battle[key] == rest {
                         battle.as_object_mut().unwrap().remove(key);

@@ -2385,6 +2385,16 @@ pub fn on_damaging_hit(
                     }
                 }
                 battle.ps_note_hit_ko(attacker_side, attacker_slot);
+                // Focus Band's onDamage rolls on this damage event too
+                // (data/items.ts focusband). `p_damage` draws it for other
+                // sources, but the battle's rng is lent to this call.
+                #[cfg(feature = "ps-rng")]
+                if rng.is_ps()
+                    && battle.side(attacker_side).active_mon(attacker_slot as usize)
+                        .is_some_and(|a| a.effective_item_id() == data::item_id::FOCUSBAND)
+                {
+                    let _ = rng.ps_random_range("focusband", 0, 10);
+                }
                 // roughskin / ironbarbs onDamagingHit: damage(..., source=target).
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);

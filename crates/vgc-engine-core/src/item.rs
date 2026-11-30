@@ -1732,6 +1732,16 @@ pub(crate) fn try_consume_eject_button(
     if battle.force_switch_flags[target_side as usize][(target_slot as usize).min(1)] {
         return false;
     }
+    // One Eject Button per move: not while another active is already
+    // switching out by item or ability (`pokemon.switchFlag === true`,
+    // data/items.ts ejectbutton).
+    for side in [SideRef::P1, SideRef::P2] {
+        for slot in 0..battle.format().active_count() {
+            if battle.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && m.pending_switch_is_forced()) {
+                return false;
+            }
+        }
+    }
     // Consume the item, then force-switch.
     let phases = battle.decision_phases;
     battle.p_item_line("-enditem", target_side, target_slot, item_id, "");
