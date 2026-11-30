@@ -11913,7 +11913,10 @@ self.trigger_emergency_exits();
         if ends {
             self.end_locked_move(side, slot);
             // The action's Update: Persim / Lum Berry, Own Tempo (sim/battle.ts runAction).
-            crate::item::on_update_cures(self, side, slot);
+            // runMove's closing checkWin comes first: a battle the move won has none.
+            if !self.p1.is_defeated() && !self.p2.is_defeated() {
+                crate::item::on_update_cures(self, side, slot);
+            }
         }
     }
 
