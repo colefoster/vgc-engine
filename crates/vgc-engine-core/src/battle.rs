@@ -3208,6 +3208,9 @@ impl Battle {
                     self.attract_update();
                     // runAction's faintMessages (sim/battle.ts:2835), before its Update.
                     self.faint_forme_cleanup();
+                    // ...and that Update ends an Attract whose source the faintMessages just took
+                    // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
+                    self.attract_update();
                     self.run_pending_drags();
 self.trigger_emergency_exits();
                     // runAction's Update comes before a switch request
@@ -3251,6 +3254,9 @@ self.trigger_emergency_exits();
                 self.white_herb_after_move();
         self.attract_update();
                 self.faint_forme_cleanup();
+                // ...and that Update ends an Attract whose source the faintMessages just took
+                // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
+                self.attract_update();
                 self.run_pending_drags();
                 self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
@@ -5232,6 +5238,9 @@ self.trigger_emergency_exits();
         self.white_herb_after_move();
         self.attract_update();
         self.faint_forme_cleanup();
+        // ...and that Update ends an Attract whose source the faintMessages just took
+        // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
+        self.attract_update();
         self.run_pending_drags();
         self.trigger_emergency_exits();
         self.ps_post_action_update();
