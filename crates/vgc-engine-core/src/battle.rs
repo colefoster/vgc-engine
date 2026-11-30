@@ -11635,7 +11635,7 @@ self.trigger_emergency_exits();
                 });
                 let hits_sub = defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates;
                 let halved = !hits_sub && crate::item::try_consume_type_resist_berry(
-                    self, tside, tslot, move_id, berry_move_type, &defender,
+                    self, tside, tslot, move_id, berry_move_type, &defender, Some((actor_side, actor_slot)),
                 );
                 // The ×0.5 is already in the damage calc's ModifyDamage chain
                 // (`defender_resist_berry`); here the berry is only eaten.
@@ -20117,7 +20117,7 @@ self.trigger_emergency_exits();
             }
             if future_berry {
                 if let Some(d) = self.side(tside).active_mon(tslot as usize).cloned() {
-                    let _ = crate::item::try_consume_type_resist_berry(self, tside, tslot, entry.move_id, future_type, &d);
+                    let _ = crate::item::try_consume_type_resist_berry(self, tside, tslot, entry.move_id, future_type, &d, None);
                 }
             }
             // trySpreadMoveHit's TryPrimaryHit: a Substitute takes it, unless the
