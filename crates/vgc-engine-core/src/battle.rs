@@ -447,6 +447,11 @@ pub struct Battle {
     /// then, which Cud Chew's onEatItem reads (`!this.queue.peek()`).
     #[serde(skip)]
     pub(crate) in_residual: bool,
+    /// A terrain that started inside this residual (Seed Sower answering a
+    /// Future Sight hit): its handlers were not in the list fieldEvent
+    /// collected, so neither its heal nor its countdown runs this turn.
+    #[serde(skip)]
+    pub(crate) terrain_set_in_residual: bool,
     /// Bit `side * 2 + slot` set while a just-entered replacement's
     /// Unnerve has not started yet (PS abilities.ts:5258-5270: it blocks
     /// berries only once onStart set `effectState.unnerved`).
@@ -1049,6 +1054,7 @@ impl Battle {
             white_herb_move_defer: false,
             disguise_hit_this_move: false,
             in_residual: false,
+            terrain_set_in_residual: false,
             unnerve_unstarted: 0,
             status_sure_hit: false,
             status_acc_boost: 0,
@@ -5927,6 +5933,7 @@ self.trigger_emergency_exits();
             // The residual action opens with `|` (sim/battle.ts:2812).
             plog!(self, "|");
             self.in_residual = true;
+            self.terrain_set_in_residual = false;
             self.resolve_end_of_turn();
             self.locked_move_residual();
             // `|upkeep|` (sim/battle.ts:2817) precedes the action's Update.
@@ -6085,7 +6092,10 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        if self.terrain_turns > 0 {
+        // A terrain set during the residual keeps its full count: its
+        // onFieldResidual was not in the handler list (sim/battle.ts fieldEvent).
+        let fresh_terrain = std::mem::take(&mut self.terrain_set_in_residual);
+        if self.terrain_turns > 0 && !fresh_terrain {
             self.terrain_turns -= 1;
             if self.terrain_turns == 0 {
                 self.terrain = crate::terrain::Terrain::None;
@@ -20664,7 +20674,7 @@ self.trigger_emergency_exits();
         //     active heals 1/16 max HP (same band as Leftovers; relative order
         //     between two heals is unobservable). Heal Block cancels it
         //     (PS `onTryHeal`); airborne / Fly / Dig occupants are skipped.
-        if matches!(self.terrain, crate::terrain::Terrain::Grassy) {
+        if matches!(self.terrain, crate::terrain::Terrain::Grassy) && !self.terrain_set_in_residual {
             // PR-EOT1: hoist `active_count`.
             let n = self.format().active_count() as u8;
             for side in [SideRef::P1, SideRef::P2] {
@@ -22033,6 +22043,7 @@ self.trigger_emergency_exits();
             return;
         }
         self.terrain = terrain;
+        self.terrain_set_in_residual = self.in_residual;
         // The terrain's onFieldStart, before the TerrainChange event
         // (seeds, paradox abilities; data/moves.ts electricterrain et al.).
         if self.plog() {
