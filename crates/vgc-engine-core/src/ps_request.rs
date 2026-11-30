@@ -551,7 +551,8 @@ impl Battle {
     fn ps_trap_state(&self, side: SideRef, slot: usize) -> (Option<bool>, bool) {
         let Some(m) = self.side(side).active_mon(slot) else { return (None, false) };
         let (types, n_types) = m.effective_types();
-        let ghost = (0..n_types as usize).any(|i| types[i] == 13);
+        // hasType counts the added type (Trick-or-Treat; sim/pokemon.ts getTypes).
+        let ghost = (0..n_types as usize).any(|i| types[i] == 13) || m.added_type == 13;
         let steel = (0..n_types as usize).any(|i| types[i] == 16);
         let mut trapped: Option<bool> = None; // Some(true) = 'hidden'
         let mut maybe = false;
