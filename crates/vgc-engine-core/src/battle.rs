@@ -5394,12 +5394,23 @@ self.trigger_emergency_exits();
         //     sim/battle.ts:2739), after switches and Mega Evolution, before
         //     any move: the user gains the beakblast volatile.
         //     The actions run in the commit sort's Speed order.
-        {
-            for &(side, actor_slot, move_slot) in &charges.0[..charges.1] {
-                let mut charged = false;
+        // counter / mirrorcoat beforeTurnCallback (data/moves.ts): the volatile
+        // their onTry needs, for the move chosen at the start of the turn. Every
+        // chosen move is looked at, not only the priorityChargeMove ones.
+        for (side, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
+            let mut seen = [false; 2];
+            for c in choices {
+                let slot = (c.actor_slot() as usize).min(1);
+                if std::mem::replace(&mut seen[slot], true) {
+                    continue;
+                }
+                let (Choice::Move { actor_slot, move_slot, .. }
+                | Choice::Terastallize { actor_slot, move_slot, .. }
+                | Choice::MegaEvolve { actor_slot, move_slot, .. }) = *c
+                else {
+                    continue;
+                };
                 if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
-                    // counter / mirrorcoat beforeTurnCallback: the volatile their
-                    // onTry needs (data/moves.ts).
                     if a.is_alive() && !a.must_recharge {
                         match a.moves.get(move_slot as usize) {
                             Some(&data::move_id::COUNTER) => a.counter_armed |= 1,
@@ -5407,6 +5418,13 @@ self.trigger_emergency_exits();
                             _ => {}
                         }
                     }
+                }
+            }
+        }
+        {
+            for &(side, actor_slot, move_slot) in &charges.0[..charges.1] {
+                let mut charged = false;
+                if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() && a.moves.get(move_slot as usize) == Some(&data::move_id::BEAKBLAST) {
                         let _ = a.volatiles.add(crate::pokemon::Volatile {
                             kind: crate::pokemon::VolatileKind::BeakBlast,
