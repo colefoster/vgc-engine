@@ -13401,6 +13401,11 @@ self.trigger_emergency_exits();
                 // onTry fails without a Stockpile, before the hit loop
                 // (data/moves.ts swallow).
                 || (m.slug == "swallow" && had_stockpile)
+                // Ally Switch with no partner: onHit's NOT_FAIL after onPrepareHit
+                // added the volatile (data/mods/champions/moves.ts allyswitch).
+                || (m.slug == "allyswitch"
+                    && self.side(actor_side).active_mon(actor_slot as usize)
+                        .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::AllySwitch)))
                 || (matches!(m.slug, "roar" | "whirlwind")
                     && self.force_switch_flags.iter().flatten().any(|&f| f)))
         {
