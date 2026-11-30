@@ -11984,7 +11984,9 @@ self.trigger_emergency_exits();
     }
 
     fn end_charge(&mut self, side: SideRef, slot: u8) {
-        let was = self.side(side).active_mon(slot as usize).is_some_and(|a| a.is_charged());
+        // removeVolatile does nothing at 0 HP: a user its own move knocked out
+        // (recoil, Life Orb) prints no `-end` (sim/pokemon.ts removeVolatile).
+        let was = self.side(side).active_mon(slot as usize).is_some_and(|a| a.is_alive() && a.is_charged());
         if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
             a.set_charged(false);
         }
