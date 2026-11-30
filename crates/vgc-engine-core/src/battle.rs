@@ -20958,7 +20958,20 @@ self.trigger_emergency_exits();
         // Their handlers (order <= 22, or field and side) run before Perish Song's KO.
         self.p_residual_timer_ends();
         self.eot_perish_song(perish_order);
-        if self.eot_decided() { break 'res; }
+        if self.eot_decided() {
+            // The perish faints wait for the next faintMessages, so a Morpeko's
+            // Hunger Switch (order 29) still runs before the win when no handler
+            // between flushes them (sim/battle.ts fieldEvent).
+            for side in [SideRef::P1, SideRef::P2] {
+                for slot in 0..self.format().active_count() as u8 {
+                    if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
+                        self.p_res(29, 0, Some((side, slot)));
+                        self.hunger_switch_update(side, slot);
+                    }
+                }
+            }
+            break 'res;
+        }
         // After Yawn (order 23): data/moves.ts uproar condition, order 28.
         self.eot_uproar();
         self.eot_late_item_residual();
