@@ -5322,6 +5322,9 @@ self.trigger_emergency_exits();
                 // per-turn reset as Protect so it never carries over.
                 m.volatiles.remove(crate::pokemon::VolatileKind::Endure);
                 m.volatiles.remove(crate::pokemon::VolatileKind::Roost);
+                // beakblast's condition also has duration 1 (data/moves.ts beakblast):
+                // a charge whose move never ran (asleep, flinched) ends with the turn.
+                m.volatiles.remove(crate::pokemon::VolatileKind::BeakBlast);
             }
         }
         // damage_only: the calc's Helping Hand survives the reset above.
