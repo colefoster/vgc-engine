@@ -1501,6 +1501,34 @@ impl Battle {
         }
     }
 
+    /// A switch-in's Air Balloon announced at its Speed's place among the batch's
+    /// priority-0 SwitchIn handlers, ahead of a slower mon's ability; its own
+    /// ability (priority -1 / -2) runs later (sim/battle.ts fieldEvent's sort).
+    pub(crate) fn p_air_balloon_early(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        if self.protocol.log().is_none_or(|l| l.balloon_announced & bit != 0) {
+            return;
+        }
+        self.p_air_balloon(side, slot);
+        if let Some(l) = self.protocol.log_mut() {
+            l.balloon_announced |= bit;
+        }
+    }
+
+    /// The Air Balloon of a mon whose late ability is about to run, unless its
+    /// batch announced it already.
+    pub(crate) fn p_air_balloon_late(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        let was = self.protocol.log_mut().is_some_and(|l| {
+            let was = l.balloon_announced & bit != 0;
+            l.balloon_announced &= !bit;
+            was
+        });
+        if !was {
+            self.p_air_balloon(side, slot);
+        }
+    }
+
     /// Protosynthesis / Quark Drive's volatile onStart (data/abilities.ts
     /// protosynthesis condition).
     #[inline(always)]

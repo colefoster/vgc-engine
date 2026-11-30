@@ -6791,6 +6791,20 @@ self.trigger_emergency_exits();
             self.p_pre_announce(&order[..n]);
         }
         for &(_, side, slot) in &entered[..n] {
+            // The batch's priority-0 SwitchIn handlers run in Speed order: a faster
+            // replacement's Air Balloon (its own ability waits at -1 / -2) is
+            // announced before this one's ability (sim/battle.ts fieldEvent).
+            let prio = |b: &Self, s: SideRef, sl: u8| {
+                b.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id()))
+            };
+            if self.plog() && prio(self, side, slot) == 0 {
+                let pos = item_order[..n].iter().position(|&o| o == (side, slot)).unwrap_or(0);
+                for &(s2, sl2) in &item_order[..pos] {
+                    if prio(self, s2, sl2) < 0 {
+                        self.p_air_balloon_early(s2, sl2);
+                    }
+                }
+            }
             crate::ability::on_switch_in(self, side, slot);
         }
         self.defer_white_herb = false;
