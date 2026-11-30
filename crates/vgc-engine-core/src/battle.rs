@@ -20853,9 +20853,7 @@ self.trigger_emergency_exits();
         self.eot_future_sight_delivery();
         if self.eot_decided() { break 'res; }
         self.eot_wish();
-        self.eot_grassy_terrain_heal();
-        self.eot_cure_abilities();
-        self.eot_item_residual();
+        self.eot_order5();
         if self.eot_decided() { break 'res; }
         self.eot_aqua_ring();
         self.eot_ingrain(self.format().active_count() as u8);
@@ -20885,11 +20883,9 @@ self.trigger_emergency_exits();
         // The terrain's handler (onFieldResidualOrder 27) ends it by duration
         // before the order-28 handlers.
         self.eot_terrain_end();
-        // After Yawn (order 23): data/moves.ts uproar condition, order 28.
+        // Silent durations and Magnet Rise's end.
         self.eot_uproar();
-        self.eot_late_item_residual();
-        if self.eot_decided() { break 'res; }
-        self.eot_ability_residual();
+        self.eot_order28();
         if self.eot_decided() { break 'res; }
         // 29. Shields Down (data/abilities.ts:4253-4265) and Hunger Switch
         // (:1896-1902), both onResidualOrder 29.
@@ -21266,16 +21262,13 @@ self.trigger_emergency_exits();
     /// pre-F3 inline version; the section's own PS-citation comments
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
-    fn eot_grassy_terrain_heal(&mut self) {
+    fn grassy_terrain_heal(&mut self, side: SideRef, slot: u8) {
         // 5a. Grassy Terrain heal — PS data/moves.ts:grassyterrain condition
         //     `onResidualOrder: 5`. Each grounded, non-semi-invulnerable
-        //     active heals 1/16 max HP (same band as Leftovers; relative order
-        //     between two heals is unobservable). Heal Block cancels it
+        //     active heals 1/16 max HP. Heal Block cancels it
         //     (PS `onTryHeal`); airborne / Fly / Dig occupants are skipped.
         if matches!(self.terrain, crate::terrain::Terrain::Grassy) && !self.terrain_set_in_residual {
-            // PR-EOT1: hoist `active_count`.
-            let (order, k) = self.res_order(rf::GRASSY);
-            for &(side, slot) in &order[..k] {
+            {
                 {
                     let heal = match self.side(side).active_mon(slot as usize) {
                         Some(m)
@@ -21288,7 +21281,7 @@ self.trigger_emergency_exits();
                         {
                             (m.stats.hp / 16).max(1)
                         }
-                        _ => continue,
+                        _ => return,
                     };
                     self.p_res(5, 2, Some((side, slot)));
                     let hp_before_grassy = self.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
@@ -21304,19 +21297,33 @@ self.trigger_emergency_exits();
         }
     }
 
-    /// EOT sub-phase `item_residual`. Extracted from
-    /// `resolve_end_of_turn` in PR-F3 — body unchanged from the
-    /// pre-F3 inline version; the section's own PS-citation comments
-    /// remain at the top of the body. No RNG draws are added or
-    /// removed; behavior is byte-identical.
-    fn eot_item_residual(&mut self) {
-        // 5. Item residuals (Leftovers, Black Sludge, ...) — PS order 5.
-        // PR-EOT1: hoist `active_count`.
-        // Each handler's faintMessages can end the battle (sim/battle.ts fieldEvent).
-        let (order, k) = self.res_order(rf::ITEM5);
-        for &(side, slot) in &order[..k] {
-            self.p_res(5, 4, Some((side, slot)));
-            crate::item::on_residual(self, side, slot);
+    /// The order-5 handlers: Grassy Terrain's heal (subOrder 2), Healer /
+    /// Hydration / Shed Skin (3), Leftovers / Black Sludge (5, 4), by Speed and
+    /// then subOrder, ties shuffled (sim/battle.ts fieldEvent); a handler's
+    /// faintMessages can end the battle.
+    fn eot_order5(&mut self) {
+        // on_residual_cures acts on these alone: skip it without them.
+        let cures = self.plog()
+            || self.any_active_ability(|a| matches!(a, data::ability_id::SHEDSKIN | data::ability_id::HYDRATION | data::ability_id::HEALER));
+        let (group, g) = self.res_group(&[rf::GRASSY, rf::CURES, rf::ITEM5]);
+        for &(fam, side, slot) in &group[..g] {
+            if slot as usize >= self.format().active_count() {
+                continue;
+            }
+            match fam {
+                rf::GRASSY => self.grassy_terrain_heal(side, slot),
+                rf::CURES if cures => {
+                    self.p_res(5, 3, Some((side, slot)));
+                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    crate::ability::on_residual_cures(self, side, slot, &mut rng);
+                    self.rng = rng;
+                }
+                rf::ITEM5 => {
+                    self.p_res(5, 4, Some((side, slot)));
+                    crate::item::on_residual(self, side, slot);
+                }
+                _ => {}
+            }
             if self.eot_decided() {
                 return;
             }
@@ -21393,17 +21400,65 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        let (order, k) = self.res_order(rf::UPROAR);
-        for &(side, slot) in &order[..k] {
+    }
+
+    /// The order-28 handlers: Uproar (subOrder 1), Bad Dreams / Harvest / Moody /
+    /// Speed Boost ... (2), Flame Orb / Toxic Orb / Sticky Barb (3), by Speed and
+    /// then subOrder, ties shuffled (sim/battle.ts fieldEvent); a handler's
+    /// faintMessages can end the battle.
+    fn eot_order28(&mut self) {
+        // on_residual acts on these alone: skip it without them.
+        let abil = self.plog()
+            || self.any_active_ability(|a| {
+                matches!(
+                    a,
+                    data::ability_id::PICKUP
+                        | data::ability_id::CUDCHEW
+                        | data::ability_id::SLOWSTART
+                        | data::ability_id::HARVEST
+                        | data::ability_id::SPEEDBOOST
+                        | data::ability_id::MOODY
+                )
+            });
+        let (group, g) = self.res_group(&[rf::UPROAR, rf::ABIL28, rf::ITEM28]);
+        for &(fam, side, slot) in &group[..g] {
+            if slot as usize >= self.format().active_count() {
+                continue;
+            }
+            match fam {
+                rf::UPROAR => self.uproar_residual(side, slot),
+                rf::ABIL28 if abil => {
+                    self.p_res(28, 2, Some((side, slot)));
+                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    crate::ability::on_residual(self, side, slot, &mut rng);
+                    self.rng = rng;
+                }
+                rf::ITEM28 => {
+                    self.p_res(28, 3, Some((side, slot)));
+                    crate::item::on_residual_late(self, side, slot);
+                }
+                _ => {}
+            }
+            if self.eot_decided() {
+                return;
+            }
+        }
+    }
+
+    /// The uproar condition's onResidual (order 28, subOrder 1) and its end by
+    /// duration (data/moves.ts uproar).
+    fn uproar_residual(&mut self, side: SideRef, slot: u8) {
+        use crate::pokemon::VolatileKind as V;
+        {
             {
                 // A holder Perish Song just took still runs this handler until a
                 // faintMessages marks it fainted (sim/battle.ts fieldEvent).
                 let pending = self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive() && m.volatiles.has(V::Uproar))
                     && self.p_res_faint_pending(side, slot, 28, 1);
-                let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
-                let Some(v) = m.volatiles.get(V::Uproar).copied() else { continue };
+                let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
+                let Some(v) = m.volatiles.get(V::Uproar).copied() else { return };
                 if !m.is_alive() && !pending {
-                    continue;
+                    return;
                 }
                 let chop = m.volatiles.has(V::ThroatChop);
                 m.volatiles.remove(V::Uproar);
@@ -22474,26 +22529,6 @@ self.trigger_emergency_exits();
         (order, n)
     }
 
-    /// EOT sub-phase `late_item_residual`. Extracted from
-    /// `resolve_end_of_turn` in PR-F3 — body unchanged from the
-    /// pre-F3 inline version; the section's own PS-citation comments
-    /// remain at the top of the body. No RNG draws are added or
-    /// removed; behavior is byte-identical.
-    fn eot_late_item_residual(&mut self) {
-        // 28. Late item residuals (Sticky Barb — order 28, sub-order 3).
-        // Fires AFTER status DOT (9-10) so a fatal burn shadows the
-        // Sticky Barb tick, matching PS.
-        // PR-EOT1: hoist `active_count`.
-        let (order, k) = self.res_order(rf::ITEM28);
-        for &(side, slot) in &order[..k] {
-            self.p_res(28, 3, Some((side, slot)));
-            crate::item::on_residual_late(self, side, slot);
-            if self.eot_decided() {
-                return;
-            }
-        }
-    }
-
     /// EOT sub-phase `ability_residual`. Extracted from
     /// `resolve_end_of_turn` in PR-F3 — body unchanged from the
     /// pre-F3 inline version; the section's own PS-citation comments
@@ -22596,61 +22631,6 @@ self.trigger_emergency_exits();
             sd.active.iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.is_alive() && f(m.effective_ability_id())))
         })
     }
-
-    fn eot_cure_abilities(&mut self) {
-        let n = self.format().active_count() as u8;
-        // fieldEvent runs the handlers by speed, so their draws (Moody, Shed Skin,
-        // Harvest, Healer) come in that order (sim/battle.ts fieldEvent).
-        // on_residual_cures acts on these alone: skip the Speed sort without them.
-        if !self.plog() && !self.any_active_ability(|a| matches!(a, data::ability_id::SHEDSKIN | data::ability_id::HYDRATION | data::ability_id::HEALER)) {
-            return;
-        }
-        let (order, k) = self.res_order(rf::CURES);
-        for &(side, slot) in &order[..k] {
-            let _ = n;
-            self.p_res(5, 3, Some((side, slot)));
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-            crate::ability::on_residual_cures(self, side, slot, &mut rng);
-            self.rng = rng;
-        }
-    }
-
-    fn eot_ability_residual(&mut self) {
-        // 28. Ability residuals (Speed Boost etc.). PS onResidualOrder
-        // for speedboost is 28 — last among the residual phases.
-        // PR-EOT1: hoist `active_count`.
-        let n = self.format().active_count() as u8;
-        // fieldEvent runs the handlers by speed, so their draws (Moody, Shed Skin,
-        // Harvest, Healer) come in that order (sim/battle.ts fieldEvent).
-        // on_residual acts on these alone: skip the Speed sort without them.
-        if !self.plog()
-            && !self.any_active_ability(|a| {
-                matches!(
-                    a,
-                    data::ability_id::PICKUP
-                        | data::ability_id::CUDCHEW
-                        | data::ability_id::SLOWSTART
-                        | data::ability_id::HARVEST
-                        | data::ability_id::SPEEDBOOST
-                        | data::ability_id::MOODY
-                )
-            })
-        {
-            return;
-        }
-        let (order, k) = self.res_order(rf::ABIL28);
-        for &(side, slot) in &order[..k] {
-            let _ = n;
-            self.p_res(28, 2, Some((side, slot)));
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-            crate::ability::on_residual(self, side, slot, &mut rng);
-            self.rng = rng;
-            if self.eot_decided() {
-                return;
-            }
-        }
-    }
-
 
     /// True if the Attract source (recorded by side 0/1 + team roster
     /// index) is currently on the field and alive. Mirrors PS's
