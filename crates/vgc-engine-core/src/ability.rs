@@ -2710,10 +2710,13 @@ pub fn on_damaging_hit(
                 .active_mon(attacker_slot as usize)
                 .map(current_ability)
                 .unwrap_or(u16::MAX);
+            // setAbility needs hp (sim/pokemon.ts setAbility): a Destiny Bond the
+            // hit triggered hasn't knocked the attacker out yet in PS.
             let attacker_alive = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
-                .is_some_and(|a| a.is_alive());
+                .is_some_and(|a| a.is_alive())
+                || battle.destiny_bond_downed & (1 << (attacker_side as u8 * 2 + attacker_slot.min(1))) != 0;
             // Ability Shield on the attacker blocks Mummy / Lingering
             // Aroma from rewriting their ability — PS `onSetAbility`.
             let attacker_shielded = battle
