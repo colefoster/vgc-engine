@@ -14009,22 +14009,23 @@ self.trigger_emergency_exits();
             if item_before == u16::MAX {
                 return;
             }
-            if !sheer_force && self.side(tside).active_mon(tslot as usize)
+            // forceSwitch runs ahead of AfterMoveSecondary, so Circle Throw has
+            // already flagged the holder: neither Red Card nor Eject Button
+            // fires (data/items.ts redcard, ejectbutton `target.forceSwitchFlag`;
+            // sim/battle-actions.ts spreadMoveHit).
+            let dragged = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
+                && self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive())
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive())
+                && self.has_eligible_bench(tside)
+                && self.can_be_dragged_out(tside, tslot, false);
+            if !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
-                // forceSwitch runs ahead of AfterMoveSecondary, so Circle Throw has
-                // already flagged the holder (data/items.ts redcard
-                // target.forceSwitchFlag, sim/battle-actions.ts spreadMoveHit).
-                let dragged = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
-                    && self.has_eligible_bench(tside)
-                    && self.can_be_dragged_out(tside, tslot, false);
-                if !dragged {
-                    let _ = crate::item::try_consume_red_card(
-                        self, tside, tslot, actor_side, actor_slot,
-                    );
-                }
+                let _ = crate::item::try_consume_red_card(
+                    self, tside, tslot, actor_side, actor_slot,
+                );
             }
-            if !sheer_force && self.side(tside).active_mon(tslot as usize)
+            if !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
                 let _ = crate::item::try_consume_eject_button(
