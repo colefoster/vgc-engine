@@ -24953,7 +24953,10 @@ self.trigger_emergency_exits();
                 // The hit loop's faintMessages prints the user's `faint` before
                 // AfterMove, so ahead of the target's White Herb
                 // (data/mods/champions/scripts.ts hitStepMoveHitLoop).
-                self.hit_loop_end();
+                self.p_faint_messages();
+                if self.receiver_possible != Some(false) {
+                    self.faint_events();
+                }
             }
             data::move_id::REVIVALBLESSING => {
                 // Revival Blessing — PS data/moves.ts:15110: onTryHit fails
