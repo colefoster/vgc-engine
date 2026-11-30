@@ -6840,7 +6840,10 @@ self.trigger_emergency_exits();
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
             incoming.metronome_count = 0;
-            incoming.metronome_move = u16::MAX;
+            // Metronome's volatile comes from the item's Start (data/items.ts
+            // metronome onStart), which Magic Room suppresses on this switch-in:
+            // no volatile until the next one (the u16::MAX - 1 mark).
+            incoming.metronome_move = if magic_room_active && incoming.item_id == data::item_id::METRONOME { u16::MAX - 1 } else { u16::MAX };
             incoming.supreme_overlord_fallen = u8::MAX; // re-latched by its onStart
             incoming.used_item_this_turn = false;
             incoming.move_this_turn_result = crate::pokemon::MoveResult::None;
