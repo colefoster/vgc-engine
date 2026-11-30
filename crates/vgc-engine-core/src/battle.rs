@@ -25823,7 +25823,15 @@ self.trigger_emergency_exits();
                         let ab = self.side(actor_side).active_mon((actor_slot ^ 1) as usize).map_or(0, |p| p.effective_ability_id());
                         pmon!(self, "-immune", actor_side, actor_slot ^ 1, "|[from] ability: {}", crate::battle_protocol::ability_name(ab));
                     }
+                    let howl_atk = |b: &Self, slot: u8| b.side(actor_side).active_mon(slot as usize).map_or(0, |p| p.boosts[0]);
+                    let howl_user_before = howl_atk(self, actor_slot);
                     self.apply_boosts(actor_side, actor_slot, boosts, actor_side, actor_slot);
+                    // A boost that changes nothing fails that target (sim/battle.ts boost,
+                    // runMoveEffects). hitStepMoveHitLoop counts every target as hit
+                    // while one succeeded, and none once all failed, which empties
+                    // `[spread]` (data/mods/champions/scripts.ts:525-543,
+                    // sim/battle-actions.ts:667-680).
+                    let howl_user_hit = howl_atk(self, actor_slot) != howl_user_before;
                     // Charge's volatileStatus (data/moves.ts charge; onRestart
                     // keeps it).
                     if move_id == data::move_id::CHARGE {
@@ -25873,9 +25881,15 @@ self.trigger_emergency_exits();
                                 .active_mon(ally_slot as usize)
                                 .is_some_and(|p| p.is_alive());
                             if ally_alive && (howl_ally_blocked || howl_ally_missed) {
-                                self.p_attr(&format!("[spread] p{}{}", actor_side as u8 + 1, if actor_slot == 0 { 'a' } else { 'b' }));
+                                if howl_user_hit {
+                                    self.p_attr(&format!("[spread] p{}{}", actor_side as u8 + 1, if actor_slot == 0 { 'a' } else { 'b' }));
+                                } else {
+                                    self.p_attr("[spread] ");
+                                }
                             } else if ally_alive {
+                                let ally_before = howl_atk(self, ally_slot);
                                 self.apply_boosts(actor_side, ally_slot, &[(0, 1)], actor_side, actor_slot);
+                                let ally_hit = howl_atk(self, ally_slot) != ally_before;
                                 // Howl's targets are the side's actives in slot
                                 // order, as a spread (sim/battle-actions.ts:618).
                                 if self.plog() {
@@ -25888,7 +25902,11 @@ self.trigger_emergency_exits();
                                         }
                                     }
                                     let s = actor_side as u8 + 1;
-                                    self.p_attr(&format!("[spread] p{s}a,p{s}b"));
+                                    if howl_user_hit || ally_hit {
+                                        self.p_attr(&format!("[spread] p{s}a,p{s}b"));
+                                    } else {
+                                        self.p_attr("[spread] ");
+                                    }
                                 }
                             }
                             // Howl also raises an ally's Atk — Mirror
