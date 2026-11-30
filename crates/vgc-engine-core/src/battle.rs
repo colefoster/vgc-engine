@@ -13510,6 +13510,9 @@ self.trigger_emergency_exits();
                         l.flush_pending_move();
                         l.pending_move = Some(line);
                         l.since_move = 0;
+                        // A bounced Parting Shot's switch names it (the switch
+                        // action's sourceEffect).
+                        l.last_move[b_side as usize][(b_slot as usize).min(1)] = move_id;
                     }
                 }
                 // The copy is a move of the holder's at the first user, whose own
