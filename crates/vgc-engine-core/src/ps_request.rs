@@ -553,6 +553,8 @@ impl Battle {
         let steel = (0..n_types as usize).any(|i| types[i] == 16);
         let mut trapped: Option<bool> = None; // Some(true) = 'hidden'
         let mut maybe = false;
+        // Set by the species loop that runs after the MaybeTrapPokemon event.
+        let mut maybe_species = false;
         if !ghost {
             if m.volatiles.get(VolatileKind::PartialTrap).is_some_and(|v| self.partial_trap_source_active(v.payload))
                 || m.volatiles.has(VolatileKind::NoRetreat)
@@ -602,23 +604,30 @@ impl Battle {
             }
             let species = &data::SPECIES[f.species_id as usize];
             let hide_others = self.ps_no_maybe_trap;
-            for ab in std::iter::once(fa).chain(species.legal_abilities.iter().copied().filter(|&a| !hide_others && a != u16::MAX && a != fa)) {
-                let hit = match ab {
-                    data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
-                    data::ability_id::ARENATRAP => m.is_grounded(),
-                    data::ability_id::MAGNETPULL => steel,
-                    _ => false,
-                };
-                if hit {
-                    maybe = true;
-                }
+            let hits = |ab: u16| match ab {
+                data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
+                data::ability_id::ARENATRAP => m.is_grounded(),
+                data::ability_id::MAGNETPULL => steel,
+                _ => false,
+            };
+            if hits(fa) {
+                maybe = true;
+            }
+            // The species loop compares an ability name to `source.ability`, an
+            // id, so it never skips the foe's current ability
+            // (sim/battle.ts endTurn, `abilityName === source.ability`).
+            if !hide_others && species.legal_abilities.iter().any(|&a| a != u16::MAX && hits(a)) {
+                maybe_species = true;
             }
         }
-        // Shed Shell (data/items.ts:5639) and Champions Run Away clear both.
+        // Shed Shell (data/items.ts:5639) and Champions Run Away clear both, at
+        // priority -10 of the TrapPokemon / MaybeTrapPokemon events: the species
+        // loop runs after them.
         if m.item_id == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
             trapped = None;
             maybe = false;
         }
+        maybe |= maybe_species;
         // Commander (data/conditions.ts:820, :834): `trapped = true`.
         if m.commanding || m.commanded {
             trapped = Some(false);
