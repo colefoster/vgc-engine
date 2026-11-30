@@ -20182,6 +20182,19 @@ self.trigger_emergency_exits();
         // (computed above) already detects `effective_weather() == Sun`, which
         // also covers Desolate Land (collapsed into Weather::Sun here).
         let sun_blocks_freeze = leaf_guard_sun && matches!(status, Status::Freeze);
+        // sweetveil onAllySetStatus prints its -block for any effect, so an
+        // ability's sleep (Effect Spore) shows it too (data/abilities.ts sweetveil).
+        if matches!(status, Status::Sleep)
+            && matches!(fx, crate::protocol::StatusFx::Ability(..))
+            && !(immune || terrain_blocks || ability_blocks)
+        {
+            if let Some(h) = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL) {
+                if self.plog() {
+                    let of = self.p_ident(side, h);
+                    pmon!(self, "-block", side, slot, "|ability: Sweet Veil|[of] {of}");
+                }
+            }
+        }
         if immune || terrain_blocks || ability_blocks || ally_veil_blocks || sun_blocks_freeze {
             return;
         }
