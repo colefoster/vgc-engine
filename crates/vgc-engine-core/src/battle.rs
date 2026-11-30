@@ -16840,11 +16840,15 @@ self.trigger_emergency_exits();
         // The hit loop is over: faintMessages, `-hitcount`, then the
         // AfterMoveSecondary lines; the window closes before AfterMoveSecondarySelf.
         self.hit_loop_end();
+        // The Update that ends the hit loop: Attract ends once its source fainted
+        // (data/moves.ts attract onUpdate), after the recoil and ahead of
+        // AfterMoveSecondary, EmergencyExit and the move's selfBoost
+        // (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+        self.p_tag_step(crate::protocol::step::RECOIL);
+        self.p_sub(15);
+        self.attract_update();
         self.p_emergency_exit_targets(actor_side, actor_slot);
         self.p_close_move_window();
-        // The Update after the hit step: Attract ends once its source fainted
-        // (data/moves.ts attract onUpdate), before AfterMoveSecondarySelf.
-        self.attract_update();
         // AfterMoveSecondarySelf reads the item held now: Pickpocket or Magician may
         // have moved it during the hit (data/items.ts lifeorb, shellbell).
         let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_item_id());
