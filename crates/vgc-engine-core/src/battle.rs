@@ -20148,6 +20148,15 @@ self.trigger_emergency_exits();
                 .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
                 .map_or(255u8, |sl| sl as u8);
             self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, capped, capped, lost);
+            // The hit's eachEvent('Update'), as after any hit: the target eats the HP
+            // Berry the damage brought into range right here, not after `|upkeep|`
+            // (data/mods/champions/scripts.ts hitStepMoveHitLoop; data/items.ts oranberry).
+            let (order, k) = self.actives_by_speed();
+            for &(s, sl) in &order[..k] {
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                crate::item::on_after_damage(self, s, sl, &mut rng);
+                self.rng = rng;
+            }
             // Red Card's AfterMoveSecondary (data/items.ts:5176): Eject Button excludes
             // future moves (data/items.ts ejectbutton), Pickpocket needs contact.
             if src_slot != 255 {
