@@ -14626,7 +14626,7 @@ self.trigger_emergency_exits();
                 d.current_hp == 0 && d.effective_ability_id() == data::ability_id::AFTERMATH
             }) && crate::damage::move_makes_contact(&self.moves()[move_id as usize], attacker)
                 && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a));
-            let damp = (0..self.format().active_count() as u8).any(|sl| {
+            let damp = !self.move_breaks_mold(actor_side, actor_slot) && (0..self.format().active_count() as u8).any(|sl| {
                 [SideRef::P1, SideRef::P2].iter().any(|&sd| self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::DAMP))
             });
             if aftermath && !damp {
@@ -16624,7 +16624,9 @@ self.trigger_emergency_exits();
                 | data::move_id::MISTYEXPLOSION
         ) {
             let n = self.format().active_count() as u8;
-            let damp_on_field = [SideRef::P1, SideRef::P2].iter().any(|&s| {
+            // Damp is breakable (data/abilities.ts damp): a Mold Breaker
+            // user's move ignores it (sim/battle.ts suppressingAbility).
+            let damp_on_field = !self.move_breaks_mold(actor_side, actor_slot) && [SideRef::P1, SideRef::P2].iter().any(|&s| {
                 (0..n).any(|slot| {
                     self.side(s)
                         .active_mon(slot as usize)
