@@ -29107,10 +29107,9 @@ fn apply_move_secondary(
                         payload: dur,
                     });
                 }
-                // confusion onStart (data/conditions.ts confusion).
+                // confusion onStart (data/conditions.ts confusion). Persim / Lum
+                // Berry wait for the hit's Update, after DamagingHit (Stamina).
                 pmon!(battle, "-start", target_side, target_slot, "|confusion");
-                // Persim / Lum Berry onUpdate cures it at once.
-                crate::item::try_consume_persim_berry(battle, target_side, target_slot);
             }
         }
     }
