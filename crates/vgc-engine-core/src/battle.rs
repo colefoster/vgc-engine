@@ -463,6 +463,12 @@ pub struct Battle {
     /// berries only once onStart set `effectState.unnerved`).
     #[serde(skip)]
     pub(crate) unnerve_unstarted: u8,
+    /// Bit `side * 2 + slot`: a mon that switched in and whose entry hazards
+    /// wait for its runSwitch (`ability::on_switch_in`), which PS runs after
+    /// every switch of the batch (sim/battle-actions.ts runSwitch). Zero
+    /// between actions.
+    #[serde(skip)]
+    pub(crate) hazards_pending: u8,
     /// The status move being resolved cannot miss its target (Glaive Rush
     /// volatile or No Guard): `rolled_accuracy_passed` draws nothing.
     #[serde(default)]
@@ -1088,6 +1094,7 @@ impl Battle {
             in_residual: false,
             terrain_set_in_residual: false,
             unnerve_unstarted: 0,
+            hazards_pending: 0,
             status_sure_hit: false,
             status_acc_boost: 0,
             status_acc_pair: None,
@@ -7273,27 +7280,12 @@ self.trigger_emergency_exits();
             l.hold_for = Some((side as u8, actor_slot));
         }
         self.healing_wish_swap(side, actor_slot);
-        // Hazards run in the order they were laid (effectOrder, sim/battle.ts
-        // comparePriority). White Herb's onAnySwitchIn (priority -2) comes after
-        // every hazard of the batch (sim/battle.ts fieldEvent, data/items.ts whiteherb).
-        let laid = self.side(side).conditions.hazard_order;
-        let mut hazards = [0u8, 1, 2, 3];
-        hazards.sort_by_key(|&h| if laid[h as usize] == 0 { (1u8, h) } else { (0, laid[h as usize]) });
-        for h in hazards {
-            match h {
-                0 => self.apply_stealth_rock_to(side, actor_slot),
-                1 => self.apply_spikes_to(side, actor_slot),
-                2 => self.apply_toxic_spikes_to(side, actor_slot),
-                _ => {
-                    let defer = std::mem::replace(&mut self.defer_white_herb, true);
-                    self.apply_sticky_web_to(side, actor_slot);
-                    self.defer_white_herb = defer;
-                }
-            }
-        }
         if let Some(l) = self.protocol.log_mut() {
             l.hold_for = None;
         }
+        // The hazards wait for this mon's runSwitch: an earlier runSwitch of the
+        // batch can change them first (a Poison type absorbing Toxic Spikes).
+        self.hazards_pending |= 1 << (side as u8 * 2 + actor_slot.min(1));
         // PR-LC1: switching changes the active-mon set, which can flip
         // weather suppression on or off (Cloud Nine / Air Lock /
         // Neutralizing Gas joining or leaving the field). Sync the
@@ -7485,6 +7477,34 @@ self.trigger_emergency_exits();
         }
         // stealthrock onSwitchIn: damage(..., effect stealthrock).
         self.p_damage(side, slot, "|[from] Stealth Rock");
+    }
+
+    /// A switched-in mon's entry hazards, from its runSwitch's SwitchIn
+    /// handlers (sim/battle-actions.ts runSwitch); `do_switch` left them pending.
+    pub(crate) fn run_pending_hazards(&mut self, side: SideRef, actor_slot: u8) {
+        let bit = 1 << (side as u8 * 2 + actor_slot.min(1));
+        if self.hazards_pending & bit == 0 {
+            return;
+        }
+        self.hazards_pending &= !bit;
+        // Hazards run in the order they were laid (effectOrder, sim/battle.ts
+        // comparePriority). White Herb's onAnySwitchIn (priority -2) comes after
+        // every hazard of the batch (sim/battle.ts fieldEvent, data/items.ts whiteherb).
+        let laid = self.side(side).conditions.hazard_order;
+        let mut hazards = [0u8, 1, 2, 3];
+        hazards.sort_by_key(|&h| if laid[h as usize] == 0 { (1u8, h) } else { (0, laid[h as usize]) });
+        for h in hazards {
+            match h {
+                0 => self.apply_stealth_rock_to(side, actor_slot),
+                1 => self.apply_spikes_to(side, actor_slot),
+                2 => self.apply_toxic_spikes_to(side, actor_slot),
+                _ => {
+                    let defer = std::mem::replace(&mut self.defer_white_herb, true);
+                    self.apply_sticky_web_to(side, actor_slot);
+                    self.defer_white_herb = defer;
+                }
+            }
+        }
     }
 
     /// Toxic Spikes poison on switch-in. PS data/moves.ts:toxicspikes

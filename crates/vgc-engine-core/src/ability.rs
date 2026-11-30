@@ -615,6 +615,7 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(l) = battle.protocol.log_mut() {
         l.release_held(Some((side as u8, slot)));
     }
+    battle.run_pending_hazards(side, slot);
     // Neutralizing Gas: re-evaluate field-wide ability suppression BEFORE
     // dispatching this mon's switch-in ability. If an NG holder is already
     // out, the incoming mon is now suppressed and its on-switch-in effect
