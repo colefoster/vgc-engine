@@ -5385,6 +5385,13 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
             self.resolve_move_with_pending(action, pending_kind, will_act);
         }
+        // A confused instructed mon's self-hit lands within this action
+        // (data/conditions.ts confusion onBeforeMove): resolve the parked
+        // yield here, as the in-step driver would, before its Update.
+        if let Some(pending) = self.pending_yield.take() {
+            let event = crate::rng::RngEvent::DamageRoll(self.rng.damage_roll());
+            self.apply_pending_yield(pending, event);
+        }
         // An instructed Round's onTry moves the next queued Round up, the
         // instructed mon's own included (data/moves.ts round, instruct).
         self.apply_round_on_try(order, idx);
