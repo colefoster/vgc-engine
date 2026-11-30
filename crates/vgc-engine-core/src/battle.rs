@@ -5417,6 +5417,8 @@ self.trigger_emergency_exits();
                 if self.rng.is_ps()
                     && self.side(side).active_mon(actor_slot as usize).is_some_and(|m| {
                         m.is_alive()
+                            // A recharging mon's action is the locked 'recharge' move.
+                            && !m.must_recharge
                             && m.moves.get(move_slot as usize).is_some_and(|&id| {
                                 matches!(
                                     id,
