@@ -25813,6 +25813,7 @@ self.trigger_emergency_exits();
                 // `-heal` or `-fail|heal` (+ `[still]`), then `[spread]`
                 // (sim/battle-actions.ts moveHit heal, :618).
                 let mut dew: [Option<bool>; 2] = [None; 2];
+                let mut dew_blocked = [false; 2];
                 // An ally in Dig or Fly is missed (hitStepInvulnerabilityEvent),
                 // ahead of the heal step.
                 let mut missed: Option<u8> = None;
@@ -25826,6 +25827,9 @@ self.trigger_emergency_exits();
                             continue;
                         }
                         dew[slot as usize & 1] = Some(p.current_hp < p.stats.hp);
+                        // heal() returns false under Heal Block (onTryHeal): the
+                        // user's `-fail` (sim/battle-actions.ts runMoveEffects heal).
+                        dew_blocked[slot as usize & 1] = p.current_hp < p.stats.hp && p.is_heal_blocked();
                     }
                 }
                 if let Some(m) = missed {
@@ -25866,12 +25870,18 @@ self.trigger_emergency_exits();
                     // move fails too (a second `[still]`) and `[spread]` lists
                     // no slot, else it lists every target (sim/battle-actions.ts:618).
                     let n_t = dew.iter().flatten().count() + usize::from(missed.is_some());
-                    let n_ok = dew.iter().flatten().filter(|&&h| h).count();
+                    let n_ok = dew.iter().zip(dew_blocked).filter(|&(h, b)| *h == Some(true) && !b).count();
                     let s = actor_side as u8 + 1;
                     let mut slots: Vec<String> = Vec::new();
                     let mut still = false;
                     for (slot, healed) in dew.iter().enumerate() {
                         match healed {
+                            Some(true) if dew_blocked[slot] => {
+                                pmon!(self, "-fail", actor_side, actor_slot);
+                                if !std::mem::replace(&mut still, true) {
+                                    self.p_attr("[still]");
+                                }
+                            }
                             Some(true) => self.p_heal(actor_side, slot as u8, ""),
                             Some(false) => {
                                 if !std::mem::replace(&mut still, true) {
