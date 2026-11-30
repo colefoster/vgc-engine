@@ -2573,11 +2573,32 @@ pub fn on_damaging_hit(
             && !aroma_veil_protects
         {
             // The disabled slot is the attacker's move-array index that
-            // holds the move that just hit (PS disables `lastMove.id`).
-            let move_slot = battle
+            // holds its `lastMove` (sim/battle-actions.ts runMove moveUsed): the
+            // move it selected, so the caller when the hit came from a called
+            // move. disable onStart fails when that slot is out of PP
+            // (data/moves.ts disable).
+            let caller = battle.called_from;
+            let saved3 = battle.called_saved3;
+            let last = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
-                .and_then(|a| a.moves.iter().position(|&mid| mid == move_id));
+                .and_then(|a| {
+                    if caller == u16::MAX {
+                        a.moves.iter().position(|&mid| mid == move_id).map(|i| (i, a.pp[i]))
+                    } else if let Some(i) = a.moves[..3].iter().position(|&mid| mid == caller) {
+                        Some((i, a.pp[i]))
+                    } else if saved3.0 == caller {
+                        Some((3, saved3.1))
+                    } else {
+                        None
+                    }
+                });
+            let move_id = if caller == u16::MAX { move_id } else { caller };
+            let move_slot = match last {
+                Some((_, 0)) => None,
+                Some((i, _)) => Some(i),
+                None => None,
+            };
             if let Some(slot) = move_slot {
                 if let Some(a) = battle
                     .side_mut(attacker_side)

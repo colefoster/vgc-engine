@@ -480,6 +480,10 @@ pub struct Battle {
     /// Copycat): the calling move. It skips runMove's BeforeMove and PP.
     #[serde(skip, default = "no_move")]
     pub(crate) called_from: u16,
+    /// While a called move runs in the borrowed slot 3: the caller's own move
+    /// and PP there.
+    #[serde(skip, default = "no_borrowed3")]
+    pub(crate) called_saved3: (u16, u8),
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
@@ -1032,6 +1036,7 @@ impl Battle {
             status_pending_kind: [[0; 2]; 2],
             status_sub_blocks: false,
             called_from: u16::MAX,
+            called_saved3: (u16::MAX, 0),
             called_ran: false,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
@@ -11636,7 +11641,11 @@ self.trigger_emergency_exits();
         mon.moves[3] = called;
         mon.pp[3] = 1;
         let outer = self.called_from;
+        let outer_saved3 = self.called_saved3;
         self.called_from = from;
+        if outer == u16::MAX {
+            self.called_saved3 = (saved.0, saved.1);
+        }
         self.called_ran = true;
         let action = ScheduledAction {
             side,
@@ -11685,6 +11694,7 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
         }
         self.called_from = outer;
+        self.called_saved3 = outer_saved3;
         self.called_ran = true;
         if let Some(mon) = self.side_mut(side).team.get_mut(caller_idx) {
             mon.last_used_move_slot = saved.2;
@@ -26228,6 +26238,10 @@ fn status_bypasses_sub(slug: &str) -> bool {
 
 fn no_move() -> u16 {
     u16::MAX
+}
+
+fn no_borrowed3() -> (u16, u8) {
+    (u16::MAX, 0)
 }
 
 /// PS `flags.failcopycat` (data/moves.ts).
