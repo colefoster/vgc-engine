@@ -9578,9 +9578,10 @@ self.trigger_emergency_exits();
         let atk_stats_ovr = attacker.stats;
         // The offensive stat's ModifyAtk / ModifySpA chain, applied once to
         // the boosted stat in damage.rs (sim/battle-actions.ts getDamage).
-        // Body Press attacks with Def, which runs ModifyDef instead.
+        // Body Press reads Def, but getDamage resets attackStat to the
+        // category's before the event, so it still runs ModifyAtk.
         let mut atk_chain: u64 = 4096;
-        let physical_move = m.category == 0 && move_id != data::move_id::BODYPRESS;
+        let physical_move = m.category == 0;
         let special_move = m.category == 1;
         if attacker_item_id == data::item_id::CHOICEBAND && physical_move {
             atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
