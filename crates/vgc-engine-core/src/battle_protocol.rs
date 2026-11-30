@@ -179,11 +179,19 @@ impl Battle {
         let (Some(pos), Some(name)) = (ident.get(..3), ident.get(5..)) else { return ident.to_string() };
         let side = if pos.starts_with("p1") { SideRef::P1 } else { SideRef::P2 };
         let slot = pos.as_bytes()[2].wrapping_sub(b'a');
-        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) && self.p_ident(side, slot).ends_with(name) {
-            ident.to_string()
-        } else {
-            format!("{}: {name}", &pos[..2])
+        let here = |s: u8| {
+            self.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive()) && self.p_ident(side, s).get(5..) == Some(name)
+        };
+        if here(slot) {
+            return ident.to_string();
         }
+        // It moved to another slot (Ally Switch, a later switch-in).
+        for s in 0..self.format().active_count() as u8 {
+            if s != slot && here(s) {
+                return self.p_ident(side, s);
+            }
+        }
+        format!("{}: {name}", &pos[..2])
     }
 
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {

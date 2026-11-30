@@ -21684,6 +21684,7 @@ self.trigger_emergency_exits();
                     let of = self.p_ident(actor_side, actor_slot);
                     if active {
                         let src = self.protocol.log().map(|l| l.magic_room_source.clone()).unwrap_or_default();
+                        let src = self.p_current_ident(&src);
                         self.p_push(format!("|-fieldend|move: Magic Room|[of] {src}"));
                     } else {
                         if let Some(l) = self.protocol.log_mut() {
