@@ -5431,6 +5431,13 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
             self.resolve_move_with_pending(action, pending_kind, will_act);
         }
+        // A confusion self-hit of the instructed move: its damage roll and
+        // damage come now, inside this action (data/conditions.ts confusion
+        // onBeforeMove), not at the next action's chance yield.
+        if let Some(pending) = self.pending_yield.take() {
+            let event = crate::rng::RngEvent::DamageRoll(self.rng.damage_roll());
+            self.apply_pending_yield(pending, event);
+        }
         if self.ps_loop_hits > 0 {
             if windowed {
                 self.ps_hit_update();
