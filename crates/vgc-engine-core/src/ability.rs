@@ -919,6 +919,22 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         }
     }
 
+    // Intrepid Sword / Dauntless Shield onStart (data/abilities.ts): +1 Attack
+    // / Defense, once per battle (`pokemon.swordBoost` / `shieldBoost`).
+    if matches!(ability_id, data::ability_id::INTREPIDSWORD | data::ability_id::DAUNTLESSSHIELD) {
+        let bit = if ability_id == data::ability_id::INTREPIDSWORD { 1u8 } else { 2 };
+        let fresh = battle.side_mut(side).active_mon_mut(slot as usize).is_some_and(|m| {
+            let fresh = m.once_boosts & bit == 0;
+            m.once_boosts |= bit;
+            fresh
+        });
+        if fresh {
+            let stat = if bit == 1 { 0u8 } else { 1 };
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
+        }
+    }
+
     // Embody Aspect (Ogerpon Tera forms): on switch-in while
     // Terastallized, raise one stat by +1. PS handler in
     // `data/abilities.ts:embodyaspect{teal/wellspring/hearthflame/cornerstone}`:

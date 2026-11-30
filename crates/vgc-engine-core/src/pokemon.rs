@@ -1092,6 +1092,10 @@ pub struct Pokemon {
     /// (sim/battle-actions.ts:139). Read by Last Resort.
     #[serde(default)]
     pub moves_used: u8,
+    /// PS `pokemon.swordBoost` (bit 0) / `shieldBoost` (bit 1): Intrepid
+    /// Sword / Dauntless Shield already boosted this battle. Survives switching.
+    #[serde(default)]
+    pub once_boosts: u8,
 }
 
 /// PS's four-valued move result (`boolean | null | undefined`,
@@ -1234,6 +1238,7 @@ impl Pokemon {
             move_this_turn_result: MoveResult::None,
             move_last_turn_result: MoveResult::None,
             moves_used: 0,
+            once_boosts: 0,
         }
     }
 
