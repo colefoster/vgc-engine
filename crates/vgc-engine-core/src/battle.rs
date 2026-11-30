@@ -12918,7 +12918,10 @@ self.trigger_emergency_exits();
                         } else if m.blocked_by_protect && self.side(opp2).active_mon(ts as usize).is_some_and(|d| d.protect_stops(m)) {
                             pmon!(self, "-activate", opp2, ts, "|move: Protect");
                         } else {
-                            if !prankster_immunity_is_known(m.slug, self.side(opp2).active_mon(ts as usize)) {
+                            // The move's own onTryImmunity answers first, with no hint.
+                            if !self.gender_try_immunity_fails(m.slug, actor_side, actor_slot, opp2, ts)
+                                && !prankster_immunity_is_known(m.slug, self.side(opp2).active_mon(ts as usize))
+                            {
                                 self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
                             }
                             pmon!(self, "-immune", opp2, ts);
@@ -18345,6 +18348,20 @@ self.trigger_emergency_exits();
         (tgts, k)
     }
 
+    /// attract / captivate onTryImmunity (data/moves.ts): false unless the user and
+    /// the target have opposite genders. hitStepTryImmunity asks it before the
+    /// Prankster check, so its `-immune` comes without the Dark hint.
+    fn gender_try_immunity_fails(&self, slug: &str, us: SideRef, usl: u8, ts: SideRef, tsl: u8) -> bool {
+        if !matches!(slug, "attract" | "captivate") {
+            return false;
+        }
+        let g = |sd: SideRef, sl: u8| self.side(sd).active_mon(sl as usize).map(|p| p.gender);
+        !matches!(
+            (g(us, usl), g(ts, tsl)),
+            (Some(data::Gender::Male), Some(data::Gender::Female)) | (Some(data::Gender::Female), Some(data::Gender::Male))
+        )
+    }
+
     /// The target steps of trySpreadMoveHit for a spread status move, each one
     /// across every target before the next: invulnerability, TryHit (Wide Guard,
     /// Protect, the absorbing abilities), powder and Prankster immunity, then
@@ -18426,7 +18443,11 @@ self.trigger_emergency_exits();
                 types[..n as usize].contains(&15)
             }) {
                 hit[i] = false;
-                if !prankster_immunity_is_known(m.slug, self.side(ts).active_mon(tsl as usize)) {
+                // hitStepTryImmunity asks the move's own onTryImmunity first: Attract or
+                // Captivate into the wrong gender is a plain `-immune`, with no hint
+                // (sim/battle-actions.ts hitStepTryImmunity; data/moves.ts attract, captivate).
+                let own_immunity = self.gender_try_immunity_fails(m.slug, us, usl, ts, tsl);
+                if !own_immunity && !prankster_immunity_is_known(m.slug, self.side(ts).active_mon(tsl as usize)) {
                     self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
                 }
                 pmon!(self, "-immune", ts, tsl);
