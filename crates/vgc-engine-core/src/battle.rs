@@ -7533,14 +7533,62 @@ self.trigger_emergency_exits();
         }
     }
 
-    /// Re-evaluate Forecast on every active mon (after any weather change).
+    /// Re-evaluate Forecast and Flower Gift on every active mon (after any
+    /// weather change).
     pub(crate) fn refresh_forecast_formes(&mut self) {
         let n = self.format().active_count() as u8;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n {
                 self.refresh_forecast(side, slot);
+                self.refresh_flower_gift(side, slot);
             }
         }
+    }
+
+    /// Flower Gift's onWeatherChange (data/abilities.ts flowergift): a
+    /// Cherrim becomes Cherrim-Sunshine in its own effective sun, and back.
+    /// Both formes share base stats.
+    pub(crate) fn refresh_flower_gift(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        if !m.is_alive()
+            || m.effective_ability_id() != data::ability_id::FLOWERGIFT
+            || m.transform_base.is_some()
+            || !m.species().slug.starts_with("cherrim")
+        {
+            return;
+        }
+        let sunny = self.effective_weather_for(side, slot) == crate::weather::Weather::Sun;
+        let target_slug = if sunny { "cherrimsunshine" } else { "cherrim" };
+        if m.species().slug == target_slug {
+            return;
+        }
+        let Some(target_id) = data::SPECIES.iter().position(|s| s.slug == target_slug).map(|i| i as u16) else { return };
+        self.set_forme(side, slot, target_id, false);
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_reset_speed(side, slot as usize);
+        }
+        if self.plog() {
+            pmon!(self, "-formechange", side, slot, "|{}|[msg]|[from] ability: Flower Gift", data::SPECIES[target_id as usize].name);
+        }
+    }
+
+    /// Flower Gift's onAllyModifyAtk / onAllyModifySpD (data/abilities.ts
+    /// flowergift): x1.5 for a mon whose side has an active Cherrim with the
+    /// ability, in that mon's effective sun. Breakable: another mon's Mold
+    /// Breaker move ignores it.
+    fn flower_gift_boosts(&self, side: SideRef, slot: u8, mold_user: Option<(SideRef, u8)>) -> bool {
+        if self.effective_weather_for(side, slot) != crate::weather::Weather::Sun {
+            return false;
+        }
+        (0..self.format().active_count()).any(|s| {
+            self.side(side).active_mon(s).is_some_and(|m| {
+                m.is_alive()
+                    && m.effective_ability_id() == data::ability_id::FLOWERGIFT
+                    && m.species().slug.starts_with("cherrim")
+                    && mold_user.is_none_or(|u| u == (side, s as u8))
+            })
+        })
     }
 
     /// Stealth Rock damage on switch-in. PS:
@@ -9719,6 +9767,12 @@ self.trigger_emergency_exits();
         if attacker_item_id == data::item_id::CHOICESPECS && special_move {
             atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
         }
+        if physical_move {
+            let mold = self.move_breaks_mold(actor_side, actor_slot).then_some((actor_side, actor_slot));
+            if self.flower_gift_boosts(actor_side, actor_slot, mold) {
+                atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+            }
+        }
         // Pinch abilities — Overgrow / Blaze / Torrent / Swarm. PS
         // data/abilities.ts: `onModifyAtk` / `onModifySpA`
         //   if (move.type === '<Type>' && attacker.hp <= attacker.maxhp / 3)
@@ -11307,6 +11361,9 @@ self.trigger_emergency_exits();
                 || matches!(move_id, data::move_id::PSYSHOCK | data::move_id::PSYSTRIKE | data::move_id::SECRETSWORD);
             let mut def_chain: u64 = 4096;
             if defender.effective_item_id() == data::item_id::ASSAULTVEST && !reads_def {
+                def_chain = crate::damage::chain_modify(def_chain, 3, 2);
+            }
+            if !reads_def && !attacker_breaks_mold && self.flower_gift_boosts(tside, tslot, None) {
                 def_chain = crate::damage::chain_modify(def_chain, 3, 2);
             }
             // Eviolite — PS `data/items.ts:eviolite` `onModifyDef` /

@@ -688,6 +688,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     if ability_id == data::ability_id::FORECAST {
         battle.refresh_forecast_formes();
     }
+    // flowergift onStart runs its onWeatherChange (data/abilities.ts).
+    if ability_id == data::ability_id::FLOWERGIFT {
+        battle.refresh_flower_gift(side, slot);
+    }
     // Shields Down onStart (data/abilities.ts:4240-4252). Its
     // `onSwitchInPriority: -1` puts it after every priority-0 ability in a
     // batched SwitchIn, which runs it after the batch instead.
