@@ -20137,6 +20137,10 @@ self.trigger_emergency_exits();
                 .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
                 .map_or(255u8, |sl| sl as u8);
             self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, capped, capped, lost);
+            // The hit loop's Update after the hit: a Berry the hit brought into
+            // range is eaten here, ahead of the residual's later handlers
+            // (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+            self.update_hp_berries();
             // Red Card's AfterMoveSecondary (data/items.ts:5176): Eject Button excludes
             // future moves (data/items.ts ejectbutton), Pickpocket needs contact.
             if src_slot != 255 {
