@@ -8427,6 +8427,20 @@ self.trigger_emergency_exits();
         //     and weather-skip arms (Sun for Solar Beam, Rain for Electro
         //     Shot) collapse to a single-turn move that falls through to
         //     normal PP deduction + damage. See `apply_charge_turn`.
+        // runMove's deductPP fails at 0 PP before useMove (sim/battle-actions.ts
+        // runMove): `cant|nopp`, and a two-turn move never starts its charge. A
+        // locked move (the release turn included) pays no PP.
+        if !called
+            && !(attacker.lockin_turns > 0 && attacker.lockin_move_slot == move_slot)
+            && !(attacker.charging_turns > 0 && attacker.charging_move_slot == move_slot)
+            && move_id != data::move_id::STRUGGLE
+            && attacker.pp.get(move_slot as usize).copied() == Some(0)
+        {
+            self.p_move_cancel();
+            pmon!(self, "cant", actor_side, actor_slot, "|nopp|{}", crate::battle_protocol::move_name(move_id));
+            self.after_move_user = None;
+            return;
+        }
         self.note_last_move(move_id);
         let skip_pp_deduct = match self.apply_charge_turn(
             actor_side, actor_slot, move_id, move_slot, m, &attacker, target,
