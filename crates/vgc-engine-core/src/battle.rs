@@ -10159,6 +10159,11 @@ self.trigger_emergency_exits();
                             self.ps_hit_update();
                         }
                     }
+                    // King's Rock's appended flinch still rolls at the doll's null
+                    // target (sim/battle-actions.ts secondaries).
+                    if adds_flinch_roll(self, None, actor_side, actor_slot, m.slug) {
+                        let _ = self.rng.percent_1_100();
+                    }
                     continue;
                 }
                 // Hit. Set damage to target's current HP; Sturdy / Focus
@@ -10241,6 +10246,20 @@ self.trigger_emergency_exits();
                         self.p_push("|-ohko".to_string());
                         self.p_key_restore(saved);
                     }
+                }
+                // King's Rock / Razor Fang / Stench append a 10% flinch secondary to the
+                // OHKO move, rolled before DamagingHit (data/items.ts kingsrock,
+                // sim/battle-actions.ts secondaries).
+                {
+                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    rng.set_decision(RngDecision::Secondary);
+                    if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0) {
+                        apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
+                    } else if adds_flinch_roll(self, Some((tside, tslot)), actor_side, actor_slot, m.slug) {
+                        // The KO'd target still rolls; the flinch has no one to stop.
+                        let _ = rng.percent_1_100();
+                    }
+                    self.rng = rng;
                 }
                 self.apply_destiny_bond_counter_faint(actor_side, actor_slot, tside, tslot);
                 // The hit's DamagingHit and AfterMoveSecondary run as for any other move
