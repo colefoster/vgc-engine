@@ -15058,6 +15058,21 @@ self.trigger_emergency_exits();
         if let Some(fd) = fixed_damage {
             return (fd, None);
         }
+        // wonderroom onModifyMove flips Body Press's overrideOffensiveStat to
+        // 'spd' (data/moves.ts wonderroom): getDamage then reads the user's SpD
+        // stage, and calculateStat('spd') under Wonder Room its stored Def
+        // (sim/battle-actions.ts getDamage, sim/pokemon.ts calculateStat). So
+        // the stat stays Def and only the stage changes; the calc reads the
+        // Def stage, which a scratch copy with the two stages swapped supplies.
+        let wr_body_press;
+        let attacker = if move_id == data::move_id::BODYPRESS && self.wonder_room_turns > 0 {
+            let mut a = attacker.clone();
+            a.boosts.swap(1, 3);
+            wr_body_press = a;
+            &wr_body_press
+        } else {
+            attacker
+        };
         // `damage_only` synthesis fast-path: skip the RNG draw entirely
         // and use the caller-forced bucket. Also skips the (lo, hi)
         // range computation on the hint-consuming RNG variants — we
