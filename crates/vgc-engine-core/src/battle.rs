@@ -16889,8 +16889,22 @@ self.trigger_emergency_exits();
             self.p_direct_damage(actor_side, actor_slot, "|[from] recoil");
         }
 
+        // The hit loop's closing Update (data/mods/champions/scripts.ts
+        // hitStepMoveHitLoop): the user's HP berry after its recoil, ahead of
+        // AfterMoveSecondary.
+        if move_hit && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && crate::item::hp_berry_due(a)) {
+            self.hit_loop_end();
+            self.p_tag_step(crate::protocol::step::RECOIL);
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
+            self.rng = rng;
+        }
+        let mut hit_targets = [(actor_side, 255u8); 3];
+        let mut n_hit_targets = 0;
         for i in 0..self.after_secondary_pending.len() {
             if let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i].take() {
+                hit_targets[n_hit_targets] = (ts, tsl);
+                n_hit_targets += 1;
                 // After the loop's faints and `-hitcount`, so no hit index of its own.
                 self.p_set_hit(255);
                 self.p_tag(crate::protocol::step::AFTER_SECONDARY, ts, tsl);
@@ -16912,6 +16926,26 @@ self.trigger_emergency_exits();
         // The Update after the hit step: Attract ends once its source fainted
         // (data/moves.ts attract onUpdate), before AfterMoveSecondarySelf.
         self.attract_update();
+        // magician onAfterMoveSecondarySelf (data/abilities.ts): a holder left
+        // without an item only now (its berry went in the closing Update) takes
+        // one from the fastest target it hit.
+        if n_hit_targets > 0
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
+                a.is_alive() && a.item_id == u16::MAX && a.effective_ability_id() == data::ability_id::MAGICIAN
+            })
+        {
+            let tg = &mut hit_targets[..n_hit_targets];
+            tg.sort_by_key(|&(s, sl)| std::cmp::Reverse(self.p_res_speed(s, sl)));
+            for &(ts, tsl) in tg.iter() {
+                if (ts, tsl) == (actor_side, actor_slot) {
+                    continue;
+                }
+                crate::ability::magician_steal(self, ts, tsl, move_id, actor_side, actor_slot);
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.item_id != u16::MAX) {
+                    break;
+                }
+            }
+        }
         // AfterMoveSecondarySelf reads the item held now: Pickpocket or Magician may
         // have moved it during the hit (data/items.ts lifeorb, shellbell).
         let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_item_id());

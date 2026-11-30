@@ -381,6 +381,12 @@ pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
         && !in_mask(&UPDATE_CURE_ABILITIES, m.effective_ability_id())
 }
 
+/// An HP berry its holder would eat at the next Update, by its HP alone.
+#[inline]
+pub(crate) fn hp_berry_due(m: &crate::pokemon::Pokemon) -> bool {
+    in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp
+}
+
 fn hp_berries_on_update(
     battle: &mut Battle,
     side: SideRef,

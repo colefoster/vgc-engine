@@ -176,6 +176,10 @@ impl Battle {
     /// An ident captured earlier, as it reads now: a mon no longer in that slot
     /// prints without its position (sim/pokemon.ts toString).
     pub(crate) fn p_current_ident(&self, ident: &str) -> String {
+        // Already without a position.
+        if ident.as_bytes().get(2) == Some(&b':') {
+            return ident.to_string();
+        }
         let (Some(pos), Some(name)) = (ident.get(..3), ident.get(5..)) else { return ident.to_string() };
         let side = if pos.starts_with("p1") { SideRef::P1 } else { SideRef::P2 };
         let slot = pos.as_bytes()[2].wrapping_sub(b'a');
