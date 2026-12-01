@@ -22220,6 +22220,9 @@ self.trigger_emergency_exits();
         #[cfg(not(feature = "ps-rng"))]
         let pick = self.rng.range(count as u32) as usize;
         let team_index = bench[pick.min(count - 1)];
+        // The raw Speed from before do_switch's Tera Shift forme change.
+        #[cfg(feature = "ps-rng")]
+        let raw_spe = self.side(side).team.get(team_index as usize).map_or(0, |m| m.stats.spe as i64);
         // dragIn's switchIn(..., isDrag): `|drag|` (sim/battle-actions.ts:146-148).
         self.p_set_switch_ctx("drag", String::new());
         if !self.do_switch(side, slot, team_index) {
@@ -22227,13 +22230,23 @@ self.trigger_emergency_exits();
         }
         // dragIn runs runSwitch directly, without insertChoice's
         // updateSpeed: the mon keeps the raw Speed its last clearVolatile
-        // cached (sim/battle-actions.ts:161-165).
+        // cached (sim/battle-actions.ts:161-165). Tera Shift runs in runSwitch's
+        // SwitchIn handlers, after the sort; its formeChange (setSpecies) then
+        // caches the Terastal forme's Speed (sim/pokemon.ts setSpecies).
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_reset_speed(side, slot as usize);
+            let shifted = self.tera_shifted & (1 << (side as u8 * 2 + slot.min(1))) != 0;
+            if shifted && (team_index as usize) < 6 {
+                self.ps_speed_cache[side as usize][team_index as usize] = raw_spe;
+            } else {
+                self.ps_reset_speed(side, slot as usize);
+            }
             // runSwitch's speedSort(getAllActive(true)) before the SwitchIn
             // handlers (sim/battle-actions.ts:174-178).
             self.ps_active_ties(true, "shuffle");
+            if shifted {
+                self.ps_reset_speed(side, slot as usize);
+            }
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
         crate::ability::on_switch_in(self, side, slot);
