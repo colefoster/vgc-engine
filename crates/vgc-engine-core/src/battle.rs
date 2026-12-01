@@ -18811,6 +18811,22 @@ self.trigger_emergency_exits();
                 })
             });
             if damp_on_field {
+                // useMoveInner's runEvent('TryMove') sorts the onAnyTryMove
+                // handlers by their holders' Speed, a tie shuffling (sim/battle.ts
+                // speedSort): the first Damp holder stops it.
+                let mut sorted: Option<(SideRef, u8)> = None;
+                if self.rng.is_ps() {
+                    let order = self.ps_event_order(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None, "shuffle");
+                    sorted = order
+                        .iter()
+                        .find(|h| {
+                            h.kind == crate::ps_events::PsHandlerKind::Ability
+                                && self.side(h.side).active_mon(h.slot as usize).is_some_and(|mon| {
+                                    mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP
+                                })
+                        })
+                        .map(|h| (h.side, h.slot));
+                }
                 // damp onAnyTryMove: `[still]`, then `cant` from the holder.
                 if self.plog() {
                     self.p_attr("[still]");
@@ -18827,7 +18843,7 @@ self.trigger_emergency_exits();
                             }
                         }
                     }
-                    let holder = holder.map(|(s, sl, _)| (s, sl));
+                    let holder = sorted.or(holder.map(|(s, sl, _)| (s, sl)));
                     if let Some((hs, hsl)) = holder {
                         let of = self.p_ident(actor_side, actor_slot);
                         pmon!(self, "cant", hs, hsl, "|ability: Damp|{}|[of] {of}", m.name);
