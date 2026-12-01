@@ -1069,6 +1069,11 @@ pub struct Pokemon {
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
     #[serde(default)]
     pub ripen_weaken: bool,
+    /// Unnerve's `abilityState.unnerved` (data/abilities.ts unnerve): its
+    /// onStart announced; a restart (Neutralizing Gas leaving) stays quiet.
+    /// Cleared by the ability's End and rebuilt on switch-in.
+    #[serde(default)]
+    pub unnerved: bool,
     /// PS `pokemon.addedType` (Trick-or-Treat, Forest's Curse); 255 = none. setType
     /// and switching out clear it.
     #[serde(default = "no_added_type")]
@@ -1228,6 +1233,7 @@ impl Pokemon {
             ate_berry: false,
             ssa_contact: false,
             ripen_weaken: false,
+            unnerved: false,
             added_type: 255,
             type_unseen: false,
             borrowed_slot: (u16::MAX, 0),

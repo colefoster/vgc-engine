@@ -457,15 +457,27 @@ fn is_unsuppressable_ability(ability_id: u16) -> bool {
 /// implemented). When Gastro Acid lands, the two suppression sources must
 /// be tracked independently so lifting NG doesn't also lift a Gastro Acid.
 pub(crate) fn recompute_neutralizing_gas(battle: &mut Battle) {
+    recompute_neutralizing_gas_without(battle, None);
+}
+
+/// A mon whose Neutralizing Gas is live: PS `ignoringAbility` skips a holder
+/// under Gastro Acid or Transformed (sim/pokemon.ts:888-893).
+fn neutralizing_gas_holder(m: &crate::pokemon::Pokemon) -> bool {
+    let ab = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
+    m.is_alive()
+        && ab == data::ability_id::NEUTRALIZINGGAS
+        && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+        && m.transform_base.is_none()
+}
+
+/// [`recompute_neutralizing_gas`] with `ending`'s gas already gone (its
+/// `abilityState.ending`, set by the ability's End).
+fn recompute_neutralizing_gas_without(battle: &mut Battle, ending: Option<(SideRef, u8)>) {
     let n = battle.format().active_count() as u8;
-    // Any active Neutralizing Gas holder? NG is `cantsuppress`, so its own
-    // flag is never set — a raw `ability_id` read is correct here (and
-    // avoids the recursion PS guards against with the `!hasAbility` note).
     let ng_active = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
         (0..n).any(|slot| {
-            battle.side(s).active_mon(slot as usize).is_some_and(|m| {
-                m.is_alive() && m.ability_id == data::ability_id::NEUTRALIZINGGAS
-            })
+            ending != Some((s, slot))
+                && battle.side(s).active_mon(slot as usize).is_some_and(neutralizing_gas_holder)
         })
     });
     for s in [SideRef::P1, SideRef::P2] {
@@ -484,6 +496,44 @@ pub(crate) fn recompute_neutralizing_gas(battle: &mut Battle) {
                 m.ability_suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
             }
         }
+    }
+}
+
+/// Neutralizing Gas's End (data/abilities.ts neutralizinggas onEnd), run as
+/// its holder leaves, loses the ability or takes Gastro Acid: with no other
+/// live holder, `-end`, then every other active's ability restarts in Speed
+/// order (cantsuppress abilities and Ability Shield holders skipped). A
+/// holder whose gas already ended (Gastro Acid) only prints the line again.
+pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8) {
+    let Some(src) = battle.side(side).active_mon(slot as usize) else { return };
+    if src.transform_base.is_some() {
+        return;
+    }
+    let ended = src.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+    let n = battle.format().active_count() as u8;
+    for s in [SideRef::P1, SideRef::P2] {
+        for sl in 0..n {
+            if (s, sl) != (side, slot) && battle.side(s).active_mon(sl as usize).is_some_and(neutralizing_gas_holder) {
+                return;
+            }
+        }
+    }
+    pmon!(battle, "-end", side, slot, "|ability: Neutralizing Gas");
+    if ended {
+        return;
+    }
+    recompute_neutralizing_gas_without(battle, Some((side, slot)));
+    let (order, k) = battle.alive_speed_order();
+    for &(s, sl) in &order[..k] {
+        if (s, sl) == (side, slot) {
+            continue;
+        }
+        let Some(m) = battle.side(s).active_mon(sl as usize) else { continue };
+        let ab = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
+        if is_unsuppressable_ability(ab) || has_ability_shield(m) || !m.is_alive() {
+            continue;
+        }
+        on_start(battle, s, sl);
     }
 }
 
@@ -610,6 +660,7 @@ pub fn switch_in_priority(ability_id: u16) -> i8 {
 pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Unnerve (onSwitchInPriority 1) runs ahead of the hazards (priority 0):
     // sim/battle.ts fieldEvent's sort, data/abilities.ts unnerve.
+    recompute_neutralizing_gas(battle);
     battle.p_pre_announce_once(side, slot);
     // The mon's runSwitch: its held hazard lines come first.
     if let Some(l) = battle.protocol.log_mut() {
@@ -666,8 +717,28 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
-    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+    let quiet = ability_id == data::ability_id::UNNERVE
+        && battle.side_mut(side).active_mon_mut(slot as usize).is_some_and(|m| std::mem::replace(&mut m.unnerved, true));
+    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) && !quiet {
         battle.p_ability_announce(side, slot, ability_id);
+    }
+    // neutralizinggas onSwitchIn: each active's Ability Shield blocks it, and
+    // an Illusion ends (data/abilities.ts neutralizinggas).
+    if ability_id == data::ability_id::NEUTRALIZINGGAS && battle.plog() {
+        let n = battle.format().active_count() as u8;
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..n {
+                let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
+                if has_ability_shield(m) {
+                    pmon!(battle, "-block", s, sl, "|item: Ability Shield");
+                    continue;
+                }
+                if m.commanding {
+                    continue;
+                }
+                battle.p_illusion_break(s, sl);
+            }
+        }
     }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.

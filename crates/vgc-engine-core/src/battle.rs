@@ -1324,6 +1324,9 @@ impl Battle {
     pub(crate) fn run_lead_switch_ins(&mut self, order: ([(SideRef, u8); 4], usize)) {
         let (mut leads, k) = order;
         let speed_order = leads;
+        // Neutralizing Gas (onSwitchInPriority 2) suppresses the batch's other
+        // abilities before Unnerve's priority-1 announcement.
+        crate::ability::recompute_neutralizing_gas(self);
         // Abilities' own onSwitchInPriority first (stable in Speed).
         leads[..k].sort_by_key(|&(s, sl)| {
             -(self.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
@@ -1348,6 +1351,35 @@ impl Battle {
         for &(side, slot) in &speed_order[..k] {
             crate::item::try_consume_white_herb(self, side, slot);
         }
+    }
+
+    /// `speedSort(getAllActive())`: the living actives, fastest first, ties
+    /// shuffled (PS's selection sort, `order::ps_speed_sort`).
+    pub(crate) fn alive_speed_order(&mut self) -> ([(SideRef, u8); 4], usize) {
+        let n_active = self.format().active_count();
+        let mut keys = [0i64; 4];
+        let mut items = [(SideRef::P1, 0u8); 4];
+        let mut n = 0usize;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n_active.min(2) {
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive()) else { continue };
+                #[cfg(feature = "ps-rng")]
+                let spe = if self.rng.is_ps() { self.ps_speed(side, slot) } else { None };
+                #[cfg(not(feature = "ps-rng"))]
+                let spe: Option<i64> = None;
+                let spe = spe.unwrap_or_else(|| {
+                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64
+                });
+                keys[n] = -spe;
+                items[n] = (side, slot as u8);
+                n += 1;
+            }
+        }
+        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| rng.speed_sort_draw(a, b));
+        self.rng = rng;
+        (items, n)
     }
 
     /// [`Battle::lead_switch_in_order`] for a mid-game position's
@@ -6951,6 +6983,8 @@ self.trigger_emergency_exits();
         // carry `onSwitchInPriority` -1 or -2, data/items.ts).
         // Abilities with their own onSwitchInPriority (Hospitality -2,
         // Unnerve 1, ...) move ahead / behind the rest (stable in Speed).
+        // Neutralizing Gas (priority 2) suppresses the others first.
+        crate::ability::recompute_neutralizing_gas(self);
         entered[..n].sort_by_key(|e| {
             -(self.side(e.1).active_mon(e.2 as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
         });
@@ -7127,6 +7161,10 @@ self.trigger_emergency_exits();
                 && s_view.team[team_index as usize].is_alive()
             {
                 crate::ability::on_switch_out(self, side, actor_slot);
+                // The leaving mon's ability End: Neutralizing Gas lifts.
+                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
+                    crate::ability::neutralizing_gas_end(self, side, actor_slot);
+                }
                 // switchIn runs the leaving mon's ability End
                 // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`).
                 #[cfg(feature = "ps-rng")]
@@ -7235,6 +7273,7 @@ self.trigger_emergency_exits();
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
             incoming.ripen_weaken = false; // abilityState is rebuilt on switch-in (sim/battle-actions.ts switchIn).
+            incoming.unnerved = false;
             incoming.metronome_count = 0;
             // Metronome's volatile comes from the item's Start (data/items.ts
             // metronome onStart), which Magic Room suppresses on this switch-in:
@@ -18248,9 +18287,13 @@ self.trigger_emergency_exits();
             }
             pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
         }
+        if old == data::ability_id::NEUTRALIZINGGAS {
+            crate::ability::neutralizing_gas_end(self, side, slot);
+        }
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             t.ability_override = ability;
             t.protean_used = false;
+            t.unnerved = false;
         }
         if old == data::ability_id::NEUTRALIZINGGAS || ability == data::ability_id::NEUTRALIZINGGAS {
             crate::ability::recompute_neutralizing_gas(self);
@@ -26348,6 +26391,13 @@ self.trigger_emergency_exits();
                     // The volatile's onStart prints `-endability`.
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive()) {
                         pmon!(self, "-endability", opp, slot, "");
+                    }
+                    // ...then runs the ability's End (data/moves.ts gastroacid).
+                    if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && current_ability(t) == data::ability_id::NEUTRALIZINGGAS) {
+                        crate::ability::neutralizing_gas_end(self, opp, slot);
+                    }
+                    if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
+                        t.unnerved = false;
                     }
                     if let Some(target) = self.side_mut(opp).active_mon_mut(slot as usize) {
                         if target.is_alive() {
