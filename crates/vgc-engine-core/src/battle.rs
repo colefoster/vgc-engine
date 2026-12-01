@@ -967,6 +967,12 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_instruct_pending: Option<ScheduledAction>,
+    /// `ps-rng` only: active slots (side*2+slot bits) whose Tera Shift ran in
+    /// do_switch: the Terastal forme's raw Speed is cached at the runSwitch's
+    /// SwitchIn handlers, after its speed sort (`ps_tera_shift_speed`).
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    pub(crate) ps_shift_speed_pending: u8,
     /// The queued action's location while standard Encore has swapped the
     /// move: runMove's moveUsed records `targetLoc`, not the swapped move's
     /// getRandomTarget pick (sim/battle-actions.ts runMove). Set and read
@@ -1317,6 +1323,8 @@ impl Battle {
             ps_loop_hits: 0,
             #[cfg(feature = "ps-rng")]
             ps_instruct_pending: None,
+            #[cfg(feature = "ps-rng")]
+            ps_shift_speed_pending: 0,
             encore_queued_loc: None,
             #[cfg(feature = "ps-rng")]
             ps_scripted_pick: [[255; 2]; 2],
@@ -7357,6 +7365,17 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// `ps-rng` only: cache the Terastal Speed of a Terapagos whose Tera Shift
+    /// do_switch ran (`ps_shift_speed_pending`), at its SwitchIn handlers.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_tera_shift_speed(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        if self.ps_shift_speed_pending & bit != 0 {
+            self.ps_shift_speed_pending &= !bit;
+            self.ps_reset_speed(side, slot as usize);
+        }
+    }
+
     /// The mon is Terastallized into the Stellar type.
     fn stellar_user(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|m| m.terastallized && m.tera_type == 255)
@@ -7816,6 +7835,10 @@ self.trigger_emergency_exits();
         // A Terapagos that Tera Shifted on the way in sorts by Tera Shift's
         // priority 2 (data/abilities.ts terashift), ahead of Intimidate & co.
         let shifted = std::mem::take(&mut self.tera_shifted);
+        #[cfg(feature = "ps-rng")]
+        for &(_, side, slot) in &entered[..n] {
+            self.ps_tera_shift_speed(side, slot);
+        }
         entered[..n].sort_by_key(|e| {
             if shifted & (1 << (e.1 as u8 * 2 + e.2.min(1))) != 0
                 && self.side(e.1).active_mon(e.2 as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSTERASTAL)
@@ -8259,7 +8282,22 @@ self.trigger_emergency_exits();
         }
         // Tera Shift (onSwitchInPriority 2) runs ahead of the hazards: their
         // damage reads the Terastal forme's HP.
+        #[cfg(feature = "ps-rng")]
+        let (pre_spe, pre_shifted) = (self.ps_speed_cache[side as usize].get(team_index as usize).copied(), self.tera_shifted);
         self.tera_shift(side, actor_slot);
+        // Its setSpecies caches the new raw Speed only in runSwitch, after the
+        // switch's Update and runSwitch's speed sort (sim/battle-actions.ts
+        // runSwitch, sim/pokemon.ts setSpecies): keep the old one until then.
+        #[cfg(feature = "ps-rng")]
+        {
+            let bit = 1u8 << (side as u8 * 2 + actor_slot.min(1));
+            if self.rng.is_ps() && self.tera_shifted & !pre_shifted & bit != 0 {
+                if let Some(v) = pre_spe {
+                    self.ps_speed_cache[side as usize][team_index as usize] = v;
+                }
+                self.ps_shift_speed_pending |= bit;
+            }
+        }
         self.healing_wish_swap(side, actor_slot);
         if let Some(l) = self.protocol.log_mut() {
             l.hold_for = None;

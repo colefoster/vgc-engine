@@ -739,6 +739,8 @@ pub fn switch_in_priority(ability_id: u16) -> i8 {
 }
 
 pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
+    #[cfg(feature = "ps-rng")]
+    battle.ps_tera_shift_speed(side, slot);
     // Unnerve (onSwitchInPriority 1) runs ahead of the hazards (priority 0):
     // sim/battle.ts fieldEvent's sort, data/abilities.ts unnerve.
     recompute_neutralizing_gas(battle);
