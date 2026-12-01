@@ -12144,6 +12144,9 @@ self.trigger_emergency_exits();
                     t.is_alive() && !t.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)
                 });
                 if trappable {
+                    // addVolatile's TryAddVolatile sort, before the durationCallback.
+                    #[cfg(feature = "ps-rng")]
+                    self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
                     let dur = 5 + self.rng.range(2) as u32; // timer 5 or 6
                     let src_team = self.side(actor_side).active[actor_slot as usize] as u32;
                     // partiallytrapped onStart: boundDivisor is fixed here, from
@@ -12400,6 +12403,10 @@ self.trigger_emergency_exits();
             return;
         }
         if a.lockin_turns == 0 {
+            // addVolatile('lockedmove') sorts its TryAddVolatile handlers
+            // before onStart rolls the duration.
+            #[cfg(feature = "ps-rng")]
+            self.ps_try_add_volatile_ties((side, slot), (side, slot));
             let roll = 2 + self.rng.range(2) as u8;
             let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
             a.lockin_true = roll;
@@ -12421,12 +12428,15 @@ self.trigger_emergency_exits();
         a.lockin_move_slot = 255;
         a.release_borrowed_slot();
         use crate::pokemon::VolatileKind as V;
-        if a.lockin_true > 1
-            || !a.is_alive()
-            || a.volatiles.has(V::Confusion)
-            || a.effective_ability_id() == data::ability_id::OWNTEMPO
-            || (misty && a.is_grounded() && a.semi_invuln == 0)
-        {
+        if a.lockin_true > 1 || !a.is_alive() || a.volatiles.has(V::Confusion) {
+            return;
+        }
+        let vetoed = a.effective_ability_id() == data::ability_id::OWNTEMPO || (misty && a.is_grounded() && a.semi_invuln == 0);
+        // addVolatile('confusion') sorts TryAddVolatile before Own Tempo's and
+        // Misty Terrain's vetoes.
+        #[cfg(feature = "ps-rng")]
+        self.ps_try_add_volatile_ties((side, slot), (side, slot));
+        if vetoed {
             return;
         }
         pmon!(self, "-start", side, slot, "|confusion|[fatigue]");
@@ -12534,6 +12544,10 @@ self.trigger_emergency_exits();
             3 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Poison, ctx.actor_side, ctx.actor_slot),
             4 => self.apply_status_to_target_inner(ctx.tside, ctx.tslot, Status::Toxic, ctx.actor_side, ctx.actor_slot),
             _ => {
+                #[cfg(feature = "ps-rng")]
+                if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| !t.flinched_this_turn()) {
+                    self.ps_try_add_volatile_ties((ctx.tside, ctx.tslot), (ctx.actor_side, ctx.actor_slot));
+                }
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                     if t.is_alive() {
                         t.set_flinched(true);
@@ -16304,6 +16318,12 @@ self.trigger_emergency_exits();
                         a.charging_turns = 1;
                         a.charging_move_slot = move_slot;
                     }
+                    // addVolatile('twoturnmove'), then its onStart's addVolatile of the
+                    // move's own volatile: each sorts TryAddVolatile (data/conditions.ts).
+                    #[cfg(feature = "ps-rng")]
+                    for _ in 0..2 {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    }
                     // twoturnmove onStart's attrLastMove('[still]') (data/conditions.ts:310),
                     // then its PrepareHit event: Protean.
                     self.p_attr("[still]");
@@ -16349,6 +16369,12 @@ self.trigger_emergency_exits();
                     a.charging_turns = 1;
                     a.charging_move_slot = move_slot;
                     a.semi_invuln = semi_code;
+                }
+                // addVolatile('twoturnmove'), then its onStart's addVolatile of the
+                // move's own volatile: each sorts TryAddVolatile (data/conditions.ts).
+                #[cfg(feature = "ps-rng")]
+                for _ in 0..2 {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 }
                 self.p_attr("[still]");
                 self.protean_after_stall(actor_side, actor_slot, move_id);
@@ -18761,6 +18787,9 @@ self.trigger_emergency_exits();
         if t.volatiles.has(V::Confusion) {
             return SpreadHit::False;
         }
+        // addVolatile's TryAddVolatile sort, before the vetoes below.
+        #[cfg(feature = "ps-rng")]
+        self.ps_try_add_volatile_ties((ts, tslot), (us, uslot));
         if tempo {
             pmon!(self, "-immune", ts, tslot, "|confusion|[from] ability: Own Tempo");
             return SpreadHit::Null;
@@ -23063,6 +23092,16 @@ self.trigger_emergency_exits();
                 if success {
                     self.protean_after_stall(actor_side, actor_slot, move_id);
                 }
+                // addVolatile of the move's volatile, then onHit's addVolatile('stall'),
+                // which only restarts a stall volatile still up from last turn: each
+                // new one sorts TryAddVolatile (data/moves.ts protect, endure).
+                #[cfg(feature = "ps-rng")]
+                if success {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    if stall_counter == 0 {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    }
+                }
 
                 let actor = match self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     Some(a) => a,
@@ -23120,6 +23159,16 @@ self.trigger_emergency_exits();
                 let success = self.rng.range(denom) == 0;
                 if success {
                     self.protean_after_stall(actor_side, actor_slot, move_id);
+                }
+                // addVolatile of the move's volatile, then onHit's addVolatile('stall'),
+                // which only restarts a stall volatile still up from last turn: each
+                // new one sorts TryAddVolatile (data/moves.ts protect, endure).
+                #[cfg(feature = "ps-rng")]
+                if success {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    if stall_counter == 0 {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    }
                 }
                 let actor = match self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     Some(a) => a,
@@ -24299,6 +24348,10 @@ self.trigger_emergency_exits();
                         a.effective_ability_slug(),
                         "moldbreaker" | "teravolt" | "turboblaze"
                     ));
+                #[cfg(feature = "ps-rng")]
+                if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && t.encore_turns() == 0) {
+                    self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
+                }
                 if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && t.encore_turns() == 0)
                     && self.side_has_aroma_veil(ts, encore_src_breaks_mold)
                 {
@@ -24392,6 +24445,8 @@ self.trigger_emergency_exits();
                         a.effective_ability_slug(),
                         "moldbreaker" | "teravolt" | "turboblaze"
                     ));
+                #[cfg(feature = "ps-rng")]
+                self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
                 if self.side_has_aroma_veil(ts, taunt_src_breaks_mold) {
                     self.p_aroma_veil_block(ts, tslot);
                     return;
@@ -29076,6 +29131,11 @@ fn apply_move_secondary(
                 .active_mon(target_slot as usize)
                 .map(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS)
                 .unwrap_or(false);
+            // addVolatile('flinch') sorts TryAddVolatile before Inner Focus vetoes it.
+            #[cfg(feature = "ps-rng")]
+            if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
+                battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+            }
             if !(target_inner_focus && !attacker_breaks_mold) {
                 if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                     t.set_flinched(true);
@@ -29099,6 +29159,15 @@ fn apply_move_secondary(
     // gate the second draw — matching PS's draw count site-for-site.
     if let Some(chance) = confuse_secondary(move_slug) {
         if rng.percent_1_100_t(sg(chance)) <= sg(chance) {
+            // addVolatile('confusion') sorts TryAddVolatile before its vetoes.
+            #[cfg(feature = "ps-rng")]
+            if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| {
+                t.is_alive()
+                    && !(move_slug == "alluringvoice" && !t.stats_raised_this_turn)
+                    && !t.volatiles.has(crate::pokemon::VolatileKind::Confusion)
+            }) {
+                battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+            }
             // Can the confusion volatile actually be added? Mirrors PS's
             // `onTryAddVolatile` vetoes that run BEFORE `confusion.onStart`.
             let blocked = battle
@@ -29256,6 +29325,11 @@ fn apply_move_secondary(
                 .active_mon(target_slot as usize)
                 .map(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS)
                 .unwrap_or(false);
+            // addVolatile('flinch') sorts TryAddVolatile before Inner Focus vetoes it.
+            #[cfg(feature = "ps-rng")]
+            if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
+                battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+            }
             if !(target_inner_focus && !attacker_breaks_mold) {
                 if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                     t.set_flinched(true);
@@ -29436,6 +29510,10 @@ fn apply_flinch_item_secondary(
                     .active_mon(target_slot as usize)
                     .map(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS)
                     .unwrap_or(false);
+                #[cfg(feature = "ps-rng")]
+                if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
+                    battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+                }
                 if !(target_inner_focus && !attacker_breaks_mold) {
                     if let Some(t) =
                         battle.side_mut(target_side).active_mon_mut(target_slot as usize)

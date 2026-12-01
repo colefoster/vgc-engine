@@ -28,6 +28,7 @@ pub(crate) enum PsEvent {
     ModifySpD,
     ModifySpe,
     ModifyBoost,
+    TryAddVolatile,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -73,19 +74,25 @@ impl Battle {
                 n += 1;
             }
         };
-        // Side conditions: no holder Speed; subOrder 4. Tailwind's
-        // onModifySpe is the only one here, on the target's own side.
-        if ev == PsEvent::ModifySpe && self.side(ts).conditions.tailwind_turns > 0 {
+        // Side conditions on the target's side: no holder Speed, subOrder 4
+        // (Tailwind's onModifySpe, Safeguard's onTryAddVolatile).
+        let c = self.side(ts).conditions;
+        if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0) || (ev == PsEvent::TryAddVolatile && c.safeguard_turns > 0) {
             push((0, 0, 4));
         }
-        // Field: weather (subOrder 5) and terrain (a field condition, 5).
+        // Field: weather (effectType Weather, subOrder 5) and terrain
+        // (effectType Terrain, which resolvePriority gives no subOrder).
+        use crate::terrain::Terrain;
         use crate::weather::Weather;
         match (ev, self.weather) {
             (PsEvent::ModifySpD, Weather::Sand) | (PsEvent::ModifyDef, Weather::Snow) => push((10, 0, 5)),
             _ => {}
         }
-        if ev == PsEvent::BasePower && !matches!(self.terrain, crate::terrain::Terrain::None) {
-            push((6, 0, 5));
+        match (ev, self.terrain) {
+            (_, Terrain::None) => {}
+            (PsEvent::BasePower, _) => push((6, 0, 0)),
+            (PsEvent::TryAddVolatile, Terrain::Electric | Terrain::Misty) => push((0, 0, 0)),
+            _ => {}
         }
         let list = &mut h[..n];
         list.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
@@ -130,6 +137,7 @@ impl Battle {
                 E::ModifySpe => [(paradox, 0), (m.unburden_active, 0)],
                 E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9)],
                 E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0)],
+                E::TryAddVolatile => [(false, 0), (false, 0)],
             };
             for (on, p) in vol {
                 if on {
@@ -177,6 +185,27 @@ impl Battle {
         if !ignore_evasion {
             self.ps_event_ties(PsEvent::ModifyBoost, target, None);
         }
+    }
+
+    /// addVolatile's runEvent('TryAddVolatile', target, source) sort
+    /// (sim/pokemon.ts addVolatile): only for a volatile the target lacks
+    /// (an existing one restarts instead) and that passes its status
+    /// immunity; the caller checks both.
+    #[track_caller]
+    pub(crate) fn ps_try_add_volatile_ties(&mut self, target: (SideRef, u8), source: (SideRef, u8)) {
+        if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::TryAddVolatile, target, Some(source));
+    }
+
+    /// [`Battle::ps_try_add_volatile_ties`] on an rng the caller has moved
+    /// out of the battle.
+    #[track_caller]
+    pub(crate) fn ps_try_add_volatile_ties_with(&mut self, rng: &mut crate::rng::Rng, target: (SideRef, u8), source: (SideRef, u8)) {
+        std::mem::swap(&mut self.rng, rng);
+        self.ps_try_add_volatile_ties(target, source);
+        std::mem::swap(&mut self.rng, rng);
     }
 
     /// A multi-hit move's later hit runs getDamage again: BasePower and the
@@ -277,6 +306,10 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
             X::DRYSKIN => 17,
             _ => return None,
         },
+        (E::TryAddVolatile, P::Ally) => match id {
+            X::AROMAVEIL | X::FLOWERVEIL | X::SWEETVEIL => 0,
+            _ => return None,
+        },
         (E::ModifyAtk, P::Ally) => match id {
             X::FLOWERGIFT => 3,
             _ => return None,
@@ -287,6 +320,10 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::ModifyDef, P::On) => match id {
             X::FURCOAT | X::GRASSPELT | X::MARVELSCALE => 6,
+            _ => return None,
+        },
+        (E::TryAddVolatile, P::On) => match id {
+            X::INNERFOCUS | X::INSOMNIA | X::LEAFGUARD | X::OWNTEMPO | X::PURIFYINGSALT | X::SHIELDSDOWN | X::VITALSPIRIT => 0,
             _ => return None,
         },
         (E::ModifyAtk, P::Source) => match id {
