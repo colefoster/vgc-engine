@@ -967,6 +967,12 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_instruct_pending: Option<ScheduledAction>,
+    /// The queued action's location while standard Encore has swapped the
+    /// move: runMove's moveUsed records `targetLoc`, not the swapped move's
+    /// getRandomTarget pick (sim/battle-actions.ts runMove). Set and read
+    /// within one move's resolution.
+    #[serde(skip)]
+    pub(crate) encore_queued_loc: Option<u8>,
     /// `ps-rng` only: the foe slot resolveAction picked this turn for a
     /// targetless `scripted` move (Counter, Mirror Coat, Metal Burst), PS's
     /// `targetLoc` for its later getTarget calls; 255 = none.
@@ -1311,6 +1317,7 @@ impl Battle {
             ps_loop_hits: 0,
             #[cfg(feature = "ps-rng")]
             ps_instruct_pending: None,
+            encore_queued_loc: None,
             #[cfg(feature = "ps-rng")]
             ps_scripted_pick: [[255; 2]; 2],
             #[cfg(feature = "ps-rng")]
@@ -5755,7 +5762,9 @@ self.trigger_emergency_exits();
             if tracks && alive_at(self, t) {
                 return None;
             }
-            if matches!(tcode, 0 | 2 | 4 | 10 | 14) {
+            // The user's own location never validates (sim/battle.ts
+            // validTargetLoc): an Encore-swapped self move's targetLoc.
+            if matches!(tcode, 0 | 2 | 4 | 10 | 14) && !(t.side == side && t.slot == slot) {
                 if alive_at(self, t) || t.side == side {
                     return None; // living target, or a fainted ally (no retarget)
                 }
@@ -9800,7 +9809,16 @@ self.trigger_emergency_exits();
             mon.release_borrowed_slot();
         }
         let called = self.called_from != u16::MAX;
+        let (queued_slot, queued_target) = (move_slot, target);
         let (move_slot, target, encored) = if called { (move_slot, target, false) } else { self.encore_override(actor_side, actor_slot, move_slot, target) };
+        // Under Showdown's PRNG only: there getTarget re-picks for a location
+        // that doesn't validate (`ps_get_target_draw`).
+        #[cfg(feature = "ps-rng")]
+        {
+            self.encore_queued_loc = (encored && self.rng.is_ps()).then(|| self.queued_loc(actor_side, actor_slot, queued_slot, queued_target));
+        }
+        #[cfg(not(feature = "ps-rng"))]
+        let _ = (queued_slot, queued_target);
         #[cfg(not(feature = "ps-rng"))]
         let _ = encored;
         let mut target = target;
@@ -18127,6 +18145,7 @@ self.trigger_emergency_exits();
         attacker: &Pokemon,
         target: Option<Target>,
     ) -> ChargeOutcome {
+        let loc = self.encore_queued_loc.unwrap_or_else(|| enc_target(target));
         // Two-turn semi-invulnerable charge moves (Fly / Dig / Dive /
         // Bounce / Phantom Force / Shadow Force). PS handler pattern
         // (data/moves.ts:fly:5894, dig:3578, dive:3737, bounce:1709,
@@ -18245,7 +18264,7 @@ self.trigger_emergency_exits();
                             a.spend_pp(move_slot, 1 + extra);
                         }
                         a.note_move_used(move_slot);
-                        a.last_used_move_target = enc_target(target);
+                        a.last_used_move_target = loc;
                         a.charging_turns = 1;
                         a.charging_move_slot = move_slot;
                     }
@@ -18296,7 +18315,7 @@ self.trigger_emergency_exits();
                         a.spend_pp(move_slot, 1 + extra);
                     }
                     a.note_move_used(move_slot);
-                    a.last_used_move_target = enc_target(target);
+                    a.last_used_move_target = loc;
                     a.charging_turns = 1;
                     a.charging_move_slot = move_slot;
                     a.semi_invuln = semi_code;
@@ -18335,6 +18354,7 @@ self.trigger_emergency_exits();
         pressure_target: Option<Target>,
         skip_pp_deduct: bool,
     ) {
+        let loc = self.encore_queued_loc.unwrap_or_else(|| enc_target(target));
         // 3. PP cost — ticked even on miss / immunity (PS behavior).
         // Also: Choice items lock the holder into this move slot after
         // a successful invocation (PP-consumption suffices).
@@ -18344,7 +18364,7 @@ self.trigger_emergency_exits();
             // bookkeeping is consistent.
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.note_move_used(move_slot);
-                mon.last_used_move_target = enc_target(target);
+                mon.last_used_move_target = loc;
                 // A Choice item picked up mid-charge (Trick) locks on the
                 // release turn too: choicescarf onModifyMove adds
                 // `choicelock` on every move use (data/items.ts choiceband
@@ -18392,7 +18412,7 @@ self.trigger_emergency_exits();
                 // it lands on a target. PS sim/pokemon.ts updates lastMove
                 // after PP deduction, regardless of accuracy outcome.
                 mon.note_move_used(move_slot);
-                mon.last_used_move_target = enc_target(target);
+                mon.last_used_move_target = loc;
             }
             // Leppa Berry — PS `onUpdate` eats once a move hits 0 PP.
         }
@@ -18535,6 +18555,7 @@ self.trigger_emergency_exits();
         target: Option<Target>,
         pending_kind: &[[u8; 2]; 2],
     ) -> MoveIdentityOutcome {
+        let loc = self.encore_queued_loc.unwrap_or_else(|| enc_target(target));
         // Destiny Bond clears the moment its holder executes any move other
         // than Destiny Bond itself — PS data/moves.ts:destinybond condition
         // onBeforeMove (priority -1). Placed AFTER the can-act gates (a
@@ -18666,7 +18687,7 @@ self.trigger_emergency_exits();
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1);
                 mon.note_move_used(move_slot);
-                mon.last_used_move_target = enc_target(target);
+                mon.last_used_move_target = loc;
                 mon.lock_choice(move_slot);
             }
             self.note_last_move(move_id);
@@ -18712,7 +18733,7 @@ self.trigger_emergency_exits();
                     // PS runMove's moveUsed (lastMove) precedes the onTry
                     // veto: the failed move is still the last move.
                     mon.note_move_used(move_slot);
-                    mon.last_used_move_target = enc_target(target);
+                    mon.last_used_move_target = loc;
                     mon.lock_choice(move_slot);
                 }
                 self.note_last_move(move_id);
@@ -18748,7 +18769,7 @@ self.trigger_emergency_exits();
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     mon.note_move_used(move_slot);
-                    mon.last_used_move_target = enc_target(target);
+                    mon.last_used_move_target = loc;
                     mon.lock_choice(move_slot);
                 }
                 self.note_last_move(move_id);
@@ -18773,7 +18794,7 @@ self.trigger_emergency_exits();
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 mon.note_move_used(move_slot);
-                mon.last_used_move_target = enc_target(target);
+                mon.last_used_move_target = loc;
                 mon.lock_choice(move_slot);
             }
             self.note_last_move(move_id);
@@ -18824,7 +18845,7 @@ self.trigger_emergency_exits();
                     // PS runMove's moveUsed (lastMove) precedes the onTry
                     // veto: the failed move is still the last move.
                     mon.note_move_used(move_slot);
-                    mon.last_used_move_target = enc_target(target);
+                    mon.last_used_move_target = loc;
                     mon.lock_choice(move_slot);
                 }
                 self.note_last_move(move_id);
@@ -18853,7 +18874,7 @@ self.trigger_emergency_exits();
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     mon.note_move_used(move_slot);
-                    mon.last_used_move_target = enc_target(target);
+                    mon.last_used_move_target = loc;
                     mon.lock_choice(move_slot);
                 }
                 self.note_last_move(move_id);
@@ -18968,7 +18989,7 @@ self.trigger_emergency_exits();
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 mon.note_move_used(move_slot);
-                mon.last_used_move_target = enc_target(target);
+                mon.last_used_move_target = loc;
                 mon.lock_choice(move_slot);
             }
             self.note_last_move(move_id);
@@ -21892,6 +21913,29 @@ self.trigger_emergency_exits();
 
     /// Under `ps-rng`, runMove's getTarget for the queued move draws first
     /// (sim/battle-actions.ts runMove); the third value says the move changed.
+    /// The queued action's `targetLoc` (encoded as `enc_target`): its chosen
+    /// target, else resolveAction's getRandomTarget pick, the user itself for
+    /// a self / ally-side / field move (sim/battle-queue.ts resolveAction,
+    /// sim/battle.ts getRandomTarget).
+    #[cfg(feature = "ps-rng")]
+    fn queued_loc(&self, side: SideRef, slot: u8, move_slot: u8, target: Option<Target>) -> u8 {
+        if target.is_some() {
+            return enc_target(target);
+        }
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return 255 };
+        let Some(&mid) = m.moves.get(move_slot as usize) else { return 255 };
+        if mid == u16::MAX {
+            return 255;
+        }
+        if matches!(self.moves()[mid as usize].target, 1 | 3 | 8 | 9 | 12) {
+            return enc_target(Some(Target { side, slot }));
+        }
+        if m.ps_resolve_pick != 0 {
+            return enc_target(Some(Target { side: side.opposing(), slot: m.ps_resolve_pick - 1 }));
+        }
+        255
+    }
+
     fn encore_override(&mut self, side: SideRef, slot: u8, move_slot: u8, target: Option<Target>) -> (u8, Option<Target>, bool) {
         // Champions removes onOverrideAction (data/mods/champions/moves.ts encore).
         if self.champions {
