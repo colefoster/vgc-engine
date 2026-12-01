@@ -16036,6 +16036,32 @@ self.trigger_emergency_exits();
                 pmon!(self, "-singlemove", ctx.actor_side, ctx.actor_slot, "|Glaive Rush|[silent]");
             }
         }
+        // Steel Roller's onHit / onAfterSubDamage clears the terrain inside the hit,
+        // before DamagingHit: a Seed Sower it hits sets Grassy Terrain again
+        // (data/moves.ts steelroller, sim/battle-actions.ts spreadMoveHit).
+        if ctx.move_id == data::move_id::STEELROLLER && self.terrain != crate::terrain::Terrain::None {
+            if self.plog() {
+                let saved = self.p_key_save();
+                self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
+                let t = crate::battle_protocol::terrain_end_name(self.terrain);
+                self.p_push(format!("|-fieldend|{t}"));
+                self.p_key_restore(saved);
+            }
+            // clearTerrain's eachEvent('TerrainChange'): a target the hit KO'd
+            // still sorts (not `fainted` until the loop's faintMessages, sim/field.js:163).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                if let Some((w, _)) = self.ps_field_seen {
+                    let dead = self.ps_hit_dead;
+                    self.ps_hit_update();
+                    self.ps_hit_dead = dead;
+                    self.ps_field_seen = Some((w, crate::terrain::Terrain::None));
+                }
+            }
+            self.terrain = crate::terrain::Terrain::None;
+            self.terrain_turns = 0;
+            self.sync_weather_terrain_cache();
+        }
         if hit_sub {
             return;
         }
@@ -20150,22 +20176,19 @@ self.trigger_emergency_exits();
         // Combat into a Protected target leave the user's stats unchanged
         // (every move in `self_stat_drops` is damaging, so this gate is
         // correct for all of them).
-        // Steel Roller clears the terrain once it hits (PS data/moves.ts
-        // steelroller onHit / onAfterSubDamage `this.field.clearTerrain()`).
-        // Ice Spinner (data/moves.ts icespinner onAfterHit / onAfterSubDamage)
-        // does the same.
+        // Ice Spinner clears the terrain once it hits (data/moves.ts icespinner
+        // onAfterHit / onAfterSubDamage `this.field.clearTerrain()`); Steel Roller
+        // does it inside the hit (`apply_move_specific_post_damage`).
         // Outside Champions, Ice Spinner's AfterHit needs a user with HP
         // (sim/battle-actions.ts spreadMoveHit `moveData.onAfterHit && pokemon.hp`).
         let after_hit_ok = move_id != data::move_id::ICESPINNER
             || self.champions
             || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
-        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit && after_hit_ok {
-            // clearTerrain's `-fieldend`: Steel Roller's onHit runs with the
-            // move's effects, before DamagingHit (Rocky Helmet ...); Ice
-            // Spinner's onAfterHit after it (sim/battle-actions.ts:1119-1127).
+        if move_id == data::move_id::ICESPINNER && move_hit && after_hit_ok {
+            // clearTerrain's `-fieldend`: Ice Spinner's onAfterHit runs after
+            // DamagingHit (sim/battle-actions.ts:1119-1127).
             if self.plog() && self.terrain != crate::terrain::Terrain::None {
-                let st = if move_id == data::move_id::STEELROLLER { crate::protocol::step::EFFECTS } else { crate::protocol::step::AFTER_HIT };
-                self.p_tag_step(st);
+                self.p_tag_step(crate::protocol::step::AFTER_HIT);
                 let t = crate::battle_protocol::terrain_end_name(self.terrain);
                 self.p_push(format!("|-fieldend|{t}"));
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
