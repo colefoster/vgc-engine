@@ -16124,6 +16124,12 @@ self.trigger_emergency_exits();
             let mut applies = false;
             // smackdown onStart's queue.cancelMove (data/moves.ts).
             let mut cancel = false;
+            // runMoveEffects' addVolatile('smackdown') sorts Immunity and
+            // TryAddVolatile on any target without it, before onStart decides
+            // (sim/pokemon.ts addVolatile).
+            if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| !t.volatiles.has(V::SmackdownGrounded)) {
+                self.ps_try_add_volatile_ties((ctx.tside, ctx.tslot), (ctx.actor_side, ctx.actor_slot));
+            }
             if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                 // onRestart: an already grounded mon back in Fly or Bounce comes
                 // down again (data/moves.ts smackdown condition onRestart).
@@ -20044,6 +20050,11 @@ self.trigger_emergency_exits();
         if move_id == data::move_id::UPROAR && move_hit {
             use crate::pokemon::VolatileKind as V;
             let mut started = false;
+            // selfDrops' addVolatile('uproar'): Immunity and TryAddVolatile
+            // sorts for a new one (sim/pokemon.ts addVolatile).
+            if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && !a.volatiles.has(V::Uproar)) {
+                self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+            }
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 if a.is_alive() && !a.volatiles.has(V::Uproar) {
                     let _ = a.volatiles.add(crate::pokemon::Volatile { kind: V::Uproar, turns_remaining: 0, payload: 3 });
@@ -26843,6 +26854,12 @@ self.trigger_emergency_exits();
                     self.ps_status_failed();
                     return;
                 }
+                // addVolatile('helpinghand') on the partner: a new one sorts
+                // Immunity and TryAddVolatile; one already up restarts
+                // (data/moves.ts helpinghand onRestart, sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(partner_slot as usize).is_some_and(|p| !p.volatiles.has(crate::pokemon::VolatileKind::HelpingHand)) {
+                    self.ps_try_add_volatile_ties((actor_side, partner_slot), (actor_side, actor_slot));
+                }
                 if let Some(p) = self.side_mut(actor_side).active_mon_mut(partner_slot as usize) {
                     if p.is_alive() {
                         p.set_helping_handed(true);
@@ -27159,6 +27176,8 @@ self.trigger_emergency_exits();
                 if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.redirecting_this_turn() && a.redirecting_is_powder() == is_powder) {
                     return;
                 }
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 pmon!(self, "-singleturn", actor_side, actor_slot, "|move: {}", m.name);
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
@@ -28395,6 +28414,8 @@ self.trigger_emergency_exits();
                     pmon!(self, "cant", actor_side, actor_slot, "|move: Gravity|Magnet Rise");
                     return;
                 }
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     let _ = a.volatiles.add(crate::pokemon::Volatile { kind: V::MagnetRise, turns_remaining: 5, payload: 0 });
                 }
@@ -28524,6 +28545,11 @@ self.trigger_emergency_exits();
                 // data/moves.ts powertrick condition: swap stored Atk and Def;
                 // a second use ends it. clearVolatile recomputes stats on switch.
                 use crate::pokemon::VolatileKind as V;
+                // A new powertrick volatile sorts Immunity and TryAddVolatile; an
+                // existing one restarts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(V::PowerTrick)) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) else { return };
                 let on = a.volatiles.has(V::PowerTrick);
                 std::mem::swap(&mut a.stats.atk, &mut a.stats.def);
@@ -29308,6 +29334,10 @@ self.trigger_emergency_exits();
                         ));
                     // addVolatile's TryAddVolatile: Aroma Veil's `-block`, once onTryHit
                     // has passed (data/abilities.ts aromaveil, sim/pokemon.ts).
+                    // Its Immunity and TryAddVolatile sorts come first.
+                    if last_slot != 255 && self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.disabled_move_slot() == 255) {
+                        self.ps_try_add_volatile_ties((opp, slot), (actor_side, actor_slot));
+                    }
                     if last_slot != 255 && self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.disabled_move_slot() == 255)
                         && self.side_has_aroma_veil(opp, attacker_breaks_mold)
                     {
@@ -29958,6 +29988,8 @@ self.trigger_emergency_exits();
                 if self.side(opp).active_mon(target_slot as usize).is_some_and(|t| t.attract_source().is_some()) {
                     return;
                 }
+                // ...then its Immunity and TryAddVolatile sorts, Aroma Veil's among them.
+                self.ps_try_add_volatile_ties((opp, target_slot), (actor_side, actor_slot));
                 if self.side_has_aroma_veil(opp, attract_src_breaks_mold) {
                     self.p_aroma_veil_block(opp, target_slot);
                     return;
@@ -31218,6 +31250,11 @@ self.trigger_emergency_exits();
                     let layers = state & 3;
                     if layers >= 3 {
                         return;
+                    }
+                    // The first layer is a new volatile: Immunity and TryAddVolatile
+                    // sorts; later ones restart it (sim/pokemon.ts addVolatile).
+                    if layers == 0 {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                     }
                     let before = self.side(actor_side).active_mon(actor_slot as usize).map_or([0; 7], |m| m.boosts);
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -33182,6 +33219,11 @@ fn apply_move_secondary(
         // sees one branch instead of 100.
         let _ = rng.percent_1_100_t(100);
         let mut started = false;
+        // addVolatile('healblock') on a target without it: Immunity and
+        // TryAddVolatile sorts, before Aroma Veil answers (sim/pokemon.ts addVolatile).
+        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.heal_block_turns() == 0) {
+            battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+        }
         // Aroma Veil's onAllyTryAddVolatile returns null (data/abilities.ts aromaveil).
         let breaks_mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
             matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze")
