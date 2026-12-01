@@ -49,6 +49,13 @@ impl Battle {
     /// `runEvent(ev, target, source)`'s speedSort draws.
     #[track_caller]
     pub(crate) fn ps_event_ties(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>) {
+        self.ps_event_ties_as(ev, target, source, "shuffle");
+    }
+
+    /// [`Battle::ps_event_ties`] with the draws traced under `op`, which a
+    /// spread move's reorder window keys its step on (ps_rng.rs).
+    #[track_caller]
+    pub(crate) fn ps_event_ties_as(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>, op: &'static str) {
         if !self.rng.is_ps() {
             return;
         }
@@ -104,7 +111,7 @@ impl Battle {
                 end += 1;
             }
             for i in st..end - 1 {
-                let _ = self.rng.ps_random_range("shuffle", i as u32, end as u32);
+                let _ = self.rng.ps_random_range(op, i as u32, end as u32);
             }
             st = end;
         }
@@ -209,6 +216,18 @@ impl Battle {
         std::mem::swap(&mut self.rng, rng);
         self.ps_try_add_volatile_ties(target, source);
         std::mem::swap(&mut self.rng, rng);
+    }
+
+    /// A move hit's spreadDamage: runEvent('Damage', target, source) sorts
+    /// before Sturdy, Endure and the Focus items act (sim/battle.ts
+    /// spreadDamage). Traced as `damage_sort`, so a spread move's window
+    /// puts it after every target's getDamage, with Focus Band's roll.
+    #[track_caller]
+    pub(crate) fn ps_move_damage_ties(&mut self, target: (SideRef, u8), source: (SideRef, u8)) {
+        if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties_as(PsEvent::Damage, target, Some(source), "damage_sort");
     }
 
     /// eachEvent('Update') then runs runEvent('Update') on each active in

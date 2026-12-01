@@ -3416,6 +3416,8 @@ self.trigger_emergency_exits();
                     let (cur, max, sturdy) = self.side(actor_side).active_mon(actor_slot as usize).map_or((0, 0, false), |m| {
                         (m.current_hp, m.stats.hp, m.effective_ability_id() == data::ability_id::STURDY)
                     });
+                    #[cfg(feature = "ps-rng")]
+                    self.ps_move_damage_ties((actor_side, actor_slot), (actor_side, actor_slot));
                     let mut capped = dmg;
                     if sturdy && cur == max && capped >= cur {
                         capped = cur - 1;
@@ -10258,6 +10260,8 @@ self.trigger_emergency_exits();
                 // Sash's on_before_damage cap will reduce to hp-1 if
                 // applicable. PS's onDamage gates fire on `damage > 0`.
                 let raw_dmg = defender.current_hp;
+                #[cfg(feature = "ps-rng")]
+                self.ps_move_damage_ties((tside, tslot), (actor_side, actor_slot));
                 let capped = {
                     let (def_ability, def_cur, def_max) = (
                         defender.effective_ability_id(),
@@ -13756,6 +13760,8 @@ self.trigger_emergency_exits();
             if let Some(acc) = self.captured_uncapped_damage.as_mut() {
                 *acc = acc.saturating_add(dmg as u32);
             }
+            #[cfg(feature = "ps-rng")]
+            self.ps_move_damage_ties((ctx.tside, ctx.tslot), (ctx.actor_side, ctx.actor_slot));
             let mut capped = dmg;
             let (def_ability, def_cur, def_max) = match self
                 .side(ctx.tside)
