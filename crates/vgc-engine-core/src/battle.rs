@@ -11615,6 +11615,12 @@ self.trigger_emergency_exits();
                                 // return), so a protected holder doesn't make
                                 // the move sure-hit.
                                 && !(m.blocked_by_protect && d.protect_stops(m))
+                                // hitStepInvulnerabilityEvent drops a semi-
+                                // invulnerable holder (no Fire move hits
+                                // through) before TryHit (sim/battle-actions.ts
+                                // :556-577), so its Flash Fire never runs.
+                                && (d.semi_invuln == 0 || attacker_no_guard)
+                                && !d.commanding
                         })
             });
 
