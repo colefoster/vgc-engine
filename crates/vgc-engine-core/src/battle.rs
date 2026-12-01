@@ -536,6 +536,14 @@ pub struct Battle {
     /// collected, so neither its heal nor its countdown runs this turn.
     #[serde(skip)]
     pub(crate) terrain_set_in_residual: bool,
+    /// The same for a weather (Sand Spit answering a Future Sight hit).
+    #[serde(skip)]
+    pub(crate) weather_set_in_residual: bool,
+    /// The status-DOT slots as the residual collected its handlers: a burn
+    /// or poison set later in it (Spicy Spray off a Future Sight hit) has no
+    /// handler that turn (sim/battle.ts fieldEvent).
+    #[serde(skip)]
+    pub(crate) status_dot_at_residual: u8,
     /// Bit `side * 2 + slot` set while a just-entered replacement's
     /// Unnerve has not started yet (PS abilities.ts:5258-5270: it blocks
     /// berries only once onStart set `effectState.unnerved`).
@@ -728,6 +736,14 @@ pub struct Battle {
     /// (data/moves.ts reflecttype). Reset with each status move's snapshot.
     #[serde(skip)]
     status_effect_done: bool,
+    /// A target's TryHit ability (Volt Absorb, Sap Sipper ...) answered this
+    /// status move with `null`: the move failed, whatever the absorb changed.
+    #[serde(skip)]
+    status_try_hit_absorbed: bool,
+    /// A secondary's onHit sets the status (Tri Attack, Dire Claw): its
+    /// trySetStatus carries no move, so no `infiltrates` against Safeguard.
+    #[serde(skip)]
+    status_from_secondary_hook: bool,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1300,6 +1316,8 @@ impl Battle {
             disguise_hit_this_move: false,
             in_residual: false,
             terrain_set_in_residual: false,
+            weather_set_in_residual: false,
+            status_dot_at_residual: 0,
             unnerve_unstarted: 0,
             hazards_pending: 0,
             status_sure_hit: false,
@@ -1344,6 +1362,8 @@ impl Battle {
             ps_encore_before_turn: false,
             encore_charge: None,
             status_effect_done: false,
+            status_try_hit_absorbed: false,
+            status_from_secondary_hook: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -7114,6 +7134,7 @@ self.trigger_emergency_exits();
             plog!(self, "|");
             self.in_residual = true;
             self.terrain_set_in_residual = false;
+            self.weather_set_in_residual = false;
             self.resolve_end_of_turn();
             self.locked_move_residual();
             // `|upkeep|` (sim/battle.ts:2817) precedes the action's Update.
@@ -7137,6 +7158,7 @@ self.trigger_emergency_exits();
             self.attract_update();
             self.update_hp_berries();
             self.in_residual = false;
+            self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
             {
                 self.ps_res_seq = ResSeq::default();
@@ -7251,8 +7273,10 @@ self.trigger_emergency_exits();
             side.conditions.round_used_this_turn = false;
         }
         // 5. Weather + Trick Room timers (battle-wide). The weather's last
-        //    turn already ended it in `eot_weather_chip`.
-        if self.weather_turns > 0 {
+        //    turn already ended it in `eot_weather_chip`. One set during the
+        //    residual keeps its full count (sim/battle.ts fieldEvent).
+        let fresh_weather = std::mem::take(&mut self.weather_set_in_residual);
+        if self.weather_turns > 0 && !fresh_weather {
             self.weather_turns -= 1;
             if self.weather_turns == 0 {
                 self.end_weather();
@@ -8798,6 +8822,7 @@ self.trigger_emergency_exits();
                 | (crate::weather::Weather::Snow, data::item_id::ICYROCK)
         );
         self.weather_turns = if extended { 8 } else { 5 };
+        self.weather_set_in_residual = self.in_residual;
         self.refresh_forecast_formes();
         // setWeather's eachEvent('WeatherChange'): Protosynthesis starts or
         // ends (data/abilities.ts protosynthesis onWeatherChange).
@@ -9293,6 +9318,11 @@ self.trigger_emergency_exits();
         let mut n_entered = 0usize;
         let mut any_switched = false;
         let mut update_due = false;
+        // The action speeds of the runSwitch actions queued so far this request.
+        #[cfg(feature = "ps-rng")]
+        let mut run_switch_spe = [0i64; 4];
+        #[cfg(feature = "ps-rng")]
+        let mut n_run_switch = 0usize;
         // runAction runs each flagged mon's runPursuitActivation before the one
         // request (sim/battle.ts runAction); the request's commitChoices then
         // sorts the instaswitch actions after updateSpeed, and leavers tied on
@@ -9466,6 +9496,24 @@ self.trigger_emergency_exits();
                 let switched = self.do_switch(side, slot, team_index);
                 self.copy_volatiles_next_switch = false;
                 self.shed_tail_next_switch = false;
+                // switchIn's insertChoice of its runSwitch: a queued runSwitch of
+                // the same action speed is a tie, placed at random
+                // (sim/battle-queue.ts insertChoice).
+                #[cfg(feature = "ps-rng")]
+                if switched && self.rng.is_ps() {
+                    if let Some(spe) = self.ps_live_speed(side, slot as usize) {
+                        let queued = &run_switch_spe[..n_run_switch];
+                        let faster = queued.iter().filter(|&&q| q > spe).count() as u32;
+                        let tied = queued.iter().filter(|&&q| q == spe).count() as u32;
+                        if tied > 0 {
+                            let _ = self.rng.ps_random_range("shuffle", faster, faster + tied + 1);
+                        }
+                        if n_run_switch < run_switch_spe.len() {
+                            run_switch_spe[n_run_switch] = spe;
+                            n_run_switch += 1;
+                        }
+                    }
+                }
                 // The switch action ends with eachEvent('Update') unless another
                 // instaswitch is next (sim/battle.ts runAction); its
                 // BeforeSwitchOut ran before the request (skip flag).
@@ -9489,6 +9537,10 @@ self.trigger_emergency_exits();
             self.self_switch_update(std::mem::take(&mut update_due));
             // The batched runSwitch: speedSort(allActive), the switch-ins,
             // then its Update (sim/battle-actions.ts:171-189).
+            #[cfg(feature = "ps-rng")]
+            {
+                n_run_switch = 0;
+            }
             #[cfg(feature = "ps-rng")]
             if n_switched > 0 && self.rng.is_ps() {
                 self.ps_active_ties(true, "shuffle");
@@ -11053,6 +11105,7 @@ self.trigger_emergency_exits();
                 return;
             };
             self.status_effect_done = false;
+            self.status_try_hit_absorbed = false;
             self.called_result = None;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
@@ -11064,6 +11117,7 @@ self.trigger_emergency_exits();
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
             self.status_effect_done = false;
+            self.status_try_hit_absorbed = false;
             // The called move's useMove set moveThisTurnResult and the caller's
             // useMove keeps it: Sleep Talk into a failing Rest is a failed move,
             // though Sleep Talk's own hit went through (sim/battle-actions.ts useMove).
@@ -15509,9 +15563,11 @@ self.trigger_emergency_exits();
                     | data::ability_id::MYCELIUMMIGHT
             );
             if !attacker_breaks_mold {
+                // An allAdjacentFoes move hits both foes whatever target a caller
+                // (Copycat's getRandomTarget) handed it.
                 let resolved: Option<(SideRef, u8)> = match target {
-                    Some(t) => Some((t.side, t.slot)),
-                    None => {
+                    Some(t) if m.target != 6 => Some((t.side, t.slot)),
+                    _ => {
                         let opp = actor_side.opposing();
                         let n = self.format().active_count() as u8;
                         let mut count = 0u8;
@@ -15529,6 +15585,7 @@ self.trigger_emergency_exits();
                 };
                 if let Some((tside, tslot)) = resolved {
                     if self.status_try_hit_ability(actor_side, actor_slot, move_id, m, tside, tslot) {
+                        self.status_try_hit_absorbed = true;
                         return;
                     }
                 }
@@ -16027,12 +16084,23 @@ self.trigger_emergency_exits();
         // randomChance(1, 10) first and, the effect being no Move, never saves
         // (data/items.ts focusband). The hit Disguise took had none: its
         // onDamage returned 0 ahead of Focus Band.
+        // Its draws are the hit loop's Update's: in a spread move's reorder
+        // window they come after every target's secondaries, not with the
+        // spreadDamage rolls (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+        }
         self.ps_damage_event((tside, tslot));
         if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0 && d.effective_item_id() == data::item_id::FOCUSBAND) {
             #[cfg(feature = "ps-rng")]
             let _ = if self.rng.is_ps() { self.rng.ps_random_range("focusband", 0, 10) } else { self.rng.range(10) };
             #[cfg(not(feature = "ps-rng"))]
             let _ = self.rng.range(10);
+        }
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(None);
         }
         if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             d.disguise_busted = true;
@@ -16287,9 +16355,22 @@ self.trigger_emergency_exits();
                     let mv = crate::battle_protocol::move_name(ctx.move_id);
                     self.p_item_line("-enditem", ctx.tside, ctx.tslot, berry, &format!("|[from] stealeat|[move] {mv}|[of] {of}"));
                 }
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-                crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
-                self.rng = rng;
+                // singleEvent('Eat') is skipped for an eater ignoring items (Magic
+                // Room, Embargo, Klutz); EatItem still runs (sim/battle.ts
+                // singleEvent, sim/pokemon.ts ignoringItem).
+                let magic_room = self.magic_room_turns > 0;
+                let ignoring = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|u| {
+                    magic_room
+                        || u.item_suppressed
+                        || u.volatiles.has(crate::pokemon::VolatileKind::Embargo)
+                        || (u.effective_ability_id() == data::ability_id::KLUTZ
+                            && (u.item_id == u16::MAX || u.effective_item_id() == u16::MAX))
+                });
+                if !ignoring {
+                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
+                    self.rng = rng;
+                }
                 crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
                 crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
             }
@@ -21424,6 +21505,12 @@ self.trigger_emergency_exits();
         if self.status_move_protected(side, slot, m, target) {
             return MoveResult::Skipped;
         }
+        // The type absorbers' onTryHit returns null, a failure, though the
+        // heal or boost changed something (sim/battle-actions.ts
+        // hitStepTryHitEvent; data/abilities.ts voltabsorb ...).
+        if self.status_try_hit_absorbed {
+            return MoveResult::Failed;
+        }
         // Substitute's null keeps the target in the hit loop as damage 0, so
         // the move succeeded (sim/battle-actions.ts hitStepMoveHitLoop).
         if self.ps_status_sub_null {
@@ -21729,6 +21816,8 @@ self.trigger_emergency_exits();
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
             data::move_id::WORRYSEED => matches!(t.effective_ability_id(), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
             data::move_id::ATTRACT | data::move_id::CAPTIVATE => true,
+            // onTryImmunity: getImmunity('trapped') (data/moves.ts octolock).
+            data::move_id::OCTOLOCK => types.contains(&13),
             _ => false,
         }
     }
@@ -23380,6 +23469,7 @@ self.trigger_emergency_exits();
         // Infiltrator source ignores the target side's Safeguard (PS
         // `move.infiltrates`). Computed before the Safeguard veto below.
         let source_has_infiltrator = source_slot != u8::MAX
+            && !self.status_from_secondary_hook
             && self
                 .side(source_side)
                 .active_mon(source_slot as usize)
@@ -24078,8 +24168,9 @@ self.trigger_emergency_exits();
             }
             // trySpreadMoveHit's TryPrimaryHit: a Substitute takes it, unless the
             // source's Infiltrator sets `infiltrates` (data/conditions.ts futuremove,
-            // data/moves.ts substitute).
-            let infiltrates = self.side(src_side).team[src_idx].effective_ability_id() == data::ability_id::INFILTRATOR;
+            // data/moves.ts substitute). A benched source's ability does nothing
+            // (sim/pokemon.ts ignoringAbility).
+            let infiltrates = src_infiltrates;
             let sub = self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.substitute_hp());
             if sub > 0 && !infiltrates {
                 let left = sub.saturating_sub(dmg);
@@ -24278,6 +24369,7 @@ self.trigger_emergency_exits();
         // runs faintMessages after each (sim/battle.ts:484-567); the engine
         // runs them family by family. The log sorts them back.
         self.p_res_open();
+        self.status_dot_at_residual = self.residual_index.status_dot;
         // Perish Song's handlers in PS's order: speed read when the residual
         // collects them (sim/battle.ts:490-506), ties in collection order.
         let perish_order = self.eot_perish_order();
@@ -25162,7 +25254,7 @@ self.trigger_emergency_exits();
         // (0..4 → P1.0, P1.1, P2.0, P2.1) matches the previous
         // side-then-slot walk exactly. Per-slot reads still consult
         // `active_mon` for Magic Guard / Poison Heal / Heatproof.
-        let dot_bits = self.residual_index.status_dot;
+        let dot_bits = self.residual_index.status_dot & self.status_dot_at_residual;
         // In the residual list's order; each handler's faintMessages can end
         // the battle (sim/battle.ts fieldEvent).
         let (order, k) = self.res_order(rf::STATUS);
@@ -30898,8 +30990,13 @@ self.trigger_emergency_exits();
                 }
                 // uproar onAnySetStatus runs ahead of the terrains' onSetStatus.
                 let n_uproar = self.format().active_count() as u8;
-                // data/abilities.ts sweetveil onAllySetStatus.
-                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
+                // data/abilities.ts sweetveil onAllySetStatus (breakable: a Mold
+                // Breaker user's Rest skips an ally holder, sim/battle.ts suppressingAbility).
+                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL).filter(|&h| {
+                    h == actor_slot
+                        || !self.move_breaks_mold(actor_side, actor_slot)
+                        || self.side(actor_side).active_mon(h as usize).is_some_and(crate::ability::has_ability_shield)
+                });
                 let uproar = |b: &Self, sd: SideRef, sl: u8| {
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };
@@ -33408,9 +33505,11 @@ fn apply_move_secondary(
                         // Safeguard — PS safeguard `onTryAddVolatile` vetoes
                         // opponent-inflicted confusion. This secondary's
                         // source is the attacker (opposing side), so the
-                        // target's Safeguard blocks it.
+                        // target's Safeguard blocks it, unless the move infiltrates.
                         || (attacker_side != target_side
-                            && battle.side(target_side).conditions.safeguard_turns > 0)
+                            && battle.side(target_side).conditions.safeguard_turns > 0
+                            && !battle.side(attacker_side).active_mon(attacker_slot as usize)
+                                .is_some_and(|a| a.effective_ability_id() == data::ability_id::INFILTRATOR))
                 })
                 .unwrap_or(true);
             if !blocked {
@@ -33482,7 +33581,11 @@ fn apply_move_secondary(
                 1 => Status::Paralysis,
                 _ => Status::Freeze,
             };
+            // The secondary's onHit trySetStatus(status, source): its effect is
+            // the secondary, not the move (data/moves.ts triattack, direclaw).
+            battle.status_from_secondary_hook = true;
             battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target_side, target_slot, status, attacker_side, attacker_slot));
+            battle.status_from_secondary_hook = false;
         }
     }
     if move_slug == "direclaw" {
@@ -33497,7 +33600,11 @@ fn apply_move_secondary(
                 _ => Status::Sleep,
             };
             battle.p_status_fx(crate::protocol::StatusFx::Bare);
+            // The secondary's onHit trySetStatus(status, source): its effect is
+            // the secondary, not the move (data/moves.ts triattack, direclaw).
+            battle.status_from_secondary_hook = true;
             battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target_side, target_slot, status, attacker_side, attacker_slot));
+            battle.status_from_secondary_hook = false;
         }
     }
     // Triple Arrows — Decidueye-Hisui's signature (PS data/moves.ts:triplearrows).

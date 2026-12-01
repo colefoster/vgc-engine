@@ -1798,6 +1798,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             battle.p_item_line("-item", side, slot, item, "|[from] ability: Pickup");
             crate::item::white_herb_on_start(battle, side, slot);
             battle.p_air_balloon(side, slot);
+            // A terrain seed in its terrain is used at once (data/items.ts mistyseed onStart).
+            crate::item::try_consume_terrain_seed(battle, side, slot);
         }
     }
 
@@ -2264,6 +2266,8 @@ pub(crate) fn on_damaging_hit_parts(
             .map(|m| m.effective_item_id() == data::item_id::SMOOTHROCK)
             .unwrap_or(false);
         battle.weather_turns = if holds_smooth_rock { 8 } else { 5 };
+        // A Future Sight hit in the residual: the countdown starts next turn.
+        battle.weather_set_in_residual = battle.in_residual;
         battle.refresh_forecast_formes();
     }
 
