@@ -22004,6 +22004,12 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && matches!(mid, data::move_id::COUNTER | data::move_id::MIRRORCOAT) {
             let _ = self.random_target_for(ts, tslot, mid);
             self.ps_encore_before_turn = true;
+            // Its beforeTurnCallback adds the duration-1 counter / mirrorcoat
+            // volatile, which the residual's handler sort still holds.
+            let i = self.side(ts).active[tslot as usize] as usize;
+            if i < 8 {
+                self.ps_charge_volatile[ts as usize] |= 1 << i;
+            }
         }
         // A priorityChargeCallback move queues its priorityChargeMove action the
         // same way; resolving it picks an (unused) random target as well.
