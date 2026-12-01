@@ -1798,6 +1798,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             battle.p_item_line("-item", side, slot, item, "|[from] ability: Pickup");
             crate::item::white_herb_on_start(battle, side, slot);
             battle.p_air_balloon(side, slot);
+            // A terrain seed in its terrain is used at once (data/items.ts mistyseed onStart).
+            crate::item::try_consume_terrain_seed(battle, side, slot);
         }
     }
 
