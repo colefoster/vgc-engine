@@ -15843,6 +15843,30 @@ self.trigger_emergency_exits();
                 ctx.attacker.ability_override = a.ability_override;
             }
         }
+        // A resist berry's onSourceModifyDamage runs in every hit's getDamage:
+        // it skips a hit the holder's Substitute takes, so a later hit, past a
+        // broken Substitute, eats it then (data/items.ts yacheberry et al.).
+        let mut later_berry = None;
+        if hit_idx >= 1 {
+            let mut fires = false;
+            if ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
+                if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
+                    if d.substitute_hp() == 0 || is_sound_move(ctx.move_def.slug) || ctx.attacker_infiltrates {
+                        let ty = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
+                            weather: self.effective_weather(),
+                            terrain: self.terrain,
+                            champions: self.champions,
+                            ..DamageContext::default()
+                        });
+                        fires = crate::item::type_resist_berry_fires(self, ctx.tside, ctx.tslot, ctx.move_id, ty, d, ctx.attacker_breaks_mold);
+                        if fires {
+                            later_berry = Some((ty, d.clone()));
+                        }
+                    }
+                }
+            }
+            ctx.per_hit_inv.inputs.defender_resist_berry = fires;
+        }
         let mut dmg: u16 = self.compute_per_hit_damage(
             hit_idx,
             &ctx.attacker,
@@ -15913,6 +15937,9 @@ self.trigger_emergency_exits();
                 pmon!(self, "-ability", ctx.actor_side, ctx.actor_slot, "|{ab}");
                 pmon!(self, "-zbroken", ctx.tside, ctx.tslot);
             }
+        }
+        if let Some((ty, d)) = later_berry {
+            let _ = crate::item::try_consume_type_resist_berry(self, ctx.tside, ctx.tslot, ctx.move_id, ty, &d, Some((ctx.actor_side, ctx.actor_slot)));
         }
         if !sub_takes_hit {
             self.p_tag(crate::protocol::step::DAMAGE, ctx.tside, ctx.tslot);
@@ -17981,8 +18008,7 @@ self.trigger_emergency_exits();
                 }
                 let mut inp = inv.inputs;
                 inp.crit = hc;
-                // A resist berry is eaten on the first hit at most.
-                inp.defender_resist_berry = false;
+                // A later hit's resist berry: set per hit in apply_single_hit.
                 // ripen's armed halving went with the first hit.
                 let unarmed;
                 let defender = if defender.ripen_weaken {
@@ -18032,7 +18058,6 @@ self.trigger_emergency_exits();
                 }
                 let mut inp = inv.inputs;
                 inp.crit = hc;
-                inp.defender_resist_berry = false;
                 // The first hit's ModifyDamage spent Ripen's berryWeaken; `defender`
                 // is the snapshot from before it.
                 let unlatched;
