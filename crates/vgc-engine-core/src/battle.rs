@@ -2870,6 +2870,31 @@ impl Battle {
                     if at_floor {
                         continue;
                     }
+                    // The bounce runs the source's TryBoost: an ally's Flower Veil
+                    // (Grass source) or its side's Mist drops it, with its message,
+                    // since Mirror Armor is no move secondary (data/abilities.ts
+                    // flowerveil onAllyTryBoost; data/moves.ts mist).
+                    let grass = self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
+                        let (types, num) = m.effective_types();
+                        types[..num as usize].contains(&4)
+                    });
+                    let veil = (0..self.format().active_count() as u8).find(|&s| {
+                        grass && self.side(source_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                    });
+                    let mist = self.side(source_side).conditions.mist_turns > 0;
+                    if source_alive && (veil.is_some() || mist) {
+                        if self.plog() {
+                            pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
+                            match veil {
+                                Some(h) => {
+                                    let of = self.p_ident(source_side, h);
+                                    pmon!(self, "-block", source_side, source_slot, "|ability: Flower Veil|[of] {of}");
+                                }
+                                None => pmon!(self, "-activate", source_side, source_slot, "|move: Mist"),
+                            }
+                        }
+                        continue;
+                    }
                     if source_alive {
                         // The bounce is a boost on the source: its own Contrary or
                         // Simple changes it (data/abilities.ts contrary, simple onChangeBoost).
