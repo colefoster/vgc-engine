@@ -19496,6 +19496,9 @@ self.trigger_emergency_exits();
             // The instaswitch: `|switch|`, hazards, switch-in effects (sim/battle.ts:2781-2797,
             // sim/battle-actions.ts switchIn).
             self.do_switch(side, sl as u8, idx);
+            // Its faint cancelled the slot's queued action (sim/battle.ts
+            // faintMessages, queue.cancelAction).
+            self.replaced_mid_turn[side as usize][sl.min(1)] = true;
             crate::ability::on_switch_in(self, side, sl as u8);
             crate::item::on_switch_in(self, side, sl as u8);
         }
