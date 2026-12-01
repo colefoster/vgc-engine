@@ -530,6 +530,9 @@ pub struct Battle {
     /// collected, so neither its heal nor its countdown runs this turn.
     #[serde(skip)]
     pub(crate) terrain_set_in_residual: bool,
+    /// The same for a weather (Sand Spit answering a Future Sight hit).
+    #[serde(skip)]
+    pub(crate) weather_set_in_residual: bool,
     /// Bit `side * 2 + slot` set while a just-entered replacement's
     /// Unnerve has not started yet (PS abilities.ts:5258-5270: it blocks
     /// berries only once onStart set `effectState.unnerved`).
@@ -1296,6 +1299,7 @@ impl Battle {
             disguise_hit_this_move: false,
             in_residual: false,
             terrain_set_in_residual: false,
+            weather_set_in_residual: false,
             unnerve_unstarted: 0,
             hazards_pending: 0,
             status_sure_hit: false,
@@ -7087,6 +7091,7 @@ self.trigger_emergency_exits();
             plog!(self, "|");
             self.in_residual = true;
             self.terrain_set_in_residual = false;
+            self.weather_set_in_residual = false;
             self.resolve_end_of_turn();
             self.locked_move_residual();
             // `|upkeep|` (sim/battle.ts:2817) precedes the action's Update.
@@ -7224,8 +7229,10 @@ self.trigger_emergency_exits();
             side.conditions.round_used_this_turn = false;
         }
         // 5. Weather + Trick Room timers (battle-wide). The weather's last
-        //    turn already ended it in `eot_weather_chip`.
-        if self.weather_turns > 0 {
+        //    turn already ended it in `eot_weather_chip`. One set during the
+        //    residual keeps its full count (sim/battle.ts fieldEvent).
+        let fresh_weather = std::mem::take(&mut self.weather_set_in_residual);
+        if self.weather_turns > 0 && !fresh_weather {
             self.weather_turns -= 1;
             if self.weather_turns == 0 {
                 self.end_weather();
@@ -8770,6 +8777,7 @@ self.trigger_emergency_exits();
                 | (crate::weather::Weather::Snow, data::item_id::ICYROCK)
         );
         self.weather_turns = if extended { 8 } else { 5 };
+        self.weather_set_in_residual = self.in_residual;
         self.refresh_forecast_formes();
         // setWeather's eachEvent('WeatherChange'): Protosynthesis starts or
         // ends (data/abilities.ts protosynthesis onWeatherChange).

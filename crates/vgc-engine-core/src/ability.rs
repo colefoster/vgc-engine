@@ -2266,6 +2266,8 @@ pub(crate) fn on_damaging_hit_parts(
             .map(|m| m.effective_item_id() == data::item_id::SMOOTHROCK)
             .unwrap_or(false);
         battle.weather_turns = if holds_smooth_rock { 8 } else { 5 };
+        // A Future Sight hit in the residual: the countdown starts next turn.
+        battle.weather_set_in_residual = battle.in_residual;
         battle.refresh_forecast_formes();
     }
 
