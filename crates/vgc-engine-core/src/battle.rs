@@ -30803,6 +30803,18 @@ self.trigger_emergency_exits();
                     }
                 }
                 let absorbed_slot = absorbed.map(|(sl, _)| sl);
+                // hitStepAccuracy's runEvent('ModifyAccuracy') per target left,
+                // the user included, in position order (sim/battle-actions.ts
+                // hitStepAccuracy; alliesAndSelf).
+                #[cfg(feature = "ps-rng")]
+                for slot in 0..n {
+                    if missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) {
+                        continue;
+                    }
+                    if self.side(actor_side).active_mon(slot as usize).is_some_and(|p| p.is_alive()) {
+                        self.ps_accuracy_ties(actor_side, actor_slot, actor_side, slot);
+                    }
+                }
                 for slot in [actor_slot, actor_slot ^ 1] {
                     if slot >= n || missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) {
                         continue;
