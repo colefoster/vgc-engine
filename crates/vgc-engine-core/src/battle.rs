@@ -7058,6 +7058,9 @@ self.trigger_emergency_exits();
                 self.ps_res_seq = ResSeq::default();
                 self.ps_res_downed = 0;
             }
+            // runAction's phazing after `|upkeep|`: a Red Card a residual Future Sight
+            // hit set drags its source out (sim/battle.ts runAction, data/items.ts redcard).
+            self.run_pending_drags(None);
             self.residual_emergency_exits(hp_before);
         }
         // A battle that ended at the turn's last action never reaches the
