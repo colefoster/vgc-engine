@@ -1105,6 +1105,8 @@ pub fn on_pp_depleted(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-activate", side, slot, "|item: Leppa Berry|{}|[consumed]", crate::battle_protocol::move_name(move_id));
         }
     }
+    // eatItem's EatItem event after onEat: Cheek Pouch, Cud Chew (sim/pokemon.ts eatItem).
+    after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);
 }
 
@@ -1557,10 +1559,18 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
 /// Called from `on_switch_in` (matches `onStart`) AND from the terrain-set
 /// sites in `battle.rs` / `ability.rs` (matches `onTerrainChange`).
 pub fn try_consume_terrain_seed(battle: &mut Battle, side: SideRef, slot: u8) {
+    // A flung item stays held until the fling volatile's next Update: a seed
+    // Fling threw still reacts to a terrain the hit set (Seed Sower), and the
+    // Update then removes nothing (data/moves.ts fling condition onUpdate).
+    let flung = battle.fling_pending.filter(|&(s, sl, it)| s == side && sl == slot && it != u16::MAX).map(|p| p.2);
     let item_id = match battle.side(side).active_mon(slot as usize) {
-        Some(m) if m.is_alive() => m.effective_item_id(),
+        Some(m) if m.is_alive() => match (m.effective_item_id(), flung) {
+            (u16::MAX, Some(it)) => it,
+            (it, _) => it,
+        },
         _ => return,
     };
+    let flung = flung.is_some_and(|it| it == item_id);
     use crate::terrain::Terrain;
     // (item id, required terrain, stat index — 1 = Def, 3 = SpD).
     let entry = match item_id {
@@ -1577,7 +1587,13 @@ pub fn try_consume_terrain_seed(battle: &mut Battle, side: SideRef, slot: u8) {
     if battle.terrain != req_terrain {
         return;
     }
-    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+    if flung {
+        // fling onUpdate then sets lastItem to the empty item.
+        battle.fling_pending = Some((side, slot, u16::MAX));
+        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+            m.consumed_item = u16::MAX;
+        }
+    } else if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.consume_item();
     }
     // Booster-energy terrain orb self-boost (+1).
@@ -1718,12 +1734,39 @@ pub(crate) fn try_consume_mental_herb(battle: &mut Battle, side: SideRef, slot: 
         (VK::Disable, "|Disable"),
         (VK::HealBlock, "|move: Heal Block"),
     ];
+    // The residual action's closing Update comes after Taunt, Encore and
+    // Disable ran out (onResidualOrder 15-17; their `-end` is printed then, the
+    // engine drops them at nextTurn): a timer ending this turn is already gone.
+    let in_residual = battle.in_residual;
+    let ending = |m: &crate::pokemon::Pokemon, k: VK| {
+        in_residual
+            && match k {
+                VK::Taunt => m.taunt_turns() == 1,
+                VK::Encore => {
+                    let locked = m.encored_move_slot() as usize;
+                    m.encore_turns() == 1 || m.pp.get(locked).copied().unwrap_or(0) == 0
+                }
+                VK::Disable => m.disabled_move_slot() != 255 && m.disable_turns() == 1,
+                _ => false,
+            }
+    };
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
-    if !kinds.iter().any(|(k, _)| m.volatiles.has(*k)) {
+    if !kinds.iter().any(|(k, _)| m.volatiles.has(*k) && !ending(m, *k)) {
         return;
     }
+    let gone = [VK::Taunt, VK::Encore, VK::Disable].map(|k| m.volatiles.has(k) && ending(m, k));
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.consume_item();
+        if gone[0] {
+            m.volatiles.remove(VK::Taunt);
+        }
+        if gone[1] {
+            m.clear_encore();
+        }
+        if gone[2] {
+            m.clear_disable();
+        }
+        m.sync_move_locks();
     }
     battle.p_item_line("-enditem", side, slot, item_id, "");
     // useItem ends with runEvent('AfterUseItem') (Symbiosis), before the
