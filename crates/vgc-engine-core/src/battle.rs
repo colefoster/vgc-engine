@@ -24047,8 +24047,9 @@ self.trigger_emergency_exits();
             }
             // trySpreadMoveHit's TryPrimaryHit: a Substitute takes it, unless the
             // source's Infiltrator sets `infiltrates` (data/conditions.ts futuremove,
-            // data/moves.ts substitute).
-            let infiltrates = self.side(src_side).team[src_idx].effective_ability_id() == data::ability_id::INFILTRATOR;
+            // data/moves.ts substitute). A benched source's ability does nothing
+            // (sim/pokemon.ts ignoringAbility).
+            let infiltrates = src_infiltrates;
             let sub = self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.substitute_hp());
             if sub > 0 && !infiltrates {
                 let left = sub.saturating_sub(dmg);
