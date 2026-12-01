@@ -7980,6 +7980,7 @@ self.trigger_emergency_exits();
                 len += 1;
             }
             self.ps_active_ties(false, "shuffle");
+            self.ps_update_volatile_ties();
             speed_order = self.ps_run_switch_order();
             self.ps_entry_ko = 0;
         }
