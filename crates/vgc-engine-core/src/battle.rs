@@ -19243,6 +19243,19 @@ self.trigger_emergency_exits();
                     started = true;
                 }
             }
+            // Destiny Bond takes the user down only at faintMessages, after the
+            // hit's selfDrops (data/moves.ts destinybond onFaint): the Uproar
+            // still starts on the doomed user. Log only: it faints right after.
+            let db_bit = 1 << (actor_side as u8 * 2 + actor_slot.min(1));
+            let doomed = !started && self.destiny_bond_downed & db_bit != 0
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(V::Uproar));
+            if doomed {
+                self.p_set_hit(0);
+                self.p_tag_step(crate::protocol::step::SELF_DROP);
+                pmon!(self, "-start", actor_side, actor_slot, "|Uproar");
+                self.p_set_hit(255);
+                self.p_tag_step(crate::protocol::step::SELF_DROP);
+            }
             // An Uproar a calling move started is aimed at that move's
             // lastMoveTargetLoc, the user's own location, as for lockedmove
             // (`locked_move_self_drop`; sim/side.ts chooseMove lockedMoveTargetLoc).
