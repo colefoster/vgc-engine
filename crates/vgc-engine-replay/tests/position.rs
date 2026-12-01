@@ -240,6 +240,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("apparent_tera", serde_json::json!(false)),
                             ("mega_stone_gained", serde_json::json!(false)),
                             ("illusion", serde_json::json!(255)),
+                            ("defense_curl", serde_json::json!(false)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);

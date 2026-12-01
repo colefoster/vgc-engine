@@ -8468,6 +8468,7 @@ self.trigger_emergency_exits();
             incoming.foe_boosts_pending = [0; 7];
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
+            incoming.defense_curl = false; // A volatile (noCopy): Baton Pass doesn't keep it.
             incoming.ripen_weaken = false; // abilityState is rebuilt on switch-in (sim/battle-actions.ts switchIn).
             incoming.unnerved = false;
             incoming.metronome_count = 0;
@@ -31778,6 +31779,16 @@ self.trigger_emergency_exits();
                             a.set_charged(true);
                         }
                         pmon!(self, "-start", actor_side, actor_slot, "|Charge");
+                    }
+                    // Defense Curl's volatileStatus (data/moves.ts defensecurl,
+                    // onRestart null): addVolatile's sorts only the first time.
+                    if move_id == data::move_id::DEFENSECURL {
+                        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.defense_curl) {
+                            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                        }
+                        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                            a.defense_curl = true;
+                        }
                     }
                     // Minimize's volatileStatus (data/moves.ts:11926).
                     if move_id == data::move_id::MINIMIZE {
