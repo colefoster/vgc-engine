@@ -431,6 +431,17 @@ mod ended_serde {
     }
 }
 
+/// A move's drain steps on its user, in the engine's target order: (Substitute
+/// target, Liquid Ooze, amount). PS heals a Substitute target's drain in
+/// TryPrimaryHit, before any other target's damage (data/moves.ts substitute
+/// onTryPrimaryHit), and heals cap at max HP, so the order shows in the HP.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct DrainSteps {
+    start: u16,
+    n: u8,
+    steps: [(bool, bool, u16); 4],
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Battle {
     /// Opt-in PS protocol log (`crate::protocol`). Off unless the battle
@@ -848,6 +859,10 @@ pub struct Battle {
     /// (Unnerve). Zero outside the hit loop; never serialized.
     #[serde(skip)]
     pub(crate) spread_hit_before: u8,
+    /// Transient (move-scoped): the drain heals and Liquid Ooze damage the
+    /// current move dealt its user so far, for [`Battle::apply_drain_heal`].
+    #[serde(skip)]
+    pub(crate) drain_steps: DrainSteps,
     /// Transient (move-scoped): a spread hit's DamagingHit handlers waiting for a
     /// later target's lower-order ones: (target, attacker, move, contact, lost HP,
     /// attacker ability, crit, classes still to run). Never serialized: empty
@@ -1308,6 +1323,7 @@ impl Battle {
             multi_targeted_defenders: 0,
             spread_unhit: 0,
             spread_hit_before: 0,
+            drain_steps: DrainSteps::default(),
             dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
             weather: crate::weather::Weather::None, weather_turns: 0, primal_weather_src: 255, effect_order: 0,
@@ -3988,6 +4004,7 @@ self.trigger_emergency_exits();
                 // so they serialize.
                 self.boost_changes = 0;
                 self.zero_hit_this_move = false;
+        self.drain_steps = DrainSteps::default();
                 self.multihit_now = false;
                 self.mega_keeps_stall = [[false; 2]; 2];
                 // Unserialized step-local records of the last sorts.
@@ -10092,6 +10109,7 @@ self.trigger_emergency_exits();
 
         self.disguise_hit_this_move = false;
         self.zero_hit_this_move = false;
+        self.drain_steps = DrainSteps::default();
         self.berserk_unchecked = 0;
         self.multihit_now = false;
         self.double_shock_hit = false;
@@ -17564,6 +17582,10 @@ self.trigger_emergency_exits();
                 .map(|d| d.effective_ability_id() == data::ability_id::LIQUIDOOZE)
                 .unwrap_or(false);
             let hp_before_drain = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
+            if self.drain_steps.n == 0 {
+                self.drain_steps.start = hp_before_drain;
+            }
+            let replay_sub_first = hit_sub && (0..self.drain_steps.n as usize).any(|i| !self.drain_steps.steps[i].0);
             let mut healed = 0;
             if target_has_liquid_ooze {
                 self.ps_damage_event((actor_side, actor_slot));
@@ -17589,6 +17611,33 @@ self.trigger_emergency_exits();
                     let max = a.stats.hp;
                     a.current_hp = (a.current_hp as u32 + heal as u32).min(max as u32) as u16;
                     healed = heal;
+                }
+            }
+            let blocked = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_heal_blocked());
+            if (self.drain_steps.n as usize) < self.drain_steps.steps.len() && !blocked {
+                let i = self.drain_steps.n as usize;
+                self.drain_steps.steps[i] = (hit_sub, target_has_liquid_ooze, if target_has_liquid_ooze { ooze_dmg } else { heal });
+                self.drain_steps.n += 1;
+            }
+            // A Substitute target's heal after another target's drain: PS ran it
+            // first, so the user's HP is the replay with the Substitute heals ahead.
+            if replay_sub_first && !target_has_liquid_ooze {
+                let max = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.stats.hp);
+                let replay = |subs_first: bool, s: &DrainSteps| {
+                    let mut hp = s.start;
+                    let steps = &s.steps[..s.n as usize];
+                    let order = steps.iter().filter(|x| !subs_first || x.0).chain(steps.iter().filter(|x| subs_first && !x.0));
+                    for &(_, ooze, amt) in order {
+                        hp = if ooze { hp.saturating_sub(amt) } else { hp.saturating_add(amt).min(max) };
+                    }
+                    hp
+                };
+                let (engine, ps) = (replay(false, &self.drain_steps), replay(true, &self.drain_steps));
+                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    if a.is_alive() && engine != ps {
+                        let other = a.current_hp as i32 - engine as i32;
+                        a.current_hp = (ps as i32 + other).clamp(1, max as i32) as u16;
+                    }
                 }
             }
             // heal(..., 'drain') (sim/battle.ts:2282-2283); a full-HP user
