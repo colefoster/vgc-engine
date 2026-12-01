@@ -779,6 +779,13 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-ability", side, slot, "|{}", crate::battle_protocol::ability_name(ab));
         }
     }
+    // The terrain seeds and Room Service (onSwitchInPriority -1) run ahead
+    // of a -2 ability's onStart: Hospitality, Protosynthesis, Quark Drive
+    // (sim/battle.ts fieldEvent's sort; data/items.ts electricseed, roomservice).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| switch_in_priority(m.effective_ability_id()) < -1) {
+        crate::item::try_consume_terrain_seed(battle, side, slot);
+        crate::item::try_consume_room_service(battle, side, slot);
+    }
     let outer = std::mem::replace(&mut battle.in_switch_in_start, true);
     on_start(battle, side, slot);
     battle.in_switch_in_start = outer;
