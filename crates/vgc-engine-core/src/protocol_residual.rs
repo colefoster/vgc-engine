@@ -596,7 +596,9 @@ impl Battle {
             .iter()
             .map(|&k| {
                 let pos = (k >> 16) as usize;
-                if k & 0x8000 != 0 && k & 0xF000 != 0xF000 { pos } else { pos.saturating_sub(1) }
+                // A handler's own lines after the faintMessages its hit ran
+                // (`p_res_after_faints`) still belong to it.
+                if k & 0x8000 != 0 && k & 0xF000 != 0xF000 && k & 0xFFFF != AFTER_FAINTS { pos } else { pos.saturating_sub(1) }
             })
             .collect();
         // (flush position, faint key, entry)
@@ -631,11 +633,16 @@ impl Battle {
                 break;
             };
             let mut j = i;
+            // A faint queued after the handler's own inner faintMessages prints
+            // at the handler's end, behind those lines (Life Orb's recoil
+            // after a future move's hit).
+            let late = |g: &(Option<usize>, u32, (u8, u8))| g.1 >> 16 == q as u32 + 1 && g.1 & 0xFFFF == AFTER_FAINTS;
+            let is_late = late(&groups[i]);
             // Below a line between this handler and the next (`p_res_pos`).
-            let key = ((q as u32 + 1) << 16) | 0x7FFF;
+            let key = ((q as u32 + 1) << 16) | if is_late { AFTER_FAINTS + 1 } else { 0x7FFF };
             self.p_res_set_key(key);
             if let Some(l) = self.protocol.log_mut() {
-                while j < groups.len() && groups[j].0 == Some(q) {
+                while j < groups.len() && groups[j].0 == Some(q) && late(&groups[j]) == is_late {
                     l.faint_queue.push(groups[j].2);
                     l.faint_keys.push(groups[j].1);
                     j += 1;
