@@ -2866,6 +2866,7 @@ impl Battle {
                 }
             }
             data::move_id::POLLENPUFF if mon.heal_block_turns() > 0 => 4,
+            data::move_id::TERASTARSTORM if mon.species_id == data::species_id::TERAPAGOSSTELLAR => 6,
             _ => self.moves()[move_id as usize].target,
         }
     }
@@ -4646,9 +4647,11 @@ self.trigger_emergency_exits();
             return false;
         };
         let md = &self.moves()[move_id as usize];
-        let expanding_force = move_id == data::move_id::EXPANDINGFORCE
+        let expanding_force = (move_id == data::move_id::EXPANDINGFORCE
             && matches!(self.terrain, crate::terrain::Terrain::Psychic)
-            && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.is_grounded());
+            && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.is_grounded()))
+            || (move_id == data::move_id::TERASTARSTORM
+                && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSSTELLAR));
         let spread = (matches!(md.target, 5 | 6) || expanding_force) && matches!(self.format(), crate::format::Format::Doubles);
         // A single-target move's steps only reorder around selfDrops (step
         // 4, before the secondaries and the DamagingHit procs). Multi-hit
