@@ -2203,6 +2203,20 @@ impl Battle {
         }
     }
 
+    /// A residual handler's resolveFaints (sim/battle.ts fieldEvent): the
+    /// Faint event of each mon it took to 0 HP runs before the next handler,
+    /// so a Receiver's new Intimidate still reaches a foe that a later handler
+    /// of the same residual knocks out.
+    #[inline(always)]
+    fn res_faint_events(&mut self) {
+        if self.receiver_possible == Some(false) || self.eot_decided() {
+            return;
+        }
+        let key = self.p_res_faint_event_key();
+        self.faint_events();
+        self.p_res_restore_key(key);
+    }
+
     /// Receiver / Power of Alchemy — PS data/abilities.ts:3787 receiver,
     /// :3400 powerofalchemy onAllyFaint: if the holder has HP, take the
     /// fainted ally's `getAbility()` unless it is `noreceiver` (the same set
@@ -22738,11 +22752,14 @@ self.trigger_emergency_exits();
         'res: {
         self.eot_weather_chip();
         if self.eot_decided() { break 'res; }
+        self.res_faint_events();
         self.eot_future_sight_delivery();
         if self.eot_decided() { break 'res; }
+        self.res_faint_events();
         self.eot_wish();
         self.eot_order5();
         if self.eot_decided() { break 'res; }
+        self.res_faint_events();
         self.eot_aqua_ring();
         self.eot_ingrain(self.format().active_count() as u8);
         self.eot_leech_seed();
@@ -23333,6 +23350,7 @@ self.trigger_emergency_exits();
             if self.eot_decided() {
                 return;
             }
+            self.res_faint_events();
         }
     }
 
@@ -23532,6 +23550,7 @@ self.trigger_emergency_exits();
                         self.p_hp("-heal", source_side, source_slot, "|[silent]");
                     }
                 }
+                self.res_faint_events();
             }
         }
     }
@@ -23694,6 +23713,7 @@ self.trigger_emergency_exits();
                     }
                 }
             }
+            self.res_faint_events();
         }
     }
 
@@ -23747,6 +23767,7 @@ self.trigger_emergency_exits();
                 self.p_res(12, 0, Some((side, slot)));
                 self.p_damage(side, slot, "|[from] Curse");
             }
+            self.res_faint_events();
         }
     }
 
@@ -23835,6 +23856,7 @@ self.trigger_emergency_exits();
                     self.p_damage(side, slot, &format!("|[from] move: {}|[partiallytrapped]", crate::battle_protocol::move_name(mv)));
                 }
             }
+            self.res_faint_events();
         }
     }
 
@@ -23905,6 +23927,7 @@ self.trigger_emergency_exits();
                 self.p_res(13, 0, Some((side, slot)));
                 self.p_damage(side, slot, "|[from] Salt Cure");
             }
+            self.res_faint_events();
         }
     }
 
