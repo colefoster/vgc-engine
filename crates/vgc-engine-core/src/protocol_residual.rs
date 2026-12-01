@@ -311,6 +311,33 @@ impl Battle {
             };
             speed_sort(&mut list, |x| x.k, &mut draw);
         }
+        // `ps-rng`: the engine runs the residual's per-mon handlers in the
+        // order its own sort of PS's list gave (`Battle::ps_residual_ties`);
+        // tied handlers print in that same order.
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            let seq = self.ps_res_seq;
+            let rank = |x: &ResEntry| -> usize {
+                match x.id {
+                    ResId::Mon(s, sl, o, sub) => {
+                        let pos = s * 2 + sl.min(1);
+                        seq.e[..seq.n as usize].iter().position(|e| e[1] == pos && e[2] == o && e[3] == sub).unwrap_or(usize::MAX)
+                    }
+                    _ => usize::MAX,
+                }
+            };
+            let mut i = 0;
+            while i < list.len() {
+                let mut j = i + 1;
+                while j < list.len() && cmp(list[j].k, list[i].k) == std::cmp::Ordering::Equal {
+                    j += 1;
+                }
+                if j - i > 1 {
+                    list[i..j].sort_by_key(|x| rank(x));
+                }
+                i = j;
+            }
+        }
         if let Some(l) = self.protocol.log_mut() {
             let turn = l.cur_turn;
             l.oracle_shuffles.retain(|&(t, k, ..)| !(t == turn && k == SHUFFLE_RESIDUAL));
