@@ -687,7 +687,9 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if late {
         battle.p_air_balloon_late(side, slot);
     }
+    let outer = std::mem::replace(&mut battle.in_switch_in_start, true);
     on_start(battle, side, slot);
+    battle.in_switch_in_start = outer;
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
     // (data/abilities.ts zerotohero).
     if battle.plog() && battle.side(side).active_mon(slot as usize).is_some_and(|m| {
@@ -1221,7 +1223,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // skip for now), and types are derived from the cloned species_id so
     // they update for free. HP and max HP are preserved per PS Transform.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Imposter_(Ability)>.
-    if ability_id == data::ability_id::IMPOSTER {
+    // Imposter is an onSwitchIn handler; transformInto fails on a target
+    // behind a Substitute or already Transformed, or for a Transformed user
+    // (sim/pokemon.ts transformInto).
+    if ability_id == data::ability_id::IMPOSTER && battle.in_switch_in_start {
         // Imposter transforms into the foe in the DIAGONAL mirror slot on
         // switch-in — PS data/abilities.ts:2111:
         //   const target = pokemon.side.foe.active[
@@ -1233,7 +1238,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         let opp = side.opposing();
         let n = battle.format().active_count() as u8;
         let opp_slot = n - 1 - slot;
-        battle.transform_into(side, slot, opp, opp_slot, true);
+        let blocked = battle.side(opp).active_mon(opp_slot as usize).is_some_and(|t| t.substitute_hp() > 0 || t.transform_base.is_some())
+            || battle.side(side).active_mon(slot as usize).is_some_and(|u| u.transform_base.is_some());
+        if !blocked {
+            battle.transform_into(side, slot, opp, opp_slot, true);
+        }
     }
 
     // Slow Start — PS `data/abilities.ts:4266` `onStart` adds the

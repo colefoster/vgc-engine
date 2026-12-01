@@ -439,6 +439,11 @@ pub struct Battle {
     /// clearActiveMove, suppressingAbility).
     #[serde(skip)]
     drag_breaks_mold: bool,
+    /// Set while a switch-in runs its ability's onStart, for the abilities
+    /// that act onSwitchIn only (Imposter): not on Skill Swap or Neutralizing
+    /// Gas ending (data/abilities.ts imposter).
+    #[serde(skip)]
+    pub(crate) in_switch_in_start: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1094,6 +1099,7 @@ impl Battle {
             ally_targets: false,
             defer_white_herb: false,
             drag_breaks_mold: false,
+            in_switch_in_start: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
