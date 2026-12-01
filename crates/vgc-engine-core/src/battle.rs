@@ -27721,6 +27721,11 @@ self.trigger_emergency_exits();
                             .unwrap_or(u16::MAX);
                         if target_eff_id != u16::MAX {
                             let old_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, current_ability);
+                            // setAbility runs the old ability's End first: an
+                            // Illusion ends (data/abilities.ts illusion onEnd).
+                            if old_id == data::ability_id::ILLUSION {
+                                self.p_illusion_break(actor_side, actor_slot);
+                            }
                             if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                                 s.ability_override = target_eff_id;
                                 s.protean_used = false;
