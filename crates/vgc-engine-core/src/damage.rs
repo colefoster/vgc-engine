@@ -2632,8 +2632,11 @@ pub(crate) fn calculate_damage_with_bp(
             && attacker.tera_type != 255
             && attacker.tera_type == move_type
             && base_has_move_type;
+        // adaptability onModifySTAB checks hasType: a Terastallized user's
+        // old types no longer count (data/abilities.ts adaptability).
         let adaptability = attacker.effective_ability_id() != u16::MAX
-            && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY;
+            && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY
+            && (eff_has_move_type || added_has_move_type);
         if tera_boosted_stab {
             if adaptability {
                 // ×2.25 = 9/4. PS returns 2.25 from onModifySTAB (modify).
