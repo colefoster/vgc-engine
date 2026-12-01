@@ -18241,6 +18241,9 @@ self.trigger_emergency_exits();
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         if !called {
                             a.spend_pp(move_slot, 1 + extra);
+                            // A Choice item's onModifyMove ran before the charge
+                            // move's onTryMove (sim/battle-actions.ts useMoveInner).
+                            a.lock_choice(move_slot);
                         }
                         a.note_move_used(move_slot);
                         a.last_used_move_target = enc_target(target);
@@ -18299,6 +18302,7 @@ self.trigger_emergency_exits();
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if !called {
                         a.spend_pp(move_slot, 1 + extra);
+                        a.lock_choice(move_slot);
                     }
                     a.note_move_used(move_slot);
                     a.last_used_move_target = enc_target(target);
