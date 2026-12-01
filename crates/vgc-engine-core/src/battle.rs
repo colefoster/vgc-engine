@@ -8374,12 +8374,12 @@ self.trigger_emergency_exits();
     /// Re-evaluate Forecast and Flower Gift on every active mon (after any
     /// weather change).
     pub(crate) fn refresh_forecast_formes(&mut self) {
-        let n = self.format().active_count() as u8;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                self.refresh_forecast(side, slot);
-                self.refresh_flower_gift(side, slot);
-            }
+        // eachEvent('WeatherChange') runs the actives in speed order
+        // (sim/battle.ts eachEvent; Trick Room reverses it).
+        let (order, k) = self.update_event_order();
+        for &(side, slot) in &order[..k] {
+            self.refresh_forecast(side, slot);
+            self.refresh_flower_gift(side, slot);
         }
     }
 
