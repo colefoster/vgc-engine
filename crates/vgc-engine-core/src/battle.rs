@@ -22829,7 +22829,8 @@ self.trigger_emergency_exits();
         true
     }
 
-    /// White Herb's onAnySwitchIn for each holder on the field, fastest first.
+    /// White Herb's onAnySwitchIn / onAnyAfterMove for each holder on the field,
+    /// fastest first (data/items.ts whiteherb).
     fn white_herb_any_switch_in(&mut self) {
         let mut holders = [(SideRef::P1, 0u8, 0i64); 4];
         let mut k = 0;
@@ -25552,11 +25553,8 @@ self.trigger_emergency_exits();
             return;
         }
         self.white_herb_move_defer = false;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..self.format().active_count() as u8 {
-                crate::item::try_consume_white_herb(self, side, slot);
-            }
-        }
+        // onAnyAfterMove: the holders' handlers run fastest first.
+        self.white_herb_any_switch_in();
     }
 
     pub(crate) fn after_foe_drop(&mut self, side: SideRef, slot: u8, before: [i8; 7], eject: bool) -> usize {
