@@ -7098,6 +7098,12 @@ self.trigger_emergency_exits();
                     }
                     continue;
                 }
+                // An Illusion shown as an Ogerpon / Terapagos ends first
+                // (sim/battle-actions.ts terastallize).
+                let shown = m.illusion;
+                if self.side(side).team.get(shown as usize).is_some_and(|d| matches!(d.species().num, 1017 | 1024)) {
+                    self.p_illusion_break(side, actor_slot);
+                }
                 let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) else { continue };
                 m.terastallized = true;
                 m.apparent_tera = true;
