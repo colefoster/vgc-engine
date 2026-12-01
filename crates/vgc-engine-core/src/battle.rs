@@ -29826,10 +29826,16 @@ self.trigger_emergency_exits();
                 if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::LUMBERRY) {
                     crate::item::on_update_cures(self, actor_side, actor_slot);
                 }
+                // battle.heal does nothing at full HP (sim/battle.ts heal): a
+                // Lum Berry's Cheek Pouch may have filled it already.
+                let mut healed = false;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    healed = a.current_hp < a.stats.hp;
                     a.current_hp = a.stats.hp;
                 }
-                self.p_hp("-heal", actor_side, actor_slot, "|[silent]");
+                if healed {
+                    self.p_hp("-heal", actor_side, actor_slot, "|[silent]");
+                }
             }
             data::move_id::WISH => {
                 // Wish — delayed self/slot heal. PS data/moves.ts:wish
