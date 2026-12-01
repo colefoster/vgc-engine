@@ -2687,6 +2687,8 @@ pub(crate) fn calculate_damage_with_bp(
     let mut eff = eff;
     if defender.species_id == data::species_id::TERAPAGOSTERASTAL
         && defender.effective_ability_id() == data::ability_id::TERASHELL
+        && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        && move_id != data::move_id::STRUGGLE
         && defender.current_hp >= def_stats.hp
         && !matches!(eff, TypeEff::EighthX | TypeEff::HalfX | TypeEff::QuarterX)
     {

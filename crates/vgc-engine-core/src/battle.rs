@@ -6570,19 +6570,114 @@ self.trigger_emergency_exits();
                 if self.side(side).conditions.tera_used {
                     continue;
                 }
+                let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
+                // An Ogerpon whose Tera Type isn't a mask's type only gets a hint
+                // (sim/battle-actions.ts terastallize).
+                if m.species().num == 1017 && !matches!(m.tera_type, 1 | 2 | 4 | 12) {
+                    if self.plog() {
+                        self.p_push(format!("|split|p{}", side as u8 + 1));
+                        self.p_push("|-hint|If Ogerpon Terastallizes into a type other than Fire, Grass, Rock, or Water, the game crashes.".to_string());
+                        self.p_push(String::new());
+                    }
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() {
+                        self.ps_active_ties(false, "shuffle");
+                    }
+                    continue;
+                }
                 let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) else { continue };
                 m.terastallized = true;
                 self.side_mut(side).conditions.tera_used = true;
                 // terastallize (sim/battle-actions.ts:1931-1967).
                 if self.plog() {
                     let t = self.side(side).active_mon(actor_slot as usize).map_or(255, |m| m.tera_type);
-                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::type_name(t));
+                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_type_name(t));
                 }
+                self.tera_forme_change(side, actor_slot);
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
                 }
             }
+        }
+    }
+
+    /// terastallize's forme changes (sim/battle-actions.ts terastallize):
+    /// Ogerpon becomes its mask's Tera forme and Terapagos-Terastal becomes
+    /// Terapagos-Stellar, each a permanent formeChange that hands over the
+    /// forme's ability and runs its Start (Embody Aspect's boost); then
+    /// AfterTerastallization (Teraform Zero).
+    fn tera_forme_change(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        let slug = m.species().slug;
+        let target = if m.species().num == 1017 {
+            let base = if slug == "ogerpontealtera" { "ogerpon" } else { slug.strip_suffix("tera").unwrap_or(slug) };
+            let want = if base == "ogerpon" { "ogerpontealtera".to_string() } else { format!("{base}tera") };
+            data::SPECIES.iter().position(|sp| sp.slug == want).map(|i| i as u16)
+        } else if m.species_id == data::species_id::TERAPAGOSTERASTAL {
+            Some(data::species_id::TERAPAGOSSTELLAR)
+        } else {
+            None
+        };
+        let Some(target) = target else { return };
+        self.permanent_forme_with_ability(side, slot, target);
+        if target == data::species_id::TERAPAGOSSTELLAR
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::TERAFORMZERO)
+            && (self.weather != crate::weather::Weather::None || self.terrain != crate::terrain::Terrain::None)
+        {
+            // teraformzero onAfterTerastallization (data/abilities.ts).
+            pmon!(self, "-ability", side, slot, "|Teraform Zero");
+            if self.weather != crate::weather::Weather::None {
+                plog!(self, "|-weather|none");
+                self.end_weather();
+            }
+            if self.terrain != crate::terrain::Terrain::None {
+                if self.plog() {
+                    let name = crate::battle_protocol::terrain_name(self.terrain);
+                    self.p_push(format!("|-fieldend|{name}"));
+                }
+                self.terrain = crate::terrain::Terrain::None;
+                self.terrain_turns = 0;
+                self.sync_weather_terrain_cache();
+                let n = self.format().active_count() as u8;
+                for s in [SideRef::P1, SideRef::P2] {
+                    for sl in 0..n {
+                        crate::ability::refresh_paradox_booster(self, s, sl);
+                    }
+                }
+            }
+        }
+    }
+
+    /// PS `formeChange(species, source, isPermanent=true)` outside a Mega or
+    /// item: `detailschange`, updateMaxHp's silent heal, and setAbility of
+    /// the forme's first ability, whose Start runs (sim/pokemon.ts
+    /// formeChange, updateMaxHp, setAbility).
+    pub(crate) fn permanent_forme_with_ability(&mut self, side: SideRef, slot: u8, species: u16) {
+        let old_hp = self.side(side).active_mon(slot as usize).map_or(0, |m| m.stats.hp);
+        self.set_forme(side, slot, species, true);
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            let new_hp = crate::pokemon::compute_stats(&data::SPECIES[species as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+            if new_hp != old_hp {
+                m.current_hp = if m.current_hp == 0 { 0 } else { new_hp.saturating_sub(old_hp - m.current_hp.min(old_hp)).max(1) };
+                m.stats.hp = new_hp;
+            }
+        }
+        self.p_permanent_forme(side, slot, species);
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.stats.hp != old_hp && m.current_hp > 0) {
+            self.p_heal(side, slot, "|[silent]");
+        }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_reset_speed(side, slot as usize);
+        }
+        let ab = data::SPECIES[species as usize].legal_abilities[0];
+        if ab != u16::MAX {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.ability_id = ab;
+                m.ability_override = u16::MAX;
+            }
+            crate::ability::on_start(self, side, slot);
         }
     }
 
@@ -8688,7 +8783,9 @@ self.trigger_emergency_exits();
         // Gated by `Side::tera_used` — at most one Terastallize per side per
         // battle. PS: `sim/side.ts:Side.canTerastallize`.
         if tera {
-            let tera_used = self.side(actor_side).conditions.tera_used;
+            // (An Ogerpon refused in apply_teras stays refused.)
+            let tera_used = self.side(actor_side).conditions.tera_used
+                || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|m| m.species().num == 1017 && !matches!(m.tera_type, 1 | 2 | 4 | 12));
             if !tera_used {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {

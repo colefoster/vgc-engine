@@ -721,6 +721,17 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         Some(m) => m.effective_ability_id(),
         None => return,
     };
+    // terashift onSwitchIn (data/abilities.ts): Terapagos takes its Terastal
+    // forme, and with it Tera Shell.
+    if ability_id == data::ability_id::TERASHIFT
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.species().num == 1024 && m.species_id != data::species_id::TERAPAGOSTERASTAL && m.transform_base.is_none()
+        })
+    {
+        pmon!(battle, "-activate", side, slot, "|ability: Tera Shift");
+        battle.permanent_forme_with_ability(side, slot, data::species_id::TERAPAGOSTERASTAL);
+        return;
+    }
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
     if ability_id == data::ability_id::UNNERVE {
