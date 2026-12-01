@@ -1304,6 +1304,27 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.apply_boosts(side, slot, &[(0, 1)], side, slot);
     }
 
+    // Download (data/abilities.ts download onStart): the foes' Def and SpD
+    // with their stages but no other modifier (getStat(stat, false, true));
+    // under Wonder Room each raw stat takes the other one's stage
+    // (sim/pokemon.ts getStat). SpA +1 if Def is the weaker side, else Atk.
+    if ability_id == data::ability_id::DOWNLOAD {
+        let wr = battle.wonder_room_turns > 0;
+        let (mut def, mut spd) = (0u32, 0u32);
+        for s in 0..battle.format().active_count() {
+            if let Some(f) = battle.side(side.opposing()).active_mon(s).filter(|f| f.is_alive()) {
+                let (bd, bs) = if wr { (f.boosts[3], f.boosts[1]) } else { (f.boosts[1], f.boosts[3]) };
+                def += crate::damage::apply_boost(f.stats.def as u32, bd);
+                spd += crate::damage::apply_boost(f.stats.spd as u32, bs);
+            }
+        }
+        let stat = if def != 0 && def >= spd { Some(2u8) } else if spd != 0 { Some(0u8) } else { None };
+        if let Some(stat) = stat {
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
+        }
+    }
+
     // Intrepid Sword / Dauntless Shield (data/abilities.ts intrepidsword,
     // dauntlessshield): +1 Atk / Def, once per battle.
     if matches!(ability_id, data::ability_id::INTREPIDSWORD | data::ability_id::DAUNTLESSSHIELD) {
