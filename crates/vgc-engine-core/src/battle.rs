@@ -16523,6 +16523,11 @@ self.trigger_emergency_exits();
             self.p_damage(ctx.tside, ctx.tslot, "");
             hp_lost = res.damage_dealt;
             ctx.any_damage_dealt = ctx.any_damage_dealt.saturating_add(res.damage_dealt);
+            // A hit Endure held to 0 still reports 0, a number: the move succeeded
+            // (hitStepMoveHitLoop; data/moves.ts finalgambit's user faints).
+            if res.damage_dealt == 0 {
+                self.zero_hit_this_move = true;
+            }
             // Record the real-hit foe slot for Dragon Tail / Circle
             // Throw phazing (a Substitute absorb never reaches this
             // branch, so a subbed mon stays None and is not phazed).
@@ -20143,7 +20148,7 @@ self.trigger_emergency_exits();
             self.double_shock_self_hit(actor_side, actor_slot);
         }
 
-        if move_id == data::move_id::FINALGAMBIT && any_damage_dealt > 0 {
+        if move_id == data::move_id::FINALGAMBIT && move_hit {
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.current_hp = 0;
                 a.fainted = true;
