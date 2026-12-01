@@ -22384,6 +22384,8 @@ self.trigger_emergency_exits();
             src_mon.boosts = Default::default();
             src_mon.item_id = u16::MAX;
             src_mon.ability_suppressed = true;
+            // clearVolatile also ended a Helping Hand it got this turn.
+            src_mon.set_helping_handed(false);
         }
         // hitStepInvulnerabilityEvent: a target in Fly or Phantom Force dodges, and
         // `[miss]` lands on the last move line (sim/battle-actions.ts).
