@@ -5276,9 +5276,11 @@ self.trigger_emergency_exits();
         // moves run the steps once per hit, which a single sort can't model.
         let self_drop = self_stat_drops(md.slug, self.champions, self.stellar_user(action.side, slot)).is_some();
         // Parental Bond makes a single-target move a two-hit one
-        // (data/abilities.ts parentalbond onPrepareHit).
-        let bond = !spread
-            && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::PARENTALBOND);
+        // (data/abilities.ts parentalbond onPrepareHit), and a spread move
+        // left with one target too: no spreadHit (sim/battle-actions.ts
+        // trySpreadMoveHit).
+        let bond = self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::PARENTALBOND)
+            && (!spread || (matches!(md.target, 5 | 6) && enumerate_targets(self, action.side, slot, md, None).len() < 2));
         if !(spread || self_drop) || md.multihit_max > 1 || bond {
             return false;
         }
