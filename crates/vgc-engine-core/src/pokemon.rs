@@ -1142,6 +1142,11 @@ pub struct Pokemon {
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
     #[serde(default)]
     pub ripen_weaken: bool,
+    /// Defense Curl's `defensecurl` volatile (data/moves.ts defensecurl):
+    /// set by the move, cleared on switch-out. Only its addVolatile sorts
+    /// read it (a restart sorts nothing).
+    #[serde(default)]
+    pub defense_curl: bool,
     /// Unnerve's `abilityState.unnerved` (data/abilities.ts unnerve): its
     /// onStart announced; a restart (Neutralizing Gas leaving) stays quiet.
     /// Cleared by the ability's End and rebuilt on switch-in.
@@ -1332,6 +1337,7 @@ impl Pokemon {
             ate_berry: false,
             ssa_contact: false,
             ripen_weaken: false,
+            defense_curl: false,
             unnerved: false,
             added_type: 255,
             type_unseen: false,

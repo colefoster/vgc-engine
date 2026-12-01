@@ -517,6 +517,12 @@ pub struct Battle {
     /// uneaten that long (data/abilities.ts berserk). Zero between actions.
     #[serde(skip)]
     pub(crate) berserk_unchecked: u8,
+    /// `ps-rng` only: slots (`side * 2 + slot`) whose Disguise busted in a
+    /// windowed move's hit, their Speed cache reset waiting for that hit's
+    /// Update ([`Battle::ps_hit_loop_updates`]). Zero between actions.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    pub(crate) ps_disguise_speed_due: u8,
     /// The current move hit a Disguise (no damage dealt, but PS's
     /// moveResult is true, so Life Orb's AfterMoveSecondarySelf runs).
     #[serde(default)]
@@ -1289,6 +1295,8 @@ impl Battle {
             spin_cleared: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_disguise_speed_due: 0,
             disguise_hit_this_move: false,
             in_residual: false,
             terrain_set_in_residual: false,
@@ -4575,9 +4583,18 @@ self.trigger_emergency_exits();
         let mut h = [(0i64, 0i64); 6];
         let mut n = 0;
         for k in [V::Trapped, V::PartialTrap, V::Ingrain, V::Octolock] {
+            // A move trap's or Octolock's volatile is linked to its source
+            // and leaves with it (sim/pokemon.ts removeLinkedVolatiles); the
+            // engine keeps it and checks the source instead.
+            let held = match m.volatiles.get(k) {
+                Some(v) if k == V::Trapped => self.trap_source_active(v.payload),
+                Some(v) if k == V::Octolock => self.octolock_source_active(v.payload),
+                Some(_) => true,
+                None => false,
+            };
             // No Retreat's trap is PS's `trapped` volatile, added by noretreat's
             // onStart (data/moves.ts noretreat); the engine keeps only NoRetreat.
-            if m.volatiles.has(k) || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
+            if held || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
                 h[n] = (spe, 2);
                 n += 1;
             }
@@ -5294,8 +5311,24 @@ self.trigger_emergency_exits();
             self.ps_hit_dead = dead;
             self.ps_update_gone = gone;
         }
+        self.ps_apply_disguise_speed_due();
         self.ps_hit_loop_faint_ends();
         self.ps_loop_end_update(action.side, action.actor_slot);
+    }
+
+    /// `ps-rng` only: Disguise's onUpdate busted a mon inside a windowed
+    /// hit's Update; its setSpecies caches the raw Speed once that Update
+    /// has sorted (sim/pokemon.ts setSpecies, data/abilities.ts disguise).
+    #[cfg(feature = "ps-rng")]
+    fn ps_apply_disguise_speed_due(&mut self) {
+        let due = std::mem::take(&mut self.ps_disguise_speed_due);
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..2usize {
+                if due & (1 << (side as usize * 2 + slot)) != 0 {
+                    self.ps_reset_speed(side, slot);
+                }
+            }
+        }
     }
 
     /// `ps-rng` only: resolve a spread move (allAdjacent / allAdjacentFoes)
@@ -6231,7 +6264,9 @@ self.trigger_emergency_exits();
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
         let saved_orig = self.instructed_track_orig(action);
-        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, false);
+        // The window draws the hit loop's Updates in their step, ahead of
+        // afterMoveSecondaryEvent (an Eject Button tie).
+        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, true);
         if !windowed {
             self.ps_inline_hit_updates = true;
             if unheld != u16::MAX {
@@ -6255,10 +6290,7 @@ self.trigger_emergency_exits();
         // instructed mon's own included (data/moves.ts round, instruct).
         self.apply_round_on_try(order, idx);
         self.track_orig[action.side as usize][(action.actor_slot as usize).min(1)] = saved_orig;
-        if self.ps_loop_hits > 0 {
-            if windowed {
-                self.ps_hit_update();
-            }
+        if self.ps_loop_hits > 0 && !windowed {
             self.ps_hit_loop_faint_ends();
             self.ps_active_ties(false, "shuffle");
         }
@@ -8435,6 +8467,7 @@ self.trigger_emergency_exits();
             incoming.foe_boosts_pending = [0; 7];
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
+            incoming.defense_curl = false; // A volatile (noCopy): Baton Pass doesn't keep it.
             incoming.ripen_weaken = false; // abilityState is rebuilt on switch-in (sim/battle-actions.ts switchIn).
             incoming.unnerved = false;
             incoming.metronome_count = 0;
@@ -11615,6 +11648,12 @@ self.trigger_emergency_exits();
                                 // return), so a protected holder doesn't make
                                 // the move sure-hit.
                                 && !(m.blocked_by_protect && d.protect_stops(m))
+                                // hitStepInvulnerabilityEvent drops a semi-
+                                // invulnerable holder (no Fire move hits
+                                // through) before TryHit (sim/battle-actions.ts
+                                // :556-577), so its Flash Fire never runs.
+                                && (d.semi_invuln == 0 || attacker_no_guard)
+                                && !d.commanding
                         })
             });
 
@@ -12026,9 +12065,7 @@ self.trigger_emergency_exits();
                 // as a sure-hit move. hitStepAccuracy's Accuracy event also
                 // reaches the target's Glaive Rush (onAccuracy) and the user's
                 // Lock-On (onSourceAccuracy) (data/moves.ts glaiverush, lockon).
-                let locked_on = attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| {
-                    v.payload == (tside as u8 as u32) << 1 | tslot as u32 | (self.side(tside).active[tslot as usize] as u32) << 8
-                });
+                let locked_on = attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| self.lock_on_target_is(v.payload, tside, tslot));
                 let sure_hit = locked_on || defender.volatiles.has(crate::pokemon::VolatileKind::GlaiveRush);
                 if !no_guard_pair && !sure_hit {
                     // OHKO accuracy: threshold-aware draw, eff_acc is the
@@ -14350,7 +14387,9 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         let windowed = {
             let inline = std::mem::replace(&mut self.ps_inline_hit_updates, false);
-            let w = self.ps_spread_window(action, pending_kind, will_act, false);
+            // The window draws the called move's hit loop Updates in their step,
+            // ahead of its afterMoveSecondaryEvent (an Eject Button tie).
+            let w = self.ps_spread_window(action, pending_kind, will_act, true);
             self.ps_inline_hit_updates = if w { false } else { inline };
             w
         };
@@ -14363,15 +14402,12 @@ self.trigger_emergency_exits();
         // included (data/mods/champions/scripts.ts:575), inside the caller's hit.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && self.ps_loop_hits > 0 {
-            if windowed {
-                let dead = self.ps_hit_dead;
-                let gone = self.ps_update_gone;
-                self.ps_hit_update();
-                self.ps_hit_dead = dead;
-                self.ps_update_gone = gone;
+            // A windowed one drew them inside its window.
+            if !windowed {
+                self.ps_apply_disguise_speed_due();
+                self.ps_hit_loop_faint_ends();
+                self.ps_loop_end_update(side, slot);
             }
-            self.ps_hit_loop_faint_ends();
-            self.ps_loop_end_update(side, slot);
             self.ps_loop_hits = 0;
             // Its faintMessages have run: the caller's own Updates don't see the KOs
             // (data/mods/champions/scripts.ts:550, sim/battle.ts getAllActive).
@@ -17018,7 +17054,13 @@ self.trigger_emergency_exits();
             if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.disguise_busted)
                 && self.disguise_hit_this_move
             {
-                self.ps_reset_speed(ctx.tside, ctx.tslot as usize);
+                // A windowed move draws this hit's Update later: it sorts on the
+                // Speed from before the bust its own Disguise onUpdate makes.
+                if self.ps_inline_hit_updates {
+                    self.ps_reset_speed(ctx.tside, ctx.tslot as usize);
+                } else {
+                    self.ps_disguise_speed_due |= 1 << (ctx.tside as usize * 2 + (ctx.tslot as usize).min(1));
+                }
             }
         }
     }
@@ -17281,22 +17323,21 @@ self.trigger_emergency_exits();
             }
             self.rng = rng;
             // Sand Spit / Seed Sower changed the field while the PRNG was lent
-            // out, and this hit took a mon to 0 HP: setWeather / setTerrain's
-            // eachEvent speed sort (sim/field.ts) still counts that mon, so it
-            // is drawn here, inside DamagingHit, and not at the next sync
-            // (after the loop's faintMessages), which is right only while
-            // every active the sort sees is still standing.
+            // out: setWeather / setTerrain's eachEvent speed sort (sim/field.ts)
+            // runs inside DamagingHit, before the hit loop's faintMessages (a
+            // mon the hit took to 0 HP still counts) and before anything after
+            // the hit (an Eject Button switch) changes the actives. In a spread
+            // move's window it takes DamagingHit's step, after every target's
+            // secondaries (data/mods/champions/scripts.ts spreadMoveHit).
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps()
-                && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain)
-                && [SideRef::P1, SideRef::P2].iter().any(|&sd| {
-                    (0..self.format().active_count().min(2)).any(|sl| {
-                        self.ps_action_live & (1 << (sd as usize * 2 + sl)) != 0
-                            && self.side(sd).active_mon(sl).is_some_and(|m| m.current_hp == 0)
-                    })
-                })
-            {
+            if self.rng.is_ps() && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain) {
+                if let Some(p) = self.rng.ps_mut() {
+                    p.window_force_phase(Some(crate::ps_rng::phase::ABILITY));
+                }
                 self.sync_weather_terrain_cache_in_hit();
+                if let Some(p) = self.rng.ps_mut() {
+                    p.window_force_phase(None);
+                }
             }
             // Defender items with non-contact onDamagingHit triggers
             // (Jaboca Berry — physical category gate). Runs on every
@@ -21526,9 +21567,8 @@ self.trigger_emergency_exits();
         // The user's Lock-On on this target: lockon's onSourceAccuracy returns
         // true, so there is no roll (data/moves.ts lockon).
         if let Some((us, usl, ts, tsl)) = self.status_acc_pair {
-            let key = (ts as u8 as u32) << 1 | tsl as u32 | (self.side(ts).active.get(tsl as usize).copied().unwrap_or(255) as u32) << 8;
             if self.side(us).active_mon(usl as usize)
-                .is_some_and(|a| a.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| v.payload == key))
+                .is_some_and(|a| a.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| self.lock_on_target_is(v.payload, ts, tsl)))
             {
                 return true;
             }
@@ -21946,9 +21986,13 @@ self.trigger_emergency_exits();
             any_hit |= hit[i];
         }
         self.status_spread_rolls = false;
+        // No target left (missed, or every one dropped out in TryHit: Protect,
+        // a Magic Bounce): trySpreadMoveHit stops before the hit loop and its
+        // Updates (sim/battle-actions.ts trySpreadMoveHit). A bounced copy's
+        // effect on the source's side is not this move's.
         #[cfg(feature = "ps-rng")]
         {
-            self.ps_status_missed = any_rolled && !any_hit;
+            self.ps_status_missed = !any_hit && !tgts.is_empty();
         }
         let _ = (any_rolled, any_hit);
     }
@@ -25556,6 +25600,15 @@ self.trigger_emergency_exits();
                 }
             }
         }
+    }
+
+    /// Whether a Lock-On volatile's payload names the mon now in `(side,
+    /// slot)`: lockon onSourceAccuracy compares the mon (effectState.source,
+    /// data/moves.ts lockon), so an Ally Switch since doesn't lose it. The
+    /// payload's slot bit is where it stood when locked.
+    pub(crate) fn lock_on_target_is(&self, payload: u32, side: SideRef, slot: u8) -> bool {
+        (payload >> 1) & 1 == side as u32
+            && self.side(side).active.get(slot as usize).is_some_and(|&idx| payload >> 8 == idx as u32)
     }
 
     pub(crate) fn octolock_source_active(&self, payload: u32) -> bool {
@@ -31724,6 +31777,16 @@ self.trigger_emergency_exits();
                         }
                         pmon!(self, "-start", actor_side, actor_slot, "|Charge");
                     }
+                    // Defense Curl's volatileStatus (data/moves.ts defensecurl,
+                    // onRestart null): addVolatile's sorts only the first time.
+                    if move_id == data::move_id::DEFENSECURL {
+                        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.defense_curl) {
+                            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                        }
+                        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                            a.defense_curl = true;
+                        }
+                    }
                     // Minimize's volatileStatus (data/moves.ts:11926).
                     if move_id == data::move_id::MINIMIZE {
                         // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
@@ -33086,7 +33149,11 @@ fn adds_flinch_roll(battle: &Battle, target: Option<(SideRef, u8)>, attacker_sid
         d.effective_item_id() == data::item_id::COVERTCLOAK
             || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
     });
-    category != 2 && !filtered && (sheer_force_stripped(battle, attacker_side, attacker_slot, move_slug) || flinch_chance(move_slug, battle.champions).is_none())
+    // kingsrock onModifyMove returns on any flinch secondary of the move's,
+    // Triple Arrows' second one included (data/items.ts kingsrock,
+    // data/moves.ts triplearrows), which flinch_chance leaves out.
+    let own_flinch = flinch_chance(move_slug, battle.champions).is_some() || move_slug == "triplearrows";
+    category != 2 && !filtered && (sheer_force_stripped(battle, attacker_side, attacker_slot, move_slug) || !own_flinch)
 }
 
 /// Sheer Force deleted the move's own secondaries, a flinch among them, so

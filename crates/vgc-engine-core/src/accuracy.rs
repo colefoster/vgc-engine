@@ -144,7 +144,7 @@ pub(crate) fn effective_accuracy_at(
     }
     // data/moves.ts lockon condition onSourceAccuracy.
     if attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn)
-        .is_some_and(|v| v.payload == (tside as u8 as u32) << 1 | tslot as u32 | (battle.side(tside).active[tslot as usize] as u32) << 8)
+        .is_some_and(|v| battle.lock_on_target_is(v.payload, tside, tslot))
     {
         return AccuracyComputation { threshold: None, consumed_micle: false };
     }
