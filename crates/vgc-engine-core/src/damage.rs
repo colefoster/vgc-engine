@@ -1790,6 +1790,39 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 4506, 4096);
     }
 
+    // Photon Geyser / Light That Burns the Sky — `onModifyMove` PS sets
+    // category to 'Physical' iff atk > spa (PS uses the *boosted* atk
+    // and spa via `getStat('atk', false, true)`). Otherwise the move
+    // stays Special. We pick the same category here so the rest of the
+    // formula (atk/def vs spa/spd, stage selection, screens) routes
+    // through the right branch. Necrozma / Ultra Necrozma signatures.
+    // PS: data/moves.ts:photongeyser (line 13342),
+    //     data/moves.ts:lightthatburnsthesky.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Photon_Geyser_(move)>
+    //             <https://bulbapedia.bulbagarden.net/wiki/Light_That_Burns_the_Sky_(move)>
+    let physical = if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY) {
+        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
+        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
+        atk_boosted > spa_boosted
+    } else if matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized {
+        // Tera Blast: PS data/moves.ts:terablast:19239 `onModifyMove`
+        //   if (pokemon.terastallized && pokemon.getStat('atk', false, true)
+        //       > pokemon.getStat('spa', false, true)) move.category =
+        //   'Physical';
+        // PS `getStat(stat, unboosted=false, unmodified=true)` keeps stage
+        // boosts but ignores ability/item modifiers. We approximate via
+        // boosted Atk vs SpA (same logic Photon Geyser uses) — accurate
+        // for the corpus's most common pivots (no Choice Specs on a
+        // would-be-physical Tera Blast).
+        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
+        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
+        atk_boosted > spa_boosted
+    } else if move_id == data::move_id::SHELLSIDEARM {
+        ctx.ssa_physical
+    } else {
+        m.category == 0
+    };
+
     // Muscle Band — PS `data/items.ts:muscleband` `onBasePower`:
     //   if (move.category === 'Physical') return this.chainModify([4505, 4096]);
     // ×4505/4096 (≈×1.1) BP on the holder's physical moves. Runs at the
@@ -1798,7 +1831,9 @@ pub(crate) fn calculate_damage_with_bp(
     // scenarios happened to agree there, but the generator matrix (PR #81)
     // showed off-by-1 vs PS at other magnitudes.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Muscle_Band>.
-    if m.category == 0
+    // move.category after onModifyMove: a physical Tera Blast / Photon
+    // Geyser / Shell Side Arm (data/moves.ts terablast onModifyMove).
+    if physical
         && attacker.effective_item_id() == data::item_id::MUSCLEBAND
     {
         bp_mod = chain_modify(bp_mod, 4505, 4096);
@@ -1809,7 +1844,8 @@ pub(crate) fn calculate_damage_with_bp(
     // ×4505/4096 (≈×1.1) BP on the holder's special moves. Same base-power
     // step as Muscle Band; see comment above.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Wise_Glasses>.
-    if m.category == 1
+    if !physical
+        && m.category != 2
         && attacker.effective_item_id() == data::item_id::WISEGLASSES
     {
         bp_mod = chain_modify(bp_mod, 4505, 4096);
@@ -2201,38 +2237,6 @@ pub(crate) fn calculate_damage_with_bp(
         }
     }
 
-    // Photon Geyser / Light That Burns the Sky — `onModifyMove` PS sets
-    // category to 'Physical' iff atk > spa (PS uses the *boosted* atk
-    // and spa via `getStat('atk', false, true)`). Otherwise the move
-    // stays Special. We pick the same category here so the rest of the
-    // formula (atk/def vs spa/spd, stage selection, screens) routes
-    // through the right branch. Necrozma / Ultra Necrozma signatures.
-    // PS: data/moves.ts:photongeyser (line 13342),
-    //     data/moves.ts:lightthatburnsthesky.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Photon_Geyser_(move)>
-    //             <https://bulbapedia.bulbagarden.net/wiki/Light_That_Burns_the_Sky_(move)>
-    let physical = if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY) {
-        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
-        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
-        atk_boosted > spa_boosted
-    } else if matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized {
-        // Tera Blast: PS data/moves.ts:terablast:19239 `onModifyMove`
-        //   if (pokemon.terastallized && pokemon.getStat('atk', false, true)
-        //       > pokemon.getStat('spa', false, true)) move.category =
-        //   'Physical';
-        // PS `getStat(stat, unboosted=false, unmodified=true)` keeps stage
-        // boosts but ignores ability/item modifiers. We approximate via
-        // boosted Atk vs SpA (same logic Photon Geyser uses) — accurate
-        // for the corpus's most common pivots (no Choice Specs on a
-        // would-be-physical Tera Blast).
-        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
-        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
-        atk_boosted > spa_boosted
-    } else if move_id == data::move_id::SHELLSIDEARM {
-        ctx.ssa_physical
-    } else {
-        m.category == 0
-    };
 
     // Boost-stage indices into `Pokemon::boosts`:
     //   0 atk, 1 def, 2 spa, 3 spd, 4 spe, 5 acc, 6 eva
