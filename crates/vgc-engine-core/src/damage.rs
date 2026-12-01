@@ -637,7 +637,8 @@ const TYPE_FIGHTING: u8 = 6;
 const TYPE_GHOST: usize = 13;
 
 /// `effectiveness_base` plus the type Trick-or-Treat / Forest's Curse added
-/// (sim/pokemon.ts getTypes includes addedType).
+/// (sim/pokemon.ts getTypes includes addedType), which a non-Stellar
+/// Terastallized mon's getTypes leaves out (it returns the Tera type alone).
 fn effectiveness_inner(
     move_id: u16,
     move_type: u8,
@@ -645,7 +646,9 @@ fn effectiveness_inner(
     ignore_ghost: bool,
 ) -> TypeEff {
     let base = effectiveness_base(move_id, move_type, defender, ignore_ghost);
-    if defender.added_type == 255 || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
+    if defender.added_type == 255
+        || (defender.terastallized && defender.tera_type != 255)
+        || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
         return base;
     }
     let mut net = match base {
@@ -1787,6 +1790,39 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 4506, 4096);
     }
 
+    // Photon Geyser / Light That Burns the Sky — `onModifyMove` PS sets
+    // category to 'Physical' iff atk > spa (PS uses the *boosted* atk
+    // and spa via `getStat('atk', false, true)`). Otherwise the move
+    // stays Special. We pick the same category here so the rest of the
+    // formula (atk/def vs spa/spd, stage selection, screens) routes
+    // through the right branch. Necrozma / Ultra Necrozma signatures.
+    // PS: data/moves.ts:photongeyser (line 13342),
+    //     data/moves.ts:lightthatburnsthesky.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Photon_Geyser_(move)>
+    //             <https://bulbapedia.bulbagarden.net/wiki/Light_That_Burns_the_Sky_(move)>
+    let physical = if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY) {
+        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
+        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
+        atk_boosted > spa_boosted
+    } else if matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized {
+        // Tera Blast: PS data/moves.ts:terablast:19239 `onModifyMove`
+        //   if (pokemon.terastallized && pokemon.getStat('atk', false, true)
+        //       > pokemon.getStat('spa', false, true)) move.category =
+        //   'Physical';
+        // PS `getStat(stat, unboosted=false, unmodified=true)` keeps stage
+        // boosts but ignores ability/item modifiers. We approximate via
+        // boosted Atk vs SpA (same logic Photon Geyser uses) — accurate
+        // for the corpus's most common pivots (no Choice Specs on a
+        // would-be-physical Tera Blast).
+        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
+        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
+        atk_boosted > spa_boosted
+    } else if move_id == data::move_id::SHELLSIDEARM {
+        ctx.ssa_physical
+    } else {
+        m.category == 0
+    };
+
     // Muscle Band — PS `data/items.ts:muscleband` `onBasePower`:
     //   if (move.category === 'Physical') return this.chainModify([4505, 4096]);
     // ×4505/4096 (≈×1.1) BP on the holder's physical moves. Runs at the
@@ -1795,7 +1831,9 @@ pub(crate) fn calculate_damage_with_bp(
     // scenarios happened to agree there, but the generator matrix (PR #81)
     // showed off-by-1 vs PS at other magnitudes.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Muscle_Band>.
-    if m.category == 0
+    // move.category after onModifyMove: a physical Tera Blast / Photon
+    // Geyser / Shell Side Arm (data/moves.ts terablast onModifyMove).
+    if physical
         && attacker.effective_item_id() == data::item_id::MUSCLEBAND
     {
         bp_mod = chain_modify(bp_mod, 4505, 4096);
@@ -1806,7 +1844,8 @@ pub(crate) fn calculate_damage_with_bp(
     // ×4505/4096 (≈×1.1) BP on the holder's special moves. Same base-power
     // step as Muscle Band; see comment above.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Wise_Glasses>.
-    if m.category == 1
+    if !physical
+        && m.category != 2
         && attacker.effective_item_id() == data::item_id::WISEGLASSES
     {
         bp_mod = chain_modify(bp_mod, 4505, 4096);
@@ -2183,7 +2222,11 @@ pub(crate) fn calculate_damage_with_bp(
     // in onPrepareHit / onModifyMove instead, so they get the floor.
     let variable_bp = matches!(m.base_power, 0 | 150) && !matches!(m.slug, "fling" | "present");
     if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !variable_bp {
-        let has_type = if attacker.tera_type == 255 {
+        // Struggle's '???' is never among stellarBoostedTypes, nor any
+        // Tera type.
+        let has_type = if move_id == data::move_id::STRUGGLE {
+            attacker.tera_type == 255
+        } else if attacker.tera_type == 255 {
             attacker.stellar_boosted_types & stellar_bit(move_type) == 0
         } else {
             let (t, n) = attacker.effective_types();
@@ -2194,38 +2237,6 @@ pub(crate) fn calculate_damage_with_bp(
         }
     }
 
-    // Photon Geyser / Light That Burns the Sky — `onModifyMove` PS sets
-    // category to 'Physical' iff atk > spa (PS uses the *boosted* atk
-    // and spa via `getStat('atk', false, true)`). Otherwise the move
-    // stays Special. We pick the same category here so the rest of the
-    // formula (atk/def vs spa/spd, stage selection, screens) routes
-    // through the right branch. Necrozma / Ultra Necrozma signatures.
-    // PS: data/moves.ts:photongeyser (line 13342),
-    //     data/moves.ts:lightthatburnsthesky.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Photon_Geyser_(move)>
-    //             <https://bulbapedia.bulbagarden.net/wiki/Light_That_Burns_the_Sky_(move)>
-    let physical = if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY) {
-        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
-        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
-        atk_boosted > spa_boosted
-    } else if matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized {
-        // Tera Blast: PS data/moves.ts:terablast:19239 `onModifyMove`
-        //   if (pokemon.terastallized && pokemon.getStat('atk', false, true)
-        //       > pokemon.getStat('spa', false, true)) move.category =
-        //   'Physical';
-        // PS `getStat(stat, unboosted=false, unmodified=true)` keeps stage
-        // boosts but ignores ability/item modifiers. We approximate via
-        // boosted Atk vs SpA (same logic Photon Geyser uses) — accurate
-        // for the corpus's most common pivots (no Choice Specs on a
-        // would-be-physical Tera Blast).
-        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
-        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
-        atk_boosted > spa_boosted
-    } else if move_id == data::move_id::SHELLSIDEARM {
-        ctx.ssa_physical
-    } else {
-        m.category == 0
-    };
 
     // Boost-stage indices into `Pokemon::boosts`:
     //   0 atk, 1 def, 2 spa, 3 spd, 4 spe, 5 acc, 6 eva
@@ -2329,7 +2340,11 @@ pub(crate) fn calculate_damage_with_bp(
     //   — Mold Breaker on the OPPOSING side bypasses. Clodsire /
     //   Quagsire signature. Bulbapedia:
     //   <https://bulbapedia.bulbagarden.net/wiki/Unaware_(Ability)>.
-    let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE;
+    // An Explosion-family user is at 0 HP before its hit (selfdestruct
+    // 'always'), so findEventHandlers' foes() / alliesAndSelf() leave its
+    // onAnyModifyBoost out (sim/battle.ts findEventHandlers, sim/side.ts allies).
+    let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE
+        && !matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION);
     let defender_unaware = defender.effective_ability_id() == data::ability_id::UNAWARE;
     let attacker_breaks_mold = matches!(
         attacker.effective_ability_id(),
@@ -2704,6 +2719,7 @@ pub(crate) fn calculate_damage_with_bp(
     // the hit lands.
     let stellar = attacker.terastallized
         && attacker.tera_type == 255
+        && move_id != data::move_id::STRUGGLE
         && ((attacker.stellar_boosted_types & stellar_bit(move_type)) == 0
             || attacker.stellar_boosted_types & STELLAR_MOVE_BOOSTED != 0);
     if stellar {
@@ -2720,8 +2736,11 @@ pub(crate) fn calculate_damage_with_bp(
             && attacker.tera_type == move_type
             && base_has_move_type;
         // adaptability onModifySTAB checks hasType: a Terastallized user's
-        // old types no longer count (data/abilities.ts adaptability).
-        let adaptability = attacker.effective_ability_id() != u16::MAX
+        // old types no longer count (data/abilities.ts adaptability). A
+        // Stellar user runs no ModifySTAB at all, its one-time boost spent
+        // (sim/battle-actions.ts modifyDamage).
+        let adaptability = !(attacker.terastallized && attacker.tera_type == 255)
+            && attacker.effective_ability_id() != u16::MAX
             && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY
             && (eff_has_move_type || added_has_move_type);
         if tera_boosted_stab {
