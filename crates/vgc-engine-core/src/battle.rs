@@ -16587,6 +16587,11 @@ self.trigger_emergency_exits();
             self.spin_clear(ctx.actor_side, ctx.actor_slot, ctx.move_id);
             self.spin_cleared = true;
         }
+        // shellsidearm onAfterSubDamage: the same hint as its onHit (data/moves.ts).
+        if hit_sub && ctx.move_id == data::move_id::SHELLSIDEARM && ctx.tside != ctx.actor_side && self.plog() {
+            let cat = if ctx.move_def.category == 0 { "Physical" } else { "Special" };
+            self.p_push(format!("|-hint|{cat} Shell Side Arm"));
+        }
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it,
         // after the Substitute's drain heal (data/moves.ts substitute onTryPrimaryHit).
         if hit_sub && ctx.move_def.drain_num == 0 {
@@ -16604,11 +16609,6 @@ self.trigger_emergency_exits();
             }
         }
         // Rebind `m` after the &mut ctx borrow above ends, so the
-        // shellsidearm onAfterSubDamage: the same hint as its onHit (data/moves.ts).
-        if hit_sub && ctx.move_id == data::move_id::SHELLSIDEARM && ctx.tside != ctx.actor_side && self.plog() {
-            let cat = if ctx.move_def.category == 0 { "Physical" } else { "Special" };
-            self.p_push(format!("|-hint|{cat} Shell Side Arm"));
-        }
         // remaining post-damage code (Disguise / apply / Knock Off /
         // defrost / secondary gate) can read move-def fields.
         let m = &ctx.move_def;
