@@ -144,6 +144,19 @@ pub fn type_resist_berry_fires(
     if !can_eat_berry(battle, target_side, item_id) {
         return false;
     }
+    // A spread move's getSpreadDamage runs before any of its damage lands: an
+    // Unnerve foe an earlier target's hit knocked out still has HP there
+    // (sim/battle-actions.ts spreadMoveHit, data/abilities.ts unnerve).
+    let opp = target_side.opposing();
+    if data::ITEMS[item_id as usize].is_berry
+        && (0..battle.format().active_count()).any(|s| {
+            battle.spread_hit_before & (1 << (opp as u8 * 2 + s as u8)) != 0
+                && battle.unnerve_unstarted & (1 << (opp as u8 * 2 + s as u8)) == 0
+                && battle.side(opp).active_mon(s).is_some_and(|m| m.current_hp == 0 && m.effective_ability_id() == data::ability_id::UNNERVE)
+        })
+    {
+        return false;
+    }
     // (item id, type_code, requires_se). Type codes match
     // `vgc-engine-data` TYPE_NAMES — 0=Normal, 1=Fire, 2=Water, 3=Electric,
     // 4=Grass, 5=Ice, 6=Fighting, 7=Poison, 8=Ground, 9=Flying, 10=Psychic,

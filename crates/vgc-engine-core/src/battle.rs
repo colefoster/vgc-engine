@@ -841,6 +841,12 @@ pub struct Battle {
     /// leaves these to their own. Never serialized: set per target in the hit loop.
     #[serde(skip)]
     pub(crate) spread_unhit: u8,
+    /// Transient (move-scoped): the targets of the spread move being resolved that
+    /// took their hit before the current one. getSpreadDamage runs before any
+    /// damage lands, so a foe one of them knocked out still has its HP there
+    /// (Unnerve). Zero outside the hit loop; never serialized.
+    #[serde(skip)]
+    pub(crate) spread_hit_before: u8,
     /// Transient (move-scoped): a spread hit's DamagingHit handlers waiting for a
     /// later target's lower-order ones: (target, attacker, move, contact, lost HP,
     /// attacker ability, crit, classes still to run). Never serialized: empty
@@ -1300,6 +1306,7 @@ impl Battle {
             healing_wish: [[false; 2]; 2],
             multi_targeted_defenders: 0,
             spread_unhit: 0,
+            spread_hit_before: 0,
             dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
             weather: crate::weather::Weather::None, weather_turns: 0, primal_weather_src: 255, effect_order: 0,
@@ -11644,6 +11651,11 @@ self.trigger_emergency_exits();
             } else {
                 targets.iter().skip(ti + 1).fold(0u8, |m, &(s, sl)| m | 1 << (s as u8 * 2 + sl.min(1)))
             };
+            self.spread_hit_before = if darts_phase[ti] != 0 {
+                0
+            } else {
+                targets.iter().take(ti).fold(0u8, |m, &(s, sl)| m | 1 << (s as u8 * 2 + sl.min(1)))
+            };
             if darts_phase[ti] == 2 && !darts_pass[ti - 2] {
                 continue;
             }
@@ -13859,6 +13871,7 @@ self.trigger_emergency_exits();
             any_damage_dealt = ctx.any_damage_dealt;
             drag_target = ctx.drag_target;
         }
+        self.spread_hit_before = 0;
         // A target still to be hit held back an earlier one's DamagingHit handlers
         // and then took no hit: they run now, and the hit's Update after them.
         if self.dh_deferred[0].is_some() {
