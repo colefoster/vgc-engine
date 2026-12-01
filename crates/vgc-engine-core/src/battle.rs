@@ -8876,6 +8876,8 @@ self.trigger_emergency_exits();
             }
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.must_recharge = false;
+                // ...and removes the truant volatile (data/conditions.ts mustrecharge).
+                a.truant_loafing = false;
                 // mustrecharge's onBeforeMove returns null.
                 a.move_this_turn_result = crate::pokemon::MoveResult::Skipped;
             }
