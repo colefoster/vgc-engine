@@ -20643,6 +20643,9 @@ self.trigger_emergency_exits();
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
             // onHit fails on a target that has the type (or missed).
             "trickortreat" | "forestscurse" | "spite" | "courtchange" | "reflecttype" | "defog" => !self.status_hit_failed,
+            // Two identical items swap too, though nothing looks changed
+            // (data/moves.ts trick onHit).
+            "trick" | "switcheroo" => !self.status_hit_failed,
             // forceSwitch counts once the flag is set, the drag comes later
             // (runMoveEffects' didSomething, sim/battle-actions.ts).
             "roar" | "whirlwind" => self.force_switch_flags.iter().flatten().any(|&f| f),
@@ -27273,6 +27276,7 @@ self.trigger_emergency_exits();
                 // `swap_held_items`.
                 // onTryImmunity `!target.hasAbility('stickyhold')` comes before the
                 // accuracy roll and prints `-immune` (sim/battle-actions.ts hitStepTryImmunity).
+                self.status_hit_failed = true;
                 if let Some((ts, tslot)) = opp_target {
                     if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::STICKYHOLD) {
                         pmon!(self, "-immune", ts, tslot);
@@ -27295,6 +27299,7 @@ self.trigger_emergency_exits();
                 let swapped = did_swap && self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.item_id) == your_item
                     && self.side(ts).active_mon(tslot as usize).map_or(u16::MAX, |t| t.item_id) == my_item
                     && (my_item != u16::MAX || your_item != u16::MAX);
+                self.status_hit_failed = !swapped;
                 if self.plog() && swapped {
                     let name = m.name;
                     let of = self.p_ident(ts, tslot);
