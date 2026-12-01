@@ -2620,7 +2620,8 @@ pub(crate) fn calculate_damage_with_bp(
     // the hit lands.
     let stellar = attacker.terastallized
         && attacker.tera_type == 255
-        && (attacker.stellar_boosted_types & stellar_bit(move_type)) == 0;
+        && ((attacker.stellar_boosted_types & stellar_bit(move_type)) == 0
+            || attacker.stellar_boosted_types & STELLAR_MOVE_BOOSTED != 0);
     if stellar {
         if is_stab {
             // ×2 (over-rides the regular ×1.5 / Adaptability path).
@@ -3016,6 +3017,10 @@ pub(crate) fn ctx_from_inputs(inputs: DamageInputs) -> DamageContext {
         defender_stat_mod: inputs.defender_stat_mod,
     }
 }
+
+/// Set only on a move's attacker snapshot once one of its hits used a Stellar
+/// boost (PS `move.stellarBoosted`): the later targets keep the boost.
+pub(crate) const STELLAR_MOVE_BOOSTED: u32 = 1 << 31;
 
 /// A move type's bit in `Pokemon::stellar_boosted_types`: the type code, or
 /// bit 18 for a Stellar-type move (Tera Blast, Tera Starstorm).

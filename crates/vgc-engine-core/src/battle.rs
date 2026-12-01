@@ -11100,6 +11100,15 @@ self.trigger_emergency_exits();
             if darts_phase[ti] == 2 && !darts_pass[ti - 2] {
                 continue;
             }
+            // A Stellar boost an earlier target's hit used up: the type is in
+            // stellarBoostedTypes now, so no 60 BP floor for this target, but
+            // move.stellarBoosted keeps its ×2 / ×1.2 (sim/battle-actions.ts
+            // getDamage, modifyDamage).
+            if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize).map(|a| a.stellar_boosted_types) {
+                if live & !attacker.stellar_boosted_types != 0 {
+                    attacker.stellar_boosted_types = live | crate::damage::STELLAR_MOVE_BOOSTED;
+                }
+            }
             let defender = match self.side(tside).active_mon(tslot as usize).cloned() {
                 Some(mut d) if d.is_alive() => {
                     if let Some(&(over, added, true)) = type_snap.get(ti) {
