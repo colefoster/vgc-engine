@@ -729,6 +729,10 @@ pub struct Battle {
     /// status move with `null`: the move failed, whatever the absorb changed.
     #[serde(skip)]
     status_try_hit_absorbed: bool,
+    /// A secondary's onHit sets the status (Tri Attack, Dire Claw): its
+    /// trySetStatus carries no move, so no `infiltrates` against Safeguard.
+    #[serde(skip)]
+    status_from_secondary_hook: bool,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1345,6 +1349,7 @@ impl Battle {
             encore_charge: None,
             status_effect_done: false,
             status_try_hit_absorbed: false,
+            status_from_secondary_hook: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -23399,6 +23404,7 @@ self.trigger_emergency_exits();
         // Infiltrator source ignores the target side's Safeguard (PS
         // `move.infiltrates`). Computed before the Safeguard veto below.
         let source_has_infiltrator = source_slot != u8::MAX
+            && !self.status_from_secondary_hook
             && self
                 .side(source_side)
                 .active_mon(source_slot as usize)
@@ -33486,7 +33492,11 @@ fn apply_move_secondary(
                 1 => Status::Paralysis,
                 _ => Status::Freeze,
             };
+            // The secondary's onHit trySetStatus(status, source): its effect is
+            // the secondary, not the move (data/moves.ts triattack, direclaw).
+            battle.status_from_secondary_hook = true;
             battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target_side, target_slot, status, attacker_side, attacker_slot));
+            battle.status_from_secondary_hook = false;
         }
     }
     if move_slug == "direclaw" {
@@ -33501,7 +33511,11 @@ fn apply_move_secondary(
                 _ => Status::Sleep,
             };
             battle.p_status_fx(crate::protocol::StatusFx::Bare);
+            // The secondary's onHit trySetStatus(status, source): its effect is
+            // the secondary, not the move (data/moves.ts triattack, direclaw).
+            battle.status_from_secondary_hook = true;
             battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target_side, target_slot, status, attacker_side, attacker_slot));
+            battle.status_from_secondary_hook = false;
         }
     }
     // Triple Arrows — Decidueye-Hisui's signature (PS data/moves.ts:triplearrows).
