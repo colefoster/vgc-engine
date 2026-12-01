@@ -9811,10 +9811,13 @@ self.trigger_emergency_exits();
         // unaffected. Damage-path defender checks below already gate on
         // `move.category`, so this only ever bites the status-move
         // defender-ability sites.
+        // A called move takes its caller's ignoreAbility (sim/battle-actions.ts
+        // useMoveInner), so a Status caller's Mycelium Might carries over.
+        let caller_status = self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2;
         let attacker_breaks_mold = matches!(
             attacker_ability_id,
             data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        ) || (m.category == 2 && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
+        ) || ((m.category == 2 || caller_status) && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
         // No Guard (attacker side) — PS data/abilities.ts:2960 `noguard`.
         // `onAnyAccuracy` returns `true` (always hit) and
         // `onAnyInvulnerability` returns 0 (ignore semi-invuln) whenever
@@ -15687,7 +15690,8 @@ self.trigger_emergency_exits();
                 data::ability_id::MOLDBREAKER
                     | data::ability_id::TERAVOLT
                     | data::ability_id::TURBOBLAZE
-            ) || (m.category == 2
+            ) || ((m.category == 2
+                || (self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2))
                 && attacker.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
             if let (Some(want), false) = (want_ability, attacker_breaks_mold) {
                 let orig = targets[0];
