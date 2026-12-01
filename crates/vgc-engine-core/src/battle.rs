@@ -14869,7 +14869,12 @@ self.trigger_emergency_exits();
                 // TryHit abilities answer it: Lightning Rod draws in a reflected
                 // Eerie Impulse (hitStepTryHitEvent; data/abilities.ts magicbounce
                 // `this.actions.useMove(newMove, target, { target: source })`).
-                if self.status_try_hit_ability(b_side, b_slot, move_id, m, actor_side, actor_slot) {
+                // A side move (Spikes, Stealth Rock) goes through tryMoveHit's
+                // TryHitSide, not a Pokémon's TryHit: Earth Eater lets it by
+                // (sim/battle-actions.ts tryMoveHit).
+                if !matches!(m.target, 8 | 11)
+                    && self.status_try_hit_ability(b_side, b_slot, move_id, m, actor_side, actor_slot)
+                {
                     return;
                 }
                 self.resolve_status_move_inner(
