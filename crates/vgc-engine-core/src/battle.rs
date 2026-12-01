@@ -33360,9 +33360,11 @@ fn apply_move_secondary(
                         // Safeguard — PS safeguard `onTryAddVolatile` vetoes
                         // opponent-inflicted confusion. This secondary's
                         // source is the attacker (opposing side), so the
-                        // target's Safeguard blocks it.
+                        // target's Safeguard blocks it, unless the move infiltrates.
                         || (attacker_side != target_side
-                            && battle.side(target_side).conditions.safeguard_turns > 0)
+                            && battle.side(target_side).conditions.safeguard_turns > 0
+                            && !battle.side(attacker_side).active_mon(attacker_slot as usize)
+                                .is_some_and(|a| a.effective_ability_id() == data::ability_id::INFILTRATOR))
                 })
                 .unwrap_or(true);
             if !blocked {
