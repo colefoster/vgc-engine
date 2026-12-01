@@ -533,10 +533,12 @@ impl Battle {
         if m.heal_block_turns() > 0 && md.is_heal {
             return Some(true);
         }
-        if m.volatiles.has(VolatileKind::Torment) && m.last_used_move_slot as usize == i {
+        // torment onDisableMove and the cantusetwice check (sim/battle.ts endTurn)
+        // disable `lastMove.id`, which a called move left the mon not knowing.
+        if m.volatiles.has(VolatileKind::Torment) && m.last_move_id == mv && mv != data::move_id::STRUGGLE {
             return Some(true);
         }
-        if md.cannot_use_twice && m.last_used_move_slot as usize == i {
+        if md.cannot_use_twice && m.last_move_id == mv {
             return Some(true);
         }
         if self.ps_foe_imprisons(side, mv) {
