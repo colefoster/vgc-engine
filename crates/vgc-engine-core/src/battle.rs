@@ -6092,8 +6092,10 @@ self.trigger_emergency_exits();
             self.in_residual = false;
             self.residual_emergency_exits(hp_before);
         }
+        // A battle that ended at the turn's last action never reaches the
+        // residual action (sim/battle.ts runAction checkWin).
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
+        if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
             self.ps_active_ties(false, "shuffle");
             // The turn's last action ran checkFainted: every fainted active's
             // status becomes 'fnt', on a side that can still switch
