@@ -9224,7 +9224,9 @@ self.trigger_emergency_exits();
     /// The Update that ends the request's last instaswitch action, when one
     /// switched in. It ends an Attract whose source just left, ahead of
     /// runSwitch's abilities (data/moves.ts attract onUpdate).
-    fn self_switch_update(&mut self, due: bool) {
+    /// `unstarted`: bits `side * 2 + slot` of the entrants, whose runSwitch
+    /// (Trace's seek, Unnerve) has not run yet.
+    fn self_switch_update(&mut self, due: bool, unstarted: u8) {
         if !due {
             return;
         }
@@ -9236,7 +9238,9 @@ self.trigger_emergency_exits();
         self.attract_update();
         // An HP berry an Unnerve holder that just left held back is eaten in
         // this Update (data/items.ts sitrusberry onUpdate).
+        self.unnerve_unstarted = unstarted;
         self.update_hp_berries();
+        self.unnerve_unstarted = 0;
     }
 
     fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
@@ -9461,7 +9465,8 @@ self.trigger_emergency_exits();
                 }
                 continue;
             }
-            self.self_switch_update(std::mem::take(&mut update_due));
+            let unstarted = switched_slots[..n_switched].iter().fold(0u8, |b, &sl| b | 1 << (side as u8 * 2 + sl.min(1)));
+            self.self_switch_update(std::mem::take(&mut update_due), unstarted);
             // The batched runSwitch: speedSort(allActive), the switch-ins,
             // then its Update (sim/battle-actions.ts:171-189).
             #[cfg(feature = "ps-rng")]
@@ -9477,7 +9482,8 @@ self.trigger_emergency_exits();
                 self.ps_active_ties(false, "shuffle");
             }
         }
-        self.self_switch_update(update_due);
+        let unstarted = entered[..n_entered].iter().fold(0u8, |b, &(sd, sl)| b | 1 << (sd as u8 * 2 + sl.min(1)));
+        self.self_switch_update(update_due, unstarted);
         if n_entered > 0 {
             // SwitchIn handlers of equal priority run in Speed order
             // (speedOrder, sim/battle-actions.ts runSwitch); abilities (0)
