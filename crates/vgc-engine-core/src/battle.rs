@@ -3991,6 +3991,12 @@ self.trigger_emergency_exits();
         let m = self.side(side).active_mon(slot)?;
         let tw = self.side(side).conditions.tailwind_turns > 0;
         let mut spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
+        // Champions negates it instead, untruncated (data/mods/champions/scripts.ts
+        // getActionSpeed), so a mon's handler sorts after a speedless side or
+        // field handler of the same order and priority.
+        if self.trick_room_turns > 0 && self.champions {
+            return Some(-spe);
+        }
         if self.trick_room_turns > 0 {
             spe = 10000 - spe;
         }
