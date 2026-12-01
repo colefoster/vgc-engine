@@ -26015,6 +26015,11 @@ self.trigger_emergency_exits();
                     return;
                 }
                 let is_powder = move_id == data::move_id::RAGEPOWDER;
+                // addVolatile fails on a volatile already there: a second Rage
+                // Powder (Instruct, Dancer-like recalls) the same turn fails.
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.redirecting_this_turn() && a.redirecting_is_powder() == is_powder) {
+                    return;
+                }
                 pmon!(self, "-singleturn", actor_side, actor_slot, "|move: {}", m.name);
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
