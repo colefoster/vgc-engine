@@ -1133,6 +1133,16 @@ struct RuinFlags {
     beads: bool,
 }
 
+/// Without `ps-rng` the event sorts draw nothing (ps_events.rs).
+#[cfg(not(feature = "ps-rng"))]
+impl Battle {
+    pub(crate) fn ps_damage_event(&mut self, _target: (SideRef, u8)) {}
+    pub(crate) fn ps_damage_event_with(&mut self, _rng: &mut Rng, _target: (SideRef, u8)) {}
+    pub(crate) fn ps_immunity_ties(&mut self, _target: (SideRef, u8)) {}
+    pub(crate) fn ps_try_add_volatile_ties(&mut self, _target: (SideRef, u8), _source: (SideRef, u8)) {}
+    pub(crate) fn ps_try_add_volatile_ties_with(&mut self, _rng: &mut Rng, _target: (SideRef, u8), _source: (SideRef, u8)) {}
+}
+
 impl Battle {
     pub fn new(config: BattleConfig, p1_team: Vec<Pokemon>, p2_team: Vec<Pokemon>) -> Self {
         let rng = Rng::new(config.seed);
@@ -10384,6 +10394,7 @@ self.trigger_emergency_exits();
         // useMoveInner's runEvent('TryMove', user): Damp's onAnyTryMove and the
         // foes' Dazzling / Queenly Majesty / Armor Tail onFoeTryMove tie on
         // their holders' Speed (sim/battle-actions.ts useMoveInner).
+        #[cfg(feature = "ps-rng")]
         self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
         // Priority-block abilities — Dazzling / Queenly Majesty / Armor Tail.
         // PS `data/abilities.ts` dazzling(854)/queenlymajesty(3706)/
@@ -18855,7 +18866,9 @@ self.trigger_emergency_exits();
                 // useMoveInner's runEvent('TryMove') sorts the onAnyTryMove
                 // handlers by their holders' Speed, a tie shuffling (sim/battle.ts
                 // speedSort): the first Damp holder stops it.
+                #[allow(unused_mut)]
                 let mut sorted: Option<(SideRef, u8)> = None;
+                #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     let order = self.ps_event_order(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None, "shuffle");
                     sorted = order
@@ -22662,9 +22675,11 @@ self.trigger_emergency_exits();
             self.ps_immunity_ties((side, slot));
             // ...then runEvent('SetStatus'), unless an Immunity handler said no
             // (sunnyday / desolateland on a freeze; sim/pokemon.ts setStatus).
+            #[cfg(feature = "ps-rng")]
             let sun_freeze = matches!(status, Status::Freeze)
                 && (matches!(self.effective_weather(), crate::weather::Weather::Sun)
                     || self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::MAGMAARMOR));
+            #[cfg(feature = "ps-rng")]
             if !sun_freeze && self.rng.is_ps() {
                 let src = (source_slot != u8::MAX).then_some((source_side, source_slot));
                 let order = self.ps_event_order(crate::ps_events::PsEvent::SetStatus, (side, slot), src, "shuffle");
