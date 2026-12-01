@@ -19612,8 +19612,12 @@ self.trigger_emergency_exits();
     /// Record every active slot's HP before a move action (Emergency Exit).
     /// onEmergencyExit clears every active's switchFlag before setting its
     /// own: a pending U-turn / Volt Switch no longer switches
-    /// (data/abilities.ts emergencyexit).
+    /// (data/abilities.ts emergencyexit). Champions' copy keeps them
+    /// (data/mods/champions/abilities.ts emergencyexit).
     fn emergency_exit_clear_switch_flags(&mut self) {
+        if self.champions {
+            return;
+        }
         for s in [SideRef::P1, SideRef::P2] {
             for sl in 0..self.format().active_count() {
                 if let Some(o) = self.side_mut(s).active_mon_mut(sl) {
