@@ -2312,6 +2312,16 @@ impl Battle {
             .filter(|m| m.is_alive())
             .map(|m| (m.species_id, m.ability_id, m.stats, m.boosts, m.moves));
         let Some((sp, ab, st, boosts, moves)) = payload else { return false };
+        // transformInto's other refusals: Ogerpon / Terapagos when either side
+        // is Terastallized, and a Tera Stellar user (sim/pokemon.ts transformInto).
+        {
+            let (Some(u), Some(t)) = (self.side(user_side).active_mon(user_slot as usize), self.side(target_side).active_mon(target_slot as usize)) else { return false };
+            if (matches!(t.species().num, 1017 | 1024) && (u.terastallized || t.terastallized))
+                || (u.terastallized && u.tera_type == 255)
+            {
+                return false;
+            }
+        }
         // Save the transformer's own species / stats / moves for the
         // switch-out revert (PS baseSpecies, baseMoveSlots).
         if let Some(m) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
@@ -25695,8 +25705,12 @@ self.trigger_emergency_exits();
                 // Transforming into Aggron must gain Sturdy + Aggron's bulk, so a
                 // Body Press leaves it at 1 HP instead of fainting. Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Transform_(move)>.
+                // transform onHit returns transformInto's result: a refusal
+                // fails the move (data/moves.ts transform).
                 if let Some((ts, tslot)) = opp_target {
-                    self.transform_into(actor_side, actor_slot, ts, tslot, false);
+                    if !self.transform_into(actor_side, actor_slot, ts, tslot, false) {
+                        self.p_try_fail(actor_side, actor_slot);
+                    }
                 }
             }
             data::move_id::SKILLSWAP => {
