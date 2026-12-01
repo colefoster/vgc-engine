@@ -2249,11 +2249,14 @@ impl Battle {
     /// A new abilityState for the mon in `slot` (switch-in, setAbility,
     /// Transform, Mega Evolution): `initEffectState` hands it the next
     /// `effectOrder` (sim/battle.ts initEffectState).
+    /// The new state forgets Unnerve's `unnerved` flag, so an Unnerve that
+    /// comes back starts (and announces) again.
     pub(crate) fn stamp_ability_order(&mut self, side: SideRef, slot: u8) {
         self.effect_order = self.effect_order.wrapping_add(1);
         let o = self.effect_order;
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.ability_order = o;
+            m.unnerved = false;
         }
     }
 
