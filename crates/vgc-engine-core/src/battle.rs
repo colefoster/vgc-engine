@@ -14371,6 +14371,18 @@ self.trigger_emergency_exits();
                 self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::MOXIE));
                 self.apply_boosts(side, slot, &[(0, amount)], side, slot);
             }
+            // chillingneigh / grimneigh onSourceAfterFaint, and As One's halves
+            // (data/abilities.ts): +length Atk / SpA.
+            "chillingneigh" | "grimneigh" | "asoneglastrier" | "asonespectrier" => {
+                let (ab, stat) = match attacker_ability {
+                    "chillingneigh" => (data::ability_id::CHILLINGNEIGH, 0),
+                    "grimneigh" => (data::ability_id::GRIMNEIGH, 2),
+                    "asoneglastrier" => (data::ability_id::CHILLINGNEIGH, 0),
+                    _ => (data::ability_id::GRIMNEIGH, 2),
+                };
+                self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
+                self.apply_boosts(side, slot, &[(stat, amount)], side, slot);
+            }
             "beastboost" | "eelevate" => {
                 if let Some(ab) = self.side(side).active_mon(slot as usize).map(|a| a.effective_ability_id()) {
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
