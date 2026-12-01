@@ -9234,6 +9234,9 @@ self.trigger_emergency_exits();
         self.p_mid_turn_resumed = false;
         // runAction's switch request comes before any pending switch runs.
         self.p_mid_turn_sync();
+        // An HP berry an Unnerve holder that just left held back is eaten in
+        // this Update (data/items.ts sitrusberry onUpdate).
+        self.update_hp_berries();
         #[cfg(feature = "ps-rng")]
         let mut ps_committed = false;
         // Both sides switching: the switch actions sort by Speed (sim/battle-queue.ts
