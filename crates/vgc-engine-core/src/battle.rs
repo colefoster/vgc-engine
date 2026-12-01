@@ -14500,6 +14500,15 @@ self.trigger_emergency_exits();
                 if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                     self.ps_try_add_volatile_ties((ctx.tside, ctx.tslot), (ctx.actor_side, ctx.actor_slot));
                 }
+                // innerfocus onTryAddVolatile vetoes the flinch, unless the thrower breaks
+                // the mold (data/abilities.ts innerfocus, breakable).
+                let breaks = matches!(
+                    ctx.attacker.effective_ability_id(),
+                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+                );
+                if !breaks && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS) {
+                    return;
+                }
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                     if t.is_alive() {
                         t.set_flinched(true);
