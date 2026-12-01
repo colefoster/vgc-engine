@@ -6640,6 +6640,23 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Tera Shift's onSwitchIn (priority 2, data/abilities.ts terashift): a
+    /// Terapagos not yet in its Terastal forme changes into it for good,
+    /// taking Tera Shell.
+    pub(crate) fn tera_shift(&mut self, side: SideRef, slot: u8) {
+        let shifts = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.current_hp > 0
+                && m.species_id == data::species_id::TERAPAGOS
+                && m.transform_base.is_none()
+                && m.effective_ability_id() == data::ability_id::TERASHIFT
+        });
+        if !shifts {
+            return;
+        }
+        pmon!(self, "-activate", side, slot, "|ability: Tera Shift");
+        self.permanent_forme_change(side, slot, data::species_id::TERAPAGOSTERASTAL);
+    }
+
     /// Mega-Evolve the active mon in `actor_slot`, if legal. Forgiving like
     /// the Terastallize fall-through: silently no-ops when the side's
     /// `mega_used` permit is already spent, the slot is empty/fainted, or
@@ -7473,6 +7490,9 @@ self.trigger_emergency_exits();
         if let Some(l) = self.protocol.log_mut() {
             l.hold_for = Some((side as u8, actor_slot));
         }
+        // Tera Shift (onSwitchInPriority 2) runs ahead of the hazards: their
+        // damage reads the Terastal forme's HP.
+        self.tera_shift(side, actor_slot);
         self.healing_wish_swap(side, actor_slot);
         // Hazards run in the order they were laid (effectOrder, sim/battle.ts
         // comparePriority). White Herb's onAnySwitchIn (priority -2) comes after
