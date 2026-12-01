@@ -1636,8 +1636,11 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 m.item_id = item;
                 m.sync_can_mega_evolve();
             }
-            // pickup onResidual's setItem message.
+            // pickup onResidual's message, then setItem runs the item's Start
+            // (data/items.ts airballoon / whiteherb onStart).
             battle.p_item_line("-item", side, slot, item, "|[from] ability: Pickup");
+            crate::item::white_herb_on_start(battle, side, slot);
+            battle.p_air_balloon(side, slot);
         }
     }
 
