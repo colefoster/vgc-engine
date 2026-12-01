@@ -1836,7 +1836,9 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             if let Some(p) = self.protocol.log_mut().and_then(|l| l.ps_target_pick.take()) {
-                if p.0 == foe && alive(self, p.0, p.1) {
+                // A Stalwart lock a calling move started aims at the user's
+                // own location (sim/battle.ts getTarget's originalTarget).
+                if (p.0 == foe || p.0 == side) && alive(self, p.0, p.1) {
                     return Some(p);
                 }
             }

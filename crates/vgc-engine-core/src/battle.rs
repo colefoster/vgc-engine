@@ -763,6 +763,13 @@ pub struct Battle {
     /// `None` between resolutions. Copy field, hot-loop safe. PS
     /// `data/moves.ts:allyswitch` (`this.swapPosition`).
     pub(crate) ally_switch_pending: Option<SideRef>,
+    /// Per acting slot `[side][slot]`: the team index of the Pokémon that
+    /// stood at the move's chosen location when the turn was committed (the
+    /// stored location for a recharge), PS's `originalTarget`
+    /// (sim/battle-queue.ts resolveAction); 255 = none. A tracksTarget move
+    /// follows it if it is still active (sim/battle.ts getTarget).
+    #[serde(default = "no_track_orig")]
+    pub(crate) track_orig: [[u8; 2]; 2],
     /// Delayed-effect queue for Future Sight / Doom Desire, indexed
     /// `[target_side][target_slot]`. Fixed-capacity (2 sides × 2 slots) so
     /// it never allocates in `step()`; `None` = no pending hit on that slot.
@@ -1222,6 +1229,7 @@ impl Battle {
             copy_volatiles_next_switch: false,
             shed_tail_next_switch: false,
             ally_switch_pending: None,
+            track_orig: [[255; 2]; 2],
             future_pending: [[None; 2]; 2],
             wish_pending: [[None; 2]; 2],
             pending_yield: None,
@@ -5114,10 +5122,17 @@ self.trigger_emergency_exits();
                     // Its `originalTarget` is whoever stands at that location now
                     // (sim/battle-queue.ts resolveAction): Stalwart / Propeller Tail
                     // aim the locked move there (sim/battle.ts getTarget).
+                    // A pick of 3 + slot is the user's own side (a lock a calling
+                    // move started): the pick then reads 2 + slot.
                     if last_pick != 0 {
-                        self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = last_pick - 1;
+                        let (tside, s, enc) = if last_pick >= 3 {
+                            (side, last_pick - 3, last_pick - 1)
+                        } else {
+                            (side.opposing(), last_pick - 1, last_pick - 1)
+                        };
+                        self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = enc;
                         self.ps_original_idx[side as usize][(actor_slot as usize).min(1)] =
-                            self.side(side.opposing()).active.get(last_pick as usize - 1).copied().unwrap_or(255);
+                            self.side(tside).active.get(s as usize).copied().unwrap_or(255);
                     }
                     self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
@@ -5640,6 +5655,7 @@ self.trigger_emergency_exits();
             matches!(a.choice, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. })
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
+        let saved_orig = self.instructed_track_orig(action);
         let windowed = self.ps_spread_window(action, pending_kind, will_act);
         if !windowed {
             self.ps_inline_hit_updates = true;
@@ -5655,6 +5671,7 @@ self.trigger_emergency_exits();
         // An instructed Round's onTry moves the next queued Round up, the
         // instructed mon's own included (data/moves.ts round, instruct).
         self.apply_round_on_try(order, idx);
+        self.track_orig[action.side as usize][(action.actor_slot as usize).min(1)] = saved_orig;
         if self.ps_loop_hits > 0 {
             if windowed {
                 self.ps_hit_update();
@@ -5720,6 +5737,53 @@ self.trigger_emergency_exits();
         self.rng = rng;
     }
 
+    /// `originalTarget` of every move action (sim/battle-queue.ts
+    /// resolveAction: `getAtLoc(targetLoc)` when the turn is committed): the
+    /// Pokémon at its chosen location, or a recharge's stored one.
+    fn record_track_orig(&mut self, p1: &[Choice], p2: &[Choice]) {
+        self.track_orig = [[255; 2]; 2];
+        for (side, choices) in [(SideRef::P1, p1), (SideRef::P2, p2)] {
+            let mut seen = [false; 2];
+            for c in choices {
+                let slot = (c.actor_slot() as usize).min(1);
+                if std::mem::replace(&mut seen[slot], true) {
+                    continue;
+                }
+                let Some(mon) = self.side(side).active_mon(c.actor_slot() as usize) else { continue };
+                let loc = if mon.must_recharge {
+                    dec_target(mon.last_used_move_target)
+                } else {
+                    match self.locked_move_choice(side, *c) {
+                        Choice::Move { target, .. } | Choice::Terastallize { target, .. } | Choice::MegaEvolve { target, .. } => target,
+                        _ => None,
+                    }
+                };
+                if let Some(t) = loc {
+                    if self.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive()) {
+                        self.track_orig[side as usize][slot] = self.side(t.side).active.get(t.slot as usize).copied().unwrap_or(255);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Instruct's action is resolved when it is queued (data/moves.ts instruct:
+    /// `queue.resolveAction`), so its originalTarget is whoever stands at the
+    /// last move's location now. Returns the slot's own action's entry, which
+    /// the caller puts back once the instructed move has run.
+    fn instructed_track_orig(&mut self, action: ScheduledAction) -> u8 {
+        let (si, sl) = (action.side as usize, (action.actor_slot as usize).min(1));
+        let saved = self.track_orig[si][sl];
+        let target = match action.choice {
+            Choice::Move { target, .. } | Choice::Terastallize { target, .. } | Choice::MegaEvolve { target, .. } => target,
+            _ => None,
+        };
+        self.track_orig[si][sl] = target
+            .and_then(|t| self.side(t.side).active_mon(t.slot as usize).filter(|m| m.is_alive()).map(|_| self.side(t.side).active[t.slot as usize]))
+            .unwrap_or(255);
+        saved
+    }
+
     fn turn_prologue(
         &mut self,
         p1_choices: &[Choice],
@@ -5752,6 +5816,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        self.record_track_orig(p1_choices, p2_choices);
         // endTurn's DisableMove removes a choicelock whose holder no longer
         // has a Choice item (data/conditions.js choicelock onDisableMove), so
         // a Choice item regained later locks afresh. Gorilla Tactics keeps
@@ -8903,7 +8968,64 @@ self.trigger_emergency_exits();
         hits.clamp(1, 10)
     }
 
+    /// runMove's getTarget with `originalTarget` (sim/battle.ts getTarget): a
+    /// tracksTarget move (Stalwart, Propeller Tail, Snipe Shot, Sky Drop) hits
+    /// the Pokémon its chosen location held when the turn was committed while
+    /// that one is still active, wherever Ally Switch put it; otherwise the
+    /// location. The location itself stays the move's `lastMoveTargetLoc`
+    /// (sim/pokemon.ts moveUsed), which a two-turn release aims at.
     fn resolve_move_with_pending(
+        &mut self,
+        mut action: ScheduledAction,
+        pending_kind: &[[u8; 2]; 2],
+        will_act: bool,
+    ) {
+        let mut tracked: Option<(u8, Target, Target)> = None;
+        // A called move, and Pursuit's runMove from the switch (no
+        // originalTarget, data/moves.ts pursuit), never follow it.
+        if self.called_from == u16::MAX && !self.pursuit_intercepting {
+            if let Choice::Move { actor_slot, move_slot, target: Some(loc) }
+            | Choice::Terastallize { actor_slot, move_slot, target: Some(loc) }
+            | Choice::MegaEvolve { actor_slot, move_slot, target: Some(loc) } = action.choice
+            {
+                let side = action.side;
+                let orig = self.track_orig[side as usize][(actor_slot as usize).min(1)];
+                let user = self.side(side).active_mon(actor_slot as usize);
+                let tracks = user.is_some_and(|u| {
+                    matches!(u.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL)
+                        || matches!(u.moves.get(move_slot as usize).copied(), Some(data::move_id::SNIPESHOT | data::move_id::SKYDROP))
+                });
+                if tracks && orig != 255 {
+                    let n = self.format().active_count().min(2);
+                    let at = (0..n).find(|&s| {
+                        self.side(loc.side).active.get(s).copied() == Some(orig)
+                            && self.side(loc.side).active_mon(s).is_some_and(|m| m.is_alive())
+                    });
+                    if let Some(s) = at.filter(|&s| s as u8 != loc.slot) {
+                        let new = Target { side: loc.side, slot: s as u8 };
+                        let user_idx = self.side(side).active[actor_slot as usize];
+                        tracked = Some((user_idx, loc, new));
+                        match &mut action.choice {
+                            Choice::Move { target, .. } | Choice::Terastallize { target, .. } | Choice::MegaEvolve { target, .. } => {
+                                *target = Some(new)
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+        }
+        self.resolve_move_inner(action, pending_kind, will_act);
+        if let Some((idx, loc, new)) = tracked {
+            if let Some(m) = self.side_mut(action.side).team.get_mut(idx as usize) {
+                if m.last_used_move_target == enc_target(Some(new)) {
+                    m.last_used_move_target = enc_target(Some(loc));
+                }
+            }
+        }
+    }
+
+    fn resolve_move_inner(
         &mut self,
         action: ScheduledAction,
         pending_kind: &[[u8; 2]; 2],
@@ -8999,16 +9121,24 @@ self.trigger_emergency_exits();
             // draws before mustrecharge's onBeforeMove cancels it.
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
-                // runMove passes originalTarget: Stalwart / Propeller Tail keep
-                // the location's mon if it is active, without a draw
-                // (sim/battle.ts getTarget; the action aims at lastMoveTargetLoc,
-                // sim/side.ts). getActionSpeed passes none, so only this one.
+                // runMove passes originalTarget, the Pokémon at lastMoveTargetLoc
+                // when the turn was committed (sim/side.ts, sim/battle-queue.ts
+                // resolveAction): Stalwart / Propeller Tail keep it while it is
+                // active, wherever it stands, without a draw (sim/battle.ts
+                // getTarget). getActionSpeed passes none, so only this one.
                 let (tracks, loc) = (
                     matches!(attacker.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL),
                     dec_target(attacker.last_used_move_target),
                 );
+                let orig = self.track_orig[actor_side as usize][(actor_slot as usize).min(1)];
                 let kept = tracks
-                    && loc.is_some_and(|t| self.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive()));
+                    && orig != 255
+                    && loc.is_some_and(|t| {
+                        (0..self.format().active_count().min(2)).any(|s| {
+                            self.side(t.side).active.get(s).copied() == Some(orig)
+                                && self.side(t.side).active_mon(s).is_some_and(|m| m.is_alive())
+                        })
+                    });
                 if !kept {
                     self.ps_get_target_draw(actor_side, actor_slot, move_id, target);
                 }
@@ -9043,12 +9173,16 @@ self.trigger_emergency_exits();
             let (si, sl) = (actor_side as usize, (actor_slot as usize).min(1));
             // `originalTarget.isActive`: the Pokémon itself, wherever it stands
             // now. Once it has left the field a randomNormal move draws anew.
+            // A pick of 2 + slot is on the user's own side (a lock a calling
+            // move started, aimed at the user's location).
             let original_idx = self.ps_original_idx[si][sl];
+            let raw_pick = self.ps_scripted_pick[si][sl];
+            let pick_side = if raw_pick != 255 && raw_pick >= 2 { actor_side } else { actor_side.opposing() };
             let original = (0..self.format().active_count().min(2))
                 .find(|&s| {
                     original_idx != 255
-                        && self.side(actor_side.opposing()).active.get(s).copied() == Some(original_idx)
-                        && self.side(actor_side.opposing()).active_mon(s).is_some_and(|d| d.is_alive())
+                        && self.side(pick_side).active.get(s).copied() == Some(original_idx)
+                        && self.side(pick_side).active_mon(s).is_some_and(|d| d.is_alive())
                 })
                 .map_or(255, |s| s as u8);
             let tracked = target.is_none()
@@ -9071,7 +9205,7 @@ self.trigger_emergency_exits();
                 }
             }
             let pick = if tracked {
-                Some(Target { side: actor_side.opposing(), slot: original })
+                Some(Target { side: pick_side, slot: original })
             } else {
                 self.ps_get_target_draw(actor_side, actor_slot, move_id, target)
             };
@@ -12913,6 +13047,19 @@ self.trigger_emergency_exits();
             a.lockin_true = roll;
             a.lockin_turns = 2;
             a.lockin_move_slot = a.moves.iter().position(|&x| x == move_id).unwrap_or(255) as u8;
+            // A lock a calling move started (Sleep Talk, Copycat, Metronome) is
+            // aimed at that move's lastMoveTargetLoc: its own `self` target, the
+            // user's location (sim/battle-queue.ts resolveAction, sim/pokemon.ts
+            // moveUsed; sim/side.ts chooseMove's lockedMoveTargetLoc).
+            #[cfg(feature = "ps-rng")]
+            {
+                let caller = self.called_from;
+                if caller != u16::MAX && matches!(self.moves()[caller as usize].target, 1 | 3 | 8 | 9 | 12) {
+                    if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                        a.ps_resolve_pick = 3 + slot;
+                    }
+                }
+            }
         } else if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
             if a.lockin_true >= 2 {
                 a.lockin_turns = 2;
@@ -18810,20 +18957,18 @@ self.trigger_emergency_exits();
                         }
                         if let Some(t) = target {
                             if t.side == sw_side {
-                                // getTarget (sim/battle.ts): a tracksTarget move (Stalwart,
-                                // Propeller Tail, Snipe Shot, Sky Drop) follows
-                                // resolveAction's `originalTarget` to its new slot; any
-                                // other single-target move keeps its location, which for
+                                // A single-target move keeps its location (the action's
+                                // targetLoc, also the stored lastMoveTargetLoc), which for
                                 // the swapped side's own ally-aimed move is now the user's.
-                                let (mid, ability) = self.side(a.side).active_mon(*actor_slot as usize).map_or((u16::MAX, 0), |u| {
-                                    (u.moves.get(*move_slot as usize).copied().unwrap_or(u16::MAX), u.effective_ability_id())
+                                // A tracksTarget move follows `originalTarget` only when it
+                                // runs (sim/battle.ts getTarget; `track_orig`).
+                                let mid = self.side(a.side).active_mon(*actor_slot as usize).map_or(u16::MAX, |u| {
+                                    u.moves.get(*move_slot as usize).copied().unwrap_or(u16::MAX)
                                 });
-                                let tracks = matches!(ability, data::ability_id::STALWART | data::ability_id::PROPELLERTAIL)
-                                    || matches!(mid, data::move_id::SNIPESHOT | data::move_id::SKYDROP);
                                 let by_location = mid != u16::MAX
                                     && mid != data::move_id::CURSE
                                     && matches!(self.moves()[mid as usize].target, 0 | 2 | 3 | 10);
-                                if tracks || (a.side == sw_side && !by_location) {
+                                if a.side == sw_side && !by_location {
                                     t.slot ^= 1;
                                 }
                             }
@@ -18837,6 +18982,7 @@ self.trigger_emergency_exits();
                 }
             }
             pending_kind[sw_side as usize].swap(0, 1);
+            self.track_orig[sw_side as usize].swap(0, 1);
             // A scripted move's pick belongs to the mon that moved.
             #[cfg(feature = "ps-rng")]
             {
@@ -20429,6 +20575,10 @@ self.trigger_emergency_exits();
             }
         }
         let target = self.random_target_for(ts, tslot, mid);
+        // The new action's originalTarget: whoever stands at that pick now.
+        self.track_orig[si][sl] = target
+            .and_then(|t| self.side(t.side).active_mon(t.slot as usize).filter(|m| m.is_alive()).map(|_| self.side(t.side).active[t.slot as usize]))
+            .unwrap_or(255);
         // resolveAction then runs getActionSpeed -> getTarget
         // (sim/battle-queue.ts:173), which redraws for a move whose picked
         // location never validates (Howl's `allies`, spread moves).
@@ -28418,7 +28568,9 @@ self.trigger_emergency_exits();
                 // damage collapse (full-enumerate) for the re-run.
                 let saved_couple = self.multi_targeted_defenders;
                 self.multi_targeted_defenders = 0b1111;
+                let saved_orig = self.instructed_track_orig(action);
                 self.resolve_move_with_pending(action, pending_kind, true);
+                self.track_orig[ts as usize][(tslot as usize).min(1)] = saved_orig;
                 self.multi_targeted_defenders = saved_couple;
             }
             data::move_id::SWAGGER => {
@@ -28953,6 +29105,10 @@ fn status_bypasses_sub(slug: &str) -> bool {
 
 #[cfg(feature = "ps-rng")]
 fn ps_no_original() -> [[u8; 2]; 2] {
+    [[255; 2]; 2]
+}
+
+fn no_track_orig() -> [[u8; 2]; 2] {
     [[255; 2]; 2]
 }
 

@@ -163,6 +163,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("status_sure_hit", serde_json::json!(false)),
                     ("ps_status_sub_null", serde_json::json!(false)),
                     ("receiver_possible", serde_json::Value::Null),
+                    ("track_orig", serde_json::json!([[255, 255], [255, 255]])),
                     ("turn_keys", serde_json::json!({"qc_bump": [[0, 0], [0, 0]], "frac": [[0, 0], [0, 0]], "bias": [[0, 0], [0, 0]]})),
                     // ps-rng only.
                     ("ps_action_live", serde_json::json!(0)),
