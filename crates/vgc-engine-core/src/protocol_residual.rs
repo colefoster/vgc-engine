@@ -582,19 +582,38 @@ impl Battle {
             Some(l) => (std::mem::take(&mut l.faint_queue), std::mem::take(&mut l.faint_keys)),
             None => return,
         };
-        // (flush position, faint key, entry)
-        let mut groups: Vec<(Option<usize>, u32, (u8, u8))> = queue
-            .into_iter()
-            .zip(keys)
-            .map(|(q, k)| {
+        // Handler `pos - 1` (keys are position + 1); a line between
+        // handlers belongs to the one after it.
+        let froms: Vec<usize> = keys
+            .iter()
+            .map(|&k| {
                 let pos = (k >> 16) as usize;
-                // Handler `pos - 1` (keys are position + 1); a line between
-                // handlers belongs to the one after it.
-                let from = if k & 0x8000 != 0 && k & 0xF000 != 0xF000 { pos } else { pos.saturating_sub(1) };
-                let flush = (from..plan.entries.len()).find(|&i| plan.entries[i].flushes);
-                (flush, k, q)
+                if k & 0x8000 != 0 && k & 0xF000 != 0xF000 { pos } else { pos.saturating_sub(1) }
             })
             .collect();
+        // (flush position, faint key, entry)
+        let mut groups: Vec<(Option<usize>, u32, (u8, u8))> = queue.into_iter().zip(keys).map(|(q, k)| (None, k, q)).collect();
+        // Walk the handlers in order: one flushes every faint queued at or
+        // before it, unless its holder already fainted at an earlier flush
+        // (fieldEvent skips a `fainted` holder's handler, sim/battle.ts:517).
+        let mut fainted: Vec<(u8, u8)> = Vec::new();
+        for (i, e) in plan.entries.iter().enumerate() {
+            if !e.flushes {
+                continue;
+            }
+            if let ResId::Mon(s, sl, ..) = e.id {
+                let idx = self.side(if s == 0 { SideRef::P1 } else { SideRef::P2 }).active.get(sl as usize).copied().unwrap_or(255);
+                if fainted.contains(&(s, idx)) {
+                    continue;
+                }
+            }
+            for (g, &from) in groups.iter_mut().zip(froms.iter()) {
+                if g.0.is_none() && from <= i {
+                    g.0 = Some(i);
+                    fainted.push(g.2);
+                }
+            }
+        }
         groups.sort_by_key(|&(f, k, _)| (f.map_or(usize::MAX, |f| f), k));
         let mut later: Vec<(u32, (u8, u8))> = Vec::new();
         let mut i = 0;
