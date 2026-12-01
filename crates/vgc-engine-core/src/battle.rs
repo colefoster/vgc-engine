@@ -9950,6 +9950,8 @@ self.trigger_emergency_exits();
         // succeeds; with none, all targets protected (NOT_FAIL) is null and
         // anything else (miss, immunity, no target) is a failure.
         let (mut n_live, mut n_protected, mut move_hit) = (0u8, 0u8, false);
+        // move.hitTargets' length (Sparkling Aria's onAfterMove).
+        let mut n_landed = 0u8;
         // Phazing target for Dragon Tail / Circle Throw (`forceSwitch`): the
         // opposing slot that took a REAL (non-Substitute) hit this move. PS
         // runs forceSwitch (battle-actions.ts:1124, step 6) only for targets
@@ -10319,6 +10321,7 @@ self.trigger_emergency_exits();
                     // The doll took it: nothing for Shell Bell's `totalDamage`.
                     self.move_sub_absorbed = self.move_sub_absorbed.saturating_add(1);
                     move_hit = true;
+                    n_landed = n_landed.saturating_add(1);
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
                         self.ps_loop_hits = self.ps_loop_hits.max(1);
@@ -10390,6 +10393,7 @@ self.trigger_emergency_exits();
                 any_damage_dealt = any_damage_dealt.saturating_add(capped);
                 // The hit landed: moveThisTurnResult is true.
                 move_hit = true;
+                n_landed = n_landed.saturating_add(1);
                 // An OHKO runs the same hit loop (data/mods/champions/scripts.ts).
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
@@ -11160,6 +11164,7 @@ self.trigger_emergency_exits();
                 // (Life Orb, sim/battle-actions.ts useMoveInner).
                 self.zero_hit_this_move = true;
                 move_hit = true;
+                n_landed = n_landed.saturating_add(1);
                 continue;
             }
             // Poltergeist (data/moves.ts:13607-13609).
@@ -12031,6 +12036,7 @@ self.trigger_emergency_exits();
             // byte-identical to the pre-PR-D2 inline body. See
             // `docs/per-target-context-design.md`.
             move_hit = true;
+            n_landed = n_landed.saturating_add(1);
             let mut hits_done = 0u8;
             for hit_idx in 0..ctx.hits {
                 // data/mods/champions/scripts.ts hitStepMoveHitLoop: a user put to
@@ -12198,7 +12204,7 @@ self.trigger_emergency_exits();
         if move_id == data::move_id::SPARKLINGARIA
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.effective_ability_id() != data::ability_id::SHEERFORCE)
         {
-            let many = targets.len() > 1;
+            let many = n_landed > 1;
             for &(ts, tsl) in targets.iter() {
                 let cure = self.side(ts).active_mon(tsl as usize).is_some_and(|t| {
                     t.is_alive()
