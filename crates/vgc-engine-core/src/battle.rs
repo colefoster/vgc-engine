@@ -29734,6 +29734,18 @@ self.trigger_emergency_exits();
                         .side(actor_side)
                         .active_mon(actor_slot as usize)
                         .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Trapped));
+                    // addVolatile('noretreat') after the boosts, then its onStart's
+                    // addVolatile('trapped'), which a trapped mon or a Ghost
+                    // (runStatusImmunity's type check) never sorts (sim/pokemon.ts
+                    // addVolatile, sim/battle-actions.ts runMoveEffects).
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    let ghost = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
+                        let (t, n) = a.effective_types();
+                        t[..n as usize].contains(&13) || a.added_type == 13
+                    });
+                    if !already_trapped && !ghost {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    }
                     if !already_trapped || self.champions {
                         if let Some(a) =
                             self.side_mut(actor_side).active_mon_mut(actor_slot as usize)
