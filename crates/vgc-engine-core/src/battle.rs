@@ -13117,7 +13117,11 @@ self.trigger_emergency_exits();
             // berry's halving in the first hit's calc: it is eaten here all the same.
             if fixed_dmg_snapshot.is_none() && (dmg > 0 || move_id == data::move_id::BEATUP) {
                 // The berry's onSourceModifyDamage, in this target's damage
-                // calc after its effectiveness line.
+                // calc after its effectiveness line. Dragon Darts' second target
+                // takes hit 2, whose calc is where the berry goes.
+                if darts_phase[ti] == 2 && darts_pass == [true, true] {
+                    self.p_set_hit((ti - 2) as u8);
+                }
                 self.p_tag(crate::protocol::step::CALC, tside, tslot);
                 self.p_sub(1);
                 let berry_move_type = crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
