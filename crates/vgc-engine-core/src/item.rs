@@ -807,6 +807,7 @@ pub(crate) fn eat_cure_berry(battle: &mut Battle, side: SideRef, slot: u8) {
 fn cure_status_with_line(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(st) = battle.side(side).active_mon(slot as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
         pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+        battle.nightmare_end_on_cure(side, slot);
     }
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.status = crate::pokemon::Status::None;
@@ -943,6 +944,7 @@ pub(crate) fn eat_effect(
         };
         if hit {
             pmon!(battle, "-curestatus", side, slot, "|{}|[msg]", crate::battle_protocol::status_id(cur));
+            battle.nightmare_end_on_cure(side, slot);
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.status = St::None;
             }

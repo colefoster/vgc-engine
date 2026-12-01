@@ -1609,6 +1609,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
                 if let Some(st) = battle.side(side).active_mon(slot as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
                     pmon!(battle, "-activate", side, slot, "|ability: Shed Skin");
                     pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+                    battle.nightmare_end_on_cure(side, slot);
                 }
                 if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                     m.status = crate::pokemon::Status::None;
@@ -1633,6 +1634,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
         if let Some(st) = battle.side(side).active_mon(slot as usize).filter(|m| m.status != crate::pokemon::Status::None).map(|m| crate::battle_protocol::status_id(m.status)) {
             pmon!(battle, "-activate", side, slot, "|ability: Hydration");
             pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+            battle.nightmare_end_on_cure(side, slot);
         }
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             if !matches!(m.status, crate::pokemon::Status::None) {
@@ -1672,6 +1674,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
                 pmon!(battle, "-activate", side, slot, "|ability: Healer");
                 if let Some(st) = battle.side(side).active_mon(s as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
                     pmon!(battle, "-curestatus", side, s, "|{st}|[msg]");
+                    battle.nightmare_end_on_cure(side, s);
                 }
                 if let Some(ally) = battle.side_mut(side).active_mon_mut(s as usize) {
                     ally.status = crate::pokemon::Status::None;

@@ -165,6 +165,7 @@ pub(crate) mod rf {
     pub const INGRAIN: u8 = 7;
     pub const LEECH: u8 = 8;
     pub const STATUS: u8 = 9;
+    pub const NIGHTMARE: u8 = 11;
     pub const CURSE: u8 = 12;
     pub const TRAP: u8 = 13;
     pub const SALT: u8 = 14;
@@ -4697,6 +4698,18 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// cureStatus / clearStatus end a sleeper's Nightmare silently, after the
+    /// `-curestatus` line (sim/pokemon.ts cureStatus, clearStatus).
+    pub(crate) fn nightmare_end_on_cure(&mut self, side: SideRef, slot: u8) {
+        let had = self.side(side).active_mon(slot as usize).is_some_and(|m| m.volatiles.has(crate::pokemon::VolatileKind::Nightmare));
+        if had {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.volatiles.remove(crate::pokemon::VolatileKind::Nightmare);
+            }
+            pmon!(self, "-end", side, slot, "|Nightmare|[silent]");
+        }
+    }
+
     /// [`Self::ps_weather_suppressor_ties`] for an onEnd inside a hit (Mummy's
     /// setAbility): a mon the hit took to 0 HP is not `fainted` yet.
     #[cfg(feature = "ps-rng")]
@@ -4881,7 +4894,7 @@ self.trigger_emergency_exits();
                                 && m.moves.get(self.queued_move_slot[side as usize][slot.min(1)] as usize)
                                     == Some(&data::move_id::FOCUSPUNCH) => continue,
                             V::Taunt => (15, 0), V::Disable => (17, 0), V::Yawn => (23, rf::YAWN), V::HealBlock => (20, 0),
-                            V::Embargo => (21, 0), V::LeechSeed => (8, rf::LEECH), V::Curse => (12, rf::CURSE), V::Nightmare => (11, 0),
+                            V::Embargo => (21, 0), V::LeechSeed => (8, rf::LEECH), V::Curse => (12, rf::CURSE), V::Nightmare => (11, rf::NIGHTMARE),
                             V::PerishSong => (24, rf::PERISH), V::Ingrain => (7, rf::INGRAIN), V::AquaRing => (6, rf::AQUA),
                             V::MagnetRise => (18, 0), V::Telekinesis => (19, 0), V::Roost => (25, 0), V::SyrupBomb => (14, rf::SYRUP),
                             V::SaltCure => (13, rf::SALT), V::Encore => (16, 0), V::ThroatChop => (22, 0),
@@ -14347,6 +14360,7 @@ self.trigger_emergency_exits();
                         t.status = Status::None;
                     }
                     pmon!(self, "-curestatus", sd, slot, "|slp|[msg]");
+                    self.nightmare_end_on_cure(sd, slot);
                 }
             }
         }
@@ -19801,6 +19815,7 @@ self.trigger_emergency_exits();
                 pmon!(self, "cant", actor_side, actor_slot, "|slp");
             } else {
                 pmon!(self, "-curestatus", actor_side, actor_slot, "|slp|[msg]");
+                self.nightmare_end_on_cure(actor_side, actor_slot);
             }
             // PS `data/conditions.ts:slp` onBeforeMove: when the mon stays
             // asleep it normally returns false (skip the move), but
@@ -24059,6 +24074,8 @@ self.trigger_emergency_exits();
         if self.eot_decided() { break 'res; }
         self.eot_status_dot();
         if self.eot_decided() { break 'res; }
+        self.eot_nightmare();
+        if self.eot_decided() { break 'res; }
         self.eot_curse();
         if self.eot_decided() { break 'res; }
         self.eot_partial_trap();
@@ -25043,6 +25060,40 @@ self.trigger_emergency_exits();
     /// pre-F3 inline version; the section's own PS-citation comments
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
+    /// nightmare condition onResidual (order 11): this.damage(baseMaxhp / 4)
+    /// through the Damage event, so Magic Guard blocks it (data/moves.ts nightmare).
+    fn eot_nightmare(&mut self) {
+        let n = self.format().active_count() as u8;
+        if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Nightmare) {
+            return;
+        }
+        let (order, k) = self.res_order(rf::NIGHTMARE);
+        for &(side, slot) in &order[..k] {
+            if self.eot_decided() {
+                return;
+            }
+            let (chip, magic_guard) = match self.side(side).active_mon(slot as usize) {
+                Some(m) if m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Nightmare) => {
+                    ((m.stats.hp / 4).max(1), crate::ability::has_magic_guard(m))
+                }
+                _ => continue,
+            };
+            self.ps_damage_event((side, slot));
+            if magic_guard {
+                continue;
+            }
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.current_hp = m.current_hp.saturating_sub(chip);
+                if m.current_hp == 0 {
+                    m.fainted = true;
+                }
+            }
+            self.p_res(11, 0, Some((side, slot)));
+            self.p_damage(side, slot, "|[from] Nightmare");
+            self.res_faint_events();
+        }
+    }
+
     fn eot_curse(&mut self) {
         // 12. Curse residual. PS data/moves.ts:3265 curse condition
         //     `onResidualOrder: 12`, `onResidual`: this.damage(
@@ -29346,6 +29397,38 @@ self.trigger_emergency_exits();
                     }
                 }
             }
+            data::move_id::NIGHTMARE => {
+                // Nightmare — data/moves.ts nightmare: volatileStatus 'nightmare'.
+                // addVolatile fails on a target that has it, else sorts Immunity and
+                // TryAddVolatile; the condition's onStart then fails unless the
+                // target is asleep or has Comatose.
+                if !self.rolled_accuracy_passed(m) {
+                    return;
+                }
+                if let Some((opp, slot)) = opp_target {
+                    let fresh = self.side(opp).active_mon(slot as usize).is_some_and(|t| {
+                        t.is_alive() && !t.volatiles.has(crate::pokemon::VolatileKind::Nightmare)
+                    });
+                    if !fresh {
+                        return;
+                    }
+                    self.ps_immunity_ties((opp, slot));
+                    self.ps_try_add_volatile_ties((opp, slot), (actor_side, actor_slot));
+                    let sleeping = self.side(opp).active_mon(slot as usize).is_some_and(|t| {
+                        t.status == Status::Sleep || t.effective_ability_id() == data::ability_id::COMATOSE
+                    });
+                    if sleeping {
+                        if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
+                            let _ = t.volatiles.add(crate::pokemon::Volatile {
+                                kind: crate::pokemon::VolatileKind::Nightmare,
+                                turns_remaining: 0,
+                                payload: 0,
+                            });
+                        }
+                        pmon!(self, "-start", opp, slot, "|Nightmare");
+                    }
+                }
+            }
             data::move_id::DISABLE => {
                 // PS data/moves.ts:disable — locks the target's LAST-USED
                 // move for 4 turns (`disable` volatile, onResidualOrder 17,
@@ -29604,6 +29687,7 @@ self.trigger_emergency_exits();
                 // cure prints `-curestatus|slp|[msg]` (sim/pokemon.ts cureStatus).
                 if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && matches!(t.status, Status::Sleep)) {
                     pmon!(self, "-curestatus", ts, tslot, "|slp|[msg]");
+                    self.nightmare_end_on_cure(ts, tslot);
                     if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                         t.status = Status::None;
                         t.set_sleep_turns(0);
