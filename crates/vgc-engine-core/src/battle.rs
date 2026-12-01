@@ -9423,10 +9423,17 @@ self.trigger_emergency_exits();
             // is a move secondary and still applies only on a connecting hit
             // (handled later, gated on any_damage_dealt > 0).
             let item = attacker.item_id;
+            let in_residual = self.in_residual;
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 let ate = a.ate_berry;
                 a.consume_item();
                 a.ate_berry = ate;
+                // fling onPrepareHit runs the user's own Cud Chew EatItem on a
+                // flung Berry (data/moves.ts fling, data/abilities.ts cudchew).
+                if data::ITEMS[item as usize].is_berry && a.effective_ability_id() == data::ability_id::CUDCHEW {
+                    a.cud_chew_berry = item;
+                    a.cud_chew_counter = if in_residual { 1 } else { 2 };
+                }
             }
             self.fling_pending = Some((actor_side, actor_slot, item));
         }
