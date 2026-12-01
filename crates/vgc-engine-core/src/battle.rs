@@ -15442,19 +15442,6 @@ self.trigger_emergency_exits();
                 Some(d) => (d.effective_ability_id(), d.current_hp, d.stats.hp),
                 None => (u16::MAX, 0, 0),
             };
-            // disguise onDamage (priority 1) returns 0 first, and runEvent
-            // stops there: Endure, Sturdy and Focus Sash never see the hit
-            // (data/abilities.ts disguise; sim/battle.ts runEvent).
-            if dmg > 0
-                && ctx.move_def.category != 2
-                && !ctx.attacker_breaks_mold
-                && def_ability == data::ability_id::DISGUISE
-                && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| {
-                    !d.disguise_busted && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
-                })
-            {
-                return (false, dmg);
-            }
             // Endure volatile — PS `data/moves.ts` (Endure's volatile
             //   onDamagePriority: -10,
             //   onDamage(damage, target, source, effect) {
@@ -15610,6 +15597,7 @@ self.trigger_emergency_exits();
             || self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| a.current_hp > 0);
         let can_knock = user_up && !self.sticky_hold_blocks(side, slot, user_side, user_slot)
             && self.side(side).active_mon(slot as usize).is_some_and(|m| !m.holds_own_mega_stone());
+        self.ps_damage_event((tside, tslot));
         if can_knock {
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
                 let had_item = t.item_id != u16::MAX;
