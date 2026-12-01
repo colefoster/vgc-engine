@@ -235,9 +235,17 @@ impl Battle {
                         let ends = m.volatiles.get(V::Uproar).is_some_and(|v| v.payload <= 1);
                         push(&mut e, (28, 0, spe, 1), mon(28, 1), ends, false);
                     }
-                    for on in [m.charging_turns > 0, m.semi_invuln != 0, m.must_recharge, m.lockin_turns > 0 && !uproar] {
+                    // lockedmove's duration runs out at this residual when the
+                    // user did not move again (`Battle::locked_move_residual`):
+                    // that handler ends, with no faintMessages after it.
+                    for (on, ends) in [
+                        (m.charging_turns > 0, false),
+                        (m.semi_invuln != 0, false),
+                        (m.must_recharge, false),
+                        (m.lockin_turns > 0 && !uproar, m.lockin_turns == 1),
+                    ] {
                         if on {
-                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
+                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), ends, false);
                         }
                     }
                 }
