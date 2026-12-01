@@ -794,6 +794,12 @@ pub struct Battle {
     /// leaves these to their own. Never serialized: set per target in the hit loop.
     #[serde(skip)]
     pub(crate) spread_unhit: u8,
+    /// Transient (move-scoped): a spread hit's DamagingHit handlers waiting for a
+    /// later target's lower-order ones: (target, attacker, move, contact, lost HP,
+    /// attacker ability, crit, classes still to run). Never serialized: empty
+    /// between moves.
+    #[serde(skip)]
+    pub(crate) dh_deferred: [Option<(SideRef, u8, SideRef, u8, u16, bool, bool, u16, bool, u8)>; 3],
     /// Transient (step-scoped) bitset of absolute active slots for which a
     /// SPREAD hit MAY still receive per-site hp_bucket segmentation this
     /// turn (Phase 1 of the coupling-graph plan,
@@ -1176,6 +1182,7 @@ impl Battle {
             healing_wish: [[false; 2]; 2],
             multi_targeted_defenders: 0,
             spread_unhit: 0,
+            dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
             weather: crate::weather::Weather::None, weather_turns: 0,
             terrain: crate::terrain::Terrain::None, terrain_turns: 0,
@@ -9792,9 +9799,10 @@ self.trigger_emergency_exits();
         let atk_stats_ovr = attacker.stats;
         // The offensive stat's ModifyAtk / ModifySpA chain, applied once to
         // the boosted stat in damage.rs (sim/battle-actions.ts getDamage).
-        // Body Press attacks with Def, which runs ModifyDef instead.
+        // Body Press reads Def, but getDamage resets attackStat to the
+        // category's before the event, so it still runs ModifyAtk.
         let mut atk_chain: u64 = 4096;
-        let physical_move = m.category == 0 && move_id != data::move_id::BODYPRESS;
+        let physical_move = m.category == 0;
         let special_move = m.category == 1;
         if attacker_item_id == data::item_id::CHOICEBAND && physical_move {
             atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
@@ -10093,6 +10101,48 @@ self.trigger_emergency_exits();
             for (i, &(s, sl)) in targets.iter().enumerate().take(4) {
                 if let Some(d) = self.side(s).active_mon(sl as usize) {
                     type_snap[i] = (d.type_override, d.added_type, true);
+                }
+            }
+        }
+        // A spread move's Protect TryHit runs for every target before any of them is
+        // hit (sim/battle-actions.ts trySpreadMoveHit, hitStepTryHitEvent): a later
+        // protected target's Spiky Shield / Burning Bulwark / King's Shield punish
+        // lands before an earlier target's damage. Applied here, in target order.
+        let mut pre_punished = 0u8;
+        // A move that ended the battle mid-loop leaves nothing for the next one.
+        self.dh_deferred = [None; 3];
+        if targets.len() > 1
+            && damaging
+            && m.blocked_by_protect
+            && m.priority <= 0
+            && is_targeting_move(m.target)
+            && crate::damage::move_makes_contact(&self.moves()[move_id as usize], &attacker)
+            && !(matches!(attacker_ability_id, data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST))
+        {
+            for (ti, &(tside, tslot)) in targets.iter().enumerate().take(4) {
+                if darts_phase[ti] != 0 {
+                    continue;
+                }
+                let c = &self.side(tside).conditions;
+                if (c.wide_guard_this_turn && matches!(m.target, 5 | 6 | 11)) || c.mat_block_this_turn {
+                    continue;
+                }
+                let variant = match self.side(tside).active_mon(tslot as usize) {
+                    Some(d) if d.is_alive() && !d.commanding && d.semi_invuln == 0 && d.is_protected_this_turn() => d.protect_variant(),
+                    _ => continue,
+                };
+                if variant == 0 {
+                    continue;
+                }
+                self.p_tag_tryhit(1, tside, tslot);
+                pmon!(self, "-activate", tside, tslot, "|move: Protect");
+                self.apply_protect_punish(variant, actor_side, actor_slot, tside, tslot);
+                pre_punished |= 1 << ti;
+            }
+            if pre_punished != 0 {
+                if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize) {
+                    attacker.boosts = live.boosts;
+                    attacker.status = live.status;
                 }
             }
         }
@@ -10695,6 +10745,10 @@ self.trigger_emergency_exits();
                     // protect et al. onTryHit (data/moves.ts protect condition):
                     // a smartTarget move (Dragon Darts) is blocked silently.
                     // The first such block clears smartTarget; later ones print.
+                    if pre_punished & (1 << ti) != 0 {
+                        n_protected += 1;
+                        continue;
+                    }
                     if darts_phase[ti] == 1 && darts_smart {
                         darts_smart = false;
                     } else {
@@ -12240,6 +12294,18 @@ self.trigger_emergency_exits();
             }
             any_damage_dealt = ctx.any_damage_dealt;
             drag_target = ctx.drag_target;
+        }
+        // A target still to be hit held back an earlier one's DamagingHit handlers
+        // and then took no hit: they run now, and the hit's Update after them.
+        if self.dh_deferred[0].is_some() {
+            self.dh_flush(true);
+            let (order, k) = self.update_event_order();
+            for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                crate::item::on_after_damage(self, s, sl, &mut rng);
+                self.rng = rng;
+            }
         }
 
         // Crash damage — Jump Kick / High Jump Kick / Axe Kick / Supercell Slam
@@ -14111,15 +14177,27 @@ self.trigger_emergency_exits();
     /// holder has HP); a fainted user can't receive it (setItem), so the
     /// item stays put.
     fn thief_steal_item(&mut self, ctx: &PerTargetContext) {
-        let user_ok = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize)
-            .is_some_and(|a| a.is_alive() && a.item_id == u16::MAX);
+        let (user_ok, user_alive) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize)
+            .map_or((false, false), |a| (a.item_id == u16::MAX, a.is_alive()));
         // thief onAfterHit: `source.item || source.volatiles['gem']` keeps its hands
         // empty for the move that spent a Gem.
         let gem = ctx.attacker_item_id != u16::MAX && data::ITEMS[ctx.attacker_item_id as usize].slug.ends_with("gem");
-        if !user_ok || gem {
+        // Champions runs AfterHit for a downed user (data/mods/champions/scripts.ts
+        // spreadMoveHit); the standard hit loop needs `pokemon.hp`.
+        if !user_ok || gem || !(user_alive || self.champions) {
             return;
         }
         if self.sticky_hold_blocks(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot) {
+            return;
+        }
+        // takeItem's TakeItem event ran (Unburden's onTakeItem), then the downed
+        // user's setItem fails and the target gets the item back (sim/pokemon.ts setItem).
+        if !user_alive {
+            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                if t.item_id != u16::MAX && !t.holds_own_mega_stone() && t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
+            }
             return;
         }
         let item = self.side(ctx.tside).active_mon(ctx.tslot as usize).and_then(|t| {
@@ -14600,7 +14678,7 @@ self.trigger_emergency_exits();
             && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive())
         {
             self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
-            self.try_set_status_from(ctx.actor_side, ctx.actor_slot, Status::Burn, ctx.tside);
+            self.try_set_status_from_src(ctx.actor_side, ctx.actor_slot, Status::Burn, ctx.tside, ctx.tslot);
         }
         // Secondary if target still alive — and the sub didn't take
         // the hit. PS: Substitute blocks all secondaries that target
@@ -14693,8 +14771,9 @@ self.trigger_emergency_exits();
         // thaws the target. spreadMoveHit runs DamagingHit after the hit's
         // secondaries (sim/battle-actions.ts), so a burn that rolled found the
         // target still frozen. move.type is read after ModifyType (Weather
-        // Ball in sun).
-        if !hit_sub && !disguised {
+        // Ball in sun). Disguise's 0 is a number, so DamagingHit runs and a
+        // blocked hit thaws too.
+        if !hit_sub {
             let fire = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
                 weather: self.effective_weather_for(ctx.actor_side, ctx.actor_slot),
                 terrain: self.terrain,
@@ -15024,31 +15103,111 @@ self.trigger_emergency_exits();
         // PS collects DamagingHit targets by `typeof damage[i] === 'number'`
         // (data/mods/champions/scripts.ts:402, sim/battle-actions.ts:1113),
         // so a hit capped to 0 (Endure at 1 HP) still fires it.
+        // PS fires onDamagingHit regardless of whether the target survived
+        // (Rough Skin / Static / Flame Body tick on a KO hit too). Individual
+        // ability arms in `on_damaging_hit` gate on `target_is_alive` when
+        // relevant (Stamina only boosts a live target).
+        // A spread hit runs one DamagingHit event over every target, its handlers
+        // sorted by onDamagingHitOrder before the target (sim/battle.ts runEvent,
+        // compareLeftToRightOrder): Rough Skin / Iron Barbs (order 1), Rocky
+        // Helmet (2), then the unordered ones (Static, Flame Body, items, the
+        // attacker's Poison Touch). The engine resolves target by target, so an
+        // earlier target's later-order handlers wait in `dh_deferred` while a
+        // target still to be hit has a lower-order one.
         if !hit_sub {
-            // PS fires onDamagingHit regardless of whether the
-            // target survived (Rough Skin / Static / Flame Body
-            // tick on a KO hit too). Individual ability arms in
-            // `on_damaging_hit` gate on `target_is_alive` when
-            // relevant (Stamina only boosts a live target).
-            // DamagingHit order: Rough Skin / Iron Barbs (order 1), Rocky
-            // Helmet (2), then the unordered abilities (Flame Body, Static…)
-            // (data/items.ts rockyhelmet onDamagingHitOrder; data/abilities.ts).
             let contact = crate::damage::move_makes_contact(&self.moves()[move_id as usize], attacker);
-            let order1 = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
-                matches!(d.effective_ability_id(), data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS)
-            });
-            if contact && !order1 {
-                crate::item::on_attacker_contact_hit(self, tside, tslot, actor_side, actor_slot);
+            let attacker_ability = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_ability_id());
+            let entry = (tside, tslot, actor_side, actor_slot, move_id, contact, lost_hp, attacker_ability, crit, 0b110u8);
+            self.dh_run_classes(entry, 0b001);
+            if let Some(q) = self.dh_deferred.iter_mut().find(|q| q.is_none()) {
+                *q = Some(entry);
+            } else {
+                self.dh_run_classes(entry, 0b110);
             }
+        }
+        self.dh_flush(false);
+    }
+
+    /// The lowest DamagingHit order among the spread move's targets still to be hit:
+    /// 1 (Rough Skin, Iron Barbs, Aftermath, Innards Out), 2 (Rocky Helmet), else 3.
+    fn dh_pending_min_order(&self) -> u8 {
+        let mut min = 3u8;
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..self.format().active_count().min(2) as u8 {
+                if self.spread_unhit & (1 << (s as u8 * 2 + sl)) == 0 {
+                    continue;
+                }
+                let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
+                if matches!(
+                    m.effective_ability_id(),
+                    data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS | data::ability_id::AFTERMATH | data::ability_id::INNARDSOUT
+                ) {
+                    return 1;
+                }
+                if m.effective_item_id() == data::item_id::ROCKYHELMET {
+                    min = 2;
+                }
+            }
+        }
+        min
+    }
+
+    /// Run the deferred DamagingHit classes that no target still to be hit can
+    /// precede: class 2 (Rocky Helmet) for every waiting target, then class 3.
+    /// `all`: the move's targets are done, run whatever is left.
+    fn dh_flush(&mut self, all: bool) {
+        if self.dh_deferred[0].is_none() {
+            return;
+        }
+        let min = if all { 3 } else { self.dh_pending_min_order() };
+        for (class, bit) in [(2u8, 0b010u8), (3, 0b100)] {
+            if min < class {
+                break;
+            }
+            for i in 0..self.dh_deferred.len() {
+                let Some(mut e) = self.dh_deferred[i] else { continue };
+                if e.9 & bit != 0 {
+                    e.9 &= !bit;
+                    self.dh_deferred[i] = Some(e);
+                    self.dh_run_classes(e, bit);
+                }
+            }
+        }
+        if self.dh_deferred.iter().all(|q| q.map_or(true, |e| e.9 == 0)) {
+            self.dh_deferred = [None; 3];
+        }
+    }
+
+    /// One target's DamagingHit handlers of the given classes (bit 0: order 1,
+    /// bit 1: Rocky Helmet, bit 2: unordered).
+    fn dh_run_classes(&mut self, e: (SideRef, u8, SideRef, u8, u16, bool, bool, u16, bool, u8), classes: u8) {
+        let (tside, tslot, actor_side, actor_slot, move_id, contact, lost_hp, attacker_ability, crit, _) = e;
+        self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
+        self.p_sub(3);
+        let order1 = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            matches!(d.effective_ability_id(), data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS)
+        });
+        if classes & 0b001 != 0 && order1 {
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
+            self.rng = rng;
+        }
+        // Defender's held item reacts to the contact hit — Rocky Helmet (1/6
+        // max HP recoil). Contact-only, attacker not Magic-Guarded. PS
+        // `data/items.ts:rockyhelmet`.
+        if classes & 0b010 != 0 && contact {
+            crate::item::on_attacker_contact_hit(self, tside, tslot, actor_side, actor_slot);
+        }
+        if classes & 0b100 != 0 {
             // Illusion's onDamagingHit has no order, so the disguise still
             // names the holder in Rocky Helmet's line (data/abilities.ts illusion).
             if lost_hp {
                 self.p_illusion_break(tside, tslot);
             }
             let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-            crate::ability::on_damaging_hit(
-                self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit,
-            );
+            if !order1 {
+                crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
+            }
             self.rng = rng;
             // Sand Spit / Seed Sower changed the field while the PRNG was lent
             // out, and this hit took a mon to 0 HP: setWeather / setTerrain's
@@ -15068,22 +15227,18 @@ self.trigger_emergency_exits();
             {
                 self.sync_weather_terrain_cache_in_hit();
             }
-            // Defender's held item reacts to the contact hit —
-            // Rocky Helmet (1/6 max HP recoil). Same gate as Rough
-            // Skin / Iron Barbs: contact-only, attacker not Magic-
-            // Guarded. PS `data/items.ts:rockyhelmet`.
-            if contact && order1 {
-                crate::item::on_attacker_contact_hit(
-                    self, tside, tslot, actor_side, actor_slot,
-                );
-            }
             // Defender items with non-contact onDamagingHit triggers
             // (Jaboca Berry — physical category gate). Runs on every
             // damaging hit regardless of contact. PS
             // `data/items.ts:jabocaberry`.
-            crate::item::on_damaging_hit(
-                self, tside, tslot, actor_side, actor_slot, move_id,
-            );
+            crate::item::on_damaging_hit(self, tside, tslot, actor_side, actor_slot, move_id);
+            // The attacker's onSourceDamagingHit (Poison Touch, Toxic Chain)
+            // comes after the target's own handlers (sim/battle.ts findEventHandlers).
+            if attacker_ability != u16::MAX {
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, false, attacker_ability);
+                self.rng = rng;
+            }
         }
     }
 
@@ -17796,7 +17951,12 @@ self.trigger_emergency_exits();
         // steelroller onHit / onAfterSubDamage `this.field.clearTerrain()`).
         // Ice Spinner (data/moves.ts icespinner onAfterHit / onAfterSubDamage)
         // does the same.
-        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit {
+        // Outside Champions, Ice Spinner's AfterHit needs a user with HP
+        // (sim/battle-actions.ts spreadMoveHit `moveData.onAfterHit && pokemon.hp`).
+        let after_hit_ok = move_id != data::move_id::ICESPINNER
+            || self.champions
+            || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
+        if matches!(move_id, data::move_id::STEELROLLER | data::move_id::ICESPINNER) && move_hit && after_hit_ok {
             // clearTerrain's `-fieldend`: Steel Roller's onHit runs with the
             // move's effects, before DamagingHit (Rocky Helmet ...); Ice
             // Spinner's onAfterHit after it (sim/battle-actions.ts:1119-1127).
@@ -20196,10 +20356,10 @@ self.trigger_emergency_exits();
                 {
                     pmon!(self, "-activate", atk_side, atk_slot, "|move: Safeguard");
                 }
-                self.try_set_status_from(atk_side, atk_slot, Status::Poison, def_side);
+                self.try_set_status_from_src(atk_side, atk_slot, Status::Poison, def_side, def_slot);
             }
             protect_variant::BURNING => {
-                self.try_set_status_from(atk_side, atk_slot, Status::Burn, def_side);
+                self.try_set_status_from_src(atk_side, atk_slot, Status::Burn, def_side, def_slot);
             }
             protect_variant::KINGS | protect_variant::OBSTRUCT | protect_variant::SILK => {
                 let deltas: &[(u8, i8)] = match variant {
@@ -22604,11 +22764,6 @@ self.trigger_emergency_exits();
             let reacts = self.side(side).active_mon(slot as usize).is_some_and(|m| {
                 matches!(m.effective_ability_id(), data::ability_id::DEFIANT | data::ability_id::COMPETITIVE)
             });
-            let held = if lowered > 1 && reacts {
-                self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered, "|-unboost|"))
-            } else {
-                None
-            };
             // The reaction to an earlier stat's drop comes before the drop of the
             // stat it raises: Memento's Atk drop gives Competitive its +2 while
             // Sp. Atk is still at its old stage (a `-boost|spa|0` at +6), then
@@ -22618,6 +22773,24 @@ self.trigger_emergency_exits();
                 let first = (0..7).find(|&i| m.boosts[i] < before[i]).unwrap_or(7);
                 (r, m.boosts[r] - before[r], first)
             });
+            // A raised stat already at -6 gets a capped 0 (getCappedBoost runs once,
+            // before the loop): its zero line follows the earlier stat's reaction and
+            // reads `-boost` once the stage is off -6 (sim/battle.ts boost).
+            let zero_line = (reacts && r < 7 && before[r] == -6 && first < r && self.plog())
+                .then(|| format!("|-unboost|{}|{}|0", self.p_ident(side, slot), crate::battle_protocol::BOOST_NAMES[r]));
+            let mut held = None;
+            if let Some(z) = zero_line.as_ref() {
+                held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered + 1, "|-unboost|"));
+                if held.as_ref().is_some_and(|h| !h.contains(z)) {
+                    for line in held.take().unwrap_or_default() {
+                        self.p_push(line);
+                    }
+                }
+            }
+            let zero_held = held.is_some();
+            if !zero_held && lowered > 1 && reacts {
+                held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered, "|-unboost|"));
+            }
             let deferred = reacts && r_delta < 0 && first < r;
             if deferred {
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -22625,14 +22798,26 @@ self.trigger_emergency_exits();
                 }
             }
             let mut stat = first;
-            for i in 0..lowered {
+            let mut li = 0;
+            for _ in 0..lowered {
                 if deferred && stat == r {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.boosts[r] = (m.boosts[r] + r_delta).max(-6);
                     }
                 }
-                if let Some(line) = held.as_ref().and_then(|h| h.get(i)) {
-                    self.p_push(line.clone());
+                if let Some(line) = held.as_ref().and_then(|h| h.get(li)) {
+                    let line = line.clone();
+                    li += 1;
+                    if zero_line.as_ref() == Some(&line) {
+                        let off = self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[r] > -6);
+                        self.p_push(if off { line.replacen("|-unboost|", "|-boost|", 1) } else { line });
+                        if let Some(next) = held.as_ref().and_then(|h| h.get(li)) {
+                            self.p_push(next.clone());
+                            li += 1;
+                        }
+                    } else {
+                        self.p_push(line);
+                    }
                 }
                 crate::ability::react_to_opposing_stat_drop(self, side, slot);
                 // The next lowered stat, in boost order. The deferred one still
@@ -22640,6 +22825,14 @@ self.trigger_emergency_exits();
                 stat = (stat + 1..7)
                     .find(|&j| (deferred && j == r) || self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[j] < before[j]))
                     .unwrap_or(7);
+            }
+            // A zero line after the last lowered stat.
+            while let Some(line) = held.as_ref().and_then(|h| h.get(li)) {
+                let line = line.clone();
+                li += 1;
+                let off = zero_line.as_ref() == Some(&line)
+                    && self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[r] > -6);
+                self.p_push(if off { line.replacen("|-unboost|", "|-boost|", 1) } else { line });
             }
         }
         if eject {
@@ -27776,6 +27969,12 @@ self.trigger_emergency_exits();
                 // runMoveEffects' `-fail` (sim/battle-actions.ts).
                 if maxed && confused {
                     self.p_try_fail(actor_side, actor_slot);
+                }
+            }
+            // splash onTryHit (data/moves.ts splash).
+            data::move_id::SPLASH => {
+                if self.plog() {
+                    self.p_push("|-nothing".to_string());
                 }
             }
             _ => {

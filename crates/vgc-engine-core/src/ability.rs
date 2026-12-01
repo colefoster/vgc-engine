@@ -1895,7 +1895,33 @@ pub fn on_damaging_hit(
     attacker_side: SideRef,
     attacker_slot: u8,
     rng: &mut crate::rng::Rng,
+    crit: bool,
+) {
+    // runEvent collects the handlers first: Mummy overwriting the attacker's ability
+    // doesn't stop its Poison Touch from running (sim/battle.ts runEvent).
+    let attacker_ability_id = battle
+        .side(attacker_side)
+        .active_mon(attacker_slot as usize)
+        .map(|a| a.effective_ability_id())
+        .unwrap_or(u16::MAX);
+    on_damaging_hit_parts(battle, target_side, target_slot, move_id, attacker_side, attacker_slot, rng, crit, true, attacker_ability_id);
+}
+
+/// The target's own DamagingHit abilities (`target_part`) and the attacker's
+/// onSourceDamagingHit ones (Poison Touch, Toxic Chain; `attacker_ability_id`,
+/// read when the event collected its handlers, u16::MAX for none).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn on_damaging_hit_parts(
+    battle: &mut Battle,
+    target_side: SideRef,
+    target_slot: u8,
+    move_id: u16,
+    attacker_side: SideRef,
+    attacker_slot: u8,
+    rng: &mut crate::rng::Rng,
     _crit: bool,
+    target_part: bool,
+    attacker_ability_id: u16,
 ) {
     // Read ability slug + alive flag; the hook fires on a KO hit too
     // (PS contact-status abilities like Static still paralyze the
@@ -1904,16 +1930,9 @@ pub fn on_damaging_hit(
     // The current ability (Skill Swap / Simple Beam / Entrainment / Gastro
     // Acid apply): PS runEvent('DamagingHit') calls pokemon.getAbility().
     let (ability_id, target_alive) = match battle.side(target_side).active_mon(target_slot as usize) {
-        Some(m) => (m.effective_ability_id(), m.is_alive()),
+        Some(m) => (if target_part { m.effective_ability_id() } else { u16::MAX }, m.is_alive()),
         None => return,
     };
-    // runEvent collects the handlers first: Mummy overwriting the attacker's ability
-    // doesn't stop its Poison Touch from running (sim/battle.ts runEvent).
-    let attacker_ability_id = battle
-        .side(attacker_side)
-        .active_mon(attacker_slot as usize)
-        .map(|a| a.effective_ability_id())
-        .unwrap_or(u16::MAX);
     // Cotton Down — PS `data/abilities.ts:715` `onDamagingHit`:
     //   this.boost({spe: -1}, source, target, null, false, true);
     //   for (const pokemon of this.getAllActive()) {
@@ -2169,7 +2188,8 @@ pub fn on_damaging_hit(
     // `this.boost({spe: -1}, source, target, null, true)`, a foe-sourced drop
     // on the attacker. Fires on a KO hit too.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Gooey_(Ability)>.
-    if battle
+    if target_part
+        && battle
         .side(target_side)
         .active_mon(target_slot as usize)
         .is_some_and(|m| matches!(m.effective_ability_id(), data::ability_id::GOOEY | data::ability_id::TANGLINGHAIR))
@@ -2194,7 +2214,8 @@ pub fn on_damaging_hit(
     // this.field.setTerrain('grassyterrain'), set by the holder (Terrain
     // Extender), a KO hit included.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Seed_Sower_(Ability)>.
-    if battle
+    if target_part
+        && battle
         .side(target_side)
         .active_mon(target_slot as usize)
         .is_some_and(|m| m.effective_ability_id() == data::ability_id::SEEDSOWER)
@@ -2209,7 +2230,8 @@ pub fn on_damaging_hit(
     let mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
         matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
     });
-    if target_alive
+    if target_part
+        && target_alive
         && !mold
         && battle
             .side(target_side)
@@ -2683,7 +2705,7 @@ pub fn on_damaging_hit(
                     // Effect Spore: the holder (defender) is the source, so
                     // Safeguard on the attacker's side vetoes it.
                     battle.with_rng_installed(rng, |b| {
-                        b.try_set_status_from(attacker_side, attacker_slot, s, attacker_side.opposing())
+                        b.try_set_status_from_src(attacker_side, attacker_slot, s, target_side, target_slot)
                     });
                 }
             }
@@ -2897,7 +2919,7 @@ pub fn on_damaging_hit(
             });
         if !blocked && proc_chance(battle, rng, (attacker_side, attacker_slot), attacker_ability_id, 3, 10) {
             battle.p_status_fx(crate::protocol::StatusFx::Ability(attacker_ability_id, attacker_side as u8, attacker_slot));
-            battle.try_set_status(target_side, target_slot, crate::pokemon::Status::Toxic);
+            battle.try_set_status_from_src(target_side, target_slot, crate::pokemon::Status::Toxic, attacker_side, attacker_slot);
         }
     }
 
