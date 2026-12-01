@@ -2567,7 +2567,7 @@ pub(crate) fn on_damaging_hit_parts(
     // fire (sheerforce sets `move.hasSheerForce` which the damage event
     // suppresses). Tatsugiri signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>.
-    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force {
+    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !foes_all_down(battle, target_side) {
         let sheer_force_strip = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
@@ -3233,7 +3233,7 @@ pub(crate) fn future_hit_after_move_secondary(battle: &mut Battle, ts: SideRef, 
         data::ability_id::BERSERK => berserk_check(battle, ts, tsl, dmg as u32),
         data::ability_id::ANGERSHELL => {
             let half = t.stats.hp / 2;
-            if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half {
+            if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half && !foes_all_down(battle, ts) {
                 battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::ANGERSHELL));
                 battle.apply_boosts(ts, tsl, &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)], ts, tsl);
             }
@@ -3247,7 +3247,17 @@ fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, targe
     berserk_check(battle, target_side, target_slot, dmg);
 }
 
+/// `!target.side.foePokemonLeft()` at a move's AfterMoveSecondary: the hit
+/// loop's resolveFaints already took every foe down, so boost() returns false
+/// before the ability announces (sim/battle.ts boost).
+fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
+    battle.side(side.opposing()).team.iter().all(|m| !m.is_alive())
+}
+
 fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
+    if foes_all_down(battle, target_side) {
+        return;
+    }
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
     let max = t.stats.hp as u32;
     let post = t.current_hp as u32;
