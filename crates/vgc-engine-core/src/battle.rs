@@ -30639,6 +30639,15 @@ self.trigger_emergency_exits();
                         }
                     }
                 }
+                // selfDrops' addVolatile('roost') once the heal landed, a
+                // Terastallized user's included (its onStart fails after the
+                // sorts; sim/pokemon.ts addVolatile).
+                if move_id == data::move_id::ROOST
+                    && !had_roost
+                    && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.current_hp != hp_before)
+                {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 // The heal (`-heal`), or `-fail|heal` at full HP
                 // (sim/battle-actions.ts:1201-1210); Roost's volatile start.
                 if self.plog() {
