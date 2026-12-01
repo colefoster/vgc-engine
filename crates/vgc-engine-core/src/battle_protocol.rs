@@ -873,6 +873,7 @@ impl Battle {
         attacker: &crate::pokemon::Pokemon,
         defender: &crate::pokemon::Pokemon,
         crit: bool,
+        first_hit: bool,
     ) {
         use crate::damage::TypeEff;
         // risingvoltage basePowerCallback's hint (data/moves.ts:15141-15143).
