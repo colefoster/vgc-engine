@@ -14450,10 +14450,6 @@ self.trigger_emergency_exits();
         let drained = if hit_sub { sub_absorbed } else { hp_lost };
         self.apply_drain_heal(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, m, hit_sub, drained);
 
-        // Destiny Bond — if this hit fainted a holder of the volatile,
-        // the attacker faints too (PS onFaint). Fires after the damage /
-        // item hooks above so the target's faint state is settled.
-        self.apply_destiny_bond_counter_faint(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot);
 
         // Anger Point onHit, runEvent('Hit') before the secondaries
         // (data/abilities.ts angerpoint; sim/battle-actions.ts runMoveEffects).
@@ -14594,6 +14590,10 @@ self.trigger_emergency_exits();
             self.p_key_restore(saved);
         }
         self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
+        // Destiny Bond — if this hit fainted a holder of the volatile, the
+        // attacker faints too (PS onFaint, at faintMessages): it still has its
+        // HP through the secondaries and DamagingHit (Rocky Helmet, Rough Skin).
+        self.apply_destiny_bond_counter_faint(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot);
 
         // Knock Off's AfterHit takes the item after the DamagingHit
         // reactions (data/moves.ts knockoff onAfterHit).
