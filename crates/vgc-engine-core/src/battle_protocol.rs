@@ -1121,6 +1121,12 @@ impl Battle {
             data::ability_id::FLASHFIRE if !fainting && m.volatiles.has(crate::pokemon::VolatileKind::FlashFire) => {
                 pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
             }
+            // protosynthesis / quarkdrive onEnd: always a silent -end
+            // (data/abilities.ts).
+            data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE => {
+                let name = ability_name(m.effective_ability_id());
+                pmon!(self, "-end", side, slot, "|{name}|[silent]");
+            }
             data::ability_id::SUPREMEOVERLORD => {
                 // No line without fallen allies (data/abilities.ts supremeoverlord
                 // onEnd, PS d39cea805).
