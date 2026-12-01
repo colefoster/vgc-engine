@@ -517,6 +517,12 @@ pub struct Battle {
     /// uneaten that long (data/abilities.ts berserk). Zero between actions.
     #[serde(skip)]
     pub(crate) berserk_unchecked: u8,
+    /// `ps-rng` only: slots (`side * 2 + slot`) whose Disguise busted in a
+    /// windowed move's hit, their Speed cache reset waiting for that hit's
+    /// Update ([`Battle::ps_hit_loop_updates`]). Zero between actions.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    pub(crate) ps_disguise_speed_due: u8,
     /// The current move hit a Disguise (no damage dealt, but PS's
     /// moveResult is true, so Life Orb's AfterMoveSecondarySelf runs).
     #[serde(default)]
@@ -1289,6 +1295,8 @@ impl Battle {
             spin_cleared: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_disguise_speed_due: 0,
             disguise_hit_this_move: false,
             in_residual: false,
             terrain_set_in_residual: false,
@@ -5303,8 +5311,24 @@ self.trigger_emergency_exits();
             self.ps_hit_dead = dead;
             self.ps_update_gone = gone;
         }
+        self.ps_apply_disguise_speed_due();
         self.ps_hit_loop_faint_ends();
         self.ps_loop_end_update(action.side, action.actor_slot);
+    }
+
+    /// `ps-rng` only: Disguise's onUpdate busted a mon inside a windowed
+    /// hit's Update; its setSpecies caches the raw Speed once that Update
+    /// has sorted (sim/pokemon.ts setSpecies, data/abilities.ts disguise).
+    #[cfg(feature = "ps-rng")]
+    fn ps_apply_disguise_speed_due(&mut self) {
+        let due = std::mem::take(&mut self.ps_disguise_speed_due);
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..2usize {
+                if due & (1 << (side as usize * 2 + slot)) != 0 {
+                    self.ps_reset_speed(side, slot);
+                }
+            }
+        }
     }
 
     /// `ps-rng` only: resolve a spread move (allAdjacent / allAdjacentFoes)
@@ -14383,6 +14407,7 @@ self.trigger_emergency_exits();
                 self.ps_hit_dead = dead;
                 self.ps_update_gone = gone;
             }
+            self.ps_apply_disguise_speed_due();
             self.ps_hit_loop_faint_ends();
             self.ps_loop_end_update(side, slot);
             self.ps_loop_hits = 0;
@@ -17031,7 +17056,13 @@ self.trigger_emergency_exits();
             if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.disguise_busted)
                 && self.disguise_hit_this_move
             {
-                self.ps_reset_speed(ctx.tside, ctx.tslot as usize);
+                // A windowed move draws this hit's Update later: it sorts on the
+                // Speed from before the bust its own Disguise onUpdate makes.
+                if self.ps_inline_hit_updates {
+                    self.ps_reset_speed(ctx.tside, ctx.tslot as usize);
+                } else {
+                    self.ps_disguise_speed_due |= 1 << (ctx.tside as usize * 2 + (ctx.tslot as usize).min(1));
+                }
             }
         }
     }
