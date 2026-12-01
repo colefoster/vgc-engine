@@ -646,7 +646,9 @@ fn effectiveness_inner(
     ignore_ghost: bool,
 ) -> TypeEff {
     let base = effectiveness_base(move_id, move_type, defender, ignore_ghost);
-    if defender.added_type == 255 || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
+    if defender.added_type == 255
+        || (defender.terastallized && defender.tera_type != 255)
+        || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
         return base;
     }
     let mut net = match base {
@@ -2184,7 +2186,11 @@ pub(crate) fn calculate_damage_with_bp(
     // in onPrepareHit / onModifyMove instead, so they get the floor.
     let variable_bp = matches!(m.base_power, 0 | 150) && !matches!(m.slug, "fling" | "present");
     if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !variable_bp {
-        let has_type = if attacker.tera_type == 255 {
+        // Struggle's '???' is never among stellarBoostedTypes, nor any
+        // Tera type.
+        let has_type = if move_id == data::move_id::STRUGGLE {
+            attacker.tera_type == 255
+        } else if attacker.tera_type == 255 {
             attacker.stellar_boosted_types & stellar_bit(move_type) == 0
         } else {
             let (t, n) = attacker.effective_types();
@@ -2709,6 +2715,7 @@ pub(crate) fn calculate_damage_with_bp(
     // the hit lands.
     let stellar = attacker.terastallized
         && attacker.tera_type == 255
+        && move_id != data::move_id::STRUGGLE
         && ((attacker.stellar_boosted_types & stellar_bit(move_type)) == 0
             || attacker.stellar_boosted_types & STELLAR_MOVE_BOOSTED != 0);
     if stellar {
