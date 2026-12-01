@@ -4827,9 +4827,13 @@ self.trigger_emergency_exits();
                 // A recharging mon's 'recharge' action is aimed at its last
                 // move's target (sim/side.ts:677 lastMoveTargetLoc), so
                 // resolveAction draws a random target only when there is
-                // none; getActionSpeed's getTarget then always draws.
+                // none; getActionSpeed's getTarget then always draws. That loc is
+                // runMove's targetLoc, which resolveAction filled even for a
+                // self or spread move (getRandomTarget gives the user or a foe,
+                // sim/battle.ts getRandomTarget), so only a mon with no move of
+                // its own yet lacks one.
                 if mon.must_recharge {
-                    if mon.last_used_move_target == 255 && n_active > 1 {
+                    if mon.last_used_move_slot == 255 && n_active > 1 {
                         let foe = side.opposing();
                         let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
                         if n > 0 {

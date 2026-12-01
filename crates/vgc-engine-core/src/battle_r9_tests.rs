@@ -531,6 +531,7 @@ fn ps_rng_a_recharging_mon_redraws_its_target_in_every_get_target() {
         r#"[{"species":"blissey","level":50,"moves":["calmmind"]},{"species":"chansey","level":50,"moves":["calmmind"]}]"#,
     );
     b.p1.team[0].must_recharge = true;
+    b.p1.team[0].last_used_move_slot = 0;
     b.p1.team[0].last_used_move_target = 2;
     let _ = b.rng_mut().ps_mut().unwrap().take_trace();
     b.step(&[mv(0, 0, None), mv(1, 0, None)], &[mv(0, 0, None), mv(1, 0, None)]);
