@@ -903,7 +903,11 @@ impl Battle {
             && !defender.disguise_busted
             && defender.effective_ability_id() == data::ability_id::DISGUISE
             && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
-            && defender.substitute_hp() == 0
+            // hitSub: a Substitute stops it unless the move bypasses or
+            // infiltrates (data/abilities.ts disguise onEffectiveness).
+            && (defender.substitute_hp() == 0
+                || crate::battle::is_sound_move(self.moves()[move_id as usize].slug)
+                || attacker.effective_ability_id() == data::ability_id::INFILTRATOR)
             && eff != TypeEff::Immune
         {
             eff = TypeEff::Neutral;
