@@ -2888,6 +2888,19 @@ impl Battle {
                             Some(data::ability_id::SIMPLE) => delta.saturating_mul(2),
                             _ => delta,
                         };
+                        // The source's own TryBoost still runs on the bounce: Clear Body,
+                        // White Smoke and kin delete it with their `-fail`
+                        // (data/abilities.ts mirrorarmor, clearbody onTryBoost).
+                        if delta < 0
+                            && self.side(source_side).active_mon(source_slot as usize)
+                                .is_some_and(|s| crate::ability::blocks_opposing_stat_drop_for(s, idx))
+                        {
+                            if self.plog() {
+                                pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
+                                self.p_drop_blocked(source_side, source_slot, &[idx]);
+                            }
+                            continue;
+                        }
                         let mut moved = None;
                         if let Some(s) =
                             self.side_mut(source_side).active_mon_mut(source_slot as usize)
