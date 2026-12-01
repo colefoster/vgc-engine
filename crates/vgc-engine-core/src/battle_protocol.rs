@@ -807,8 +807,13 @@ impl Battle {
         if let Some(w) = winner {
             // The win ends the log: it sorts after everything an open
             // window holds, and the window flushes now.
+            // At the hit loop's resolveFaints the lines of the steps after it
+            // (AfterMoveSecondary's Eject Button) still follow the win: `add`
+            // has no ended check (data/mods/champions/scripts.ts hitStepMoveHitLoop).
             if let Some(win) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-                win.key = u32::MAX;
+                if win.key >> 8 != (255 << 8 | crate::protocol::step::LOOP_FAINT as u32) {
+                    win.key = u32::MAX;
+                }
             }
             self.p_push("|".to_string());
             match w {
