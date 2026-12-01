@@ -993,7 +993,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             //   onModifyDuration(duration, source, effect) {
             //     if (effect && [...terrains].includes(effect.id)) return 8;
             //   }
-            // Reads the SETTER's held item (not the field-owner's).
+            // Reads the SETTER's held item (not the field-owner's), through
+            // hasItem: Klutz and Magic Room ignore it.
             let item_id = battle
                 .side(side)
                 .active_mon(slot as usize)

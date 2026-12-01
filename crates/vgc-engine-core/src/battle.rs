@@ -26392,7 +26392,7 @@ self.trigger_emergency_exits();
         let setter_item = self
             .side(setter_side)
             .active_mon(setter_slot as usize)
-            .map(|m| m.item_id)
+            .map(|m| m.effective_item_id())
             .unwrap_or(u16::MAX);
         self.terrain_turns = if setter_item == data::item_id::TERRAINEXTENDER { 8 } else { 5 };
         let n = self.format().active_count() as u8;
@@ -26431,6 +26431,8 @@ self.trigger_emergency_exits();
                 if best.is_none_or(|(b, _)| spe > b) {
                     best = Some((spe, sl));
                 }
+        // durationCallback's source.hasItem: Klutz and Magic Room ignore it
+        // (data/moves.ts electricterrain et al., sim/pokemon.ts ignoringItem).
             }
         }
         best.map(|(_, sl)| sl)
