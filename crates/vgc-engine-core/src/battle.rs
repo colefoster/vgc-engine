@@ -11927,7 +11927,13 @@ self.trigger_emergency_exits();
                 // Protect's onTryHit (hitStepTryHitEvent) stops it before
                 // hitStepTypeImmunity and hitStepAccuracy's level check and
                 // roll (sim/battle-actions.ts:504-629).
-                if m.blocked_by_protect && defender.protect_stops(m) && is_targeting_move(m.target) {
+                // Piercing Drill's onHitProtect (Unseen Fist's, in Champions or
+                // stripping the flag) lets a contact OHKO through to the accuracy
+                // roll; a hit still KOs in full (getDamage returns for an OHKO
+                // before modifyDamage's 1/4, data/mods/champions/abilities.ts, scripts.ts).
+                let ohko_pierces = matches!(attacker.effective_ability_id(), data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST)
+                    && crate::damage::move_makes_contact(&self.moves()[move_id as usize], &attacker);
+                if m.blocked_by_protect && defender.protect_stops(m) && is_targeting_move(m.target) && !ohko_pierces {
                     let variant = defender.protect_variant();
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                     pmon!(self, "-activate", tside, tslot, "|move: Protect");
