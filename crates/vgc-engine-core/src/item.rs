@@ -208,6 +208,13 @@ pub fn type_resist_berry_fires(
         }
         use crate::damage::TypeEff;
         let mut eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
+        // A Normal or Fighting hit that lands on a Ghost went past the immunity
+        // (Scrappy, Mind's Eye, Foresight): typeMod sums the other types, the
+        // Ghost entry counting 0 (sim/pokemon.ts runEffectiveness, sim/dex.ts
+        // getEffectiveness).
+        if eff == TypeEff::Immune {
+            eff = crate::damage::effectiveness_inner(move_id, move_type, defender, true);
+        }
         if crate::damage::delta_stream_applies(battle.effective_weather(), battle.champions, move_id, move_type, defender) {
             eff = eff.step_down();
         }
