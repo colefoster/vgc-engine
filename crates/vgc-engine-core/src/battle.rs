@@ -9273,6 +9273,11 @@ self.trigger_emergency_exits();
         let mut n_entered = 0usize;
         let mut any_switched = false;
         let mut update_due = false;
+        // The action speeds of the runSwitch actions queued so far this request.
+        #[cfg(feature = "ps-rng")]
+        let mut run_switch_spe = [0i64; 4];
+        #[cfg(feature = "ps-rng")]
+        let mut n_run_switch = 0usize;
         // runAction runs each flagged mon's runPursuitActivation before the one
         // request (sim/battle.ts runAction); the request's commitChoices then
         // sorts the instaswitch actions after updateSpeed, and leavers tied on
@@ -9446,6 +9451,24 @@ self.trigger_emergency_exits();
                 let switched = self.do_switch(side, slot, team_index);
                 self.copy_volatiles_next_switch = false;
                 self.shed_tail_next_switch = false;
+                // switchIn's insertChoice of its runSwitch: a queued runSwitch of
+                // the same action speed is a tie, placed at random
+                // (sim/battle-queue.ts insertChoice).
+                #[cfg(feature = "ps-rng")]
+                if switched && self.rng.is_ps() {
+                    if let Some(spe) = self.ps_live_speed(side, slot as usize) {
+                        let queued = &run_switch_spe[..n_run_switch];
+                        let faster = queued.iter().filter(|&&q| q > spe).count() as u32;
+                        let tied = queued.iter().filter(|&&q| q == spe).count() as u32;
+                        if tied > 0 {
+                            let _ = self.rng.ps_random_range("shuffle", faster, faster + tied + 1);
+                        }
+                        if n_run_switch < run_switch_spe.len() {
+                            run_switch_spe[n_run_switch] = spe;
+                            n_run_switch += 1;
+                        }
+                    }
+                }
                 // The switch action ends with eachEvent('Update') unless another
                 // instaswitch is next (sim/battle.ts runAction); its
                 // BeforeSwitchOut ran before the request (skip flag).
@@ -9469,6 +9492,10 @@ self.trigger_emergency_exits();
             self.self_switch_update(std::mem::take(&mut update_due));
             // The batched runSwitch: speedSort(allActive), the switch-ins,
             // then its Update (sim/battle-actions.ts:171-189).
+            #[cfg(feature = "ps-rng")]
+            {
+                n_run_switch = 0;
+            }
             #[cfg(feature = "ps-rng")]
             if n_switched > 0 && self.rng.is_ps() {
                 self.ps_active_ties(true, "shuffle");
