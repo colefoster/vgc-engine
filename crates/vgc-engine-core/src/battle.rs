@@ -8763,14 +8763,14 @@ self.trigger_emergency_exits();
             // Build "deferred" set: Switches that came AFTER a Move for
             // the same slot. Identical predicate as apply_switches above.
             let mut moved_slot: [bool; 2] = [false; 2];
-            // Deferred (actor_slot, team_index) follow-up switches. Only
-            // slots < 2 are ever pushed, so a fixed 2-entry stack array
-            // suffices — no heap, keeping `step()` alloc-free (AGENTS.md
-            // rule 4). `consumed` is the fixed-array analogue of the prior
-            // `Vec::remove(pos)`: each deferred entry is popped at most once.
-            let mut deferred: [(u8, u8); 2] = [(0, 0); 2];
+            // Deferred (actor_slot, team_index) follow-up switches, in a
+            // fixed stack array (no heap in `step()`, AGENTS.md rule 4). A
+            // slot can take several picks in one turn (U-turn, then an Eject
+            // Button on the mon that came in), so up to 8, one bit each in
+            // `mid_turn_picks_used`. Each entry is popped at most once.
+            let mut deferred: [(u8, u8); 8] = [(0, 0); 8];
             let used = self.mid_turn_picks_used[side as usize];
-            let mut consumed: [bool; 2] = [used & 1 != 0, used & 2 != 0];
+            let mut consumed: [bool; 8] = std::array::from_fn(|i| used & (1 << i) != 0);
             let mut n_deferred = 0usize;
             for c in choices {
                 match *c {
