@@ -78,6 +78,11 @@ pub(crate) fn type_name(t: u8) -> &'static str {
     data::TYPE_NAMES.get(t as usize).copied().unwrap_or("???")
 }
 
+/// A Tera type's name: the team loader stores Stellar as 255 (team.rs).
+pub(crate) fn tera_type_name(t: u8) -> &'static str {
+    if t == 255 { "Stellar" } else { type_name(t) }
+}
+
 /// PS `species.baseSpecies`: the shortest-named species sharing the dex
 /// number (Indeedee-F -> Indeedee, Charizard-Mega-X -> Charizard).
 pub(crate) fn base_species_name(species_id: u16) -> &'static str {
@@ -325,9 +330,9 @@ impl Battle {
             data::Gender::Female => s.push_str(", F"),
             _ => {}
         }
-        if m.terastallized && m.tera_type != 255 {
+        if m.terastallized {
             s.push_str(", tera:");
-            s.push_str(type_name(m.tera_type));
+            s.push_str(tera_type_name(m.tera_type));
         }
         s
     }

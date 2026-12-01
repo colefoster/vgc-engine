@@ -400,10 +400,10 @@ impl Battle {
         out.push_str(if is_active && m.pending_switch_revives() { "true" } else { "false" });
         if !self.ps_champions() {
             out.push_str(",\"teraType\":");
-            json_str(out, if m.tera_type != 255 { type_name(m.tera_type) } else { "" });
+            json_str(out, crate::battle_protocol::tera_type_name(m.tera_type));
             // Fainting deletes `terastallized` (sim/battle.ts:2568).
             out.push_str(",\"terastallized\":");
-            json_str(out, if m.terastallized && m.tera_type != 255 && !fainted { type_name(m.tera_type) } else { "" });
+            json_str(out, if m.terastallized && !fainted { crate::battle_protocol::tera_type_name(m.tera_type) } else { "" });
         }
         out.push('}');
     }
@@ -750,8 +750,8 @@ impl Battle {
             if !s.conditions.mega_used && m.can_mega_evolve {
                 r.can_mega = Some(true);
             }
-            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized && !m.tera_blocked() {
-                r.can_tera = Some(type_name(m.tera_type));
+            if !self.ps_champions() && !s.conditions.tera_used && !m.terastallized && !m.tera_blocked() {
+                r.can_tera = Some(crate::battle_protocol::tera_type_name(m.tera_type));
             }
         }
         r
