@@ -15992,7 +15992,15 @@ self.trigger_emergency_exits();
                             continue;
                         }
                         let spe = crate::order::effective_speed(p, tailwind, self.effective_weather(), self.terrain);
-                        if best.is_none() || spe > best_spe {
+                        // At equal Speed the older abilityState runs first
+                        // (comparePriority's effectOrder, sim/battle.ts): a holder
+                        // that got the ability by Transform or a swap since it came
+                        // in yields to one that has had it all along.
+                        let newer = |m: &Pokemon| m.transform_base.is_some() || m.ability_override != u16::MAX;
+                        let older_tie = spe == best_spe
+                            && best.is_some_and(|(bs, bsl)| self.side(bs).active_mon(bsl as usize).is_some_and(|b| newer(b)))
+                            && !newer(p);
+                        if best.is_none() || spe > best_spe || older_tie {
                             best = Some((side, slot));
                             best_spe = spe;
                         }
