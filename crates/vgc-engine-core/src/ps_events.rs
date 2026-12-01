@@ -325,6 +325,29 @@ impl Battle {
         self.ps_event_ties_as(PsEvent::Damage, target, Some(source), "damage_sort");
     }
 
+    /// Any other damage() (recoil, Life Orb, contact punishers, residual
+    /// chip, hazards ...): spreadDamage's runEvent('Damage', target, source,
+    /// effect) sorts its handlers whether or not one then blocks the damage,
+    /// Magic Guard included (sim/battle.ts spreadDamage). Struggle's recoil
+    /// and directDamage skip it. Damage takes no onSource handlers, so the
+    /// source is left out.
+    #[track_caller]
+    pub(crate) fn ps_damage_event(&mut self, target: (SideRef, u8)) {
+        if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::Damage, target, None);
+    }
+
+    /// [`Battle::ps_damage_event`] on an rng the caller has moved out of the
+    /// battle.
+    #[track_caller]
+    pub(crate) fn ps_damage_event_with(&mut self, rng: &mut crate::rng::Rng, target: (SideRef, u8)) {
+        std::mem::swap(&mut self.rng, rng);
+        self.ps_damage_event(target);
+        std::mem::swap(&mut self.rng, rng);
+    }
+
     /// eachEvent('Update') then runs runEvent('Update') on each active in
     /// turn (sim/battle.ts eachEvent), which sorts that mon's own onUpdate
     /// handlers (Update takes no prefixed ones). Its Attract, Syrup Bomb and

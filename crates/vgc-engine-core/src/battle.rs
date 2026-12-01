@@ -8611,6 +8611,7 @@ self.trigger_emergency_exits();
             };
             (mon.stats.hp, num, den, mg)
         };
+        self.ps_damage_event((side, slot));
         if magic_guard || type_mult_num == 0 {
             return;
         }
@@ -8761,9 +8762,6 @@ self.trigger_emergency_exits();
             if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
                 return;
             }
-            if crate::ability::has_magic_guard(mon) {
-                return;
-            }
             // damageAmounts = [0, 3, 4, 6] indexed by layers (1..=3).
             let dmg_num: u32 = match layers {
                 1 => 3,
@@ -8772,6 +8770,10 @@ self.trigger_emergency_exits();
             };
             (mon.stats.hp, dmg_num)
         };
+        self.ps_damage_event((side, slot));
+        if self.side(side).active_mon(slot as usize).is_some_and(crate::ability::has_magic_guard) {
+            return;
+        }
         // maxhp * damageAmounts[layers] / 24.
         let dmg = ((max_hp as u32 * dmg_num) / 24).max(1) as u16;
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -14538,6 +14540,7 @@ self.trigger_emergency_exits();
     #[cold]
     #[inline(never)]
     fn apply_crash_damage(&mut self, actor_side: SideRef, actor_slot: u8) {
+        self.ps_damage_event((actor_side, actor_slot));
         let user = self.side(actor_side).active_mon(actor_slot as usize);
         let skip = user.is_some_and(crate::ability::has_magic_guard);
         if !skip {
@@ -16473,7 +16476,14 @@ self.trigger_emergency_exits();
             let aftermath = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                 d.current_hp == 0 && d.effective_ability_id() == data::ability_id::AFTERMATH
             }) && crate::damage::move_makes_contact(&self.moves()[move_id as usize], attacker)
-                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a));
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
+            // Its damage() sorts the Damage event, where Magic Guard and
+            // Damp's onAnyDamage then stop it.
+            if aftermath {
+                self.ps_damage_event((actor_side, actor_slot));
+            }
+            let aftermath = aftermath
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !crate::ability::has_magic_guard(a));
             let damp = !self.move_breaks_mold(actor_side, actor_slot) && (0..self.format().active_count() as u8).any(|sl| {
                 [SideRef::P1, SideRef::P2].iter().any(|&sd| self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::DAMP))
             });
@@ -16501,6 +16511,7 @@ self.trigger_emergency_exits();
                 d.current_hp == 0 && d.effective_ability_id() == data::ability_id::INNARDSOUT
             });
             if innards {
+                self.ps_damage_event((actor_side, actor_slot));
                 let dmg = innards_dmg;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() && !crate::ability::has_magic_guard(a) {
@@ -17026,6 +17037,7 @@ self.trigger_emergency_exits();
             let hp_before_drain = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
             let mut healed = 0;
             if target_has_liquid_ooze {
+                self.ps_damage_event((actor_side, actor_slot));
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
                         a.current_hp = a.current_hp.saturating_sub(ooze_dmg);
@@ -19817,6 +19829,7 @@ self.trigger_emergency_exits();
         if m.recoil_num > 0 && any_damage_dealt > 0 {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
+            self.ps_damage_event((actor_side, actor_slot));
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
             let skip_recoil = attacker_post.is_some_and(crate::ability::has_magic_guard)
                 || attacker_post.is_some_and(crate::ability::has_rock_head);
@@ -19859,6 +19872,7 @@ self.trigger_emergency_exits();
         if max_hp_recoil && matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST) {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
+            self.ps_damage_event((actor_side, actor_slot));
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
             let skip = attacker_post.is_some_and(crate::ability::has_magic_guard);
             if !skip {
@@ -20034,9 +20048,13 @@ self.trigger_emergency_exits();
                 && crate::damage::move_is_sheer_force_boosted(m);
             // A Red-Carded attacker (forceSwitchFlag) skips it too:
             // data/items.ts:3414.
+            let red_carded = self.force_switch_flags[actor_side as usize][(actor_slot as usize).min(1)];
             let skip_recoil = attacker_post.is_some_and(crate::ability::has_magic_guard)
                 || sheer_force_skip
-                || self.force_switch_flags[actor_side as usize][(actor_slot as usize).min(1)];
+                || red_carded;
+            if !sheer_force_skip && !red_carded {
+                self.ps_damage_event((actor_side, actor_slot));
+            }
             if !skip_recoil {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     let recoil = (a.stats.hp / 10).max(1);
@@ -22332,6 +22350,7 @@ self.trigger_emergency_exits();
                     }
                     _ => return,
                 };
+                self.ps_damage_event((atk_side, atk_slot));
                 if mg {
                     return;
                 }
@@ -22894,8 +22913,12 @@ self.trigger_emergency_exits();
         let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x == entry.source_team_idx);
         if let Some(sl) = src_slot.filter(|_| target_up) {
             let burns = self.side(src_side).active_mon(sl).is_some_and(|a| {
-                a.is_alive() && a.effective_item_id() == data::item_id::LIFEORB && !crate::ability::has_magic_guard(a)
+                a.is_alive() && a.effective_item_id() == data::item_id::LIFEORB
             }) && (src_side, sl as u8) != (tside, tslot);
+            if burns {
+                self.ps_damage_event((src_side, sl as u8));
+            }
+            let burns = burns && self.side(src_side).active_mon(sl).is_some_and(|a| !crate::ability::has_magic_guard(a));
             if burns {
                 if let Some(a) = self.side_mut(src_side).active_mon_mut(sl) {
                     let recoil = (a.stats.hp / 10).max(1);
@@ -23555,6 +23578,16 @@ self.trigger_emergency_exits();
                         m.is_alive() && !types[..n as usize].iter().any(|t| matches!(t, 12 | 8 | 16))
                     }) {
                         self.ps_immunity_ties((side, slot as u8));
+                        // ...then, past the Immunity handlers, runEvent('Damage'),
+                        // whose Magic Guard only stops it after the sort.
+                        if !self.side(side).active_mon(slot).is_some_and(|m| {
+                            matches!(m.effective_ability_id(), data::ability_id::SANDFORCE | data::ability_id::SANDRUSH
+                                | data::ability_id::SANDVEIL | data::ability_id::OVERCOAT)
+                                || m.item_id == data::item_id::SAFETYGOGGLES
+                                || matches!(m.semi_invuln, 1 | 2)
+                        }) {
+                            self.ps_damage_event((side, slot as u8));
+                        }
                     }
                     let immune = match self.side(side).active_mon(slot) {
                         Some(m) if m.is_alive() => {
@@ -24105,12 +24138,17 @@ self.trigger_emergency_exits();
                     }
                     _ => (0, SideRef::P1, 0, false),
                 };
-                if chip == 0 || magic_guard {
+                if chip == 0 {
                     continue;
                 }
                 // PS leechseed onResidual: nothing happens while the mon in
                 // the seeder's slot has fainted (getAtSlot(sourceSlot)).
                 if !self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.is_alive()) {
+                    continue;
+                }
+                // Its damage() sorts the Damage event before Magic Guard stops it.
+                self.ps_damage_event((target_side, target_slot));
+                if magic_guard {
                     continue;
                 }
                 self.p_res(8, 0, Some((target_side, target_slot)));
@@ -24139,6 +24177,7 @@ self.trigger_emergency_exits();
                         .is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
                 let mut ooze_guarded = false;
                 if ooze {
+                    self.ps_damage_event((source_side, source_slot));
                     if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
                         if crate::ability::has_magic_guard(s) {
                             ooze_guarded = true;
@@ -24392,6 +24431,9 @@ self.trigger_emergency_exits();
                     }
                     _ => (0, false),
                 };
+                if chip > 0 {
+                    self.ps_damage_event((side, slot));
+                }
                 if chip == 0 || magic_guard {
                     continue;
                 }
@@ -24474,6 +24516,7 @@ self.trigger_emergency_exits();
                     }
                     continue;
                 }
+                self.ps_damage_event((side, slot));
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                     if !magic_guard {
                         m.current_hp = m.current_hp.saturating_sub(chip);
@@ -24552,6 +24595,9 @@ self.trigger_emergency_exits();
                     }
                     _ => (0, false),
                 };
+                if chip > 0 {
+                    self.ps_damage_event((side, slot));
+                }
                 if chip == 0 || magic_guard {
                     continue;
                 }
@@ -29689,6 +29735,7 @@ self.trigger_emergency_exits();
                 let big_root = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::BIGROOT);
                 let mut healed = false;
                 if ooze {
+                    self.ps_damage_event((actor_side, actor_slot));
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         if a.is_alive() {
                             a.current_hp = a.current_hp.saturating_sub(effective_atk.min(u16::MAX as u32) as u16);
