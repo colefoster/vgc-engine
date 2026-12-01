@@ -21742,6 +21742,13 @@ self.trigger_emergency_exits();
             if slot >= n {
                 continue;
             }
+            // The status's onResidual damage(): spreadDamage's runEvent('Damage')
+            // sorts its handlers whether or not one then blocks it (Magic Guard,
+            // Poison Heal) (sim/battle.ts spreadDamage).
+            #[cfg(feature = "ps-rng")]
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) {
+                self.ps_event_ties(crate::ps_events::PsEvent::Damage, (side, slot), None);
+            }
             {
                 let (dmg, mg, poison_heal) = match self.side(side).active_mon(slot as usize) {
                     Some(m) if m.is_alive() => {

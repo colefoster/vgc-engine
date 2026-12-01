@@ -29,6 +29,7 @@ pub(crate) enum PsEvent {
     ModifySpe,
     ModifyBoost,
     TryAddVolatile,
+    Damage,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -138,6 +139,8 @@ impl Battle {
                 E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9)],
                 E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0)],
                 E::TryAddVolatile => [(false, 0), (false, 0)],
+                // endure's onDamagePriority -10 (data/moves.ts endure).
+                E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0)],
             };
             for (on, p) in vol {
                 if on {
@@ -286,6 +289,16 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
     use PsPrefix as P;
     use data::ability_id as X;
     let p = match (ev, pre) {
+        (E::Damage, P::On) => match id {
+            X::ANGERSHELL | X::BERSERK | X::GLUTTONY | X::HEATPROOF | X::MAGICGUARD | X::ROCKHEAD => 0,
+            X::DISGUISE | X::ICEFACE | X::POISONHEAL => 1,
+            X::STURDY => -30,
+            _ => return None,
+        },
+        (E::Damage, P::Any) => match id {
+            X::DAMP => 0,
+            _ => return None,
+        },
         (E::BasePower, P::On) => match id {
             X::DRAGONIZE | X::AERILATE | X::GALVANIZE | X::IRONFIST | X::NORMALIZE | X::PIXILATE | X::RECKLESS | X::REFRIGERATE => 23,
             X::ANALYTIC | X::SANDFORCE | X::SHEERFORCE | X::SUPREMEOVERLORD | X::TOUGHCLAWS => 21,
@@ -382,6 +395,10 @@ pub(crate) fn ps_item_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<i64
     use PsPrefix as P;
     use data::item_id as X;
     let p = match (ev, pre) {
+        (E::Damage, P::On) => match id {
+            X::FOCUSBAND | X::FOCUSSASH => -40,
+            _ => return None,
+        },
         (E::BasePower, P::On) => match id {
             X::ADAMANTCRYSTAL | X::ADAMANTORB | X::CORNERSTONEMASK | X::DRACOPLATE | X::DREADPLATE | X::EARTHPLATE | X::FISTPLATE | X::FLAMEPLATE | X::GRISEOUSCORE | X::GRISEOUSORB | X::HEARTHFLAMEMASK | X::ICICLEPLATE | X::INSECTPLATE | X::IRONPLATE | X::LUSTROUSGLOBE | X::LUSTROUSORB | X::MEADOWPLATE | X::MINDPLATE | X::PIXIEPLATE | X::SKYPLATE | X::SOULDEW | X::SPELLTAG | X::SPLASHPLATE | X::SPOOKYPLATE | X::STONEPLATE | X::TOXICPLATE | X::WELLSPRINGMASK | X::ZAPPLATE | X::BLACKBELT | X::BLACKGLASSES | X::CHARCOAL | X::DRAGONFANG | X::FAIRYFEATHER | X::HARDSTONE | X::MAGNET | X::METALCOAT | X::MIRACLESEED | X::MYSTICWATER | X::NEVERMELTICE | X::ODDINCENSE | X::POISONBARB | X::ROCKINCENSE | X::ROSEINCENSE | X::SEAINCENSE | X::SHARPBEAK | X::SILKSCARF | X::SILVERPOWDER | X::SOFTSAND | X::TWISTEDSPOON | X::WAVEINCENSE => 15,
             X::PUNCHINGGLOVE => 23,
