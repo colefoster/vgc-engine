@@ -1021,6 +1021,22 @@ impl Battle {
                 pmon!(self, "-hitcount", side, sl, "|{n}");
             }
         }
+        // `if (move.ohko && !targets[0].hp) this.battle.add('-ohko')`, after the
+        // loop's resolveFaints, `-hitcount` and recoil; `add` has no ended check
+        // (sim/battle-actions.ts hitStepMoveHitLoop).
+        if self.protocol.log_mut().is_some_and(|l| std::mem::take(&mut l.ohko_pending)) {
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end("|-ohko".to_string());
+                }
+            } else {
+                let saved = self.p_key_save();
+                self.p_tag_step(crate::protocol::step::RECOIL);
+                self.p_sub(15);
+                self.p_push("|-ohko".to_string());
+                self.p_key_restore(saved);
+            }
+        }
         if self.protocol.log().is_some_and(|l| l.ended) {
             self.attract_update_past_end();
         }

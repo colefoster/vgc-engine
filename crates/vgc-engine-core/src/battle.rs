@@ -11733,14 +11733,10 @@ self.trigger_emergency_exits();
                 }
                 // illusion onDamagingHit (data/abilities.ts).
                 self.p_illusion_break(tside, tslot);
-                if self.plog() {
-                    if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp == 0) {
-                        let saved = self.p_key_save();
-                        self.p_set_hit(255);
-                        self.p_tag_step(crate::protocol::step::RECOIL);
-                        self.p_sub(15);
-                        self.p_push("|-ohko".to_string());
-                        self.p_key_restore(saved);
+                // Printed at the hit loop's end (p_loop_end), after its faints.
+                if self.plog() && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp == 0) {
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.ohko_pending = true;
                     }
                 }
                 // King's Rock / Razor Fang / Stench append a 10% flinch secondary to the

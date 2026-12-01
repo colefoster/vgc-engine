@@ -328,6 +328,9 @@ pub struct ProtocolLog {
     pub(crate) hit_crit: bool,
     /// `-hitcount` to print after the hit loop: (side, slot, hits).
     pub(crate) hitcount: Option<(u8, u8, u8)>,
+    /// An OHKO move's target went down: `-ohko` follows the hit loop's
+    /// resolveFaints (and its `|win|`, when the user went down too).
+    pub(crate) ohko_pending: bool,
     /// The hit loop's end (faintMessages, `-hitcount`) already printed.
     pub(crate) loop_ended: bool,
     /// Lines printed right before a mon's `|faint|` (Destiny Bond).
@@ -580,6 +583,7 @@ impl ProtocolLog {
             window: None,
             hit_crit: false,
             hitcount: None,
+            ohko_pending: false,
             loop_ended: false,
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),
