@@ -28132,6 +28132,10 @@ self.trigger_emergency_exits();
                         a.consumed_item = u16::MAX;
                         a.sync_can_mega_evolve();
                         self.p_item_line("-item", actor_side, actor_slot, item, "|[from] move: Recycle");
+                        // setItem runs the item's onStart: a terrain seed in its
+                        // terrain is used at once (sim/pokemon.ts setItem,
+                        // data/items.ts grassyseed onStart).
+                        crate::item::try_consume_terrain_seed(self, actor_side, actor_slot);
                     }
                 }
             }
