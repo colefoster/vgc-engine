@@ -10013,6 +10013,21 @@ self.trigger_emergency_exits();
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
         }
+        // onModifyMove's category: Photon Geyser, and a Terastallized user's
+        // Tera Blast / Tera Starstorm, go Physical when the boosted, unmodified
+        // Attack beats Special Attack (data/moves.ts photongeyser, terablast,
+        // terastarstorm). Counter, Mirror Coat and the Kee / Maranga Berries read it.
+        if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY)
+            || (matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized)
+        {
+            let boosted = |stat: u16, stage: i8| {
+                let (num, den) = if stage >= 0 { (2 + stage as u32, 2) } else { (2, 2 + (-stage) as u32) };
+                stat as u32 * num / den
+            };
+            if boosted(attacker.stats.atk, attacker.boosts[0]) > boosted(attacker.stats.spa, attacker.boosts[2]) {
+                m_owned.category = 0;
+            }
+        }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
         if move_id == data::move_id::TERABLAST && attacker.terastallized {
