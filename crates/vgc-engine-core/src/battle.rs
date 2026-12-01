@@ -25252,7 +25252,10 @@ self.trigger_emergency_exits();
         let Some(t) = self.side(tside).active_mon(tslot as usize) else { return };
         let (types, n) = t.effective_types();
         let ghost = (0..n as usize).any(|i| types[i] == 13);
-        let held = t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload));
+        // No Retreat's own `trapped` (data/moves.ts noretreat onStart) is kept as
+        // the NoRetreat volatile here.
+        let held = t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload))
+            || t.volatiles.has(crate::pokemon::VolatileKind::NoRetreat);
         if !t.is_alive() || ghost || held {
             return;
         }
