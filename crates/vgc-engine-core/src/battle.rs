@@ -19939,6 +19939,55 @@ self.trigger_emergency_exits();
             types[..n as usize].iter().any(|&x| crate::battle_protocol::type_name(x) == "Grass")
         };
         let sun = matches!(self.effective_weather(), crate::weather::Weather::Sun);
+        // addVolatile's TryAddVolatile handlers run in speedSort order: the
+        // target's own ability and each ally's veil by their holder's Speed
+        // (a tie shuffles), then the terrain and Safeguard (sim/battle.ts
+        // runEvent; data/abilities.ts sweetveil et al.).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            use crate::ps_events::{PsEvent, PsHandlerKind as K, PsPrefix as P};
+            let order = self.ps_event_order(PsEvent::TryAddVolatile, (side, slot), Some((src_side, src_slot)), "shuffle");
+            for h in order.iter() {
+                match (h.kind, h.prefix) {
+                    (K::Ability, P::On) if !mold => {
+                        let name = match ab {
+                            a::INSOMNIA => "Insomnia",
+                            a::VITALSPIRIT => "Vital Spirit",
+                            a::PURIFYINGSALT => "Purifying Salt",
+                            a::LEAFGUARD if sun => "Leaf Guard",
+                            _ => continue,
+                        };
+                        pmon!(self, "-immune", side, slot, "|[from] ability: {name}");
+                        return true;
+                    }
+                    (K::Ability, P::Ally) if !mold => {
+                        let name = match self.side(h.side).active_mon(h.slot as usize).map(|m| m.effective_ability_id()) {
+                            Some(a::SWEETVEIL) => "Sweet Veil",
+                            Some(a::FLOWERVEIL) if grass => "Flower Veil",
+                            _ => continue,
+                        };
+                        if self.plog() {
+                            let of = self.p_ident(h.side, h.slot);
+                            pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
+                        }
+                        return true;
+                    }
+                    (K::Terrain, _) if grounded && matches!(self.terrain, crate::terrain::Terrain::Electric) => {
+                        pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
+                        return true;
+                    }
+                    (K::SideCondition, _) if side != src_side => {
+                        let infiltrates = self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| s.effective_ability_id() == a::INFILTRATOR);
+                        if !infiltrates {
+                            pmon!(self, "-activate", side, slot, "|move: Safeguard");
+                            return true;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            return false;
+        }
         if !mold {
             let self_block = match ab {
                 a::INSOMNIA => Some("Insomnia"),
@@ -21586,7 +21635,9 @@ self.trigger_emergency_exits();
             return None;
         }
         // Champions: a non-Ghost's Curse targets itself (sim/battle-queue.ts resolveAction).
+        // Standard getRandomTarget reads the dex's `normal` (sim/battle.ts).
         if mid == data::move_id::CURSE
+            && self.champions
             && self.side(side).active_mon(slot as usize).is_some_and(|m| {
                 let (types, n) = m.effective_types();
                 !(types[..n as usize].contains(&13) || m.added_type == 13)
