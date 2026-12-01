@@ -9896,6 +9896,13 @@ self.trigger_emergency_exits();
                 // mustrecharge's onBeforeMove returns null.
                 a.move_this_turn_result = crate::pokemon::MoveResult::Skipped;
             }
+            // runMove's BeforeMove sorts every handler before mustrecharge
+            // (priority 11) stops it: Heal Block and Throat Chop still tie at 6
+            // (data/conditions.ts mustrecharge, sim/battle.ts runEvent).
+            #[cfg(feature = "ps-rng")]
+            if !called && self.rng.is_ps() && attacker.heal_block_turns() > 0 && attacker.throat_chop_turns() > 0 {
+                let _ = self.rng.ps_random_range("shuffle", 0, 2);
+            }
             pmon!(self, "cant", actor_side, actor_slot, "|recharge");
             return;
         }
