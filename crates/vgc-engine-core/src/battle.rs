@@ -7105,6 +7105,17 @@ self.trigger_emergency_exits();
                     pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_name(t));
                 }
                 self.tera_forme_change(side, actor_slot);
+                // A Morpeko out of its set forme makes that forme its base and
+                // its details, with no message (sim/battle-actions.ts terastallize).
+                let idx = self.side(side).active.get(actor_slot as usize).copied().unwrap_or(255);
+                let regressed = self.side(side).active_mon(actor_slot as usize)
+                    .filter(|m| crate::pokemon::is_morpeko(m.species_id) && m.forme_regression_origin().is_some())
+                    .map(|m| m.species_id);
+                if let (Some(sp), Some(l)) = (regressed, self.protocol.log_mut()) {
+                    if let Some(d) = l.details_species[side as usize].get_mut(idx as usize) {
+                        *d = sp;
+                    }
+                }
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
