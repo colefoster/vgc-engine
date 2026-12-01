@@ -16087,14 +16087,6 @@ self.trigger_emergency_exits();
         // the DamagingHit reactions, and never past a Substitute
         // (sim/battle-actions.ts runMoveEffects).
         self.apply_partial_trap(ctx.actor_side, ctx.actor_slot, ctx.move_id, &ctx.move_def, 1, Some((ctx.tside, ctx.tslot)));
-        // Clear Smog onHit (data/moves.ts clearsmog): also on a target the hit KO'd.
-        if ctx.move_id == data::move_id::CLEARSMOG {
-            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                t.boosts = [0; 7];
-            }
-            self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
-            pmon!(self, "-clearboost", ctx.tside, ctx.tslot);
-        }
         // Jaw Lock — PS data/moves.ts:9789 jawlock onHit:
         // `source.addVolatile('trapped', target, move, 'trapper')` then
         // `target.addVolatile('trapped', source, move, 'trapper')`. Each side
@@ -16572,6 +16564,16 @@ self.trigger_emergency_exits();
         self.apply_drain_heal(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, m, hit_sub, drained);
 
 
+        // Clear Smog onHit (data/moves.ts clearsmog): also on a target the hit KO'd.
+        // runMoveEffects runs the move's singleEvent('Hit') before runEvent('Hit'),
+        // so a crit's Anger Point +6 survives it.
+        if !hit_sub && ctx.move_id == data::move_id::CLEARSMOG {
+            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                t.boosts = [0; 7];
+            }
+            self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
+            pmon!(self, "-clearboost", ctx.tside, ctx.tslot);
+        }
         // Anger Point onHit, runEvent('Hit') before the secondaries
         // (data/abilities.ts angerpoint; sim/battle-actions.ts runMoveEffects).
         let hit_crit = if hit_idx == 0 { ctx.crit } else { self.last_hit_crit };
