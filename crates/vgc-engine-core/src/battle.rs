@@ -6529,6 +6529,7 @@ self.trigger_emergency_exits();
                 }
                 let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) else { continue };
                 m.terastallized = true;
+                m.apparent_tera = true;
                 self.side_mut(side).conditions.tera_used = true;
                 // terastallize (sim/battle-actions.ts:1931-1967).
                 if self.plog() {

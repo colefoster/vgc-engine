@@ -655,6 +655,12 @@ pub struct Pokemon {
     /// formula still reads `level`.
     #[serde(default)]
     pub stats_at_50: bool,
+    /// PS `apparentType` is the Tera type: set when it Terastallizes,
+    /// reset when it leaves the field (clearVolatile's setSpecies). An
+    /// Illusion wearing this mon shows the Tera type once, at nextTurn
+    /// (sim/battle.ts endTurn).
+    #[serde(default)]
+    pub apparent_tera: bool,
     /// This individual's gender. Resolved at team build via PS precedence
     /// (explicit set gender → species fixed gender → ratio'd). For a
     /// ratio'd species with no explicit gender this is `Gender::Random`
@@ -1167,6 +1173,7 @@ impl Pokemon {
             level,
             happiness: 255,
             stats_at_50: false,
+            apparent_tera: false,
             gender,
             moves,
             pp,
