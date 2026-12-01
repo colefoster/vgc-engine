@@ -909,6 +909,19 @@ pub fn aura_wheel_type(attacker: &Pokemon) -> u8 {
     }
 }
 
+/// Ivy Cudgel's type — PS data/moves.ts ivycudgel `onModifyType`: Water,
+/// Fire or Rock for the Wellspring, Hearthflame or Cornerstone Ogerpon
+/// (their Tera formes too), Grass otherwise.
+pub fn ivy_cudgel_type(attacker: &Pokemon) -> u8 {
+    use data::species_id as sp;
+    match attacker.species_id {
+        sp::OGERPONWELLSPRING | sp::OGERPONWELLSPRINGTERA => 2,
+        sp::OGERPONHEARTHFLAME | sp::OGERPONHEARTHFLAMETERA => 1,
+        sp::OGERPONCORNERSTONE | sp::OGERPONCORNERSTONETERA => 12,
+        _ => 4,
+    }
+}
+
 /// The weather `mon` sees: PS sim/pokemon.ts:2199-2205 Pokemon.effectiveWeather
 /// returns '' for Sun/Rain to a Utility Umbrella holder. `ctx.weather` is the
 /// field weather; each consumer applies the umbrella of the Pokemon PS asks
@@ -987,6 +1000,8 @@ fn base_move_type_in_ctx(
         }
     } else if move_id == data::move_id::AURAWHEEL {
         aura_wheel_type(attacker)
+    } else if move_id == data::move_id::IVYCUDGEL {
+        ivy_cudgel_type(attacker)
     } else {
         m.type_
     }
@@ -1121,6 +1136,8 @@ pub(crate) fn calculate_damage_with_bp(
         (ty, m.base_power as u32)
     } else if move_id == data::move_id::AURAWHEEL {
         (aura_wheel_type(attacker), m.base_power as u32)
+    } else if move_id == data::move_id::IVYCUDGEL {
+        (ivy_cudgel_type(attacker), m.base_power as u32)
     } else if move_id == data::move_id::HARDPRESS {
         // PS data/moves.ts hardpress basePowerCallback:
         // floor(floor((100 * (100 * floor(hp * 4096 / maxhp)) + 2047) / 4096) / 100) || 1.

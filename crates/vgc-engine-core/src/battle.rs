@@ -10177,6 +10177,14 @@ self.trigger_emergency_exits();
         if move_id == data::move_id::TERABLAST && attacker.terastallized {
             self.p_attr(&format!("[anim] Tera Blast {}", crate::battle_protocol::tera_name(attacker.tera_type)));
         }
+        // ivycudgel onPrepareHit: a non-Grass Ivy Cudgel names its type
+        // (data/moves.ts ivycudgel).
+        if move_id == data::move_id::IVYCUDGEL {
+            let t = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
+            if t != 4 {
+                self.p_attr(&format!("[anim] Ivy Cudgel {}", crate::battle_protocol::type_name(t)));
+            }
+        }
         let m = &m_owned;
 
         // 2c. Two-turn charge / semi-invulnerable moves (Solar Beam family
@@ -17471,6 +17479,8 @@ self.trigger_emergency_exits();
             // before the RedirectTarget event reads `move.type`.
             let redirect_type = if move_id == data::move_id::AURAWHEEL {
                 crate::damage::aura_wheel_type(attacker)
+            } else if move_id == data::move_id::IVYCUDGEL {
+                crate::damage::ivy_cudgel_type(attacker)
             } else {
                 m.type_
             };
