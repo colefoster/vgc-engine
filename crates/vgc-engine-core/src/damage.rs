@@ -637,7 +637,8 @@ const TYPE_FIGHTING: u8 = 6;
 const TYPE_GHOST: usize = 13;
 
 /// `effectiveness_base` plus the type Trick-or-Treat / Forest's Curse added
-/// (sim/pokemon.ts getTypes includes addedType).
+/// (sim/pokemon.ts getTypes includes addedType), which a non-Stellar
+/// Terastallized mon's getTypes leaves out (it returns the Tera type alone).
 fn effectiveness_inner(
     move_id: u16,
     move_type: u8,
