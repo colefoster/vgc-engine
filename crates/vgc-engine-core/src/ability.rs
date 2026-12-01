@@ -635,11 +635,12 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if late {
         battle.p_air_balloon_late(side, slot);
     }
-    // Cloud Nine / Air Lock announce from onSwitchIn, so a Skill Swap or other
-    // setAbility onStart stays silent (data/abilities.ts cloudnine, airlock).
-    if let Some(ab) = battle.side(side).active_mon(slot as usize).map(|m| m.effective_ability_id()) {
+    // cloudnine / airlock print in onSwitchIn, then call onStart: a Trace, Skill
+    // Swap or Role Play acquisition runs onStart alone (data/abilities.ts).
+    if battle.plog() {
+        let ab = battle.side(side).active_mon(slot as usize).map_or(u16::MAX, |m| m.effective_ability_id());
         if matches!(ab, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
-            battle.p_ability_announce(side, slot, ab);
+            pmon!(battle, "-ability", side, slot, "|{}", crate::battle_protocol::ability_name(ab));
         }
     }
     on_start(battle, side, slot);
@@ -654,7 +655,8 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
         }
     }
     if !late {
-        battle.p_air_balloon(side, slot);
+        // A batch defers a positive-priority holder's balloon (batch_balloons_before).
+        battle.p_air_balloon_late(side, slot);
     }
 }
 
@@ -667,13 +669,14 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
-    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
-        battle.p_ability_announce(side, slot, ability_id);
-    }
+    battle.p_ability_announce(side, slot, ability_id);
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
-        let fallen = battle.side(side).total_fainted().min(5);
+        // side.totalFainted counts a faint at faintMessages: a holder that this
+        // hit knocked out (Wandering Spirit) is not one of its own fallen yet.
+        let pending_self = battle.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) as u8;
+        let fallen = battle.side(side).total_fainted().saturating_sub(pending_self).min(5);
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.supreme_overlord_fallen = fallen;
         }
@@ -2736,10 +2739,13 @@ pub(crate) fn on_damaging_hit_parts(
                 .active_mon(attacker_slot as usize)
                 .map(current_ability)
                 .unwrap_or(u16::MAX);
+            // setAbility needs hp (sim/pokemon.ts setAbility): a Destiny Bond the
+            // hit triggered hasn't knocked the attacker out yet in PS.
             let attacker_alive = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
-                .is_some_and(|a| a.is_alive());
+                .is_some_and(|a| a.is_alive())
+                || battle.destiny_bond_downed & (1 << (attacker_side as u8 * 2 + attacker_slot.min(1))) != 0;
             // Ability Shield on the attacker blocks Mummy / Lingering
             // Aroma from rewriting their ability — PS `onSetAbility`.
             let attacker_shielded = battle
@@ -2923,21 +2929,8 @@ pub(crate) fn on_damaging_hit_parts(
         }
     }
 
-    // Magician — PS data/abilities.ts:magician `onAfterMoveSecondarySelf`:
-    // after the holder's DAMAGING move hits, if the holder has NO item it
-    // steals the target's item. takeItem fails for Sticky Hold holders and
-    // unremovable items (a mon's own Mega Stone), and the steal is skipped on
-    // Fling (the item was already flung). On a multihit move this naturally
-    // fires once: after the first steal the holder is no longer item-less.
-    // Hoopa / Delphox / Klefki signature. Bulbapedia:
-    // <https://bulbapedia.bulbagarden.net/wiki/Magician_(Ability)>.
-    // Thief's and Covet's own onAfterHit takes the item first, earlier in the hit
-    // (data/moves.ts thief, covet): the holder's hands are full by AfterMoveSecondarySelf.
-    if attacker_ability_id == data::ability_id::MAGICIAN && target_alive
-        && !matches!(move_id, data::move_id::THIEF | data::move_id::COVET)
-    {
-        magician_steal(battle, target_side, target_slot, move_id, attacker_side, attacker_slot);
-    }
+    // Magician (data/abilities.ts magician onAfterMoveSecondarySelf) runs once the
+    // move is over, after its recoil: see the move's closing steps in battle.rs.
 
 }
 

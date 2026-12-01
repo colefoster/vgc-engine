@@ -976,6 +976,9 @@ impl Battle {
                 pmon!(self, "-hitcount", side, sl, "|{n}");
             }
         }
+        if self.protocol.log().is_some_and(|l| l.ended) {
+            self.attract_update_past_end();
+        }
     }
 
     /// `|-activate|..|ability: Emergency Exit|` once per action
@@ -1103,7 +1106,9 @@ impl Battle {
             data::ability_id::FLASHFIRE if !fainting && m.volatiles.has(crate::pokemon::VolatileKind::FlashFire) => {
                 pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
             }
-            data::ability_id::SUPREMEOVERLORD => {
+            // A switch-out sets beingCalledBack, which skips the line
+            // (sim/battle-actions.ts switchIn).
+            data::ability_id::SUPREMEOVERLORD if fainting => {
                 // No line without fallen allies (data/abilities.ts supremeoverlord
                 // onEnd, PS d39cea805).
                 let n = m.supreme_overlord_fallen;
@@ -1235,6 +1240,12 @@ impl Battle {
                 self.p_push(format!("|-immune|{id}|[from] ability: Soundproof"));
                 continue;
             }
+            // healbell onHit's Good as Gold check (data/moves.ts healbell).
+            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::GOODASGOLD {
+                let id = self.p_ident_idx(side, i);
+                self.p_push(format!("|-immune|{id}|[from] ability: Good as Gold"));
+                continue;
+            }
             let st = status_id(mon.status);
             if !st.is_empty() {
                 let id = self.p_ident_idx(side, i);
@@ -1322,10 +1333,13 @@ impl Battle {
             Status::Poison | Status::Toxic => Some((data::ability_id::PASTELVEIL, "Pastel Veil")),
             _ => None,
         };
+        // Uproar's onAnySetStatus ran first and printed its own `-fail`
+        // (try_set_status_from_src): a slower Sweet Veil never sees the event.
+        if status == Status::Sleep && self.any_uproar() && self.uproar_ahead_of_sweet_veil(side) {
+            return;
+        }
         if let Some((veil, name)) = veil {
-            let holder = (0..self.format().active_count() as u8).find(|&sl| {
-                self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == veil)
-            });
+            let holder = self.fastest_ally_holder(side, veil);
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
                 let of = self.p_ident(side, h);
                 pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
@@ -1517,11 +1531,7 @@ impl Battle {
             self.p_push(format!("|-fieldend|{t}"));
             // clearTerrain's TerrainChange event (sim/field.ts): Mimicry.
             let terrain = std::mem::replace(&mut self.terrain, crate::terrain::Terrain::None);
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..self.format().active_count() as u8 {
-                    self.apply_mimicry(side, slot);
-                }
-            }
+            self.apply_mimicry_all();
             self.terrain = terrain;
         }
     }
@@ -1555,8 +1565,6 @@ impl Battle {
                 | a::TURBOBLAZE
                 | a::PRESSURE
                 | a::UNNERVE
-                | a::AIRLOCK
-                | a::CLOUDNINE
                 | a::FAIRYAURA
                 | a::DARKAURA
                 | a::AURABREAK
