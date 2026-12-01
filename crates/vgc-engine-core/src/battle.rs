@@ -6593,6 +6593,9 @@ self.trigger_emergency_exits();
                             })
                     })
                 {
+                    // The callback's addVolatile(id) on the user, its own source:
+                    // the Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                    self.ps_try_add_volatile_ties((side, actor_slot), (side, actor_slot));
                     self.ps_active_ties(false, "shuffle");
                     let i = self.side(side).active[actor_slot as usize] as usize;
                     let id = self.side(side).team[i].moves[move_slot as usize];
