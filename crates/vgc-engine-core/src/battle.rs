@@ -8426,8 +8426,10 @@ self.trigger_emergency_exits();
                 return;
             }
             let mg = crate::ability::has_magic_guard(mon);
-            // Rock type index = 12 per build.rs TYPE_NAMES order.
-            let eff = crate::damage::type_effectiveness(12, mon.species());
+            // Rock type index = 12 per build.rs TYPE_NAMES order. runEffectiveness
+            // reads getTypes: a Tera type, a type change (data/moves.ts
+            // stealthrock condition onSwitchIn).
+            let eff = crate::damage::effectiveness_for_move_type(data::move_id::STEALTHROCK, 12, mon);
             let (num, den) = match eff {
                 crate::damage::TypeEff::Immune => (0, 1),
                 crate::damage::TypeEff::EighthX => (1, 8),
