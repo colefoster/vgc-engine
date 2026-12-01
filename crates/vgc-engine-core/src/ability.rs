@@ -1275,6 +1275,20 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.apply_boosts(side, slot, &[(0, 1)], side, slot);
     }
 
+    // Intrepid Sword / Dauntless Shield (data/abilities.ts intrepidsword,
+    // dauntlessshield): +1 Atk / Def, once per battle.
+    if matches!(ability_id, data::ability_id::INTREPIDSWORD | data::ability_id::DAUNTLESSSHIELD) {
+        let sword = ability_id == data::ability_id::INTREPIDSWORD;
+        let first = battle.side_mut(side).active_mon_mut(slot as usize).is_some_and(|m| {
+            let f = if sword { &mut m.sword_boost } else { &mut m.shield_boost };
+            !std::mem::replace(f, true)
+        });
+        if first {
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(side, slot, &[(if sword { 0 } else { 1 }, 1)], side, slot);
+        }
+    }
+
     // Supersweet Syrup (Dipplin / Hydrapple) — PS `data/abilities.ts:4704`
     // `onStart`:
     //   if (pokemon.syrupTriggered) return;

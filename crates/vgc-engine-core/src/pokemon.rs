@@ -1074,6 +1074,12 @@ pub struct Pokemon {
     /// Cleared by the ability's End and rebuilt on switch-in.
     #[serde(default)]
     pub unnerved: bool,
+    /// PS `pokemon.swordBoost` / `shieldBoost` (sim/pokemon.ts:282-283):
+    /// Intrepid Sword / Dauntless Shield boosted once this battle.
+    #[serde(default)]
+    pub sword_boost: bool,
+    #[serde(default)]
+    pub shield_boost: bool,
     /// PS `pokemon.addedType` (Trick-or-Treat, Forest's Curse); 255 = none. setType
     /// and switching out clear it.
     #[serde(default = "no_added_type")]
@@ -1234,6 +1240,8 @@ impl Pokemon {
             ssa_contact: false,
             ripen_weaken: false,
             unnerved: false,
+            sword_boost: false,
+            shield_boost: false,
             added_type: 255,
             type_unseen: false,
             borrowed_slot: (u16::MAX, 0),
