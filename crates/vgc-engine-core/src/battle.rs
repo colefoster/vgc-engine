@@ -22384,7 +22384,9 @@ self.trigger_emergency_exits();
             && (source_side, source_slot) != (side, slot)
             && matches!(status, Status::Poison | Status::Toxic)
             && self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
-                m.effective_ability_id() == data::ability_id::POISONPUPPETEER && m.species().num == 1025
+                // `source.baseSpecies`: a Ditto transformed into Pecharunt is still a Ditto.
+                let base = m.transform_base.map_or(m.species_id, |t| t.species_id);
+                m.effective_ability_id() == data::ability_id::POISONPUPPETEER && data::SPECIES[base as usize].num == 1025
             })
         {
             self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
