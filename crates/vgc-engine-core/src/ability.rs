@@ -533,6 +533,10 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8)
         if is_unsuppressable_ability(ab) || has_ability_shield(m) || !m.is_alive() {
             continue;
         }
+        // unnerve onStart returns once it has announced (abilityState.unnerved).
+        if m.effective_ability_id() == data::ability_id::UNNERVE && m.unnerved {
+            continue;
+        }
         on_start(battle, s, sl);
     }
 }
@@ -717,9 +721,12 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
-    let quiet = ability_id == data::ability_id::UNNERVE
-        && battle.side_mut(side).active_mon_mut(slot as usize).is_some_and(|m| std::mem::replace(&mut m.unnerved, true));
-    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) && !quiet {
+    if ability_id == data::ability_id::UNNERVE {
+        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+            m.unnerved = true;
+        }
+    }
+    if !matches!(ability_id, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
         battle.p_ability_announce(side, slot, ability_id);
     }
     // neutralizinggas onSwitchIn: each active's Ability Shield blocks it, and
