@@ -2716,10 +2716,12 @@ impl Battle {
             // The acting half must be a Tatsugiri with Commander. PS keys the
             // handler on the ability and checks `baseSpecies === 'Tatsugiri'`;
             // all Tatsugiri formes share national-dex num 978.
+            // baseSpecies: a Transformed mon keeps its own (sim/pokemon.ts transformInto).
+            let base_num = |m: &Pokemon| data::SPECIES[m.transform_base.as_ref().map_or(m.species_id, |t| t.species_id) as usize].num;
             let (is_commander_tatsu, commanding) = match self.side(side).active_mon(slot as usize) {
                 Some(m) => (
                     m.effective_ability_id() == data::ability_id::COMMANDER
-                        && data::SPECIES[m.species_id as usize].num == 978,
+                        && base_num(m) == 978,
                     m.commanding,
                 ),
                 None => continue,
@@ -2731,7 +2733,7 @@ impl Battle {
             let ally_is_live_dondozo = self
                 .side(side)
                 .active_mon(ally_slot as usize)
-                .is_some_and(|a| a.is_alive() && data::SPECIES[a.species_id as usize].num == 977);
+                .is_some_and(|a| a.is_alive() && base_num(a) == 977);
             if !commanding {
                 // Trigger: both present & alive, Dondozo not already commanded.
                 let tatsu_alive = self
