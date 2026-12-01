@@ -6223,6 +6223,7 @@ self.trigger_emergency_exits();
         }
         let _ = self.ps_get_target_draw(side, slot, move_id, target);
         let m = self.moves()[move_id as usize];
+        self.ps_event_ties(crate::ps_events::PsEvent::BeforeMove, (side, slot), None);
         // 253: no move slot (Disable / a Choice lock compare slots).
         if matches!(self.check_pre_move_status(side, slot, move_id, 253, &m, &attacker, target), PreMoveOutcome::Abort) {
             if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -10184,10 +10185,11 @@ self.trigger_emergency_exits();
             }
             // runMove's BeforeMove sorts every handler before mustrecharge
             // (priority 11) stops it: Heal Block and Throat Chop still tie at 6
-            // (data/conditions.ts mustrecharge, sim/battle.ts runEvent).
+            // (data/conditions.ts mustrecharge, sim/battle.ts runEvent). The
+            // flag is already down here; it never ties.
             #[cfg(feature = "ps-rng")]
-            if !called && self.rng.is_ps() && attacker.heal_block_turns() > 0 && attacker.throat_chop_turns() > 0 {
-                let _ = self.rng.ps_random_range("shuffle", 0, 2);
+            if !called {
+                self.ps_event_ties(crate::ps_events::PsEvent::BeforeMove, (actor_side, actor_slot), None);
             }
             pmon!(self, "cant", actor_side, actor_slot, "|recharge");
             return;
@@ -10293,14 +10295,15 @@ self.trigger_emergency_exits();
         // para, confusion 33% gate + self-hit damage roll, attract 50% gate)
         // stay in-place inside the extracted method so PsGen5 draw identity
         // is preserved. See `check_pre_move_status`.
-        // Heal Block and Throat Chop's onBeforeMove tie at priority 6 on the holder
-        // (data/moves.ts healblock, throatchop; sim/battle.ts speedSort).
+        // runMove's runEvent('BeforeMove') sorts every handler before any runs
+        // (sim/battle-actions.ts runMove, sim/battle.ts speedSort): Heal Block
+        // and Throat Chop tie at priority 6 on the holder, two foes' Imprison at 4.
         // A Dancer's copy goes through runMove's BeforeMove too
         // (sim/battle-actions.ts runMove, `externalMove`).
         let before_move = !called || self.dancing;
         #[cfg(feature = "ps-rng")]
-        if before_move && self.rng.is_ps() && attacker.heal_block_turns() > 0 && attacker.throat_chop_turns() > 0 {
-            let _ = self.rng.ps_random_range("shuffle", 0, 2);
+        if before_move {
+            self.ps_event_ties(crate::ps_events::PsEvent::BeforeMove, (actor_side, actor_slot), None);
         }
         if before_move && matches!(
             self.check_pre_move_status(

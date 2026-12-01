@@ -33,6 +33,7 @@ pub(crate) enum PsEvent {
     Immunity,
     TryMove,
     SetStatus,
+    BeforeMove,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -58,6 +59,7 @@ pub(crate) enum PsHandlerKind {
     SideCondition,
     Weather,
     Terrain,
+    PseudoWeather,
 }
 
 /// One collected handler: its sort key, what it is, and its holder (the
@@ -150,6 +152,10 @@ impl Battle {
             (PsEvent::Immunity, Weather::Sun) => h.push(field((0, 0, 5), PsHandlerKind::Weather)),
             _ => {}
         }
+        // gravity onBeforeMovePriority 6 (data/moves.ts gravity condition).
+        if ev == PsEvent::BeforeMove && self.gravity_turns > 0 {
+            h.push(field((6, 0, 5), PsHandlerKind::PseudoWeather));
+        }
         match (ev, self.terrain) {
             (_, Terrain::None) => {}
             (PsEvent::BasePower, _) => h.push(field((6, 0, 0), PsHandlerKind::Terrain)),
@@ -218,6 +224,36 @@ impl Battle {
             if ev == E::ModifySpe && m.status == crate::pokemon::Status::Paralysis {
                 push((-101, spe, 0), PsHandlerKind::Status);
             }
+            if ev == E::BeforeMove {
+                // onBeforeMovePriority: par 1, slp / frz 10 (data/conditions.ts).
+                use crate::pokemon::Status as S;
+                match m.status {
+                    S::Paralysis => push((1, spe, 0), PsHandlerKind::Status),
+                    S::Sleep | S::Freeze => push((10, spe, 0), PsHandlerKind::Status),
+                    _ => {}
+                }
+                // The volatiles' onBeforeMovePriority (data/conditions.ts
+                // mustrecharge 11, flinch 8, confusion 3; data/moves.ts
+                // glaiverush 100, disable 7, healblock 6, throatchop 6,
+                // taunt 5, attract 2, destinybond -1).
+                let vols = [
+                    (m.must_recharge, 11),
+                    (m.volatiles.has(V::GlaiveRush), 100),
+                    (m.volatiles.has(V::Flinch), 8),
+                    (m.volatiles.has(V::Disable), 7),
+                    (m.volatiles.has(V::HealBlock), 6),
+                    (m.volatiles.has(V::ThroatChop), 6),
+                    (m.volatiles.has(V::Taunt), 5),
+                    (m.volatiles.has(V::Confusion), 3),
+                    (m.volatiles.has(V::Attract), 2),
+                    (m.volatiles.has(V::DestinyBond), -1),
+                ];
+                for (on, p) in vols {
+                    if on {
+                        push((p, spe, 2), PsHandlerKind::Volatile);
+                    }
+                }
+            }
             // Volatiles: flashfire, protosynthesis / quarkdrive (every stat
             // event; the callback picks the stat), unburden, helpinghand,
             // charge, foresight / miracleeye.
@@ -235,6 +271,7 @@ impl Battle {
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // uproar's onAnySetStatus is a prefixed handler (below).
                 E::SetStatus => [(false, 0), (false, 0), (false, 0)],
+                E::BeforeMove => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
                     (matches!(m.semi_invuln, 1 | 2), 0),
@@ -247,6 +284,10 @@ impl Battle {
                     push((p, spe, 2), PsHandlerKind::Volatile);
                 }
             }
+        }
+        // imprison onFoeBeforeMovePriority 4 (data/moves.ts imprison condition).
+        if ev == E::BeforeMove && pre == PsPrefix::Foe && m.volatiles.has(V::Imprison) {
+            push((4, spe, 2), PsHandlerKind::Volatile);
         }
         // uproar onAnySetStatus (data/moves.ts uproar condition).
         if ev == E::SetStatus && pre == PsPrefix::Any && m.volatiles.has(V::Uproar) {
@@ -461,6 +502,11 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::SetStatus, P::Ally) => match id {
             X::FLOWERVEIL | X::PASTELVEIL | X::SWEETVEIL => 0,
+            _ => return None,
+        },
+        (E::BeforeMove, P::On) => match id {
+            X::TRUANT => 9,
+            X::GORILLATACTICS => 0,
             _ => return None,
         },
         (E::TryMove, P::Any) => match id {
