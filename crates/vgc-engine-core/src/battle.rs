@@ -16578,6 +16578,95 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// runEvent('AfterMoveSecondary', targets) collects every target's
+    /// handlers and speed-sorts them together: Eject Button (priority 2),
+    /// then frz (subOrder 2), the abilities (7) and the items (8) by the
+    /// holder's speed, ties in collection order (sim/battle.ts
+    /// findEventHandlers, resolvePriority, speedSort). Returns the pending targets' Eject
+    /// Buttons in that order (255 = none) and the targets in the order of
+    /// their other handlers, the rest after them.
+    fn after_secondary_order(&mut self) -> ([u8; 3], [u8; 3]) {
+        // ((priority, speed, subOrder), target index, Eject Button)
+        let mut h = [((0i64, 0i64, 0i64), 0u8, false); 12];
+        let mut n = 0;
+        for i in 0..3u8 {
+            let Some((ts, tsl, ..)) = self.after_secondary_pending[i as usize] else { continue };
+            let Some(m) = self.side(ts).active_mon(tsl as usize) else { continue };
+            // handler.speed: the holder's `speed` as of the last updateSpeed.
+            #[cfg(feature = "ps-rng")]
+            let spe = if self.rng.is_ps() { self.ps_speed(ts, tsl as usize).unwrap_or(0) } else { self.p_res_speed(ts, tsl) };
+            #[cfg(not(feature = "ps-rng"))]
+            let spe = self.p_res_speed(ts, tsl);
+            // getStatus / getAbility / getItem: the held effect, suppressed or not.
+            let mut push = |k: (i64, i64, i64), eb: bool| {
+                if n < h.len() {
+                    h[n] = (k, i, eb);
+                    n += 1;
+                }
+            };
+            if m.status == Status::Freeze {
+                push((0, spe, 2), false);
+            }
+            if matches!(current_ability(m), data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET) {
+                push((0, spe, 7), false);
+            }
+            match m.item_id {
+                data::item_id::EJECTBUTTON => push((2, spe, 8), true),
+                data::item_id::KEEBERRY | data::item_id::MARANGABERRY | data::item_id::REDCARD => push((0, spe, 8), false),
+                _ => {}
+            }
+        }
+        // comparePriority: priority desc, speed desc, subOrder asc (sim/battle.ts speedSort).
+        let key = |x: &((i64, i64, i64), u8, bool)| (-x.0 .0, -x.0 .1, x.0 .2);
+        let list = &mut h[..n];
+        let mut sorted = 0;
+        while sorted + 1 < n {
+            let mut next = [0usize; 12];
+            let mut len = 1;
+            next[0] = sorted;
+            for i in sorted + 1..n {
+                match key(&list[next[0]]).cmp(&key(&list[i])) {
+                    std::cmp::Ordering::Less => {}
+                    std::cmp::Ordering::Greater => {
+                        next[0] = i;
+                        len = 1;
+                    }
+                    std::cmp::Ordering::Equal => {
+                        next[len] = i;
+                        len += 1;
+                    }
+                }
+            }
+            for (t, &index) in next[..len].iter().enumerate() {
+                if index != sorted + t {
+                    list.swap(sorted + t, index);
+                }
+            }
+            // PS shuffles a tie here. Not drawn: for a spread move (the only
+            // way to have two targets) the engine draws the hit loop's
+            // Updates, which come first in PS, after the move resolved.
+            sorted += len;
+        }
+        let (mut eject, mut targets) = ([255u8; 3], [255u8; 3]);
+        let (mut ne, mut nt) = (0, 0);
+        for x in list.iter() {
+            if x.2 {
+                eject[ne] = x.1;
+                ne += 1;
+            } else if !targets[..nt].contains(&x.1) {
+                targets[nt] = x.1;
+                nt += 1;
+            }
+        }
+        for i in 0..3u8 {
+            if !targets[..nt].contains(&i) {
+                targets[nt] = i;
+                nt += 1;
+            }
+        }
+        (eject, targets)
+    }
+
     /// Pickpocket's onAfterMoveSecondary (data/abilities.ts pickpocket): an
     /// itemless holder takes the item of the mon that made contact.
     fn try_pickpocket(&mut self, tside: SideRef, tslot: u8, source_side: SideRef, source_slot: u8, move_id: u16) {
@@ -19585,14 +19674,11 @@ self.trigger_emergency_exits();
         // priority first: Eject Button's onAfterMoveSecondaryPriority 2 puts each
         // target's ahead of another target's Red Card, Pickpocket or thaw
         // (sim/battle.ts runEvent's speedSort; data/items.ts ejectbutton, redcard).
+        let (eject_order, target_order) = self.after_secondary_order();
         if self.after_secondary_pending.iter().flatten().count() > 1 {
-            // Within that priority the holders go fastest first: the first
-            // Eject Button to activate stops the rest (data/items.ts
+            // Within that priority the holders go fastest first: the first Eject Button to activate stops the rest (data/items.ts
             // ejectbutton: `pokemon.switchFlag` on any active).
-            let mut idx = [0usize, 1, 2];
-            let speed = |b: &Self, i: usize| b.after_secondary_pending[i].map_or(i64::MIN, |(ts, tsl, ..)| b.p_res_speed(ts, tsl));
-            idx.sort_by_key(|&i| std::cmp::Reverse(speed(self, i)));
-            for i in idx {
+            for i in eject_order.into_iter().filter(|&i| i < 3).map(usize::from) {
                 let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i] else { continue };
                 if self.side(ts).active_mon(tsl as usize).is_some_and(|t| t.effective_item_id() == data::item_id::EJECTBUTTON) {
                     self.p_set_hit(255);
@@ -19601,7 +19687,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        for i in 0..self.after_secondary_pending.len() {
+        for i in target_order.into_iter().map(usize::from) {
             if let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i].take() {
                 hit_targets[n_hit_targets] = (ts, tsl);
                 n_hit_targets += 1;
