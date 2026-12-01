@@ -452,6 +452,11 @@ pub struct Battle {
     /// 1 HP, Disguise): PS's damage is the number 0, which still counts as a hit.
     #[serde(default)]
     pub(crate) zero_hit_this_move: bool,
+    /// An Eject Button the current move set off cancelled its user's
+    /// selfSwitch (data/items.ts ejectbutton `source.switchFlag = false`;
+    /// Champions' copy keeps it).
+    #[serde(default)]
+    pub(crate) eject_cancel_self_switch: bool,
     /// Per active seat (side * 2 + slot): the seats that damaged it this turn
     /// (Pokemon.attackedBy, for Avalanche and Revenge).
     #[serde(default)]
@@ -1264,6 +1269,7 @@ impl Battle {
             decision_phases: false,
             champions: false,
             zero_hit_this_move: false,
+            eject_cancel_self_switch: false,
             ps_damaged_by: [0; 4],
             move_sub_absorbed: 0,
             ps_no_maybe_trap: false,
@@ -10084,6 +10090,7 @@ self.trigger_emergency_exits();
 
         self.disguise_hit_this_move = false;
         self.zero_hit_this_move = false;
+        self.eject_cancel_self_switch = false;
         self.berserk_unchecked = 0;
         self.multihit_now = false;
         self.double_shock_hit = false;
@@ -17281,9 +17288,9 @@ self.trigger_emergency_exits();
             if !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
-                let _ = crate::item::try_consume_eject_button(
-                    self, tside, tslot,
-                );
+                if crate::item::try_consume_eject_button(self, tside, tslot) && !self.champions {
+                    self.eject_cancel_self_switch = true;
+                }
             }
         }
     }
@@ -17778,7 +17785,7 @@ self.trigger_emergency_exits();
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
                 .is_some_and(|a| a.is_alive());
-            if still_alive && self.has_eligible_bench(actor_side) {
+            if still_alive && self.has_eligible_bench(actor_side) && !self.eject_cancel_self_switch {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.set_pending_self_switch(true);
                 }

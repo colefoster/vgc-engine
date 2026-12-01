@@ -151,6 +151,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("primal_weather_src", serde_json::json!(255)),
                     ("effect_order", serde_json::json!(0)),
                     ("disguise_hit_this_move", serde_json::json!(false)),
+                    ("eject_cancel_self_switch", serde_json::json!(false)),
                     ("fling_pending", serde_json::Value::Null),
                     ("healing_wish", serde_json::json!([[false, false], [false, false]])),
                     ("last_hit_crit", serde_json::json!(false)),
