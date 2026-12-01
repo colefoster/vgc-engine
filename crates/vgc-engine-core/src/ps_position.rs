@@ -13,7 +13,7 @@
 //! caller wants each player to have seen.
 
 use crate::battle::Battle;
-use crate::battle_protocol::{base_species_name, preview_details, terrain_name, type_name, weather_id};
+use crate::battle_protocol::{base_species_name, preview_details, terrain_name, tera_name, weather_id};
 use crate::data;
 use crate::pokemon::VolatileKind;
 use crate::protocol::{ProtocolLog, ProtocolOptions, SyncKind};
@@ -584,8 +584,8 @@ impl Battle {
                 }
                 let m = m.clone();
                 let id = self.p_ident(side, slot);
-                if m.terastallized && m.tera_type != 255 {
-                    self.p_push(format!("|-terastallize|{id}|{}", type_name(m.tera_type)));
+                if m.terastallized {
+                    self.p_push(format!("|-terastallize|{id}|{}", tera_name(m.tera_type)));
                 }
                 const STATS: [&str; 7] = ["atk", "def", "spa", "spd", "spe", "accuracy", "evasion"];
                 for (k, &b) in m.boosts.iter().enumerate() {

@@ -6520,7 +6520,7 @@ self.trigger_emergency_exits();
                 // terastallize (sim/battle-actions.ts:1931-1967).
                 if self.plog() {
                     let t = self.side(side).active_mon(actor_slot as usize).map_or(255, |m| m.tera_type);
-                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::type_name(t));
+                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_name(t));
                 }
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
