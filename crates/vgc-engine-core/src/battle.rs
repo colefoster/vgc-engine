@@ -5800,9 +5800,19 @@ self.trigger_emergency_exits();
             if tracks && alive_at(self, t) {
                 return None;
             }
-            // The user's own location never validates (sim/battle.ts
-            // validTargetLoc): an Encore-swapped self move's targetLoc.
-            if matches!(tcode, 0 | 2 | 4 | 10 | 14) && !(t.side == side && t.slot == slot) {
+            // The user's own location (an Encore-swapped self move's targetLoc,
+            // an ally's after Ally Switch): getTarget gives no target, except
+            // during a two-turn move or Ice Ball / Rollout, when it never
+            // validates and getRandomTarget picks (sim/battle.ts getTarget).
+            let own_loc = t.side == side && t.slot == slot;
+            if own_loc && matches!(tcode, 0 | 2 | 10) {
+                let rolling = user.lockin_turns > 0
+                    && user.moves.get(user.lockin_move_slot as usize).is_some_and(|&id| matches!(id, data::move_id::ICEBALL | data::move_id::ROLLOUT));
+                if user.charging_turns == 0 && !rolling {
+                    return None;
+                }
+            }
+            if matches!(tcode, 0 | 2 | 4 | 10 | 14) && !own_loc {
                 if alive_at(self, t) || t.side == side {
                     return None; // living target, or a fainted ally (no retarget)
                 }
