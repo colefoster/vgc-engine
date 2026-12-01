@@ -9775,10 +9775,11 @@ self.trigger_emergency_exits();
                 && matches!(attacker.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL);
             // useMoveInner's getRandomTarget reads the dex's `normal` for a called
             // Curse: only resolveAction turns a non-Ghost's into 'self'.
-            if called && move_id == data::move_id::CURSE && {
+            let called_curse = called && move_id == data::move_id::CURSE && {
                 let (types, n) = attacker.effective_types();
                 !(types[..n as usize].contains(&13) || attacker.added_type == 13)
-            } {
+            };
+            if called_curse {
                 let foe = actor_side.opposing();
                 let n_active = self.format().active_count();
                 let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive())).count();
@@ -9792,6 +9793,9 @@ self.trigger_emergency_exits();
                 // runMove's getTarget ran for the queued move, before Encore's
                 // getRandomTarget (encore_override).
                 target
+            } else if called_curse {
+                // useMoveInner's one getRandomTarget, drawn above.
+                None
             } else {
                 self.ps_get_target_draw(actor_side, actor_slot, move_id, target)
             };
