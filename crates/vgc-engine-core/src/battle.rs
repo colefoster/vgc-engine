@@ -24518,8 +24518,22 @@ self.trigger_emergency_exits();
                     let uproar = [SideRef::P1, SideRef::P2].iter().any(|&sd| {
                         (0..self.format().active_count()).any(|sl| self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar)))
                     });
+                    // sweetveil onAllySetStatus: the holder's handler has a speed and
+                    // runs ahead of the terrain's (data/abilities.ts sweetveil). It only
+                    // sees the event on a mon with no status (sim/pokemon.ts setStatus).
+                    let veil = if uproar || self.side(side).active_mon(slot as usize).is_none_or(|m| m.status != Status::None) {
+                        None
+                    } else {
+                        self.fastest_ally_holder(side, data::ability_id::SWEETVEIL)
+                    };
                     match self.terrain {
                         _ if uproar => {}
+                        _ if veil.is_some() => {
+                            if let Some(h) = veil.filter(|_| self.plog()) {
+                                let of = self.p_ident(side, h);
+                                pmon!(self, "-block", side, slot, "|ability: Sweet Veil|[of] {of}");
+                            }
+                        }
                         crate::terrain::Terrain::Misty if grounded => pmon!(self, "-activate", side, slot, "|move: Misty Terrain"),
                         crate::terrain::Terrain::Electric if grounded => pmon!(self, "-activate", side, slot, "|move: Electric Terrain"),
                         _ => {}
