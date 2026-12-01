@@ -2385,6 +2385,39 @@ impl Battle {
         // transform. We re-fire only Intimidate here — matching the Trace onStart
         // precedent in `ability.rs`; other copied onStart abilities (Download,
         // weather setters, ...) via transform remain future work.
+        // transformInto (gen 6+) swaps the crit volatiles for the target's,
+        // each `[silent]` (sim/pokemon.ts transformInto; data/moves.ts
+        // dragoncheer, focusenergy, laserfocus onStart), and takes the
+        // target's apparentType: a Terastallized or retyped target leaves the
+        // copy's real typing to show at the end of the turn.
+        {
+            use crate::pokemon::VolatileKind as V;
+            let copied = self.side(target_side).active_mon(target_slot as usize).map(|t| {
+                (t.crit_stage_volatile, [V::DragonCheer, V::FocusEnergy, V::LaserFocus].map(|k| t.volatiles.get(k).copied()), t.terastallized || t.type_unseen)
+            });
+            if let Some((crit, crit_vols, unseen)) = copied {
+                let mut had_laser = false;
+                if let Some(a) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
+                    a.crit_stage_volatile = crit;
+                    had_laser = a.volatiles.has(V::LaserFocus);
+                    a.volatiles.remove(V::DragonCheer);
+                    a.volatiles.remove(V::FocusEnergy);
+                    a.volatiles.remove(V::LaserFocus);
+                    for v in crit_vols.into_iter().flatten() {
+                        let _ = a.volatiles.add(v);
+                    }
+                    a.type_unseen = unseen && !a.terastallized;
+                }
+                if had_laser {
+                    pmon!(self, "-end", user_side, user_slot, "|move: Laser Focus|[silent]");
+                }
+                for (v, name) in crit_vols.iter().zip(["Dragon Cheer", "Focus Energy", "Laser Focus"]) {
+                    if v.is_some() {
+                        pmon!(self, "-start", user_side, user_slot, "|move: {name}|[silent]");
+                    }
+                }
+            }
+        }
         // transformInto's `-transform` (sim/pokemon.ts:1343-1347), before
         // the copied ability starts.
         if self.plog() {
