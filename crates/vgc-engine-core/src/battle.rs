@@ -6229,6 +6229,11 @@ self.trigger_emergency_exits();
             self.terrain_turns -= 1;
             if self.terrain_turns == 0 {
                 self.terrain = crate::terrain::Terrain::None;
+                // Its TerrainChange sort was drawn at order 27 of the residual.
+                #[cfg(feature = "ps-rng")]
+                if let Some((w, _)) = self.ps_field_seen {
+                    self.ps_field_seen = Some((w, crate::terrain::Terrain::None));
+                }
                 // PR-LC1: terrain field changed — refresh cache.
                 self.sync_weather_terrain_cache();
                 // Refresh paradox boosters — Quark Drive users drop
@@ -20939,6 +20944,19 @@ self.trigger_emergency_exits();
         self.p_residual_timer_ends();
         self.eot_perish_song(perish_order);
         if self.eot_decided() { break 'res; }
+        // A terrain's field handler (onFieldResidualOrder 27) ends it on its last
+        // turn: clearTerrain's eachEvent('TerrainChange') sorts the living actives
+        // here, before the order-28 handlers (Moody, Speed Boost) draw
+        // (sim/battle.ts fieldEvent, sim/field.ts clearTerrain). The engine
+        // clears the terrain after the residual, without a second draw.
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps()
+            && self.terrain_turns == 1
+            && !self.terrain_set_in_residual
+            && !matches!(self.terrain, crate::terrain::Terrain::None)
+        {
+            self.ps_field_change_ties(false);
+        }
         // After Yawn (order 23): data/moves.ts uproar condition, order 28.
         self.eot_uproar();
         self.eot_late_item_residual();
