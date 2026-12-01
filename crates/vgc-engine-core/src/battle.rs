@@ -16752,13 +16752,15 @@ self.trigger_emergency_exits();
         // the borrow (mem::replace idiom).
         self.p_tag(crate::protocol::step::UPDATE, ctx.tside, ctx.tslot);
         // berserk onDamage: `checkedBerserk` is false after a single-hit move's
-        // damage, unless Sheer Force is suppressing the move's secondaries.
+        // damage, unless Sheer Force is suppressing the move's secondaries. The
+        // Champions Berserk drops the Sheer Force clause
+        // (data/mods/champions/abilities.ts berserk).
         if !hit_sub
             && effective_dmg > 0
             && ctx.hits == 1
             && m.multihit_min == 0
             && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK)
-            && !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug)
+            && (self.champions || !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug))
         {
             self.berserk_unchecked |= 1 << (ctx.tside as u8 * 2 + ctx.tslot);
         }
