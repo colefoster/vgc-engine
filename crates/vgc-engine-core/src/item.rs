@@ -1098,6 +1098,8 @@ pub fn on_pp_depleted(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-activate", side, slot, "|item: Leppa Berry|{}|[consumed]", crate::battle_protocol::move_name(move_id));
         }
     }
+    // eatItem's EatItem event after onEat: Cheek Pouch, Cud Chew (sim/pokemon.ts eatItem).
+    after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);
 }
 
