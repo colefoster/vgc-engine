@@ -1014,6 +1014,13 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_hit_dead: u8,
+    /// `ps-rng` only: per active position (`side * 2 + slot`), the Attract /
+    /// Syrup Bomb volatiles their own onUpdate ended since the last Update
+    /// sort. PS sorts an Update's handlers before running them, so the next
+    /// sort still counts them; see [`Battle::ps_update_volatile_ties`].
+    #[cfg(feature = "ps-rng")]
+    #[serde(default)]
+    pub(crate) ps_update_gone: [u8; 4],
     /// `ps-rng` only: team indices (bit per index, per side) that released
     /// a two-turn move this turn; their `twoturnmove` volatile lasts to the
     /// residual. See [`Battle::ps_residual_ties`].
@@ -1307,6 +1314,8 @@ impl Battle {
             ps_action_live: 0,
             #[cfg(feature = "ps-rng")]
             ps_hit_dead: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_update_gone: [0; 4],
             #[cfg(feature = "ps-rng")]
             ps_twoturn_release: [0; 2],
             #[cfg(feature = "ps-rng")]
@@ -6529,10 +6538,14 @@ self.trigger_emergency_exits();
             if windowed {
                 // Drawn after the whole move resolved, Life Orb included, so
                 // only a user KO'd inside the hit stays marked: it is `fainted`
-                // by the closing Update (ps_note_hit_ko).
+                // by the closing Update (ps_note_hit_ko). An Attract or Syrup
+                // Bomb the loop's closing Update ended was still up at the
+                // per-hit one, and sorts in the closing one too.
                 let dead = self.ps_hit_dead;
+                let gone = self.ps_update_gone;
                 self.ps_hit_update();
                 self.ps_hit_dead = dead;
+                self.ps_update_gone = gone;
             }
             self.ps_hit_loop_faint_ends();
             self.ps_loop_end_update(action.side, action.actor_slot);
@@ -13627,8 +13640,10 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && self.ps_loop_hits > 0 {
             if windowed {
                 let dead = self.ps_hit_dead;
+                let gone = self.ps_update_gone;
                 self.ps_hit_update();
                 self.ps_hit_dead = dead;
+                self.ps_update_gone = gone;
             }
             self.ps_hit_loop_faint_ends();
             self.ps_loop_end_update(side, slot);
@@ -24019,6 +24034,7 @@ self.trigger_emergency_exits();
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                     m.volatiles.remove(V::SyrupBomb);
                 }
+                self.ps_note_update_gone(side, slot);
                 pmon!(self, "-end", side, slot, "|Syrup Bomb|[silent]");
             }
         }
@@ -24163,8 +24179,21 @@ self.trigger_emergency_exits();
             if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
                 a.clear_attract();
             }
+            self.ps_note_update_gone(side, slot);
             pmon!(self, "-end", side, slot, "|Attract|[silent]");
         }
+    }
+
+    /// An Update volatile's own onUpdate just ended it: the Update's sort,
+    /// drawn after, still counts it ([`Battle::ps_update_gone`]).
+    #[inline]
+    fn ps_note_update_gone(&mut self, side: SideRef, slot: u8) {
+        #[cfg(feature = "ps-rng")]
+        if let Some(c) = self.ps_update_gone.get_mut(side as usize * 2 + slot as usize).filter(|_| self.rng.is_ps()) {
+            *c = c.saturating_add(1);
+        }
+        #[cfg(not(feature = "ps-rng"))]
+        let _ = (side, slot);
     }
 
     /// The hit loop's eachEvent('Update') after a resolveFaints that ended the

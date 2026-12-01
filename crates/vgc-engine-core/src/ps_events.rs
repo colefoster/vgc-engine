@@ -233,16 +233,20 @@ impl Battle {
     /// eachEvent('Update') then runs runEvent('Update') on each active in
     /// turn (sim/battle.ts eachEvent), which sorts that mon's own onUpdate
     /// handlers (Update takes no prefixed ones). Its Attract, Syrup Bomb and
-    /// Telekinesis volatiles (subOrder 2, its Speed) tie with each other.
+    /// Telekinesis volatiles (subOrder 2, its Speed) tie with each other,
+    /// with the ones this Update's own handlers already ended
+    /// ([`Battle::ps_update_gone`]).
     pub(crate) fn ps_update_volatile_ties(&mut self) {
         if !self.rng.is_ps() {
             return;
         }
         use crate::pokemon::VolatileKind as V;
+        let gone = std::mem::take(&mut self.ps_update_gone);
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) {
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0) else { continue };
-                let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32;
+                let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32
+                    + gone[side as usize * 2 + slot] as u32;
                 for i in 0..n.saturating_sub(1) {
                     let _ = self.rng.ps_random_range("shuffle", i, n);
                 }
