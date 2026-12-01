@@ -20411,6 +20411,28 @@ self.trigger_emergency_exits();
         // The status condition's onStart (data/conditions.ts brn / par /
         // slp / frz / psn / tox; data/mods/champions/conditions.ts slp, frz).
         self.p_status_line(side, slot, status, fx);
+        // frz onStart: a Shaymin-Sky reverts to Shaymin for good, taking
+        // its slot-0 ability (data/conditions.ts frz; sim/pokemon.ts
+        // formeChange isPermanent from a Status: detailschange, then
+        // -formechange).
+        if status == Status::Freeze
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.transform_base.is_none() && m.species().slug == "shayminsky")
+        {
+            if let Some(base) = data::SPECIES.iter().position(|sp| sp.slug == "shaymin").map(|i| i as u16) {
+                self.set_forme(side, slot, base, true);
+                self.p_permanent_forme(side, slot, base);
+                pmon!(self, "-formechange", side, slot, "|Shaymin|");
+                let ab = data::SPECIES[base as usize].legal_abilities[0];
+                if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    m.ability_id = ab;
+                    m.ability_override = u16::MAX;
+                }
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_reset_speed(side, slot as usize);
+                }
+            }
+        }
         // PR-EOT3: status_dot bit reflects the newly-applied status.
         self.sync_status_dot_bit(side, slot);
         // Status-cure berries (Cheri / Chesto / Pecha / Rawst / Aspear) —
