@@ -14054,11 +14054,12 @@ self.trigger_emergency_exits();
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
         }
-        // ripen onEatItem (data/abilities.ts): a resist berry arms the halving.
-        crate::item::ripen_on_eat_item(self, side, slot, berry);
         let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
         crate::item::eat_effect(self, side, slot, berry, &mut rng, of.filter(|&o| o != (side, slot)));
         self.rng = rng;
+        // eatItem's EatItem event after the berry's Eat (sim/pokemon.ts eatItem):
+        // Ripen, Cud Chew's re-eat schedule, Cheek Pouch.
+        crate::item::on_eat_item_event(self, side, slot, berry, of.filter(|&o| o != (side, slot)));
         // eatItem's AfterUseItem (sim/pokemon.ts): Unburden, Symbiosis.
         crate::ability::on_item_consumed(self, side, slot);
     }
