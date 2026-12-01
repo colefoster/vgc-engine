@@ -722,6 +722,10 @@ pub struct Battle {
     /// (data/moves.ts reflecttype). Reset with each status move's snapshot.
     #[serde(skip)]
     status_effect_done: bool,
+    /// A target's TryHit ability (Volt Absorb, Sap Sipper ...) answered this
+    /// status move with `null`: the move failed, whatever the absorb changed.
+    #[serde(skip)]
+    status_try_hit_absorbed: bool,
     /// This turn's fixed per-slot sort keys (Quick Claw, fractional
     /// priority, After You / Quash) for the gen-8+ re-sort. Rebuilt with
     /// every turn's queue.
@@ -1336,6 +1340,7 @@ impl Battle {
             ps_encore_before_turn: false,
             encore_charge: None,
             status_effect_done: false,
+            status_try_hit_absorbed: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
             after_secondary_pending: [None; 3],
@@ -11020,6 +11025,7 @@ self.trigger_emergency_exits();
                 return;
             };
             self.status_effect_done = false;
+            self.status_try_hit_absorbed = false;
             self.called_result = None;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
@@ -15493,6 +15499,7 @@ self.trigger_emergency_exits();
                 };
                 if let Some((tside, tslot)) = resolved {
                     if self.status_try_hit_ability(actor_side, actor_slot, move_id, m, tside, tslot) {
+                        self.status_try_hit_absorbed = true;
                         return;
                     }
                 }
@@ -21382,6 +21389,12 @@ self.trigger_emergency_exits();
         // gives a null result (sim/battle-actions.ts:616).
         if self.status_move_protected(side, slot, m, target) {
             return MoveResult::Skipped;
+        }
+        // The type absorbers' onTryHit returns null, a failure, though the
+        // heal or boost changed something (sim/battle-actions.ts
+        // hitStepTryHitEvent; data/abilities.ts voltabsorb ...).
+        if self.status_try_hit_absorbed {
+            return MoveResult::Failed;
         }
         // Substitute's null keeps the target in the hit loop as damage 0, so
         // the move succeeded (sim/battle-actions.ts hitStepMoveHitLoop).
