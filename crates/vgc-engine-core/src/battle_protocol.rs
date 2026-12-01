@@ -214,10 +214,11 @@ impl Battle {
     }
 
     /// The team index whose name / details `idx` shows: its Illusion
-    /// disguise while it has one (sim/pokemon.ts:531-534).
+    /// disguise while it has one (sim/pokemon.ts:531-534). faintMessages
+    /// clears it after the `|faint|` line (sim/battle.ts:2565).
     fn p_disguise(&self, side: SideRef, idx: u8) -> u8 {
-        match self.protocol.log().and_then(|l| l.illusion[side as usize].get(idx as usize).copied()) {
-            Some(d) if d != 255 => d,
+        match self.side(side).team.get(idx as usize).map(|m| m.illusion) {
+            Some(d) if d != 255 && !self.p_faint_logged(side, idx) => d,
             _ => idx,
         }
     }
@@ -230,13 +231,11 @@ impl Battle {
         (0..n as u8).all(|i| self.p_faint_logged(foe, i))
     }
 
-    /// switchIn's position swap, then Illusion's onBeforeSwitchIn
-    /// (sim/battle-actions.ts:125-144; data/abilities.ts:2056-2070).
+    /// switchIn's position swap (sim/battle-actions.ts:125-144). Illusion's
+    /// onBeforeSwitchIn is state (`Battle::illusion_before_switch_in`).
     fn p_switch_positions(&mut self, side: SideRef, slot: u8, idx: u8) {
         let s = side as usize;
         let n = self.side(side).team.len().min(6);
-        let illusion = self.side(side).team.get(idx as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::ILLUSION);
-        let fainted: [bool; 6] = std::array::from_fn(|i| self.side(side).team.get(i).is_none_or(|m| m.fainted || m.current_hp == 0));
         let Some(l) = self.protocol.log_mut() else { return };
         let pos = &mut l.pos[s];
         if let Some(p_in) = pos[..n].iter().position(|&t| t == idx) {
@@ -245,19 +244,19 @@ impl Battle {
                 pos.swap(p_in, slot);
             }
         }
-        l.illusion[s][idx as usize % 6] = 255;
-        if illusion {
-            if let Some(i) = (slot as usize + 1..n).rev().find(|&i| !fainted[pos[i] as usize]) {
-                l.illusion[s][idx as usize % 6] = pos[i];
-            }
-        }
     }
 
-    /// Illusion's End on a damaging hit: `replace` + `-end`
-    /// (data/abilities.ts:2071-2087).
+    /// Illusion's End (a damaging hit, an ability change, ...): the
+    /// disguise ends, then `replace` + `-end` (data/abilities.ts:2071-2087).
     #[inline(always)]
     pub(crate) fn p_illusion_break(&mut self, side: SideRef, slot: u8) {
-        if self.plog() {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(m) = self.side_mut(side).team.get_mut(idx as usize) else { return };
+        if m.illusion == 255 {
+            return;
+        }
+        let shown = std::mem::replace(&mut m.illusion, 255);
+        if self.plog() && shown != idx && !self.p_faint_logged(side, idx) {
             self.p_illusion_break_cold(side, slot);
         }
     }
@@ -266,12 +265,6 @@ impl Battle {
     #[inline(never)]
     fn p_illusion_break_cold(&mut self, side: SideRef, slot: u8) {
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
-        if self.p_disguise(side, idx) == idx {
-            return;
-        }
-        if let Some(l) = self.protocol.log_mut() {
-            l.illusion[side as usize][idx as usize % 6] = 255;
-        }
         let id = self.p_ident(side, slot);
         // getUpdatedDetails(): no `, tera:` suffix (data/abilities.ts illusion onEnd).
         let mut det = self.p_details(side, idx);
@@ -677,7 +670,7 @@ impl Battle {
             // now inactive mon unless it wore an Illusion (sim/battle.ts
             // faintMessages).
             let origin = self.side(side).team.get(idx as usize).and_then(crate::pokemon::Pokemon::forme_regression_origin);
-            let disguised = self.protocol.log().is_some_and(|l| l.illusion[s as usize][idx as usize % 6] != 255);
+            let disguised = self.p_disguise(side, idx) != idx;
             if let (Some(origin), false) = (origin, disguised) {
                 let m = &self.side(side).team[idx as usize];
                 let mut det = String::from(data::SPECIES.get(origin as usize).map_or("", |x| x.name));
@@ -696,9 +689,9 @@ impl Battle {
                 }
             }
             if let Some(l) = self.protocol.log_mut() {
+                // faintMessages clears the disguise (sim/battle.ts:2565):
+                // `p_disguise` ends with the `|faint|` line.
                 l.fainted_logged |= 1u16 << (s as u16 * 8 + idx as u16);
-                // faintMessages clears the disguise (sim/battle.ts:2565).
-                l.illusion[s as usize][idx as usize % 6] = 255;
             }
             last = Some(side);
         }

@@ -429,19 +429,17 @@ impl Battle {
             log.pos[s][..n].copy_from_slice(&pos);
         }
         // Illusion disguises: an active Illusion holder whose last switch-in
-        // showed another team member's name.
+        // showed another team member's name (the real one: none).
         for side in [SideRef::P1, SideRef::P2] {
             let s = side as usize;
             for slot in 0..self.format().active_count().min(2) {
                 let idx = self.side(side).active[slot] as usize;
                 let Some(m) = self.side(side).team.get(idx) else { continue };
-                if m.effective_ability_id() != data::ability_id::ILLUSION || !m.is_alive() {
+                if m.effective_ability_id() != data::ability_id::ILLUSION || !m.is_alive() || idx >= 6 {
                     continue;
                 }
                 if let Some(d) = facts.occ[s][slot] {
-                    if d != idx && idx < 6 {
-                        log.illusion[s][idx] = d as u8;
-                    }
+                    self.side_mut(side).team[idx].illusion = if d != idx { d as u8 } else { 255 };
                 }
             }
         }

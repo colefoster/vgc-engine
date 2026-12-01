@@ -1338,7 +1338,10 @@ impl Battle {
             if let Some(picks) = picks {
                 b.p_apply_team_picks(picks);
             }
+            b.illusion_leads();
             b.p_start();
+        } else if switch_ins {
+            b.illusion_leads();
         }
         // Battle-start sendouts trigger on-switch-in abilities (Intimidate,
         // Drizzle, Sand Stream, etc.), in Speed order (below).
@@ -1385,6 +1388,18 @@ impl Battle {
         plog!(b, "|turn|{}", b.turn + 1);
         b.p_sync(crate::protocol::SyncKind::Move);
         b
+    }
+
+    /// The leads' switchIn runs Illusion's onBeforeSwitchIn too
+    /// (sim/battle-actions.ts switchIn).
+    fn illusion_leads(&mut self) {
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count() as u8 {
+                if self.side(side).active_mon(slot as usize).is_some() {
+                    self.illusion_before_switch_in(side, slot);
+                }
+            }
+        }
     }
 
     /// The leads' runSwitch batches all four switch-ins: their SwitchIn
@@ -2536,11 +2551,14 @@ impl Battle {
             .filter(|m| m.is_alive())
             .map(|m| (m.species_id, m.ability_id, m.stats, m.boosts, m.moves));
         let Some((sp, ab, st, boosts, moves)) = payload else { return false };
-        // transformInto's other refusals: Ogerpon / Terapagos when either side
-        // is Terastallized, and a Tera Stellar user (sim/pokemon.ts transformInto).
+        // transformInto's other refusals: either side under an Illusion,
+        // Ogerpon / Terapagos when either side is Terastallized, and a Tera
+        // Stellar user (sim/pokemon.ts transformInto).
         {
             let (Some(u), Some(t)) = (self.side(user_side).active_mon(user_slot as usize), self.side(target_side).active_mon(target_slot as usize)) else { return false };
-            if (matches!(t.species().num, 1017 | 1024) && (u.terastallized || t.terastallized))
+            if u.illusion != 255
+                || t.illusion != 255
+                || (matches!(t.species().num, 1017 | 1024) && (u.terastallized || t.terastallized))
                 || (u.terastallized && u.tera_type == 255)
             {
                 return false;
@@ -8053,6 +8071,7 @@ self.trigger_emergency_exits();
         } else {
             return false;
         }
+        self.illusion_before_switch_in(side, actor_slot);
         // switchIn's `|switch|` / `|drag|` (sim/battle-actions.ts:145-149).
         self.p_switch_in(side, actor_slot);
         // switchIn queues the runSwitch with insertChoice, which caches the
@@ -13924,7 +13943,7 @@ self.trigger_emergency_exits();
                 // disguise's apparentType lost when it left the field
                 // (sim/battle.ts endTurn, `pokemon.illusion || pokemon`).
                 let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
-                let disguise = self.protocol.log().and_then(|l| l.illusion[side as usize].get(idx as usize).copied()).filter(|&d| d != 255 && d != idx);
+                let disguise = self.side(side).team.get(idx as usize).map(|m| m.illusion).filter(|&d| d != 255 && d != idx);
                 if let Some(d) = disguise.filter(|_| self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && !m.terastallized)) {
                     let shown = self.side(side).team.get(d as usize).is_some_and(|dm| {
                         let s = dm.species();
@@ -21265,6 +21284,28 @@ self.trigger_emergency_exits();
     /// ability/item on_switch_in), matching PS's "switchFlag" path. This
     /// is the v1 of the reactive-switch API: caller-supplied replacements
     /// are a follow-up.
+    /// Illusion's onBeforeSwitchIn, after switchIn's position swap: the
+    /// holder shows the last unfainted mon to its right in `side.pokemon`,
+    /// none if it is Terastallized and that mon is an Ogerpon / Terapagos
+    /// (data/abilities.ts illusion; sim/battle-actions.ts switchIn).
+    pub(crate) fn illusion_before_switch_in(&mut self, side: SideRef, slot: u8) {
+        let s = self.side(side);
+        let idx = s.active[slot as usize] as usize;
+        let Some(m) = s.team.get(idx) else { return };
+        let mut disguise = 255;
+        if m.effective_ability_id() == data::ability_id::ILLUSION {
+            let n = s.team.len().min(6);
+            let alive = |t: u8| s.team.get(t as usize).is_some_and(|t| !t.fainted && t.current_hp > 0);
+            if let Some(i) = (slot as usize + 1..n).rev().find(|&i| alive(s.ps_order[i])) {
+                let t = s.ps_order[i];
+                if !m.terastallized || !matches!(s.team[t as usize].species().num, 1017 | 1024) {
+                    disguise = t;
+                }
+            }
+        }
+        self.side_mut(side).team[idx].illusion = disguise;
+    }
+
     pub(crate) fn force_switch_auto(&mut self, side: SideRef, slot: u8) -> bool {
         let team_index = match self.first_bench_index(side) {
             Some(i) => i,
