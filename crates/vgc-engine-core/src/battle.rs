@@ -15492,7 +15492,15 @@ self.trigger_emergency_exits();
             // smackdown onStart's queue.cancelMove (data/moves.ts).
             let mut cancel = false;
             if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                if t.is_alive() && !t.volatiles.has(V::SmackdownGrounded) {
+                // onRestart: an already grounded mon back in Fly or Bounce comes
+                // down again (data/moves.ts smackdown condition onRestart).
+                if t.is_alive() && t.volatiles.has(V::SmackdownGrounded) && matches!(t.semi_invuln, 3 | 4) {
+                    applies = true;
+                    cancel = true;
+                    t.semi_invuln = 0;
+                    t.charging_turns = 0;
+                    t.charging_move_slot = 255;
+                } else if t.is_alive() && !t.volatiles.has(V::SmackdownGrounded) {
                     let (types, n) = t.effective_types();
                     applies = types[..n as usize].contains(&9)
                         || matches!(t.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE);
