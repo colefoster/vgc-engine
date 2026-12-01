@@ -30845,8 +30845,13 @@ self.trigger_emergency_exits();
                 }
                 // uproar onAnySetStatus runs ahead of the terrains' onSetStatus.
                 let n_uproar = self.format().active_count() as u8;
-                // data/abilities.ts sweetveil onAllySetStatus.
-                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
+                // data/abilities.ts sweetveil onAllySetStatus (breakable: a Mold
+                // Breaker user's Rest skips an ally holder, sim/battle.ts suppressingAbility).
+                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL).filter(|&h| {
+                    h == actor_slot
+                        || !self.move_breaks_mold(actor_side, actor_slot)
+                        || self.side(actor_side).active_mon(h as usize).is_some_and(crate::ability::has_ability_shield)
+                });
                 let uproar = |b: &Self, sd: SideRef, sl: u8| {
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };
