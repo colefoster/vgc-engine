@@ -30744,7 +30744,9 @@ self.trigger_emergency_exits();
                     if self.plog() {
                         if self.side(rside).active_mon(rslot as usize).is_some_and(|r| r.current_hp != hp_before) {
                             self.p_heal(rside, rslot, "");
-                        } else if self.side(rside).active_mon(rslot as usize).is_some_and(|r| r.current_hp >= r.stats.hp) {
+                        } else if self.side(rside).active_mon(rslot as usize).is_some_and(|r| r.current_hp >= r.stats.hp || r.is_heal_blocked()) {
+                            // heal() returns false at full HP and on Heal Block's
+                            // onTryHeal: onHit's `-fail|target|heal`.
                             pmon!(self, "-fail", rside, rslot, "|heal");
                         }
                     }
