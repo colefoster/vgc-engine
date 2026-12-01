@@ -607,6 +607,19 @@ fn unknown_set_species() -> u16 {
 }
 
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
+/// Abilities flagged `notransform` (data/abilities.ts): ignored while their
+/// holder is Transformed (sim/pokemon.ts ignoringAbility).
+#[inline]
+pub(crate) fn ability_ignored_transformed(id: u16) -> bool {
+    use data::ability_id as a;
+    matches!(
+        id,
+        a::DISGUISE | a::EMBODYASPECTCORNERSTONE | a::EMBODYASPECTHEARTHFLAME | a::EMBODYASPECTTEAL
+            | a::EMBODYASPECTWELLSPRING | a::GULPMISSILE | a::HUNGERSWITCH | a::ICEFACE
+            | a::NEUTRALIZINGGAS | a::PROTOSYNTHESIS | a::QUARKDRIVE | a::TERASHIFT | a::ZEROTOHERO
+    )
+}
+
 pub(crate) fn is_minior_core(species_id: u16) -> bool {
     species_id != data::species_id::MINIORMETEOR
         && data::SPECIES.get(species_id as usize).is_some_and(|s| s.slug.starts_with("minior"))
@@ -1458,7 +1471,7 @@ impl Pokemon {
         } else {
             self.ability_id
         };
-        if id == u16::MAX {
+        if id == u16::MAX || (self.transform_base.is_some() && ability_ignored_transformed(id)) {
             return "";
         }
         data::ABILITIES.get(id as usize).map(|a| a.slug).unwrap_or("")
@@ -1477,11 +1490,15 @@ impl Pokemon {
         if self.ability_suppressed {
             return u16::MAX;
         }
-        if self.ability_override != u16::MAX {
+        let id = if self.ability_override != u16::MAX {
             self.ability_override
         } else {
             self.ability_id
+        };
+        if self.transform_base.is_some() && ability_ignored_transformed(id) {
+            return u16::MAX;
         }
+        id
     }
 
     /// Effective held-item id — `u16::MAX` when no item is held. Mirror of
