@@ -2155,6 +2155,8 @@ impl Battle {
         }
         let forme = if 2 * m.current_hp as u32 <= m.stats.hp as u32 { CRAMORANTGORGING } else { CRAMORANTGULPING };
         self.gulp_missile_set_forme(side, slot, forme);
+        // formeChange(forme, move): a move source, no message (sim/pokemon.ts formeChange).
+        pmon!(self, "-formechange", side, slot, "|{}|", data::SPECIES[forme as usize].name);
     }
 
     /// A loaded Cramorant (Gulping / Gorging), not transformed.
@@ -11202,6 +11204,13 @@ self.trigger_emergency_exits();
             // loaded forme and does nothing).
             if move_id == data::move_id::SURF {
                 self.gulp_missile_load(actor_side, actor_slot);
+                // setSpecies retyped the user (a Magic Powder Psychic is a
+                // Water type again): the damage calc reads the new forme.
+                if let Some(a) = self.side(actor_side).active_mon(actor_slot as usize) {
+                    attacker.species_id = a.species_id;
+                    attacker.type_override = a.type_override;
+                    attacker.added_type = a.added_type;
+                }
             }
 
             // Fixed-damage value (computed once the attacker / defender
@@ -16436,12 +16445,12 @@ self.trigger_emergency_exits();
                 self.ps_mark_twoturn_release(actor_side, actor_slot);
                 skip_pp_deduct = true;
             } else {
-                pmon!(self, "-prepare", actor_side, actor_slot, "|{}", m.name);
                 // Dive's onTryMove loads Gulp Missile on the initial charge
-                // only, before the ChargeMove event (data/moves.ts:3760-3767).
+                // only, before its -prepare (data/moves.ts:3760-3767).
                 if move_id == data::move_id::DIVE {
                     self.gulp_missile_load(actor_side, actor_slot);
                 }
+                pmon!(self, "-prepare", actor_side, actor_slot, "|{}", m.name);
                 // Turn 1: enter semi-invuln, deduct PP (+ Pressure extra,
                 // applied turn 1 only per PS), no damage.
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
