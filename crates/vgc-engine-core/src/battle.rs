@@ -15560,6 +15560,7 @@ self.trigger_emergency_exits();
         // randomChance(1, 10) first and, the effect being no Move, never saves
         // (data/items.ts focusband). The hit Disguise took had none: its
         // onDamage returned 0 ahead of Focus Band.
+        self.ps_damage_event((tside, tslot));
         if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0 && d.effective_item_id() == data::item_id::FOCUSBAND) {
             #[cfg(feature = "ps-rng")]
             let _ = if self.rng.is_ps() { self.rng.ps_random_range("focusband", 0, 10) } else { self.rng.range(10) };
@@ -15597,7 +15598,6 @@ self.trigger_emergency_exits();
             || self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| a.current_hp > 0);
         let can_knock = user_up && !self.sticky_hold_blocks(side, slot, user_side, user_slot)
             && self.side(side).active_mon(slot as usize).is_some_and(|m| !m.holds_own_mega_stone());
-        self.ps_damage_event((tside, tslot));
         if can_knock {
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
                 let had_item = t.item_id != u16::MAX;
