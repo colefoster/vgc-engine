@@ -15546,8 +15546,7 @@ self.trigger_emergency_exits();
             }
         }
         if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
-            a.item_id = item;
-            a.sync_can_mega_evolve();
+            a.gain_item(item);
         }
     }
 
@@ -16893,8 +16892,7 @@ self.trigger_emergency_exits();
             }
         }
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-            t.item_id = item;
-            t.sync_can_mega_evolve();
+            t.gain_item(item);
         }
         // setItem runs the stolen item's Start before pickpocket's own lines: a
         // White Herb is used at once (data/abilities.ts pickpocket,
@@ -21396,15 +21394,13 @@ self.trigger_emergency_exits();
             if a_item != u16::MAX && m.effective_ability_id() == data::ability_id::UNBURDEN {
                 m.unburden_active = true;
             }
-            m.item_id = b_item;
-            m.sync_can_mega_evolve();
+            m.gain_item(b_item);
         }
         if let Some(m) = self.side_mut(b_side).active_mon_mut(b_slot as usize) {
             if b_item != u16::MAX && m.effective_ability_id() == data::ability_id::UNBURDEN {
                 m.unburden_active = true;
             }
-            m.item_id = a_item;
-            m.sync_can_mega_evolve();
+            m.gain_item(a_item);
         }
         true
     }
@@ -23212,7 +23208,8 @@ self.trigger_emergency_exits();
             for &side in &[SideRef::P1, SideRef::P2] {
                 for slot in 0..active_count {
                     if let Some(m) = self.side(side).active_mon(slot) {
-                        let live = crate::pokemon::mega_stone_of(m.item_id, m.mega_check_species()).is_some();
+                        let live = !m.mega_stone_gained
+                            && crate::pokemon::mega_stone_of(m.item_id, m.mega_check_species()).is_some();
                         debug_assert_eq!(
                             m.can_mega_evolve, live,
                             "PR-LC2: can_mega_evolve drift on {:?}.{} — a mutation site is missing a sync_can_mega_evolve call",
@@ -27441,8 +27438,7 @@ self.trigger_emergency_exits();
                     a.sync_can_mega_evolve();
                 }
                 if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-                    t.item_id = item;
-                    t.sync_can_mega_evolve();
+                    t.gain_item(item);
                 }
             }
             data::move_id::WHIRLWIND | data::move_id::ROAR => {

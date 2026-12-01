@@ -699,6 +699,12 @@ pub struct Pokemon {
     /// (sim/battle.ts endTurn).
     #[serde(default)]
     pub apparent_tera: bool,
+    /// The held Mega Stone was gained mid-battle (Thief, Covet, Trick,
+    /// Pickpocket, Magician, Symbiosis ...). PS decides canMegaEvo once, in
+    /// the Pokemon constructor (sim/pokemon.ts), so the stone never enables
+    /// Mega Evolution.
+    #[serde(default)]
+    pub mega_stone_gained: bool,
     /// This individual's gender. Resolved at team build via PS precedence
     /// (explicit set gender → species fixed gender → ratio'd). For a
     /// ratio'd species with no explicit gender this is `Gender::Random`
@@ -1244,6 +1250,7 @@ impl Pokemon {
             happiness: 255,
             stats_at_50: false,
             apparent_tera: false,
+            mega_stone_gained: false,
             gender,
             moves,
             pp,
@@ -1726,7 +1733,18 @@ impl Pokemon {
     /// catches missed call sites under `cfg(debug_assertions)`.
     #[inline]
     pub fn sync_can_mega_evolve(&mut self) {
-        self.can_mega_evolve = mega_stone_of(self.item_id, self.mega_check_species()).is_some();
+        self.can_mega_evolve =
+            !self.mega_stone_gained && mega_stone_of(self.item_id, self.mega_check_species()).is_some();
+    }
+
+    /// Take `item` from another Pokemon (Thief, Trick, Pickpocket, Symbiosis
+    /// ...): a Mega Stone gained this way never enables Mega Evolution.
+    pub fn gain_item(&mut self, item: u16) {
+        self.item_id = item;
+        if mega_stone_of(item, self.mega_check_species()).is_some() {
+            self.mega_stone_gained = true;
+        }
+        self.sync_can_mega_evolve();
     }
 
     /// The species PS's canMegaEvo was decided for: the Pokemon's own, not a

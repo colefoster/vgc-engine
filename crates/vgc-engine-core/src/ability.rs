@@ -2063,8 +2063,7 @@ pub(crate) fn magician_steal(
                 if let Some(am) =
                     battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize)
                 {
-                    am.item_id = item;
-                    am.sync_can_mega_evolve();
+                    am.gain_item(item);
                 }
                 // magician onAfterMoveSecondarySelf's line (data/abilities.ts).
                 if battle.plog() {
@@ -3254,8 +3253,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             }
             // Recipient receives the donated item.
             if let Some(r) = battle.side_mut(side).active_mon_mut(slot as usize) {
-                r.item_id = partner_item;
-                r.sync_can_mega_evolve();
+                r.gain_item(partner_item);
             }
             // setItem runs the item's Start before Symbiosis prints its own line:
             // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
