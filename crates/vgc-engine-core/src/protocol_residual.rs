@@ -238,6 +238,10 @@ impl Battle {
                             V::MagicCoat | V::Snatch | V::PowderShield | V::LaserFocus | V::Endure
                             | V::HelpingHand | V::Flinch | V::Protect | V::Redirect | V::AllySwitch
                             | V::BeakBlast => (NONE, true),
+                            // Silent durations, Lock-On's 2 and Electrify's 1: a
+                            // handler that doesn't end runs resolveFaints
+                            // (data/moves.ts lockon, electrify; sim/battle.ts fieldEvent).
+                            V::LockOn | V::Electrify => (NONE, v.turns_remaining <= 1),
                             _ => continue,
                         };
                         let order = order as i64;
