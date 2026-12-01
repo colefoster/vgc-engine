@@ -204,6 +204,12 @@ pub fn champions_max_pp(move_id: u16) -> u8 {
 /// otherwise this is [`build_member`].
 pub fn build_member_in(m: &TeamMember, champions: bool) -> Result<Pokemon, TeamLoadError> {
     let mut mon = build_member(m)?;
+    // Champions statModify ignores the level (data/mods/champions/scripts.ts).
+    if champions && mon.level != 50 {
+        mon.stats_at_50 = true;
+        mon.stats = compute_stats(mon.species(), 50, &mon.ivs, &mon.evs, crate::pokemon::nature_by_id(mon.nature_id));
+        mon.current_hp = mon.stats.hp;
+    }
     if champions {
         for slot in 0..4 {
             if mon.moves[slot] != u16::MAX {

@@ -351,7 +351,7 @@ impl Battle {
         };
         let st = crate::pokemon::compute_stats(
             &data::SPECIES[species as usize],
-            m.level,
+            m.stat_level(),
             &m.ivs,
             &m.evs,
             crate::pokemon::nature_by_id(m.nature_id),

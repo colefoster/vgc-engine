@@ -649,6 +649,12 @@ pub struct Pokemon {
     /// Frustration's power.
     #[serde(default = "full_happiness")]
     pub happiness: u8,
+    /// Champions stats ignore the level (data/mods/champions/scripts.ts
+    /// statModify without Level Clause Mod): set for a Champions mon whose
+    /// level isn't 50, whose stats are those of level 50. The damage
+    /// formula still reads `level`.
+    #[serde(default)]
+    pub stats_at_50: bool,
     /// This individual's gender. Resolved at team build via PS precedence
     /// (explicit set gender → species fixed gender → ratio'd). For a
     /// ratio'd species with no explicit gender this is `Gender::Random`
@@ -1160,6 +1166,7 @@ impl Pokemon {
             set_species_id: species_id,
             level,
             happiness: 255,
+            stats_at_50: false,
             gender,
             moves,
             pp,
@@ -1609,7 +1616,7 @@ impl Pokemon {
     pub fn change_forme(&mut self, new_species_id: u16, recompute_stats: bool) {
         if recompute_stats {
             let species = &data::SPECIES[new_species_id as usize];
-            let stats = compute_stats(species, self.level, &self.ivs, &self.evs, nature_by_id(self.nature_id));
+            let stats = compute_stats(species, self.stat_level(), &self.ivs, &self.evs, nature_by_id(self.nature_id));
             self.stats.atk = stats.atk;
             self.stats.def = stats.def;
             self.stats.spa = stats.spa;
@@ -1618,6 +1625,11 @@ impl Pokemon {
         }
         self.species_id = new_species_id;
         self.sync_can_mega_evolve();
+    }
+
+    /// The level its stats are computed at (see `stats_at_50`).
+    pub fn stat_level(&self) -> u8 {
+        if self.stats_at_50 { 50 } else { self.level }
     }
 
     /// The core colour Shields Down returns this Minior to: its

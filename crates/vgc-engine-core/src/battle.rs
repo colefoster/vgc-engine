@@ -2093,7 +2093,7 @@ impl Battle {
                 if let Some(origin) = origin {
                     if !crate::pokemon::is_morpeko(origin) {
                         let species = &data::SPECIES[origin as usize];
-                        m.stats.hp = crate::pokemon::compute_stats(species, m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+                        m.stats.hp = crate::pokemon::compute_stats(species, m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
                         m.ability_id = species.legal_abilities[0];
                         m.ability_override = u16::MAX;
                     }
@@ -2302,7 +2302,7 @@ impl Battle {
         // transformInto); it stays until the next updateSpeed().
         #[cfg(feature = "ps-rng")]
         if let Some(m) = self.side(user_side).active_mon(user_slot as usize) {
-            let spe = crate::pokemon::compute_stats(&data::SPECIES[sp as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).spe;
+            let spe = crate::pokemon::compute_stats(&data::SPECIES[sp as usize], m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).spe;
             let i = self.side(user_side).active[user_slot as usize] as usize;
             if i < 6 {
                 self.ps_speed_cache[user_side as usize][i] = spe as i64;
@@ -6617,7 +6617,7 @@ self.trigger_emergency_exits();
         let healed = match self.side_mut(side).active_mon_mut(slot as usize) {
             Some(m) => {
                 let species = &data::SPECIES[target as usize];
-                let new = crate::pokemon::compute_stats(species, m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+                let new = crate::pokemon::compute_stats(species, m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
                 let changed = new != m.stats.hp;
                 if changed {
                     let lost = m.stats.hp.saturating_sub(m.current_hp) as i32;
