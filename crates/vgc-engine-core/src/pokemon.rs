@@ -1674,7 +1674,17 @@ impl Pokemon {
     /// catches missed call sites under `cfg(debug_assertions)`.
     #[inline]
     pub fn sync_can_mega_evolve(&mut self) {
-        self.can_mega_evolve = mega_stone_of(self.item_id, self.species_id).is_some();
+        self.can_mega_evolve = mega_stone_of(self.item_id, self.mega_check_species()).is_some();
+    }
+
+    /// The species PS's canMegaEvo was decided for: the Pokemon's own, not a
+    /// Transform target's (it is set once, in the Pokemon constructor, from
+    /// `baseSpecies`; sim/pokemon.ts, data/mods/champions/scripts.ts canMegaEvo).
+    /// A Ditto holding Charizardite X and transformed into Charizard can't Mega
+    /// Evolve, and keeps its own Tera.
+    #[inline]
+    pub(crate) fn mega_check_species(&self) -> u16 {
+        self.transform_base.map_or(self.species_id, |t| t.species_id)
     }
 
     /// Overwrite the ability for good (a permanent forme change), keeping

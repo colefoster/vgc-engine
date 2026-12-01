@@ -7339,7 +7339,7 @@ self.trigger_emergency_exits();
         }
         let slot = actor_slot as usize;
         let (item_id, species_id, alive) = match self.side(side).active_mon(slot) {
-            Some(m) => (m.item_id, m.species_id, m.is_alive()),
+            Some(m) => (m.item_id, m.species_id, m.is_alive() && m.can_mega_evolve),
             None => return,
         };
         if !alive {
@@ -22910,7 +22910,7 @@ self.trigger_emergency_exits();
             for &side in &[SideRef::P1, SideRef::P2] {
                 for slot in 0..active_count {
                     if let Some(m) = self.side(side).active_mon(slot) {
-                        let live = crate::pokemon::mega_stone_of(m.item_id, m.species_id).is_some();
+                        let live = crate::pokemon::mega_stone_of(m.item_id, m.mega_check_species()).is_some();
                         debug_assert_eq!(
                             m.can_mega_evolve, live,
                             "PR-LC2: can_mega_evolve drift on {:?}.{} — a mutation site is missing a sync_can_mega_evolve call",
