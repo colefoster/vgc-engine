@@ -85,9 +85,14 @@ pub struct TeamMember {
     /// `sim/pokemon.ts:340`.
     #[serde(default)]
     pub gender: Option<String>,
+    /// PS `set.happiness` (0-255; 255 when absent): Return and Frustration's
+    /// power (sim/pokemon.ts:363).
+    #[serde(default = "default_happiness")]
+    pub happiness: u8,
 }
 
 fn default_level() -> u8 { 50 }
+fn default_happiness() -> u8 { 255 }
 fn default_nature() -> String { "serious".to_string() }
 fn default_ivs() -> StatSpread { StatSpread::MAX_IV }
 
@@ -199,6 +204,12 @@ pub fn champions_max_pp(move_id: u16) -> u8 {
 /// otherwise this is [`build_member`].
 pub fn build_member_in(m: &TeamMember, champions: bool) -> Result<Pokemon, TeamLoadError> {
     let mut mon = build_member(m)?;
+    // Champions statModify ignores the level (data/mods/champions/scripts.ts).
+    if champions && mon.level != 50 {
+        mon.stats_at_50 = true;
+        mon.stats = compute_stats(mon.species(), 50, &mon.ivs, &mon.evs, crate::pokemon::nature_by_id(mon.nature_id));
+        mon.current_hp = mon.stats.hp;
+    }
     if champions {
         for slot in 0..4 {
             if mon.moves[slot] != u16::MAX {
@@ -276,7 +287,7 @@ pub fn build_member(m: &TeamMember) -> Result<Pokemon, TeamLoadError> {
         .and_then(parse_gender_token)
         .unwrap_or(species.gender);
 
-    Ok(Pokemon::with_identity(
+    let mut mon = Pokemon::with_identity(
         species_id,
         m.level,
         gender,
@@ -290,7 +301,9 @@ pub fn build_member(m: &TeamMember) -> Result<Pokemon, TeamLoadError> {
         m.evs,
         nature_id,
         tera_type,
-    ))
+    );
+    mon.happiness = m.happiness;
+    Ok(mon)
 }
 
 /// Convenience: parse a team JSON document (array of TeamMember) into a
@@ -370,6 +383,7 @@ mod gender_tests {
             evs: StatSpread::default(),
             teratype: None,
             gender: gender.map(|g| g.to_string()),
+            happiness: 255,
         }
     }
 

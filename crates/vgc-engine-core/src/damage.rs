@@ -604,7 +604,7 @@ fn effectiveness_inner(
     ignore_ghost: bool,
 ) -> TypeEff {
     let base = effectiveness_base(move_id, move_type, defender, ignore_ghost);
-    if defender.added_type == 255 || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune {
+    if defender.added_type == 255 || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
         return base;
     }
     let mut net = match base {
@@ -1015,6 +1015,7 @@ pub(crate) fn calculate_damage_with_bp(
             | data::move_id::GYROBALL | data::move_id::ELECTROBALL
             | data::move_id::FLING | data::move_id::HARDPRESS
             | data::move_id::FLAIL | data::move_id::REVERSAL | data::move_id::SPITUP
+            | data::move_id::RETURN | data::move_id::FRUSTRATION
     ) {
         return 0;
     }
@@ -1183,6 +1184,8 @@ pub(crate) fn calculate_damage_with_bp(
             if fbp == 255 { 0 } else { fbp as u32 }
         };
         (m.type_, bp)
+    } else if matches!(move_id, data::move_id::RETURN | data::move_id::FRUSTRATION) {
+        (m.type_, return_power(move_id, attacker.happiness))
     } else if matches!(move_id, data::move_id::LOWKICK | data::move_id::GRASSKNOT) {
         // PS data/moves.ts:lowkick / :grassknot basePowerCallback
         // keys off the *target's* weight in hg:
@@ -2097,7 +2100,7 @@ pub(crate) fn calculate_damage_with_bp(
     // (sim/battle-actions.ts:1659-1667).
     if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !matches!(m.base_power, 0 | 150) {
         let has_type = if attacker.tera_type == 255 {
-            (move_type as u32) < 32 && attacker.stellar_boosted_types & (1u32 << move_type as u32) == 0
+            attacker.stellar_boosted_types & stellar_bit(move_type) == 0
         } else {
             let (t, n) = attacker.effective_types();
             t[..n as usize].contains(&move_type)
@@ -2617,8 +2620,7 @@ pub(crate) fn calculate_damage_with_bp(
     // the hit lands.
     let stellar = attacker.terastallized
         && attacker.tera_type == 255
-        && (move_type as u32) < 32
-        && (attacker.stellar_boosted_types & (1u32 << (move_type as u32))) == 0;
+        && (attacker.stellar_boosted_types & stellar_bit(move_type)) == 0;
     if stellar {
         if is_stab {
             // ×2 (over-rides the regular ×1.5 / Adaptability path).
@@ -3013,6 +3015,23 @@ pub(crate) fn ctx_from_inputs(inputs: DamageInputs) -> DamageContext {
         attacker_stat_mod: inputs.attacker_stat_mod,
         defender_stat_mod: inputs.defender_stat_mod,
     }
+}
+
+/// A move type's bit in `Pokemon::stellar_boosted_types`: the type code, or
+/// bit 18 for a Stellar-type move (Tera Blast, Tera Starstorm).
+pub(crate) fn stellar_bit(move_type: u8) -> u32 {
+    match move_type {
+        255 => 1 << 18,
+        t if t < 18 => 1 << t,
+        _ => 0,
+    }
+}
+
+/// Return's and Frustration's basePowerCallback: `floor(happiness * 10 / 25)
+/// || 1`, Frustration on `255 - happiness` (data/moves.ts return, frustration).
+pub(crate) fn return_power(move_id: u16, happiness: u8) -> u32 {
+    let h = if move_id == data::move_id::FRUSTRATION { 255 - happiness } else { happiness } as u32;
+    (h * 10 / 25).max(1)
 }
 
 /// Pre-roll damage-range computation, extracted from

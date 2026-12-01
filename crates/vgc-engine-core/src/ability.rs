@@ -761,6 +761,8 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp == 0) {
         return;
     }
+    // A lead's Tera Shift (a switch's ran before its hazards, in do_switch).
+    battle.tera_shift(side, slot);
     // Air Balloon's onStart sits at priority 0, ahead of the -1 and -2 abilities.
     let late = battle.side(side).active_mon(slot as usize).is_some_and(|m| switch_in_priority(m.effective_ability_id()) < 0);
     if late {
@@ -808,10 +810,6 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         }
     }
     battle.p_ability_announce(side, slot, ability_id);
-    // Tera Shift's onSwitchIn (onSwitchInPriority 2).
-    if ability_id == data::ability_id::TERASHIFT && battle.in_switch_in_start {
-        battle.tera_shift(side, slot);
-    }
     // neutralizinggas onSwitchIn: each active's Ability Shield blocks it, and
     // an Illusion ends (data/abilities.ts neutralizinggas).
     if ability_id == data::ability_id::NEUTRALIZINGGAS && battle.plog() {

@@ -79,8 +79,8 @@ pub(crate) fn type_name(t: u8) -> &'static str {
     data::TYPE_NAMES.get(t as usize).copied().unwrap_or("???")
 }
 
-/// A Tera type's name: the team loader stores Stellar as 255 (team.rs).
-pub(crate) fn tera_type_name(t: u8) -> &'static str {
+/// A Tera type's name: `type_name`, with the 255 sentinel for Stellar.
+pub(crate) fn tera_name(t: u8) -> &'static str {
     if t == 255 { "Stellar" } else { type_name(t) }
 }
 
@@ -333,7 +333,7 @@ impl Battle {
         }
         if m.terastallized {
             s.push_str(", tera:");
-            s.push_str(tera_type_name(m.tera_type));
+            s.push_str(tera_name(m.tera_type));
         }
         s
     }
@@ -673,6 +673,28 @@ impl Battle {
             if let Some(slot) = self.side(side).active.iter().position(|&a| a == idx).filter(|&s| s < self.format().active_count()) {
                 self.p_ability_end_lines(side, slot as u8, true);
             }
+            // A formeRegression forme returns to the set species, shown on the
+            // now inactive mon unless it wore an Illusion (sim/battle.ts
+            // faintMessages).
+            let origin = self.side(side).team.get(idx as usize).and_then(crate::pokemon::Pokemon::forme_regression_origin);
+            let disguised = self.protocol.log().is_some_and(|l| l.illusion[s as usize][idx as usize % 6] != 255);
+            if let (Some(origin), false) = (origin, disguised) {
+                let m = &self.side(side).team[idx as usize];
+                let mut det = String::from(data::SPECIES.get(origin as usize).map_or("", |x| x.name));
+                if m.level != 100 {
+                    det.push_str(&format!(", L{}", m.level));
+                }
+                match m.gender {
+                    data::Gender::Male => det.push_str(", M"),
+                    data::Gender::Female => det.push_str(", F"),
+                    _ => {}
+                }
+                let name = self.p_name(side, idx).to_string();
+                self.p_push(format!("|detailschange|p{}: {name}|{det}|[silent]", s + 1));
+                if let Some(d) = self.protocol.log_mut().and_then(|l| l.details_species[s as usize].get_mut(idx as usize)) {
+                    *d = origin;
+                }
+            }
             if let Some(l) = self.protocol.log_mut() {
                 l.fainted_logged |= 1u16 << (s as u16 * 8 + idx as u16);
                 // faintMessages clears the disguise (sim/battle.ts:2565).
@@ -852,6 +874,7 @@ impl Battle {
         attacker: &crate::pokemon::Pokemon,
         defender: &crate::pokemon::Pokemon,
         crit: bool,
+        first_hit: bool,
     ) {
         use crate::damage::TypeEff;
         // risingvoltage basePowerCallback's hint (data/moves.ts:15141-15143).
@@ -869,7 +892,9 @@ impl Battle {
             ..crate::damage::DamageContext::default()
         };
         let move_type = crate::damage::move_type_in_ctx(attacker, move_id, &ctx);
-        let mut eff = if move_type < 18 {
+        // A Stellar move is super effective on a Terastallized target
+        // (sim/pokemon.ts runEffectiveness).
+        let mut eff = if move_type < 18 || move_type == 255 {
             crate::damage::effectiveness_for_attack(attacker, move_id, move_type, defender)
         } else {
             TypeEff::Neutral
@@ -892,8 +917,10 @@ impl Battle {
             crit = false;
         }
         // Tera Shell (sim/pokemon.ts runEffectiveness): a full-HP
-        // Terapagos-Terastal turns a neutral or super-effective hit into a
-        // resisted one, with its line.
+        // Terapagos-Terastal announces it and takes a hit it doesn't resist
+        // and isn't immune to as resisted; the later hits of that move stay
+        // resisted, unannounced (`abilityState.resisted`). Breakable.
+        // `defender` is the snapshot from before the move.
         if !breaks_mold
             && defender.species_id == data::species_id::TERAPAGOSTERASTAL
             && defender.effective_ability_id() == data::ability_id::TERASHELL
@@ -901,7 +928,9 @@ impl Battle {
             && move_id != data::move_id::STRUGGLE
             && !matches!(eff, TypeEff::Immune | TypeEff::HalfX | TypeEff::QuarterX | TypeEff::EighthX)
         {
-            pmon!(self, "-activate", t_side, t_slot, "|ability: Tera Shell");
+            if first_hit {
+                pmon!(self, "-activate", t_side, t_slot, "|ability: Tera Shell");
+            }
             eff = TypeEff::HalfX;
         }
         let champ = self.protocol.log().is_some_and(|l| l.champions_hp);

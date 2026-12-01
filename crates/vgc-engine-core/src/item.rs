@@ -90,7 +90,8 @@ pub fn try_consume_type_resist_berry(
     defender: &crate::pokemon::Pokemon,
     attacker: Option<(SideRef, u8)>,
 ) -> bool {
-    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender) {
+    let breaks_mold = attacker.is_some_and(|(s, sl)| battle.move_breaks_mold(s, sl));
+    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold) {
         return false;
     }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
@@ -132,6 +133,7 @@ pub fn type_resist_berry_fires(
     move_id: u16,
     move_type: u8,
     defender: &crate::pokemon::Pokemon,
+    breaks_mold: bool,
 ) -> bool {
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
@@ -183,6 +185,14 @@ pub fn type_resist_berry_fires(
         return false;
     }
     if requires_se {
+        // An intact Disguise's onEffectiveness makes typeMod 0 (data/abilities.ts disguise).
+        if !breaks_mold
+            && !defender.disguise_busted
+            && defender.effective_ability_id() == data::ability_id::DISGUISE
+            && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+        {
+            return false;
+        }
         use crate::damage::TypeEff;
         let eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
         if !matches!(eff, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {

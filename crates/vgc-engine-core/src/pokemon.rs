@@ -606,6 +606,11 @@ fn unknown_set_species() -> u16 {
     u16::MAX
 }
 
+/// Serde default for [`Pokemon::happiness`]: PS's default of 255.
+fn full_happiness() -> u8 {
+    255
+}
+
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
 /// The Mega forme `species_id` came from, when it is one.
 pub(crate) fn mega_base_species(species_id: u16) -> Option<u16> {
@@ -671,6 +676,22 @@ pub struct Pokemon {
     #[serde(default = "unknown_set_species")]
     pub set_species_id: u16,
     pub level: u8,
+    /// PS `pokemon.happiness` (sim/pokemon.ts:363): Return's and
+    /// Frustration's power.
+    #[serde(default = "full_happiness")]
+    pub happiness: u8,
+    /// Champions stats ignore the level (data/mods/champions/scripts.ts
+    /// statModify without Level Clause Mod): set for a Champions mon whose
+    /// level isn't 50, whose stats are those of level 50. The damage
+    /// formula still reads `level`.
+    #[serde(default)]
+    pub stats_at_50: bool,
+    /// PS `apparentType` is the Tera type: set when it Terastallizes,
+    /// reset when it leaves the field (clearVolatile's setSpecies). An
+    /// Illusion wearing this mon shows the Tera type once, at nextTurn
+    /// (sim/battle.ts endTurn).
+    #[serde(default)]
+    pub apparent_tera: bool,
     /// This individual's gender. Resolved at team build via PS precedence
     /// (explicit set gender → species fixed gender → ratio'd). For a
     /// ratio'd species with no explicit gender this is `Gender::Random`
@@ -1196,6 +1217,9 @@ impl Pokemon {
             species_id,
             set_species_id: species_id,
             level,
+            happiness: 255,
+            stats_at_50: false,
+            apparent_tera: false,
             gender,
             moves,
             pp,
@@ -1662,7 +1686,7 @@ impl Pokemon {
     pub fn change_forme(&mut self, new_species_id: u16, recompute_stats: bool) {
         if recompute_stats {
             let species = &data::SPECIES[new_species_id as usize];
-            let stats = compute_stats(species, self.level, &self.ivs, &self.evs, nature_by_id(self.nature_id));
+            let stats = compute_stats(species, self.stat_level(), &self.ivs, &self.evs, nature_by_id(self.nature_id));
             self.stats.atk = stats.atk;
             self.stats.def = stats.def;
             self.stats.spa = stats.spa;
@@ -1671,6 +1695,11 @@ impl Pokemon {
         }
         self.species_id = new_species_id;
         self.sync_can_mega_evolve();
+    }
+
+    /// The level its stats are computed at (see `stats_at_50`).
+    pub fn stat_level(&self) -> u8 {
+        if self.stats_at_50 { 50 } else { self.level }
     }
 
     /// The core colour Shields Down returns this Minior to: its
@@ -1689,6 +1718,23 @@ impl Pokemon {
     /// the current forme is kept rather than guessed.
     pub fn morpeko_origin(&self) -> Option<u16> {
         is_morpeko(self.set_species_id).then_some(self.set_species_id)
+    }
+
+    /// PS `formeRegression`'s set species: what faintMessages restores
+    /// (sim/battle.ts faintMessages). Terastallizing sets it for an Ogerpon
+    /// or Terapagos (their Tera formes) and for a Morpeko out of its set
+    /// forme (sim/battle-actions.ts terastallize).
+    pub fn forme_regression_origin(&self) -> Option<u16> {
+        use data::species_id as sp;
+        if !self.terastallized || self.transform_base.is_some() || self.set_species_id == self.species_id {
+            return None;
+        }
+        match self.species_id {
+            sp::OGERPONTEALTERA | sp::OGERPONWELLSPRINGTERA | sp::OGERPONHEARTHFLAMETERA | sp::OGERPONCORNERSTONETERA
+            | sp::TERAPAGOSSTELLAR => Some(self.set_species_id),
+            _ if is_morpeko(self.species_id) => self.morpeko_origin(),
+            _ => None,
+        }
     }
 
     /// The forme a Cramorant's non-permanent Gulp Missile change returns to:

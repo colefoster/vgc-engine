@@ -515,6 +515,8 @@ pub fn to_member(set: &Json) -> TeamMember {
         evs: stat_spread(set.get("evs"), 0),
         teratype: opt("teraType"),
         gender: Some(set.str_of("gender").to_string()).filter(|g| matches!(g.as_str(), "M" | "F" | "N")),
+        // `clampIntRange(set.happiness, 0, 255)`, 255 when not a number (sim/pokemon.ts:363).
+        happiness: set.get("happiness").and_then(Json::as_f64).filter(|h| !h.is_nan()).map(|h| h.floor().clamp(0.0, 255.0) as u8).unwrap_or(255),
     }
 }
 

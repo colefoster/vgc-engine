@@ -1402,6 +1402,10 @@ impl Battle {
             -(self.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
         });
         self.defer_white_herb = true;
+        // Tera Shift (onSwitchInPriority 2) runs ahead of Unnerve (1).
+        for &(side, slot) in &leads[..k] {
+            self.tera_shift(side, slot);
+        }
         self.p_pre_announce(&leads[..k]);
         for i in 0..k {
             self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
@@ -2307,15 +2311,18 @@ impl Battle {
                 if !(m.fainted && m.terastallized) {
                     continue;
                 }
-                // formeRegression is set only for a Tera'd Morpeko
-                // (sim/battle-actions.ts:1959-1964); an active one was
-                // restored above, a benched one is restored here.
-                let origin = if crate::pokemon::is_morpeko(m.species_id) && m.transform_base.is_none() {
-                    m.morpeko_origin().filter(|&o| o != m.species_id)
-                } else {
-                    None
-                };
+                // formeRegression: a Tera'd Morpeko (an active one was
+                // restored above), Ogerpon or Terapagos returns to its set
+                // species, with its HP stat and slot-0 ability
+                // (sim/battle.ts faintMessages; sim/battle-actions.ts terastallize).
+                let origin = m.forme_regression_origin();
                 if let Some(origin) = origin {
+                    if !crate::pokemon::is_morpeko(origin) {
+                        let species = &data::SPECIES[origin as usize];
+                        m.stats.hp = crate::pokemon::compute_stats(species, m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+                        m.ability_id = species.legal_abilities[0];
+                        m.ability_override = u16::MAX;
+                    }
                     m.change_forme(origin, true);
                     // setSpecies caches the raw Speed (sim/pokemon.ts:1418).
                     #[cfg(feature = "ps-rng")]
@@ -2329,60 +2336,20 @@ impl Battle {
         }
     }
 
-    /// A permanent forme change's updateMaxHp (sim/pokemon.ts): the new max
-    /// HP keeps the HP missing, then `-heal|<mon>|<hp>|[silent]`.
-    fn permanent_forme_hp(&mut self, side: SideRef, slot: u8) {
-        let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
-        let hp = crate::pokemon::compute_stats(&data::SPECIES[m.species_id as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
-        if hp == m.stats.hp {
-            return;
-        }
-        let missing = m.stats.hp.saturating_sub(m.current_hp);
-        m.stats.hp = hp;
-        if m.current_hp > 0 {
-            m.current_hp = hp.saturating_sub(missing).max(1);
-            self.p_hp("-heal", side, slot, "|[silent]");
-        }
-    }
-
-    /// Tera Shift's onSwitchIn (data/abilities.ts terashift): a Terapagos
-    /// not yet in its Terastal forme turns into it for good, taking Tera Shell.
-    pub(crate) fn tera_shift(&mut self, side: SideRef, slot: u8) {
-        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        if m.transform_base.is_some() || m.species().slug != "terapagos" {
-            return;
-        }
-        pmon!(self, "-activate", side, slot, "|ability: Tera Shift");
-        let forme = data::species_id::TERAPAGOSTERASTAL;
-        self.set_forme(side, slot, forme, true);
-        self.p_permanent_forme(side, slot, forme);
-        self.permanent_forme_hp(side, slot);
-        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-            m.set_permanent_ability(data::ability_id::TERASHELL);
-        }
-        #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
-            self.ps_reset_speed(side, slot as usize);
-        }
-    }
-
-    /// faintMessages' formeRegression (sim/battle.ts): a fainted mon whose
-    /// forme came from Mega Evolution (standard formats; Champions'
-    /// formeChange sets no regression for it, data/mods/champions/scripts.ts)
-    /// or Terastallization (Terapagos-Stellar, Ogerpon's Tera masks, a
-    /// Terastallized Morpeko) goes back to its set species and ability:
+    /// faintMessages' formeRegression (sim/battle.ts) for a Mega forme
+    /// (standard formats; Champions' formeChange sets no regression for it,
+    /// data/mods/champions/scripts.ts): back to its set species and ability,
     /// `detailschange|<side>: <name>|<details>|[silent]`, max HP recomputed.
+    /// A Terastallized forme's regression (Ogerpon, Terapagos-Stellar,
+    /// Morpeko) is `Pokemon::forme_regression_origin`, printed in
+    /// `p_faint_messages` and applied in `faint_forme_cleanup`.
     fn forme_regression(&mut self, side: SideRef, slot: u8) {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         let set = m.set_species_id;
         if set == u16::MAX || set == m.species_id || m.transform_base.is_some() {
             return;
         }
-        let slug = m.species().slug;
-        let regress = (!self.champions && crate::pokemon::mega_base_species(m.species_id).is_some())
-            || slug == "terapagosstellar"
-            || (slug.starts_with("ogerpon") && slug.ends_with("tera"))
-            || (crate::pokemon::is_morpeko(m.species_id) && m.terastallized);
+        let regress = !self.champions && crate::pokemon::mega_base_species(m.species_id).is_some();
         if !regress {
             return;
         }
@@ -2612,7 +2579,7 @@ impl Battle {
         // transformInto); it stays until the next updateSpeed().
         #[cfg(feature = "ps-rng")]
         if let Some(m) = self.side(user_side).active_mon(user_slot as usize) {
-            let spe = crate::pokemon::compute_stats(&data::SPECIES[sp as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).spe;
+            let spe = crate::pokemon::compute_stats(&data::SPECIES[sp as usize], m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).spe;
             let i = self.side(user_side).active[user_slot as usize] as usize;
             if i < 6 {
                 self.ps_speed_cache[user_side as usize][i] = spe as i64;
@@ -3228,6 +3195,7 @@ impl Battle {
                 }
             }
             data::move_id::POLLENPUFF if mon.heal_block_turns() > 0 => 4,
+            data::move_id::TERASTARSTORM if mon.species_id == data::species_id::TERAPAGOSSTELLAR => 6,
             _ => self.moves()[move_id as usize].target,
         }
     }
@@ -5026,14 +4994,16 @@ self.trigger_emergency_exits();
             return false;
         };
         let md = &self.moves()[move_id as usize];
-        let expanding_force = move_id == data::move_id::EXPANDINGFORCE
+        let expanding_force = (move_id == data::move_id::EXPANDINGFORCE
             && matches!(self.terrain, crate::terrain::Terrain::Psychic)
-            && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.is_grounded());
+            && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.is_grounded()))
+            || (move_id == data::move_id::TERASTARSTORM
+                && self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSSTELLAR));
         let spread = (matches!(md.target, 5 | 6) || expanding_force) && matches!(self.format(), crate::format::Format::Doubles);
         // A single-target move's steps only reorder around selfDrops (step
         // 4, before the secondaries and the DamagingHit procs). Multi-hit
         // moves run the steps once per hit, which a single sort can't model.
-        let self_drop = self_stat_drops(md.slug, self.champions).is_some();
+        let self_drop = self_stat_drops(md.slug, self.champions, self.stellar_user(action.side, slot)).is_some();
         // Parental Bond makes a single-target move a two-hit one
         // (data/abilities.ts parentalbond onPrepareHit).
         let bond = !spread
@@ -5308,9 +5278,12 @@ self.trigger_emergency_exits();
                     }
                 };
                 // Champions gives non-Ghost Curse a self target (no draw).
+                // Elsewhere resolveAction still reads its `normal` target and
+                // picks a random foe, as for any targetless normal move
+                // (sim/battle-queue.ts resolveAction).
                 let (types, nt) = mon.effective_types();
                 let ghost = types[..nt as usize].contains(&13) || mon.added_type == 13; // Ghost type index
-                if move_id == data::move_id::CURSE && !ghost {
+                if move_id == data::move_id::CURSE && !ghost && self.champions {
                     self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
@@ -5609,15 +5582,30 @@ self.trigger_emergency_exits();
         // resolveAction). A Ghost's is an ordinary `normal` move: no
         // tracksTarget at the oracle's commit (data/mods/champions/moves.ts curse).
         let curse = move_id == data::move_id::CURSE;
+        let mut curse_pick = false;
         if curse {
             let (types, nt) = user.effective_types();
-            if !(types[..nt as usize].contains(&13) || user.added_type == 13) || self.curse_pinned_self(side, slot) {
+            let ghost = types[..nt as usize].contains(&13) || user.added_type == 13;
+            if (!ghost && self.champions) || self.curse_pinned_self(side, slot) {
                 return None;
             }
+            // Outside Champions a non-Ghost's Curse aims at resolveAction's
+            // foe pick until its onModifyMove makes it a self move.
+            curse_pick = !ghost;
+        }
+        // Terapagos-Stellar's Tera Starstorm is requested as allAdjacentFoes,
+        // so it comes targetless: resolveAction's pick is a `normal` move's
+        // location (data/moves.ts terastarstorm, sim/pokemon.ts getMoves).
+        if move_id == data::move_id::TERASTARSTORM && user.species_id == data::species_id::TERAPAGOSSTELLAR {
+            curse_pick = true;
         }
         // A scripted move's targetLoc is resolveAction's pick, a foe
         // location that validates like a `normal` move's while it lives.
         let target = match (tcode, target) {
+            (0, None) if curse_pick => {
+                let p = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
+                (p != 255).then(|| Target { side: side.opposing(), slot: p })
+            }
             (14, None) => {
                 let p = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
                 (p != 255).then(|| Target { side: side.opposing(), slot: p })
@@ -7094,11 +7082,12 @@ self.trigger_emergency_exits();
                 }
                 let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) else { continue };
                 m.terastallized = true;
+                m.apparent_tera = true;
                 self.side_mut(side).conditions.tera_used = true;
                 // terastallize (sim/battle-actions.ts:1931-1967).
                 if self.plog() {
                     let t = self.side(side).active_mon(actor_slot as usize).map_or(255, |m| m.tera_type);
-                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_type_name(t));
+                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_name(t));
                 }
                 self.tera_forme_change(side, actor_slot);
                 #[cfg(feature = "ps-rng")]
@@ -7110,39 +7099,52 @@ self.trigger_emergency_exits();
     }
 
     /// terastallize's forme changes (sim/battle-actions.ts terastallize):
-    /// Ogerpon becomes its mask's Tera forme and Terapagos-Terastal becomes
-    /// Terapagos-Stellar, each a permanent formeChange that hands over the
-    /// forme's ability and runs its Start (Embody Aspect's boost); then
-    /// AfterTerastallization (Teraform Zero).
+    /// Ogerpon takes its Tera forme and Terapagos-Terastal becomes
+    /// Terapagos-Stellar, permanently (formeChange: detailschange,
+    /// updateMaxHp) and with the forme's ability (formeChange's setAbility,
+    /// which runs its Start: Embody Aspect's boost). Then
+    /// AfterTerastallization: Teraform Zero clears the weather and the
+    /// terrain (data/abilities.ts teraformzero).
     fn tera_forme_change(&mut self, side: SideRef, slot: u8) {
+        use data::species_id as sp;
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        let slug = m.species().slug;
-        let target = if m.species().num == 1017 {
-            let base = if slug == "ogerpontealtera" { "ogerpon" } else { slug.strip_suffix("tera").unwrap_or(slug) };
-            let want = if base == "ogerpon" { "ogerpontealtera".to_string() } else { format!("{base}tera") };
-            data::SPECIES.iter().position(|sp| sp.slug == want).map(|i| i as u16)
-        } else if m.species_id == data::species_id::TERAPAGOSTERASTAL {
-            Some(data::species_id::TERAPAGOSSTELLAR)
-        } else {
-            None
+        if m.transform_base.is_some() {
+            return;
+        }
+        // A set built as a Tera forme still takes it again (formeChange's
+        // detailschange).
+        let target = match m.species_id {
+            sp::OGERPON | sp::OGERPONTEALTERA => sp::OGERPONTEALTERA,
+            sp::OGERPONWELLSPRING | sp::OGERPONWELLSPRINGTERA => sp::OGERPONWELLSPRINGTERA,
+            sp::OGERPONHEARTHFLAME | sp::OGERPONHEARTHFLAMETERA => sp::OGERPONHEARTHFLAMETERA,
+            sp::OGERPONCORNERSTONE | sp::OGERPONCORNERSTONETERA => sp::OGERPONCORNERSTONETERA,
+            sp::TERAPAGOSTERASTAL => sp::TERAPAGOSSTELLAR,
+            _ => return,
         };
-        let Some(target) = target else { return };
-        self.permanent_forme_with_ability(side, slot, target);
-        if target == data::species_id::TERAPAGOSSTELLAR
+        let old_ability = m.effective_ability_id();
+        self.permanent_forme_change(side, slot, target);
+        if old_ability != self.side(side).active_mon(slot as usize).map_or(old_ability, |m| m.effective_ability_id()) {
+            self.p_swap_end_lines(side, slot, old_ability);
+        }
+        crate::ability::on_start(self, side, slot);
+        if target == sp::TERAPAGOSSTELLAR
             && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::TERAFORMZERO)
             && (self.weather != crate::weather::Weather::None || self.terrain != crate::terrain::Terrain::None)
         {
-            // teraformzero onAfterTerastallization (data/abilities.ts).
             pmon!(self, "-ability", side, slot, "|Teraform Zero");
+            // clearWeather / clearTerrain, each with its eachEvent (sim/field.ts).
             if self.weather != crate::weather::Weather::None {
                 plog!(self, "|-weather|none");
+                self.weather_turns = 0;
                 self.end_weather();
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_active_ties(false, "shuffle");
+                }
             }
             if self.terrain != crate::terrain::Terrain::None {
-                if self.plog() {
-                    let name = crate::battle_protocol::terrain_name(self.terrain);
-                    self.p_push(format!("|-fieldend|{name}"));
-                }
+                let t = crate::battle_protocol::terrain_end_name(self.terrain);
+                plog!(self, "|-fieldend|{t}");
                 self.terrain = crate::terrain::Terrain::None;
                 self.terrain_turns = 0;
                 self.sync_weather_terrain_cache();
@@ -7152,40 +7154,68 @@ self.trigger_emergency_exits();
                         crate::ability::refresh_paradox_booster(self, s, sl);
                     }
                 }
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_active_ties(false, "shuffle");
+                }
             }
         }
     }
 
-    /// PS `formeChange(species, source, isPermanent=true)` outside a Mega or
-    /// item: `detailschange`, updateMaxHp's silent heal, and setAbility of
-    /// the forme's first ability, whose Start runs (sim/pokemon.ts
-    /// formeChange, updateMaxHp, setAbility).
-    pub(crate) fn permanent_forme_with_ability(&mut self, side: SideRef, slot: u8, species: u16) {
-        let old_hp = self.side(side).active_mon(slot as usize).map_or(0, |m| m.stats.hp);
-        self.set_forme(side, slot, species, true);
-        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-            let new_hp = crate::pokemon::compute_stats(&data::SPECIES[species as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
-            if new_hp != old_hp {
-                m.current_hp = if m.current_hp == 0 { 0 } else { new_hp.saturating_sub(old_hp - m.current_hp.min(old_hp)).max(1) };
-                m.stats.hp = new_hp;
+    /// PS `formeChange(species, source, isPermanent = true)` for a forme
+    /// whose ability is its slot 0 (sim/pokemon.ts formeChange): the new
+    /// stats, `detailschange`, updateMaxHp (the HP lost so far carries
+    /// over; a living mon shows its new HP with a silent `-heal`) and
+    /// setAbility, kept as the base ability.
+    fn permanent_forme_change(&mut self, side: SideRef, slot: u8, target: u16) {
+        self.set_forme(side, slot, target, true);
+        self.p_permanent_forme(side, slot, target);
+        let healed = match self.side_mut(side).active_mon_mut(slot as usize) {
+            Some(m) => {
+                let species = &data::SPECIES[target as usize];
+                let new = crate::pokemon::compute_stats(species, m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+                let changed = new != m.stats.hp;
+                if changed {
+                    let lost = m.stats.hp.saturating_sub(m.current_hp) as i32;
+                    m.current_hp = if m.current_hp == 0 { 0 } else { (new as i32 - lost).max(1) as u16 };
+                    m.stats.hp = new;
+                }
+                // Recorded for faintMessages' formeRegression (`forme_regression`).
+                m.set_permanent_ability(species.legal_abilities[0]);
+                changed && m.current_hp > 0
             }
-        }
-        self.p_permanent_forme(side, slot, species);
-        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.stats.hp != old_hp && m.current_hp > 0) {
+            None => false,
+        };
+        if healed {
             self.p_heal(side, slot, "|[silent]");
         }
+        // setSpecies caches the raw Speed (sim/pokemon.ts setSpecies).
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_reset_speed(side, slot as usize);
         }
-        let ab = data::SPECIES[species as usize].legal_abilities[0];
-        if ab != u16::MAX {
-            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-                // Recorded for faintMessages' formeRegression (`forme_regression`).
-                m.set_permanent_ability(ab);
-            }
-            crate::ability::on_start(self, side, slot);
+    }
+
+    /// The mon is Terastallized into the Stellar type.
+    fn stellar_user(&self, side: SideRef, slot: u8) -> bool {
+        self.side(side).active_mon(slot as usize).is_some_and(|m| m.terastallized && m.tera_type == 255)
+    }
+
+    /// Tera Shift's onSwitchIn (priority 2, data/abilities.ts terashift): a
+    /// Terapagos not yet in its Terastal forme changes into it for good,
+    /// taking Tera Shell.
+    pub(crate) fn tera_shift(&mut self, side: SideRef, slot: u8) {
+        let shifts = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.current_hp > 0
+                && m.species_id == data::species_id::TERAPAGOS
+                && m.transform_base.is_none()
+                && m.effective_ability_id() == data::ability_id::TERASHIFT
+        });
+        if !shifts {
+            return;
         }
+        pmon!(self, "-activate", side, slot, "|ability: Tera Shift");
+        self.permanent_forme_change(side, slot, data::species_id::TERAPAGOSTERASTAL);
     }
 
     /// Mega-Evolve the active mon in `actor_slot`, if legal. Forgiving like
@@ -7856,6 +7886,7 @@ self.trigger_emergency_exits();
             let outgoing_idx = s.active[actor_slot as usize] as usize;
             if let Some(outgoing) = s.team.get_mut(outgoing_idx) {
                 outgoing.ability_override = u16::MAX;
+                outgoing.apparent_tera = false;
                 outgoing.revert_transform();
                 // clearVolatile's setSpecies(baseSpecies) recomputes
                 // storedStats (sim/pokemon.ts clearVolatile, setSpecies), so
@@ -8049,6 +8080,9 @@ self.trigger_emergency_exits();
         if let Some(l) = self.protocol.log_mut() {
             l.hold_for = Some((side as u8, actor_slot));
         }
+        // Tera Shift (onSwitchInPriority 2) runs ahead of the hazards: their
+        // damage reads the Terastal forme's HP.
+        self.tera_shift(side, actor_slot);
         self.healing_wish_swap(side, actor_slot);
         if let Some(l) = self.protocol.log_mut() {
             l.hold_for = None;
@@ -9929,6 +9963,11 @@ self.trigger_emergency_exits();
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
         }
+        // terablast onPrepareHit: a Terastallized user's animation names its
+        // Tera type (data/moves.ts terablast).
+        if move_id == data::move_id::TERABLAST && attacker.terastallized {
+            self.p_attr(&format!("[anim] Tera Blast {}", crate::battle_protocol::tera_name(attacker.tera_type)));
+        }
         let m = &m_owned;
 
         // 2c. Two-turn charge / semi-invulnerable moves (Solar Beam family
@@ -10410,10 +10449,13 @@ self.trigger_emergency_exits();
         // target with `getRandomTarget` → `Side.randomFoe` after the
         // ModifyMove singleEvent and again after the runEvent: `baseTarget`
         // still holds the original target type, so both checks fire.
+        // Tera Starstorm's onModifyMove does the same for Terapagos-Stellar
+        // (data/moves.ts terastarstorm).
         let ef_spread;
-        let m = if move_id == data::move_id::EXPANDINGFORCE
+        let m = if (move_id == data::move_id::EXPANDINGFORCE
             && matches!(self.terrain, crate::terrain::Terrain::Psychic)
-            && attacker.is_grounded()
+            && attacker.is_grounded())
+            || (move_id == data::move_id::TERASTARSTORM && attacker.species_id == data::species_id::TERAPAGOSSTELLAR)
         {
             ef_spread = data::MoveDef { target: 6, ..*m };
             #[cfg(feature = "ps-rng")]
@@ -10629,6 +10671,7 @@ self.trigger_emergency_exits();
                     | data::move_id::GRASSKNOT | data::move_id::GYROBALL | data::move_id::ELECTROBALL
                     | data::move_id::HARDPRESS
                     | data::move_id::FLAIL | data::move_id::REVERSAL | data::move_id::SPITUP
+                    | data::move_id::RETURN | data::move_id::FRUSTRATION
                     // Fixed-damage / damage-callback moves carry
                     // basePower: 0 in PS but still deal damage via the
                     // `damage` / `damageCallback` early returns in
@@ -12687,7 +12730,7 @@ self.trigger_emergency_exits();
                 // holder's Substitute takes (data/items.ts chopleberry et al.).
                 defender_resist_berry: fixed_damage.is_none()
                     && !(defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates)
-                    && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender),
+                    && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender, attacker_breaks_mold),
                 parental_bond_hit: false,
             };
             // Fickle Beam — PS data/moves.ts:ficklebeam onBasePower:
@@ -13175,7 +13218,7 @@ self.trigger_emergency_exits();
                 // runs inside each hit's moveHit, so the next hit sees the
                 // drop. The last hit's drop is the post-move one below.
                 if hit_idx + 1 < ctx.hits && (ctx.any_damage_dealt > dealt_before || self.zero_hit_this_move) {
-                    if let Some(drops) = self_stat_drops(m.slug, self.champions) {
+                    if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(ctx.actor_side, ctx.actor_slot)) {
                         #[cfg(feature = "ps-rng")]
                         if self.rng.is_ps() {
                             let _ = self.rng.ps_random_range("selfdrop", 0, 100);
@@ -13877,6 +13920,23 @@ self.trigger_emergency_exits();
     fn p_type_unseen_lines(&mut self) {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
+                // An Illusion shows its disguise's real types: a Tera type the
+                // disguise's apparentType lost when it left the field
+                // (sim/battle.ts endTurn, `pokemon.illusion || pokemon`).
+                let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+                let disguise = self.protocol.log().and_then(|l| l.illusion[side as usize].get(idx as usize).copied()).filter(|&d| d != 255 && d != idx);
+                if let Some(d) = disguise.filter(|_| self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && !m.terastallized)) {
+                    let shown = self.side(side).team.get(d as usize).is_some_and(|dm| {
+                        let s = dm.species();
+                        dm.terastallized && !dm.apparent_tera && dm.tera_type != 255
+                            && !(s.num_types == 1 && s.types[0] == dm.tera_type)
+                    });
+                    if shown {
+                        let t = crate::battle_protocol::type_name(self.side(side).team[d as usize].tera_type);
+                        pmon!(self, "-start", side, slot, "|typechange|{t}|[silent]");
+                        self.side_mut(side).team[d as usize].apparent_tera = true;
+                    }
+                }
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.type_unseen) {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.type_unseen = false;
@@ -15499,9 +15559,17 @@ self.trigger_emergency_exits();
         // Likewise each hit's getDamage reads the abilities live: an earlier hit's
         // Wandering Spirit or Mummy has replaced them (data/abilities.ts).
         let snap_abilities = (ctx.attacker.ability_override, ctx.defender.ability_override);
+        // Tera Shell keeps the later hits of a move whose first hit it
+        // resisted resisted (sim/pokemon.ts runEffectiveness).
+        let shell = ctx.defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && ctx.defender.effective_ability_id() == data::ability_id::TERASHELL
+            && !ctx.attacker_breaks_mold
+            && ctx.defender.current_hp >= ctx.defender.stats.hp;
         if hit_idx >= 1 {
             if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
-                ctx.defender.current_hp = d.current_hp;
+                if !shell {
+                    ctx.defender.current_hp = d.current_hp;
+                }
                 ctx.defender.ability_override = d.ability_override;
             }
             if let Some(a) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize) {
@@ -15567,9 +15635,9 @@ self.trigger_emergency_exits();
             if busted_since {
                 let mut now = ctx.defender.clone();
                 now.disguise_busted = true;
-                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &now, crit);
+                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &now, crit, hit_idx == 0);
             } else {
-                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit);
+                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit, hit_idx == 0);
             }
             // The bypassed Protect (data/mods/champions/scripts.ts:298-305):
             // the ability that broke it, then `-zbroken`.
@@ -15675,6 +15743,14 @@ self.trigger_emergency_exits();
         // `docs/damage-pipeline-design.md` PR-B.
         let mut hp_lost: u16 = 0;
         if !hit_sub && !disguised {
+            // The Stellar bookkeeping keys on the move's type after
+            // onModifyType (Tera Blast's Stellar, Weather Ball, -ate).
+            let move_type = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
+                weather: self.effective_weather(),
+                terrain: self.terrain,
+                champions: self.champions,
+                ..DamageContext::default()
+            });
             let res = self.apply_damage_step(DamageApplication {
                 effective_dmg,
                 attacker_side: ctx.actor_side,
@@ -15682,7 +15758,7 @@ self.trigger_emergency_exits();
                 target_side: ctx.tside,
                 target_slot: ctx.tslot,
                 move_category: m.category,
-                move_type: m.type_,
+                move_type,
             });
             // spreadDamage's `-damage` (sim/battle.ts:2153-2154).
             self.p_damage(ctx.tside, ctx.tslot, "");
@@ -16670,8 +16746,10 @@ self.trigger_emergency_exits();
                 .side_mut(app.attacker_side)
                 .active_mon_mut(app.attacker_slot as usize)
             {
-                if a.terastallized && a.tera_type == 255 && (app.move_type as u32) < 32 {
-                    let bit = 1u32 << (app.move_type as u32);
+                // Terapagos-Stellar never uses one up (sim/battle-actions.ts
+                // modifyDamage).
+                let bit = crate::damage::stellar_bit(app.move_type);
+                if a.terastallized && a.tera_type == 255 && bit != 0 && a.species_id != data::species_id::TERAPAGOSSTELLAR {
                     if a.stellar_boosted_types & bit == 0 {
                         a.stellar_boosted_types |= bit;
                         result.stellar_consumed = true;
@@ -19140,7 +19218,7 @@ self.trigger_emergency_exits();
             self.terrain_turns = 0;
             self.sync_weather_terrain_cache();
         }
-        if let Some(drops) = self_stat_drops(m.slug, self.champions) {
+        if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)) {
             if move_hit {
                 // selfDrops runs before DamagingHit, so a Mummy the hit touches can't yet
                 // have changed the ability that reads the drop (Contrary, Simple; scripts.ts
@@ -22367,7 +22445,10 @@ self.trigger_emergency_exits();
         let (future_berry, def_mod) = match self.side(tside).active_mon(tslot as usize).cloned() {
             Some(d) => {
                 let hits_sub = d.substitute_hp() > 0 && src_mon.effective_ability_id() != data::ability_id::INFILTRATOR;
-                let berry = !hits_sub && crate::item::type_resist_berry_fires(self, tside, tslot, entry.move_id, future_type, &d);
+                let berry = !hits_sub && crate::item::type_resist_berry_fires(
+                    self, tside, tslot, entry.move_id, future_type, &d,
+                    matches!(src_mon.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE),
+                );
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
                     || (d.effective_item_id() == data::item_id::EVIOLITE && d.species().is_nfe);
                 (berry, if boosted { 6144u32 } else { 0 })
@@ -22440,7 +22521,7 @@ self.trigger_emergency_exits();
             if self.plog() {
                 let attacker = self.side(src_side).team[src_idx].clone();
                 if let Some(defender) = self.side(tside).active_mon(tslot as usize).cloned() {
-                    self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &attacker, &defender, ps_crit);
+                    self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &attacker, &defender, ps_crit, true);
                 }
             }
             if future_berry {
@@ -27640,6 +27721,17 @@ self.trigger_emergency_exits();
                     let stuck = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
                         a.boosts[4] <= -6 && a.boosts[0] >= 6 && a.boosts[1] >= 6
                     });
+                    // Outside Champions the boosts are curse onTryHit's
+                    // `move.self`: selfDrops rolls random(100) and boosts
+                    // isSelf, silent on a stat that can't move, and the move
+                    // doesn't fail (sim/battle-actions.ts selfDrops).
+                    if !self.champions {
+                        #[cfg(feature = "ps-rng")]
+                        if self.rng.is_ps() {
+                            let _ = self.rng.ps_random_range("selfdrop", 0, 100);
+                        }
+                        self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
+                    }
                     self.apply_boosts(
                         actor_side,
                         actor_slot,
@@ -27647,7 +27739,7 @@ self.trigger_emergency_exits();
                         actor_side,
                         actor_slot,
                     );
-                    if stuck {
+                    if stuck && self.champions {
                         self.p_try_fail(actor_side, actor_slot);
                     }
                     // Mirror Herb on a foe copies the Atk/Def rise; White Herb
@@ -30548,7 +30640,9 @@ fn pressure_extra_pp(
         return 0;
     }
     let count_all = || (0..active_n).filter(|&s| is_pressure_foe(s)).count() as u8;
-    if matches!(m.slug, "imprison" | "snatch" | "spikes" | "stealthrock" | "toxicspikes") {
+    // `mustpressure` moves (data/moves.ts) take Pressure from every foe
+    // (sim/pokemon.ts getMoveTargets).
+    if matches!(m.slug, "imprison" | "snatch" | "spikes" | "stealthrock" | "toxicspikes" | "terablast") {
         return count_all();
     }
     // Expanding Force from a grounded user in Psychic Terrain is
@@ -30665,8 +30759,11 @@ fn move_fails_instruct(slug: &str) -> bool {
     )
 }
 
-fn self_stat_drops(slug: &str, champions: bool) -> Option<&'static [(u8, i8)]> {
+fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'static [(u8, i8)]> {
     Some(match slug {
+        // A Stellar user's Tera Blast: terablast onModifyMove's
+        // `move.self = { boosts: { atk: -1, spa: -1 } }` (data/moves.ts).
+        "terablast" if stellar => &[(0, -1), (2, -1)],
         // Make It Rain: standard gen 9 is -1 SpA (PS data/moves.ts makeitrain
         // `self.boosts.spa: -1`); Champions -2 (data/mods/champions/moves.ts).
         "makeitrain" if !champions => &[(2, -1)],
@@ -31938,10 +32035,10 @@ mod tests {
     fn make_it_rain_self_drop_follows_the_format() {
         // Champions: -2 SpA (PS data/mods/champions/moves.ts makeitrain
         // `self.boosts.spa: -2`); standard gen 9: -1 (data/moves.ts makeitrain).
-        assert_eq!(self_stat_drops("makeitrain", true), Some(&[(2u8, -2i8)][..]));
-        assert_eq!(self_stat_drops("makeitrain", false), Some(&[(2u8, -1i8)][..]));
-        assert_eq!(self_stat_drops("fleurcannon", false), Some(&[(2u8, -2i8)][..]));
-        assert_eq!(self_stat_drops("dracometeor", true), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops("makeitrain", true, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops("makeitrain", false, false), Some(&[(2u8, -1i8)][..]));
+        assert_eq!(self_stat_drops("fleurcannon", false, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops("dracometeor", true, false), Some(&[(2u8, -2i8)][..]));
     }
 
     #[test]
@@ -35974,7 +36071,7 @@ mod tests {
         // Armarouge's Armor Cannon self-drops Def/SpD by 1 on hit (PS
         // data/moves.ts armorcannon `self: { boosts: { def: -1, spd: -1 } }`).
         // Was missing from self_stat_drops.
-        assert_eq!(self_stat_drops("armorcannon", true), Some(&[(1u8, -1i8), (3u8, -1i8)][..]));
+        assert_eq!(self_stat_drops("armorcannon", true, false), Some(&[(1u8, -1i8), (3u8, -1i8)][..]));
         let p1_json = r#"[
             {"species":"armarouge","level":50,"ability":"flashfire","item":"","nature":"modest","moves":["armorcannon","flamethrower","protect","ember"],"evs":{"spa":252,"spe":252}}
         ]"#;

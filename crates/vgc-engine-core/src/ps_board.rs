@@ -253,6 +253,7 @@ fn build_mon(board_mon: &Value, set: Option<&Value>, champions: bool, where_: &s
         evs,
         teratype: tera,
         gender: (!s(set, "gender").is_empty()).then(|| s(set, "gender").to_string()),
+        happiness: int(set.get("happiness")).map(|h| h.clamp(0, 255) as u8).unwrap_or(255),
     };
     let mon = build_member_in(&member, champions).map_err(|e| format!("{where_}: {e}"))?;
     let set_item = mon.item_id;
