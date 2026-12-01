@@ -726,18 +726,22 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
         pmon!(battle, "-end", side, slot, "|confusion");
     }
     if ability == data::ability_id::OBLIVIOUS && (attracted || taunted) {
-        // oblivious onUpdate: `-activate`, removeVolatile('attract'), then
-        // `-end|move: Taunt` from Taunt's own onEnd.
-        pmon!(battle, "-activate", side, slot, "|ability: Oblivious");
+        // oblivious onUpdate: each volatile gets its own `-activate`, then
+        // removeVolatile runs its onEnd: attract's silent `-end` ahead of
+        // Oblivious's own, Taunt's `-end|move: Taunt` (data/abilities.ts
+        // oblivious; data/conditions.ts attract).
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.volatiles.remove(VK::Attract);
             m.volatiles.remove(VK::Taunt);
             m.sync_move_locks();
         }
         if attracted {
+            pmon!(battle, "-activate", side, slot, "|ability: Oblivious");
+            pmon!(battle, "-end", side, slot, "|Attract|[silent]");
             pmon!(battle, "-end", side, slot, "|move: Attract|[from] ability: Oblivious");
         }
         if taunted {
+            pmon!(battle, "-activate", side, slot, "|ability: Oblivious");
             pmon!(battle, "-end", side, slot, "|move: Taunt");
         }
     }
