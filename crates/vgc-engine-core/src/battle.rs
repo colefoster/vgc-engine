@@ -7206,6 +7206,8 @@ self.trigger_emergency_exits();
         for &(side, slot) in &speed_order.0[..speed_order.1] {
             crate::item::try_consume_white_herb(self, side, slot);
         }
+        // Opportunist / Mirror Herb's onAnySwitchIn (priority -3).
+        self.flush_foe_boost_copies();
         // runSwitch's own eachEvent('Update').
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
@@ -22605,6 +22607,10 @@ self.trigger_emergency_exits();
     /// Eject Pack (onAfterBoost; `eject` false for Parting Shot, which it
     /// ignores, data/items.ts:1712) and White Herb, which restores what is
     /// still negative. Returns how many stats fell.
+    pub(crate) fn defer_white_herb_batch(&self) -> bool {
+        self.defer_white_herb
+    }
+
     pub(crate) fn white_herb_deferred(&self) -> bool {
         self.defer_white_herb || self.white_herb_move_defer
     }
