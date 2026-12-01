@@ -27215,6 +27215,11 @@ self.trigger_emergency_exits();
                     a.current_hp -= cost;
                     a.set_substitute_hp(cost);
                 }
+                // runMoveEffects' addVolatile('substitute') before onHit's
+                // directDamage: Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.substitute_hp() > 0) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 // substitute onHit: the volatile's `-start`, then
                 // directDamage's `-damage` (data/moves.ts substitute).
                 if self.plog() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.substitute_hp() > 0) {
