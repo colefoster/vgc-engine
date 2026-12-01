@@ -9251,13 +9251,20 @@ self.trigger_emergency_exits();
             return;
         }
         if matches!(move_id, data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE) {
-            let opp = actor_side.opposing();
+            let mut opp = actor_side.opposing();
             // A chosen foe that already fainted retargets to the remaining
             // foe, as for any single-target move (sim/battle.ts getTarget ->
-            // getRandomTarget), so the future hit pends on THAT slot.
+            // getRandomTarget), so the future hit pends on THAT slot. A
+            // `normal` move may be aimed at the ally too (validTargetLoc).
             let tslot = match ps_pick.or(target) {
                 Some(Target { side, slot }) if side == opp
                     && self.side(opp).active_mon(slot as usize).is_some_and(|p| p.is_alive()) => slot,
+                Some(Target { side, slot }) if side == actor_side && slot != actor_slot
+                    && self.side(side).active_mon(slot as usize).is_some_and(|p| p.is_alive()) =>
+                {
+                    opp = actor_side;
+                    slot
+                }
                 _ => {
                     let n = self.format().active_count() as u8;
                     (0..n)
