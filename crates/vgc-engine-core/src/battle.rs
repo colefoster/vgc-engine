@@ -21737,6 +21737,8 @@ self.trigger_emergency_exits();
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
             data::move_id::WORRYSEED => matches!(t.effective_ability_id(), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
             data::move_id::ATTRACT | data::move_id::CAPTIVATE => true,
+            // onTryImmunity: getImmunity('trapped') (data/moves.ts octolock).
+            data::move_id::OCTOLOCK => types.contains(&13),
             _ => false,
         }
     }
