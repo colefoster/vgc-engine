@@ -600,6 +600,10 @@ pub struct Battle {
     /// (`Sun`), Primordial Sea (`Rain`), Delta Stream (data/abilities.ts).
     #[serde(default = "no_primal")]
     pub primal_weather_src: u8,
+    /// PS `battle.effectOrder`'s stamps for abilityStates: the last one
+    /// handed out ([`Pokemon::ability_order`]).
+    #[serde(default)]
+    pub(crate) effect_order: u32,
     /// Active terrain (Electric / Grassy / Psychic / Misty). 0 turns
     /// when `terrain == None`. 5-turn duration; Terrain Extender → 8
     /// is deferred.
@@ -1230,7 +1234,7 @@ impl Battle {
             spread_unhit: 0,
             dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
-            weather: crate::weather::Weather::None, weather_turns: 0, primal_weather_src: 255,
+            weather: crate::weather::Weather::None, weather_turns: 0, primal_weather_src: 255, effect_order: 0,
             terrain: crate::terrain::Terrain::None, terrain_turns: 0,
             trick_room_turns: 0,
             gravity_turns: 0,
@@ -1368,6 +1372,13 @@ impl Battle {
             crate::ability::recompute_neutralizing_gas(&mut b);
         }
         if switch_ins {
+            // The start action's switchIns, side by side and slot by slot,
+            // each with a new abilityState (sim/battle.ts start, sim/battle-actions.ts switchIn).
+            for side in [SideRef::P1, SideRef::P2] {
+                for slot in 0..b.format().active_count() as u8 {
+                    b.stamp_ability_order(side, slot);
+                }
+            }
             // The order is runSwitch's speedSort, ties shuffled
             // (`lead_switch_in_order`).
             let order = match lead_order {
@@ -2235,6 +2246,17 @@ impl Battle {
         false
     }
 
+    /// A new abilityState for the mon in `slot` (switch-in, setAbility,
+    /// Transform, Mega Evolution): `initEffectState` hands it the next
+    /// `effectOrder` (sim/battle.ts initEffectState).
+    pub(crate) fn stamp_ability_order(&mut self, side: SideRef, slot: u8) {
+        self.effect_order = self.effect_order.wrapping_add(1);
+        let o = self.effect_order;
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.ability_order = o;
+        }
+    }
+
     /// A residual handler's resolveFaints (sim/battle.ts fieldEvent): the
     /// Faint event of each mon it took to 0 HP runs before the next handler,
     /// so a Receiver's new Intimidate still reaches a foe that a later handler
@@ -2688,6 +2710,8 @@ impl Battle {
                 }
             }
         }
+        // transformInto's setAbility(..., isTransform): a new abilityState.
+        self.stamp_ability_order(user_side, user_slot);
         // transformInto's `-transform` (sim/pokemon.ts:1343-1347), before
         // the copied ability starts.
         if self.plog() {
@@ -7359,6 +7383,7 @@ self.trigger_emergency_exits();
             m.clear_type_override();
             m.protean_used = false;
         }
+        self.stamp_ability_order(side, slot as u8);
         // Cloud Nine gone (Altaria -> Pixilate): the weather acts again
         // (data/abilities.ts cloudnine `suppressWeather`, onEnd).
         if lost_ability != mega_ability
@@ -7946,6 +7971,9 @@ self.trigger_emergency_exits();
         let magic_room_active = self.magic_room_turns > 0;
         let copy_volatiles = self.copy_volatiles_next_switch;
         let shed_tail = self.shed_tail_next_switch;
+        // switchIn's new abilityState (sim/battle-actions.ts switchIn).
+        self.effect_order = self.effect_order.wrapping_add(1);
+        let ability_order = self.effect_order;
         let s = self.side_mut(side);
         if (actor_slot as usize) < s.active.len()
             && (team_index as usize) < s.team.len()
@@ -8011,6 +8039,7 @@ self.trigger_emergency_exits();
             incoming.set_pending_self_switch(false);
             incoming.ability_suppressed = false; // Gastro Acid clears on switch-out.
             incoming.ability_override = u16::MAX; // Skill Swap override clears on switch-out.
+            incoming.ability_order = ability_order;
             incoming.clear_type_override(); // Protean / Color Change typing clears on switch-out.
             incoming.protean_used = false; // Protean / Libero once-per-switch latch resets.
             incoming.crit_stage_volatile = 0; // Focus Energy / Laser Focus clear on switch-out.
@@ -13604,7 +13633,7 @@ self.trigger_emergency_exits();
             return;
         }
         let n = self.format().active_count();
-        let mut dancers = [(SideRef::P1, 0u8, 0u16); 4];
+        let mut dancers = [(SideRef::P1, 0u8, 0u16, 0u32); 4];
         let mut k = 0;
         for sd in [SideRef::P1, SideRef::P2] {
             for sl in 0..n.min(2) {
@@ -13614,7 +13643,7 @@ self.trigger_emergency_exits();
                 if let Some(d) = self.side(sd).active_mon(sl).filter(|d| {
                     d.is_alive() && d.effective_ability_id() == data::ability_id::DANCER && d.semi_invuln == 0
                 }) {
-                    dancers[k] = (sd, sl as u8, d.stats.spe);
+                    dancers[k] = (sd, sl as u8, d.stats.spe, d.ability_order);
                     k += 1;
                 }
             }
@@ -13622,9 +13651,11 @@ self.trigger_emergency_exits();
         if k == 0 {
             return;
         }
-        dancers[..k].sort_by_key(|d| d.2);
+        // Slowest stored Speed first; at equal Speed the newer abilityState
+        // (sim/battle-actions.ts runMove's dancers sort).
+        dancers[..k].sort_by_key(|d| (d.2, std::cmp::Reverse(d.3)));
         let first_target = target.map(|t| (t.side, t.slot)).unwrap_or((side, slot));
-        for &(ds, dsl, _) in &dancers[..k] {
+        for &(ds, dsl, _, _) in &dancers[..k] {
             self.faint_forme_cleanup();
             if self.p1.is_defeated() || self.p2.is_defeated() {
                 break;
@@ -17344,13 +17375,10 @@ self.trigger_emergency_exits();
                         }
                         let spe = crate::order::effective_speed(p, tailwind, self.effective_weather(), self.terrain);
                         // At equal Speed the older abilityState runs first
-                        // (comparePriority's effectOrder, sim/battle.ts): a holder
-                        // that got the ability by Transform or a swap since it came
-                        // in yields to one that has had it all along.
-                        let newer = |m: &Pokemon| m.transform_base.is_some() || m.ability_override != u16::MAX;
+                        // (compareRedirectOrder's abilityState.effectOrder,
+                        // sim/battle.ts); ties among the leads keep collection order.
                         let older_tie = spe == best_spe
-                            && best.is_some_and(|(bs, bsl)| self.side(bs).active_mon(bsl as usize).is_some_and(|b| newer(b)))
-                            && !newer(p);
+                            && best.is_some_and(|(bs, bsl)| self.side(bs).active_mon(bsl as usize).is_some_and(|b| p.ability_order < b.ability_order));
                         if best.is_none() || spe > best_spe || older_tie {
                             best = Some((side, slot));
                             best_spe = spe;
@@ -20078,6 +20106,7 @@ self.trigger_emergency_exits();
             t.protean_used = false;
             t.unnerved = false;
         }
+        self.stamp_ability_order(side, slot);
         if old == data::ability_id::NEUTRALIZINGGAS || ability == data::ability_id::NEUTRALIZINGGAS {
             crate::ability::recompute_neutralizing_gas(self);
         }
@@ -27810,6 +27839,9 @@ self.trigger_emergency_exits();
                             t.ability_override = source_eff_id;
                             t.protean_used = false;
                         }
+                        // skillSwap: the source's abilityState, then the target's.
+                        self.stamp_ability_order(actor_side, actor_slot);
+                        self.stamp_ability_order(ts, tslot);
                         self.status_effect_done = true;
                         // battle.skillSwap's `-activate` (sim/battle.ts:1325-1332).
                         if self.plog() {
@@ -27883,6 +27915,7 @@ self.trigger_emergency_exits();
                                 s.ability_override = target_eff_id;
                                 s.protean_used = false;
                             }
+                            self.stamp_ability_order(actor_side, actor_slot);
                             // setAbility's `-ability|user|new|old|[from] move:
                             // Role Play|[of] target` (sim/pokemon.ts setAbility).
                             if self.plog() {

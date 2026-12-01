@@ -77,6 +77,7 @@ pub(crate) fn trace_update(battle: &mut Battle, side: SideRef, slot: u8) {
             m.ability_override = new_id;
             m.protean_used = false;
         }
+        battle.stamp_ability_order(side, slot);
         // trace onUpdate (data/abilities.ts:5135-5160).
         if battle.plog() {
             // The sampled foe, also when both foes share the ability.
@@ -2995,6 +2996,7 @@ pub(crate) fn on_damaging_hit_parts(
                     a.ability_override = rep;
                     a.protean_used = false;
                 }
+                battle.stamp_ability_order(attacker_side, attacker_slot);
                 // setAbility from Mummy / Lingering Aroma (sim/pokemon.ts:1928-1931).
                 if battle.plog() {
                     let src = battle.p_ident(attacker_side, attacker_slot);
@@ -3065,6 +3067,8 @@ pub(crate) fn on_damaging_hit_parts(
                 t.ability_override = attacker_id;
                 t.protean_used = false;
             }
+            battle.stamp_ability_order(attacker_side, attacker_slot);
+            battle.stamp_ability_order(target_side, target_slot);
             // battle.skillSwap(source = attacker, target = holder)
             // (sim/battle.ts:1325-1332).
             if battle.plog() {

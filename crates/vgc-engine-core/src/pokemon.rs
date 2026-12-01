@@ -1153,6 +1153,12 @@ pub struct Pokemon {
     /// Sword / Dauntless Shield already boosted this battle. Survives switching.
     #[serde(default)]
     pub once_boosts: u8,
+    /// PS `abilityState.effectOrder`: when this mon's ability state was
+    /// last created ([`crate::battle::Battle`]'s `effect_order` stamp at a
+    /// switch-in or an ability change), 0 for a lead. Older states win
+    /// redirect ties (sim/battle.ts compareRedirectOrder).
+    #[serde(default)]
+    pub ability_order: u32,
     /// The set's ability (PS `set.ability`) once a permanent forme change
     /// (Mega Evolution, Tera Shift) overwrote `ability_id`; `u16::MAX` =
     /// `ability_id` is still the set's. A fainted mon's formeRegression
@@ -1306,6 +1312,7 @@ impl Pokemon {
             move_last_turn_result: MoveResult::None,
             moves_used: 0,
             once_boosts: 0,
+            ability_order: 0,
             set_ability_id: u16::MAX,
         }
     }
