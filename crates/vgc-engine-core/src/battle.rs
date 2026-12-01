@@ -20541,7 +20541,8 @@ self.trigger_emergency_exits();
         let types = &types[..n as usize];
         match move_id {
             data::move_id::THUNDERWAVE => types.contains(&8),
-            data::move_id::LEECHSEED => types.contains(&4),
+            // getTypes includes Forest's Curse's added Grass (sim/pokemon.ts).
+            data::move_id::LEECHSEED => types.contains(&4) || (!t.terastallized && t.added_type == 4),
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
             data::move_id::WORRYSEED => matches!(t.effective_ability_id(), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
             data::move_id::ATTRACT | data::move_id::CAPTIVATE => true,
@@ -28649,7 +28650,8 @@ self.trigger_emergency_exits();
                 let is_grass = opp_target.is_some_and(|(opp, slot)| {
                     self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         let (types, n) = t.effective_types();
-                        types[..n as usize].contains(&4) // Grass = 4
+                        // Forest's Curse's added Grass counts (sim/pokemon.ts getTypes).
+                        types[..n as usize].contains(&4) || (!t.terastallized && t.added_type == 4) // Grass = 4
                     })
                 });
                 if is_grass {
