@@ -17697,6 +17697,21 @@ self.trigger_emergency_exits();
             m.type_ == 3
         };
         if fired_electric {
+            // runEvent('AfterMove') sorts White Herb's onAnyAfterMove with Charge's
+            // onAfterMove by holder Speed; a faster holder's herb goes first, a tie
+            // keeps the Condition ahead of the Item (sim/battle.ts resolvePriority,
+            // data/items.ts whiteherb, data/moves.ts charge).
+            if self.white_herb_move_defer
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.is_charged())
+            {
+                let charge_spe = self.handler_speed(actor_side, actor_slot);
+                let (order, k) = self.actives_by_speed();
+                for &(s, sl) in &order[..k] {
+                    if self.handler_speed(s, sl) > charge_spe {
+                        crate::item::white_herb_after_move_now(self, s, sl);
+                    }
+                }
+            }
             self.end_charge(actor_side, actor_slot);
         }
         // Spit Up — PS data/moves.ts spitup onAfterMove: removes Stockpile.

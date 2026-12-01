@@ -2016,6 +2016,14 @@ fn try_consume_white_herb_inner(battle: &mut Battle, side: SideRef, slot: u8) {
     try_consume_white_herb_now(battle, side, slot);
 }
 
+/// White Herb's onAnyAfterMove for one holder, ahead of the action's deferred
+/// sweep: a handler sorted before another AfterMove handler.
+pub(crate) fn white_herb_after_move_now(battle: &mut Battle, side: SideRef, slot: u8) {
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
+        try_consume_white_herb_now(battle, side, slot);
+    }
+}
+
 fn try_consume_white_herb_now(battle: &mut Battle, side: SideRef, slot: u8) {
     let item_id = match battle.side(side).active_mon(slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
