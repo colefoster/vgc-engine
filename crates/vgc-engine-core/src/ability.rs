@@ -2105,6 +2105,9 @@ pub(crate) fn magician_steal(
                 {
                     am.gain_item(item);
                 }
+                // setItem's Start comes before the line: a terrain seed in its
+                // terrain is used at once (data/items.ts grassyseed et al. onStart).
+                crate::item::try_consume_terrain_seed(battle, attacker_side, attacker_slot);
                 // magician onAfterMoveSecondarySelf's line (data/abilities.ts).
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);
@@ -3337,6 +3340,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
             // airballoon onStart; data/abilities.ts symbiosis).
             battle.p_air_balloon(side, slot);
+            crate::item::try_consume_terrain_seed(battle, side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);

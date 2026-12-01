@@ -16799,6 +16799,11 @@ self.trigger_emergency_exits();
             {
                 crate::item::white_herb_on_start(self, ctx.actor_side, ctx.actor_slot);
             }
+            // ...and a terrain seed in its terrain is used at once (data/items.ts
+            // grassyseed et al. onStart).
+            if item_before != u16::MAX && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.item_id == u16::MAX) {
+                crate::item::try_consume_terrain_seed(self, ctx.actor_side, ctx.actor_slot);
+            }
             // thief onAfterHit (data/moves.ts thief).
             if self.plog() && item_before != u16::MAX && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.item_id == u16::MAX) {
                 let of_user = self.p_ident(ctx.actor_side, ctx.actor_slot);
@@ -17486,6 +17491,9 @@ self.trigger_emergency_exits();
         if item == data::item_id::WHITEHERB {
             crate::item::white_herb_on_start(self, tside, tslot);
         }
+        // ...and a terrain seed in its terrain is used at once (data/items.ts
+        // grassyseed et al. onStart).
+        crate::item::try_consume_terrain_seed(self, tside, tslot);
         if let Some((of, name)) = lines {
             pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
             pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
@@ -28109,6 +28117,7 @@ self.trigger_emergency_exits();
                     // whiteherb onStart).
                     if my_item != u16::MAX {
                         crate::item::white_herb_on_start(self, ts, tslot);
+                        crate::item::try_consume_terrain_seed(self, ts, tslot);
                         self.p_air_balloon(ts, tslot);
                         self.p_item_line("-item", ts, tslot, my_item, &format!("|[from] move: {name}"));
                     } else {
@@ -28116,11 +28125,16 @@ self.trigger_emergency_exits();
                     }
                     if your_item != u16::MAX {
                         crate::item::white_herb_on_start(self, actor_side, actor_slot);
+                        crate::item::try_consume_terrain_seed(self, actor_side, actor_slot);
                         self.p_air_balloon(actor_side, actor_slot);
                         self.p_item_line("-item", actor_side, actor_slot, your_item, &format!("|[from] move: {name}"));
                     } else {
                         self.p_item_line("-enditem", actor_side, actor_slot, my_item, &format!("|[silent]|[from] move: {name}"));
                     }
+                } else if swapped {
+                    // setItem's Start: a terrain seed in its terrain is used at once.
+                    crate::item::try_consume_terrain_seed(self, ts, tslot);
+                    crate::item::try_consume_terrain_seed(self, actor_side, actor_slot);
                 }
             }
             data::move_id::SPEEDSWAP
@@ -28335,6 +28349,9 @@ self.trigger_emergency_exits();
                 if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
                     t.gain_item(item);
                 }
+                // setItem's Start: a terrain seed in its terrain is used at once
+                // (sim/pokemon.ts setItem, data/items.ts grassyseed et al. onStart).
+                crate::item::try_consume_terrain_seed(self, tside, tslot);
             }
             data::move_id::WHIRLWIND | data::move_id::ROAR => {
                 // Phazing status moves — drag the target out for a RANDOM
