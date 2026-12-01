@@ -484,6 +484,9 @@ pub struct Battle {
     /// through Levitate (sim/pokemon.ts isGrounded, suppressingAbility).
     #[serde(skip)]
     hazards_break_mold: bool,
+    /// A Rapid / Mortal Spin's clears already ran at a Substitute hit this move.
+    #[serde(skip)]
+    spin_cleared: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1143,6 +1146,7 @@ impl Battle {
             defer_white_herb: false,
             drag_mold: [[false; 2]; 2],
             hazards_break_mold: false,
+            spin_cleared: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
@@ -12817,7 +12821,8 @@ self.trigger_emergency_exits();
         // does NOT block self-boosts). Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Rapid_Spin_(move)>
         // <https://bulbapedia.bulbagarden.net/wiki/Mortal_Spin_(move)>.
-        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) {
+        let spin_cleared = std::mem::take(&mut self.spin_cleared);
+        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) && !spin_cleared {
             let sheer_force = self
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
@@ -12835,37 +12840,42 @@ self.trigger_emergency_exits();
                 // onAfterHit runs inside the hit, ahead of the loop's faintMessages.
                 let saved = self.p_key_save();
                 self.p_tag_step(crate::protocol::step::AFTER_HIT);
-                // onAfterHit: Leech Seed, then each hazard, each with its line, then the
-                // partial trap, whose onEnd prints `-end|...|[partiallytrapped]`
-                // (data/moves.ts rapidspin, mortalspin; data/conditions.ts partiallytrapped).
-                let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
-                if had_seed && self.plog() {
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let name = crate::battle_protocol::move_name(move_id);
-                    pmon!(self, "-end", actor_side, actor_slot, "|Leech Seed|[from] move: {name}|[of] {of}");
-                }
-                if self.plog() {
-                    let sid = self.p_side_ident(actor_side);
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let name = crate::battle_protocol::move_name(move_id);
-                    let c = &self.side(actor_side).conditions;
-                    let (sp, ts, sr, sw) = (c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.stealth_rock, c.sticky_web);
-                    if sp { self.p_push(format!("|-sideend|{sid}|Spikes|[from] move: {name}|[of] {of}")); }
-                    if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
-                    if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
-                    if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
-                }
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)) {
-                    self.p_trap_end(actor_side, actor_slot, "");
-                }
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
-                    a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
-                }
-                self.clear_entry_hazards(actor_side);
+                self.spin_clear(actor_side, actor_slot, move_id);
                 self.p_key_restore(saved);
             }
         }
+    }
+
+    /// Rapid Spin / Mortal Spin's onAfterHit / onAfterSubDamage body: Leech
+    /// Seed, then each hazard, each with its line, then the partial trap,
+    /// whose onEnd prints `-end|...|[partiallytrapped]` (data/moves.ts
+    /// rapidspin, mortalspin; data/conditions.ts partiallytrapped).
+    fn spin_clear(&mut self, actor_side: SideRef, actor_slot: u8, move_id: u16) {
+        let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
+        if had_seed && self.plog() {
+            let of = self.p_ident(actor_side, actor_slot);
+            let name = crate::battle_protocol::move_name(move_id);
+            pmon!(self, "-end", actor_side, actor_slot, "|Leech Seed|[from] move: {name}|[of] {of}");
+        }
+        if self.plog() {
+            let sid = self.p_side_ident(actor_side);
+            let of = self.p_ident(actor_side, actor_slot);
+            let name = crate::battle_protocol::move_name(move_id);
+            let c = &self.side(actor_side).conditions;
+            let (sp, ts, sr, sw) = (c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.stealth_rock, c.sticky_web);
+            if sp { self.p_push(format!("|-sideend|{sid}|Spikes|[from] move: {name}|[of] {of}")); }
+            if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
+            if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
+            if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
+        }
+        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)) {
+            self.p_trap_end(actor_side, actor_slot, "");
+        }
+        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+            a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
+            a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
+        }
+        self.clear_entry_hazards(actor_side);
     }
 
     // ===== PR-LC4: cold helpers outlined from resolve_move_with_pending =====
@@ -14359,6 +14369,17 @@ self.trigger_emergency_exits();
             } else {
                 pmon!(self, "-activate", ctx.tside, ctx.tslot, "|move: Substitute|[damage]");
             }
+        }
+        // rapidspin / mortalspin onAfterSubDamage: the clears run at the
+        // Substitute hit, ahead of the move's self boost (data/moves.ts).
+        if hit_sub
+            && matches!(ctx.move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN)
+            && !self.spin_cleared
+            && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive())
+            && !(crate::damage::attacker_has_sheer_force(&ctx.attacker) && crate::damage::move_is_sheer_force_boosted(&self.moves()[ctx.move_id as usize]))
+        {
+            self.spin_clear(ctx.actor_side, ctx.actor_slot, ctx.move_id);
+            self.spin_cleared = true;
         }
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it.
         if hit_sub && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
