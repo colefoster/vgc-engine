@@ -23832,6 +23832,9 @@ self.trigger_emergency_exits();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.rng = rng;
             }
+            // AfterMoveSecondary: the target's Berserk / Anger Shell (ability) before its
+            // Red Card (item).
+            crate::ability::future_hit_after_move_secondary(self, tside, tslot, lost);
             // Red Card's AfterMoveSecondary (data/items.ts:5176): Eject Button excludes
             // future moves (data/items.ts ejectbutton), Pickpocket needs contact.
             if src_slot != 255 {

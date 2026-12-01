@@ -3177,6 +3177,24 @@ pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, 
     berserk_check(battle, ts, tsl, total as u32);
 }
 
+/// A Future Sight / Doom Desire hit's AfterMoveSecondary: futuremove onEnd runs
+/// trySpreadMoveHit, so Berserk and Anger Shell check the hit's damage like any
+/// move's (data/conditions.ts futuremove, data/abilities.ts berserk, angershell).
+pub(crate) fn future_hit_after_move_secondary(battle: &mut Battle, ts: SideRef, tsl: u8, dmg: u16) {
+    let Some(t) = battle.side(ts).active_mon(tsl as usize).filter(|t| t.is_alive()) else { return };
+    match t.effective_ability_id() {
+        data::ability_id::BERSERK => berserk_check(battle, ts, tsl, dmg as u32),
+        data::ability_id::ANGERSHELL => {
+            let half = t.stats.hp / 2;
+            if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half {
+                battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::ANGERSHELL));
+                battle.apply_boosts(ts, tsl, &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)], ts, tsl);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, target_slot: u8) {
     let dmg = battle.side(target_side).active_mon(target_slot as usize).map_or(0, |t| t.last_damage_taken as u32);
     berserk_check(battle, target_side, target_slot, dmg);
