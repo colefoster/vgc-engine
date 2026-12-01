@@ -1430,7 +1430,26 @@ impl Battle {
         };
         // The target's own handler and an ally's veil sort by their holders'
         // Speed (sim/battle.ts comparePriority); a tie keeps the veil first.
-        let own_first = |b: &Self, h: u8| own_block && h != slot && b.handler_speed(side, slot) > b.handler_speed(side, h);
+        // Under ps-rng the SetStatus sort's own order, ties shuffled
+        // (try_set_status_from_src).
+        let (rec, nrec) = self.ps_set_status_order;
+        let rec = &rec[..nrec as usize];
+        let pos = |e: u8| rec.iter().position(|&x| x == e);
+        let own_first = |b: &Self, h: u8| {
+            own_block
+                && h != slot
+                && match (pos(slot), pos(1 << 4 | h)) {
+                    (Some(o), Some(v)) => o < v,
+                    _ => b.handler_speed(side, slot) > b.handler_speed(side, h),
+                }
+        };
+        // The first ally-veil handler of `ability` in that order, else the fastest.
+        let veil_holder = |b: &Self, ability: u16| {
+            rec.iter()
+                .filter(|&&x| x >> 4 == 1)
+                .map(|&x| x & 0xF)
+                .find(|&h| b.side(side).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability))
+        };
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
         let veil = match status {
@@ -1444,7 +1463,7 @@ impl Battle {
             return;
         }
         if let Some((veil, name)) = veil.filter(|_| !mold) {
-            let holder = self.fastest_ally_holder(side, veil);
+            let holder = veil_holder(self, veil).or_else(|| self.fastest_ally_holder(side, veil));
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
                 if !own_first(self, h) {
                     let of = self.p_ident(side, h);
@@ -1456,8 +1475,10 @@ impl Battle {
         // flowerveil onAllySetStatus: a move's own status prints it, a secondary's doesn't
         // (data/abilities.ts flowerveil).
         if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) && grass {
-            let holder = (0..self.format().active_count() as u8).find(|&sl| {
-                self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
+            let holder = veil_holder(self, data::ability_id::FLOWERVEIL).or_else(|| {
+                (0..self.format().active_count() as u8).find(|&sl| {
+                    self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                })
             });
             if let Some(h) = holder {
                 if !own_first(self, h) {

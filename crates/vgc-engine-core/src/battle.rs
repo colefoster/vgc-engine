@@ -1102,6 +1102,11 @@ pub struct Battle {
     /// DamagingHit handlers still see it standing. Cleared as a move starts.
     #[serde(skip)]
     pub(crate) destiny_bond_downed: u8,
+    /// The last setStatus's SetStatus sort, its ability handlers in run
+    /// order as `ally << 4 | slot` (onAllySetStatus vs the target's own
+    /// onSetStatus), for the protocol's block line; read within the step.
+    #[serde(skip)]
+    pub(crate) ps_set_status_order: ([u8; 6], u8),
     /// `ps-rng` only: this turn's Mega Evolutions in commit-sort order.
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
@@ -1354,6 +1359,7 @@ impl Battle {
             commit_switch_order: None,
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
+            ps_set_status_order: ([0; 6], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
@@ -22603,6 +22609,41 @@ self.trigger_emergency_exits();
         source_side: SideRef,
         source_slot: u8,
     ) {
+        self.ps_set_status_order.1 = 0;
+        // setStatus's runStatusImmunity: the Immunity event sorts once the
+        // type chart lets the status through (Corrosion's poison skips it;
+        // sim/pokemon.ts setStatus, reached before SetStatus's Uproar).
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.is_alive()
+                && matches!(m.status, Status::None)
+                && !matches!(status, Status::None)
+                && !(is_type_immune_to_status(m.effective_types(), status)
+                    || (matches!(status, Status::Poison | Status::Toxic)
+                        && source_slot != u8::MAX
+                        && self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| {
+                            s.effective_ability_id() == data::ability_id::CORROSION
+                        })))
+        }) {
+            self.ps_immunity_ties((side, slot));
+            // ...then runEvent('SetStatus'), unless an Immunity handler said no
+            // (sunnyday / desolateland on a freeze; sim/pokemon.ts setStatus).
+            let sun_freeze = matches!(status, Status::Freeze)
+                && (matches!(self.effective_weather(), crate::weather::Weather::Sun)
+                    || self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::MAGMAARMOR));
+            if !sun_freeze && self.rng.is_ps() {
+                let src = (source_slot != u8::MAX).then_some((source_side, source_slot));
+                let order = self.ps_event_order(crate::ps_events::PsEvent::SetStatus, (side, slot), src, "shuffle");
+                let mut rec = ([0u8; 6], 0u8);
+                for h in order.iter() {
+                    if h.kind == crate::ps_events::PsHandlerKind::Ability && h.side == side && (rec.1 as usize) < rec.0.len() {
+                        let ally = matches!(h.prefix, crate::ps_events::PsPrefix::Ally) as u8;
+                        rec.0[rec.1 as usize] = ally << 4 | h.slot;
+                        rec.1 += 1;
+                    }
+                }
+                self.ps_set_status_order = rec;
+            }
+        }
         // data/moves.ts uproar condition onAnySetStatus: nobody can fall asleep.
         if matches!(status, Status::Sleep) && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) {
             let holder = |b: &Self, sd: SideRef, sl: u8| {
@@ -22620,22 +22661,6 @@ self.trigger_emergency_exits();
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
             }
-        }
-        // setStatus's runStatusImmunity: the Immunity event sorts once the
-        // type chart lets the status through (Corrosion's poison skips it;
-        // sim/pokemon.ts setStatus, reached before SetStatus's Uproar).
-        if self.side(side).active_mon(slot as usize).is_some_and(|m| {
-            m.is_alive()
-                && matches!(m.status, Status::None)
-                && !matches!(status, Status::None)
-                && !(is_type_immune_to_status(m.effective_types(), status)
-                    || (matches!(status, Status::Poison | Status::Toxic)
-                        && source_slot != u8::MAX
-                        && self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| {
-                            s.effective_ability_id() == data::ability_id::CORROSION
-                        })))
-        }) {
-            self.ps_immunity_ties((side, slot));
         }
         // The status's sourceEffect, for its `-status` line.
         let fx = match self.protocol.log_mut() {

@@ -32,6 +32,7 @@ pub(crate) enum PsEvent {
     Damage,
     Immunity,
     TryMove,
+    SetStatus,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -134,7 +135,9 @@ impl Battle {
         // Side conditions on the target's side: no holder Speed, subOrder 4
         // (Tailwind's onModifySpe, Safeguard's onTryAddVolatile).
         let c = self.side(ts).conditions;
-        if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0) || (ev == PsEvent::TryAddVolatile && c.safeguard_turns > 0) {
+        if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0)
+            || (matches!(ev, PsEvent::TryAddVolatile | PsEvent::SetStatus) && c.safeguard_turns > 0)
+        {
             h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
         }
         // Field: weather (effectType Weather, subOrder 5) and terrain
@@ -150,7 +153,9 @@ impl Battle {
         match (ev, self.terrain) {
             (_, Terrain::None) => {}
             (PsEvent::BasePower, _) => h.push(field((6, 0, 0), PsHandlerKind::Terrain)),
-            (PsEvent::TryAddVolatile, Terrain::Electric | Terrain::Misty) => h.push(field((0, 0, 0), PsHandlerKind::Terrain)),
+            (PsEvent::TryAddVolatile | PsEvent::SetStatus, Terrain::Electric | Terrain::Misty) => {
+                h.push(field((0, 0, 0), PsHandlerKind::Terrain))
+            }
             _ => {}
         }
         self.ps_speed_sort(&mut h, op);
@@ -228,6 +233,8 @@ impl Battle {
                 E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0), (false, 0)],
                 // powder (-1) and the Metronome item's volatile (-2) never tie.
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
+                // uproar's onAnySetStatus is a prefixed handler (below).
+                E::SetStatus => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
                     (matches!(m.semi_invuln, 1 | 2), 0),
@@ -240,6 +247,10 @@ impl Battle {
                     push((p, spe, 2), PsHandlerKind::Volatile);
                 }
             }
+        }
+        // uproar onAnySetStatus (data/moves.ts uproar condition).
+        if ev == E::SetStatus && pre == PsPrefix::Any && m.volatiles.has(V::Uproar) {
+            push((0, spe, 2), PsHandlerKind::Volatile);
         }
         let ability = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
         if let Some(p) = ps_ability_handler(ev, pre, ability) {
@@ -441,6 +452,15 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::Damage, P::Any) => match id {
             X::DAMP => 0,
+            _ => return None,
+        },
+        (E::SetStatus, P::On) => match id {
+            X::COMATOSE | X::IMMUNITY | X::INSOMNIA | X::LEAFGUARD | X::LIMBER | X::PASTELVEIL | X::PURIFYINGSALT
+            | X::SHIELDSDOWN | X::THERMALEXCHANGE | X::VITALSPIRIT | X::WATERBUBBLE | X::WATERVEIL => 0,
+            _ => return None,
+        },
+        (E::SetStatus, P::Ally) => match id {
+            X::FLOWERVEIL | X::PASTELVEIL | X::SWEETVEIL => 0,
             _ => return None,
         },
         (E::TryMove, P::Any) => match id {
