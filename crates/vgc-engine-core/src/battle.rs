@@ -10487,7 +10487,7 @@ self.trigger_emergency_exits();
             // The called move's useMove set moveThisTurnResult and the caller's
             // useMove keeps it: Sleep Talk into a failing Rest is a failed move,
             // though Sleep Talk's own hit went through (sim/battle-actions.ts useMove).
-            let mtr = match self.called_result {
+            let mtr = match self.called_result.take() {
                 Some(c) if matches!(move_id, data::move_id::SLEEPTALK | data::move_id::COPYCAT) && c != crate::pokemon::MoveResult::None => c,
                 _ => r,
             };
@@ -13735,7 +13735,9 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
         }
         self.called_from = outer;
-        self.called_result = self.side(side).team.get(caller_idx).map(|m| m.move_this_turn_result);
+        if matches!(from, data::move_id::SLEEPTALK | data::move_id::COPYCAT) {
+            self.called_result = self.side(side).team.get(caller_idx).map(|m| m.move_this_turn_result);
+        }
         // Pressure may have charged the caller's own PP in the lent slot.
         let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4, saved.5) } else { saved };
         self.called_saved3 = outer_saved3;
