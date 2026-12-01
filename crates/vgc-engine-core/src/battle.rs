@@ -20183,6 +20183,12 @@ self.trigger_emergency_exits();
         {
             return;
         }
+        // A Mold Breaker source's move ignores the breakable status vetoes
+        // (suppressingAbility: not on its own user, nor through Ability Shield).
+        let src_breaks_mold = source_slot != u8::MAX
+            && (source_side, source_slot) != (side, slot)
+            && self.move_breaks_mold(source_side, source_slot)
+            && !self.side(side).active_mon(slot as usize).is_some_and(crate::ability::has_ability_shield);
         // Leaf Guard blanks ALL status under harsh sun (computed up front to
         // avoid borrowing `self` inside the active-mon match below).
         let leaf_guard_sun =
@@ -20255,7 +20261,9 @@ self.trigger_emergency_exits();
                 // returns false for every status while the holder is
                 // Minior-Meteor and not transformed.
                 let shields_down_blocks = Self::shields_down_shielded(m);
-                let ability_status_block = purifying_salt_blocks || leaf_guard_blocks || shields_down_blocks || match status {
+                // Every onSetStatus veto below is `breakable`: a Mold Breaker
+                // source's move skips it (sim/battle.ts runEvent, suppressingAbility).
+                let ability_status_block = shields_down_blocks || !src_breaks_mold && (purifying_salt_blocks || leaf_guard_blocks || match status {
                     // Thermal Exchange: data/abilities.ts:5002 onSetStatus.
                     Status::Burn => ab == data::ability_id::WATERBUBBLE
                         || ab == data::ability_id::WATERVEIL
@@ -20269,7 +20277,7 @@ self.trigger_emergency_exits();
                     Status::Poison | Status::Toxic => ab == data::ability_id::IMMUNITY || ab == data::ability_id::PASTELVEIL,
                     Status::Sleep => ab == data::ability_id::VITALSPIRIT || ab == data::ability_id::INSOMNIA,
                     Status::None => false,
-                };
+                });
                 // runStatusImmunity reads the live typing (sim/pokemon.ts
                 // getTypes: Tera, Mimicry, Soak ...).
                 let type_immune = is_type_immune_to_status(m.effective_types(), status)
@@ -20309,7 +20317,7 @@ self.trigger_emergency_exits();
                     )
                 })
                 && holder(data::ability_id::FLOWERVEIL);
-            (veil_id != u16::MAX && holder(veil_id)) || flower_veil
+            (veil_id != u16::MAX && !src_breaks_mold && holder(veil_id)) || flower_veil
         };
         // Harsh sunlight prevents freeze. PS `data/conditions.ts` sunnyday /
         // desolateland `onImmunity(type) { if (type === 'frz') return false; }`
@@ -20433,7 +20441,7 @@ self.trigger_emergency_exits();
         // lumberry onAfterSetStatus eats at once, after Synchronize
         // (onAfterSetStatusPriority -1, data/items.ts).
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::LUMBERRY) {
-            crate::item::on_update_cures(self, side, slot);
+            crate::item::eat_cure_berry(self, side, slot);
         }
     }
 

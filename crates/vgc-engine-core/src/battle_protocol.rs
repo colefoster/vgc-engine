@@ -1322,7 +1322,9 @@ impl Battle {
             Status::Poison | Status::Toxic => Some((data::ability_id::PASTELVEIL, "Pastel Veil")),
             _ => None,
         };
-        if let Some((veil, name)) = veil {
+        // The breakable vetoes below don't run for a Mold Breaker's move.
+        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl)) && !crate::ability::has_ability_shield(m);
+        if let Some((veil, name)) = veil.filter(|_| !mold) {
             let holder = (0..self.format().active_count() as u8).find(|&sl| {
                 self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == veil)
             });
@@ -1356,9 +1358,10 @@ impl Battle {
             Status::Poison | Status::Toxic => matches!(ab, a::IMMUNITY | a::PASTELVEIL),
             Status::Freeze => ab == a::MAGMAARMOR,
             Status::None => false,
-        } || matches!(ab, a::PURIFYINGSALT | a::COMATOSE);
+        } || matches!(ab, a::PURIFYINGSALT);
+        let blocks = blocks && !mold || ab == a::COMATOSE;
         // leafguard, shieldsdown onSetStatus (data/abilities.ts).
-        let weather_block = (ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
+        let weather_block = (ab == a::LEAFGUARD && !mold && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
             || Self::shields_down_shielded(m);
         if blocks || weather_block {
             pmon!(self, "-immune", side, slot, "|[from] ability: {}", ability_name(ab));
