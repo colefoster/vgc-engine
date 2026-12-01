@@ -29770,6 +29770,9 @@ self.trigger_emergency_exits();
                         self.ps_status_failed();
                         return;
                     }
+                    // runMoveEffects' addVolatile('gastroacid'): its Immunity and
+                    // TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                    self.ps_try_add_volatile_ties((opp, slot), (actor_side, actor_slot));
                     // The volatile's onStart prints `-endability`.
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive()) {
                         pmon!(self, "-endability", opp, slot, "");
