@@ -21960,9 +21960,13 @@ self.trigger_emergency_exits();
             any_hit |= hit[i];
         }
         self.status_spread_rolls = false;
+        // No target left (missed, or every one dropped out in TryHit: Protect,
+        // a Magic Bounce): trySpreadMoveHit stops before the hit loop and its
+        // Updates (sim/battle-actions.ts trySpreadMoveHit). A bounced copy's
+        // effect on the source's side is not this move's.
         #[cfg(feature = "ps-rng")]
         {
-            self.ps_status_missed = any_rolled && !any_hit;
+            self.ps_status_missed = !any_hit && !tgts.is_empty();
         }
         let _ = (any_rolled, any_hit);
     }
