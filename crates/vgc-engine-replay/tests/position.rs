@@ -254,6 +254,10 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                         if c.get("hazard_order") == Some(&serde_json::json!([0, 0, 0, 0])) {
                             c.remove("hazard_order");
                         }
+                        // ps-rng only: the order side conditions were set in (0 = none).
+                        if c.get("res_order") == Some(&serde_json::json!([0, 0, 0, 0, 0, 0])) {
+                            c.remove("res_order");
+                        }
                     }
                 }
                 // Same for the turn-scoped ps-rng field, absent without the feature.
