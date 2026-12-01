@@ -1365,6 +1365,7 @@ impl Battle {
         for &(side, slot) in &speed_order[..k] {
             crate::item::try_consume_white_herb(self, side, slot);
         }
+        self.flush_foe_boost_copies();
     }
 
     /// `speedSort(getAllActive())`: the living actives, fastest first, ties
@@ -7340,6 +7341,10 @@ self.trigger_emergency_exits();
                 // The leaving mon's ability End: Neutralizing Gas lifts.
                 if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
                     crate::ability::neutralizing_gas_end(self, side, actor_slot);
+                }
+                // ...or a strong weather it is the source of ends or passes on.
+                if let Some(ab) = self.side(side).active_mon(actor_slot as usize).map(current_ability).filter(|&a| Self::strong_weather_of(a) != 0) {
+                    self.strong_weather_end(side, actor_slot, ab);
                 }
                 // switchIn runs the leaving mon's ability End
                 // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`).
@@ -23873,6 +23878,17 @@ self.trigger_emergency_exits();
                 // `attacker.helping_handed_this_turn()`.
                 let n = self.format().active_count() as u8;
                 if n < 2 {
+                    // getRandomTarget is null with one active per side: `null`,
+                    // `[notarget]`, `-fail` (sim/battle.ts getRandomTarget,
+                    // sim/battle-actions.ts useMoveInner).
+                    if self.plog() {
+                        if let Some(l) = self.protocol.log_mut() {
+                            l.retarget_last_move("null");
+                        }
+                        self.p_attr("[notarget]");
+                        pmon!(self, "-fail", actor_side, actor_slot);
+                    }
+                    self.ps_status_failed();
                     return;
                 }
                 let partner_slot = actor_slot ^ 1;

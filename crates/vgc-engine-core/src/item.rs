@@ -1503,8 +1503,11 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     try_consume_room_service(battle, side, slot);
     // After the priority -1 seeds and Room Service.
     try_consume_white_herb(battle, side, slot);
-    // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb).
-    battle.flush_foe_boost_copies();
+    // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb);
+    // a batched switch-in runs it after every White Herb (-2).
+    if !battle.defer_white_herb_batch() {
+        battle.flush_foe_boost_copies();
+    }
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
     let mut rng = std::mem::replace(battle.rng_mut(), crate::rng::Rng::Splitmix(0));
     on_after_damage(battle, side, slot, &mut rng);
