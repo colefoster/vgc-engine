@@ -15641,6 +15641,9 @@ self.trigger_emergency_exits();
         // any hit, a Substitute's included (selfDrops skips only missed
         // targets). PS data/moves.ts glaiverush.
         if ctx.move_id == data::move_id::GLAIVERUSH {
+            if self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::GlaiveRush)) {
+                self.ps_try_add_volatile_ties((ctx.actor_side, ctx.actor_slot), (ctx.actor_side, ctx.actor_slot));
+            }
             let mut started = false;
             if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
                 if a.is_alive() {
@@ -24657,6 +24660,7 @@ self.trigger_emergency_exits();
         if !t.is_alive() || ghost || held {
             return;
         }
+        self.ps_try_add_volatile_ties((tside, tslot), (sside, sslot));
         let payload = ((sside as u32) << 16) | src_idx as u32;
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             let _ = t.volatiles.add(crate::pokemon::Volatile { kind: crate::pokemon::VolatileKind::Trapped, turns_remaining: 0, payload });
@@ -26290,6 +26294,10 @@ self.trigger_emergency_exits();
                 // Dragon Cheer; onModifyCritRatio +2 (the crit_stage_volatile
                 // channel, cleared on switch-out, copied by Baton Pass).
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Focus_Energy_(move)>.
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::FocusEnergy)) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if let Some(u) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if u.volatiles.has(crate::pokemon::VolatileKind::FocusEnergy)
                         || u.volatiles.has(crate::pokemon::VolatileKind::DragonCheer)
@@ -26327,6 +26335,9 @@ self.trigger_emergency_exits();
                         pmon!(self, "-fail", actor_side, actor_slot);
                     }
                     return;
+                }
+                if self.side(actor_side).active_mon(partner_slot).is_some_and(|p| !p.volatiles.has(crate::pokemon::VolatileKind::DragonCheer)) {
+                    self.ps_try_add_volatile_ties((actor_side, partner_slot as u8), (actor_side, actor_slot));
                 }
                 if let Some(p) = self.side_mut(actor_side).active_mon_mut(partner_slot) {
                     if !p.is_alive()
@@ -28118,6 +28129,7 @@ self.trigger_emergency_exits();
                 }
                 let breaks = self.side(actor_side).active_mon(actor_slot as usize)
                     .is_some_and(|a| matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze"));
+                self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
                 if self.side_has_aroma_veil(ts, breaks) {
                     self.p_aroma_veil_block(ts, tslot);
                     return;
@@ -28182,6 +28194,10 @@ self.trigger_emergency_exits();
             data::move_id::INGRAIN => {
                 // data/moves.ts ingrain: fails if present; heal in eot_ingrain,
                 // trap in is_trapped, grounding in is_grounded_internal.
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::Ingrain)) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if !a.volatiles.has(crate::pokemon::VolatileKind::Ingrain) {
                         let _ = a.volatiles.add(crate::pokemon::Volatile {
@@ -28568,6 +28584,7 @@ self.trigger_emergency_exits();
                         // bypasssub: Substitute does NOT block the volatile.
                         // Source slot encoded in payload like Leech Seed
                         // (informational — Curse's residual drains no one).
+                        self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
                         let source_payload =
                             ((actor_side as u8 as u32) << 8) | actor_slot as u32;
                         if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
@@ -29041,6 +29058,7 @@ self.trigger_emergency_exits();
                     self.ps_status_failed();
                     return;
                 }
+                self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
                 let idx = self.side(actor_side).active[actor_slot as usize] as u32;
                 let payload = ((actor_side as u32) << 16) | ((actor_slot as u32) << 8) | idx;
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
@@ -29059,6 +29077,10 @@ self.trigger_emergency_exits();
             data::move_id::IMPRISON => {
                 // PS data/moves.ts:9489: volatileStatus 'imprison' on the
                 // user (fails if already held); effects in `imprisoned`.
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::Imprison)) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if !a.volatiles.has(crate::pokemon::VolatileKind::Imprison) {
                         let _ = a.volatiles.add(crate::pokemon::Volatile {
@@ -29075,6 +29097,10 @@ self.trigger_emergency_exits();
                 // 'aquaring'` (fails if already present); the condition heals
                 // baseMaxhp/16 at onResidualOrder 6 (`eot_aqua_ring`).
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Aqua_Ring_(move)>
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::AquaRing)) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if !a.volatiles.has(crate::pokemon::VolatileKind::AquaRing) {
                         let _ = a.volatiles.add(crate::pokemon::Volatile {
@@ -29188,6 +29214,10 @@ self.trigger_emergency_exits();
                 // otherwise the volatile is set on the user. The faint-back is
                 // wired in `apply_destiny_bond_counter_faint` at the damage site.
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Destiny_Bond_(move)>
+                // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::DestinyBond)) {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.volatiles.has(crate::pokemon::VolatileKind::DestinyBond) {
                         // Consecutive use → remove and fail: onPrepareHit's
@@ -29237,6 +29267,7 @@ self.trigger_emergency_exits();
                     if !is_grass && !already_seeded {
                         // payload encoding: (source_side << 8) | source_slot.
                         // SideRef as u8: P1=0, P2=1.
+                        self.ps_try_add_volatile_ties((opp, slot), (actor_side, actor_slot));
                         let source_payload = ((actor_side as u8 as u32) << 8) | actor_slot as u32;
                         if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
                             let _ = t.volatiles.add(crate::pokemon::Volatile {
@@ -30622,6 +30653,9 @@ self.trigger_emergency_exits();
                     // Charge's volatileStatus (data/moves.ts charge; onRestart
                     // keeps it).
                     if move_id == data::move_id::CHARGE {
+                        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.is_charged()) {
+                            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                        }
                         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                             a.set_charged(true);
                         }
@@ -30629,6 +30663,10 @@ self.trigger_emergency_exits();
                     }
                     // Minimize's volatileStatus (data/moves.ts:11926).
                     if move_id == data::move_id::MINIMIZE {
+                        // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+                        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(crate::pokemon::VolatileKind::Minimize)) {
+                            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                        }
                         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                             if !a.volatiles.has(crate::pokemon::VolatileKind::Minimize) {
                                 let _ = a.volatiles.add(crate::pokemon::Volatile {
@@ -32411,6 +32449,9 @@ fn apply_move_secondary(
     // (data/moves.ts syrupbomb), condition duration 4.
     if move_slug == "syrupbomb" {
         let _ = rng.percent_1_100_t(100);
+        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.volatiles.has(crate::pokemon::VolatileKind::SyrupBomb)) {
+            battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+        }
         let idx = battle.side(attacker_side).active[attacker_slot as usize] as u32;
         let payload = ((attacker_side as u32) << 16) | ((attacker_slot as u32) << 8) | idx;
         if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
@@ -32431,6 +32472,9 @@ fn apply_move_secondary(
         // unused; threshold 100 records that, so the outcome enumerator
         // sees one branch instead of 100.
         let _ = rng.percent_1_100_t(100);
+        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.volatiles.has(crate::pokemon::VolatileKind::SaltCure)) {
+            battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+        }
         if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
             if t.is_alive() && !t.volatiles.has(crate::pokemon::VolatileKind::SaltCure) {
                 let _ = t.volatiles.add(crate::pokemon::Volatile {
