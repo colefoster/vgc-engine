@@ -4575,9 +4575,18 @@ self.trigger_emergency_exits();
         let mut h = [(0i64, 0i64); 6];
         let mut n = 0;
         for k in [V::Trapped, V::PartialTrap, V::Ingrain, V::Octolock] {
+            // A move trap's or Octolock's volatile is linked to its source
+            // and leaves with it (sim/pokemon.ts removeLinkedVolatiles); the
+            // engine keeps it and checks the source instead.
+            let held = match m.volatiles.get(k) {
+                Some(v) if k == V::Trapped => self.trap_source_active(v.payload),
+                Some(v) if k == V::Octolock => self.octolock_source_active(v.payload),
+                Some(_) => true,
+                None => false,
+            };
             // No Retreat's trap is PS's `trapped` volatile, added by noretreat's
             // onStart (data/moves.ts noretreat); the engine keeps only NoRetreat.
-            if m.volatiles.has(k) || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
+            if held || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
                 h[n] = (spe, 2);
                 n += 1;
             }
