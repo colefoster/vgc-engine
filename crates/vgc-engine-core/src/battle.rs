@@ -30069,12 +30069,10 @@ self.trigger_emergency_exits();
                                 .active_mon(ally_slot as usize)
                                 .is_some_and(|p| p.is_alive());
                             if ally_alive && howl_ally_sub {
-                                if howl_user_hit {
-                                    let p = actor_side as u8 + 1;
-                                    self.p_attr(&format!("[spread] p{p}a,p{p}b"));
-                                } else {
-                                    self.p_attr("[spread] ");
-                                }
+                                // Substitute's null keeps the ally a target, so both
+                                // stay in `[spread]` whatever the user's boost did.
+                                let p = actor_side as u8 + 1;
+                                self.p_attr(&format!("[spread] p{p}a,p{p}b"));
                             } else if ally_alive && (howl_ally_blocked || howl_ally_missed) {
                                 if howl_user_hit {
                                     self.p_attr(&format!("[spread] p{}{}", actor_side as u8 + 1, if actor_slot == 0 { 'a' } else { 'b' }));
