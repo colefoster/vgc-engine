@@ -1727,12 +1727,39 @@ pub(crate) fn try_consume_mental_herb(battle: &mut Battle, side: SideRef, slot: 
         (VK::Disable, "|Disable"),
         (VK::HealBlock, "|move: Heal Block"),
     ];
+    // The residual action's closing Update comes after Taunt, Encore and
+    // Disable ran out (onResidualOrder 15-17; their `-end` is printed then, the
+    // engine drops them at nextTurn): a timer ending this turn is already gone.
+    let in_residual = battle.in_residual;
+    let ending = |m: &crate::pokemon::Pokemon, k: VK| {
+        in_residual
+            && match k {
+                VK::Taunt => m.taunt_turns() == 1,
+                VK::Encore => {
+                    let locked = m.encored_move_slot() as usize;
+                    m.encore_turns() == 1 || m.pp.get(locked).copied().unwrap_or(0) == 0
+                }
+                VK::Disable => m.disabled_move_slot() != 255 && m.disable_turns() == 1,
+                _ => false,
+            }
+    };
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
-    if !kinds.iter().any(|(k, _)| m.volatiles.has(*k)) {
+    if !kinds.iter().any(|(k, _)| m.volatiles.has(*k) && !ending(m, *k)) {
         return;
     }
+    let gone = [VK::Taunt, VK::Encore, VK::Disable].map(|k| m.volatiles.has(k) && ending(m, k));
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.consume_item();
+        if gone[0] {
+            m.volatiles.remove(VK::Taunt);
+        }
+        if gone[1] {
+            m.clear_encore();
+        }
+        if gone[2] {
+            m.clear_disable();
+        }
+        m.sync_move_locks();
     }
     battle.p_item_line("-enditem", side, slot, item_id, "");
     // useItem ends with runEvent('AfterUseItem') (Symbiosis), before the
