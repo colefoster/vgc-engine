@@ -27487,7 +27487,9 @@ self.trigger_emergency_exits();
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
                 } else {
-                    self.apply_boosts(ts, tslot, &[(4, -2)], actor_side, actor_slot);
+                    // Champions -2, standard -1 (data/moves.ts toxicthread).
+                    let stages = if self.champions { -2 } else { -1 };
+                    self.apply_boosts(ts, tslot, &[(4, stages)], actor_side, actor_slot);
                 }
                 if ts != actor_side {
                     self.after_foe_drop(ts, tslot, before, true);
