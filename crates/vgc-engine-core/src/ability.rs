@@ -31,6 +31,68 @@ fn proc_chance(
     rng.ability_chance(battle.turn() + 1, holder_ref(holder), ability, num, den)
 }
 
+/// trace onUpdate (data/abilities.ts trace): copy a random adjacent foe's
+/// traceable ability. Its onStart runs it once, and every later Update while
+/// the holder still has Trace tries again (a foe that switches in).
+pub(crate) fn trace_update(battle: &mut Battle, side: SideRef, slot: u8) {
+    let opp = side.opposing();
+    let n = battle.format().active_count() as u8;
+    let mut cands = [u16::MAX; 2];
+    let mut cand_slots = [0u8; 2];
+    let mut n_cands = 0usize;
+    for s in 0..n {
+        let candidate = match battle.side(opp).active_mon(s as usize) {
+            Some(m) if m.is_alive() => current_ability(m),
+            _ => continue,
+        };
+        if candidate == u16::MAX || candidate == data::ability_id::NOABILITY || is_untraceable_ability(candidate) { continue; }
+        // A foe's Ability Shield doesn't stop Trace copying from it:
+        // the shield has no onCopyAbility (data/items.ts:2-17), and
+        // Trace's filter is only noTrace / noability
+        // (data/abilities.ts:5136-5145).
+        if n_cands < cands.len() {
+            cands[n_cands] = candidate;
+            cand_slots[n_cands] = s;
+            n_cands += 1;
+        }
+    }
+    // `this.sample(possibleTargets)`: one draw even for a lone
+    // candidate (PS sample -> random(n)).
+    let found = match n_cands {
+        0 => None,
+        _ => {
+            #[cfg(feature = "ps-rng")]
+            let pick = if battle.rng_mut().is_ps() {
+                battle.rng_mut().ps_random_range("sample", 0, n_cands as u32) as usize
+            } else {
+                trace_pick(battle, side, slot, n_cands)
+            };
+            #[cfg(not(feature = "ps-rng"))]
+            let pick = trace_pick(battle, side, slot, n_cands);
+            Some((cands[pick.min(n_cands - 1)], cand_slots[pick.min(n_cands - 1)]))
+        }
+    };
+    if let Some((new_id, src)) = found {
+        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+            m.ability_override = new_id;
+            m.protean_used = false;
+        }
+        // trace onUpdate (data/abilities.ts:5135-5160).
+        if battle.plog() {
+            // The sampled foe, also when both foes share the ability.
+            let of = battle.p_ident(opp, src);
+            // setAbility's `-ability|<new>|<old>|[from] ...|[of] ...`
+            // (sim/pokemon.ts:1930-1936).
+            pmon!(battle, "-ability", side, slot, "|{}|Trace|[from] ability: Trace|[of] {of}", crate::battle_protocol::ability_name(new_id));
+        }
+        // PS Trace calls `pokemon.setAbility(ability, target)`, which
+        // runs the copied ability's onStart (sim/pokemon.ts:1943). The
+        // local `ability_id` is still TRACE, so run it afresh; Trace is
+        // never a candidate, so this can't recurse into Trace.
+        on_start(battle, side, slot);
+    }
+}
+
 /// Trace's `sample(possibleTargets)` (PS data/abilities.ts:5143), keyed by
 /// holder and ability so the keyed oracle can hand it PS's pick.
 fn trace_pick(battle: &mut Battle, side: SideRef, slot: u8, n: usize) -> usize {
@@ -1141,62 +1203,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             .active_mon(slot as usize)
             .is_some_and(has_ability_shield);
         if !user_shielded {
-            let opp = side.opposing();
-            let n = battle.format().active_count() as u8;
-            let mut cands = [u16::MAX; 2];
-            let mut cand_slots = [0u8; 2];
-            let mut n_cands = 0usize;
-            for s in 0..n {
-                let candidate = match battle.side(opp).active_mon(s as usize) {
-                    Some(m) if m.is_alive() => current_ability(m),
-                    _ => continue,
-                };
-                if candidate == u16::MAX || is_untraceable_ability(candidate) { continue; }
-                // A foe's Ability Shield doesn't stop Trace copying from it:
-                // the shield has no onCopyAbility (data/items.ts:2-17), and
-                // Trace's filter is only noTrace / noability
-                // (data/abilities.ts:5136-5145).
-                if n_cands < cands.len() {
-                    cands[n_cands] = candidate;
-                    cand_slots[n_cands] = s;
-                    n_cands += 1;
-                }
-            }
-            // `this.sample(possibleTargets)`: one draw even for a lone
-            // candidate (PS sample -> random(n)).
-            let found = match n_cands {
-                0 => None,
-                _ => {
-                    #[cfg(feature = "ps-rng")]
-                    let pick = if battle.rng_mut().is_ps() {
-                        battle.rng_mut().ps_random_range("sample", 0, n_cands as u32) as usize
-                    } else {
-                        trace_pick(battle, side, slot, n_cands)
-                    };
-                    #[cfg(not(feature = "ps-rng"))]
-                    let pick = trace_pick(battle, side, slot, n_cands);
-                    Some((cands[pick.min(n_cands - 1)], cand_slots[pick.min(n_cands - 1)]))
-                }
-            };
-            if let Some((new_id, src)) = found {
-                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-                    m.ability_override = new_id;
-                    m.protean_used = false;
-                }
-                // trace onUpdate (data/abilities.ts:5135-5160).
-                if battle.plog() {
-                    // The sampled foe, also when both foes share the ability.
-                    let of = battle.p_ident(opp, src);
-                    // setAbility's `-ability|<new>|<old>|[from] ...|[of] ...`
-                    // (sim/pokemon.ts:1930-1936).
-                    pmon!(battle, "-ability", side, slot, "|{}|Trace|[from] ability: Trace|[of] {of}", crate::battle_protocol::ability_name(new_id));
-                }
-                // PS Trace calls `pokemon.setAbility(ability, target)`, which
-                // runs the copied ability's onStart (sim/pokemon.ts:1943). The
-                // local `ability_id` is still TRACE, so run it afresh; Trace is
-                // never a candidate, so this can't recurse into Trace.
-                on_start(battle, side, slot);
-            }
+            trace_update(battle, side, slot);
         }
     }
 

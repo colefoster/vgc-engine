@@ -6108,6 +6108,21 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Every active Trace holder's onUpdate (data/abilities.ts trace), but
+    /// `unstarted`'s.
+    fn trace_updates(&mut self, unstarted: (SideRef, u8)) {
+        let n = self.format().active_count() as u8;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                if (side, slot) != unstarted && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                    m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
+                }) {
+                    crate::ability::trace_update(self, side, slot);
+                }
+            }
+        }
+    }
+
     fn update_hp_berries(&mut self) {
         let n = self.format().active_count() as u8;
         for side in [SideRef::P1, SideRef::P2] {
@@ -6886,6 +6901,10 @@ self.trigger_emergency_exits();
                     self.ps_active_ties(false, "shuffle");
                     self.ps_active_ties(true, "shuffle");
                 }
+                // The switch action's Update: a seeking Trace finds the newcomer
+                // (data/abilities.ts trace onUpdate); the newcomer's own Trace
+                // hasn't started seeking yet.
+                self.trace_updates((side, actor_slot));
                 // Switch-in `onStart` fires immediately as this mon enters
                 // (PS order: hazards — already in do_switch — then ability
                 // then item onStart). Forme changes remain a per-species TBD.
