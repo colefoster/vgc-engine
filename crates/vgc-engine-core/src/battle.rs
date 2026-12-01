@@ -6101,7 +6101,12 @@ self.trigger_emergency_exits();
                 }
                 pmon!(self, "-singleturn", side, slot, "|move: Beak Blast");
             }
-            data::move_id::FOCUSPUNCH => pmon!(self, "-singleturn", side, slot, "|move: Focus Punch"),
+            data::move_id::FOCUSPUNCH => {
+                if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    a.counter_armed |= 4;
+                }
+                pmon!(self, "-singleturn", side, slot, "|move: Focus Punch");
+            }
             _ => {}
         }
         #[cfg(feature = "ps-rng")]
@@ -6568,6 +6573,9 @@ self.trigger_emergency_exits();
                 if self.side(side).active_mon(actor_slot as usize)
                     .is_some_and(|a| a.is_alive() && !a.must_recharge && a.moves.get(move_slot as usize) == Some(&data::move_id::FOCUSPUNCH))
                 {
+                    if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
+                        a.counter_armed |= 4;
+                    }
                     pmon!(self, "-singleturn", side, actor_slot, "|move: Focus Punch");
                 }
                 // Every priorityChargeMove action (Beak Blast, Chilly Reception,
@@ -30949,6 +30957,9 @@ self.trigger_emergency_exits();
                 };
                 let (last_slot, last_tgt_enc, last_move_id, pp_left) =
                     match self.side(ts).active_mon(tslot as usize) {
+                        // A target holding the beakblast or focuspunch volatile this turn
+                        // can't be instructed (data/moves.ts instruct onHit).
+                        Some(t) if t.counter_armed & 4 != 0 || t.volatiles.has(crate::pokemon::VolatileKind::BeakBlast) => return,
                         Some(t) if t.is_alive() => {
                             // `target.lastMove` by id; its real slot (getMoveData), or the
                             // borrowed slot 3 a called lock still holds it in. A called

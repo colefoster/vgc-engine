@@ -859,7 +859,9 @@ pub struct Pokemon {
     /// The duration-1 `counter` (bit 0) / `mirrorcoat` (bit 1) volatile their
     /// beforeTurnCallback adds when the move is the one chosen for the turn
     /// (data/moves.ts counter, mirrorcoat). Without it the move's onTry fails:
-    /// a Counter reached through a mid-turn Encore or Sleep Talk.
+    /// a Counter reached through a mid-turn Encore or Sleep Talk. Bit 2: the
+    /// duration-1 `focuspunch` volatile its priorityChargeCallback adds, which
+    /// Instruct checks (data/moves.ts focuspunch, instruct).
     #[serde(default)]
     pub counter_armed: u8,
     /// Slot index of the most recent move this mon used (PP-consumed),
