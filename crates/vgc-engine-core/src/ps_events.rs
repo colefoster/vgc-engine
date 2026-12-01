@@ -208,6 +208,26 @@ impl Battle {
         std::mem::swap(&mut self.rng, rng);
     }
 
+    /// eachEvent('Update') then runs runEvent('Update') on each active in
+    /// turn (sim/battle.ts eachEvent), which sorts that mon's own onUpdate
+    /// handlers (Update takes no prefixed ones). Its Attract, Syrup Bomb and
+    /// Telekinesis volatiles (subOrder 2, its Speed) tie with each other.
+    pub(crate) fn ps_update_volatile_ties(&mut self) {
+        if !self.rng.is_ps() {
+            return;
+        }
+        use crate::pokemon::VolatileKind as V;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0) else { continue };
+                let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32;
+                for i in 0..n.saturating_sub(1) {
+                    let _ = self.rng.ps_random_range("shuffle", i, n);
+                }
+            }
+        }
+    }
+
     /// A multi-hit move's later hit runs getDamage again: BasePower and the
     /// stat events, after that hit's crit roll.
     pub(crate) fn ps_later_hit_damage_ties(&mut self, inv: &crate::damage::PerHitInvariants, attacker: &crate::pokemon::Pokemon) {

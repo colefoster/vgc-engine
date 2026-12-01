@@ -3790,6 +3790,7 @@ self.trigger_emergency_exits();
         }
         keys[..n].sort_unstable_by(|a, b| b.cmp(a));
         let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+        self.ps_update_volatile_ties();
     }
 
     /// A contact punisher (onDamagingHit) took the user to 0 HP inside the hit,
@@ -3841,6 +3842,7 @@ self.trigger_emergency_exits();
         }
         keys[..n].sort_unstable_by(|a, b| b.cmp(a));
         let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+        self.ps_update_volatile_ties();
     }
 
     /// `ps-rng` only: endTurn's `runEvent('DisableMove', pokemon)` for each
@@ -5038,6 +5040,7 @@ self.trigger_emergency_exits();
         // eachEvent('Update').
         self.ps_active_ties(false, "shuffle");
         self.ps_active_ties(false, "shuffle");
+        self.ps_update_volatile_ties();
         // Each Counter / Mirror Coat queues a beforeTurnMove action (order 5,
         // sim/battle-queue.js:106-112) whose runAction ends with its own
         // eachEvent('Update') (sim/battle.js:2357).
@@ -5065,6 +5068,7 @@ self.trigger_emergency_exits();
                 });
                 if counter {
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
                     // beforeTurnCallback adds the duration-1 counter /
                     // mirrorcoat volatile, live to the residual.
                     let i = self.side(side).active[actor_slot as usize] as usize;
@@ -5311,6 +5315,7 @@ self.trigger_emergency_exits();
             return;
         }
         self.ps_active_ties(false, "shuffle");
+        self.ps_update_volatile_ties();
         // A Fling that did not hit: its volatile's onUpdate waits for this Update.
         if fling_tie && self.rng.is_ps() {
             let _ = self.rng.ps_random_range("shuffle", 0, 2);
@@ -5319,6 +5324,7 @@ self.trigger_emergency_exits();
         // Encore just queued: its runAction ends with an Update as well.
         if std::mem::take(&mut self.ps_encore_before_turn) {
             self.ps_active_ties(false, "shuffle");
+            self.ps_update_volatile_ties();
         }
     }
 
@@ -6097,6 +6103,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
             self.ps_active_ties(false, "shuffle");
+            self.ps_update_volatile_ties();
             // The turn's last action ran checkFainted: every fainted active's
             // status becomes 'fnt', on a side that can still switch
             // (sim/battle.js:2075-2085).
@@ -6416,6 +6423,7 @@ self.trigger_emergency_exits();
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
         }
     }
@@ -6704,6 +6712,7 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
                 }
             }
         }
@@ -6962,6 +6971,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_active_ties(false, "shuffle");
+            self.ps_update_volatile_ties();
         }
     }
 
@@ -7960,6 +7970,7 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if switched && self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
                 }
                 // That Update ends an Attract whose source just left, ahead of
                 // runSwitch's abilities (data/moves.ts attract onUpdate).
@@ -21070,6 +21081,7 @@ self.trigger_emergency_exits();
                 // residual lines in the protocol log.
                 self.ps_weather_each_event();
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
         }
         // 1. Weather damage (sand) — PS residualOrder 1.
