@@ -7039,15 +7039,15 @@ self.trigger_emergency_exits();
             if self.side(side).active_mon(slot as usize).map_or(true, crate::item::update_idle) {
                 continue;
             }
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::item::on_after_damage(self, side, slot, &mut rng);
+            self.rng = rng;
         }
     }
 
     /// Phase-3 epilogue: everything that runs AFTER the action queue
     /// walk drains. Step indexing matches the pre-F0 `step()` body
     /// comments (2b / 3 / 4 / 5 / commander / winner check). Returns
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-            crate::item::on_after_damage(self, side, slot, &mut rng);
-            self.rng = rng;
     /// the `StepResult` that the cursor parks in `StepPhase::Done`.
     fn turn_epilogue(
         &mut self,
