@@ -24918,7 +24918,7 @@ self.trigger_emergency_exits();
 
     /// PS `pokemon.speed`, the key an event handler held by the mon in
     /// `slot` sorts on (sim/battle.ts resolvePriority).
-    fn handler_speed(&self, side: SideRef, slot: u8) -> i64 {
+    pub(crate) fn handler_speed(&self, side: SideRef, slot: u8) -> i64 {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             if let Some(spe) = self.ps_speed(side, slot as usize) {

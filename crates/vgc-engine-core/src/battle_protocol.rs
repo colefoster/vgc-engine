@@ -1406,6 +1406,27 @@ impl Battle {
         // The breakable vetoes below don't run for a Mold Breaker's move, unless
         // the target holds an Ability Shield.
         let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl)) && !crate::ability::has_ability_shield(m);
+        let ab = m.effective_ability_id();
+        use data::ability_id as a;
+        let blocks = !mold && match status {
+            Status::Burn => matches!(ab, a::WATERVEIL | a::WATERBUBBLE | a::THERMALEXCHANGE),
+            Status::Paralysis => ab == a::LIMBER,
+            Status::Sleep => matches!(ab, a::INSOMNIA | a::VITALSPIRIT),
+            Status::Poison | Status::Toxic => matches!(ab, a::IMMUNITY | a::PASTELVEIL),
+            Status::Freeze => ab == a::MAGMAARMOR,
+            Status::None => false,
+        } || (!mold && ab == a::PURIFYINGSALT) || ab == a::COMATOSE;
+        // leafguard, shieldsdown onSetStatus (data/abilities.ts).
+        let weather_block = (!mold && ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
+            || Self::shields_down_shielded(m);
+        let own_block = blocks || weather_block;
+        let grass = {
+            let (t, n) = m.effective_types();
+            t[..n as usize].contains(&4)
+        };
+        // The target's own handler and an ally's veil sort by their holders'
+        // Speed (sim/battle.ts comparePriority); a tie keeps the veil first.
+        let own_first = |b: &Self, h: u8| own_block && h != slot && b.handler_speed(side, slot) > b.handler_speed(side, h);
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
         let veil = match status {
@@ -1421,40 +1442,28 @@ impl Battle {
         if let Some((veil, name)) = veil.filter(|_| !mold) {
             let holder = self.fastest_ally_holder(side, veil);
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
-                let of = self.p_ident(side, h);
-                pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
-                return;
+                if !own_first(self, h) {
+                    let of = self.p_ident(side, h);
+                    pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
+                    return;
+                }
             }
         }
         // flowerveil onAllySetStatus: a move's own status prints it, a secondary's doesn't
         // (data/abilities.ts flowerveil).
-        if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) {
-            let (t, n) = m.effective_types();
-            if t[..n as usize].contains(&4) {
-                let holder = (0..self.format().active_count() as u8).find(|&sl| {
-                    self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
-                });
-                if let Some(h) = holder {
+        if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) && grass {
+            let holder = (0..self.format().active_count() as u8).find(|&sl| {
+                self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
+            });
+            if let Some(h) = holder {
+                if !own_first(self, h) {
                     let of = self.p_ident(side, h);
                     pmon!(self, "-block", side, slot, "|ability: Flower Veil|[of] {of}");
                     return;
                 }
             }
         }
-        let ab = m.effective_ability_id();
-        use data::ability_id as a;
-        let blocks = !mold && match status {
-            Status::Burn => matches!(ab, a::WATERVEIL | a::WATERBUBBLE | a::THERMALEXCHANGE),
-            Status::Paralysis => ab == a::LIMBER,
-            Status::Sleep => matches!(ab, a::INSOMNIA | a::VITALSPIRIT),
-            Status::Poison | Status::Toxic => matches!(ab, a::IMMUNITY | a::PASTELVEIL),
-            Status::Freeze => ab == a::MAGMAARMOR,
-            Status::None => false,
-        } || (!mold && ab == a::PURIFYINGSALT) || ab == a::COMATOSE;
-        // leafguard, shieldsdown onSetStatus (data/abilities.ts).
-        let weather_block = (!mold && ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
-            || Self::shields_down_shielded(m);
-        if blocks || weather_block {
+        if own_block {
             pmon!(self, "-immune", side, slot, "|[from] ability: {}", ability_name(ab));
             return;
         }
