@@ -16687,7 +16687,7 @@ self.trigger_emergency_exits();
                 }
                 if self.plog() {
                     let of = self.p_ident(tside, tslot);
-                    self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Liquid Ooze|[of] {of}"));
+                    self.p_ooze_damage(actor_side, actor_slot, ooze_dmg, hp_before_drain, &format!("|[from] ability: Liquid Ooze|[of] {of}"));
                 }
             } else if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 // Heal Block on the drainer vetoes only the heal — the

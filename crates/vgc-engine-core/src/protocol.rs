@@ -472,6 +472,8 @@ pub(crate) struct DrainLine {
     pub(crate) tail: String,
     /// The secret line written in engine order (`None`: full HP, no line).
     pub(crate) written: Option<String>,
+    /// Liquid Ooze: `heal` is taken off instead (a `-damage` line).
+    pub(crate) ooze: bool,
 }
 
 /// A reorder window: the engine resolves a spread move target by target,
@@ -874,8 +876,8 @@ impl ProtocolLog {
                 let at = d.written.as_ref().and_then(|s| {
                     w.entries.iter().position(|(k, e)| *k == d.key && matches!(e, WinEntry::Split(_, a, _) if a == s))
                 });
-                let new = (hp as u32 + d.heal as u32).min(d.maxhp as u32) as u16;
-                if new > hp {
+                let new = if d.ooze { hp.saturating_sub(d.heal) } else { (hp as u32 + d.heal as u32).min(d.maxhp as u32) as u16 };
+                if new > hp || (d.ooze && at.is_some()) {
                     let (secret, shared) = health(new, d.maxhp, d.status, d.champions);
                     let shared = if self.exact_hp { secret.clone() } else { shared };
                     let e = WinEntry::Split(d.side, format!("{}{secret}{}", d.head, d.tail), format!("{}{shared}{}", d.head, d.tail));

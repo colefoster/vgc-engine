@@ -419,8 +419,42 @@ impl Battle {
                     head,
                     tail: suffix.to_string(),
                     written,
+                    ooze: false,
                 },
                 shared,
+            );
+        }
+    }
+
+    /// Liquid Ooze's `-damage` on a drain user: its HP follows the drain heals
+    /// a spread move's reorder window moves past it (see `push_drain`).
+    pub(crate) fn p_ooze_damage(&mut self, side: SideRef, slot: u8, dmg: u16, hp_before: u16, suffix: &str) {
+        self.p_damage(side, slot, suffix);
+        if !self.plog() {
+            return;
+        }
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        let Some(m) = self.side(side).team.get(idx as usize) else { return };
+        let (maxhp, status) = (m.stats.hp, status_id(m.status));
+        let head = format!("|-damage|{}|", self.p_ident_idx(side, idx));
+        let (sec, _) = self.p_health_idx(side, idx);
+        let champions = self.protocol_champions();
+        if let Some(l) = self.protocol.log_mut() {
+            l.push_drain(
+                crate::protocol::DrainLine {
+                    key: 0,
+                    side: side as u8,
+                    heal: dmg,
+                    hp_before,
+                    maxhp,
+                    status,
+                    champions,
+                    written: Some(format!("{head}{sec}{suffix}")),
+                    head,
+                    tail: suffix.to_string(),
+                    ooze: true,
+                },
+                None,
             );
         }
     }
