@@ -1098,6 +1098,15 @@ impl Battle {
             return;
         }
         l.ee_announced |= bit;
+        if l.ended {
+            // The hit loop's resolveFaints ended the battle (the user went down):
+            // its EmergencyExit still runs and `add` has no ended check.
+            let id = self.p_ident(side, slot);
+            if let Some(l) = self.protocol.log_mut() {
+                l.push_past_end(format!("|-activate|{id}|ability: Emergency Exit"));
+            }
+            return;
+        }
         // The hit loop's Update comes first (data/mods/champions/scripts.ts).
         self.attract_update();
         pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
