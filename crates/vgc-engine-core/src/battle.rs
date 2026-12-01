@@ -7126,6 +7126,7 @@ self.trigger_emergency_exits();
             self.attract_update();
             self.update_hp_berries();
             self.in_residual = false;
+            self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
             {
                 self.ps_res_seq = ResSeq::default();
@@ -11083,6 +11084,7 @@ self.trigger_emergency_exits();
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
             self.status_effect_done = false;
+            self.status_try_hit_absorbed = false;
             // The called move's useMove set moveThisTurnResult and the caller's
             // useMove keeps it: Sleep Talk into a failing Rest is a failed move,
             // though Sleep Talk's own hit went through (sim/battle-actions.ts useMove).
