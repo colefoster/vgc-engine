@@ -712,6 +712,20 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-end", side, slot, "|move: Taunt");
         }
     }
+    let _ = item;
+    eat_cure_berry(battle, side, slot);
+    try_consume_mental_herb(battle, side, slot);
+}
+
+/// A status / confusion cure Berry's eat: Cheri ... Lum, Persim (data/items.ts
+/// onUpdate; Lum's onAfterSetStatus too).
+pub(crate) fn eat_cure_berry(battle: &mut Battle, side: SideRef, slot: u8) {
+    use crate::pokemon::{Status, VolatileKind as VK};
+    let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
+    if !m.is_alive() {
+        return;
+    }
+    let item = m.effective_item_id();
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
     let (status, confused) = (m.status, m.volatiles.has(VK::Confusion));
     let cures_status = match item {
@@ -741,7 +755,6 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
         after_berry_eaten(battle, side, slot, item);
         maybe_on_item_consumed(battle, side, slot, item);
     }
-    try_consume_mental_herb(battle, side, slot);
 }
 
 /// `cureStatus()`: `-curestatus|<status>|[msg]` (sim/pokemon.ts).
