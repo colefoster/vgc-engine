@@ -1531,7 +1531,7 @@ impl Battle {
             self.p_push(format!("|-fieldend|{t}"));
             // clearTerrain's TerrainChange event (sim/field.ts): Mimicry.
             let terrain = std::mem::replace(&mut self.terrain, crate::terrain::Terrain::None);
-            self.apply_mimicry_all();
+            self.apply_mimicry_all(true);
             self.terrain = terrain;
         }
     }

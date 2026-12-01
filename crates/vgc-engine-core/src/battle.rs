@@ -1638,6 +1638,12 @@ impl Battle {
     }
 
     fn sync_weather_terrain_cache_with(&mut self, in_hit: bool) {
+        self.sync_field_cache(in_hit, true);
+    }
+
+    /// `seeds`: the terrain change is a setTerrain / clearTerrain, whose
+    /// TerrainChange event also reaches the held terrain seeds.
+    fn sync_field_cache(&mut self, in_hit: bool, seeds: bool) {
         #[cfg(not(feature = "ps-rng"))]
         let _ = in_hit;
         self.cached_weather = self.recompute_effective_weather();
@@ -1645,7 +1651,7 @@ impl Battle {
         self.cached_terrain = self.recompute_effective_terrain();
         // Mimicry's onTerrainChange (data/abilities.ts mimicry).
         if old_terrain != self.cached_terrain {
-            self.apply_mimicry_all();
+            self.apply_mimicry_all(seeds);
         }
         // PS field.setWeather / clearWeather / setTerrain / clearTerrain
         // each end with eachEvent('WeatherChange' / 'TerrainChange')
@@ -1668,7 +1674,7 @@ impl Battle {
     /// clearTerrain / setTerrain's eachEvent('TerrainChange'): every active's
     /// Mimicry and terrain seed, mon by mon in Speed order (sim/field.ts,
     /// sim/battle.ts eachEvent; data/items.ts electricseed et al.).
-    pub(crate) fn apply_mimicry_all(&mut self) {
+    pub(crate) fn apply_mimicry_all(&mut self, seeds: bool) {
         let mut v = [(0i64, SideRef::P1, 0u8); 4];
         let mut k = 0;
         for side in [SideRef::P1, SideRef::P2] {
@@ -1682,7 +1688,9 @@ impl Battle {
         v[..k].sort_by(|a, b| b.0.cmp(&a.0));
         for &(_, side, slot) in &v[..k] {
             self.apply_mimicry(side, slot);
-            crate::item::try_consume_terrain_seed(self, side, slot);
+            if seeds {
+                crate::item::try_consume_terrain_seed(self, side, slot);
+            }
         }
     }
 
@@ -1769,7 +1777,9 @@ impl Battle {
     /// PR-LC1: public terrain setter — same role as `set_weather`.
     pub fn set_terrain(&mut self, t: crate::terrain::Terrain) {
         self.terrain = t;
-        self.sync_weather_terrain_cache();
+        // A field set as given (calc, board setup) is no setTerrain: a held
+        // terrain seed stays held.
+        self.sync_field_cache(false, false);
     }
 
     /// Damage-only-API forcing hook — see [`Battle::force_damage_roll`].
@@ -26091,9 +26101,11 @@ self.trigger_emergency_exits();
                 let (tgts, k) = self.all_adjacent_targets(actor_side, actor_slot);
                 // getMoveTargets: a target outside the list (a fainted foe) is
                 // retargeted to the list's last (sim/pokemon.ts getMoveTargets).
+                // A Magic Bounce copy aims at the bounced move's user, always in
+                // the list; `move_target` still holds the original move's.
                 let shown = self.protocol.log().and_then(|l| l.move_target)
                     .map(|(s, sl)| (if s == 0 { SideRef::P1 } else { SideRef::P2 }, sl));
-                if k > 0 && shown.is_some_and(|t| !tgts[..k].contains(&t)) {
+                if k > 0 && !self.status_bounced && shown.is_some_and(|t| !tgts[..k].contains(&t)) {
                     self.p_retarget(tgts[k - 1].0, tgts[k - 1].1);
                 }
                 let mut hit = [false; 3];
