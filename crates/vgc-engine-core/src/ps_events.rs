@@ -30,6 +30,9 @@ pub(crate) enum PsEvent {
     ModifyBoost,
     TryAddVolatile,
     Damage,
+    Immunity,
+    TryMove,
+    SetStatus,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -132,7 +135,9 @@ impl Battle {
         // Side conditions on the target's side: no holder Speed, subOrder 4
         // (Tailwind's onModifySpe, Safeguard's onTryAddVolatile).
         let c = self.side(ts).conditions;
-        if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0) || (ev == PsEvent::TryAddVolatile && c.safeguard_turns > 0) {
+        if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0)
+            || (matches!(ev, PsEvent::TryAddVolatile | PsEvent::SetStatus) && c.safeguard_turns > 0)
+        {
             h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
         }
         // Field: weather (effectType Weather, subOrder 5) and terrain
@@ -141,12 +146,16 @@ impl Battle {
         use crate::weather::Weather;
         match (ev, self.weather) {
             (PsEvent::ModifySpD, Weather::Sand) | (PsEvent::ModifyDef, Weather::Snow) => h.push(field((10, 0, 5), PsHandlerKind::Weather)),
+            // sunnyday / desolateland onImmunity (data/conditions.ts).
+            (PsEvent::Immunity, Weather::Sun) => h.push(field((0, 0, 5), PsHandlerKind::Weather)),
             _ => {}
         }
         match (ev, self.terrain) {
             (_, Terrain::None) => {}
             (PsEvent::BasePower, _) => h.push(field((6, 0, 0), PsHandlerKind::Terrain)),
-            (PsEvent::TryAddVolatile, Terrain::Electric | Terrain::Misty) => h.push(field((0, 0, 0), PsHandlerKind::Terrain)),
+            (PsEvent::TryAddVolatile | PsEvent::SetStatus, Terrain::Electric | Terrain::Misty) => {
+                h.push(field((0, 0, 0), PsHandlerKind::Terrain))
+            }
             _ => {}
         }
         self.ps_speed_sort(&mut h, op);
@@ -213,21 +222,35 @@ impl Battle {
             // event; the callback picks the stat), unburden, helpinghand,
             // charge, foresight / miracleeye.
             let paradox = m.boosted_stat != 255;
-            let vol: [(bool, i64); 2] = match ev {
-                E::ModifyAtk | E::ModifySpA => [(m.volatiles.has(V::FlashFire), 5), (paradox, 5)],
-                E::ModifyDef | E::ModifySpD => [(paradox, 6), (false, 0)],
-                E::ModifySpe => [(paradox, 0), (m.unburden_active, 0)],
-                E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9)],
-                E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0)],
-                E::TryAddVolatile => [(false, 0), (false, 0)],
+            let vol: [(bool, i64); 3] = match ev {
+                E::ModifyAtk | E::ModifySpA => [(m.volatiles.has(V::FlashFire), 5), (paradox, 5), (false, 0)],
+                E::ModifyDef | E::ModifySpD => [(paradox, 6), (false, 0), (false, 0)],
+                E::ModifySpe => [(paradox, 0), (m.unburden_active, 0), (false, 0)],
+                E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9), (false, 0)],
+                E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0), (false, 0)],
+                E::TryAddVolatile => [(false, 0), (false, 0), (false, 0)],
                 // endure's onDamagePriority -10 (data/moves.ts endure).
-                E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0)],
+                E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0), (false, 0)],
+                // powder (-1) and the Metronome item's volatile (-2) never tie.
+                E::TryMove => [(false, 0), (false, 0), (false, 0)],
+                // uproar's onAnySetStatus is a prefixed handler (below).
+                E::SetStatus => [(false, 0), (false, 0), (false, 0)],
+                // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
+                E::Immunity => [
+                    (matches!(m.semi_invuln, 1 | 2), 0),
+                    (m.volatiles.has(V::MagnetRise), 0),
+                    (m.volatiles.has(V::Telekinesis), 0),
+                ],
             };
             for (on, p) in vol {
                 if on {
                     push((p, spe, 2), PsHandlerKind::Volatile);
                 }
             }
+        }
+        // uproar onAnySetStatus (data/moves.ts uproar condition).
+        if ev == E::SetStatus && pre == PsPrefix::Any && m.volatiles.has(V::Uproar) {
+            push((0, spe, 2), PsHandlerKind::Volatile);
         }
         let ability = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
         if let Some(p) = ps_ability_handler(ev, pre, ability) {
@@ -271,15 +294,27 @@ impl Battle {
         }
     }
 
-    /// addVolatile's runEvent('TryAddVolatile', target, source) sort
-    /// (sim/pokemon.ts addVolatile): only for a volatile the target lacks
-    /// (an existing one restarts instead) and that passes its status
-    /// immunity; the caller checks both.
+    /// runStatusImmunity(type)'s runEvent('Immunity', target) sort
+    /// (sim/pokemon.ts runStatusImmunity), run once the type chart let the
+    /// type through; the caller checks that.
+    #[track_caller]
+    pub(crate) fn ps_immunity_ties(&mut self, target: (SideRef, u8)) {
+        if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::Immunity, target, None);
+    }
+
+    /// addVolatile's runStatusImmunity(id) and runEvent('TryAddVolatile',
+    /// target, source) sorts (sim/pokemon.ts addVolatile): only for a
+    /// volatile the target lacks (an existing one restarts instead) and that
+    /// passes its status immunity; the caller checks both.
     #[track_caller]
     pub(crate) fn ps_try_add_volatile_ties(&mut self, target: (SideRef, u8), source: (SideRef, u8)) {
         if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
             return;
         }
+        self.ps_event_ties(PsEvent::Immunity, target, None);
         self.ps_event_ties(PsEvent::TryAddVolatile, target, Some(source));
     }
 
@@ -302,6 +337,29 @@ impl Battle {
             return;
         }
         self.ps_event_ties_as(PsEvent::Damage, target, Some(source), "damage_sort");
+    }
+
+    /// Any other damage() (recoil, Life Orb, contact punishers, residual
+    /// chip, hazards ...): spreadDamage's runEvent('Damage', target, source,
+    /// effect) sorts its handlers whether or not one then blocks the damage,
+    /// Magic Guard included (sim/battle.ts spreadDamage). Struggle's recoil
+    /// and directDamage skip it. Damage takes no onSource handlers, so the
+    /// source is left out.
+    #[track_caller]
+    pub(crate) fn ps_damage_event(&mut self, target: (SideRef, u8)) {
+        if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::Damage, target, None);
+    }
+
+    /// [`Battle::ps_damage_event`] on an rng the caller has moved out of the
+    /// battle.
+    #[track_caller]
+    pub(crate) fn ps_damage_event_with(&mut self, rng: &mut crate::rng::Rng, target: (SideRef, u8)) {
+        std::mem::swap(&mut self.rng, rng);
+        self.ps_damage_event(target);
+        std::mem::swap(&mut self.rng, rng);
     }
 
     /// eachEvent('Update') then runs runEvent('Update') on each active in
@@ -394,6 +452,27 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::Damage, P::Any) => match id {
             X::DAMP => 0,
+            _ => return None,
+        },
+        (E::SetStatus, P::On) => match id {
+            X::COMATOSE | X::IMMUNITY | X::INSOMNIA | X::LEAFGUARD | X::LIMBER | X::PASTELVEIL | X::PURIFYINGSALT
+            | X::SHIELDSDOWN | X::THERMALEXCHANGE | X::VITALSPIRIT | X::WATERBUBBLE | X::WATERVEIL => 0,
+            _ => return None,
+        },
+        (E::SetStatus, P::Ally) => match id {
+            X::FLOWERVEIL | X::PASTELVEIL | X::SWEETVEIL => 0,
+            _ => return None,
+        },
+        (E::TryMove, P::Any) => match id {
+            X::DAMP => 0,
+            _ => return None,
+        },
+        (E::TryMove, P::Foe) => match id {
+            X::ARMORTAIL | X::DAZZLING | X::QUEENLYMAJESTY => 0,
+            _ => return None,
+        },
+        (E::Immunity, P::On) => match id {
+            X::ICEBODY | X::MAGMAARMOR | X::OBLIVIOUS | X::OVERCOAT | X::SANDFORCE | X::SANDRUSH | X::SANDVEIL | X::SNOWCLOAK => 0,
             _ => return None,
         },
         (E::BasePower, P::On) => match id {
@@ -494,6 +573,10 @@ pub(crate) fn ps_item_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<i64
     let p = match (ev, pre) {
         (E::Damage, P::On) => match id {
             X::FOCUSBAND | X::FOCUSSASH => -40,
+            _ => return None,
+        },
+        (E::Immunity, P::On) => match id {
+            X::SAFETYGOGGLES => 0,
             _ => return None,
         },
         (E::BasePower, P::On) => match id {

@@ -1177,6 +1177,7 @@ pub fn on_attacker_contact_hit(
         }
     }
     if item_id == data::item_id::ROCKYHELMET {
+        battle.ps_damage_event((attacker_side, attacker_slot));
         let attacker_alive_and_no_mg = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
@@ -1440,6 +1441,7 @@ pub fn on_damaging_hit(
                 {
                     t.consume_item();
                 }
+                battle.ps_damage_event((attacker_side, attacker_slot));
                 if let Some(a) = battle
                     .side_mut(attacker_side)
                     .active_mon_mut(attacker_slot as usize)
@@ -1475,6 +1477,7 @@ pub fn on_damaging_hit(
         {
             t.consume_item();
         }
+        battle.ps_damage_event((attacker_side, attacker_slot));
         if let Some(a) = battle
             .side_mut(attacker_side)
             .active_mon_mut(attacker_slot as usize)
@@ -2097,15 +2100,18 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8) {
             if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp != before) {
                 battle.p_heal(side, slot, "|[from] item: Black Sludge");
             }
-        } else if !magic_guard {
-            if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-                let chip = (m.stats.hp / 8).max(1);
-                m.current_hp = m.current_hp.saturating_sub(chip);
-                if m.current_hp == 0 {
-                    m.fainted = true;
+        } else {
+            battle.ps_damage_event((side, slot));
+            if !magic_guard {
+                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                    let chip = (m.stats.hp / 8).max(1);
+                    m.current_hp = m.current_hp.saturating_sub(chip);
+                    if m.current_hp == 0 {
+                        m.fainted = true;
+                    }
                 }
+                battle.p_damage(side, slot, "|[from] item: Black Sludge");
             }
-            battle.p_damage(side, slot, "|[from] item: Black Sludge");
         }
     }
     // Sticky Barb is PS order 28 — fires AFTER status DOT (9-10), not
@@ -2143,6 +2149,7 @@ pub fn on_residual_late(battle: &mut Battle, side: SideRef, slot: u8) {
             None => return,
         };
         let magic_guard = crate::ability::has_magic_guard(mon);
+        battle.ps_damage_event((side, slot));
         if !magic_guard {
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 let chip = (m.stats.hp / 8).max(1);

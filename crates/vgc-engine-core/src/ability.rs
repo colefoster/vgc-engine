@@ -1946,6 +1946,7 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
     // `damage()` → Magic Guard's `onDamage` returns false → MG blocks it.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Solar_Power_(Ability)>.
     if ability_id == data::ability_id::SOLARPOWER && matches!(battle.effective_weather(), crate::weather::Weather::Sun) {
+        battle.ps_damage_event((side, slot));
         let mg = battle
             .side(side)
             .active_mon(slot as usize)
@@ -1991,6 +1992,7 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
                 }
             }
             crate::weather::Weather::Sun => {
+                battle.ps_damage_event((side, slot));
                 let mg = battle
                     .side(side)
                     .active_mon(slot as usize)
@@ -2568,6 +2570,7 @@ pub(crate) fn on_damaging_hit_parts(
         let gorging = holder.is_some_and(|m| m.species_id == data::species_id::CRAMORANTGORGING);
         let source_live = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive());
         if loaded && source_live {
+            battle.ps_damage_event_with(rng, (attacker_side, attacker_slot));
             if let Some(a) = battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize) {
                 if !has_magic_guard(a) {
                     let dmg = (a.stats.hp / 4).max(1);
@@ -2629,6 +2632,7 @@ pub(crate) fn on_damaging_hit_parts(
         .unwrap_or(false);
     if ability_id == data::ability_id::ROUGHSKIN || ability_id == data::ability_id::IRONBARBS {
         if move_makes_contact_from_attacker {
+            battle.ps_damage_event_with(rng, (attacker_side, attacker_slot));
             let attacker_alive_and_no_mg = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
