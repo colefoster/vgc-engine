@@ -1394,6 +1394,13 @@ impl Battle {
             pmon!(self, "-immune", side, slot);
             return;
         }
+        // Champions' Trick Room makes every mon's action speed negative
+        // (data/mods/champions/scripts.ts getActionSpeed), so the terrain's and
+        // Safeguard's speedless handlers sort ahead of the mons' own.
+        if self.champions && self.trick_room_turns > 0 && self.p_status_field_veto(side, slot, status, user) {
+            return;
+        }
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         // A Mold Breaker user's move ignores the breakable vetoes (all but
         // Comatose and Shields Down; sim/battle.ts suppressingAbility).
         // The breakable vetoes below don't run for a Mold Breaker's move, unless
@@ -1453,16 +1460,23 @@ impl Battle {
         }
         // The holder's handlers sort by its speed, ahead of the side's and field's,
         // which have none (sim/battle.ts resolvePriority).
-        // A terrain's state has no `target`, so its handler keeps a plain
-        // condition's subOrder 2 and runs ahead of Safeguard's side condition (4).
+        self.p_status_field_veto(side, slot, status, user);
+    }
+
+    /// The terrain's and Safeguard's SetStatus vetoes, which have no speed.
+    /// A terrain's state has no `target`, so its handler keeps a plain
+    /// condition's subOrder 2 and runs ahead of Safeguard's side condition (4).
+    fn p_status_field_veto(&mut self, side: SideRef, slot: u8, status: crate::pokemon::Status, user: Option<(SideRef, u8)>) -> bool {
+        use crate::pokemon::Status;
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return false };
         if m.is_grounded() && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
-                return;
+                return true;
             }
             if matches!(self.terrain, crate::terrain::Terrain::Electric) && status == Status::Sleep {
                 pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
-                return;
+                return true;
             }
         }
         // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
@@ -1473,8 +1487,9 @@ impl Battle {
             })
         {
             pmon!(self, "-activate", side, slot, "|move: Safeguard");
-            return;
+            return true;
         }
+        false
     }
 
     /// Grassy Terrain's per-mon residual heal (data/moves.ts grassyterrain
