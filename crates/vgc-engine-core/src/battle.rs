@@ -18862,6 +18862,27 @@ self.trigger_emergency_exits();
         SpreadHit::True
     }
 
+    /// addVolatile('confusion') from an ability: Own Tempo, Misty Terrain and
+    /// Safeguard veto it silently (their lines need a move effect), and the
+    /// line names the ability (data/conditions.ts confusion onStart).
+    fn confuse_from_ability(&mut self, ts: SideRef, tslot: u8, us: SideRef, uslot: u8, ability: u16) {
+        use crate::pokemon::VolatileKind as V;
+        let Some(t) = self.side(ts).active_mon(tslot as usize).filter(|t| t.is_alive()) else { return };
+        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0;
+        let guarded = self.side(ts).conditions.safeguard_turns > 0 && (ts, tslot) != (us, uslot);
+        if t.volatiles.has(V::Confusion) || t.effective_ability_id() == data::ability_id::OWNTEMPO || misty || guarded {
+            return;
+        }
+        if self.plog() {
+            let of = self.p_ident(us, uslot);
+            pmon!(self, "-start", ts, tslot, "|confusion|[from] ability: {}|[of] {of}", crate::battle_protocol::ability_name(ability));
+        }
+        let dur = 2 + self.rng.range(4);
+        if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
+            let _ = t.volatiles.add(crate::pokemon::Volatile { kind: V::Confusion, turns_remaining: 0, payload: dur });
+        }
+    }
+
     /// getMoveTargets for `allAdjacent`: the ally, then the foes (sim/pokemon.ts).
     fn all_adjacent_targets(&self, side: SideRef, slot: u8) -> ([(SideRef, u8); 3], usize) {
         let mut tgts = [(SideRef::P1, 0u8); 3];
@@ -20393,6 +20414,17 @@ self.trigger_emergency_exits();
                 }
                 self.try_set_status_from_src(source_side, source_slot, status, side, slot);
             }
+        }
+        // Poison Puppeteer (data/abilities.ts poisonpuppeteer onAnyAfterSetStatus):
+        // a Pecharunt's move that poisons another Pokemon confuses it too.
+        if source_slot != u8::MAX
+            && (source_side, source_slot) != (side, slot)
+            && matches!(status, Status::Poison | Status::Toxic)
+            && self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
+                m.effective_ability_id() == data::ability_id::POISONPUPPETEER && m.species().num == 1025
+            })
+        {
+            self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
         }
         // lumberry onAfterSetStatus eats at once, after Synchronize
         // (onAfterSetStatusPriority -1, data/items.ts).
