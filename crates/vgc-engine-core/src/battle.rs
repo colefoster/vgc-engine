@@ -13962,7 +13962,9 @@ self.trigger_emergency_exits();
                         self.side_mut(side).team[d as usize].apparent_tera = true;
                     }
                 }
-                if self.side(side).active_mon(slot as usize).is_some_and(|m| m.type_unseen) {
+                // The disguise's types are the ones compared: the holder's own
+                // change waits until the Illusion ends.
+                if self.side(side).active_mon(slot as usize).is_some_and(|m| m.type_unseen && (disguise.is_none() || !m.is_alive())) {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.type_unseen = false;
                     }
