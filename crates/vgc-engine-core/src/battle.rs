@@ -20423,24 +20423,25 @@ self.trigger_emergency_exits();
     /// the caller via `resolve_status_target` (PR-334), so a bounced or
     /// redirected move can land on a specific mon rather than always the
     /// first opposing active.
-    fn apply_sleep_to_target(&mut self, tside: SideRef, tslot: u8, is_powder: bool) {
+    fn apply_sleep_to_target(&mut self, tside: SideRef, tslot: u8, is_powder: bool, us: SideRef, uslot: u8) {
         let before = self.side(tside).active_mon(tslot as usize).map(|m| m.status);
         if self.status_sub_blocks && self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.substitute_hp() > 0) {
             return;
         }
-        self.apply_sleep_to_target_inner(tside, tslot, is_powder);
+        self.apply_sleep_to_target_inner(tside, tslot, is_powder, us, uslot);
         self.p_status_move_outcome(tside, tslot, Status::Sleep, before);
     }
 
-    fn apply_sleep_to_target_inner(&mut self, tside: SideRef, tslot: u8, is_powder: bool) {
+    fn apply_sleep_to_target_inner(&mut self, tside: SideRef, tslot: u8, is_powder: bool, us: SideRef, uslot: u8) {
         let target_alive = self.side(tside).active_mon(tslot as usize)
             .is_some_and(|m| m.is_alive());
         if !target_alive { return; }
         if is_powder && self.target_is_powder_immune(tside, tslot) {
             return;
         }
-        // Foe-targeting sleep move: Safeguard on the target's side vetoes it.
-        self.try_set_status_from(tside, tslot, Status::Sleep, tside.opposing());
+        // Foe-targeting sleep move: Safeguard on the target's side vetoes it,
+        // unless the user has Infiltrator (data/moves.ts safeguard onSetStatus).
+        self.try_set_status_from_src(tside, tslot, Status::Sleep, us, uslot);
     }
 
     /// Throat Spray — PS `data/items.ts:throatspray`
@@ -27063,7 +27064,7 @@ self.trigger_emergency_exits();
                 }
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_sleep_to_target(ts, tslot, true);
+                    self.apply_sleep_to_target(ts, tslot, true, actor_side, actor_slot);
                 }
             }
             data::move_id::SLEEPPOWDER => {
@@ -27076,21 +27077,21 @@ self.trigger_emergency_exits();
                 }
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_sleep_to_target(ts, tslot, true);
+                    self.apply_sleep_to_target(ts, tslot, true, actor_side, actor_slot);
                 }
             }
             data::move_id::SING => {
                 // data/moves.ts sing: `status: 'slp'`, sound (bypasses Substitute).
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_sleep_to_target(ts, tslot, false);
+                    self.apply_sleep_to_target(ts, tslot, false, actor_side, actor_slot);
                 }
             }
             data::move_id::HYPNOSIS => {
                 // Non-powder: 60% acc, no Grass immunity.
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
-                    self.apply_sleep_to_target(ts, tslot, false);
+                    self.apply_sleep_to_target(ts, tslot, false, actor_side, actor_slot);
                 }
             }
             data::move_id::THUNDERWAVE => {
