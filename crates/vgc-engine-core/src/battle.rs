@@ -9922,6 +9922,12 @@ self.trigger_emergency_exits();
             ),
             MoveIdentityOutcome::Abort
         ) {
+            // charge onMoveAborted / onAfterMove: an Electric move that failed
+            // its BeforeMove or TryMove still ends Charge (data/moves.ts charge;
+            // sim/battle-actions.ts runMove).
+            if m.type_ == 3 && move_id != data::move_id::CHARGE {
+                self.end_charge(actor_side, actor_slot);
+            }
             return;
         }
 
