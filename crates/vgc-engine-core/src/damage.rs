@@ -2089,6 +2089,12 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 3, 2);
     }
 
+    // Grav Apple's onBasePower: ×1.5 under Gravity (data/moves.ts gravapple),
+    // which grounds every active, the user included (GravityGrounded).
+    if move_id == data::move_id::GRAVAPPLE && attacker.volatiles.has(crate::pokemon::VolatileKind::GravityGrounded) {
+        bp_mod = chain_modify(bp_mod, 3, 2);
+    }
+
     // Apply the accumulated `onBasePower` chain once, with pokeRound — the
     // single point where every base-power modifier above lands on `bp`.
     bp = apply_modifier(bp, bp_mod);
