@@ -18020,7 +18020,13 @@ self.trigger_emergency_exits();
         // target's ahead of another target's Red Card, Pickpocket or thaw
         // (sim/battle.ts runEvent's speedSort; data/items.ts ejectbutton, redcard).
         if self.after_secondary_pending.iter().flatten().count() > 1 {
-            for i in 0..self.after_secondary_pending.len() {
+            // Within that priority the holders go fastest first: the first
+            // Eject Button to activate stops the rest (data/items.ts
+            // ejectbutton: `pokemon.switchFlag` on any active).
+            let mut idx = [0usize, 1, 2];
+            let speed = |b: &Self, i: usize| b.after_secondary_pending[i].map_or(i64::MIN, |(ts, tsl, ..)| b.p_res_speed(ts, tsl));
+            idx.sort_by_key(|&i| std::cmp::Reverse(speed(self, i)));
+            for i in idx {
                 let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i] else { continue };
                 if self.side(ts).active_mon(tsl as usize).is_some_and(|t| t.effective_item_id() == data::item_id::EJECTBUTTON) {
                     self.p_set_hit(255);
