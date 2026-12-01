@@ -907,7 +907,11 @@ impl Battle {
             && !defender.disguise_busted
             && defender.effective_ability_id() == data::ability_id::DISGUISE
             && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
-            && defender.substitute_hp() == 0
+            // hitSub: a Substitute stops it unless the move bypasses or
+            // infiltrates (data/abilities.ts disguise onEffectiveness).
+            && (defender.substitute_hp() == 0
+                || crate::battle::is_sound_move(self.moves()[move_id as usize].slug)
+                || attacker.effective_ability_id() == data::ability_id::INFILTRATOR)
             && eff != TypeEff::Immune
         {
             eff = TypeEff::Neutral;
@@ -1038,6 +1042,23 @@ impl Battle {
         l.ee_announced |= bit;
         // The hit loop's Update comes first (data/mods/champions/scripts.ts).
         self.attract_update();
+        pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
+    }
+
+    /// The user's own Emergency Exit inside spreadMoveHit, after the hit's
+    /// DamagingHit and ahead of its Update (data/mods/champions/scripts.ts:419).
+    pub(crate) fn p_emergency_exit_user(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot);
+        let Some(l) = self.protocol.log_mut() else { return };
+        if l.ee_announced & bit != 0 {
+            return;
+        }
+        l.ee_announced |= bit;
+        if let Some(w) = l.window.as_deref_mut() {
+            if !self.in_residual {
+                w.key = (w.hit as u32) << 16 | (crate::protocol::step::AFTER_HIT as u32) << 8 | 0xFF;
+            }
+        }
         pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
     }
 
@@ -1377,11 +1398,39 @@ impl Battle {
             pmon!(self, "-immune", side, slot);
             return;
         }
+        // Champions' Trick Room makes every mon's action speed negative
+        // (data/mods/champions/scripts.ts getActionSpeed), so the terrain's and
+        // Safeguard's speedless handlers sort ahead of the mons' own.
+        if self.champions && self.trick_room_turns > 0 && self.p_status_field_veto(side, slot, status, user) {
+            return;
+        }
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         // A Mold Breaker user's move ignores the breakable vetoes (all but
         // Comatose and Shields Down; sim/battle.ts suppressingAbility).
         // The breakable vetoes below don't run for a Mold Breaker's move, unless
         // the target holds an Ability Shield.
         let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl)) && !crate::ability::has_ability_shield(m);
+        let ab = m.effective_ability_id();
+        use data::ability_id as a;
+        let blocks = !mold && match status {
+            Status::Burn => matches!(ab, a::WATERVEIL | a::WATERBUBBLE | a::THERMALEXCHANGE),
+            Status::Paralysis => ab == a::LIMBER,
+            Status::Sleep => matches!(ab, a::INSOMNIA | a::VITALSPIRIT),
+            Status::Poison | Status::Toxic => matches!(ab, a::IMMUNITY | a::PASTELVEIL),
+            Status::Freeze => ab == a::MAGMAARMOR,
+            Status::None => false,
+        } || (!mold && ab == a::PURIFYINGSALT) || ab == a::COMATOSE;
+        // leafguard, shieldsdown onSetStatus (data/abilities.ts).
+        let weather_block = (!mold && ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
+            || Self::shields_down_shielded(m);
+        let own_block = blocks || weather_block;
+        let grass = {
+            let (t, n) = m.effective_types();
+            t[..n as usize].contains(&4)
+        };
+        // The target's own handler and an ally's veil sort by their holders'
+        // Speed (sim/battle.ts comparePriority); a tie keeps the veil first.
+        let own_first = |b: &Self, h: u8| own_block && h != slot && b.handler_speed(side, slot) > b.handler_speed(side, h);
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
         let veil = match status {
@@ -1397,55 +1446,50 @@ impl Battle {
         if let Some((veil, name)) = veil.filter(|_| !mold) {
             let holder = self.fastest_ally_holder(side, veil);
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
-                let of = self.p_ident(side, h);
-                pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
-                return;
+                if !own_first(self, h) {
+                    let of = self.p_ident(side, h);
+                    pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
+                    return;
+                }
             }
         }
         // flowerveil onAllySetStatus: a move's own status prints it, a secondary's doesn't
         // (data/abilities.ts flowerveil).
-        if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) {
-            let (t, n) = m.effective_types();
-            if t[..n as usize].contains(&4) {
-                let holder = (0..self.format().active_count() as u8).find(|&sl| {
-                    self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
-                });
-                if let Some(h) = holder {
+        if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) && grass {
+            let holder = (0..self.format().active_count() as u8).find(|&sl| {
+                self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
+            });
+            if let Some(h) = holder {
+                if !own_first(self, h) {
                     let of = self.p_ident(side, h);
                     pmon!(self, "-block", side, slot, "|ability: Flower Veil|[of] {of}");
                     return;
                 }
             }
         }
-        let ab = m.effective_ability_id();
-        use data::ability_id as a;
-        let blocks = !mold && match status {
-            Status::Burn => matches!(ab, a::WATERVEIL | a::WATERBUBBLE | a::THERMALEXCHANGE),
-            Status::Paralysis => ab == a::LIMBER,
-            Status::Sleep => matches!(ab, a::INSOMNIA | a::VITALSPIRIT),
-            Status::Poison | Status::Toxic => matches!(ab, a::IMMUNITY | a::PASTELVEIL),
-            Status::Freeze => ab == a::MAGMAARMOR,
-            Status::None => false,
-        } || (!mold && ab == a::PURIFYINGSALT) || ab == a::COMATOSE;
-        // leafguard, shieldsdown onSetStatus (data/abilities.ts).
-        let weather_block = (!mold && ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
-            || Self::shields_down_shielded(m);
-        if blocks || weather_block {
+        if own_block {
             pmon!(self, "-immune", side, slot, "|[from] ability: {}", ability_name(ab));
             return;
         }
         // The holder's handlers sort by its speed, ahead of the side's and field's,
         // which have none (sim/battle.ts resolvePriority).
-        // A terrain's state has no `target`, so its handler keeps a plain
-        // condition's subOrder 2 and runs ahead of Safeguard's side condition (4).
+        self.p_status_field_veto(side, slot, status, user);
+    }
+
+    /// The terrain's and Safeguard's SetStatus vetoes, which have no speed.
+    /// A terrain's state has no `target`, so its handler keeps a plain
+    /// condition's subOrder 2 and runs ahead of Safeguard's side condition (4).
+    fn p_status_field_veto(&mut self, side: SideRef, slot: u8, status: crate::pokemon::Status, user: Option<(SideRef, u8)>) -> bool {
+        use crate::pokemon::Status;
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return false };
         if m.is_grounded() && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
-                return;
+                return true;
             }
             if matches!(self.terrain, crate::terrain::Terrain::Electric) && status == Status::Sleep {
                 pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
-                return;
+                return true;
             }
         }
         // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
@@ -1456,8 +1500,9 @@ impl Battle {
             })
         {
             pmon!(self, "-activate", side, slot, "|move: Safeguard");
-            return;
+            return true;
         }
+        false
     }
 
     /// Grassy Terrain's per-mon residual heal (data/moves.ts grassyterrain
@@ -1631,7 +1676,13 @@ impl Battle {
                 | a::TABLETSOFRUIN
                 | a::VESSELOFRUIN
         );
-        if announce {
+        // The auras' and Ruin abilities' onStart return under
+        // suppressingAbility: a Mold Breaker phazer's drag (data/abilities.ts
+        // fairyaura; sim/battle.ts suppressingAbility).
+        let suppressed = self.drag_breaks_mold
+            && matches!(ability, a::FAIRYAURA | a::DARKAURA | a::BEADSOFRUIN | a::SWORDOFRUIN | a::TABLETSOFRUIN | a::VESSELOFRUIN)
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id != data::item_id::ABILITYSHIELD);
+        if announce && !suppressed {
             pmon!(self, "-ability", side, slot, "|{}", ability_name(ability));
         }
         // frisk onStart (data/abilities.ts frisk): each foe's item.

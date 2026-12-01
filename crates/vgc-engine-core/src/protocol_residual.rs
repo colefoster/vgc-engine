@@ -147,14 +147,29 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             let s = side as u8;
             let c = self.side(side).conditions;
-            for (turns, sub) in [
+            #[allow(unused_mut)]
+            let mut conds = [
                 (c.reflect_turns, 1u8),
                 (c.light_screen_turns, 2),
                 (c.safeguard_turns, 3),
                 (c.mist_turns, 4),
                 (c.tailwind_turns, 5),
                 (c.aurora_veil_turns, 10),
-            ] {
+            ];
+            // In the order they went up (PS sideConditions key order).
+            #[cfg(feature = "ps-rng")]
+            {
+                let mut keyed = [(0u8, 0usize); 6];
+                for (i, k) in keyed.iter_mut().enumerate() {
+                    *k = (c.res_order[i], i);
+                }
+                keyed.sort();
+                let base = conds;
+                for (dst, &(_, i)) in conds.iter_mut().zip(keyed.iter()) {
+                    *dst = base[i];
+                }
+            }
+            for (turns, sub) in conds {
                 if turns > 0 {
                     push(&mut e, (26, 0, 0, sub as i64), ResId::Side(s, sub), turns == 1, false);
                 }
@@ -235,9 +250,17 @@ impl Battle {
                         let ends = m.volatiles.get(V::Uproar).is_some_and(|v| v.payload <= 1);
                         push(&mut e, (28, 0, spe, 1), mon(28, 1), ends, false);
                     }
-                    for on in [m.charging_turns > 0, m.semi_invuln != 0, m.must_recharge, m.lockin_turns > 0 && !uproar] {
+                    // lockedmove's duration runs out at this residual when the
+                    // user did not move again (`Battle::locked_move_residual`):
+                    // that handler ends, with no faintMessages after it.
+                    for (on, ends) in [
+                        (m.charging_turns > 0, false),
+                        (m.semi_invuln != 0, false),
+                        (m.must_recharge, false),
+                        (m.lockin_turns > 0 && !uproar, m.lockin_turns == 1),
+                    ] {
                         if on {
-                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
+                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), ends, false);
                         }
                     }
                 }
@@ -605,19 +628,40 @@ impl Battle {
             Some(l) => (std::mem::take(&mut l.faint_queue), std::mem::take(&mut l.faint_keys)),
             None => return,
         };
-        // (flush position, faint key, entry)
-        let mut groups: Vec<(Option<usize>, u32, (u8, u8))> = queue
-            .into_iter()
-            .zip(keys)
-            .map(|(q, k)| {
+        // Handler `pos - 1` (keys are position + 1); a line between
+        // handlers belongs to the one after it.
+        let froms: Vec<usize> = keys
+            .iter()
+            .map(|&k| {
                 let pos = (k >> 16) as usize;
-                // Handler `pos - 1` (keys are position + 1); a line between
-                // handlers belongs to the one after it.
-                let from = if k & 0x8000 != 0 && k & 0xF000 != 0xF000 { pos } else { pos.saturating_sub(1) };
-                let flush = (from..plan.entries.len()).find(|&i| plan.entries[i].flushes);
-                (flush, k, q)
+                // A handler's own lines after the faintMessages its hit ran
+                // (`p_res_after_faints`) still belong to it.
+                if k & 0x8000 != 0 && k & 0xF000 != 0xF000 && k & 0xFFFF != AFTER_FAINTS { pos } else { pos.saturating_sub(1) }
             })
             .collect();
+        // (flush position, faint key, entry)
+        let mut groups: Vec<(Option<usize>, u32, (u8, u8))> = queue.into_iter().zip(keys).map(|(q, k)| (None, k, q)).collect();
+        // Walk the handlers in order: one flushes every faint queued at or
+        // before it, unless its holder already fainted at an earlier flush
+        // (fieldEvent skips a `fainted` holder's handler, sim/battle.ts:517).
+        let mut fainted: Vec<(u8, u8)> = Vec::new();
+        for (i, e) in plan.entries.iter().enumerate() {
+            if !e.flushes {
+                continue;
+            }
+            if let ResId::Mon(s, sl, ..) = e.id {
+                let idx = self.side(if s == 0 { SideRef::P1 } else { SideRef::P2 }).active.get(sl as usize).copied().unwrap_or(255);
+                if fainted.contains(&(s, idx)) {
+                    continue;
+                }
+            }
+            for (g, &from) in groups.iter_mut().zip(froms.iter()) {
+                if g.0.is_none() && from <= i {
+                    g.0 = Some(i);
+                    fainted.push(g.2);
+                }
+            }
+        }
         groups.sort_by_key(|&(f, k, _)| (f.map_or(usize::MAX, |f| f), k));
         let mut later: Vec<(u32, (u8, u8))> = Vec::new();
         let mut i = 0;
@@ -627,11 +671,16 @@ impl Battle {
                 break;
             };
             let mut j = i;
+            // A faint queued after the handler's own inner faintMessages prints
+            // at the handler's end, behind those lines (Life Orb's recoil
+            // after a future move's hit).
+            let late = |g: &(Option<usize>, u32, (u8, u8))| g.1 >> 16 == q as u32 + 1 && g.1 & 0xFFFF == AFTER_FAINTS;
+            let is_late = late(&groups[i]);
             // Below a line between this handler and the next (`p_res_pos`).
-            let key = ((q as u32 + 1) << 16) | 0x7FFF;
+            let key = ((q as u32 + 1) << 16) | if is_late { AFTER_FAINTS + 1 } else { 0x7FFF };
             self.p_res_set_key(key);
             if let Some(l) = self.protocol.log_mut() {
-                while j < groups.len() && groups[j].0 == Some(q) {
+                while j < groups.len() && groups[j].0 == Some(q) && late(&groups[j]) == is_late {
                     l.faint_queue.push(groups[j].2);
                     l.faint_keys.push(groups[j].1);
                     j += 1;
