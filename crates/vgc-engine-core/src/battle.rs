@@ -1021,6 +1021,12 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_update_gone: [u8; 4],
+    /// Active positions (`side * 2 + slot`) whose switch-in just ran Tera
+    /// Shift: the batch sorts them by its onSwitchInPriority 2, though the
+    /// Terastal forme now holds Tera Shell. Cleared by the batch and at the
+    /// turn's epilogue.
+    #[serde(default)]
+    pub(crate) tera_shifted: u8,
     /// `ps-rng` only: team indices (bit per index, per side) that released
     /// a two-turn move this turn; their `twoturnmove` volatile lasts to the
     /// residual. See [`Battle::ps_residual_ties`].
@@ -1316,6 +1322,7 @@ impl Battle {
             ps_hit_dead: 0,
             #[cfg(feature = "ps-rng")]
             ps_update_gone: [0; 4],
+            tera_shifted: 0,
             #[cfg(feature = "ps-rng")]
             ps_twoturn_release: [0; 2],
             #[cfg(feature = "ps-rng")]
@@ -1415,6 +1422,7 @@ impl Battle {
         for &(side, slot) in &leads[..k] {
             self.tera_shift(side, slot);
         }
+        self.tera_shifted = 0;
         self.p_pre_announce(&leads[..k]);
         for i in 0..k {
             self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
@@ -6632,6 +6640,7 @@ self.trigger_emergency_exits();
         //     before end-of-turn residuals. PS analogue:
         //     `Battle.runSelfSwitch` (sim/battle.ts).
         self.apply_self_switches(p1_choices, p2_choices);
+        self.tera_shifted = 0;
 
         // 3. End-of-turn residuals (weather damage, future leftovers /
         //    status damage / Speed Boost / etc.). Runs BEFORE timer
@@ -7241,6 +7250,7 @@ self.trigger_emergency_exits();
             return;
         }
         pmon!(self, "-activate", side, slot, "|ability: Tera Shift");
+        self.tera_shifted |= 1 << (side as u8 * 2 + slot.min(1));
         self.permanent_forme_change(side, slot, data::species_id::TERAPAGOSTERASTAL);
     }
 
@@ -7676,7 +7686,15 @@ self.trigger_emergency_exits();
         // Unnerve 1, ...) move ahead / behind the rest (stable in Speed).
         // Neutralizing Gas (priority 2) suppresses the others first.
         crate::ability::recompute_neutralizing_gas(self);
+        // A Terapagos that Tera Shifted on the way in sorts by Tera Shift's
+        // priority 2 (data/abilities.ts terashift), ahead of Intimidate & co.
+        let shifted = std::mem::take(&mut self.tera_shifted);
         entered[..n].sort_by_key(|e| {
+            if shifted & (1 << (e.1 as u8 * 2 + e.2.min(1))) != 0
+                && self.side(e.1).active_mon(e.2 as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSTERASTAL)
+            {
+                return -2;
+            }
             -(self.side(e.1).active_mon(e.2 as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
         });
         self.defer_white_herb = true;
