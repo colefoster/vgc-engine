@@ -5,8 +5,9 @@
 // FUZZ_FORMAT=gen9vgc2025regi (or another non-Champions gen 9 format) fuzzes Tera instead: random
 // EVs and Tera types, and each side Terastallizes a move with chance FUZZ_TERA (default 0.3).
 // FUZZ_POOL=champions keeps that format's sets to species legal in Reg M-C (plus the FUZZ_ADD list,
-// default Terapagos and Ogerpon) and moves, abilities and items that exist in Champions, so the
-// differences come from Tera rather than from mechanics Champions never uses.
+// default Terapagos and Ogerpon) and moves, abilities and items that exist in Champions (plus the
+// FUZZ_ADD_MOVES list, default Tera Blast, Tera Starstorm and Ivy Cudgel), so the differences come
+// from Tera rather than from mechanics Champions never uses.
 // Sets are chosen uniformly over legal species, moves, abilities and items, not by usage, so
 // rare mechanics come up far more often than on the ladder.
 'use strict';
@@ -30,7 +31,12 @@ const CP = !CHAMPIONS && process.env.FUZZ_POOL === 'champions';
 const cpDex = CP ? Dex.forFormat(Dex.formats.get('gen9championsvgc2026regmc')) : null;
 const cpValidator = CP ? new TeamValidator('gen9championsvgc2026regmc') : null;
 const cpAdd = new Set((process.env.FUZZ_ADD ?? 'Terapagos,Ogerpon').split(',').filter(Boolean));
-const inChampions = (table, name) => { const x = cpDex[table].get(name); return x.exists && !x.isNonstandard; };
+const cpAddMoves = new Set((process.env.FUZZ_ADD_MOVES ?? 'Tera Blast,Tera Starstorm,Ivy Cudgel').split(',').filter(Boolean));
+const inChampions = (table, name) => {
+	if (table === 'moves' && cpAddMoves.has(name)) return true;
+	const x = cpDex[table].get(name);
+	return x.exists && !x.isNonstandard;
+};
 
 function evs(prng) {
 	if (CHAMPIONS) return statPoints(prng);
