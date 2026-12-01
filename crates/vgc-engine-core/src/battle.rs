@@ -29992,6 +29992,19 @@ self.trigger_emergency_exits();
                         let ab = self.side(actor_side).active_mon((actor_slot ^ 1) as usize).map_or(0, |p| p.effective_ability_id());
                         pmon!(self, "-immune", actor_side, actor_slot ^ 1, "|[from] ability: {}", crate::battle_protocol::ability_name(ab));
                     }
+                    // Standard Howl has no bypasssub: an ally's Substitute fails it for
+                    // that target in tryPrimaryHit, with `-fail` and `[still]` before
+                    // any boost (data/moves.ts substitute onTryPrimaryHit; Champions
+                    // adds bypasssub, data/mods/champions/moves.ts howl).
+                    let howl_ally_sub = move_id == data::move_id::HOWL
+                        && !self.champions
+                        && !howl_ally_missed
+                        && !howl_ally_blocked
+                        && self.format().active_count() >= 2
+                        && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| p.is_alive() && p.substitute_hp() > 0);
+                    if howl_ally_sub {
+                        self.p_try_fail(actor_side, actor_slot);
+                    }
                     let howl_atk = |b: &Self, slot: u8| b.side(actor_side).active_mon(slot as usize).map_or(0, |p| p.boosts[0]);
                     let howl_user_before = howl_atk(self, actor_slot);
                     self.apply_boosts(actor_side, actor_slot, boosts, actor_side, actor_slot);
@@ -30049,7 +30062,14 @@ self.trigger_emergency_exits();
                             let ally_alive = self.side(actor_side)
                                 .active_mon(ally_slot as usize)
                                 .is_some_and(|p| p.is_alive());
-                            if ally_alive && (howl_ally_blocked || howl_ally_missed) {
+                            if ally_alive && howl_ally_sub {
+                                if howl_user_hit {
+                                    let p = actor_side as u8 + 1;
+                                    self.p_attr(&format!("[spread] p{p}a,p{p}b"));
+                                } else {
+                                    self.p_attr("[spread] ");
+                                }
+                            } else if ally_alive && (howl_ally_blocked || howl_ally_missed) {
                                 if howl_user_hit {
                                     self.p_attr(&format!("[spread] p{}{}", actor_side as u8 + 1, if actor_slot == 0 { 'a' } else { 'b' }));
                                 } else {
