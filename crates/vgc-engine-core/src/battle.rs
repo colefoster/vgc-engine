@@ -15796,6 +15796,18 @@ self.trigger_emergency_exits();
         // `Battle::apply_damage_step`. See
         // `docs/damage-pipeline-design.md` PR-B.
         let mut hp_lost: u16 = 0;
+        // modifyDamage used the Stellar boost up whatever took the hit: a
+        // Substitute or a Disguise too (data/mods/champions/scripts.ts
+        // modifyDamage; sim/battle-actions.ts).
+        if hit_sub || disguised {
+            let move_type = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
+                weather: self.effective_weather(),
+                terrain: self.terrain,
+                champions: self.champions,
+                ..DamageContext::default()
+            });
+            self.mark_stellar_boost(ctx.actor_side, ctx.actor_slot as u8, move_type);
+        }
         if !hit_sub && !disguised {
             // The Stellar bookkeeping keys on the move's type after
             // onModifyType (Tera Blast's Stellar, Weather Ball, -ate).
@@ -16796,22 +16808,22 @@ self.trigger_emergency_exits();
         // use of that type. Subsequent Stellar hits of the same
         // move-type drop back to regular STAB / off-type.
         if app.effective_dmg > 0 {
-            if let Some(a) = self
-                .side_mut(app.attacker_side)
-                .active_mon_mut(app.attacker_slot as usize)
-            {
-                // Terapagos-Stellar never uses one up (sim/battle-actions.ts
-                // modifyDamage).
-                let bit = crate::damage::stellar_bit(app.move_type);
-                if a.terastallized && a.tera_type == 255 && bit != 0 && a.species_id != data::species_id::TERAPAGOSSTELLAR {
-                    if a.stellar_boosted_types & bit == 0 {
-                        a.stellar_boosted_types |= bit;
-                        result.stellar_consumed = true;
-                    }
-                }
-            }
+            result.stellar_consumed = self.mark_stellar_boost(app.attacker_side, app.attacker_slot, app.move_type);
         }
         result
+    }
+
+    /// A Stellar user's first hit of a type uses its boost up (Terapagos-
+    /// Stellar never does; sim/battle-actions.ts modifyDamage). Returns
+    /// whether this hit used it.
+    fn mark_stellar_boost(&mut self, side: SideRef, slot: u8, move_type: u8) -> bool {
+        let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) else { return false };
+        let bit = crate::damage::stellar_bit(move_type);
+        if a.terastallized && a.tera_type == 255 && bit != 0 && a.species_id != data::species_id::TERAPAGOSSTELLAR && a.stellar_boosted_types & bit == 0 {
+            a.stellar_boosted_types |= bit;
+            return true;
+        }
+        false
     }
 
     /// Post-damage faint check — if the just-damaged target is at 0 HP,
