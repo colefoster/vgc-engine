@@ -1799,7 +1799,7 @@ impl Battle {
         // actives. Every engine change site syncs right after it.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_weather_change_order.1 = 0;
+            self.ps_weather_change_order = ([0; 4], 0);
             if let Some((w, t)) = self.ps_field_seen {
                 if w != self.weather {
                     self.ps_weather_change_order = self.ps_field_change_ties(in_hit);
@@ -3902,6 +3902,9 @@ self.trigger_emergency_exits();
                 self.zero_hit_this_move = false;
                 self.multihit_now = false;
                 self.mega_keeps_stall = [[false; 2]; 2];
+                // Unserialized step-local records of the last sorts.
+                self.ps_weather_change_order = ([0; 4], 0);
+                self.ps_set_status_order = ([0; 6], 0);
                 StepProgress::Done(r)
             }
         }
@@ -8567,11 +8570,12 @@ self.trigger_emergency_exits();
         // eachEvent('WeatherChange') runs the actives in speed order
         // (sim/battle.ts eachEvent; Trick Room reverses it).
         // Under ps-rng the field sync's WeatherChange sort, ties shuffled.
-        let (order, k) = match std::mem::replace(&mut self.ps_weather_change_order.1, 0) {
+        let (rec, n) = std::mem::replace(&mut self.ps_weather_change_order, ([0; 4], 0));
+        let (order, k) = match n {
             0 => self.update_event_order(),
             n => {
                 let mut o = [(SideRef::P1, 0u8); 4];
-                for (d, &e) in o.iter_mut().zip(&self.ps_weather_change_order.0[..n as usize]) {
+                for (d, &e) in o.iter_mut().zip(&rec[..n as usize]) {
                     *d = (if e >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, e & 0xF);
                 }
                 (o, n as usize)
@@ -22640,7 +22644,7 @@ self.trigger_emergency_exits();
         source_side: SideRef,
         source_slot: u8,
     ) {
-        self.ps_set_status_order.1 = 0;
+        self.ps_set_status_order = ([0; 6], 0);
         // setStatus's runStatusImmunity: the Immunity event sorts once the
         // type chart lets the status through (Corrosion's poison skips it;
         // sim/pokemon.ts setStatus, reached before SetStatus's Uproar).
