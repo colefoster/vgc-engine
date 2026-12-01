@@ -1049,6 +1049,12 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_res_seq: ResSeq,
+    /// `ps-rng` only, transient: bit `side * 2 + slot` set when that mon's
+    /// order-28 ability handler runs at 0 HP after its Perish Song count ran
+    /// out this residual; see [`Battle::ps_residual_ties`].
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    pub(crate) ps_res_downed: u8,
     /// `ps-rng` only: the current action's move got past BeforeMove, so
     /// runMove ends with `runEvent('AfterMove')`; see
     /// [`Battle::ps_after_move_ties`].
@@ -1318,6 +1324,8 @@ impl Battle {
             res_run_out: false,
             #[cfg(feature = "ps-rng")]
             ps_res_seq: ResSeq::default(),
+            #[cfg(feature = "ps-rng")]
+            ps_res_downed: 0,
             #[cfg(feature = "ps-rng")]
             ps_move_used: false,
             #[cfg(feature = "ps-rng")]
@@ -2201,6 +2209,30 @@ impl Battle {
                 }
             }
         }
+    }
+
+    /// The mon's order-28 ability handler still runs at 0 HP: its Perish
+    /// Song count ran out this residual and no resolveFaints came between
+    /// ([`Battle::ps_residual_ties`]).
+    #[inline]
+    pub(crate) fn res_runs_downed(&self, side: SideRef, slot: u8) -> bool {
+        // Set only by ps_residual_ties (a PS stream); on_residual runs with
+        // the RNG taken out of the battle.
+        #[cfg(feature = "ps-rng")]
+        if self.in_residual {
+            return self.ps_res_downed & (1 << (side as u8 * 2 + slot.min(1))) != 0;
+        }
+        let _ = (side, slot);
+        false
+    }
+
+    #[inline]
+    fn res_downed_any(&self) -> bool {
+        #[cfg(feature = "ps-rng")]
+        if self.in_residual {
+            return self.ps_res_downed != 0;
+        }
+        false
     }
 
     /// A residual handler's resolveFaints (sim/battle.ts fieldEvent): the
@@ -4564,28 +4596,30 @@ self.trigger_emergency_exits();
     fn ps_residual_ties(&mut self) {
         const NONE: i64 = 4_294_967_296;
         // ((order, priority, speed, subOrder), [family, side * 2 + slot, order, subOrder])
-        type H = ((i64, i64, i64, i64), [u8; 4]);
-        let mut h: [H; 64] = [((0, 0, 0, 0), [0; 4]); 64];
+        // The bool: the handler ends by duration this turn, so fieldEvent runs
+        // no resolveFaints after it (sim/battle.ts fieldEvent `continue`).
+        type H = ((i64, i64, i64, i64), [u8; 4], bool);
+        let mut h: [H; 64] = [((0, 0, 0, 0), [0; 4], false); 64];
         let mut n = 0usize;
-        let mut push = |h: &mut [H; 64], k: (i64, i64, i64, i64), fam: u8, pos: u8| {
+        let mut push = |h: &mut [H; 64], k: (i64, i64, i64, i64), fam: u8, pos: u8, ends: bool| {
             if n < h.len() {
-                h[n] = (k, [fam, pos, k.0.min(255) as u8, k.3 as u8]);
+                h[n] = (k, [fam, pos, k.0.min(255) as u8, k.3 as u8], ends);
                 n += 1;
             }
         };
         // Field: pseudo-weathers (27 and their subOrders), weather
         // (onFieldResidualOrder 1, Weather 5), terrain (27/7).
-        if self.trick_room_turns > 0 { push(&mut h, (27, 0, 0, 1), 0, 0); }
-        if self.gravity_turns > 0 { push(&mut h, (27, 0, 0, 2), 0, 0); }
-        if self.wonder_room_turns > 0 { push(&mut h, (27, 0, 0, 5), 0, 0); }
-        if self.magic_room_turns > 0 { push(&mut h, (27, 0, 0, 6), 0, 0); }
+        if self.trick_room_turns > 0 { push(&mut h, (27, 0, 0, 1), 0, 0, self.trick_room_turns == 1); }
+        if self.gravity_turns > 0 { push(&mut h, (27, 0, 0, 2), 0, 0, self.gravity_turns == 1); }
+        if self.wonder_room_turns > 0 { push(&mut h, (27, 0, 0, 5), 0, 0, self.wonder_room_turns == 1); }
+        if self.magic_room_turns > 0 { push(&mut h, (27, 0, 0, 6), 0, 0, self.magic_room_turns == 1); }
         // Fairy Lock: no onFieldResidualOrder, a field condition's subOrder 5.
-        if self.fairy_lock_turns > 0 { push(&mut h, (NONE, 0, 0, 5), 0, 0); }
+        if self.fairy_lock_turns > 0 { push(&mut h, (NONE, 0, 0, 5), 0, 0, false); }
         if !matches!(self.weather, crate::weather::Weather::None) {
-            push(&mut h, (1, 0, 0, 5), 0, 0);
+            push(&mut h, (1, 0, 0, 5), 0, 0, false);
         }
         if !matches!(self.terrain, crate::terrain::Terrain::None) {
-            push(&mut h, (27, 0, 0, 7), 0, 0);
+            push(&mut h, (27, 0, 0, 7), 0, 0, self.terrain_turns == 1);
         }
         let grassy = matches!(self.terrain, crate::terrain::Terrain::Grassy);
         let n_active = self.format().active_count();
@@ -4593,14 +4627,14 @@ self.trigger_emergency_exits();
             // Side conditions (onSideResidualOrder 26 and subOrder; duration-1
             // guards have no order and the side default 4).
             let c = self.side(side).conditions;
-            if c.reflect_turns > 0 { push(&mut h, (26, 0, 0, 1), 0, 0); }
-            if c.light_screen_turns > 0 { push(&mut h, (26, 0, 0, 2), 0, 0); }
-            if c.safeguard_turns > 0 { push(&mut h, (26, 0, 0, 3), 0, 0); }
-            if c.mist_turns > 0 { push(&mut h, (26, 0, 0, 4), 0, 0); }
-            if c.tailwind_turns > 0 { push(&mut h, (26, 0, 0, 5), 0, 0); }
-            if c.aurora_veil_turns > 0 { push(&mut h, (26, 0, 0, 10), 0, 0); }
+            if c.reflect_turns > 0 { push(&mut h, (26, 0, 0, 1), 0, 0, c.reflect_turns == 1); }
+            if c.light_screen_turns > 0 { push(&mut h, (26, 0, 0, 2), 0, 0, c.light_screen_turns == 1); }
+            if c.safeguard_turns > 0 { push(&mut h, (26, 0, 0, 3), 0, 0, c.safeguard_turns == 1); }
+            if c.mist_turns > 0 { push(&mut h, (26, 0, 0, 4), 0, 0, c.mist_turns == 1); }
+            if c.tailwind_turns > 0 { push(&mut h, (26, 0, 0, 5), 0, 0, c.tailwind_turns == 1); }
+            if c.aurora_veil_turns > 0 { push(&mut h, (26, 0, 0, 10), 0, 0, c.aurora_veil_turns == 1); }
             for on in [c.wide_guard_this_turn, c.quick_guard_this_turn, c.mat_block_this_turn, c.crafty_shield_this_turn] {
-                if on { push(&mut h, (NONE, 0, 0, 4), 0, 0); }
+                if on { push(&mut h, (NONE, 0, 0, 4), 0, 0, true); }
             }
             for slot in 0..n_active {
                 let Some(m) = self.side(side).active_mon(slot) else { continue };
@@ -4610,8 +4644,8 @@ self.trigger_emergency_exits();
                 let fnt = !m.is_alive() && ti < 8 && self.ps_status_fnt[side as usize] & (1 << ti) != 0;
                 match m.status {
                     _ if fnt => {}
-                    Status::Burn => push(&mut h, (10, 0, spe, 0), rf::STATUS, pos),
-                    Status::Poison | Status::Toxic => push(&mut h, (9, 0, spe, 0), rf::STATUS, pos),
+                    Status::Burn => push(&mut h, (10, 0, spe, 0), rf::STATUS, pos, false),
+                    Status::Poison | Status::Toxic => push(&mut h, (9, 0, spe, 0), rf::STATUS, pos, false),
                     _ => {}
                 }
                 if m.is_alive() {
@@ -4644,29 +4678,34 @@ self.trigger_emergency_exits();
                             | V::BeakBlast | V::LockOn | V::Electrify => (NONE, 0),
                             _ => continue,
                         };
-                        push(&mut h, (order, 0, spe, 2), fam, pos);
+                        let ends = match v.kind {
+                            V::PerishSong => m.perish_turns() <= 1,
+                            V::Roost => true,
+                            _ => false,
+                        };
+                        push(&mut h, (order, 0, spe, 2), fam, pos, ends);
                     }
                     // twoturnmove / mustrecharge / lockedmove (duration 2).
-                    if m.charging_turns > 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos); }
-                    if m.semi_invuln != 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos); }
-                    if m.must_recharge { push(&mut h, (NONE, 0, spe, 2), 0, pos); }
+                    if m.charging_turns > 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
+                    if m.semi_invuln != 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
+                    if m.must_recharge { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     // Uproar is a volatile with its own onResidual, not a
                     // lockedmove (data/moves.ts uproar).
                     if m.volatiles.has(V::Uproar) {
-                        push(&mut h, (28, 0, spe, 1), rf::UPROAR, pos);
+                        push(&mut h, (28, 0, spe, 1), rf::UPROAR, pos, m.volatiles.get(V::Uproar).is_some_and(|v| v.payload <= 1));
                     } else if m.lockin_turns > 0 {
-                        push(&mut h, (NONE, 0, spe, 2), 0, pos);
+                        push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                     // The released two-turn move's `twoturnmove` volatile
                     // (duration 2) only expires at this residual
                     // (data/conditions.js:305; the move's own volatile is
                     // what onTryMove removed).
                     if ti < 8 && self.ps_twoturn_release[side as usize] & (1 << ti) != 0 {
-                        push(&mut h, (NONE, 0, spe, 2), 0, pos);
+                        push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                     // A priorityChargeCallback volatile (duration 1).
                     if ti < 8 && self.ps_charge_volatile[side as usize] & (1 << ti) != 0 {
-                        push(&mut h, (NONE, 0, spe, 2), 0, pos);
+                        push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                 }
                 let ability = match m.effective_ability_id() {
@@ -4678,7 +4717,7 @@ self.trigger_emergency_exits();
                     | data::ability_id::SCHOOLING | data::ability_id::SHIELDSDOWN | data::ability_id::POWERCONSTRUCT => Some((29, 7, rf::ABIL29)),
                     _ => None,
                 };
-                if let Some((o, sub, fam)) = ability { push(&mut h, (o, 0, spe, sub), fam, pos); }
+                if let Some((o, sub, fam)) = ability { push(&mut h, (o, 0, spe, sub), fam, pos, false); }
                 let item = match m.item_id {
                     data::item_id::LEFTOVERS | data::item_id::BLACKSLUDGE => Some((5, 4, rf::ITEM5)),
                     data::item_id::FLAMEORB | data::item_id::TOXICORB | data::item_id::STICKYBARB => Some((28, 3, rf::ITEM28)),
@@ -4686,11 +4725,11 @@ self.trigger_emergency_exits();
                     data::item_id::MICLEBERRY => Some((NONE, 8, 0)),
                     _ => None,
                 };
-                if let Some((o, sub, fam)) = item { push(&mut h, (o, 0, spe, sub), fam, pos); }
+                if let Some((o, sub, fam)) = item { push(&mut h, (o, 0, spe, sub), fam, pos, false); }
                 // Slot conditions: Future Sight (3), Wish (4); subOrder 3.
-                if self.future_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (3, 0, spe, 3), rf::FUTURE, pos); }
-                if self.wish_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (4, 0, spe, 3), rf::WISH, pos); }
-                if grassy { push(&mut h, (5, 0, spe, 2), rf::GRASSY, pos); }
+                if self.future_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (3, 0, spe, 3), rf::FUTURE, pos, false); }
+                if self.wish_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (4, 0, spe, 3), rf::WISH, pos, false); }
+                if grassy { push(&mut h, (5, 0, spe, 2), rf::GRASSY, pos, false); }
             }
         }
         // comparePriority: order asc, priority desc, speed desc, subOrder asc.
@@ -4734,6 +4773,25 @@ self.trigger_emergency_exits();
             }
             sorted = end;
         }
+        // A Perish Song count that runs out only queues the faint: the
+        // holder's order-28 ability handler still runs at 0 HP when no
+        // handler between them runs resolveFaints (sim/battle.ts fieldEvent).
+        let mut pending = 0u8;
+        let mut downed = 0u8;
+        for x in list.iter() {
+            if x.1[0] == rf::PERISH && x.2 {
+                pending |= 1 << x.1[1];
+                continue;
+            }
+            if x.2 {
+                continue;
+            }
+            if x.1[0] == rf::ABIL28 {
+                downed |= pending & (1 << x.1[1]);
+            }
+            pending = 0;
+        }
+        self.ps_res_downed = downed;
         let mut seq = ResSeq::default();
         for x in list.iter().filter(|x| x.1[0] != 0) {
             if (seq.n as usize) < seq.e.len() {
@@ -6682,6 +6740,7 @@ self.trigger_emergency_exits();
             #[cfg(feature = "ps-rng")]
             {
                 self.ps_res_seq = ResSeq::default();
+                self.ps_res_downed = 0;
             }
             self.residual_emergency_exits(hp_before);
         }
@@ -23317,6 +23376,7 @@ self.trigger_emergency_exits();
     fn eot_order28(&mut self) {
         // on_residual acts on these alone: skip it without them.
         let abil = self.plog()
+            || self.res_downed_any()
             || self.any_active_ability(|a| {
                 matches!(
                     a,
