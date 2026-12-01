@@ -24184,7 +24184,11 @@ self.trigger_emergency_exits();
         let (order, k) = self.actives_by_speed();
         for &(side, slot) in &order[..k] {
             let Some(v) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.volatiles.get(V::SyrupBomb).copied()) else { continue };
-            if !self.octolock_source_active(v.payload) {
+            // isActive holds until faintMessages: a source at 0 HP whose
+            // `|faint|` has not printed is still there (as for Attract).
+            let src_side = (v.payload >> 16) & 1;
+            let src_idx = (v.payload & 0xFF) as u8;
+            if !self.octolock_source_active(v.payload) && !self.attract_source_on_field(src_side as u8, src_idx) {
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                     m.volatiles.remove(V::SyrupBomb);
                 }
