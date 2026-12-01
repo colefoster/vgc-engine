@@ -2025,6 +2025,7 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
+                    self.forme_regression(side, slot);
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
                     crate::ability::neutralizing_gas_end(self, side, slot, true);
@@ -2082,6 +2083,48 @@ impl Battle {
                 }
                 self.side_mut(side).team[i].terastallized = false;
             }
+        }
+    }
+
+    /// faintMessages' formeRegression (sim/battle.ts): a fainted mon whose
+    /// forme came from Mega Evolution (standard formats; Champions'
+    /// formeChange sets no regression for it, data/mods/champions/scripts.ts)
+    /// or Terastallization (Terapagos-Stellar, Ogerpon's Tera masks, a
+    /// Terastallized Morpeko) goes back to its set species and ability:
+    /// `detailschange|<side>: <name>|<details>|[silent]`, max HP recomputed.
+    fn forme_regression(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        let set = m.set_species_id;
+        if set == u16::MAX || set == m.species_id || m.transform_base.is_some() {
+            return;
+        }
+        let slug = m.species().slug;
+        let regress = (!self.champions && crate::pokemon::mega_base_species(m.species_id).is_some())
+            || slug == "terapagosstellar"
+            || (slug.starts_with("ogerpon") && slug.ends_with("tera"))
+            || (crate::pokemon::is_morpeko(m.species_id) && m.terastallized);
+        if !regress {
+            return;
+        }
+        let idx = self.side(side).active[slot as usize];
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.change_forme(set, true);
+            let hp = crate::pokemon::compute_stats(&data::SPECIES[set as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+            m.stats.hp = hp;
+            m.terastallized = false;
+            if m.set_ability_id != u16::MAX {
+                m.ability_id = m.set_ability_id;
+                m.set_ability_id = u16::MAX;
+            }
+        }
+        if self.plog() {
+            if let Some(l) = self.protocol.log_mut() {
+                if let Some(d) = l.details_species[side as usize].get_mut(idx as usize) {
+                    *d = set;
+                }
+            }
+            let line = format!("|detailschange|p{}: {}|{}|[silent]", side as u8 + 1, self.p_name(side, idx), self.p_details(side, idx));
+            self.p_push(line);
         }
     }
 
@@ -2991,7 +3034,10 @@ impl Battle {
         // `Terastallize` / `MegaEvolve` directly (these are additive).
         // Champions has no Tera: PS's request omits `canTerastallize` there
         // (ps_request.rs, `!self.ps_champions()`), so legal_choices must too.
-        let can_tera = !s.conditions.tera_used && !self.champions;
+        // canTerastallize is null for a mon that can Mega Evolve, or did
+        // (sim/battle-actions.ts canTerastallize, sim/pokemon.ts formeChange).
+        let can_tera = !s.conditions.tera_used && !self.champions
+            && !active.can_mega_evolve && crate::pokemon::mega_base_species(active.species_id).is_none();
         // PR-LC2: read the cached `can_mega_evolve` instead of the
         // per-call `data::mega_stone_for(...)` lookup (~1.4% of the
         // doubles-bench self-time in the flamegraph). Cache is kept
@@ -6514,7 +6560,7 @@ self.trigger_emergency_exits();
         if !alive {
             return;
         }
-        let Some(stone) = data::mega_stone_for(item_id, species_id) else {
+        let Some(stone) = crate::pokemon::mega_stone_of(item_id, species_id) else {
             return;
         };
         let mega_species = stone.mega_species_id;
@@ -6546,8 +6592,7 @@ self.trigger_emergency_exits();
         // clear any transient override (e.g. a prior Skill Swap) so the mega
         // ability is the live one.
         if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
-            m.ability_id = mega_ability;
-            m.ability_override = u16::MAX;
+            m.set_permanent_ability(mega_ability);
             // formeChange -> setSpecies -> setType(species.types, true) drops a
             // Protean / Color Change retype (sim/pokemon.ts:1392), and
             // setAbility gives the new ability a fresh abilityState
@@ -21141,7 +21186,7 @@ self.trigger_emergency_exits();
             for &side in &[SideRef::P1, SideRef::P2] {
                 for slot in 0..active_count {
                     if let Some(m) = self.side(side).active_mon(slot) {
-                        let live = data::mega_stone_for(m.item_id, m.species_id).is_some();
+                        let live = crate::pokemon::mega_stone_of(m.item_id, m.species_id).is_some();
                         debug_assert_eq!(
                             m.can_mega_evolve, live,
                             "PR-LC2: can_mega_evolve drift on {:?}.{} — a mutation site is missing a sync_can_mega_evolve call",

@@ -755,7 +755,11 @@ impl Battle {
             if !s.conditions.mega_used && m.can_mega_evolve {
                 r.can_mega = Some(true);
             }
-            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized {
+            // canTerastallize is null for a mon that can Mega Evolve, or did
+            // (sim/battle-actions.ts canTerastallize, sim/pokemon.ts formeChange).
+            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized
+                && !m.can_mega_evolve && crate::pokemon::mega_base_species(m.species_id).is_none()
+            {
                 r.can_tera = Some(type_name(m.tera_type));
             }
         }
