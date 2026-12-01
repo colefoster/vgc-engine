@@ -26058,8 +26058,12 @@ self.trigger_emergency_exits();
                                 })
                             })
                     };
+                    // trySetStatus is setStatus(this.status || 'slp'): a mon
+                    // already statused fails at `this.status === status.id`,
+                    // silently, before the SetStatus event (sim/pokemon.ts).
+                    let statused = self.side(side).active_mon(slot as usize).is_some_and(|m| !matches!(m.status, Status::None));
                     match self.terrain {
-                        _ if uproar || ability_first => {}
+                        _ if uproar || ability_first || statused => {}
                         crate::terrain::Terrain::Misty if grounded => pmon!(self, "-activate", side, slot, "|move: Misty Terrain"),
                         crate::terrain::Terrain::Electric if grounded => pmon!(self, "-activate", side, slot, "|move: Electric Terrain"),
                         _ => {}
