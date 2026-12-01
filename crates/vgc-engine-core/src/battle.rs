@@ -29835,6 +29835,10 @@ self.trigger_emergency_exits();
                         // supremeoverlord onEnd).
                         let old = self.side(opp).active_mon(slot as usize).map_or(u16::MAX, current_ability);
                         self.p_swap_end_lines(opp, slot, old);
+                        // illusion onEnd: `replace`, then `-end|..|Illusion`.
+                        if old == data::ability_id::ILLUSION {
+                            self.p_illusion_break(opp, slot);
+                        }
                     }
                     // ...then runs the ability's End (data/moves.ts gastroacid).
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && current_ability(t) == data::ability_id::NEUTRALIZINGGAS) {
