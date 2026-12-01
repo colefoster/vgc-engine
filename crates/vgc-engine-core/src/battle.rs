@@ -449,6 +449,10 @@ pub struct Battle {
     /// (data/abilities.ts berserk).
     #[serde(skip)]
     pub(crate) multihit_now: bool,
+    /// A Dancer is copying a dance (sim/battle-actions.ts runMove's Dancer
+    /// loop): its `|move|` line reads `[from] ability: Dancer`.
+    #[serde(skip)]
+    pub(crate) dancing: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1106,6 +1110,7 @@ impl Battle {
             drag_breaks_mold: false,
             in_switch_in_start: false,
             multihit_now: false,
+            dancing: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
@@ -5977,6 +5982,7 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && self.ps_move_used {
             self.ps_after_move_ties(action.side, action.actor_slot);
         }
+        self.run_dancers(action, pending_kind, will_act);
         #[cfg(feature = "ps-rng")]
         {
             self.ps_inline_hit_updates = false;
@@ -12428,9 +12434,66 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Dancer (sim/battle-actions.ts runMove): after a dance move that did
+    /// something, every other active Dancer that isn't semi-invulnerable
+    /// copies it, slowest stored Speed first, once the faints so far are
+    /// resolved: `-activate|<dancer>|ability: Dancer`, then the move with no
+    /// PP, at the first dance's target when that is the dancer's foe and the
+    /// user its ally, else at the user. (The copy skips BeforeMove here.)
+    fn run_dancers(&mut self, action: ScheduledAction, pending_kind: &[[u8; 2]; 2], will_act: bool) {
+        let (Choice::Move { move_slot, target, .. } | Choice::Terastallize { move_slot, target, .. } | Choice::MegaEvolve { move_slot, target, .. }) = action.choice else { return };
+        let (side, slot) = (action.side, action.actor_slot);
+        let Some(user) = self.side(side).active_mon(slot as usize) else { return };
+        let Some(&move_id) = user.moves.get(move_slot as usize) else { return };
+        if move_id == u16::MAX || !self.moves()[move_id as usize].is_dance || user.move_this_turn_result != crate::pokemon::MoveResult::Succeeded {
+            return;
+        }
+        let n = self.format().active_count();
+        let mut dancers = [(SideRef::P1, 0u8, 0u16); 4];
+        let mut k = 0;
+        for sd in [SideRef::P1, SideRef::P2] {
+            for sl in 0..n.min(2) {
+                if (sd, sl as u8) == (side, slot) {
+                    continue;
+                }
+                if let Some(d) = self.side(sd).active_mon(sl).filter(|d| {
+                    d.is_alive() && d.effective_ability_id() == data::ability_id::DANCER && d.semi_invuln == 0
+                }) {
+                    dancers[k] = (sd, sl as u8, d.stats.spe);
+                    k += 1;
+                }
+            }
+        }
+        if k == 0 {
+            return;
+        }
+        dancers[..k].sort_by_key(|d| d.2);
+        let first_target = target.map(|t| (t.side, t.slot)).unwrap_or((side, slot));
+        for &(ds, dsl, _) in &dancers[..k] {
+            self.faint_forme_cleanup();
+            if self.p1.is_defeated() || self.p2.is_defeated() {
+                break;
+            }
+            if !self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.is_alive()) {
+                continue;
+            }
+            pmon!(self, "-activate", ds, dsl, "|ability: Dancer");
+            let (ts, tsl) = if first_target.0 != ds && side == ds { first_target } else { (side, slot) };
+            let outer = std::mem::replace(&mut self.dancing, true);
+            self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
+            self.dancing = outer;
+        }
+    }
+
     /// sim/battle-actions.ts useMove from a calling move: the called move runs in
     /// a borrowed slot, without BeforeMove or PP; the caller keeps its own history.
     fn run_called_move(&mut self, side: SideRef, slot: u8, called: u16, from: u16, pending_kind: &[[u8; 2]; 2], will_act: bool) {
+        self.run_called_move_at(side, slot, called, from, pending_kind, will_act, None);
+    }
+
+    /// [`Battle::run_called_move`] aimed at `target` (a Dancer's copy).
+    #[allow(clippy::too_many_arguments)]
+    fn run_called_move_at(&mut self, side: SideRef, slot: u8, called: u16, from: u16, pending_kind: &[[u8; 2]; 2], will_act: bool, target: Option<Target>) {
         // useMoveInner's ModifyMove stops a called move: throatchop, healblock, gravity
         // condition onModifyMove (data/moves.ts).
         if let Some(u) = self.side(side).active_mon(slot as usize) {
@@ -12467,7 +12530,7 @@ self.trigger_emergency_exits();
         let action = ScheduledAction {
             side,
             actor_slot: slot,
-            choice: Choice::Move { actor_slot: slot, move_slot: 3, target: None },
+            choice: Choice::Move { actor_slot: slot, move_slot: 3, target },
         };
         // The called move runs the same hit steps: a spread or self-drop move's
         // draws come in PS's step order.

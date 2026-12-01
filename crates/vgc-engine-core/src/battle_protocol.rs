@@ -1932,7 +1932,9 @@ impl Battle {
             None => String::new(),
         };
         let locked = attacker.lockin_turns > 0 || attacker.charging_turns > 0;
-        let from = if self.called_from != u16::MAX {
+        let from = if self.dancing {
+            "|[from] ability: Dancer".to_string()
+        } else if self.called_from != u16::MAX {
             format!("|[from] move: {}", move_name(self.called_from))
         } else if locked {
             "|[from] lockedmove".to_string()
