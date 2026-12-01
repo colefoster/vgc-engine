@@ -890,7 +890,9 @@ impl Battle {
             ..crate::damage::DamageContext::default()
         };
         let move_type = crate::damage::move_type_in_ctx(attacker, move_id, &ctx);
-        let mut eff = if move_type < 18 {
+        // A Stellar move is super effective on a Terastallized target
+        // (sim/pokemon.ts runEffectiveness).
+        let mut eff = if move_type < 18 || move_type == 255 {
             crate::damage::effectiveness_for_attack(attacker, move_id, move_type, defender)
         } else {
             TypeEff::Neutral

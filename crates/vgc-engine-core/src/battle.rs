@@ -4653,7 +4653,7 @@ self.trigger_emergency_exits();
         // A single-target move's steps only reorder around selfDrops (step
         // 4, before the secondaries and the DamagingHit procs). Multi-hit
         // moves run the steps once per hit, which a single sort can't model.
-        let self_drop = self_stat_drops(md.slug, self.champions).is_some();
+        let self_drop = self_stat_drops(md.slug, self.champions, self.stellar_user(action.side, slot)).is_some();
         // Parental Bond makes a single-target move a two-hit one
         // (data/abilities.ts parentalbond onPrepareHit).
         let bond = !spread
@@ -6638,6 +6638,11 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() {
             self.ps_reset_speed(side, slot as usize);
         }
+    }
+
+    /// The mon is Terastallized into the Stellar type.
+    fn stellar_user(&self, side: SideRef, slot: u8) -> bool {
+        self.side(side).active_mon(slot as usize).is_some_and(|m| m.terastallized && m.tera_type == 255)
     }
 
     /// Tera Shift's onSwitchIn (priority 2, data/abilities.ts terashift): a
@@ -9091,6 +9096,11 @@ self.trigger_emergency_exits();
                 let cat = if m_owned.category == 0 { "Physical" } else { "Special" };
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
+        }
+        // terablast onPrepareHit: a Terastallized user's animation names its
+        // Tera type (data/moves.ts terablast).
+        if move_id == data::move_id::TERABLAST && attacker.terastallized {
+            self.p_attr(&format!("[anim] Tera Blast {}", crate::battle_protocol::tera_name(attacker.tera_type)));
         }
         let m = &m_owned;
 
@@ -12149,7 +12159,7 @@ self.trigger_emergency_exits();
                 // runs inside each hit's moveHit, so the next hit sees the
                 // drop. The last hit's drop is the post-move one below.
                 if hit_idx + 1 < ctx.hits && (ctx.any_damage_dealt > dealt_before || self.zero_hit_this_move) {
-                    if let Some(drops) = self_stat_drops(m.slug, self.champions) {
+                    if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(ctx.actor_side, ctx.actor_slot)) {
                         #[cfg(feature = "ps-rng")]
                         if self.rng.is_ps() {
                             let _ = self.rng.ps_random_range("selfdrop", 0, 100);
@@ -14475,6 +14485,14 @@ self.trigger_emergency_exits();
         // `docs/damage-pipeline-design.md` PR-B.
         let mut hp_lost: u16 = 0;
         if !hit_sub && !disguised {
+            // The Stellar bookkeeping keys on the move's type after
+            // onModifyType (Tera Blast's Stellar, Weather Ball, -ate).
+            let move_type = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
+                weather: self.effective_weather(),
+                terrain: self.terrain,
+                champions: self.champions,
+                ..DamageContext::default()
+            });
             let res = self.apply_damage_step(DamageApplication {
                 effective_dmg,
                 attacker_side: ctx.actor_side,
@@ -14482,7 +14500,7 @@ self.trigger_emergency_exits();
                 target_side: ctx.tside,
                 target_slot: ctx.tslot,
                 move_category: m.category,
-                move_type: m.type_,
+                move_type,
             });
             // spreadDamage's `-damage` (sim/battle.ts:2153-2154).
             self.p_damage(ctx.tside, ctx.tslot, "");
@@ -15374,8 +15392,10 @@ self.trigger_emergency_exits();
                 .side_mut(app.attacker_side)
                 .active_mon_mut(app.attacker_slot as usize)
             {
-                if a.terastallized && a.tera_type == 255 && (app.move_type as u32) < 32 {
-                    let bit = 1u32 << (app.move_type as u32);
+                // Terapagos-Stellar never uses one up (sim/battle-actions.ts
+                // modifyDamage).
+                let bit = crate::damage::stellar_bit(app.move_type);
+                if a.terastallized && a.tera_type == 255 && bit != 0 && a.species_id != data::species_id::TERAPAGOSSTELLAR {
                     if a.stellar_boosted_types & bit == 0 {
                         a.stellar_boosted_types |= bit;
                         result.stellar_consumed = true;
@@ -17760,7 +17780,7 @@ self.trigger_emergency_exits();
             self.terrain_turns = 0;
             self.sync_weather_terrain_cache();
         }
-        if let Some(drops) = self_stat_drops(m.slug, self.champions) {
+        if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)) {
             if move_hit {
                 // selfDrops runs before DamagingHit, so a Mummy the hit touches can't yet
                 // have changed the ability that reads the drop (Contrary, Simple; scripts.ts
@@ -28765,8 +28785,11 @@ fn move_fails_instruct(slug: &str) -> bool {
     )
 }
 
-fn self_stat_drops(slug: &str, champions: bool) -> Option<&'static [(u8, i8)]> {
+fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'static [(u8, i8)]> {
     Some(match slug {
+        // A Stellar user's Tera Blast: terablast onModifyMove's
+        // `move.self = { boosts: { atk: -1, spa: -1 } }` (data/moves.ts).
+        "terablast" if stellar => &[(0, -1), (2, -1)],
         // Make It Rain: standard gen 9 is -1 SpA (PS data/moves.ts makeitrain
         // `self.boosts.spa: -1`); Champions -2 (data/mods/champions/moves.ts).
         "makeitrain" if !champions => &[(2, -1)],
@@ -30016,10 +30039,10 @@ mod tests {
     fn make_it_rain_self_drop_follows_the_format() {
         // Champions: -2 SpA (PS data/mods/champions/moves.ts makeitrain
         // `self.boosts.spa: -2`); standard gen 9: -1 (data/moves.ts makeitrain).
-        assert_eq!(self_stat_drops("makeitrain", true), Some(&[(2u8, -2i8)][..]));
-        assert_eq!(self_stat_drops("makeitrain", false), Some(&[(2u8, -1i8)][..]));
-        assert_eq!(self_stat_drops("fleurcannon", false), Some(&[(2u8, -2i8)][..]));
-        assert_eq!(self_stat_drops("dracometeor", true), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops("makeitrain", true, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops("makeitrain", false, false), Some(&[(2u8, -1i8)][..]));
+        assert_eq!(self_stat_drops("fleurcannon", false, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops("dracometeor", true, false), Some(&[(2u8, -2i8)][..]));
     }
 
     #[test]
@@ -34050,7 +34073,7 @@ mod tests {
         // Armarouge's Armor Cannon self-drops Def/SpD by 1 on hit (PS
         // data/moves.ts armorcannon `self: { boosts: { def: -1, spd: -1 } }`).
         // Was missing from self_stat_drops.
-        assert_eq!(self_stat_drops("armorcannon", true), Some(&[(1u8, -1i8), (3u8, -1i8)][..]));
+        assert_eq!(self_stat_drops("armorcannon", true, false), Some(&[(1u8, -1i8), (3u8, -1i8)][..]));
         let p1_json = r#"[
             {"species":"armarouge","level":50,"ability":"flashfire","item":"","nature":"modest","moves":["armorcannon","flamethrower","protect","ember"],"evs":{"spa":252,"spe":252}}
         ]"#;
