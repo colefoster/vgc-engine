@@ -260,8 +260,10 @@ pub(crate) fn best_stat_index(mon: &crate::pokemon::Pokemon) -> u8 {
 /// Drive (Electric Terrain) lands once terrain state is in.
 #[inline]
 pub fn refresh_paradox_booster(battle: &mut Battle, side: SideRef, slot: u8) {
+    // Both are `notransform`: a Transformed copy never runs them
+    // (sim/pokemon.ts ignoringAbility).
     if battle.side(side).active_mon(slot as usize).is_some_and(|m| {
-        matches!(m.ability_id, data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE)
+        matches!(m.ability_id, data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE) && m.transform_base.is_none()
     }) {
         refresh_paradox_booster_inner(battle, side, slot);
     }

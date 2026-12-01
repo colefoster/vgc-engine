@@ -7503,6 +7503,12 @@ self.trigger_emergency_exits();
         );
         self.weather_turns = if extended { 8 } else { 5 };
         self.refresh_forecast_formes();
+        // setWeather's eachEvent('WeatherChange'): Protosynthesis starts or
+        // ends (data/abilities.ts protosynthesis onWeatherChange).
+        let (order, k) = self.actives_by_speed();
+        for &(s, slot) in &order[..k] {
+            crate::ability::refresh_paradox_booster(self, s, slot);
+        }
     }
 
     /// Forecast (Castform) — PS data/abilities.ts:forecast `onWeatherChange` /
