@@ -8826,9 +8826,15 @@ self.trigger_emergency_exits();
         let m = &self.moves()[move_id as usize];
         // The move that runs decides whether the hit loop's EmergencyExit events
         // fire, not the slot chosen: Struggle has no slot, and Encore swaps it.
+        // A move Sheer Force boosts skips them in standard formats: the hit
+        // loop's EmergencyExit sits behind !suppressingSecondaries()
+        // (sim/battle-actions.ts:1064); Champions' copy has no such gate.
+        let sheer_forced = !self.champions
+            && crate::damage::move_is_sheer_force_boosted(m)
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
         if m.category != 2 {
             if let Some((_, damaging)) = self.hp_before_action.as_mut() {
-                *damaging = true;
+                *damaging = !sheer_forced;
             }
         }
 
