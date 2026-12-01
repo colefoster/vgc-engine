@@ -14861,12 +14861,16 @@ self.trigger_emergency_exits();
                 // (data/moves.js healpulse / floralhealing, and the weather
                 // heals at full HP), and the moves whose onHit returns nothing
                 // even if it changed nothing.
-                || matches!(m.slug, "speedswap" | "instruct" | "healpulse" | "floralhealing" | "morningsun" | "moonlight" | "synthesis" | "corrosivegas"
+                || matches!(m.slug, "speedswap" | "healpulse" | "floralhealing" | "morningsun" | "moonlight" | "synthesis" | "corrosivegas"
                     | "partingshot" | "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit")
                 // A Charge on top of Charge restarts it: onRestart returns
                 // nothing, so addVolatile's result is true even at +6 SpD
                 // (data/moves.ts charge, sim/pokemon.ts addVolatile).
                 || m.slug == "charge"
+                // Instruct's onHit returns false when it queues nothing
+                // (data/moves.ts instruct): moveDamage is all false and the
+                // loop breaks before its Update.
+                || (m.slug == "instruct" && self.ps_instruct_pending.is_some())
                 // onTry fails without a Stockpile, before the hit loop
                 // (data/moves.ts swallow).
                 || (m.slug == "swallow" && had_stockpile)
