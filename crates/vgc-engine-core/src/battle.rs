@@ -2085,15 +2085,18 @@ impl Battle {
                 if !(m.fainted && m.terastallized) {
                     continue;
                 }
-                // formeRegression is set only for a Tera'd Morpeko
-                // (sim/battle-actions.ts:1959-1964); an active one was
-                // restored above, a benched one is restored here.
-                let origin = if crate::pokemon::is_morpeko(m.species_id) && m.transform_base.is_none() {
-                    m.morpeko_origin().filter(|&o| o != m.species_id)
-                } else {
-                    None
-                };
+                // formeRegression: a Tera'd Morpeko (an active one was
+                // restored above), Ogerpon or Terapagos returns to its set
+                // species, with its HP stat and slot-0 ability
+                // (sim/battle.ts faintMessages; sim/battle-actions.ts terastallize).
+                let origin = m.forme_regression_origin();
                 if let Some(origin) = origin {
+                    if !crate::pokemon::is_morpeko(origin) {
+                        let species = &data::SPECIES[origin as usize];
+                        m.stats.hp = crate::pokemon::compute_stats(species, m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+                        m.ability_id = species.legal_abilities[0];
+                        m.ability_override = u16::MAX;
+                    }
                     m.change_forme(origin, true);
                     // setSpecies caches the raw Speed (sim/pokemon.ts:1418).
                     #[cfg(feature = "ps-rng")]
@@ -6532,11 +6535,108 @@ self.trigger_emergency_exits();
                     let t = self.side(side).active_mon(actor_slot as usize).map_or(255, |m| m.tera_type);
                     pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_name(t));
                 }
+                self.tera_forme_change(side, actor_slot);
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
                 }
             }
+        }
+    }
+
+    /// terastallize's forme changes (sim/battle-actions.ts terastallize):
+    /// Ogerpon takes its Tera forme and Terapagos-Terastal becomes
+    /// Terapagos-Stellar, permanently (formeChange: detailschange,
+    /// updateMaxHp) and with the forme's ability (formeChange's setAbility,
+    /// which runs its Start: Embody Aspect's boost). Then
+    /// AfterTerastallization: Teraform Zero clears the weather and the
+    /// terrain (data/abilities.ts teraformzero).
+    fn tera_forme_change(&mut self, side: SideRef, slot: u8) {
+        use data::species_id as sp;
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        if m.transform_base.is_some() {
+            return;
+        }
+        let target = match m.species_id {
+            sp::OGERPON => sp::OGERPONTEALTERA,
+            sp::OGERPONWELLSPRING => sp::OGERPONWELLSPRINGTERA,
+            sp::OGERPONHEARTHFLAME => sp::OGERPONHEARTHFLAMETERA,
+            sp::OGERPONCORNERSTONE => sp::OGERPONCORNERSTONETERA,
+            sp::TERAPAGOSTERASTAL => sp::TERAPAGOSSTELLAR,
+            _ => return,
+        };
+        let old_ability = m.effective_ability_id();
+        self.permanent_forme_change(side, slot, target);
+        if old_ability != self.side(side).active_mon(slot as usize).map_or(old_ability, |m| m.effective_ability_id()) {
+            self.p_swap_end_lines(side, slot, old_ability);
+        }
+        crate::ability::on_start(self, side, slot);
+        if target == sp::TERAPAGOSSTELLAR
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::TERAFORMZERO)
+            && (self.weather != crate::weather::Weather::None || self.terrain != crate::terrain::Terrain::None)
+        {
+            pmon!(self, "-ability", side, slot, "|Teraform Zero");
+            // clearWeather / clearTerrain, each with its eachEvent (sim/field.ts).
+            if self.weather != crate::weather::Weather::None {
+                plog!(self, "|-weather|none");
+                self.weather_turns = 0;
+                self.end_weather();
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_active_ties(false, "shuffle");
+                }
+            }
+            if self.terrain != crate::terrain::Terrain::None {
+                let t = crate::battle_protocol::terrain_end_name(self.terrain);
+                plog!(self, "|-fieldend|{t}");
+                self.terrain = crate::terrain::Terrain::None;
+                self.terrain_turns = 0;
+                self.sync_weather_terrain_cache();
+                let n = self.format().active_count() as u8;
+                for s in [SideRef::P1, SideRef::P2] {
+                    for sl in 0..n {
+                        crate::ability::refresh_paradox_booster(self, s, sl);
+                    }
+                }
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_active_ties(false, "shuffle");
+                }
+            }
+        }
+    }
+
+    /// PS `formeChange(species, source, isPermanent = true)` for a forme
+    /// whose ability is its slot 0 (sim/pokemon.ts formeChange): the new
+    /// stats, `detailschange`, updateMaxHp (the HP lost so far carries
+    /// over; a living mon shows its new HP with a silent `-heal`) and
+    /// setAbility, kept as the base ability.
+    fn permanent_forme_change(&mut self, side: SideRef, slot: u8, target: u16) {
+        self.set_forme(side, slot, target, true);
+        self.p_permanent_forme(side, slot, target);
+        let healed = match self.side_mut(side).active_mon_mut(slot as usize) {
+            Some(m) => {
+                let species = &data::SPECIES[target as usize];
+                let new = crate::pokemon::compute_stats(species, m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+                let changed = new != m.stats.hp;
+                if changed {
+                    let lost = m.stats.hp.saturating_sub(m.current_hp) as i32;
+                    m.current_hp = if m.current_hp == 0 { 0 } else { (new as i32 - lost).max(1) as u16 };
+                    m.stats.hp = new;
+                }
+                m.ability_id = species.legal_abilities[0];
+                m.ability_override = u16::MAX;
+                changed && m.current_hp > 0
+            }
+            None => false,
+        };
+        if healed {
+            self.p_heal(side, slot, "|[silent]");
+        }
+        // setSpecies caches the raw Speed (sim/pokemon.ts setSpecies).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_reset_speed(side, slot as usize);
         }
     }
 

@@ -672,6 +672,28 @@ impl Battle {
             if let Some(slot) = self.side(side).active.iter().position(|&a| a == idx).filter(|&s| s < self.format().active_count()) {
                 self.p_ability_end_lines(side, slot as u8, true);
             }
+            // A formeRegression forme returns to the set species, shown on the
+            // now inactive mon unless it wore an Illusion (sim/battle.ts
+            // faintMessages).
+            let origin = self.side(side).team.get(idx as usize).and_then(crate::pokemon::Pokemon::forme_regression_origin);
+            let disguised = self.protocol.log().is_some_and(|l| l.illusion[s as usize][idx as usize % 6] != 255);
+            if let (Some(origin), false) = (origin, disguised) {
+                let m = &self.side(side).team[idx as usize];
+                let mut det = String::from(data::SPECIES.get(origin as usize).map_or("", |x| x.name));
+                if m.level != 100 {
+                    det.push_str(&format!(", L{}", m.level));
+                }
+                match m.gender {
+                    data::Gender::Male => det.push_str(", M"),
+                    data::Gender::Female => det.push_str(", F"),
+                    _ => {}
+                }
+                let name = self.p_name(side, idx).to_string();
+                self.p_push(format!("|detailschange|p{}: {name}|{det}|[silent]", s + 1));
+                if let Some(d) = self.protocol.log_mut().and_then(|l| l.details_species[s as usize].get_mut(idx as usize)) {
+                    *d = origin;
+                }
+            }
             if let Some(l) = self.protocol.log_mut() {
                 l.fainted_logged |= 1u16 << (s as u16 * 8 + idx as u16);
                 // faintMessages clears the disguise (sim/battle.ts:2565).

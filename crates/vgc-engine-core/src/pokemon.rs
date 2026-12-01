@@ -1628,6 +1628,23 @@ impl Pokemon {
         is_morpeko(self.set_species_id).then_some(self.set_species_id)
     }
 
+    /// PS `formeRegression`'s set species: what faintMessages restores
+    /// (sim/battle.ts faintMessages). Terastallizing sets it for an Ogerpon
+    /// or Terapagos (their Tera formes) and for a Morpeko out of its set
+    /// forme (sim/battle-actions.ts terastallize).
+    pub fn forme_regression_origin(&self) -> Option<u16> {
+        use data::species_id as sp;
+        if !self.terastallized || self.transform_base.is_some() || self.set_species_id == self.species_id {
+            return None;
+        }
+        match self.species_id {
+            sp::OGERPONTEALTERA | sp::OGERPONWELLSPRINGTERA | sp::OGERPONHEARTHFLAMETERA | sp::OGERPONCORNERSTONETERA
+            | sp::TERAPAGOSSTELLAR => Some(self.set_species_id),
+            _ if is_morpeko(self.species_id) => self.morpeko_origin(),
+            _ => None,
+        }
+    }
+
     /// The forme a Cramorant's non-permanent Gulp Missile change returns to:
     /// its set species (PS `baseSpecies`, sim/pokemon.ts:322), which may
     /// itself be a loaded forme. `None` for a legacy snapshot with no recorded
