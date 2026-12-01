@@ -29451,6 +29451,8 @@ self.trigger_emergency_exits();
                         let (ts, num) = u.effective_types();
                         (0..num as usize).any(|i| ts[i] == 13) || u.added_type == 13
                     });
+                            // Flash Fire's End drops its boost (data/abilities.ts flashfire onEnd).
+                            self.p_swap_end_lines(actor_side, actor_slot, old_id);
                 if !is_ghost {
                     // Non-Ghost: self-target Atk +1 / Def +1 / Spe −1.
                     // PS key order: spe, atk, def (data/moves.ts curse self.boosts).
