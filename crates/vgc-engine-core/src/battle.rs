@@ -577,6 +577,10 @@ pub struct Battle {
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
+    /// The last called move's own result: the caller's useMove keeps it
+    /// (sim/battle-actions.ts useMove `oldMoveResult`).
+    #[serde(skip)]
+    called_result: Option<crate::pokemon::MoveResult>,
     /// PS `battle.lastMove` (sim/battle.ts clearActiveMove), for Copycat.
     #[serde(default = "no_move")]
     last_move_any: u16,
@@ -1216,6 +1220,7 @@ impl Battle {
             double_shock_hit: false,
             ps_fling_update_tie: false,
             called_ran: false,
+            called_result: None,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
             fling_pending: None,
@@ -10434,6 +10439,7 @@ self.trigger_emergency_exits();
                 return;
             };
             self.status_effect_done = false;
+            self.called_result = None;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
             let bounce_holder = if m.is_reflectable { self.find_magic_bounce_target(actor_side, m, target) } else { None };
@@ -13685,6 +13691,7 @@ self.trigger_emergency_exits();
             self.ps_inline_hit_updates = true;
         }
         self.called_from = outer;
+        self.called_result = self.side(side).team.get(caller_idx).map(|m| m.move_this_turn_result);
         // Pressure may have charged the caller's own PP in the lent slot.
         let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4, saved.5) } else { saved };
         self.called_saved3 = outer_saved3;
@@ -20184,7 +20191,13 @@ self.trigger_emergency_exits();
         let instructed = false;
         let ok = match m.slug {
             "instruct" if instructed => true,
-            "sleeptalk" | "copycat" => self.called_ran,
+            // The called move's useMove set moveThisTurnResult, and the
+            // caller's useMove keeps it: Sleep Talk into a failing Rest fails
+            // (sim/battle-actions.ts useMove).
+            "sleeptalk" | "copycat" => match self.called_result {
+                Some(r) if r != MoveResult::None => return r,
+                _ => self.called_ran,
+            },
             "teatime" => true,
             // A consecutive Destiny Bond removes the volatile and fails.
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
