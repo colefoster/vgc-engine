@@ -16293,9 +16293,22 @@ self.trigger_emergency_exits();
                     let mv = crate::battle_protocol::move_name(ctx.move_id);
                     self.p_item_line("-enditem", ctx.tside, ctx.tslot, berry, &format!("|[from] stealeat|[move] {mv}|[of] {of}"));
                 }
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-                crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
-                self.rng = rng;
+                // singleEvent('Eat') is skipped for an eater ignoring items (Magic
+                // Room, Embargo, Klutz); EatItem still runs (sim/battle.ts
+                // singleEvent, sim/pokemon.ts ignoringItem).
+                let magic_room = self.magic_room_turns > 0;
+                let ignoring = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|u| {
+                    magic_room
+                        || u.item_suppressed
+                        || u.volatiles.has(crate::pokemon::VolatileKind::Embargo)
+                        || (u.effective_ability_id() == data::ability_id::KLUTZ
+                            && (u.item_id == u16::MAX || u.effective_item_id() == u16::MAX))
+                });
+                if !ignoring {
+                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
+                    self.rng = rng;
+                }
                 crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
                 crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
             }
