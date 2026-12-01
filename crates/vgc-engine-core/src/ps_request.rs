@@ -622,10 +622,7 @@ impl Battle {
             }
             // `(source.illusion || source).species`: an Illusion foe is scanned
             // as the species it shows (sim/battle.ts endTurn).
-            let shown = self
-                .protocol
-                .log()
-                .and_then(|l| l.illusion[foe as usize].get(self.side(foe).active[fs] as usize).copied())
+            let shown = Some(f.illusion)
                 .filter(|&i| i != 255)
                 .and_then(|i| self.side(foe).team.get(i as usize))
                 .map_or(f.species_id, |d| d.species_id);

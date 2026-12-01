@@ -811,8 +811,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     }
     battle.p_ability_announce(side, slot, ability_id);
     // neutralizinggas onSwitchIn: each active's Ability Shield blocks it, and
-    // an Illusion ends (data/abilities.ts neutralizinggas).
-    if ability_id == data::ability_id::NEUTRALIZINGGAS && battle.plog() {
+    // an Illusion ends, with or without a log (data/abilities.ts neutralizinggas).
+    if ability_id == data::ability_id::NEUTRALIZINGGAS {
         let n = battle.format().active_count() as u8;
         for s in [SideRef::P1, SideRef::P2] {
             for sl in 0..n {

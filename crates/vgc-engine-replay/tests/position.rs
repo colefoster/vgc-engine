@@ -232,6 +232,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("happiness", serde_json::json!(255)),
                             ("stats_at_50", serde_json::json!(false)),
                             ("apparent_tera", serde_json::json!(false)),
+                            ("illusion", serde_json::json!(255)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);

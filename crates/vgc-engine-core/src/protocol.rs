@@ -380,8 +380,6 @@ pub struct ProtocolLog {
     pub(crate) balloon_announced: u8,
     /// PS `side.pokemon` order (position -> team index); switches swap.
     pub(crate) pos: [[u8; 6]; 2],
-    /// Illusion disguise per team index (255 = none).
-    pub(crate) illusion: [[u8; 6]; 2],
     /// `pickedTeamSize` (team preview's `maxChosenTeamSize`), 0 = none.
     pub(crate) picked_team_size: u8,
     /// Shared HP lines carry exact HP (a `debug` format).
@@ -606,7 +604,6 @@ impl ProtocolLog {
             pre_announced: 0,
             balloon_announced: 0,
             pos: [[0, 1, 2, 3, 4, 5]; 2],
-            illusion: [[255; 6]; 2],
             picked_team_size: 0,
             random_pick: None,
             ps_target_pick: None,

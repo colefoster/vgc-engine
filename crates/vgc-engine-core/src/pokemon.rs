@@ -1172,6 +1172,11 @@ pub struct Pokemon {
     /// restores it (sim/battle.ts faintMessages).
     #[serde(default = "unknown_set_species")]
     pub set_ability_id: u16,
+    /// PS `pokemon.illusion`: the team index this Illusion holder shows,
+    /// 255 = none. Set by Illusion's onBeforeSwitchIn, cleared by its End
+    /// (data/abilities.ts illusion).
+    #[serde(default = "no_added_type")]
+    pub illusion: u8,
 }
 
 /// PS's four-valued move result (`boolean | null | undefined`,
@@ -1321,6 +1326,7 @@ impl Pokemon {
             moves_used: 0,
             once_boosts: 0,
             set_ability_id: u16::MAX,
+            illusion: 255,
         }
     }
 
