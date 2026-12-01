@@ -476,6 +476,14 @@ pub struct Battle {
     /// ability handler (Intimidate, priority 0) has run.
     #[serde(skip)]
     defer_white_herb: bool,
+    /// Per slot: its pending drag comes from a Mold Breaker's move, still the
+    /// active move when runAction drags it in (sim/battle.ts runAction).
+    #[serde(skip)]
+    drag_mold: [[bool; 2]; 2],
+    /// Set while such a drag's switch-in runs: the hazards' isGrounded sees
+    /// through Levitate (sim/pokemon.ts isGrounded, suppressingAbility).
+    #[serde(skip)]
+    hazards_break_mold: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1133,6 +1141,8 @@ impl Battle {
             ps_no_maybe_trap: false,
             ally_targets: false,
             defer_white_herb: false,
+            drag_mold: [[false; 2]; 2],
+            hazards_break_mold: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
@@ -7649,7 +7659,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !mon.is_grounded() {
+            if !self.hazard_grounded(mon) {
                 Outcome::None
             } else {
                 let (types, num) = mon.effective_types();
@@ -7689,6 +7699,15 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// A hazard's `isGrounded()`: a Mold Breaker's drag ignores Levitate.
+    fn hazard_grounded(&self, mon: &Pokemon) -> bool {
+        if self.hazards_break_mold && !crate::ability::has_ability_shield(mon) {
+            mon.is_grounded_for_mold_breaker()
+        } else {
+            mon.is_grounded()
+        }
+    }
+
     /// Spikes damage on switch-in. PS data/moves.ts:spikes
     /// `condition.onSwitchIn`:
     ///   if (!pokemon.isGrounded() || pokemon.hasItem('heavydutyboots')) return;
@@ -7709,7 +7728,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !mon.is_grounded() {
+            if !self.hazard_grounded(mon) {
                 return;
             }
             if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
@@ -7762,7 +7781,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !mon.is_grounded() {
+            if !self.hazard_grounded(mon) {
                 return;
             }
             if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
@@ -15441,6 +15460,7 @@ self.trigger_emergency_exits();
                     // forceSwitchFlag: runAction drags it in after the action's
                     // Updates (sim/battle.ts runAction).
                     self.force_switch_flags[ts as usize][(tslot as usize).min(1)] = true;
+                    self.drag_mold[ts as usize][(tslot as usize).min(1)] = breaks_mold && (ts, tslot) != (actor_side, actor_slot);
                 }
             }
         }
@@ -19580,13 +19600,16 @@ self.trigger_emergency_exits();
             return;
         }
         let flags = std::mem::take(&mut self.force_switch_flags);
+        let mold = std::mem::take(&mut self.drag_mold);
         for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
             for slot in 0..self.format().active_count().min(2) {
                 // Every flag setter already ran the DragOut check (with the
                 // phazer's Mold Breaker, which dragIn's rerun still sees
                 // through the active move).
                 if flags[si][slot] && self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                    self.hazards_break_mold = mold[si][slot];
                     self.force_switch_random(side, slot as u8);
+                    self.hazards_break_mold = false;
                     // runAction's faintMessages: hazards can KO the dragged mon.
                     self.p_queue_faint_if_down(side, slot as u8);
                     self.p_faint_messages();
@@ -24958,6 +24981,7 @@ self.trigger_emergency_exits();
                 // target in after the whole move, its hit loop's Updates
                 // included (sim/battle.ts:2821-2829 -> dragIn).
                 self.force_switch_flags[ts as usize][(tslot as usize).min(1)] = true;
+                self.drag_mold[ts as usize][(tslot as usize).min(1)] = breaks_mold;
             }
             data::move_id::SPORE => {
                 if let Some((ts, tslot)) = opp_target.filter(|&(ts, tslot)| self.target_is_powder_immune(ts, tslot)) {
