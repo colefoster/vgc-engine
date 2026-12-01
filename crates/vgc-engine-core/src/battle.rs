@@ -17281,22 +17281,21 @@ self.trigger_emergency_exits();
             }
             self.rng = rng;
             // Sand Spit / Seed Sower changed the field while the PRNG was lent
-            // out, and this hit took a mon to 0 HP: setWeather / setTerrain's
-            // eachEvent speed sort (sim/field.ts) still counts that mon, so it
-            // is drawn here, inside DamagingHit, and not at the next sync
-            // (after the loop's faintMessages), which is right only while
-            // every active the sort sees is still standing.
+            // out: setWeather / setTerrain's eachEvent speed sort (sim/field.ts)
+            // runs inside DamagingHit, before the hit loop's faintMessages (a
+            // mon the hit took to 0 HP still counts) and before anything after
+            // the hit (an Eject Button switch) changes the actives. In a spread
+            // move's window it takes DamagingHit's step, after every target's
+            // secondaries (data/mods/champions/scripts.ts spreadMoveHit).
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps()
-                && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain)
-                && [SideRef::P1, SideRef::P2].iter().any(|&sd| {
-                    (0..self.format().active_count().min(2)).any(|sl| {
-                        self.ps_action_live & (1 << (sd as usize * 2 + sl)) != 0
-                            && self.side(sd).active_mon(sl).is_some_and(|m| m.current_hp == 0)
-                    })
-                })
-            {
+            if self.rng.is_ps() && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain) {
+                if let Some(p) = self.rng.ps_mut() {
+                    p.window_force_phase(Some(crate::ps_rng::phase::ABILITY));
+                }
                 self.sync_weather_terrain_cache_in_hit();
+                if let Some(p) = self.rng.ps_mut() {
+                    p.window_force_phase(None);
+                }
             }
             // Defender items with non-contact onDamagingHit triggers
             // (Jaboca Berry — physical category gate). Runs on every
