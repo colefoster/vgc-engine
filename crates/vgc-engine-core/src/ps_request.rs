@@ -493,6 +493,11 @@ impl Battle {
         {
             return Some(true);
         }
+        // belch onDisableMove (data/moves.ts): `pokemon.ateBerry` survives
+        // switching and fainting. Champions drops it (data/mods/champions/moves.ts belch).
+        if mv == data::move_id::BELCH && !m.ate_berry && !self.ps_champions() {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
@@ -750,7 +755,11 @@ impl Battle {
             if !s.conditions.mega_used && m.can_mega_evolve {
                 r.can_mega = Some(true);
             }
-            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized {
+            // canTerastallize is null for a mon that can Mega Evolve, or did
+            // (sim/battle-actions.ts canTerastallize, sim/pokemon.ts formeChange).
+            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized
+                && !m.can_mega_evolve && !crate::pokemon::mega_evolved(m)
+            {
                 r.can_tera = Some(type_name(m.tera_type));
             }
         }

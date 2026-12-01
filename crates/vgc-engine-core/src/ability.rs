@@ -457,15 +457,21 @@ fn is_unsuppressable_ability(ability_id: u16) -> bool {
 /// implemented). When Gastro Acid lands, the two suppression sources must
 /// be tracked independently so lifting NG doesn't also lift a Gastro Acid.
 pub(crate) fn recompute_neutralizing_gas(battle: &mut Battle) {
+    recompute_neutralizing_gas_without(battle, None);
+}
+
+/// [`recompute_neutralizing_gas`], not counting a leaving holder's gas.
+fn recompute_neutralizing_gas_without(battle: &mut Battle, leaving: Option<(SideRef, u8)>) {
     let n = battle.format().active_count() as u8;
     // Any active Neutralizing Gas holder? NG is `cantsuppress`, so its own
     // flag is never set — a raw `ability_id` read is correct here (and
     // avoids the recursion PS guards against with the `!hasAbility` note).
     let ng_active = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
         (0..n).any(|slot| {
-            battle.side(s).active_mon(slot as usize).is_some_and(|m| {
-                m.is_alive() && m.ability_id == data::ability_id::NEUTRALIZINGGAS
-            })
+            leaving != Some((s, slot))
+                && battle.side(s).active_mon(slot as usize).is_some_and(|m| {
+                    m.is_alive() && m.ability_id == data::ability_id::NEUTRALIZINGGAS
+                })
         })
     });
     for s in [SideRef::P1, SideRef::P2] {
@@ -483,6 +489,53 @@ pub(crate) fn recompute_neutralizing_gas(battle: &mut Battle) {
                 // (data/moves.ts gastroacid; sim/pokemon.ts ignoringAbility).
                 m.ability_suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
             }
+        }
+    }
+}
+
+/// Neutralizing Gas onEnd (data/abilities.ts neutralizinggas): when the
+/// last holder leaves (switch-out, faint), `-end|<holder>|ability:
+/// Neutralizing Gas`, then every other active's ability restarts its
+/// onStart in speed order. `guard` (the faint path, which may run more than
+/// once) skips it unless some other active is still gassed.
+pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8, guard: bool) {
+    let n = battle.format().active_count() as u8;
+    let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
+    if m.ability_id != data::ability_id::NEUTRALIZINGGAS || m.ability_override != u16::MAX || m.transform_base.is_some() {
+        return;
+    }
+    let other_gas = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+        (0..n).any(|sl| {
+            (s, sl) != (side, slot)
+                && battle.side(s).active_mon(sl as usize).is_some_and(|o| o.is_alive() && o.ability_id == data::ability_id::NEUTRALIZINGGAS)
+        })
+    });
+    if other_gas {
+        return;
+    }
+    let gassed = |b: &Battle, s: SideRef, sl: u8| {
+        b.side(s).active_mon(sl as usize).is_some_and(|o| {
+            o.is_alive()
+                && o.ability_suppressed
+                && !o.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+        })
+    };
+    if guard && ![SideRef::P1, SideRef::P2].into_iter().any(|s| (0..n).any(|sl| (s, sl) != (side, slot) && gassed(battle, s, sl))) {
+        return;
+    }
+    pmon!(battle, "-end", side, slot, "|ability: Neutralizing Gas");
+    recompute_neutralizing_gas_without(battle, Some((side, slot)));
+    battle.sync_weather_terrain_cache();
+    let (order, k) = battle.actives_by_speed();
+    for &(s, sl) in &order[..k] {
+        if (s, sl) == (side, slot) {
+            continue;
+        }
+        let restart = battle.side(s).active_mon(sl as usize).is_some_and(|o| {
+            o.is_alive() && !is_unsuppressable_ability(o.ability_id) && !has_ability_shield(o)
+        });
+        if restart {
+            on_start(battle, s, sl);
         }
     }
 }
@@ -643,7 +696,9 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-ability", side, slot, "|{}", crate::battle_protocol::ability_name(ab));
         }
     }
+    let outer = std::mem::replace(&mut battle.in_switch_in_start, true);
     on_start(battle, side, slot);
+    battle.in_switch_in_start = outer;
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
     // (data/abilities.ts zerotohero).
     if battle.plog() && battle.side(side).active_mon(slot as usize).is_some_and(|m| {
@@ -670,6 +725,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
     battle.p_ability_announce(side, slot, ability_id);
+    // Tera Shift's onSwitchIn (onSwitchInPriority 2).
+    if ability_id == data::ability_id::TERASHIFT && battle.in_switch_in_start {
+        battle.tera_shift(side, slot);
+    }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
@@ -701,6 +760,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     if ability_id == data::ability_id::FORECAST {
         battle.refresh_forecast_formes();
     }
+    // flowergift onStart runs its onWeatherChange (data/abilities.ts).
+    // Breakable: a Mold Breaker phazer's drag suppresses it (sim/battle.ts singleEvent).
+    if ability_id == data::ability_id::FLOWERGIFT && !battle.drag_breaks_mold {
+        battle.refresh_flower_gift(side, slot);
+    }
     // Shields Down onStart (data/abilities.ts:4240-4252). Its
     // `onSwitchInPriority: -1` puts it after every priority-0 ability in a
     // batched SwitchIn, which runs it after the batch instead.
@@ -717,9 +781,21 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::ability_id::SNOWWARNING => Some(crate::weather::Weather::Snow),
         _ => None,
     };
+    // Desolate Land / Primordial Sea / Delta Stream onStart.
+    if matches!(ability_id, data::ability_id::DESOLATELAND | data::ability_id::PRIMORDIALSEA | data::ability_id::DELTASTREAM) {
+        battle.primal_weather_start(side, slot, ability_id);
+    }
+    // A strong weather's onAnySetWeather veto (sim/field.ts setWeather:
+    // `-ability|<holder>|<ability>|[from] <weather>|[fail]`).
+    let new_weather = match (new_weather, battle.primal_blocks_weather()) {
+        (Some(_), Some(id)) => {
+            pmon!(battle, "-ability", side, slot, "|{}|[from] {id}|[fail]", crate::battle_protocol::ability_name(ability_id));
+            None
+        }
+        (w, _) => w,
+    };
     if let Some(w) = new_weather {
-        // Replace the current weather. Strong-weather override rules
-        // (Primal Rain etc.) don't apply in this format.
+        // Replace the current weather.
         if battle.weather != w {
             battle.weather = w;
             // The weather's onFieldStart (data/conditions.ts:498-503 et al.).
@@ -911,6 +987,40 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 let ally = battle.p_ident(side, partner_slot);
                 pmon!(battle, "-copyboost", side, slot, "|{ally}|[from] ability: Costar");
             }
+        }
+    }
+
+    // Download onStart (data/abilities.ts download): the foes' Defense and
+    // Special Defense totals, boosted but unmodified (getStat(stat, false,
+    // true)); Special Attack when Defense is the larger or tied, else Attack.
+    if ability_id == data::ability_id::DOWNLOAD {
+        let (mut def, mut spd) = (0u32, 0u32);
+        for s in 0..battle.format().active_count() {
+            if let Some(foe) = battle.side(side.opposing()).active_mon(s).filter(|m| m.is_alive()) {
+                def += crate::damage::apply_boost(foe.stats.def as u32, foe.boosts[1]);
+                spd += crate::damage::apply_boost(foe.stats.spd as u32, foe.boosts[3]);
+            }
+        }
+        let stat = if def != 0 && def >= spd { Some(2u8) } else if spd != 0 { Some(0u8) } else { None };
+        if let Some(stat) = stat {
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
+        }
+    }
+
+    // Intrepid Sword / Dauntless Shield onStart (data/abilities.ts): +1 Attack
+    // / Defense, once per battle (`pokemon.swordBoost` / `shieldBoost`).
+    if matches!(ability_id, data::ability_id::INTREPIDSWORD | data::ability_id::DAUNTLESSSHIELD) {
+        let bit = if ability_id == data::ability_id::INTREPIDSWORD { 1u8 } else { 2 };
+        let fresh = battle.side_mut(side).active_mon_mut(slot as usize).is_some_and(|m| {
+            let fresh = m.once_boosts & bit == 0;
+            m.once_boosts |= bit;
+            fresh
+        });
+        if fresh {
+            let stat = if bit == 1 { 0u8 } else { 1 };
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
         }
     }
 
@@ -1131,7 +1241,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // skip for now), and types are derived from the cloned species_id so
     // they update for free. HP and max HP are preserved per PS Transform.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Imposter_(Ability)>.
-    if ability_id == data::ability_id::IMPOSTER {
+    // Imposter is an onSwitchIn handler; transformInto fails on a target
+    // behind a Substitute or already Transformed, or for a Transformed user
+    // (sim/pokemon.ts transformInto).
+    if ability_id == data::ability_id::IMPOSTER && battle.in_switch_in_start {
         // Imposter transforms into the foe in the DIAGONAL mirror slot on
         // switch-in — PS data/abilities.ts:2111:
         //   const target = pokemon.side.foe.active[
@@ -1143,7 +1256,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         let opp = side.opposing();
         let n = battle.format().active_count() as u8;
         let opp_slot = n - 1 - slot;
-        battle.transform_into(side, slot, opp, opp_slot, true);
+        let blocked = battle.side(opp).active_mon(opp_slot as usize).is_some_and(|t| t.substitute_hp() > 0 || t.transform_base.is_some())
+            || battle.side(side).active_mon(slot as usize).is_some_and(|u| u.transform_base.is_some());
+        if !blocked {
+            battle.transform_into(side, slot, opp, opp_slot, true);
+        }
     }
 
     // Slow Start — PS `data/abilities.ts:4266` `onStart` adds the
@@ -1984,8 +2101,18 @@ pub(crate) fn on_damaging_hit_parts(
     // `!= Sand` guard mirrors PS `setWeather` returning false when the same
     // weather is already up (no duration refresh). Sandaconda's signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Sand_Spit_(Ability)>.
+    let sand_spit_blocked = ability_id == data::ability_id::SANDSPIT && battle.weather != crate::weather::Weather::Sand && {
+        match battle.primal_blocks_weather() {
+            Some(id) => {
+                pmon!(battle, "-ability", target_side, target_slot, "|Sand Spit|[from] {id}|[fail]");
+                true
+            }
+            None => false,
+        }
+    };
     if ability_id == data::ability_id::SANDSPIT
         && battle.weather != crate::weather::Weather::Sand
+        && !sand_spit_blocked
     {
         battle.weather = crate::weather::Weather::Sand;
         // PR-LC1: weather field changed — refresh cache.
@@ -2169,7 +2296,7 @@ pub(crate) fn on_damaging_hit_parts(
     // but not in Champions' copy of the loop (data/mods/champions/scripts.ts:575).
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
-    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force {
+    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force && !battle.multihit_now {
         berserk_after_move_secondary(battle, target_side, target_slot);
     }
     // Justified — PS `data/abilities.ts:justified`:
@@ -2936,11 +3063,26 @@ pub(crate) fn on_damaging_hit_parts(
 
 /// berserk onAfterMoveSecondary (data/abilities.ts): +1 SpA when the move took
 /// the holder from above half its HP to half or less.
+/// [`berserk_after_move_secondary`] for a multi-hit move: once after the
+/// hits, on `move.totalDamage`.
+pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, move_id: u16, a_side: SideRef, a_slot: u8, total: u16) {
+    let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
+        && battle.side(a_side).active_mon(a_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
+    if sheer_force || !battle.side(ts).active_mon(tsl as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK) {
+        return;
+    }
+    berserk_check(battle, ts, tsl, total as u32);
+}
+
 fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, target_slot: u8) {
+    let dmg = battle.side(target_side).active_mon(target_slot as usize).map_or(0, |t| t.last_damage_taken as u32);
+    berserk_check(battle, target_side, target_slot, dmg);
+}
+
+fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
     let max = t.stats.hp as u32;
     let post = t.current_hp as u32;
-    let dmg = t.last_damage_taken as u32;
     let pre = post + dmg;
     let half = max / 2;
     // Crossed the half line: pre > half AND post <= half.

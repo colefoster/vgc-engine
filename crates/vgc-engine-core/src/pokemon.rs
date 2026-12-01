@@ -607,6 +607,37 @@ fn unknown_set_species() -> u16 {
 }
 
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
+/// The Mega forme `species_id` came from, when it is one.
+pub(crate) fn mega_base_species(species_id: u16) -> Option<u16> {
+    data::MEGA_STONES.iter().find(|m| m.mega_species_id == species_id).map(|m| m.base_species_id)
+}
+
+/// Mega Evolved in this battle (a set built as a Mega forme did not).
+pub(crate) fn mega_evolved(m: &Pokemon) -> bool {
+    m.species_id != m.set_species_id && mega_base_species(m.species_id).is_some()
+}
+
+/// The stone row for `item_id` on `species_id`, a Mega forme counting as its
+/// base species (PS canMegaEvo: `item.megaEvolves === species.baseSpecies`,
+/// unless the stone's forme is the current one).
+pub(crate) fn mega_stone_of(item_id: u16, species_id: u16) -> Option<&'static data::MegaStone> {
+    let base = mega_base_species(species_id).unwrap_or(species_id);
+    data::mega_stone_for(item_id, base).filter(|s| s.mega_species_id != species_id)
+}
+
+/// Abilities flagged `notransform` (data/abilities.ts): ignored while their
+/// holder is Transformed (sim/pokemon.ts ignoringAbility).
+#[inline]
+pub(crate) fn ability_ignored_transformed(id: u16) -> bool {
+    use data::ability_id as a;
+    matches!(
+        id,
+        a::DISGUISE | a::EMBODYASPECTCORNERSTONE | a::EMBODYASPECTHEARTHFLAME | a::EMBODYASPECTTEAL
+            | a::EMBODYASPECTWELLSPRING | a::GULPMISSILE | a::HUNGERSWITCH | a::ICEFACE
+            | a::NEUTRALIZINGGAS | a::PROTOSYNTHESIS | a::QUARKDRIVE | a::TERASHIFT | a::ZEROTOHERO
+    )
+}
+
 pub(crate) fn is_minior_core(species_id: u16) -> bool {
     species_id != data::species_id::MINIORMETEOR
         && data::SPECIES.get(species_id as usize).is_some_and(|s| s.slug.starts_with("minior"))
@@ -1092,6 +1123,16 @@ pub struct Pokemon {
     /// (sim/battle-actions.ts:139). Read by Last Resort.
     #[serde(default)]
     pub moves_used: u8,
+    /// PS `pokemon.swordBoost` (bit 0) / `shieldBoost` (bit 1): Intrepid
+    /// Sword / Dauntless Shield already boosted this battle. Survives switching.
+    #[serde(default)]
+    pub once_boosts: u8,
+    /// The set's ability (PS `set.ability`) once a permanent forme change
+    /// (Mega Evolution, Tera Shift) overwrote `ability_id`; `u16::MAX` =
+    /// `ability_id` is still the set's. A fainted mon's formeRegression
+    /// restores it (sim/battle.ts faintMessages).
+    #[serde(default = "unknown_set_species")]
+    pub set_ability_id: u16,
 }
 
 /// PS's four-valued move result (`boolean | null | undefined`,
@@ -1144,7 +1185,7 @@ impl Pokemon {
         tera_type: u8,
     ) -> Self {
         // PR-LC2: derived cache, must match `sync_can_mega_evolve`.
-        let can_mega_evolve = data::mega_stone_for(item_id, species_id).is_some();
+        let can_mega_evolve = mega_stone_of(item_id, species_id).is_some();
         Pokemon {
             // ---- identity (from params) ----
             species_id,
@@ -1234,6 +1275,8 @@ impl Pokemon {
             move_this_turn_result: MoveResult::None,
             move_last_turn_result: MoveResult::None,
             moves_used: 0,
+            once_boosts: 0,
+            set_ability_id: u16::MAX,
         }
     }
 
@@ -1453,7 +1496,7 @@ impl Pokemon {
         } else {
             self.ability_id
         };
-        if id == u16::MAX {
+        if id == u16::MAX || (self.transform_base.is_some() && ability_ignored_transformed(id)) {
             return "";
         }
         data::ABILITIES.get(id as usize).map(|a| a.slug).unwrap_or("")
@@ -1472,11 +1515,15 @@ impl Pokemon {
         if self.ability_suppressed {
             return u16::MAX;
         }
-        if self.ability_override != u16::MAX {
+        let id = if self.ability_override != u16::MAX {
             self.ability_override
         } else {
             self.ability_id
+        };
+        if self.transform_base.is_some() && ability_ignored_transformed(id) {
+            return u16::MAX;
         }
+        id
     }
 
     /// Effective held-item id — `u16::MAX` when no item is held. Mirror of
@@ -1590,7 +1637,17 @@ impl Pokemon {
     /// catches missed call sites under `cfg(debug_assertions)`.
     #[inline]
     pub fn sync_can_mega_evolve(&mut self) {
-        self.can_mega_evolve = data::mega_stone_for(self.item_id, self.species_id).is_some();
+        self.can_mega_evolve = mega_stone_of(self.item_id, self.species_id).is_some();
+    }
+
+    /// Overwrite the ability for good (a permanent forme change), keeping
+    /// the set's for formeRegression.
+    pub(crate) fn set_permanent_ability(&mut self, ability: u16) {
+        if self.set_ability_id == u16::MAX {
+            self.set_ability_id = self.ability_id;
+        }
+        self.ability_id = ability;
+        self.ability_override = u16::MAX;
     }
 
     /// Swap species in place, for active or benched mons alike; see

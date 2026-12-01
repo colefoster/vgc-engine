@@ -902,7 +902,7 @@ fn base_move_type_in_ctx(
             Weather::Rain => 2,
             Weather::Sand => 12,
             Weather::Snow => 5,
-            Weather::None => m.type_,
+            Weather::None | Weather::DeltaStream => m.type_,
         }
     } else if move_id == data::move_id::TERRAINPULSE {
         use crate::terrain::Terrain;
@@ -1046,7 +1046,7 @@ pub(crate) fn calculate_damage_with_bp(
             Weather::Rain => (2u8, 100),
             Weather::Sand => (12u8, 100),
             Weather::Snow => (5u8, 100),
-            Weather::None => (m.type_, m.base_power as u32),
+            Weather::None | Weather::DeltaStream => (m.type_, m.base_power as u32),
         }
     } else if move_id == data::move_id::RAGINGBULL {
         // Raging Bull — PS data/moves.ts:ragingbull `onModifyType`: type follows

@@ -50,6 +50,7 @@ pub(crate) fn weather_id(w: crate::weather::Weather) -> &'static str {
         Weather::Sun => "SunnyDay",
         Weather::Sand => "Sandstorm",
         Weather::Snow => "Snowscape",
+        Weather::DeltaStream => "DeltaStream",
     }
 }
 
@@ -1326,6 +1327,9 @@ impl Battle {
             pmon!(self, "-immune", side, slot);
             return;
         }
+        // A Mold Breaker user's move ignores the breakable vetoes (all but
+        // Comatose and Shields Down; sim/battle.ts suppressingAbility).
+        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
         let veil = match status {
@@ -1338,7 +1342,7 @@ impl Battle {
         if status == Status::Sleep && self.any_uproar() && self.uproar_ahead_of_sweet_veil(side) {
             return;
         }
-        if let Some((veil, name)) = veil {
+        if let Some((veil, name)) = veil.filter(|_| !mold) {
             let holder = self.fastest_ally_holder(side, veil);
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
                 let of = self.p_ident(side, h);
@@ -1363,16 +1367,16 @@ impl Battle {
         }
         let ab = m.effective_ability_id();
         use data::ability_id as a;
-        let blocks = match status {
+        let blocks = !mold && match status {
             Status::Burn => matches!(ab, a::WATERVEIL | a::WATERBUBBLE | a::THERMALEXCHANGE),
             Status::Paralysis => ab == a::LIMBER,
             Status::Sleep => matches!(ab, a::INSOMNIA | a::VITALSPIRIT),
             Status::Poison | Status::Toxic => matches!(ab, a::IMMUNITY | a::PASTELVEIL),
             Status::Freeze => ab == a::MAGMAARMOR,
             Status::None => false,
-        } || matches!(ab, a::PURIFYINGSALT | a::COMATOSE);
+        } || (!mold && ab == a::PURIFYINGSALT) || ab == a::COMATOSE;
         // leafguard, shieldsdown onSetStatus (data/abilities.ts).
-        let weather_block = (ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
+        let weather_block = (!mold && ab == a::LEAFGUARD && matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun))
             || Self::shields_down_shielded(m);
         if blocks || weather_block {
             pmon!(self, "-immune", side, slot, "|[from] ability: {}", ability_name(ab));
@@ -1938,7 +1942,9 @@ impl Battle {
             None => String::new(),
         };
         let locked = attacker.lockin_turns > 0 || attacker.charging_turns > 0;
-        let from = if self.called_from != u16::MAX {
+        let from = if self.dancing {
+            "|[from] ability: Dancer".to_string()
+        } else if self.called_from != u16::MAX {
             format!("|[from] move: {}", move_name(self.called_from))
         } else if locked {
             "|[from] lockedmove".to_string()
