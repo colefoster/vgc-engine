@@ -669,7 +669,15 @@ impl Battle {
             // A formeRegression forme returns to the set species, shown on the
             // now inactive mon unless it wore an Illusion (sim/battle.ts
             // faintMessages).
-            let origin = self.side(side).team.get(idx as usize).and_then(crate::pokemon::Pokemon::forme_regression_origin);
+            let owed = self.protocol.log_mut().is_some_and(|l| {
+                let bit = 1u16 << (s as u16 * 8 + idx as u16);
+                let owed = l.faint_regressed & bit != 0;
+                l.faint_regressed &= !bit;
+                owed
+            });
+            let origin = self.side(side).team.get(idx as usize).and_then(|m| {
+                m.forme_regression_origin().or_else(|| owed.then_some(m.species_id))
+            });
             let disguised = self.p_disguise(side, idx) != idx;
             if let (Some(origin), false) = (origin, disguised) {
                 let m = &self.side(side).team[idx as usize];

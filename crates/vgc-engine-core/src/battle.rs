@@ -2448,6 +2448,13 @@ impl Battle {
                         let spe = self.side(side).team[i].stats.spe as i64;
                         self.ps_speed_cache[side as usize][i] = spe;
                     }
+                    // A residual faint prints later: it still owes the detailschange.
+                    if let Some(l) = self.protocol.log_mut() {
+                        let bit = 1u16 << (side as u16 * 8 + i as u16);
+                        if l.fainted_logged & bit == 0 {
+                            l.faint_regressed |= bit;
+                        }
+                    }
                 }
                 self.side_mut(side).team[i].terastallized = false;
             }
