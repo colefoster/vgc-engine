@@ -9888,6 +9888,8 @@ self.trigger_emergency_exits();
         // protected target's Spiky Shield / Burning Bulwark / King's Shield punish
         // lands before an earlier target's damage. Applied here, in target order.
         let mut pre_punished = 0u8;
+        // A move that ended the battle mid-loop leaves nothing for the next one.
+        self.dh_deferred = [None; 3];
         if targets.len() > 1
             && damaging
             && m.blocked_by_protect
