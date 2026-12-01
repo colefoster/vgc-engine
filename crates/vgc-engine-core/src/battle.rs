@@ -16046,12 +16046,23 @@ self.trigger_emergency_exits();
         // randomChance(1, 10) first and, the effect being no Move, never saves
         // (data/items.ts focusband). The hit Disguise took had none: its
         // onDamage returned 0 ahead of Focus Band.
+        // Its draws are the hit loop's Update's: in a spread move's reorder
+        // window they come after every target's secondaries, not with the
+        // spreadDamage rolls (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+        }
         self.ps_damage_event((tside, tslot));
         if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0 && d.effective_item_id() == data::item_id::FOCUSBAND) {
             #[cfg(feature = "ps-rng")]
             let _ = if self.rng.is_ps() { self.rng.ps_random_range("focusband", 0, 10) } else { self.rng.range(10) };
             #[cfg(not(feature = "ps-rng"))]
             let _ = self.rng.range(10);
+        }
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(None);
         }
         if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             d.disguise_busted = true;
