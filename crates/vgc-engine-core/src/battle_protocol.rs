@@ -585,7 +585,24 @@ impl Battle {
         let Some(l) = self.protocol.log_mut() else { return };
         if let Some(w) = l.window.as_deref_mut() {
             let from = mark.1.min(w.entries.len());
-            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else { return };
+            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
+                // A residual faint still queued (Perish Song's count ran out with
+                // no resolveFaints after it): its Faint event's lines follow its
+                // `|faint|` whenever that prints.
+                let me = (side as u8, idx);
+                if l.res_plan.is_some()
+                    && l.faint_queue.contains(&me)
+                    && from < w.entries.len()
+                    && w.entries[from..].iter().all(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(_)))
+                {
+                    for (_, e) in w.entries.drain(from..) {
+                        if let crate::protocol::WinEntry::Line(x) = e {
+                            l.faint_chain.push((me, (255, 255), x));
+                        }
+                    }
+                }
+                return;
+            };
             if from == w.entries.len() || at + 1 == from {
                 let key = w.entries[at].0;
                 for e in &mut w.entries[from..] {
