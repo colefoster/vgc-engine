@@ -612,6 +612,11 @@ pub(crate) fn mega_base_species(species_id: u16) -> Option<u16> {
     data::MEGA_STONES.iter().find(|m| m.mega_species_id == species_id).map(|m| m.base_species_id)
 }
 
+/// Mega Evolved in this battle (a set built as a Mega forme did not).
+pub(crate) fn mega_evolved(m: &Pokemon) -> bool {
+    m.species_id != m.set_species_id && mega_base_species(m.species_id).is_some()
+}
+
 /// The stone row for `item_id` on `species_id`, a Mega forme counting as its
 /// base species (PS canMegaEvo: `item.megaEvolves === species.baseSpecies`,
 /// unless the stone's forme is the current one).

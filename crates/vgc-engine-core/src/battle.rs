@@ -3071,10 +3071,7 @@ impl Battle {
         // `Terastallize` / `MegaEvolve` directly (these are additive).
         // Champions has no Tera: PS's request omits `canTerastallize` there
         // (ps_request.rs, `!self.ps_champions()`), so legal_choices must too.
-        // canTerastallize is null for a mon that can Mega Evolve, or did
-        // (sim/battle-actions.ts canTerastallize, sim/pokemon.ts formeChange).
-        let can_tera = !s.conditions.tera_used && !self.champions
-            && !active.can_mega_evolve && crate::pokemon::mega_base_species(active.species_id).is_none();
+        let can_tera = !s.conditions.tera_used && !self.champions;
         // PR-LC2: read the cached `can_mega_evolve` instead of the
         // per-call `data::mega_stone_for(...)` lookup (~1.4% of the
         // doubles-bench self-time in the flamegraph). Cache is kept
@@ -3494,6 +3491,7 @@ self.trigger_emergency_exits();
                 // so they serialize.
                 self.boost_changes = 0;
                 self.zero_hit_this_move = false;
+                self.multihit_now = false;
                 self.mega_keeps_stall = [[false; 2]; 2];
                 StepProgress::Done(r)
             }
@@ -18257,6 +18255,7 @@ self.trigger_emergency_exits();
         // berserk onAfterMoveSecondary: `checkedBerserk = true`; the berry is
         // eaten at the next Update, the action's.
         self.berserk_unchecked = 0;
+        self.multihit_now = false;
         self.p_emergency_exit_targets(actor_side, actor_slot, move_id);
         self.p_close_move_window();
         // magician onAfterMoveSecondarySelf (data/abilities.ts): a holder left
