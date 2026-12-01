@@ -20335,6 +20335,10 @@ self.trigger_emergency_exits();
         }
         // ...and a strong weather's onEnd (data/abilities.ts desolateland et al.).
         self.primal_weather_end(side, slot);
+        // ...and Cloud Nine / Air Lock's onEnd: eachEvent('WeatherChange')
+        // (data/abilities.ts cloudnine).
+        #[cfg(feature = "ps-rng")]
+        self.ps_weather_suppressor_ties(old);
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             t.ability_override = ability;
             t.protean_used = false;
