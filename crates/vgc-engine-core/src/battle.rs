@@ -29451,6 +29451,8 @@ self.trigger_emergency_exits();
                             if old_id == data::ability_id::ILLUSION {
                                 self.p_illusion_break(actor_side, actor_slot);
                             }
+                            // Flash Fire's End drops its boost (data/abilities.ts flashfire onEnd).
+                            self.p_swap_end_lines(actor_side, actor_slot, old_id);
                             if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                                 s.ability_override = target_eff_id;
                                 s.protean_used = false;
@@ -29497,8 +29499,6 @@ self.trigger_emergency_exits();
                         let (ts, num) = u.effective_types();
                         (0..num as usize).any(|i| ts[i] == 13) || u.added_type == 13
                     });
-                            // Flash Fire's End drops its boost (data/abilities.ts flashfire onEnd).
-                            self.p_swap_end_lines(actor_side, actor_slot, old_id);
                 if !is_ghost {
                     // Non-Ghost: self-target Atk +1 / Def +1 / Spe −1.
                     // PS key order: spe, atk, def (data/moves.ts curse self.boosts).
