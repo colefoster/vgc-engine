@@ -25553,8 +25553,14 @@ self.trigger_emergency_exits();
             return;
         }
         self.white_herb_move_defer = false;
-        // onAnyAfterMove: the holders' handlers run fastest first.
+        // onAnyAfterMove: the holders' handlers run fastest first. runMove's
+        // AfterMove still runs after the hit loop's resolveFaints ended the
+        // battle (the user went down), and `add` has no ended check.
+        let past = self.protocol.log_mut().map(|l| std::mem::replace(&mut l.past_end, l.ended));
         self.white_herb_any_switch_in();
+        if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
+            l.past_end = p;
+        }
     }
 
     pub(crate) fn after_foe_drop(&mut self, side: SideRef, slot: u8, before: [i8; 7], eject: bool) -> usize {
