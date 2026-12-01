@@ -4994,6 +4994,8 @@ self.trigger_emergency_exits();
             | Choice::MegaEvolve { actor_slot, move_slot, .. } => (actor_slot, move_slot),
             _ => return false,
         };
+        // The move that runs: Encore's onOverrideAction swaps it (encore_override).
+        let move_slot = if self.called_from != u16::MAX { move_slot } else { self.encore_slot(action.side, slot, move_slot) };
         let Some(move_id) = self
             .side(action.side)
             .active_mon(slot as usize)
@@ -9636,7 +9638,9 @@ self.trigger_emergency_exits();
             mon.release_borrowed_slot();
         }
         let called = self.called_from != u16::MAX;
-        let (move_slot, target) = if called { (move_slot, target) } else { self.encore_override(actor_side, actor_slot, move_slot, target) };
+        let (move_slot, target, encored) = if called { (move_slot, target, false) } else { self.encore_override(actor_side, actor_slot, move_slot, target) };
+        #[cfg(not(feature = "ps-rng"))]
+        let _ = encored;
         let mut target = target;
         // Snapshot attacker and defender — avoids overlapping borrows
         // through the damage calc. `mut` because Stance Change (below) can
@@ -9772,6 +9776,10 @@ self.trigger_emergency_exits();
             }
             let pick = if tracked {
                 Some(Target { side: pick_side, slot: original })
+            } else if encored {
+                // runMove's getTarget ran for the queued move, before Encore's
+                // getRandomTarget (encore_override).
+                target
             } else {
                 self.ps_get_target_draw(actor_side, actor_slot, move_id, target)
             };
@@ -21361,23 +21369,45 @@ self.trigger_emergency_exits();
     /// Standard gen 9 only in practice: Champions Encore already re-queued
     /// the encored move when it landed (`champions_encore_requeue`), so the
     /// slots match here and nothing is drawn twice.
-    fn encore_override(&mut self, side: SideRef, slot: u8, move_slot: u8, target: Option<Target>) -> (u8, Option<Target>) {
+    /// The move slot [`Battle::encore_override`] runs instead of `move_slot`.
+    fn encore_slot(&self, side: SideRef, slot: u8, move_slot: u8) -> u8 {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return move_slot };
+        let enc = m.encored_move_slot();
+        if self.champions || !m.is_alive() || m.encore_turns() == 0 || enc == 255 || enc == move_slot
+            || move_slot == crate::choice::STRUGGLE_MOVE_SLOT
+            || m.moves.get(enc as usize).is_none_or(|&id| id == u16::MAX)
+        {
+            return move_slot;
+        }
+        enc
+    }
+
+    /// Under `ps-rng`, runMove's getTarget for the queued move draws first
+    /// (sim/battle-actions.ts runMove); the third value says the move changed.
+    fn encore_override(&mut self, side: SideRef, slot: u8, move_slot: u8, target: Option<Target>) -> (u8, Option<Target>, bool) {
         // Champions removes onOverrideAction (data/mods/champions/moves.ts encore).
         if self.champions {
-            return (move_slot, target);
+            return (move_slot, target, false);
         }
-        let Some(m) = self.side(side).active_mon(slot as usize) else { return (move_slot, target) };
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return (move_slot, target, false) };
         let enc = m.encored_move_slot();
         if !m.is_alive() || m.encore_turns() == 0 || enc == 255 || enc == move_slot
             || move_slot == crate::choice::STRUGGLE_MOVE_SLOT
         {
-            return (move_slot, target);
+            return (move_slot, target, false);
         }
         let mid = m.moves[enc as usize];
+        let queued = m.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX);
         if mid == u16::MAX {
-            return (move_slot, target);
+            return (move_slot, target, false);
         }
-        (enc, self.random_target_for(side, slot, mid))
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && queued != u16::MAX && !m.must_recharge {
+            self.ps_get_target_draw(side, slot, queued, target);
+        }
+        #[cfg(not(feature = "ps-rng"))]
+        let _ = queued;
+        (enc, self.random_target_for(side, slot, mid), true)
     }
 
     /// Champions Encore's `queue.changeAction` (data/mods/champions/moves.ts:
