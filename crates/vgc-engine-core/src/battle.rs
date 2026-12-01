@@ -463,10 +463,6 @@ pub struct Battle {
     /// berries only once onStart set `effectState.unnerved`).
     #[serde(skip)]
     pub(crate) unnerve_unstarted: u8,
-    /// A switch-in's HP before its entry hazards (do_switch), for the
-    /// replacement batch's Update ahead of runSwitch.
-    #[serde(skip)]
-    pub(crate) entry_hp_before: [[u16; 2]; 2],
     /// The status move being resolved cannot miss its target (Glaive Rush
     /// volatile or No Guard): `rolled_accuracy_passed` draws nothing.
     #[serde(default)]
@@ -1092,7 +1088,6 @@ impl Battle {
             in_residual: false,
             terrain_set_in_residual: false,
             unnerve_unstarted: 0,
-            entry_hp_before: [[0; 2]; 2],
             status_sure_hit: false,
             status_acc_boost: 0,
             status_acc_pair: None,
@@ -6853,7 +6848,12 @@ self.trigger_emergency_exits();
         }
         let mut entered: [(u16, SideRef, u8); 4] = [(0, SideRef::P1, 0); 4];
         let mut n = 0usize;
+        // Each switch-in's HP before do_switch's entry hazards.
+        let mut entry_hp_before = [[0u16; 2]; 2];
         for &(side, actor_slot, team_index) in &picks[..k] {
+            if let Some(m) = self.side(side).team.get(team_index as usize) {
+                entry_hp_before[side as usize][(actor_slot as usize).min(1)] = m.current_hp;
+            }
             if n < entered.len() && self.do_switch(side, actor_slot, team_index) {
                 entered[n] = (0, side, actor_slot);
                 n += 1;
@@ -6871,6 +6871,9 @@ self.trigger_emergency_exits();
                     m.set_pending_self_switch(false);
                 }
                 if let Some(team_index) = self.first_bench_index(side) {
+                    if let Some(m) = self.side(side).team.get(team_index as usize) {
+                        entry_hp_before[side as usize][slot.min(1)] = m.current_hp;
+                    }
                     if n < entered.len() && self.do_switch(side, slot as u8, team_index) {
                         entered[n] = (0, side, slot as u8);
                         n += 1;
@@ -6942,7 +6945,7 @@ self.trigger_emergency_exits();
         // PS) brought into range waits for runSwitch's Update.
         let mut after_run_switch = 0u8;
         for &(_, side, slot) in &entered[..n] {
-            let pre = self.entry_hp_before[side as usize][(slot as usize).min(1)];
+            let pre = entry_hp_before[side as usize][(slot as usize).min(1)];
             let hazard_due = self.side(side).active_mon(slot as usize).is_some_and(|m| {
                 // hp_berry_due's threshold, at the HP before the hazards.
                 m.is_alive() && m.current_hp < pre && crate::item::hp_berry_due(m) && pre as u32 * 2 > m.stats.hp as u32
@@ -7416,9 +7419,6 @@ self.trigger_emergency_exits();
             l.hold_for = Some((side as u8, actor_slot));
         }
         self.healing_wish_swap(side, actor_slot);
-        if let Some(m) = self.side(side).active_mon(actor_slot as usize) {
-            self.entry_hp_before[side as usize][(actor_slot as usize).min(1)] = m.current_hp;
-        }
         // Hazards run in the order they were laid (effectOrder, sim/battle.ts
         // comparePriority). White Herb's onAnySwitchIn (priority -2) comes after
         // every hazard of the batch (sim/battle.ts fieldEvent, data/items.ts whiteherb).
