@@ -27342,17 +27342,12 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 let Some((ts, tslot)) = opp_target else { return };
                 let Some(t) = self.side(ts).active_mon(tslot as usize) else { return };
-                let i = t.last_used_move_slot as usize;
-                // A calling move in slot 4 that lent its slot to a locking called
-                // move (Copycat -> Uproar) is still the lastMove; its PP is the
-                // borrowed one.
+                // deductPP(lastMove.id): the real slot holding it (a calling move in
+                // slot 4 that lent its slot keeps its PP in the borrow); a called
+                // move the mon doesn't know has none.
+                let mid = t.last_move_id;
+                let Some((i, pp)) = t.real_move_slot(mid) else { return };
                 let borrowed = i == 3 && t.borrowed_slot.0 != u16::MAX;
-                let (mid, pp) = if borrowed {
-                    t.borrowed_slot
-                } else {
-                    let Some(&mid) = t.moves.get(i).filter(|&&x| x != u16::MAX) else { return };
-                    (mid, t.pp.get(i).copied().unwrap_or(0))
-                };
                 let took = pp.min(4);
                 if took == 0 { return; }
                 self.status_hit_failed = false;
@@ -31272,12 +31267,17 @@ fn apply_move_secondary(
         // eeriespell secondary onHit: 3 PP off the target's last move (data/moves.ts).
         if move_slug == "eeriespell" {
             if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
-                let i = t.last_used_move_slot as usize;
-                if t.is_alive() && i < t.moves.len() && t.moves[i] != u16::MAX {
-                    let took = t.pp[i].min(3);
+                // deductPP(lastMove.id, 3) on the real slot holding it.
+                let mid = t.last_move_id;
+                if let Some((i, pp)) = t.real_move_slot(mid).filter(|_| t.is_alive()) {
+                    let took = pp.min(3);
                     if took > 0 {
-                        t.pp[i] -= took;
-                        let name = crate::battle_protocol::move_name(t.moves[i]);
+                        if i == 3 && t.borrowed_slot.0 != u16::MAX {
+                            t.borrowed_slot.1 = pp - took;
+                        } else {
+                            t.pp[i] = pp - took;
+                        }
+                        let name = crate::battle_protocol::move_name(mid);
                         pmon!(battle, "-activate", target_side, target_slot, "|move: Eerie Spell|{name}|{took}");
                     }
                 }
