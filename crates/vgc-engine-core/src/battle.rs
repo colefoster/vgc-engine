@@ -15347,6 +15347,13 @@ self.trigger_emergency_exits();
             }
             #[cfg(feature = "ps-rng")]
             self.ps_move_damage_ties((ctx.tside, ctx.tslot), (ctx.actor_side, ctx.actor_slot));
+            // Disguise's onDamage (priority 1) returns 0 and ends the Damage
+            // event before Endure, Sturdy and the Focus items run, so Focus
+            // Band rolls nothing (data/abilities.ts disguise, sim/battle.ts
+            // runEvent); check_disguise_negate then takes the hit.
+            if self.disguise_absorbs(ctx, dmg, ctx.move_def.category) {
+                return (false, dmg);
+            }
             let mut capped = dmg;
             let (def_ability, def_cur, def_max) = match self
                 .side(ctx.tside)
@@ -15417,6 +15424,17 @@ self.trigger_emergency_exits();
     /// (data/mods/champions/scripts.ts:385-416, :538). The driver does
     /// NOT stop the multi-hit loop on Disguise: the next hit lands on
     /// the busted form.
+    fn disguise_absorbs(&self, ctx: &PerTargetContext, dmg: u16, move_category: u8) -> bool {
+        dmg > 0
+            && move_category != 2
+            && !ctx.attacker_breaks_mold
+            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| {
+                !d.disguise_busted
+                    && d.effective_ability_id() == data::ability_id::DISGUISE
+                    && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+            })
+    }
+
     fn check_disguise_negate(
         &mut self,
         ctx: &PerTargetContext,
@@ -15424,21 +15442,7 @@ self.trigger_emergency_exits();
         effective_dmg: u16,
         move_category: u8,
     ) -> bool {
-        let disguise_triggered = !hit_sub
-            && effective_dmg > 0
-            && move_category != 2
-            && !ctx.attacker_breaks_mold
-            && self
-                .side(ctx.tside)
-                .active_mon(ctx.tslot as usize)
-                .is_some_and(|d| {
-                    !d.disguise_busted
-                        && d.effective_ability_id() == data::ability_id::DISGUISE
-                        && matches!(
-                            d.species_id,
-                            data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM
-                        )
-                });
+        let disguise_triggered = !hit_sub && self.disguise_absorbs(ctx, effective_dmg, move_category);
         if disguise_triggered {
             self.disguise_hit_this_move = true;
             self.zero_hit_this_move = true;
