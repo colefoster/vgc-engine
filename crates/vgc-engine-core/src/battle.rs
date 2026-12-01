@@ -26774,8 +26774,9 @@ self.trigger_emergency_exits();
                 // stops spread (`allAdjacent` / `allAdjacentFoes`) moves,
                 // Quick Guard priority > 0 moves.
                 // onTry `!!this.queue.willAct()`: nothing left to act fails it.
-                // (Turn-start switches already ran: only moves can still act.)
-                if pending_kind.iter().flatten().all(|&k| !matches!(k, 1 | 2)) {
+                // (Turn-start switches already ran: only moves can still act.) A
+                // faster mon that fainted before its turn has left the queue.
+                if !will_act {
                     self.p_try_fail(actor_side, actor_slot);
                     self.ps_status_failed();
                     return;
