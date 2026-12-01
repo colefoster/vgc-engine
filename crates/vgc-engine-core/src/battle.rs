@@ -4892,9 +4892,19 @@ self.trigger_emergency_exits();
                     }
                 };
                 // Champions gives non-Ghost Curse a self target (no draw).
+                // Elsewhere resolveAction still reads its `normal` target and
+                // picks a random foe, which getActionSpeed's getTarget then
+                // keeps (sim/battle-queue.ts resolveAction).
                 let (types, nt) = mon.effective_types();
                 let ghost = types[..nt as usize].contains(&13) || mon.added_type == 13; // Ghost type index
                 if move_id == data::move_id::CURSE && !ghost {
+                    if !self.champions && n_active > 1 {
+                        let foe = side.opposing();
+                        let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
+                        if n > 0 {
+                            let _ = self.rng.ps_random_range("random_target", 0, n as u32);
+                        }
+                    }
                     continue;
                 }
                 // A lockedmove (Outrage) action keeps lastMoveTargetLoc, the
@@ -25706,6 +25716,17 @@ self.trigger_emergency_exits();
                     let stuck = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
                         a.boosts[4] <= -6 && a.boosts[0] >= 6 && a.boosts[1] >= 6
                     });
+                    // Outside Champions the boosts are curse onTryHit's
+                    // `move.self`: selfDrops rolls random(100) and boosts
+                    // isSelf, silent on a stat that can't move, and the move
+                    // doesn't fail (sim/battle-actions.ts selfDrops).
+                    if !self.champions {
+                        #[cfg(feature = "ps-rng")]
+                        if self.rng.is_ps() {
+                            let _ = self.rng.ps_random_range("selfdrop", 0, 100);
+                        }
+                        self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
+                    }
                     self.apply_boosts(
                         actor_side,
                         actor_slot,
@@ -25713,7 +25734,7 @@ self.trigger_emergency_exits();
                         actor_side,
                         actor_slot,
                     );
-                    if stuck {
+                    if stuck && self.champions {
                         self.p_try_fail(actor_side, actor_slot);
                     }
                     // Mirror Herb on a foe copies the Atk/Def rise; White Herb
