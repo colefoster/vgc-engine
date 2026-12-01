@@ -11492,6 +11492,22 @@ self.trigger_emergency_exits();
                 }
                 (power_spot, battery, steely)
             };
+            // getDamage's runEvent('BasePower') speed-sorts its handlers: two
+            // Steely Spirit holders at one Speed tie, and PS shuffles them
+            // (sim/battle.ts runEvent, speedSort) for any damaging move.
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && fixed_damage.is_none() && self.format().active_count() >= 2 {
+                let spe = |b: &Self, sl: usize| {
+                    b.side(actor_side).active_mon(sl)
+                        .filter(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::STEELYSPIRIT)
+                        .and_then(|_| b.ps_speed(actor_side, sl))
+                };
+                if let (Some(a), Some(b)) = (spe(self, 0), spe(self, 1)) {
+                    if a == b {
+                        let _ = self.rng.ps_random_range("shuffle", 0, 2);
+                    }
+                }
+            }
             // Roll the damage bucket. Oracle / OraclePartial paths may
             // consume a `DamageHint(target)` from their queue and
             // back-solve the matching bucket against the live (min, max)
