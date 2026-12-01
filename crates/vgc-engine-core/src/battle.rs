@@ -5272,8 +5272,11 @@ self.trigger_emergency_exits();
     /// draw to PS's position for it. The mapping is iterated to a fixpoint
     /// because the values it hands out can change which draws happen.
     /// Returns false (nothing resolved) when the move isn't windowed.
+    /// With `updates` the hit loop's Updates are drawn inside the window
+    /// ([`Battle::ps_hit_loop_updates`]); the called-move and Instruct paths
+    /// draw their own after it.
     #[cfg(feature = "ps-rng")]
-    fn ps_spread_window(&mut self, action: ScheduledAction, pending_kind: &[[u8; 2]; 2], will_act: bool) -> bool {
+    fn ps_spread_window(&mut self, action: ScheduledAction, pending_kind: &[[u8; 2]; 2], will_act: bool, updates: bool) -> bool {
         use crate::ps_rng::WINDOW_CAP;
         if !self.rng.is_ps() {
             return false;
@@ -5321,7 +5324,9 @@ self.trigger_emergency_exits();
             let Some(p) = dry.rng.ps_mut() else { break };
             p.window_begin(map.as_ref());
             dry.resolve_move_with_pending(action, pending_kind, will_act);
-            dry.ps_hit_loop_updates(action, true);
+            if updates {
+                dry.ps_hit_loop_updates(action, true);
+            }
             let Some((tags, n)) = dry.rng.ps_mut().and_then(|p| p.window_tags()) else { break };
             if n > WINDOW_CAP {
                 map = None;
@@ -5349,7 +5354,9 @@ self.trigger_emergency_exits();
             p.window_begin(map.as_ref());
         }
         self.resolve_move_with_pending(action, pending_kind, will_act);
-        self.ps_hit_loop_updates(action, true);
+        if updates {
+            self.ps_hit_loop_updates(action, true);
+        }
         if let Some(p) = self.rng.ps_mut() {
             p.window_end();
         }
@@ -6180,7 +6187,7 @@ self.trigger_emergency_exits();
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
         let saved_orig = self.instructed_track_orig(action);
-        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act);
+        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, false);
         if !windowed {
             self.ps_inline_hit_updates = true;
             if unheld != u16::MAX {
@@ -6901,7 +6908,7 @@ self.trigger_emergency_exits();
             self.ps_action_live = live;
             self.ps_hit_dead = 0;
             self.ps_move_used = false;
-            self.ps_spread_window(action, pending_kind, will_act)
+            self.ps_spread_window(action, pending_kind, will_act, true)
         };
         #[cfg(not(feature = "ps-rng"))]
         let windowed = false;
@@ -14253,7 +14260,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         let windowed = {
             let inline = std::mem::replace(&mut self.ps_inline_hit_updates, false);
-            let w = self.ps_spread_window(action, pending_kind, will_act);
+            let w = self.ps_spread_window(action, pending_kind, will_act, false);
             self.ps_inline_hit_updates = if w { false } else { inline };
             w
         };
