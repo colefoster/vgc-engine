@@ -2086,6 +2086,43 @@ impl Battle {
         }
     }
 
+    /// A permanent forme change's updateMaxHp (sim/pokemon.ts): the new max
+    /// HP keeps the HP missing, then `-heal|<mon>|<hp>|[silent]`.
+    fn permanent_forme_hp(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
+        let hp = crate::pokemon::compute_stats(&data::SPECIES[m.species_id as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+        if hp == m.stats.hp {
+            return;
+        }
+        let missing = m.stats.hp.saturating_sub(m.current_hp);
+        m.stats.hp = hp;
+        if m.current_hp > 0 {
+            m.current_hp = hp.saturating_sub(missing).max(1);
+            self.p_hp("-heal", side, slot, "|[silent]");
+        }
+    }
+
+    /// Tera Shift's onSwitchIn (data/abilities.ts terashift): a Terapagos
+    /// not yet in its Terastal forme turns into it for good, taking Tera Shell.
+    pub(crate) fn tera_shift(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        if m.transform_base.is_some() || m.species().slug != "terapagos" {
+            return;
+        }
+        pmon!(self, "-activate", side, slot, "|ability: Tera Shift");
+        let forme = data::species_id::TERAPAGOSTERASTAL;
+        self.set_forme(side, slot, forme, true);
+        self.p_permanent_forme(side, slot, forme);
+        self.permanent_forme_hp(side, slot);
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.set_permanent_ability(data::ability_id::TERASHELL);
+        }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_reset_speed(side, slot as usize);
+        }
+    }
+
     /// faintMessages' formeRegression (sim/battle.ts): a fainted mon whose
     /// forme came from Mega Evolution (standard formats; Champions'
     /// formeChange sets no regression for it, data/mods/champions/scripts.ts)
@@ -6524,6 +6561,27 @@ self.trigger_emergency_exits();
                 if self.plog() {
                     let t = self.side(side).active_mon(actor_slot as usize).map_or(255, |m| m.tera_type);
                     pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::type_name(t));
+                }
+                // terastallize: Terapagos-Terastal becomes Terapagos-Stellar
+                // (formeChange(..., null, true)); its Tera Shell can't be
+                // suppressed so it stays, but baseAbility is now Teraform Zero
+                // (sim/battle-actions.ts terastallize, sim/pokemon.ts formeChange).
+                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSTERASTAL) {
+                    let forme = data::species_id::TERAPAGOSSTELLAR;
+                    self.set_forme(side, actor_slot, forme, true);
+                    self.p_permanent_forme(side, actor_slot, forme);
+                    self.permanent_forme_hp(side, actor_slot);
+                    if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
+                        let shown = m.effective_ability_id();
+                        m.set_permanent_ability(data::ability_id::TERAFORMZERO);
+                        if shown == data::ability_id::TERASHELL {
+                            m.ability_override = data::ability_id::TERASHELL;
+                        }
+                    }
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() {
+                        self.ps_reset_speed(side, actor_slot as usize);
+                    }
                 }
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {

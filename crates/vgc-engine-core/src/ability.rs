@@ -715,6 +715,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
     battle.p_ability_announce(side, slot, ability_id);
+    // Tera Shift's onSwitchIn (onSwitchInPriority 2).
+    if ability_id == data::ability_id::TERASHIFT && battle.in_switch_in_start {
+        battle.tera_shift(side, slot);
+    }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
