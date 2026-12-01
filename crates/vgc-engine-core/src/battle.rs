@@ -10450,11 +10450,18 @@ self.trigger_emergency_exits();
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
             self.status_effect_done = false;
+            // The called move's useMove set moveThisTurnResult and the caller's
+            // useMove keeps it: Sleep Talk into a failing Rest is a failed move,
+            // though Sleep Talk's own hit went through (sim/battle-actions.ts useMove).
+            let mtr = match self.called_result {
+                Some(c) if matches!(move_id, data::move_id::SLEEPTALK | data::move_id::COPYCAT) && c != crate::pokemon::MoveResult::None => c,
+                _ => r,
+            };
             // The result stays with the user: Ally Switch has moved it to the
             // other slot (pokemon.moveThisTurnResult, sim/battle-actions.ts runMove).
             match self.side_mut(actor_side).team.get_mut(user_idx as usize) {
-                Some(u) => u.move_this_turn_result = r,
-                None => self.set_move_result(actor_side, actor_slot, r),
+                Some(u) => u.move_this_turn_result = mtr,
+                None => self.set_move_result(actor_side, actor_slot, mtr),
             }
             // A status move that did nothing: runMoveEffects' `-fail` and
             // `[still]` (sim/battle-actions.ts:1303-1309), unless a more
@@ -20191,13 +20198,7 @@ self.trigger_emergency_exits();
         let instructed = false;
         let ok = match m.slug {
             "instruct" if instructed => true,
-            // The called move's useMove set moveThisTurnResult, and the
-            // caller's useMove keeps it: Sleep Talk into a failing Rest fails
-            // (sim/battle-actions.ts useMove).
-            "sleeptalk" | "copycat" => match self.called_result {
-                Some(r) if r != MoveResult::None => return r,
-                _ => self.called_ran,
-            },
+            "sleeptalk" | "copycat" => self.called_ran,
             "teatime" => true,
             // A consecutive Destiny Bond removes the volatile and fails.
             "destinybond" => user.volatiles.has(crate::pokemon::VolatileKind::DestinyBond),
