@@ -1329,6 +1329,10 @@ impl Battle {
             -(self.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
         });
         self.defer_white_herb = true;
+        // Tera Shift (onSwitchInPriority 2) runs ahead of Unnerve (1).
+        for &(side, slot) in &leads[..k] {
+            self.tera_shift(side, slot);
+        }
         self.p_pre_announce(&leads[..k]);
         for &(side, slot) in &leads[..k] {
             crate::ability::on_switch_in(self, side, slot);
