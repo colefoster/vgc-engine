@@ -1663,6 +1663,21 @@ impl Pokemon {
             })
     }
 
+    /// PS leaves `canTerastallize` unset for a mon built holding its own Mega
+    /// Stone (sim/battle-actions.ts canTerastallize: `pokemon.canMegaEvo`) and
+    /// sets it false while the mon is Transformed into Ogerpon or Terapagos
+    /// (sim/pokemon.ts transformInto; clearVolatile restores it). A Mega Stone
+    /// can't leave its holder, so the held stone stands in for the
+    /// construction-time check.
+    pub fn tera_blocked(&self) -> bool {
+        let own_stone = self.item_id != u16::MAX
+            && data::MEGA_STONES.iter().any(|m| {
+                m.item_id == self.item_id
+                    && (m.base_species_id == self.set_species_id || m.mega_species_id == self.set_species_id)
+            });
+        own_stone || (self.transform_base.is_some() && matches!(self.species().num, 1017 | 1024))
+    }
+
     /// PR-LC3: recompute the `move_locks` bitset from the 6 volatile-
     /// backed lock families. Called from every setter / clearer / ticker
     /// on this `Pokemon` that touches one of those families, and from the

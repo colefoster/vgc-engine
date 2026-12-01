@@ -3002,7 +3002,7 @@ impl Battle {
         // `Terastallize` / `MegaEvolve` directly (these are additive).
         // Champions has no Tera: PS's request omits `canTerastallize` there
         // (ps_request.rs, `!self.ps_champions()`), so legal_choices must too.
-        let can_tera = !s.conditions.tera_used && !self.champions;
+        let can_tera = !s.conditions.tera_used && !self.champions && !active.tera_blocked();
         // PR-LC2: read the cached `can_mega_evolve` instead of the
         // per-call `data::mega_stone_for(...)` lookup (~1.4% of the
         // doubles-bench self-time in the flamegraph). Cache is kept
