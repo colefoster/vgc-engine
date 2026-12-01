@@ -31556,6 +31556,9 @@ fn apply_move_secondary(
             }
             // Can the confusion volatile actually be added? Mirrors PS's
             // `onTryAddVolatile` vetoes that run BEFORE `confusion.onStart`.
+            // Own Tempo is breakable: a Mold Breaker hit confuses, and Own
+            // Tempo's onUpdate then ends it (data/abilities.ts owntempo).
+            let breaks = battle.move_breaks_mold(attacker_side, attacker_slot);
             let blocked = battle
                 .side(target_side)
                 .active_mon(target_slot as usize)
@@ -31566,7 +31569,7 @@ fn apply_move_secondary(
                         || t.volatiles.has(crate::pokemon::VolatileKind::Confusion)
                         // Own Tempo — PS data/abilities.ts:3106
                         // `onTryAddVolatile` returns null for confusion.
-                        || t.effective_ability_id() == data::ability_id::OWNTEMPO
+                        || (t.effective_ability_id() == data::ability_id::OWNTEMPO && !breaks)
                         // Misty Terrain — PS data/moves.ts:12183 blocks
                         // confusion on grounded, non-semi-invulnerable
                         // targets.
