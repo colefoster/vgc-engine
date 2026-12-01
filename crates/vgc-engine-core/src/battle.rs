@@ -33110,7 +33110,11 @@ fn adds_flinch_roll(battle: &Battle, target: Option<(SideRef, u8)>, attacker_sid
         d.effective_item_id() == data::item_id::COVERTCLOAK
             || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
     });
-    category != 2 && !filtered && (sheer_force_stripped(battle, attacker_side, attacker_slot, move_slug) || flinch_chance(move_slug, battle.champions).is_none())
+    // kingsrock onModifyMove returns on any flinch secondary of the move's,
+    // Triple Arrows' second one included (data/items.ts kingsrock,
+    // data/moves.ts triplearrows), which flinch_chance leaves out.
+    let own_flinch = flinch_chance(move_slug, battle.champions).is_some() || move_slug == "triplearrows";
+    category != 2 && !filtered && (sheer_force_stripped(battle, attacker_side, attacker_slot, move_slug) || !own_flinch)
 }
 
 /// Sheer Force deleted the move's own secondaries, a flinch among them, so
