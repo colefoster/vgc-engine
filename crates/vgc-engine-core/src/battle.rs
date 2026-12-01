@@ -18640,6 +18640,16 @@ self.trigger_emergency_exits();
         if m.accuracy == 255 || self.status_sure_hit {
             return true;
         }
+        // The user's Lock-On on this target: lockon's onSourceAccuracy returns
+        // true, so there is no roll (data/moves.ts lockon).
+        if let Some((us, usl, ts, tsl)) = self.status_acc_pair {
+            let key = (ts as u8 as u32) << 1 | tsl as u32 | (self.side(ts).active.get(tsl as usize).copied().unwrap_or(255) as u32) << 8;
+            if self.side(us).active_mon(usl as usize)
+                .is_some_and(|a| a.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| v.payload == key))
+            {
+                return true;
+            }
+        }
         // `damage_only` synth path — force the accuracy result to
         // avoid a silent 0-damage read on <100% moves.
         if let Some(v) = self.force_accuracy_hit {
