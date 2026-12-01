@@ -16238,11 +16238,6 @@ self.trigger_emergency_exits();
             self.p_key_restore(saved);
         }
         self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
-        // Destiny Bond — if this hit fainted a holder of the volatile, the
-        // attacker faints too (PS onFaint, at faintMessages): it still has its
-        // HP through the secondaries and DamagingHit (Rocky Helmet, Rough Skin).
-        self.apply_destiny_bond_counter_faint(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot);
-
         // Knock Off's AfterHit takes the item after the DamagingHit
         // reactions (data/moves.ts knockoff onAfterHit).
         if !hit_sub && ctx.move_id == data::move_id::KNOCKOFF {
@@ -16287,6 +16282,12 @@ self.trigger_emergency_exits();
             // Magician's AfterMoveSecondarySelf, after the move's own steal, runs once
             // the hit loop is over (the itemless-user steal after the loop's Update).
         }
+        // Destiny Bond — if this hit fainted a holder of the volatile, the
+        // attacker faints too (PS onFaint, at faintMessages): it still has its
+        // HP through the secondaries, DamagingHit (Rocky Helmet, Rough Skin) and
+        // the move's AfterHit (Knock Off, Thief: sim/battle-actions.ts
+        // spreadMoveHit `moveData.onAfterHit && pokemon.hp`).
+        self.apply_destiny_bond_counter_faint(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot);
 
         // Pinch berries (Sitrus / Starf etc.) are eaten at the hit loop's
         // eachEvent('Update'), after the move's AfterHit (Knock Off takes
