@@ -589,7 +589,7 @@ pub struct Battle {
     /// Item thrown by Fling: its `-enditem` waits for the next Update
     /// (data/moves.ts fling condition onUpdate).
     #[serde(default)]
-    fling_pending: Option<(SideRef, u8, u16)>,
+    pub(crate) fling_pending: Option<(SideRef, u8, u16)>,
     /// data/moves.ts healingwish slot condition: `[side][slot]`.
     #[serde(default)]
     healing_wish: [[bool; 2]; 2],
@@ -13873,7 +13873,13 @@ self.trigger_emergency_exits();
                 self.ps_fling_update_tie = self.side(side).active_mon(slot as usize)
                     .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract));
             }
-            self.p_item_line("-enditem", side, slot, item, "|[from] move: Fling");
+            if item == u16::MAX {
+                // The item went first (a seed the hit's terrain used): getItem()
+                // is the empty item (data/moves.ts fling condition onUpdate).
+                pmon!(self, "-enditem", side, slot, "||[from] move: Fling");
+            } else {
+                self.p_item_line("-enditem", side, slot, item, "|[from] move: Fling");
+            }
             crate::ability::on_item_consumed(self, side, slot);
         }
     }
