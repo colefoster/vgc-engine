@@ -77,6 +77,7 @@ pub(crate) fn trace_update(battle: &mut Battle, side: SideRef, slot: u8) {
             m.ability_override = new_id;
             m.protean_used = false;
         }
+        battle.stamp_ability_order(side, slot);
         // trace onUpdate (data/abilities.ts:5135-5160).
         if battle.plog() {
             // The sampled foe, also when both foes share the ability.
@@ -1689,6 +1690,32 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
     // returns the override (or u16::MAX when suppressed), else the base id.
     let (ability_id, switched_in_this_turn) = match battle.side(side).active_mon(slot as usize) {
         Some(m) if m.is_alive() => (m.effective_ability_id(), m.switched_in_this_turn()),
+        // A holder whose Perish Song count just ran out is not `fainted` yet:
+        // fieldEvent still runs its handler (sim/battle.ts). Of these only
+        // Moody and Harvest draw before their HP checks; boost() does nothing
+        // at 0 HP (sim/battle.ts boost).
+        Some(m) if battle.res_runs_downed(side, slot) => {
+            let a = m.effective_ability_id();
+            if a == data::ability_id::HARVEST {
+                let sunny = matches!(battle.effective_weather(), crate::weather::Weather::Sun);
+                if !sunny {
+                    let _ = proc_chance(battle, rng, (side, slot), a, 1, 2);
+                }
+            } else if a == data::ability_id::MOODY {
+                let boosts = m.boosts;
+                let plus_n = (0..5).filter(|&i| boosts[i] < 6).count() as u32;
+                let mut chosen = 5usize;
+                if plus_n > 0 {
+                    let r = rng.ability_random(battle.turn() + 1, holder_ref((side, slot)), a, plus_n) as usize;
+                    chosen = (0..5).filter(|&i| boosts[i] < 6).nth(r).unwrap_or(5);
+                }
+                let minus_n = (0..5).filter(|&i| boosts[i] > -6 && i != chosen).count() as u32;
+                if minus_n > 0 {
+                    let _ = rng.ability_random(battle.turn() + 1, holder_ref((side, slot)), a, minus_n);
+                }
+            }
+            return;
+        }
         _ => return,
     };
 
@@ -2969,6 +2996,7 @@ pub(crate) fn on_damaging_hit_parts(
                     a.ability_override = rep;
                     a.protean_used = false;
                 }
+                battle.stamp_ability_order(attacker_side, attacker_slot);
                 // setAbility from Mummy / Lingering Aroma (sim/pokemon.ts:1928-1931).
                 if battle.plog() {
                     let src = battle.p_ident(attacker_side, attacker_slot);
@@ -3039,6 +3067,8 @@ pub(crate) fn on_damaging_hit_parts(
                 t.ability_override = attacker_id;
                 t.protean_used = false;
             }
+            battle.stamp_ability_order(attacker_side, attacker_slot);
+            battle.stamp_ability_order(target_side, target_slot);
             // battle.skillSwap(source = attacker, target = holder)
             // (sim/battle.ts:1325-1332).
             if battle.plog() {

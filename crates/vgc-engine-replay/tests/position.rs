@@ -149,6 +149,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                 for (key, rest) in [
                     ("called_ran", serde_json::json!(false)),
                     ("primal_weather_src", serde_json::json!(255)),
+                    ("effect_order", serde_json::json!(0)),
                     ("disguise_hit_this_move", serde_json::json!(false)),
                     ("fling_pending", serde_json::Value::Null),
                     ("healing_wish", serde_json::json!([[false, false], [false, false]])),
@@ -228,6 +229,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("hurt_this_turn", serde_json::json!(false)),
                             ("foe_hit_slot", serde_json::json!(0)),
                             ("once_boosts", serde_json::json!(0)),
+                            ("ability_order", serde_json::json!(0)),
                             ("set_ability_id", serde_json::json!(65535)),
                             ("happiness", serde_json::json!(255)),
                             ("stats_at_50", serde_json::json!(false)),

@@ -892,6 +892,10 @@ impl Battle {
         } else {
             TypeEff::Neutral
         };
+        if eff != TypeEff::Immune && crate::damage::delta_stream_applies(ctx.weather, ctx.champions, move_id, move_type, defender) {
+            self.p_push("|-fieldactivate|Delta Stream".to_string());
+            eff = eff.step_down();
+        }
         // An intact Disguise makes the hit neutral and never a crit
         // (data/abilities.ts:979-1001; breakable).
         let mut crit = crit;

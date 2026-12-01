@@ -1166,6 +1166,12 @@ pub struct Pokemon {
     /// Sword / Dauntless Shield already boosted this battle. Survives switching.
     #[serde(default)]
     pub once_boosts: u8,
+    /// PS `abilityState.effectOrder`: when this mon's ability state was
+    /// last created ([`crate::battle::Battle`]'s `effect_order` stamp at a
+    /// switch-in or an ability change), 0 for a lead. Older states win
+    /// redirect ties (sim/battle.ts compareRedirectOrder).
+    #[serde(default)]
+    pub ability_order: u32,
     /// The set's ability (PS `set.ability`) once a permanent forme change
     /// (Mega Evolution, Tera Shift) overwrote `ability_id`; `u16::MAX` =
     /// `ability_id` is still the set's. A fainted mon's formeRegression
@@ -1325,6 +1331,7 @@ impl Pokemon {
             move_last_turn_result: MoveResult::None,
             moves_used: 0,
             once_boosts: 0,
+            ability_order: 0,
             set_ability_id: u16::MAX,
             illusion: 255,
         }
@@ -1719,7 +1726,17 @@ impl Pokemon {
     /// catches missed call sites under `cfg(debug_assertions)`.
     #[inline]
     pub fn sync_can_mega_evolve(&mut self) {
-        self.can_mega_evolve = mega_stone_of(self.item_id, self.species_id).is_some();
+        self.can_mega_evolve = mega_stone_of(self.item_id, self.mega_check_species()).is_some();
+    }
+
+    /// The species PS's canMegaEvo was decided for: the Pokemon's own, not a
+    /// Transform target's (it is set once, in the Pokemon constructor, from
+    /// `baseSpecies`; sim/pokemon.ts, data/mods/champions/scripts.ts canMegaEvo).
+    /// A Ditto holding Charizardite X and transformed into Charizard can't Mega
+    /// Evolve, and keeps its own Tera.
+    #[inline]
+    pub(crate) fn mega_check_species(&self) -> u16 {
+        self.transform_base.map_or(self.species_id, |t| t.species_id)
     }
 
     /// Overwrite the ability for good (a permanent forme change), keeping

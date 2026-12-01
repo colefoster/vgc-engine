@@ -479,6 +479,29 @@ impl Battle {
         }
     }
 
+    /// Key the lines of a handler's resolveFaints Faint event (Receiver,
+    /// Soul-Heart) right behind the faints `p_res_close` prints for that
+    /// handler. Returns the handler's own key, to restore afterwards.
+    pub(crate) fn p_res_faint_event_key(&mut self) -> Option<u32> {
+        if !self.plog() {
+            return None;
+        }
+        let l = self.protocol.log()?;
+        let plan = l.res_plan.as_deref()?;
+        let key = l.window.as_deref()?.key;
+        let pos = (key >> 16) as usize;
+        let from = if key & 0x8000 != 0 && key & 0xF000 != 0xF000 { pos } else { pos.saturating_sub(1) };
+        let flush = (from..plan.entries.len()).find(|&i| plan.entries[i].flushes)?;
+        self.p_res_set_key(((flush as u32 + 1) << 16) | 0x8000);
+        Some(key)
+    }
+
+    pub(crate) fn p_res_restore_key(&mut self, key: Option<u32>) {
+        if let Some(k) = key {
+            self.p_res_set_key(k);
+        }
+    }
+
     /// Whether the mon in `slot`, taken to 0 HP earlier in this residual, still
     /// runs its handler `(order, sub)`. fieldEvent skips a handler only once its
     /// holder is `fainted`, which faintMessages sets, and a duration that runs

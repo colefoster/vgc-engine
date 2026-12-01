@@ -194,7 +194,10 @@ pub fn type_resist_berry_fires(
             return false;
         }
         use crate::damage::TypeEff;
-        let eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
+        let mut eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
+        if crate::damage::delta_stream_applies(battle.effective_weather(), battle.champions, move_id, move_type, defender) {
+            eff = eff.step_down();
+        }
         if !matches!(eff, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {
             return false;
         }
