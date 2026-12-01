@@ -24557,7 +24557,11 @@ self.trigger_emergency_exits();
                     // safeguard onSetStatus lets `effect.id === 'yawn'` through
                     // (data/moves.ts safeguard).
                     let _ = src_side;
+                    // The yawn condition is the effect, not a move: no `[from]`,
+                    // whatever move a residual before it named (partial trap).
+                    self.p_status_fx(crate::protocol::StatusFx::Bare);
                     self.try_set_status_from(side, slot, Status::Sleep, side);
+                    self.p_status_fx(crate::protocol::StatusFx::Plain);
                     // lumberry onAfterSetStatus (data/items.ts).
                     if self.side(side).active_mon(slot as usize).is_some_and(|m| m.status == Status::Sleep && m.effective_item_id() == data::item_id::LUMBERRY) {
                         crate::item::on_update_cures(self, side, slot);
