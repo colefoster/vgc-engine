@@ -2330,7 +2330,11 @@ pub(crate) fn calculate_damage_with_bp(
     //   — Mold Breaker on the OPPOSING side bypasses. Clodsire /
     //   Quagsire signature. Bulbapedia:
     //   <https://bulbapedia.bulbagarden.net/wiki/Unaware_(Ability)>.
-    let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE;
+    // An Explosion-family user is at 0 HP before its hit (selfdestruct
+    // 'always'), so findEventHandlers' foes() / alliesAndSelf() leave its
+    // onAnyModifyBoost out (sim/battle.ts findEventHandlers, sim/side.ts allies).
+    let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE
+        && !matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION);
     let defender_unaware = defender.effective_ability_id() == data::ability_id::UNAWARE;
     let attacker_breaks_mold = matches!(
         attacker.effective_ability_id(),
