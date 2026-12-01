@@ -18560,6 +18560,14 @@ self.trigger_emergency_exits();
             // (data/moves.ts partingshot; runMoveEffects' didSomething).
             #[cfg(feature = "ps-rng")]
             "partingshot" if !self.ps_status_missed => true,
+            // A primary status that fails fails the move for that target, whatever
+            // its boosts did (sim/battle-actions.ts runMoveEffects, `move.status`).
+            "toxicthread" if target.is_some() => {
+                let t = target.expect("checked");
+                let now = self.status_effect_snapshot();
+                let (ts, tsl) = (t.side as usize, (t.slot as usize).min(1));
+                now.mons[ts][tsl].status != before.mons[ts][tsl].status
+            }
             // onHit's failed heal returns NOT_FAIL (data/moves.ts healpulse, morningsun).
             "healpulse" | "floralhealing" | "morningsun" | "moonlight" | "synthesis" | "shoreup" => true,
             // onHit's `-fail` returns nothing (data/moves.ts corrosivegas).
