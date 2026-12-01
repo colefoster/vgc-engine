@@ -18414,9 +18414,20 @@ self.trigger_emergency_exits();
                 // damp onAnyTryMove: `[still]`, then `cant` from the holder.
                 if self.plog() {
                     self.p_attr("[still]");
-                    let holder = [SideRef::P1, SideRef::P2].iter().find_map(|&s| {
-                        (0..n).find(|&sl| self.side(s).active_mon(sl as usize).is_some_and(|mon| mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP)).map(|sl| (s, sl))
-                    });
+                    // The onAny handlers sort by their holders' Speed (sim/battle.ts
+                    // comparePriority): the fastest Damp holder stops it.
+                    let mut holder: Option<(SideRef, u8, i64)> = None;
+                    for s in [SideRef::P1, SideRef::P2] {
+                        for sl in 0..n {
+                            if self.side(s).active_mon(sl as usize).is_some_and(|mon| mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP) {
+                                let spe = self.handler_speed(s, sl);
+                                if holder.is_none_or(|(_, _, b)| spe > b) {
+                                    holder = Some((s, sl, spe));
+                                }
+                            }
+                        }
+                    }
+                    let holder = holder.map(|(s, sl, _)| (s, sl));
                     if let Some((hs, hsl)) = holder {
                         let of = self.p_ident(actor_side, actor_slot);
                         pmon!(self, "cant", hs, hsl, "|ability: Damp|{}|[of] {of}", m.name);
