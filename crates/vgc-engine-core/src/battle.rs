@@ -23382,10 +23382,13 @@ self.trigger_emergency_exits();
                 pmon!(self, "-activate", side, slot, "|ability: Synchronize");
                 // The source's trySetStatus treats Synchronize like a status move, so a
                 // failure shows a line (sim/pokemon.ts setStatus, data/abilities.ts synchronize).
+                // A source Destiny Bond took down in this hit is still up in PS: it
+                // faints at the hit loop's faintMessages (data/moves.ts destinybond).
+                let doomed = self.destiny_bond_downed & (1 << (source_side as u8 * 2 + source_slot.min(1))) != 0;
                 if let Some((current, immune)) = self
                     .side(source_side)
                     .active_mon(source_slot as usize)
-                    .filter(|m| m.is_alive())
+                    .filter(|m| m.is_alive() || doomed)
                     .map(|m| (m.status, is_type_immune_to_status(m.effective_types(), status)))
                 {
                     if current == status {
