@@ -2258,7 +2258,7 @@ pub fn on_damaging_hit(
     // but not in Champions' copy of the loop (data/mods/champions/scripts.ts:575).
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
-    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force {
+    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force && !battle.multihit_now {
         berserk_after_move_secondary(battle, target_side, target_slot);
     }
     // Justified — PS `data/abilities.ts:justified`:
@@ -3027,11 +3027,26 @@ pub fn on_damaging_hit(
 
 /// berserk onAfterMoveSecondary (data/abilities.ts): +1 SpA when the move took
 /// the holder from above half its HP to half or less.
+/// [`berserk_after_move_secondary`] for a multi-hit move: once after the
+/// hits, on `move.totalDamage`.
+pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, move_id: u16, a_side: SideRef, a_slot: u8, total: u16) {
+    let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
+        && battle.side(a_side).active_mon(a_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
+    if sheer_force || !battle.side(ts).active_mon(tsl as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK) {
+        return;
+    }
+    berserk_check(battle, ts, tsl, total as u32);
+}
+
 fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, target_slot: u8) {
+    let dmg = battle.side(target_side).active_mon(target_slot as usize).map_or(0, |t| t.last_damage_taken as u32);
+    berserk_check(battle, target_side, target_slot, dmg);
+}
+
+fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
     let max = t.stats.hp as u32;
     let post = t.current_hp as u32;
-    let dmg = t.last_damage_taken as u32;
     let pre = post + dmg;
     let half = max / 2;
     // Crossed the half line: pre > half AND post <= half.

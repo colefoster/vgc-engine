@@ -444,6 +444,11 @@ pub struct Battle {
     /// Gas ending (data/abilities.ts imposter).
     #[serde(skip)]
     pub(crate) in_switch_in_start: bool,
+    /// The running move hits more than once (multihit or Parental Bond):
+    /// Berserk waits for its AfterMoveSecondary and the move's total damage
+    /// (data/abilities.ts berserk).
+    #[serde(skip)]
+    pub(crate) multihit_now: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1100,6 +1105,7 @@ impl Battle {
             defer_white_herb: false,
             drag_breaks_mold: false,
             in_switch_in_start: false,
+            multihit_now: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
@@ -8732,6 +8738,7 @@ self.trigger_emergency_exits();
         self.disguise_hit_this_move = false;
         self.zero_hit_this_move = false;
         self.berserk_unchecked = 0;
+        self.multihit_now = false;
         self.double_shock_hit = false;
         // PS `runMove` (sim/battle-actions.ts:217) counts the action before
         // any beforeMove check can stop it.
@@ -12067,6 +12074,7 @@ self.trigger_emergency_exits();
             // `docs/per-target-context-design.md`.
             move_hit = true;
             let mut hits_done = 0u8;
+            self.multihit_now = ctx.hits > 1 || m.multihit_min > 0;
             for hit_idx in 0..ctx.hits {
                 // data/mods/champions/scripts.ts hitStepMoveHitLoop: a user put to
                 // sleep mid-move stops (Effect Spore).
@@ -14751,7 +14759,10 @@ self.trigger_emergency_exits();
         let ti = self.after_secondary_pending.iter().position(|p| p.is_some_and(|(s, sl, ..)| (s, sl) == (ctx.tside, ctx.tslot)))
             .or_else(|| self.after_secondary_pending.iter().position(|p| p.is_none()));
         if let Some(ti) = ti {
-            self.after_secondary_pending[ti] = Some((ctx.tside, ctx.tslot, hit_sub, effective_dmg, hit_idx as u8));
+            // The damage adds up over the hits (move.totalDamage for Berserk).
+            let before = self.after_secondary_pending[ti].map_or(0, |p| p.3);
+            let dmg = if hit_idx > 0 { before.saturating_add(effective_dmg) } else { effective_dmg };
+            self.after_secondary_pending[ti] = Some((ctx.tside, ctx.tslot, hit_sub, dmg, hit_idx as u8));
         }
         self.p_set_hit(hit_idx as u8);
 
@@ -18025,6 +18036,12 @@ self.trigger_emergency_exits();
                 // After the loop's faints and `-hitcount`, so no hit index of its own.
                 self.p_set_hit(255);
                 self.p_tag(crate::protocol::step::AFTER_SECONDARY, ts, tsl);
+                // A multi-hit move's Berserk check, once, on the move's total
+                // damage and the HP its Berries left (data/abilities.ts berserk
+                // onAfterMoveSecondary).
+                if self.multihit_now && !hit_sub && (ts, tsl) != (actor_side, actor_slot) {
+                    crate::ability::berserk_after_multihit(self, ts, tsl, move_id, actor_side, actor_slot, dmg);
+                }
                 self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id, false);
             }
         }
