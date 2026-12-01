@@ -10035,16 +10035,8 @@ self.trigger_emergency_exits();
         // Tera Blast / Tera Starstorm, go Physical when the boosted, unmodified
         // Attack beats Special Attack (data/moves.ts photongeyser, terablast,
         // terastarstorm). Counter, Mirror Coat and the Kee / Maranga Berries read it.
-        if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY)
-            || (matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized)
-        {
-            let boosted = |stat: u16, stage: i8| {
-                let (num, den) = if stage >= 0 { (2 + stage as u32, 2) } else { (2, 2 + (-stage) as u32) };
-                stat as u32 * num / den
-            };
-            if boosted(attacker.stats.atk, attacker.boosts[0]) > boosted(attacker.stats.spa, attacker.boosts[2]) {
-                m_owned.category = 0;
-            }
+        if move_category_override(&attacker, move_id) {
+            m_owned.category = 0;
         }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
@@ -21495,6 +21487,21 @@ self.trigger_emergency_exits();
     /// Standard gen 9 only in practice: Champions Encore already re-queued
     /// the encored move when it landed (`champions_encore_requeue`), so the
     /// slots match here and nothing is drawn twice.
+    /// The category a landed hit of `move_id` from the mon in `slot` had, after
+    /// onModifyMove (Photon Geyser, Tera Blast, Tera Starstorm, Shell Side Arm),
+    /// for the onDamagingHit reactions that test `move.category`.
+    pub(crate) fn hit_category(&self, side: SideRef, slot: u8, move_id: u16) -> u8 {
+        let cat = self.moves()[move_id as usize].category;
+        let Some(a) = self.side(side).active_mon(slot as usize) else { return cat };
+        if move_category_override(a, move_id) {
+            0
+        } else if move_id == data::move_id::SHELLSIDEARM {
+            if a.ssa_contact { 0 } else { 1 }
+        } else {
+            cat
+        }
+    }
+
     /// The move slot [`Battle::encore_override`] runs instead of `move_slot`.
     fn encore_slot(&self, side: SideRef, slot: u8, move_slot: u8) -> u8 {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return move_slot };
@@ -31016,6 +31023,23 @@ fn move_fails_instruct(slug: &str) -> bool {
             | "skydrop" | "sleeptalk" | "solarbeam" | "solarblade" | "struggle"
             | "thrash" | "transform" | "uproar" | "wickedtorque"
     )
+}
+
+/// Whether onModifyMove makes `move_id` Physical for `user`: Photon Geyser /
+/// Light That Burns the Sky, and a Terastallized user's Tera Blast / Tera
+/// Starstorm, when the boosted, unmodified Attack beats Special Attack
+/// (data/moves.ts photongeyser, terablast, terastarstorm).
+pub(crate) fn move_category_override(user: &Pokemon, move_id: u16) -> bool {
+    if !(matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY)
+        || (matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && user.terastallized))
+    {
+        return false;
+    }
+    let boosted = |stat: u16, stage: i8| {
+        let (num, den) = if stage >= 0 { (2 + stage as u32, 2) } else { (2, 2 + (-stage) as u32) };
+        stat as u32 * num / den
+    };
+    boosted(user.stats.atk, user.boosts[0]) > boosted(user.stats.spa, user.boosts[2])
 }
 
 fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'static [(u8, i8)]> {

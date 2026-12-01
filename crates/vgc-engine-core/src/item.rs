@@ -1381,7 +1381,7 @@ pub fn on_damaging_hit(
     // Body / Clear Amulet don't block. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Kee_Berry>.
     if item_id == data::item_id::KEEBERRY && berry_ok {
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category == 0 {
             if let Some(t) = battle
                 .side_mut(target_side)
@@ -1399,7 +1399,7 @@ pub fn on_damaging_hit(
     // of Kee for SpD on Special hit. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Maranga_Berry>.
     if item_id == data::item_id::MARANGABERRY && berry_ok {
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category == 1 {
             if let Some(t) = battle
                 .side_mut(target_side)
@@ -1418,7 +1418,7 @@ pub fn on_damaging_hit(
     // (Ripen ×2 deferred). Magic Guard on attacker blocks. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Rowap_Berry>.
     if item_id == data::item_id::ROWAPBERRY && berry_ok {
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category == 1 {
             let attacker_alive_and_no_mg = battle
                 .side(attacker_side)
@@ -1447,7 +1447,7 @@ pub fn on_damaging_hit(
     }
     if item_id == data::item_id::JABOCABERRY && berry_ok {
         // Physical-only gate. PS reads `move.category === 'Physical'`.
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category != 0 {
             return;
         }
