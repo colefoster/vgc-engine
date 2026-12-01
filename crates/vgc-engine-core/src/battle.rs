@@ -4219,7 +4219,10 @@ self.trigger_emergency_exits();
                             // flinch (data/moves.ts); the engine ignores it at
                             // BeforeMove instead.
                             V::Flinch if (self.ps_charge_volatile[side as usize] >> (self.side(side).active[slot] as usize).min(7)) & 1 != 0
-                                && m.moves.contains(&data::move_id::FOCUSPUNCH) => continue,
+                                // The focuspunch volatile is the queued move's, not a
+                                // Counter's sharing the bit (data/moves.ts counter).
+                                && m.moves.get(self.queued_move_slot[side as usize][slot.min(1)] as usize)
+                                    == Some(&data::move_id::FOCUSPUNCH) => continue,
                             V::Taunt => 15, V::Disable => 17, V::Yawn => 23, V::HealBlock => 20,
                             V::Embargo => 21, V::LeechSeed => 8, V::Curse => 12, V::Nightmare => 11,
                             V::PerishSong => 24, V::Ingrain => 7, V::AquaRing => 6, V::MagnetRise => 18,
