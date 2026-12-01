@@ -15992,7 +15992,24 @@ self.trigger_emergency_exits();
             self.double_shock_self_hit(ats, atsl);
             self.p_key_restore(saved);
         }
+        let user_hp = self.side(ats).active_mon(atsl as usize).map_or(0, |a| a.current_hp);
         self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
+        // spreadMoveHit's EmergencyExit for the user, after DamagingHit (Rocky
+        // Helmet, Rough Skin) and before the hit's Update
+        // (data/mods/champions/scripts.ts:419).
+        if self.plog() && !self.force_switch_flags[ats as usize][(atsl as usize).min(1)] && self.first_bench_index(ats).is_some() {
+            let fires = self.side(ats).active_mon(atsl as usize).is_some_and(|a| {
+                let half = a.stats.hp / 2;
+                a.is_alive()
+                    && a.effective_ability_id() == data::ability_id::EMERGENCYEXIT
+                    && user_hp > half
+                    && a.current_hp <= half
+                    && !a.pending_self_switch()
+            });
+            if fires {
+                self.p_emergency_exit_user(ats, atsl);
+            }
+        }
         // Destiny Bond — if this hit fainted a holder of the volatile, the
         // attacker faints too (PS onFaint, at faintMessages): it still has its
         // HP through the secondaries and DamagingHit (Rocky Helmet, Rough Skin).

@@ -1041,6 +1041,23 @@ impl Battle {
         pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
     }
 
+    /// The user's own Emergency Exit inside spreadMoveHit, after the hit's
+    /// DamagingHit and ahead of its Update (data/mods/champions/scripts.ts:419).
+    pub(crate) fn p_emergency_exit_user(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot);
+        let Some(l) = self.protocol.log_mut() else { return };
+        if l.ee_announced & bit != 0 {
+            return;
+        }
+        l.ee_announced |= bit;
+        if let Some(w) = l.window.as_deref_mut() {
+            if !self.in_residual {
+                w.key = (w.hit as u32) << 16 | (crate::protocol::step::AFTER_HIT as u32) << 8 | 0xFF;
+            }
+        }
+        pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
+    }
+
     /// The hit loop's EmergencyExit for the move's targets, after
     /// afterMoveSecondaryEvent (data/mods/champions/scripts.ts:578-589).
     #[inline(always)]
