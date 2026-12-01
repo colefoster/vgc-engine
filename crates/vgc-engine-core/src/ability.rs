@@ -2014,7 +2014,9 @@ pub fn on_damaging_hit(
     // Eiscue / Whimsicott signature. Carries no breakable flag — Mold
     // Breaker does NOT bypass. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Cotton_Down_(Ability)>.
-    if ability_id == data::ability_id::COTTONDOWN && target_alive {
+    // A holder the hit knocked out still runs it (getAllActive skips only the
+    // fainted, and it isn't yet).
+    if ability_id == data::ability_id::COTTONDOWN {
         let n = battle.format().active_count() as u8;
         let mut announced = false;
         for sd in [SideRef::P1, SideRef::P2] {
