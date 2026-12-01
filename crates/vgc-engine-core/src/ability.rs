@@ -615,6 +615,7 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(l) = battle.protocol.log_mut() {
         l.release_held(Some((side as u8, slot)));
     }
+    battle.run_pending_hazards(side, slot);
     // Neutralizing Gas: re-evaluate field-wide ability suppression BEFORE
     // dispatching this mon's switch-in ability. If an NG holder is already
     // out, the incoming mon is now suppressed and its on-switch-in effect
@@ -739,7 +740,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             let item_id = battle
                 .side(side)
                 .active_mon(slot as usize)
-                .map(|m| m.item_id)
+                .map(|m| m.effective_item_id())
                 .unwrap_or(u16::MAX);
             let extended = matches!(
                 (w, item_id),
@@ -1974,7 +1975,7 @@ pub fn on_damaging_hit(
         let holds_smooth_rock = battle
             .side(target_side)
             .active_mon(target_slot as usize)
-            .map(|m| m.item_id == data::item_id::SMOOTHROCK)
+            .map(|m| m.effective_item_id() == data::item_id::SMOOTHROCK)
             .unwrap_or(false);
         battle.weather_turns = if holds_smooth_rock { 8 } else { 5 };
         battle.refresh_forecast_formes();
@@ -2764,10 +2765,13 @@ pub fn on_damaging_hit(
     // (Poison Touch, Toxic Chain): findEventHandlers lists the target's handlers
     // first and neither has an order (sim/battle.ts runEvent, compareLeftToRightOrder).
     if ability_id == data::ability_id::WANDERINGSPIRIT && move_makes_contact_from_attacker {
+        // skillSwap checks `source.fainted`, which faintMessages sets after the
+        // move: an attacker the holder's Rocky Helmet just knocked out still
+        // swaps (sim/battle.ts skillSwap).
         let attacker_alive = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.is_alive());
+            .is_some();
         let attacker_id = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
