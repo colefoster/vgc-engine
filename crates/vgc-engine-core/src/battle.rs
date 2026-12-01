@@ -8872,6 +8872,21 @@ self.trigger_emergency_exits();
     /// applies it before end-of-turn residuals. If no Switch was queued
     /// (e.g. there is no alive bench mon), the user just stays in —
     /// matches PS's "no eligible replacement → switch fails silently".
+    /// The Update that ends the request's last instaswitch action, when one
+    /// switched in. It ends an Attract whose source just left, ahead of
+    /// runSwitch's abilities (data/moves.ts attract onUpdate).
+    fn self_switch_update(&mut self, due: bool) {
+        if !due {
+            return;
+        }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_active_ties(false, "shuffle");
+            self.ps_update_volatile_ties();
+        }
+        self.attract_update();
+    }
+
     fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
         self.p_mid_turn_resumed = false;
         // runAction's switch request comes before any pending switch runs.
@@ -8900,6 +8915,7 @@ self.trigger_emergency_exits();
         let mut entered = [(SideRef::P1, 0u8); 4];
         let mut n_entered = 0usize;
         let mut any_switched = false;
+        let mut update_due = false;
         // runAction runs each flagged mon's runPursuitActivation before the one
         // request (sim/battle.ts runAction); the request's commitChoices then
         // sorts the instaswitch actions after updateSpeed, and leavers tied on
@@ -9073,18 +9089,10 @@ self.trigger_emergency_exits();
                 let switched = self.do_switch(side, slot, team_index);
                 self.copy_volatiles_next_switch = false;
                 self.shed_tail_next_switch = false;
-                // The switch action ends with eachEvent('Update'); its
+                // The switch action ends with eachEvent('Update') unless another
+                // instaswitch is next (sim/battle.ts runAction); its
                 // BeforeSwitchOut ran before the request (skip flag).
-                #[cfg(feature = "ps-rng")]
-                if switched && self.rng.is_ps() {
-                    self.ps_active_ties(false, "shuffle");
-                    self.ps_update_volatile_ties();
-                }
-                // That Update ends an Attract whose source just left, ahead of
-                // runSwitch's abilities (data/moves.ts attract onUpdate).
-                if switched {
-                    self.attract_update();
-                }
+                update_due |= switched;
                 if switched && n_switched < switched_slots.len() {
                     any_switched = true;
                     self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
@@ -9101,6 +9109,7 @@ self.trigger_emergency_exits();
                 }
                 continue;
             }
+            self.self_switch_update(std::mem::take(&mut update_due));
             // The batched runSwitch: speedSort(allActive), the switch-ins,
             // then its Update (sim/battle-actions.ts:171-189).
             #[cfg(feature = "ps-rng")]
@@ -9116,6 +9125,7 @@ self.trigger_emergency_exits();
                 self.ps_active_ties(false, "shuffle");
             }
         }
+        self.self_switch_update(update_due);
         if n_entered > 0 {
             // SwitchIn handlers of equal priority run in Speed order
             // (speedOrder, sim/battle-actions.ts runSwitch); abilities (0)
