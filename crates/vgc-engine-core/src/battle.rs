@@ -8001,6 +8001,9 @@ self.trigger_emergency_exits();
             incoming.must_recharge = false;
             incoming.lockin_turns = 0;
             incoming.lockin_move_slot = 255;
+            // A called move's lock that a drag or switch cut short gives slot 3
+            // back too (clearVolatile: moveSlots = baseMoveSlots).
+            incoming.release_borrowed_slot();
             // The sleep / Champions freeze counter is status state (PS
             // `statusState`), not a volatile: it survives the switch.
             let status_counter = if matches!(incoming.status, Status::Sleep | Status::Freeze) { incoming.sleep_turns() } else { 0 };
