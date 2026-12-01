@@ -9748,6 +9748,7 @@ self.trigger_emergency_exits();
                     | data::move_id::GRASSKNOT | data::move_id::GYROBALL | data::move_id::ELECTROBALL
                     | data::move_id::HARDPRESS
                     | data::move_id::FLAIL | data::move_id::REVERSAL | data::move_id::SPITUP
+                    | data::move_id::RETURN | data::move_id::FRUSTRATION
                     // Fixed-damage / damage-callback moves carry
                     // basePower: 0 in PS but still deal damage via the
                     // `damage` / `damageCallback` early returns in

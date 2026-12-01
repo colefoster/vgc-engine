@@ -606,6 +606,11 @@ fn unknown_set_species() -> u16 {
     u16::MAX
 }
 
+/// Serde default for [`Pokemon::happiness`]: PS's default of 255.
+fn full_happiness() -> u8 {
+    255
+}
+
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
 pub(crate) fn is_minior_core(species_id: u16) -> bool {
     species_id != data::species_id::MINIORMETEOR
@@ -640,6 +645,10 @@ pub struct Pokemon {
     #[serde(default = "unknown_set_species")]
     pub set_species_id: u16,
     pub level: u8,
+    /// PS `pokemon.happiness` (sim/pokemon.ts:363): Return's and
+    /// Frustration's power.
+    #[serde(default = "full_happiness")]
+    pub happiness: u8,
     /// This individual's gender. Resolved at team build via PS precedence
     /// (explicit set gender → species fixed gender → ratio'd). For a
     /// ratio'd species with no explicit gender this is `Gender::Random`
@@ -1150,6 +1159,7 @@ impl Pokemon {
             species_id,
             set_species_id: species_id,
             level,
+            happiness: 255,
             gender,
             moves,
             pp,

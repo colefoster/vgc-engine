@@ -211,6 +211,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("last_foe_damage", serde_json::json!(0)),
                             ("hurt_this_turn", serde_json::json!(false)),
                             ("foe_hit_slot", serde_json::json!(0)),
+                            ("happiness", serde_json::json!(255)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);

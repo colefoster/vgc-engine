@@ -85,9 +85,14 @@ pub struct TeamMember {
     /// `sim/pokemon.ts:340`.
     #[serde(default)]
     pub gender: Option<String>,
+    /// PS `set.happiness` (0-255; 255 when absent): Return and Frustration's
+    /// power (sim/pokemon.ts:363).
+    #[serde(default = "default_happiness")]
+    pub happiness: u8,
 }
 
 fn default_level() -> u8 { 50 }
+fn default_happiness() -> u8 { 255 }
 fn default_nature() -> String { "serious".to_string() }
 fn default_ivs() -> StatSpread { StatSpread::MAX_IV }
 
@@ -276,7 +281,7 @@ pub fn build_member(m: &TeamMember) -> Result<Pokemon, TeamLoadError> {
         .and_then(parse_gender_token)
         .unwrap_or(species.gender);
 
-    Ok(Pokemon::with_identity(
+    let mut mon = Pokemon::with_identity(
         species_id,
         m.level,
         gender,
@@ -290,7 +295,9 @@ pub fn build_member(m: &TeamMember) -> Result<Pokemon, TeamLoadError> {
         m.evs,
         nature_id,
         tera_type,
-    ))
+    );
+    mon.happiness = m.happiness;
+    Ok(mon)
 }
 
 /// Convenience: parse a team JSON document (array of TeamMember) into a
@@ -370,6 +377,7 @@ mod gender_tests {
             evs: StatSpread::default(),
             teratype: None,
             gender: gender.map(|g| g.to_string()),
+            happiness: 255,
         }
     }
 

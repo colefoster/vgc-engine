@@ -998,6 +998,7 @@ pub(crate) fn calculate_damage_with_bp(
             | data::move_id::GYROBALL | data::move_id::ELECTROBALL
             | data::move_id::FLING | data::move_id::HARDPRESS
             | data::move_id::FLAIL | data::move_id::REVERSAL | data::move_id::SPITUP
+            | data::move_id::RETURN | data::move_id::FRUSTRATION
     ) {
         return 0;
     }
@@ -1166,6 +1167,8 @@ pub(crate) fn calculate_damage_with_bp(
             if fbp == 255 { 0 } else { fbp as u32 }
         };
         (m.type_, bp)
+    } else if matches!(move_id, data::move_id::RETURN | data::move_id::FRUSTRATION) {
+        (m.type_, return_power(move_id, attacker.happiness))
     } else if matches!(move_id, data::move_id::LOWKICK | data::move_id::GRASSKNOT) {
         // PS data/moves.ts:lowkick / :grassknot basePowerCallback
         // keys off the *target's* weight in hg:
@@ -2987,6 +2990,13 @@ pub(crate) fn ctx_from_inputs(inputs: DamageInputs) -> DamageContext {
         attacker_stat_mod: inputs.attacker_stat_mod,
         defender_stat_mod: inputs.defender_stat_mod,
     }
+}
+
+/// Return's and Frustration's basePowerCallback: `floor(happiness * 10 / 25)
+/// || 1`, Frustration on `255 - happiness` (data/moves.ts return, frustration).
+pub(crate) fn return_power(move_id: u16, happiness: u8) -> u32 {
+    let h = if move_id == data::move_id::FRUSTRATION { 255 - happiness } else { happiness } as u32;
+    (h * 10 / 25).max(1)
 }
 
 /// Pre-roll damage-range computation, extracted from

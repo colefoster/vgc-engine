@@ -544,6 +544,7 @@ impl QuickMon {
             evs: self.evs,
             teratype: self.tera_type.clone(),
             gender: None,
+            happiness: 255,
         };
         let mut mon = build_member(&member).map_err(|e| CalcError::Build(e.to_string()))?;
         mon.status = self.status;

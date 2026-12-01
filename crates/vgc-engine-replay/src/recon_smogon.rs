@@ -94,6 +94,7 @@ impl SmogonStatsRecon {
             ivs: StatSpread::MAX_IV,
             evs,
             teratype: None,
+            happiness: 255,
             gender: match obs.gender {
                 'M' => Some("M".to_string()),
                 'F' => Some("F".to_string()),

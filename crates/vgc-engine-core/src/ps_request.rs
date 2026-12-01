@@ -73,6 +73,9 @@ pub(crate) fn target_str(code: u8) -> &'static str {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReqMove {
     pub name: &'static str,
+    /// Return / Frustration: the power getMoves appends to the name
+    /// (sim/pokemon.ts getMoves); 0 for every other move.
+    pub power: u8,
     pub id: &'static str,
     /// The engine move slot this entry selects (`STRUGGLE_MOVE_SLOT` for
     /// Struggle, 0 for Recharge).
@@ -121,7 +124,11 @@ impl ActiveRequest {
                 out.push(',');
             }
             out.push_str("{\"move\":");
-            json_str(out, mv.name);
+            if mv.power > 0 {
+                json_str(out, &format!("{} {}", mv.name, mv.power));
+            } else {
+                json_str(out, mv.name);
+            }
             out.push_str(",\"id\":");
             json_str(out, mv.id);
             if let Some((pp, maxpp)) = mv.pp {
@@ -370,11 +377,13 @@ impl Battle {
                 out.push(',');
             }
             first = false;
-            // Return and Frustration list their power (sim/side.ts getRequestData);
-            // the engine doesn't model happiness, so it's PS's default of 255.
+            // Return and Frustration list their power (sim/pokemon.ts
+            // getSwitchRequestData).
             match mv {
-                data::move_id::RETURN => json_str(out, "return102"),
-                data::move_id::FRUSTRATION => json_str(out, "frustration1"),
+                data::move_id::RETURN | data::move_id::FRUSTRATION => {
+                    let slug = data::MOVES[mv as usize].slug;
+                    json_str(out, &format!("{slug}{}", crate::damage::return_power(mv, m.happiness)));
+                }
                 _ => json_str(out, data::MOVES.get(mv as usize).map(|d| d.slug).unwrap_or("")),
             }
         }
@@ -677,6 +686,7 @@ impl Battle {
         if let Some((name, id, mslot)) = locked {
             r.moves.push(ReqMove {
                 name,
+                power: 0,
                 id,
                 slot: mslot,
                 pp: None,
@@ -705,6 +715,11 @@ impl Battle {
                 }
                 r.moves.push(ReqMove {
                     name: d.name,
+                    power: if matches!(mv, data::move_id::RETURN | data::move_id::FRUSTRATION) {
+                        crate::damage::return_power(mv, m.happiness) as u8
+                    } else {
+                        0
+                    },
                     id: d.slug,
                     slot: i as u8,
                     // Transform gives every copied move 5 / 5 PP (sim/pokemon.ts
@@ -720,6 +735,7 @@ impl Battle {
                 r.moves.clear();
                 r.moves.push(ReqMove {
                     name: "Struggle",
+                    power: 0,
                     id: "struggle",
                     slot: crate::choice::STRUGGLE_MOVE_SLOT,
                     pp: None,
