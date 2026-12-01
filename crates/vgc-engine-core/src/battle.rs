@@ -7027,15 +7027,11 @@ self.trigger_emergency_exits();
     }
 
     fn update_hp_berries(&mut self) {
-        let n = self.format().active_count() as u8;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                if self.side(side).active_mon(slot as usize).map_or(true, crate::item::update_idle) {
-                    continue;
-                }
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-                crate::item::on_after_damage(self, side, slot, &mut rng);
-                self.rng = rng;
+        // eachEvent('Update') runs the actives in speed order (sim/battle.ts eachEvent).
+        let (order, k) = self.update_event_order();
+        for &(side, slot) in &order[..k] {
+            if self.side(side).active_mon(slot as usize).map_or(true, crate::item::update_idle) {
+                continue;
             }
         }
     }
@@ -7043,6 +7039,9 @@ self.trigger_emergency_exits();
     /// Phase-3 epilogue: everything that runs AFTER the action queue
     /// walk drains. Step indexing matches the pre-F0 `step()` body
     /// comments (2b / 3 / 4 / 5 / commander / winner check). Returns
+            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            crate::item::on_after_damage(self, side, slot, &mut rng);
+            self.rng = rng;
     /// the `StepResult` that the cursor parks in `StepPhase::Done`.
     fn turn_epilogue(
         &mut self,
