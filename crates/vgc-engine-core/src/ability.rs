@@ -3017,11 +3017,8 @@ pub fn on_damaging_hit(
     // <https://bulbapedia.bulbagarden.net/wiki/Magician_(Ability)>.
     // Thief's and Covet's own onAfterHit takes the item first, earlier in the hit
     // (data/moves.ts thief, covet): the holder's hands are full by AfterMoveSecondarySelf.
-    if attacker_ability_id == data::ability_id::MAGICIAN && target_alive
-        && !matches!(move_id, data::move_id::THIEF | data::move_id::COVET)
-    {
-        magician_steal(battle, target_side, target_slot, move_id, attacker_side, attacker_slot);
-    }
+    // It runs after the hit loop, after the targets' AfterMoveSecondary
+    // (Pickpocket), not in DamagingHit (Battle::apply_self_effects).
 
 }
 
