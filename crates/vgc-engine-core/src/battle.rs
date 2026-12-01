@@ -30781,7 +30781,20 @@ fn pressure_extra_pp(
                 #[cfg(not(feature = "ps-rng"))]
                 { usize::MAX }
             };
-            (slot < active_n && is_pressure_foe(slot)) as u8
+            if slot >= active_n {
+                return 0;
+            }
+            // getMoveTargets runs RedirectTarget before pressureTargets is read: a
+            // foe's Follow Me or Rage Powder takes the move (sim/pokemon.ts).
+            let move_id = match m.slug {
+                "counter" => data::move_id::COUNTER,
+                "mirrorcoat" => data::move_id::MIRRORCOAT,
+                "metalburst" => data::move_id::METALBURST,
+                _ => data::move_id::COMEUPPANCE,
+            };
+            let r = battle.resolve_targets(actor_side, actor_slot, move_id, a, m, TargetBuf::single((opp, slot as u8)));
+            let (sd, sl) = if r.len() == 1 { r[0] } else { (opp, slot as u8) };
+            (sd == opp && is_pressure_foe(sl as usize)) as u8
         }
         // self / ally / side / team — no foe target.
         _ => 0,
