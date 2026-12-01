@@ -703,7 +703,15 @@ impl Battle {
             // A formeRegression forme returns to the set species, shown on the
             // now inactive mon unless it wore an Illusion (sim/battle.ts
             // faintMessages).
-            let origin = self.side(side).team.get(idx as usize).and_then(crate::pokemon::Pokemon::forme_regression_origin);
+            let owed = self.protocol.log_mut().is_some_and(|l| {
+                let bit = 1u16 << (s as u16 * 8 + idx as u16);
+                let owed = l.faint_regressed & bit != 0;
+                l.faint_regressed &= !bit;
+                owed
+            });
+            let origin = self.side(side).team.get(idx as usize).and_then(|m| {
+                m.forme_regression_origin().or_else(|| owed.then_some(m.species_id))
+            });
             let disguised = self.p_disguise(side, idx) != idx;
             if let (Some(origin), false) = (origin, disguised) {
                 let m = &self.side(side).team[idx as usize];
@@ -1057,6 +1065,22 @@ impl Battle {
                 }
             } else {
                 pmon!(self, "-hitcount", side, sl, "|{n}");
+            }
+        }
+        // `if (move.ohko && !targets[0].hp) this.battle.add('-ohko')`, after the
+        // loop's resolveFaints, `-hitcount` and recoil; `add` has no ended check
+        // (sim/battle-actions.ts hitStepMoveHitLoop).
+        if self.protocol.log_mut().is_some_and(|l| std::mem::take(&mut l.ohko_pending)) {
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end("|-ohko".to_string());
+                }
+            } else {
+                let saved = self.p_key_save();
+                self.p_tag_step(crate::protocol::step::RECOIL);
+                self.p_sub(15);
+                self.p_push("|-ohko".to_string());
+                self.p_key_restore(saved);
             }
         }
         if self.protocol.log().is_some_and(|l| l.ended) {

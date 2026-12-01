@@ -507,6 +507,14 @@ impl Battle {
         if mv == data::move_id::BELCH && !m.ate_berry && !self.ps_champions() {
             return Some(true);
         }
+        // stuffcheeks onDisableMove (data/moves.ts): `!pokemon.getItem().isBerry`,
+        // the held item even while suppressed. Champions drops it too.
+        if mv == data::move_id::STUFFCHEEKS
+            && !self.ps_champions()
+            && !(m.item_id != u16::MAX && data::ITEMS[m.item_id as usize].is_berry)
+        {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
