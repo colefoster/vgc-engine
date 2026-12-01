@@ -9704,6 +9704,18 @@ self.trigger_emergency_exits();
                 if !kept {
                     self.ps_get_target_draw(actor_side, actor_slot, move_id, target);
                 }
+                // Standard Encore's onOverrideAction swaps the 'recharge' action
+                // for the encored move, at a getRandomTarget pick, before
+                // mustrecharge's onBeforeMove cancels it (data/moves.ts encore,
+                // sim/battle-actions.ts runMove).
+                let bit = 1u8 << actor_slot;
+                if !self.champions && !called && self.ps_recharge_changed[actor_side as usize] & bit == 0 {
+                    let enc = attacker.encored_move_slot();
+                    let mid = attacker.moves.get(enc as usize).copied().unwrap_or(u16::MAX);
+                    if attacker.encore_turns() > 0 && mid != u16::MAX {
+                        let _ = self.random_target_for(actor_side, actor_slot, mid);
+                    }
+                }
             }
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.must_recharge = false;
@@ -21422,7 +21434,7 @@ self.trigger_emergency_exits();
     fn encore_slot(&self, side: SideRef, slot: u8, move_slot: u8) -> u8 {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return move_slot };
         let enc = m.encored_move_slot();
-        if self.champions || !m.is_alive() || m.encore_turns() == 0 || enc == 255 || enc == move_slot
+        if self.champions || !m.is_alive() || m.encore_turns() == 0 || enc == 255 || enc == move_slot || m.must_recharge
             || move_slot == crate::choice::STRUGGLE_MOVE_SLOT
             || m.moves.get(enc as usize).is_none_or(|&id| id == u16::MAX)
         {
@@ -21440,8 +21452,11 @@ self.trigger_emergency_exits();
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return (move_slot, target, false) };
         let enc = m.encored_move_slot();
+        // A recharging mon's action is 'recharge': its runMove branch draws
+        // the swap's pick, and the swapped move never runs.
         if !m.is_alive() || m.encore_turns() == 0 || enc == 255 || enc == move_slot
             || move_slot == crate::choice::STRUGGLE_MOVE_SLOT
+            || m.must_recharge
         {
             return (move_slot, target, false);
         }
@@ -21451,7 +21466,7 @@ self.trigger_emergency_exits();
             return (move_slot, target, false);
         }
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() && queued != u16::MAX && !m.must_recharge {
+        if self.rng.is_ps() && queued != u16::MAX {
             self.ps_get_target_draw(side, slot, queued, target);
         }
         #[cfg(not(feature = "ps-rng"))]
