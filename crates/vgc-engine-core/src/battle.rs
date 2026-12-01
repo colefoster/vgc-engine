@@ -6758,6 +6758,11 @@ self.trigger_emergency_exits();
             self.sync_weather_terrain_cache();
         }
         self.side_mut(side).conditions.mega_used = true;
+        // formeChange from the stone: Mega Evolution counts as an action for
+        // Truant (sim/pokemon.ts formeChange).
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
+            m.move_this_turn_result = crate::pokemon::MoveResult::Succeeded;
+        }
         if lost_ability != mega_ability {
             self.p_swap_end_lines(side, actor_slot, lost_ability);
         }

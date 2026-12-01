@@ -1249,9 +1249,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // volatile with `effectState.loafing = false`. We initialise the
     // flag to false (uses move turn 1) and flip in the before-move
     // path. Reset on switch-out alongside the rest of per-mon state.
+    // truant onStart (data/abilities.ts): a mon already out this turn that
+    // has acted (moveThisTurnResult set; Mega Evolution counts) loafs next.
     if ability_id == data::ability_id::TRUANT {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-            m.truant_loafing = false;
+            m.truant_loafing = !m.switched_in_this_turn() && m.move_this_turn_result != crate::pokemon::MoveResult::None;
         }
     }
 
