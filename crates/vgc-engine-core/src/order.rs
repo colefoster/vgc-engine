@@ -681,7 +681,9 @@ pub(crate) fn resort_from(
         // A mon forced out mid-turn had its action cancelled
         // (sim/battle-actions.ts:107 queue.cancelAction): sort it last,
         // tied with nothing.
-        if battle.replaced_mid_turn[si][sl] {
+        // So did one queue.cancelMove dropped (Smack Down grounding a Fly or
+        // Bounce user, data/moves.ts smackdown; a Pursuit already run).
+        if battle.replaced_mid_turn[si][sl] || battle.pursuit_consumed[si][sl] {
             out[k] = (i8::MAX, k as i32, 0, 0);
             continue;
         }
