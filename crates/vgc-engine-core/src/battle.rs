@@ -7304,11 +7304,8 @@ self.trigger_emergency_exits();
             if self.weather != crate::weather::Weather::None {
                 plog!(self, "|-weather|none");
                 self.weather_turns = 0;
+                // end_weather's cache sync draws the WeatherChange sort.
                 self.end_weather();
-                #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() {
-                    self.ps_active_ties(false, "shuffle");
-                }
             }
             if self.terrain != crate::terrain::Terrain::None {
                 let t = crate::battle_protocol::terrain_end_name(self.terrain);
@@ -7321,10 +7318,6 @@ self.trigger_emergency_exits();
                     for sl in 0..n {
                         crate::ability::refresh_paradox_booster(self, s, sl);
                     }
-                }
-                #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() {
-                    self.ps_active_ties(false, "shuffle");
                 }
             }
         }
