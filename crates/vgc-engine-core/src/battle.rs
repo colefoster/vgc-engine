@@ -973,6 +973,20 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_shift_speed_pending: u8,
+    /// `ps-rng` only: the move Instruct queued (`ps_instruct_pending`) when
+    /// its target no longer holds it (a called move's lock is over):
+    /// runMove's deductPP fails it with `cant|nopp` (data/moves.ts instruct,
+    /// sim/battle-actions.ts runMove). `u16::MAX` = none.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip, default = "no_move")]
+    pub(crate) ps_instruct_unheld: u16,
+    /// `ps-rng` only: `[side][slot]` the called move whose lock ended during
+    /// this turn (its borrowed slot 3 went back): the slot's queued locked
+    /// action still runs that move, and fails with `cant|nopp`
+    /// (sim/battle-actions.ts runMove). `u16::MAX` = none.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default)]
+    pub(crate) ps_lock_lent: [[u16; 2]; 2],
     /// The queued action's location while standard Encore has swapped the
     /// move: runMove's moveUsed records `targetLoc`, not the swapped move's
     /// getRandomTarget pick (sim/battle-actions.ts runMove). Set and read
@@ -1325,6 +1339,10 @@ impl Battle {
             ps_instruct_pending: None,
             #[cfg(feature = "ps-rng")]
             ps_shift_speed_pending: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_instruct_unheld: u16::MAX,
+            #[cfg(feature = "ps-rng")]
+            ps_lock_lent: [[u16::MAX; 2]; 2],
             encore_queued_loc: None,
             #[cfg(feature = "ps-rng")]
             ps_scripted_pick: [[255; 2]; 2],
@@ -5329,6 +5347,7 @@ self.trigger_emergency_exits();
         self.ps_scripted_pick = [[255; 2]; 2];
         self.ps_original_idx = [[255; 2]; 2];
         self.ps_fainted_transform_moves = [[[u16::MAX; 4]; 2]; 2];
+        self.ps_lock_lent = [[u16::MAX; 2]; 2];
         for (side, choices) in [(SideRef::P1, p1), (SideRef::P2, p2)] {
             let n_active = self.format().active_count();
             let mut seen = [false; 2];
@@ -5693,8 +5712,12 @@ self.trigger_emergency_exits();
             let Some(mon) = self.side(a.side).active_mon(actor_slot as usize) else { continue };
             let copied = self.ps_fainted_transform_moves[a.side as usize][(actor_slot as usize).min(1)];
             let moves = if !mon.is_alive() && copied[0] != u16::MAX { copied } else { mon.moves };
+            // A called move's lock that ended this turn: the queued action keeps it.
+            let lent = self.ps_lock_lent[a.side as usize][(actor_slot as usize).min(1)];
             let move_id = if move_slot == crate::choice::STRUGGLE_MOVE_SLOT {
                 data::move_id::STRUGGLE
+            } else if move_slot == 3 && lent != u16::MAX && mon.lockin_turns == 0 && mon.moves[3] != lent {
+                lent
             } else {
                 match moves.get(move_slot as usize) {
                     Some(&id) if id != u16::MAX => id,
@@ -5982,6 +6005,7 @@ self.trigger_emergency_exits();
     /// Update, re-sort).
     #[cfg(feature = "ps-rng")]
     fn ps_run_instructed(&mut self, order: &mut ActionOrder, idx: usize, pending_kind: &[[u8; 2]; 2]) {
+        let unheld = std::mem::replace(&mut self.ps_instruct_unheld, u16::MAX);
         let Some(action) = self.ps_instruct_pending.take() else { return };
         if self.p1.is_defeated() || self.p2.is_defeated() {
             return;
@@ -6008,10 +6032,18 @@ self.trigger_emergency_exits();
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
         let saved_orig = self.instructed_track_orig(action);
-        let windowed = self.ps_spread_window(action, pending_kind, will_act);
+        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act);
         if !windowed {
             self.ps_inline_hit_updates = true;
-            self.resolve_move_with_pending(action, pending_kind, will_act);
+            if unheld != u16::MAX {
+                let target = match action.choice {
+                    Choice::Move { target, .. } => target,
+                    _ => None,
+                };
+                self.ps_run_unheld_move(action.side, action.actor_slot, unheld, target);
+            } else {
+                self.resolve_move_with_pending(action, pending_kind, will_act);
+            }
         }
         // A confused instructed mon's self-hit lands within this action
         // (data/conditions.ts confusion onBeforeMove): resolve the parked
@@ -6048,6 +6080,31 @@ self.trigger_emergency_exits();
         self.after_move_action(order, idx);
     }
 
+    /// `ps-rng` only: runMove for a move the mon doesn't hold (Instruct's
+    /// re-run of a called move, or the queued action of a called move's lock
+    /// that ended): activeMoveActions, getTarget, the BeforeMove checks, then
+    /// deductPP fails it with `cant|nopp` (sim/battle-actions.ts runMove).
+    #[cfg(feature = "ps-rng")]
+    fn ps_run_unheld_move(&mut self, side: SideRef, slot: u8, move_id: u16, target: Option<Target>) {
+        let Some(attacker) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).cloned() else { return };
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.move_actions = a.move_actions.saturating_add(1);
+            a.move_this_turn_result = crate::pokemon::MoveResult::Failed;
+        }
+        let _ = self.ps_get_target_draw(side, slot, move_id, target);
+        let m = self.moves()[move_id as usize];
+        // 253: no move slot (Disable / a Choice lock compare slots).
+        if matches!(self.check_pre_move_status(side, slot, move_id, 253, &m, &attacker, target), PreMoveOutcome::Abort) {
+            if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                a.volatiles.remove(crate::pokemon::VolatileKind::DestinyBond);
+            }
+            return;
+        }
+        self.p_move_cancel();
+        pmon!(self, "cant", side, slot, "|nopp|{}", crate::battle_protocol::move_name(move_id));
+        self.after_move_user = None;
+    }
+
     /// `ps-rng` only: the gen-8+ re-sort half of [`Battle::after_move_action`];
     /// the Update ([`Battle::ps_post_action_update`]) is drawn before any
     /// mid-turn switch.
@@ -6073,7 +6130,16 @@ self.trigger_emergency_exits();
         }
         self.ps_update_speed_all();
         if let Some(a) = instructed {
-            self.ps_resort_get_targets(&[a]);
+            if self.ps_instruct_unheld != u16::MAX {
+                let target = match a.choice {
+                    Choice::Move { target, .. } => target,
+                    _ => None,
+                };
+                self.ps_get_target_draw(a.side, a.actor_slot, self.ps_instruct_unheld, target);
+                self.ps_get_stat_ties(a.side, a.actor_slot, crate::ps_events::PsEvent::ModifySpe);
+            } else {
+                self.ps_resort_get_targets(&[a]);
+            }
         }
         let mut acts = [ScheduledAction { side: SideRef::P1, actor_slot: 0, choice: Choice::Pass { actor_slot: 0 } }; 4];
         let mut k = 0;
@@ -9868,6 +9934,18 @@ self.trigger_emergency_exits();
             Some(m) => m,
             None => return,
         };
+        // A called move's lock that ended earlier this turn (an Instruct re-ran
+        // it): the queued locked action still names that move, which the mon
+        // doesn't hold, so runMove's deductPP fails it (sim/battle-actions.ts).
+        #[cfg(feature = "ps-rng")]
+        if !called && move_slot == 3 && self.rng.is_ps() {
+            let lent = self.ps_lock_lent[actor_side as usize][(actor_slot as usize).min(1)];
+            if lent != u16::MAX && attacker.lockin_turns == 0 && attacker.moves[3] != lent {
+                self.ps_lock_lent[actor_side as usize][(actor_slot as usize).min(1)] = u16::MAX;
+                self.ps_run_unheld_move(actor_side, actor_slot, lent, target);
+                return;
+            }
+        }
         // Struggle is dispatched via the `STRUGGLE_MOVE_SLOT` sentinel (it is
         // not a real moveslot). Map it to `move_id::STRUGGLE`; all the
         // slot-keyed bookkeeping below (`pp.get(slot)`, `locked_move_slot`,
@@ -10307,6 +10385,13 @@ self.trigger_emergency_exits();
         if called {
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, ps_pick.or(ps_scripted_repick).or(target));
             self.spend_caller_pp(actor_side, actor_slot, extra);
+        }
+        // runMove's moveUsed runs for a locked move too (sim/battle-actions.ts
+        // runMove): a called move's lock makes it the user's lastMove.
+        if !called && move_locked && move_slot == 3 && attacker.borrowed_slot.0 != u16::MAX {
+            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                a.last_move_id = move_id;
+            }
         }
         if !called && !move_locked {
             self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
@@ -14043,7 +14128,14 @@ self.trigger_emergency_exits();
         let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
         a.lockin_turns = 0;
         a.lockin_move_slot = 255;
+        #[cfg(feature = "ps-rng")]
+        let lent = (a.borrowed_slot.0 != u16::MAX).then_some(a.moves[3]);
         a.release_borrowed_slot();
+        #[cfg(feature = "ps-rng")]
+        if let Some(id) = lent {
+            self.ps_lock_lent[side as usize][(slot as usize).min(1)] = id;
+        }
+        let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
         use crate::pokemon::VolatileKind as V;
         if a.lockin_true > 1 || !a.is_alive() || a.volatiles.has(V::Confusion) {
             return;
@@ -30242,12 +30334,16 @@ self.trigger_emergency_exits();
                     match self.side(ts).active_mon(tslot as usize) {
                         Some(t) if t.is_alive() => {
                             // `target.lastMove` by id; its real slot (getMoveData), or the
-                            // borrowed slot 3 a called lock still holds it in. A called move
-                            // the mon no longer holds anywhere isn't modelled: no re-run.
+                            // borrowed slot 3 a called lock still holds it in. A called
+                            // move has no moveSlot, so the PP check passes (data/moves.ts
+                            // instruct `moveSlot && moveSlot.pp <= 0`); one the mon no
+                            // longer holds anywhere re-runs only under Showdown's PRNG
+                            // (`ps_instruct_unheld`), and fails here otherwise.
                             let mid = t.last_move_id;
                             let (slot, pp) = match t.real_move_slot(mid) {
                                 Some((i, pp)) => (i as u8, pp),
-                                None if mid != u16::MAX && t.borrowed_slot.0 != u16::MAX && t.moves[3] == mid => (3, t.pp[3]),
+                                None if mid != u16::MAX && t.borrowed_slot.0 != u16::MAX && t.moves[3] == mid => (3, 1),
+                                None if mid != u16::MAX => (254, 1),
                                 None => (255, 0),
                             };
                             (slot, t.last_used_move_target, mid, pp)
@@ -30262,6 +30358,14 @@ self.trigger_emergency_exits();
                 if move_fails_instruct(last_slug) || pp_left == 0 {
                     return;
                 }
+                let unheld = last_slot == 254;
+                #[cfg(feature = "ps-rng")]
+                let unheld = unheld && !self.rng.is_ps();
+                if unheld {
+                    return;
+                }
+                let last_slot_unheld = last_slot == 254;
+                let last_slot = if last_slot_unheld { 3 } else { last_slot };
                 // Re-run the target's last move at the same target location.
                 let action = ScheduledAction {
                     side: ts,
@@ -30284,7 +30388,14 @@ self.trigger_emergency_exits();
                         let of = self.p_ident(actor_side, actor_slot);
                         pmon!(self, "-singleturn", ts, tslot, "|move: Instruct|[of] {of}");
                     }
-                    self.ps_resort_get_targets(&[action]);
+                    if last_slot_unheld {
+                        // resolveAction's getActionSpeed -> getTarget for the move itself.
+                        self.ps_get_target_draw(ts, tslot, last_move_id, dec_target(last_tgt_enc));
+                        self.ps_get_stat_ties(ts, tslot, crate::ps_events::PsEvent::ModifySpe);
+                        self.ps_instruct_unheld = last_move_id;
+                    } else {
+                        self.ps_resort_get_targets(&[action]);
+                    }
                     self.ps_instruct_pending = Some(action);
                     return;
                 }

@@ -184,6 +184,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("ps_status_fnt", serde_json::json!([0, 0])),
                     ("ps_status_missed", serde_json::json!(false)),
                     ("ps_twoturn_release", serde_json::json!([0, 0])),
+                    ("ps_lock_lent", serde_json::json!([[65535, 65535], [65535, 65535]])),
                 ] {
                     if battle.get(key) == Some(&rest) {
                         battle.as_object_mut().unwrap().remove(key);
