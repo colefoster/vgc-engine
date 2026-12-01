@@ -14089,6 +14089,18 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Pressure's extra PP for a move that fails in its TryMove / Try step,
+    /// after useMoveInner's Pressure charge. A called move's charge goes to the
+    /// calling move now and the returned extra is 0 (the lent slot is restored).
+    fn fail_pressure_extra(&mut self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>) -> u8 {
+        let extra = pressure_extra_pp(self, side, slot, m, target);
+        if self.called_from == u16::MAX {
+            return extra;
+        }
+        self.spend_caller_pp(side, slot, extra);
+        0
+    }
+
     /// Dancer (sim/battle-actions.ts runMove): after a dance move that did
     /// something, every other active Dancer that isn't semi-invulnerable
     /// copies it, slowest stored Speed first, once the faints so far are
@@ -19201,7 +19213,7 @@ self.trigger_emergency_exits();
                 // Pressure still applies — PS deducts the foe's extra PP in
                 // `useMove` (before the move's TryMove veto). See
                 // `pressure_extra_pp`.
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     // PS runMove's moveUsed (lastMove) precedes the onTry
@@ -19239,7 +19251,7 @@ self.trigger_emergency_exits();
                     self.p_attr("[still]");
                     pmon!(self, "-fail", actor_side, actor_slot, "|{}|[from] {from}", m.name);
                 }
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     mon.note_move_used(move_slot);
@@ -19264,7 +19276,7 @@ self.trigger_emergency_exits();
                 self.p_attr("[still]");
                 pmon!(self, "cant", actor_side, actor_slot, "|move: Heal Block|{}", m.name);
             }
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+            let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 mon.note_move_used(move_slot);
@@ -19313,7 +19325,7 @@ self.trigger_emergency_exits();
                 };
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     // PS runMove's moveUsed (lastMove) precedes the onTry
@@ -19344,7 +19356,7 @@ self.trigger_emergency_exits();
             });
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     mon.note_move_used(move_slot);
@@ -19388,7 +19400,7 @@ self.trigger_emergency_exits();
             && self.called_from == u16::MAX
         {
             self.p_move_cancel();
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+            let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 // Set last_used_move_slot to 255 so a third attempt
@@ -19459,7 +19471,7 @@ self.trigger_emergency_exits();
                 }
             }
             // Failure still ticks PP per PS (plus Pressure extra).
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+            let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 mon.note_move_used(move_slot);
