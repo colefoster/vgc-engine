@@ -2010,6 +2010,7 @@ impl Battle {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
+                    crate::ability::neutralizing_gas_end(self, side, slot, true);
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
                     self.gulp_missile_leave_field(side, slot);
@@ -7064,6 +7065,7 @@ self.trigger_emergency_exits();
             {
                 crate::ability::on_switch_out(self, side, actor_slot);
                 self.primal_weather_end(side, actor_slot);
+                crate::ability::neutralizing_gas_end(self, side, actor_slot, false);
                 // switchIn runs the leaving mon's ability End
                 // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`).
                 #[cfg(feature = "ps-rng")]

@@ -457,15 +457,21 @@ fn is_unsuppressable_ability(ability_id: u16) -> bool {
 /// implemented). When Gastro Acid lands, the two suppression sources must
 /// be tracked independently so lifting NG doesn't also lift a Gastro Acid.
 pub(crate) fn recompute_neutralizing_gas(battle: &mut Battle) {
+    recompute_neutralizing_gas_without(battle, None);
+}
+
+/// [`recompute_neutralizing_gas`], not counting a leaving holder's gas.
+fn recompute_neutralizing_gas_without(battle: &mut Battle, leaving: Option<(SideRef, u8)>) {
     let n = battle.format().active_count() as u8;
     // Any active Neutralizing Gas holder? NG is `cantsuppress`, so its own
     // flag is never set — a raw `ability_id` read is correct here (and
     // avoids the recursion PS guards against with the `!hasAbility` note).
     let ng_active = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
         (0..n).any(|slot| {
-            battle.side(s).active_mon(slot as usize).is_some_and(|m| {
-                m.is_alive() && m.ability_id == data::ability_id::NEUTRALIZINGGAS
-            })
+            leaving != Some((s, slot))
+                && battle.side(s).active_mon(slot as usize).is_some_and(|m| {
+                    m.is_alive() && m.ability_id == data::ability_id::NEUTRALIZINGGAS
+                })
         })
     });
     for s in [SideRef::P1, SideRef::P2] {
@@ -483,6 +489,53 @@ pub(crate) fn recompute_neutralizing_gas(battle: &mut Battle) {
                 // (data/moves.ts gastroacid; sim/pokemon.ts ignoringAbility).
                 m.ability_suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
             }
+        }
+    }
+}
+
+/// Neutralizing Gas onEnd (data/abilities.ts neutralizinggas): when the
+/// last holder leaves (switch-out, faint), `-end|<holder>|ability:
+/// Neutralizing Gas`, then every other active's ability restarts its
+/// onStart in speed order. `guard` (the faint path, which may run more than
+/// once) skips it unless some other active is still gassed.
+pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8, guard: bool) {
+    let n = battle.format().active_count() as u8;
+    let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
+    if m.ability_id != data::ability_id::NEUTRALIZINGGAS || m.ability_override != u16::MAX || m.transform_base.is_some() {
+        return;
+    }
+    let other_gas = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+        (0..n).any(|sl| {
+            (s, sl) != (side, slot)
+                && battle.side(s).active_mon(sl as usize).is_some_and(|o| o.is_alive() && o.ability_id == data::ability_id::NEUTRALIZINGGAS)
+        })
+    });
+    if other_gas {
+        return;
+    }
+    let gassed = |b: &Battle, s: SideRef, sl: u8| {
+        b.side(s).active_mon(sl as usize).is_some_and(|o| {
+            o.is_alive()
+                && o.ability_suppressed
+                && !o.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+        })
+    };
+    if guard && ![SideRef::P1, SideRef::P2].into_iter().any(|s| (0..n).any(|sl| (s, sl) != (side, slot) && gassed(battle, s, sl))) {
+        return;
+    }
+    pmon!(battle, "-end", side, slot, "|ability: Neutralizing Gas");
+    recompute_neutralizing_gas_without(battle, Some((side, slot)));
+    battle.sync_weather_terrain_cache();
+    let (order, k) = battle.actives_by_speed();
+    for &(s, sl) in &order[..k] {
+        if (s, sl) == (side, slot) {
+            continue;
+        }
+        let restart = battle.side(s).active_mon(sl as usize).is_some_and(|o| {
+            o.is_alive() && !is_unsuppressable_ability(o.ability_id) && !has_ability_shield(o)
+        });
+        if restart {
+            on_start(battle, s, sl);
         }
     }
 }
