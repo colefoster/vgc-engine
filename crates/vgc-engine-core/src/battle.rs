@@ -621,6 +621,13 @@ pub struct Battle {
     /// (bincode `to_bytes`/`from_bytes`). `default` keeps older JSON loading.
     #[serde(default)]
     pub fairy_lock_turns: u8,
+    /// A strong weather (data/conditions.ts primordialsea / desolateland /
+    /// deltastream): its kind in the high byte (1 Primordial Sea, carried as
+    /// `weather` Rain; 2 Desolate Land, as Sun; 3 Delta Stream, `weather`
+    /// None), and its `weatherState.source` (side * 8 + team index) in the
+    /// low. No duration. 0 = none.
+    #[serde(default)]
+    pub strong_weather: u16,
     /// Transient within-turn action-queue reorder request set by After You /
     /// Quash and consumed by the `step` action loop after each move
     /// resolves. `Some((side, slot, to_front))` re-positions the pending
@@ -1172,6 +1179,7 @@ impl Battle {
             spread_unhit: 0,
             spread_segmentable_defenders: 0,
             weather: crate::weather::Weather::None, weather_turns: 0,
+            strong_weather: 0,
             terrain: crate::terrain::Terrain::None, terrain_turns: 0,
             trick_room_turns: 0,
             gravity_turns: 0,
@@ -7654,7 +7662,17 @@ self.trigger_emergency_exits();
         actor_side: SideRef,
         actor_slot: u8,
     ) {
-        if self.weather == w {
+        if self.weather == w && self.strong_weather_kind() == 0 {
+            return;
+        }
+        if self.strong_weather_kind() != 0 {
+            let name = match w {
+                crate::weather::Weather::Rain => "Rain Dance",
+                crate::weather::Weather::Sun => "Sunny Day",
+                crate::weather::Weather::Sand => "Sandstorm",
+                _ => "Snowscape",
+            };
+            self.strong_weather_blocks(actor_side, actor_slot, None, name);
             return;
         }
         self.weather = w;
@@ -9335,6 +9353,25 @@ self.trigger_emergency_exits();
         //   <https://bulbapedia.bulbagarden.net/wiki/Dazzling_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Queenly_Majesty_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Armor_Tail_(Ability)>
+        // primordialsea / desolateland onTryMove (priority 1): a damaging Fire /
+        // Water move fails (data/conditions.ts), unless the weather is suppressed.
+        if m.category != 2 && matches!(self.strong_weather_kind(), 1 | 2) && self.effective_weather() != crate::weather::Weather::None {
+            let ty = crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
+                weather: self.effective_weather_for(actor_side, actor_slot),
+                terrain: self.terrain,
+                champions: self.champions,
+                ..DamageContext::default()
+            });
+            let (kind, ty_fail, from) = (self.strong_weather_kind(), if self.strong_weather_kind() == 1 { 1u8 } else { 2u8 }, if self.strong_weather_kind() == 1 { "Primordial Sea" } else { "Desolate Land" });
+            let _ = kind;
+            if ty == ty_fail {
+                if self.plog() {
+                    pmon!(self, "-fail", actor_side, actor_slot, "|{}|[from] {from}", m.name);
+                    self.p_attr("[still]");
+                }
+                return;
+            }
+        }
         if let Some(hs) = self.priority_block_holder(actor_side, &attacker, move_id, m, target) {
             // dazzling onFoeTryMove: `[still]`, then the holder's `cant`.
             if self.plog() {
@@ -18554,6 +18591,9 @@ self.trigger_emergency_exits();
         if old == data::ability_id::NEUTRALIZINGGAS {
             crate::ability::neutralizing_gas_end(self, side, slot);
         }
+        if Self::strong_weather_of(old) != 0 {
+            self.strong_weather_end(side, slot, old);
+        }
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             t.ability_override = ability;
             t.protean_used = false;
@@ -21365,12 +21405,13 @@ self.trigger_emergency_exits();
     /// removed; behavior is byte-identical.
     fn eot_weather_chip(&mut self) {
         // The weather's field handler (order 1): `[upkeep]`, or its end.
-        if self.plog() && self.weather != crate::weather::Weather::None {
+        if self.plog() && (self.weather != crate::weather::Weather::None || self.strong_weather_kind() != 0) {
             self.p_res(1, 0, None);
             if self.weather_turns == 1 {
                 self.p_push("|-weather|none".to_string());
             } else {
-                self.p_push(format!("|-weather|{}|[upkeep]", crate::battle_protocol::weather_id(self.weather)));
+                let label = self.weather_label();
+                self.p_push(format!("|-weather|{label}|[upkeep]"));
             }
         }
         // PS fieldEvent('Residual') (sim/battle.ts:515-521) decrements the
@@ -21392,7 +21433,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             let upkeep = match self.weather {
-                crate::weather::Weather::None => false,
+                crate::weather::Weather::None => self.strong_weather_kind() == 3,
                 crate::weather::Weather::Rain | crate::weather::Weather::Sun => true,
                 w => self.cached_weather == w,
             };
@@ -21644,6 +21685,117 @@ self.trigger_emergency_exits();
                 }
             }
         }
+    }
+
+    /// The strong weather's kind (see [`Battle::strong_weather`]), 0 = none.
+    pub(crate) fn strong_weather_kind(&self) -> u8 {
+        (self.strong_weather >> 8) as u8
+    }
+
+    /// The weather's protocol id: a strong weather's own.
+    pub(crate) fn weather_label(&self) -> &'static str {
+        match self.strong_weather_kind() {
+            1 => "PrimordialSea",
+            2 => "DesolateLand",
+            3 => "DeltaStream",
+            _ => crate::battle_protocol::weather_id(self.weather),
+        }
+    }
+
+    /// A strong-weather ability's kind.
+    pub(crate) fn strong_weather_of(ability: u16) -> u8 {
+        match ability {
+            data::ability_id::PRIMORDIALSEA => 1,
+            data::ability_id::DESOLATELAND => 2,
+            data::ability_id::DELTASTREAM => 3,
+            _ => 0,
+        }
+    }
+
+    /// setWeather from a Primordial Sea / Desolate Land / Delta Stream
+    /// holder's onStart (sim/field.ts setWeather): the same strong weather
+    /// already up does nothing; otherwise it replaces any weather, with
+    /// `-weather|<Id>|[from] ability: <Ability>|[of] <holder>`, and the
+    /// WeatherChange event.
+    pub(crate) fn start_strong_weather(&mut self, kind: u8, ability: u16, side: SideRef, slot: u8) {
+        if self.strong_weather_kind() == kind {
+            return;
+        }
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(0);
+        self.weather = match kind {
+            1 => crate::weather::Weather::Rain,
+            2 => crate::weather::Weather::Sun,
+            _ => crate::weather::Weather::None,
+        };
+        self.weather_turns = 0;
+        self.strong_weather = (kind as u16) << 8 | (side as u16 * 8 + idx as u16);
+        if self.plog() {
+            let of = self.p_ident(side, slot);
+            let label = self.weather_label();
+            let name = crate::battle_protocol::ability_name(ability);
+            self.p_push(format!("|-weather|{label}|[from] ability: {name}|[of] {of}"));
+        }
+        self.sync_weather_terrain_cache();
+        self.refresh_forecast_formes();
+        let (order, k) = self.actives_by_speed();
+        for &(s, sl) in &order[..k] {
+            crate::ability::refresh_paradox_booster(self, s, sl);
+        }
+    }
+
+    /// A strong-weather ability's End (data/abilities.ts primordialsea
+    /// onEnd et al.): if its holder is the weather's source, another active
+    /// holder of it takes over, or the weather clears (`-weather|none`).
+    pub(crate) fn strong_weather_end(&mut self, side: SideRef, slot: u8, ability: u16) {
+        let kind = Self::strong_weather_of(ability);
+        if kind == 0 || self.strong_weather_kind() != kind {
+            return;
+        }
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        if (self.strong_weather & 0xff) != side as u16 * 8 + idx as u16 {
+            return;
+        }
+        let n = self.format().active_count() as u8;
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..n {
+                if (s, sl) == (side, slot) {
+                    continue;
+                }
+                if let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| m.is_alive() && m.effective_ability_id() == ability) {
+                    let _ = m;
+                    let i = self.side(s).active[sl as usize];
+                    self.strong_weather = (kind as u16) << 8 | (s as u16 * 8 + i as u16);
+                    return;
+                }
+            }
+        }
+        self.strong_weather = 0;
+        self.weather_turns = 0;
+        plog!(self, "|-weather|none");
+        self.end_weather();
+    }
+
+    /// A normal weather's setWeather while a strong one is up: the strong
+    /// weather's onAnySetWeather refuses it, with a line naming it
+    /// (sim/field.ts setWeather). `Some(ability)` for an ability's attempt,
+    /// `None` for a move's (its user and name given).
+    pub(crate) fn strong_weather_blocks(&mut self, side: SideRef, slot: u8, ability: Option<u16>, move_name: &str) -> bool {
+        let id = match self.strong_weather_kind() {
+            1 => "primordialsea",
+            2 => "desolateland",
+            3 => "deltastream",
+            _ => return false,
+        };
+        if self.plog() {
+            match ability {
+                Some(a) => {
+                    let name = crate::battle_protocol::ability_name(a);
+                    pmon!(self, "-ability", side, slot, "|{name}|[from] {id}|[fail]");
+                }
+                None => pmon!(self, "-fail", side, slot, "|{move_name}|[from] {id}"),
+            }
+        }
+        true
     }
 
     fn end_weather(&mut self) {
@@ -26725,6 +26877,13 @@ self.trigger_emergency_exits();
                     // ...then runs the ability's End (data/moves.ts gastroacid).
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && current_ability(t) == data::ability_id::NEUTRALIZINGGAS) {
                         crate::ability::neutralizing_gas_end(self, opp, slot);
+                    }
+                    if let Some(ab) = self.side(opp).active_mon(slot as usize).filter(|t| t.is_alive()).map(current_ability).filter(|&a| Self::strong_weather_of(a) != 0) {
+                        // End runs after the volatile is on: the holder no longer counts.
+                        if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
+                            t.ability_suppressed = true;
+                        }
+                        self.strong_weather_end(opp, slot, ab);
                     }
                     if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
                         t.unnerved = false;
@@ -56651,6 +56810,10 @@ mod battle_ps_damage_tests;
 mod r11_tests;
 
 /// serde `skip_serializing_if` for a counter that is new to the format.
+pub(crate) fn is_zero_u16(v: &u16) -> bool {
+    *v == 0
+}
+
 pub(crate) fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }

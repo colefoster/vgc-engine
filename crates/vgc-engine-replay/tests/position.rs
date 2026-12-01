@@ -165,6 +165,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("receiver_possible", serde_json::Value::Null),
                     ("turn_keys", serde_json::json!({"qc_bump": [[0, 0], [0, 0]], "frac": [[0, 0], [0, 0]], "bias": [[0, 0], [0, 0]]})),
                     // ps-rng only.
+                    ("strong_weather", serde_json::json!(0)),
                     ("ps_action_live", serde_json::json!(0)),
                     ("ps_charge_volatile", serde_json::json!([0, 0])),
                     ("ps_commit_megas", serde_json::json!([[[0, 0], [0, 0], [0, 0], [0, 0]], 0])),

@@ -419,6 +419,9 @@ struct CanonicalBattleView<'a> {
     // Skipped while 0 so every Fairy-Lock-free hash is unchanged.
     #[serde(skip_serializing_if = "crate::battle::is_zero_u8")]
     fairy_lock_turns: u8,
+    // Skipped while 0 so every hash without a strong weather is unchanged.
+    #[serde(skip_serializing_if = "crate::battle::is_zero_u16")]
+    strong_weather: u16,
     // The opt-in ally-target action space: a transposition table must not
     // mix nodes expanded with and without it. Skipped while off so every
     // existing hash is unchanged.
@@ -529,6 +532,7 @@ impl Battle {
             magic_room_turns: self.magic_room_turns,
             wonder_room_turns: self.wonder_room_turns,
             fairy_lock_turns: self.fairy_lock_turns,
+            strong_weather: self.strong_weather,
             future_pending: &self.future_pending,
             wish_pending: &self.wish_pending,
             turn: self.turn,

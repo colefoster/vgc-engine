@@ -339,7 +339,8 @@ fn refresh_paradox_booster_inner(battle: &mut Battle, side: SideRef, slot: u8) {
         _ => return,
     };
     let trigger = match ability_id {
-        data::ability_id::PROTOSYNTHESIS => matches!(battle.effective_weather(), crate::weather::Weather::Sun),
+        // isWeather('sunnyday'): Desolate Land doesn't count (data/abilities.ts).
+        data::ability_id::PROTOSYNTHESIS => matches!(battle.effective_weather(), crate::weather::Weather::Sun) && battle.strong_weather_kind() != 2,
         data::ability_id::QUARKDRIVE => matches!(battle.terrain, crate::terrain::Terrain::Electric),
         _ => return,
     };
@@ -392,7 +393,7 @@ fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, slot: u8) {
         return;
     }
     let trigger_active = match ability_id {
-        data::ability_id::PROTOSYNTHESIS => matches!(battle.effective_weather(), crate::weather::Weather::Sun),
+        data::ability_id::PROTOSYNTHESIS => matches!(battle.effective_weather(), crate::weather::Weather::Sun) && battle.strong_weather_kind() != 2,
         data::ability_id::QUARKDRIVE => matches!(battle.terrain, crate::terrain::Terrain::Electric),
         _ => return,
     };
@@ -822,6 +823,23 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             }
         }
     }
+    // ...and ends the strong weathers' abilities (their End: the weather clears
+    // unless another unsuppressed holder keeps it).
+    if ability_id == data::ability_id::NEUTRALIZINGGAS {
+        let n = battle.format().active_count() as u8;
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..n {
+                let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
+                if has_ability_shield(m) || m.commanding {
+                    continue;
+                }
+                let ab = current_ability(m);
+                if Battle::strong_weather_of(ab) != 0 {
+                    battle.strong_weather_end(s, sl, ab);
+                }
+            }
+        }
+    }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
     if ability_id == data::ability_id::SUPREMEOVERLORD {
@@ -866,9 +884,21 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::ability_id::SNOWWARNING => Some(crate::weather::Weather::Snow),
         _ => None,
     };
+    // Primordial Sea / Desolate Land / Delta Stream onStart (data/abilities.ts).
+    let strong = Battle::strong_weather_of(ability_id);
+    if strong != 0 {
+        battle.start_strong_weather(strong, ability_id, side, slot);
+    }
+    // A strong weather's onAnySetWeather refuses the others (sim/field.ts setWeather).
+    let new_weather = match new_weather {
+        Some(_) if battle.strong_weather_kind() != 0 => {
+            battle.strong_weather_blocks(side, slot, Some(ability_id), "");
+            None
+        }
+        w => w,
+    };
     if let Some(w) = new_weather {
-        // Replace the current weather. Strong-weather override rules
-        // (Primal Rain etc.) don't apply in this format.
+        // Replace the current weather.
         if battle.weather != w {
             battle.weather = w;
             // The weather's onFieldStart (data/conditions.ts:498-503 et al.).
@@ -2103,6 +2133,7 @@ pub fn on_damaging_hit(
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Sand_Spit_(Ability)>.
     if ability_id == data::ability_id::SANDSPIT
         && battle.weather != crate::weather::Weather::Sand
+        && !battle.strong_weather_blocks(target_side, target_slot, Some(ability_id), "")
     {
         battle.weather = crate::weather::Weather::Sand;
         // PR-LC1: weather field changed — refresh cache.
