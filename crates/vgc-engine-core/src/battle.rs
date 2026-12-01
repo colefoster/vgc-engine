@@ -15076,8 +15076,14 @@ self.trigger_emergency_exits();
                 && t.effective_ability_id() == data::ability_id::PICKPOCKET
                 && t.item_id == u16::MAX
                 && !t.pending_self_switch()
-        });
-        if !holder_ready {
+        }) && !self.force_switch_flags[tside as usize][(tslot as usize).min(1)];
+        // Dragon Tail / Circle Throw set forceSwitchFlag in the hit, ahead of
+        // AfterMoveSecondary (sim/battle-actions.ts forceSwitch); the engine
+        // sets it after, so ask the same question here.
+        let dragged = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
+            && self.has_eligible_bench(tside)
+            && self.can_be_dragged_out(tside, tslot, self.move_breaks_mold(source_side, source_slot));
+        if !holder_ready || dragged {
             return;
         }
         // source.takeItem(target): Sticky Hold and items a mon can't lose keep it.
