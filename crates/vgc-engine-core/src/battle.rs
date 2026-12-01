@@ -19931,7 +19931,14 @@ self.trigger_emergency_exits();
                     self.dancing = true;
                     self.called_from = called;
                 } else {
-                    self.p_move_announce(actor_side, actor_slot, move_id, attacker, target);
+                    // Not lockedmove's or a calling move's `[from]` either: a
+                    // locked Outrage meets the old lock once Magic Room ends.
+                    let mut unlocked = attacker.clone();
+                    unlocked.lockin_turns = 0;
+                    unlocked.charging_turns = 0;
+                    let called = std::mem::replace(&mut self.called_from, u16::MAX);
+                    self.p_move_announce(actor_side, actor_slot, move_id, &unlocked, target);
+                    self.called_from = called;
                 }
                 self.p_attr("[still]");
                 pmon!(self, "-fail", actor_side, actor_slot);
