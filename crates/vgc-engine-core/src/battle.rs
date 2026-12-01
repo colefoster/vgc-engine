@@ -31806,7 +31806,9 @@ fn prankster_immunity_is_known(slug: &str, target: Option<&crate::pokemon::Pokem
         "toxic" | "poisonpowder" | "poisongas" => Status::Poison,
         _ => return false,
     };
-    target.is_some_and(|t| is_type_immune_to_status(t.effective_types(), status))
+    // `target.illusion ||`: an Illusion holder always gets the hint
+    // (sim/battle-actions.ts hitStepTryImmunity).
+    target.is_some_and(|t| t.illusion == 255 && is_type_immune_to_status(t.effective_types(), status))
 }
 
 fn is_type_immune_to_status((types, n): ([u8; 2], u8), status: Status) -> bool {
