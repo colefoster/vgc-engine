@@ -24640,6 +24640,7 @@ self.trigger_emergency_exits();
                         | data::ability_id::HARVEST
                         | data::ability_id::SPEEDBOOST
                         | data::ability_id::MOODY
+                        | data::ability_id::BADDREAMS
                 )
             });
         let (group, g) = self.res_group(&[rf::UPROAR, rf::ABIL28, rf::ITEM28]);

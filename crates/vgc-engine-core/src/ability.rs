@@ -1721,6 +1721,39 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
         _ => return,
     };
 
+    // Bad Dreams — data/abilities.ts baddreams onResidual (order 28, sub 2):
+    // each foe asleep or with Comatose loses baseMaxhp / 8, through the Damage
+    // event (Magic Guard blocks it).
+    if ability_id == data::ability_id::BADDREAMS {
+        let foe = side.opposing();
+        for fs in 0..battle.format().active_count() as u8 {
+            let (chip, magic_guard) = match battle.side(foe).active_mon(fs as usize) {
+                Some(m)
+                    if m.is_alive()
+                        && (m.status == crate::pokemon::Status::Sleep || m.effective_ability_id() == data::ability_id::COMATOSE) =>
+                {
+                    ((m.stats.hp / 8).max(1), has_magic_guard(m))
+                }
+                _ => continue,
+            };
+            battle.ps_damage_event_with(rng, (foe, fs));
+            if magic_guard {
+                continue;
+            }
+            if let Some(m) = battle.side_mut(foe).active_mon_mut(fs as usize) {
+                m.current_hp = m.current_hp.saturating_sub(chip);
+                if m.current_hp == 0 {
+                    m.fainted = true;
+                }
+            }
+            if battle.plog() {
+                let of = battle.p_ident(side, slot);
+                battle.p_damage(foe, fs, &format!("|[from] ability: Bad Dreams|[of] {of}"));
+            }
+        }
+        return;
+    }
+
     // Pickup — PS data/abilities.ts:3262-3279 (onResidualOrder 28, sub 2):
     // with no item, take the lastItem of a random adjacent active mon that
     // used its item this turn (`this.sample`, one draw even for a single
