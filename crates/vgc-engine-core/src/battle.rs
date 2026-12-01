@@ -29513,9 +29513,15 @@ self.trigger_emergency_exits();
                 let (last_slot, last_tgt_enc, last_move_id, pp_left) =
                     match self.side(ts).active_mon(tslot as usize) {
                         Some(t) if t.is_alive() => {
-                            let slot = t.last_used_move_slot;
-                            let mid = t.moves.get(slot as usize).copied().unwrap_or(u16::MAX);
-                            let pp = t.pp.get(slot as usize).copied().unwrap_or(0);
+                            // `target.lastMove` by id; its real slot (getMoveData), or the
+                            // borrowed slot 3 a called lock still holds it in. A called move
+                            // the mon no longer holds anywhere isn't modelled: no re-run.
+                            let mid = t.last_move_id;
+                            let (slot, pp) = match t.real_move_slot(mid) {
+                                Some((i, pp)) => (i as u8, pp),
+                                None if mid != u16::MAX && t.borrowed_slot.0 != u16::MAX && t.moves[3] == mid => (3, t.pp[3]),
+                                None => (255, 0),
+                            };
                             (slot, t.last_used_move_target, mid, pp)
                         }
                         _ => return,
