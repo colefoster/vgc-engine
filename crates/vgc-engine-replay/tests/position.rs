@@ -175,6 +175,8 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("ps_commit_teras", serde_json::json!([[[0, 0], [0, 0], [0, 0], [0, 0]], 0])),
                     ("ps_fainted_transform_moves", serde_json::json!([[[65535, 65535, 65535, 65535], [65535, 65535, 65535, 65535]], [[65535, 65535, 65535, 65535], [65535, 65535, 65535, 65535]]])),
                     ("ps_hit_dead", serde_json::json!(0)),
+                    ("ps_update_gone", serde_json::json!([0, 0, 0, 0])),
+                    ("tera_shifted", serde_json::json!(0)),
                     ("ps_loop_hits", serde_json::json!(0)),
                     ("ps_move_used", serde_json::json!(false)),
                     ("ps_scripted_pick", serde_json::json!([[255, 255], [255, 255]])),

@@ -2235,7 +2235,7 @@ pub(crate) fn on_damaging_hit_parts(
     // <https://bulbapedia.bulbagarden.net/wiki/Weak_Armor_(Ability)>.
     if ability_id == data::ability_id::WEAKARMOR
         && target_alive
-        && data::MOVES[move_id as usize].category == 0
+        && battle.hit_category(attacker_side, attacker_slot, move_id) == 0
     {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
         battle.apply_boosts(target_side, target_slot, &[(1, -1), (4, 2)], target_side, target_slot);
@@ -2297,7 +2297,7 @@ pub(crate) fn on_damaging_hit_parts(
     // even on a KO hit (PS has no `!target.hp` gate) and regardless of
     // contact. `move.category` Physical = 0. Glimmora signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Toxic_Debris_(Ability)>.
-    if ability_id == data::ability_id::TOXICDEBRIS && data::MOVES[move_id as usize].category == 0 {
+    if ability_id == data::ability_id::TOXICDEBRIS && battle.hit_category(attacker_side, attacker_slot, move_id) == 0 {
         // The attacker's side, or its foes' side when an ally hit the holder.
         let side = if attacker_side == target_side { attacker_side.opposing() } else { attacker_side };
         // toxicdebris onDamagingHit (data/abilities.ts toxicdebris).

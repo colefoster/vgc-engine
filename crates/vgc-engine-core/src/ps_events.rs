@@ -45,6 +45,51 @@ pub(crate) enum PsPrefix {
 type Key = (i64, i64, i64);
 const CAP: usize = 32;
 
+/// What a collected handler belongs to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum PsHandlerKind {
+    Status,
+    Volatile,
+    Ability,
+    Item,
+    SideCondition,
+    Weather,
+    Terrain,
+}
+
+/// One collected handler: its sort key, what it is, and its holder (the
+/// target's side for a side condition; unused for the field's).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PsHandler {
+    pub key: Key,
+    pub kind: PsHandlerKind,
+    pub prefix: PsPrefix,
+    pub side: SideRef,
+    pub slot: u8,
+}
+
+const NO_HANDLER: PsHandler =
+    PsHandler { key: (0, 0, 0), kind: PsHandlerKind::Status, prefix: PsPrefix::On, side: SideRef::P1, slot: 0 };
+
+/// A runEvent's handler list in run order ([`Battle::ps_event_order`]).
+pub(crate) struct PsHandlers {
+    pub list: [PsHandler; CAP],
+    pub n: usize,
+}
+
+impl PsHandlers {
+    fn push(&mut self, h: PsHandler) {
+        if self.n < CAP {
+            self.list[self.n] = h;
+            self.n += 1;
+        }
+    }
+
+    pub(crate) fn iter(&self) -> impl Iterator<Item = &PsHandler> {
+        self.list[..self.n].iter()
+    }
+}
+
 impl Battle {
     /// `runEvent(ev, target, source)`'s speedSort draws.
     #[track_caller]
@@ -59,81 +104,110 @@ impl Battle {
         if !self.rng.is_ps() {
             return;
         }
-        let mut h = [(0i64, 0i64, 0i64); CAP];
-        let mut n = 0usize;
+        let _ = self.ps_event_order(ev, target, source, op);
+    }
+
+    /// `runEvent(ev, target, source)`'s handlers in the order it runs them:
+    /// collected as findEventHandlers does, then speedSort (sim/battle.ts),
+    /// whose tied runs shuffle with PS draws under `ps-rng` (none otherwise).
+    #[track_caller]
+    pub(crate) fn ps_event_order(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>, op: &'static str) -> PsHandlers {
+        let mut h = PsHandlers { list: [NO_HANDLER; CAP], n: 0 };
         let (ts, tslot) = (target.0, target.1 as usize);
         let n_active = self.format().active_count().min(2);
-        self.ps_mon_handlers(ev, PsPrefix::On, ts, tslot, &mut h, &mut n);
+        self.ps_mon_handlers(ev, PsPrefix::On, ts, tslot, &mut h);
         // alliesAndSelf / foes: the living actives (sim/side.ts allies).
         for (side, pre) in [(ts, PsPrefix::Ally), (ts.opposing(), PsPrefix::Foe)] {
             for slot in 0..n_active {
                 if self.side(side).active_mon(slot).is_some_and(|m| m.current_hp > 0) {
-                    self.ps_mon_handlers(ev, pre, side, slot, &mut h, &mut n);
-                    self.ps_mon_handlers(ev, PsPrefix::Any, side, slot, &mut h, &mut n);
+                    self.ps_mon_handlers(ev, pre, side, slot, &mut h);
+                    self.ps_mon_handlers(ev, PsPrefix::Any, side, slot, &mut h);
                 }
             }
         }
         if let Some((ss, sslot)) = source {
-            self.ps_mon_handlers(ev, PsPrefix::Source, ss, sslot as usize, &mut h, &mut n);
+            self.ps_mon_handlers(ev, PsPrefix::Source, ss, sslot as usize, &mut h);
         }
-        let mut push = |k: Key| {
-            if n < CAP {
-                h[n] = k;
-                n += 1;
-            }
-        };
+        let field = |key: Key, kind: PsHandlerKind| PsHandler { key, kind, prefix: PsPrefix::On, side: ts, slot: 0 };
         // Side conditions on the target's side: no holder Speed, subOrder 4
         // (Tailwind's onModifySpe, Safeguard's onTryAddVolatile).
         let c = self.side(ts).conditions;
         if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0) || (ev == PsEvent::TryAddVolatile && c.safeguard_turns > 0) {
-            push((0, 0, 4));
+            h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
         }
         // Field: weather (effectType Weather, subOrder 5) and terrain
         // (effectType Terrain, which resolvePriority gives no subOrder).
         use crate::terrain::Terrain;
         use crate::weather::Weather;
         match (ev, self.weather) {
-            (PsEvent::ModifySpD, Weather::Sand) | (PsEvent::ModifyDef, Weather::Snow) => push((10, 0, 5)),
+            (PsEvent::ModifySpD, Weather::Sand) | (PsEvent::ModifyDef, Weather::Snow) => h.push(field((10, 0, 5), PsHandlerKind::Weather)),
             _ => {}
         }
         match (ev, self.terrain) {
             (_, Terrain::None) => {}
-            (PsEvent::BasePower, _) => push((6, 0, 0)),
-            (PsEvent::TryAddVolatile, Terrain::Electric | Terrain::Misty) => push((0, 0, 0)),
+            (PsEvent::BasePower, _) => h.push(field((6, 0, 0), PsHandlerKind::Terrain)),
+            (PsEvent::TryAddVolatile, Terrain::Electric | Terrain::Misty) => h.push(field((0, 0, 0), PsHandlerKind::Terrain)),
             _ => {}
         }
-        let list = &mut h[..n];
-        list.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
-        let mut st = 0;
-        while st < n {
-            let mut end = st + 1;
-            while end < n && list[end] == list[st] {
-                end += 1;
+        self.ps_speed_sort(&mut h, op);
+        h
+    }
+
+    /// PS speedSort (sim/battle.ts): a selection sort by (priority desc,
+    /// speed desc, subOrder asc) that swaps each pass's best run into place
+    /// and shuffles it (sim/prng.ts shuffle: `random(i, end)` per position
+    /// but the last) when it has more than one handler.
+    #[track_caller]
+    fn ps_speed_sort(&mut self, h: &mut PsHandlers, op: &'static str) {
+        let cmp = |a: &Key, b: &Key| b.0.cmp(&a.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2));
+        let n = h.n;
+        let mut sorted = 0;
+        while sorted + 1 < n {
+            let mut next = [0u8; CAP];
+            let mut k = 1usize;
+            next[0] = sorted as u8;
+            for i in sorted + 1..n {
+                match cmp(&h.list[next[0] as usize].key, &h.list[i].key) {
+                    std::cmp::Ordering::Less => {}
+                    std::cmp::Ordering::Greater => {
+                        next[0] = i as u8;
+                        k = 1;
+                    }
+                    std::cmp::Ordering::Equal => {
+                        next[k] = i as u8;
+                        k += 1;
+                    }
+                }
             }
-            for i in st..end - 1 {
-                let _ = self.rng.ps_random_range(op, i as u32, end as u32);
+            for (i, &idx) in next[..k].iter().enumerate() {
+                if idx as usize != sorted + i {
+                    h.list.swap(sorted + i, idx as usize);
+                }
             }
-            st = end;
+            if k > 1 && self.rng.is_ps() {
+                for i in sorted..sorted + k - 1 {
+                    let j = self.rng.ps_random_range(op, i as u32, (sorted + k) as u32) as usize;
+                    if j != i {
+                        h.list.swap(i, j);
+                    }
+                }
+            }
+            sorted += k;
         }
     }
 
     /// findPokemonEventHandlers(mon, `on<pre><ev>`): status (subOrder 0),
     /// volatiles (2), ability (7), item (8), on the holder's cached Speed.
-    fn ps_mon_handlers(&self, ev: PsEvent, pre: PsPrefix, side: SideRef, slot: usize, h: &mut [Key; CAP], n: &mut usize) {
+    fn ps_mon_handlers(&self, ev: PsEvent, pre: PsPrefix, side: SideRef, slot: usize, h: &mut PsHandlers) {
         let Some(m) = self.side(side).active_mon(slot) else { return };
         let spe = self.ps_speed(side, slot).unwrap_or(0);
-        let mut push = |k: Key| {
-            if *n < CAP {
-                h[*n] = k;
-                *n += 1;
-            }
-        };
+        let mut push = |key: Key, kind: PsHandlerKind| h.push(PsHandler { key, kind, prefix: pre, side, slot: slot as u8 });
         use crate::pokemon::VolatileKind as V;
         use PsEvent as E;
         if pre == PsPrefix::On {
             // par onModifySpePriority -101 (data/conditions.ts).
             if ev == E::ModifySpe && m.status == crate::pokemon::Status::Paralysis {
-                push((-101, spe, 0));
+                push((-101, spe, 0), PsHandlerKind::Status);
             }
             // Volatiles: flashfire, protosynthesis / quarkdrive (every stat
             // event; the callback picks the stat), unburden, helpinghand,
@@ -151,16 +225,16 @@ impl Battle {
             };
             for (on, p) in vol {
                 if on {
-                    push((p, spe, 2));
+                    push((p, spe, 2), PsHandlerKind::Volatile);
                 }
             }
         }
         let ability = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
         if let Some(p) = ps_ability_handler(ev, pre, ability) {
-            push((p, spe, 7));
+            push((p, spe, 7), PsHandlerKind::Ability);
         }
         if let Some(p) = ps_item_handler(ev, pre, m.item_id) {
-            push((p, spe, 8));
+            push((p, spe, 8), PsHandlerKind::Item);
         }
     }
 
@@ -233,16 +307,20 @@ impl Battle {
     /// eachEvent('Update') then runs runEvent('Update') on each active in
     /// turn (sim/battle.ts eachEvent), which sorts that mon's own onUpdate
     /// handlers (Update takes no prefixed ones). Its Attract, Syrup Bomb and
-    /// Telekinesis volatiles (subOrder 2, its Speed) tie with each other.
+    /// Telekinesis volatiles (subOrder 2, its Speed) tie with each other,
+    /// with the ones this Update's own handlers already ended
+    /// ([`Battle::ps_update_gone`]).
     pub(crate) fn ps_update_volatile_ties(&mut self) {
         if !self.rng.is_ps() {
             return;
         }
         use crate::pokemon::VolatileKind as V;
+        let gone = std::mem::take(&mut self.ps_update_gone);
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) {
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0) else { continue };
-                let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32;
+                let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32
+                    + gone[side as usize * 2 + slot] as u32;
                 for i in 0..n.saturating_sub(1) {
                     let _ = self.rng.ps_random_range("shuffle", i, n);
                 }
