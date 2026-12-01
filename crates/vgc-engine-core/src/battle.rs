@@ -15546,6 +15546,17 @@ self.trigger_emergency_exits();
             (t.item_id != u16::MAX && !t.holds_own_mega_stone()).then_some(t.item_id)
         });
         let Some(item) = item else { return };
+        // thief onAfterHit's singleEvent('TakeItem', yourItem, ..., source): the
+        // item's onTakeItem against the thief, so a Mega Stone can't go to its own
+        // species. takeItem already ran (Unburden latched); the target gets it back.
+        if !self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| item_takeable(item, a)) {
+            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
+            }
+            return;
+        }
         if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
             t.item_id = u16::MAX;
             t.sync_can_mega_evolve();
@@ -32546,7 +32557,7 @@ fn held_item_is_swappable(mon: &Pokemon) -> bool {
 /// The item's onTakeItem with `mon` as the Pokemon it is checked against:
 /// its holder when taken, the receiver when Trick / Switcheroo hands it
 /// over (data/moves.ts trick `singleEvent('TakeItem', myItem, ..., target)`).
-fn item_takeable(item_id: u16, mon: &Pokemon) -> bool {
+pub(crate) fn item_takeable(item_id: u16, mon: &Pokemon) -> bool {
     if item_id == u16::MAX {
         return true;
     }

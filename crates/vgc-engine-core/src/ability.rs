@@ -3251,6 +3251,16 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                     p.unburden_active = true;
                 }
             }
+            // symbiosis's singleEvent('TakeItem', myItem, ..., pokemon): the item's
+            // onTakeItem against the recipient (a Mega Stone can't go to its own
+            // species); the donor keeps it then.
+            if !battle.side(side).active_mon(slot as usize).is_some_and(|r| crate::battle::item_takeable(partner_item, r)) {
+                if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
+                    p.item_id = partner_item;
+                    p.sync_can_mega_evolve();
+                }
+                break;
+            }
             // Recipient receives the donated item.
             if let Some(r) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 r.gain_item(partner_item);
