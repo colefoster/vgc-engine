@@ -25581,6 +25581,7 @@ self.trigger_emergency_exits();
                 let s = self.side_mut(actor_side);
                 if s.conditions.tailwind_turns == 0 {
                     s.conditions.tailwind_turns = 4;
+                    s.conditions.note_res_cond(4);
                 }
             }
             data::move_id::SAFEGUARD => {
@@ -25594,6 +25595,7 @@ self.trigger_emergency_exits();
                 let s = self.side_mut(actor_side);
                 if s.conditions.safeguard_turns == 0 {
                     s.conditions.safeguard_turns = 5;
+                    s.conditions.note_res_cond(2);
                 }
             }
             data::move_id::MIST => {
@@ -25605,6 +25607,7 @@ self.trigger_emergency_exits();
                 let s = self.side_mut(actor_side);
                 if s.conditions.mist_turns == 0 {
                     s.conditions.mist_turns = 5;
+                    s.conditions.note_res_cond(3);
                 }
             }
             data::move_id::WIDEGUARD | data::move_id::QUICKGUARD => {
@@ -26052,6 +26055,7 @@ self.trigger_emergency_exits();
                 let s = self.side_mut(actor_side);
                 if s.conditions.reflect_turns == 0 {
                     s.conditions.reflect_turns = dur;
+                    s.conditions.note_res_cond(0);
                 }
             }
             data::move_id::LIGHTSCREEN => {
@@ -26062,6 +26066,7 @@ self.trigger_emergency_exits();
                 let s = self.side_mut(actor_side);
                 if s.conditions.light_screen_turns == 0 {
                     s.conditions.light_screen_turns = dur;
+                    s.conditions.note_res_cond(1);
                 }
             }
             data::move_id::SUBSTITUTE => {
@@ -26120,6 +26125,7 @@ self.trigger_emergency_exits();
                 let s = self.side_mut(actor_side);
                 if s.conditions.aurora_veil_turns == 0 {
                     s.conditions.aurora_veil_turns = dur;
+                    s.conditions.note_res_cond(5);
                 }
             }
             // Status-inflicting status moves. PS data/moves.ts marks each
@@ -26469,6 +26475,8 @@ self.trigger_emergency_exits();
                 swap_cond!(stealth_rock);
                 swap_cond!(toxic_spikes_layers);
                 swap_cond!(hazard_order);
+                #[cfg(feature = "ps-rng")]
+                swap_cond!(res_order);
                 swap_cond!(spikes_layers);
                 swap_cond!(sticky_web);
                 plog!(self, "|-swapsideconditions");

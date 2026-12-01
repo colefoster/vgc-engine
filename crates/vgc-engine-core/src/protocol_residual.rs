@@ -147,14 +147,29 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             let s = side as u8;
             let c = self.side(side).conditions;
-            for (turns, sub) in [
+            #[allow(unused_mut)]
+            let mut conds = [
                 (c.reflect_turns, 1u8),
                 (c.light_screen_turns, 2),
                 (c.safeguard_turns, 3),
                 (c.mist_turns, 4),
                 (c.tailwind_turns, 5),
                 (c.aurora_veil_turns, 10),
-            ] {
+            ];
+            // In the order they went up (PS sideConditions key order).
+            #[cfg(feature = "ps-rng")]
+            {
+                let mut keyed = [(0u8, 0usize); 6];
+                for (i, k) in keyed.iter_mut().enumerate() {
+                    *k = (c.res_order[i], i);
+                }
+                keyed.sort();
+                let base = conds;
+                for (dst, &(_, i)) in conds.iter_mut().zip(keyed.iter()) {
+                    *dst = base[i];
+                }
+            }
+            for (turns, sub) in conds {
                 if turns > 0 {
                     push(&mut e, (26, 0, 0, sub as i64), ResId::Side(s, sub), turns == 1, false);
                 }
