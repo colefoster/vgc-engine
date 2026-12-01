@@ -577,6 +577,10 @@ pub struct Battle {
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
+    /// A confusion self-hit broke a Disguise: its onUpdate bust waits for
+    /// runAction's Update, after that action's faintMessages.
+    #[serde(skip)]
+    pending_disguise_bust: Option<(SideRef, u8)>,
     /// The last called move's own result: the caller's useMove keeps it
     /// (sim/battle-actions.ts useMove `oldMoveResult`).
     #[serde(skip)]
@@ -1221,6 +1225,7 @@ impl Battle {
             ps_fling_update_tie: false,
             called_ran: false,
             called_result: None,
+            pending_disguise_bust: None,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
             fling_pending: None,
@@ -3731,6 +3736,7 @@ self.trigger_emergency_exits();
                     if ran {
                         self.after_move_action(&mut order, idx);
                     }
+                    self.run_pending_disguise_bust();
                     #[cfg(feature = "ps-rng")]
                     self.ps_run_instructed(&mut order, idx, &pending_kind);
                     idx += 1;
@@ -3773,6 +3779,7 @@ self.trigger_emergency_exits();
                 }
                 if self.decision_phases { self.apply_self_switches(p1, p2); }
                 self.after_move_action(&mut order, idx);
+                self.run_pending_disguise_bust();
                 idx += 1;
                 cursor.phase = StepPhase::ActionLoop {
                     p1, p2, order, idx, pending_kind,
@@ -3867,11 +3874,11 @@ self.trigger_emergency_exits();
                 // is on_before_damage's, so this line rolls nothing more.
                 self.p_direct_damage(actor_side, actor_slot, "|[from] confusion");
                 if disguised {
-                    self.disguise_bust_at(actor_side, actor_slot);
-                    #[cfg(feature = "ps-rng")]
-                    if self.rng.is_ps() {
-                        self.ps_reset_speed(actor_side, actor_slot as usize);
-                    }
+                    // Disguise's onUpdate busts it at runAction's closing Update,
+                    // after that action's faintMessages: a bust chip that KOs is
+                    // only resolved after the next action (sim/battle.ts runAction,
+                    // data/abilities.ts disguise onUpdate).
+                    self.pending_disguise_bust = Some((actor_side, actor_slot));
                 }
                 if std::mem::take(&mut self.charge_end_after_yield) {
                     self.end_charge(actor_side, actor_slot);
@@ -5927,6 +5934,20 @@ self.trigger_emergency_exits();
         self.trigger_emergency_exits();
         self.ps_post_action_update();
         self.after_move_action(order, idx);
+        self.run_pending_disguise_bust();
+    }
+
+    /// The Disguise bust a confusion self-hit left for runAction's Update. Run
+    /// after the queue re-sort: its getTarget reads `fainted`, which the bust's
+    /// 0 HP does not set until the next faintMessages.
+    fn run_pending_disguise_bust(&mut self) {
+        if let Some((side, slot)) = self.pending_disguise_bust.take() {
+            self.disguise_bust_at(side, slot);
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_reset_speed(side, slot as usize);
+            }
+        }
     }
 
     /// `ps-rng` only: the gen-8+ re-sort half of [`Battle::after_move_action`];
