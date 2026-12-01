@@ -11868,7 +11868,17 @@ self.trigger_emergency_exits();
             // targets (already `continue`d above) are exempt. Checked before
             // the accuracy roll so no PRNG draw is consumed, matching the
             // Protect path.
-            if crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
+            // Quick Guard and Wide Guard share onTryHitPriority 4 and, as side
+            // conditions, sort ahead of the field's terrain (sim/battle.ts
+            // findEventHandlers, compareLeftToRightOrder is stable): their
+            // block below comes first and the terrain says nothing.
+            let side_guard_first = m.blocked_by_protect
+                && tside != actor_side
+                && ((self.side(tside).conditions.quick_guard_this_turn
+                    && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0)
+                    || (self.side(tside).conditions.wide_guard_this_turn && matches!(m.target, 5 | 6 | 11)));
+            if !side_guard_first
+                && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
                 && matches!(self.terrain, crate::terrain::Terrain::Psychic)
                 && tside != actor_side
                 && defender.is_grounded()
@@ -11880,7 +11890,8 @@ self.trigger_emergency_exits();
             }
             // psychicterrain onTryHit's hint for an airborne target
             // (data/moves.ts:14119-14123).
-            if m.priority > 0
+            if !side_guard_first
+                && m.priority > 0
                 && matches!(self.terrain, crate::terrain::Terrain::Psychic)
                 && tside != actor_side
                 && defender.semi_invuln == 0
@@ -15303,6 +15314,40 @@ self.trigger_emergency_exits();
                 return;
             }
         }
+        // Quick Guard — PS data/moves.ts:14510-14525 quickguard condition
+        // onTryHit (onTryHitPriority 4, ahead of Protect and the target's
+        // abilities): blocks a move whose ModifyPriority-adjusted priority
+        // is positive (here: a Prankster status move) and that has the
+        // `protect` flag. Self-targeted moves never reach TryHit. As a side
+        // condition it sorts ahead of Psychic Terrain's TryHit, and TryHit
+        // precedes hitStepTryImmunity's Prankster check on a Dark target.
+        if m.blocked_by_protect
+            && crate::order::effective_move_priority(self, attacker, move_id, m.priority as i32, m.category) > 0
+        {
+            let opp = actor_side.opposing();
+            let qg_target: Option<(SideRef, u8)> = if m.target == 6 {
+                (0..self.format().active_count() as u8)
+                    .find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive()))
+                    .map(|s| (opp, s))
+            } else if is_targeting_move(m.target) {
+                match target {
+                    Some(t) => Some((t.side, t.slot)),
+                    None => (0..self.format().active_count() as u8)
+                        .find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive()))
+                        .map(|s| (opp, s)),
+                }
+            } else {
+                None
+            };
+            if let Some((tside, tslot)) = qg_target {
+                if !(tside == actor_side && tslot == actor_slot)
+                    && self.side(tside).conditions.quick_guard_this_turn
+                {
+                    pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
+                    return;
+                }
+            }
+        }
         // Prankster + Dark-type immunity (gen 7+). PS data/abilities.ts:prankster.
         let prankster_boosted = attacker.effective_ability_id() == data::ability_id::PRANKSTER;
         let opposing_targeting = is_targeting_move(m.target);
@@ -15420,38 +15465,6 @@ self.trigger_emergency_exits();
                     && self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && !t.is_grounded() && t.semi_invuln == 0)
                 {
                     self.p_push("|-hint|Psychic Terrain doesn't affect airborne Pokémon.".to_string());
-                }
-            }
-        }
-        // Quick Guard — PS data/moves.ts:14510-14525 quickguard condition
-        // onTryHit (onTryHitPriority 4, ahead of Protect and the target's
-        // abilities): blocks a move whose ModifyPriority-adjusted priority
-        // is positive (here: a Prankster status move) and that has the
-        // `protect` flag. Self-targeted moves never reach TryHit.
-        if m.blocked_by_protect
-            && crate::order::effective_move_priority(self, attacker, move_id, m.priority as i32, m.category) > 0
-        {
-            let opp = actor_side.opposing();
-            let qg_target: Option<(SideRef, u8)> = if m.target == 6 {
-                (0..self.format().active_count() as u8)
-                    .find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive()))
-                    .map(|s| (opp, s))
-            } else if is_targeting_move(m.target) {
-                match target {
-                    Some(t) => Some((t.side, t.slot)),
-                    None => (0..self.format().active_count() as u8)
-                        .find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive()))
-                        .map(|s| (opp, s)),
-                }
-            } else {
-                None
-            };
-            if let Some((tside, tslot)) = qg_target {
-                if !(tside == actor_side && tslot == actor_slot)
-                    && self.side(tside).conditions.quick_guard_this_turn
-                {
-                    pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
-                    return;
                 }
             }
         }
