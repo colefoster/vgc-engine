@@ -18246,6 +18246,13 @@ self.trigger_emergency_exits();
                 if called {
                     self.spend_caller_pp(actor_side, actor_slot, extra);
                 }
+                // addVolatile('twoturnmove'), then its onStart's addVolatile of the
+                // move's own volatile: each sorts Immunity and TryAddVolatile
+                // before the volatile exists (data/conditions.ts).
+                #[cfg(feature = "ps-rng")]
+                for _ in 0..2 {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if !called {
                         a.spend_pp(move_slot, 1 + extra);
@@ -18255,12 +18262,6 @@ self.trigger_emergency_exits();
                     a.charging_turns = 1;
                     a.charging_move_slot = move_slot;
                     a.semi_invuln = semi_code;
-                }
-                // addVolatile('twoturnmove'), then its onStart's addVolatile of the
-                // move's own volatile: each sorts TryAddVolatile (data/conditions.ts).
-                #[cfg(feature = "ps-rng")]
-                for _ in 0..2 {
-                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 }
                 self.p_attr("[still]");
                 self.protean_after_stall(actor_side, actor_slot, move_id);
@@ -22378,6 +22379,22 @@ self.trigger_emergency_exits();
                 return;
             }
         }
+        // setStatus's runStatusImmunity: the Immunity event sorts once the
+        // type chart lets the status through (Corrosion's poison skips it;
+        // sim/pokemon.ts setStatus, reached before SetStatus's Uproar).
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.is_alive()
+                && matches!(m.status, Status::None)
+                && !matches!(status, Status::None)
+                && !(is_type_immune_to_status(m.effective_types(), status)
+                    || (matches!(status, Status::Poison | Status::Toxic)
+                        && source_slot != u8::MAX
+                        && self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| {
+                            s.effective_ability_id() == data::ability_id::CORROSION
+                        })))
+        }) {
+            self.ps_immunity_ties((side, slot));
+        }
         // The status's sourceEffect, for its `-status` line.
         let fx = match self.protocol.log_mut() {
             Some(l) => std::mem::take(&mut l.status_fx),
@@ -23441,6 +23458,15 @@ self.trigger_emergency_exits();
             let n = self.format().active_count();
             for side in [SideRef::P1, SideRef::P2] {
                 for slot in 0..n {
+                    // spreadDamage's runStatusImmunity('sandstorm') sorts the
+                    // Immunity event for a mon the type chart lets through,
+                    // Magic Guard or not (sim/battle.ts spreadDamage).
+                    if self.side(side).active_mon(slot).is_some_and(|m| {
+                        let (types, n) = m.effective_types();
+                        m.is_alive() && !types[..n as usize].iter().any(|t| matches!(t, 12 | 8 | 16))
+                    }) {
+                        self.ps_immunity_ties((side, slot as u8));
+                    }
                     let immune = match self.side(side).active_mon(slot) {
                         Some(m) if m.is_alive() => {
                             if crate::ability::has_magic_guard(m) {
@@ -28460,6 +28486,18 @@ self.trigger_emergency_exits();
                             && !t.volatiles.has(crate::pokemon::VolatileKind::Yawn)
                             && !Self::shields_down_shielded(t)
                     });
+                    // onTryHit's runStatusImmunity('slp'), then addVolatile's
+                    // runStatusImmunity('yawn') for a target not yet drowsy
+                    // (data/moves.ts yawn, sim/pokemon.ts addVolatile).
+                    let (unstatused, drowsy) = self.side(opp).active_mon(slot as usize).map_or((false, true), |t| {
+                        (t.is_alive() && matches!(t.status, Status::None), t.volatiles.has(crate::pokemon::VolatileKind::Yawn))
+                    });
+                    if unstatused {
+                        self.ps_immunity_ties((opp, slot));
+                        if !drowsy {
+                            self.ps_immunity_ties((opp, slot));
+                        }
+                    }
                     if appliable && self.yawn_blocked(opp, slot, actor_side, actor_slot) {
                         return;
                     }

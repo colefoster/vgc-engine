@@ -30,6 +30,7 @@ pub(crate) enum PsEvent {
     ModifyBoost,
     TryAddVolatile,
     Damage,
+    Immunity,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -141,6 +142,8 @@ impl Battle {
         use crate::weather::Weather;
         match (ev, self.weather) {
             (PsEvent::ModifySpD, Weather::Sand) | (PsEvent::ModifyDef, Weather::Snow) => h.push(field((10, 0, 5), PsHandlerKind::Weather)),
+            // sunnyday / desolateland onImmunity (data/conditions.ts).
+            (PsEvent::Immunity, Weather::Sun) => h.push(field((0, 0, 5), PsHandlerKind::Weather)),
             _ => {}
         }
         match (ev, self.terrain) {
@@ -213,15 +216,21 @@ impl Battle {
             // event; the callback picks the stat), unburden, helpinghand,
             // charge, foresight / miracleeye.
             let paradox = m.boosted_stat != 255;
-            let vol: [(bool, i64); 2] = match ev {
-                E::ModifyAtk | E::ModifySpA => [(m.volatiles.has(V::FlashFire), 5), (paradox, 5)],
-                E::ModifyDef | E::ModifySpD => [(paradox, 6), (false, 0)],
-                E::ModifySpe => [(paradox, 0), (m.unburden_active, 0)],
-                E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9)],
-                E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0)],
-                E::TryAddVolatile => [(false, 0), (false, 0)],
+            let vol: [(bool, i64); 3] = match ev {
+                E::ModifyAtk | E::ModifySpA => [(m.volatiles.has(V::FlashFire), 5), (paradox, 5), (false, 0)],
+                E::ModifyDef | E::ModifySpD => [(paradox, 6), (false, 0), (false, 0)],
+                E::ModifySpe => [(paradox, 0), (m.unburden_active, 0), (false, 0)],
+                E::BasePower => [(m.volatiles.has(V::HelpingHand), 10), (m.is_charged(), 9), (false, 0)],
+                E::ModifyBoost => [(m.volatiles.has(V::Foresight), 0), (m.volatiles.has(V::MiracleEye), 0), (false, 0)],
+                E::TryAddVolatile => [(false, 0), (false, 0), (false, 0)],
                 // endure's onDamagePriority -10 (data/moves.ts endure).
-                E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0)],
+                E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0), (false, 0)],
+                // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
+                E::Immunity => [
+                    (matches!(m.semi_invuln, 1 | 2), 0),
+                    (m.volatiles.has(V::MagnetRise), 0),
+                    (m.volatiles.has(V::Telekinesis), 0),
+                ],
             };
             for (on, p) in vol {
                 if on {
@@ -271,15 +280,27 @@ impl Battle {
         }
     }
 
-    /// addVolatile's runEvent('TryAddVolatile', target, source) sort
-    /// (sim/pokemon.ts addVolatile): only for a volatile the target lacks
-    /// (an existing one restarts instead) and that passes its status
-    /// immunity; the caller checks both.
+    /// runStatusImmunity(type)'s runEvent('Immunity', target) sort
+    /// (sim/pokemon.ts runStatusImmunity), run once the type chart let the
+    /// type through; the caller checks that.
+    #[track_caller]
+    pub(crate) fn ps_immunity_ties(&mut self, target: (SideRef, u8)) {
+        if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::Immunity, target, None);
+    }
+
+    /// addVolatile's runStatusImmunity(id) and runEvent('TryAddVolatile',
+    /// target, source) sorts (sim/pokemon.ts addVolatile): only for a
+    /// volatile the target lacks (an existing one restarts instead) and that
+    /// passes its status immunity; the caller checks both.
     #[track_caller]
     pub(crate) fn ps_try_add_volatile_ties(&mut self, target: (SideRef, u8), source: (SideRef, u8)) {
         if !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
             return;
         }
+        self.ps_event_ties(PsEvent::Immunity, target, None);
         self.ps_event_ties(PsEvent::TryAddVolatile, target, Some(source));
     }
 
@@ -396,6 +417,10 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
             X::DAMP => 0,
             _ => return None,
         },
+        (E::Immunity, P::On) => match id {
+            X::ICEBODY | X::MAGMAARMOR | X::OBLIVIOUS | X::OVERCOAT | X::SANDFORCE | X::SANDRUSH | X::SANDVEIL | X::SNOWCLOAK => 0,
+            _ => return None,
+        },
         (E::BasePower, P::On) => match id {
             X::DRAGONIZE | X::AERILATE | X::GALVANIZE | X::IRONFIST | X::NORMALIZE | X::PIXILATE | X::RECKLESS | X::REFRIGERATE => 23,
             X::ANALYTIC | X::SANDFORCE | X::SHEERFORCE | X::SUPREMEOVERLORD | X::TOUGHCLAWS => 21,
@@ -494,6 +519,10 @@ pub(crate) fn ps_item_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<i64
     let p = match (ev, pre) {
         (E::Damage, P::On) => match id {
             X::FOCUSBAND | X::FOCUSSASH => -40,
+            _ => return None,
+        },
+        (E::Immunity, P::On) => match id {
+            X::SAFETYGOGGLES => 0,
             _ => return None,
         },
         (E::BasePower, P::On) => match id {
