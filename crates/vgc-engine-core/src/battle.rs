@@ -18496,7 +18496,8 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Gigaton_Hammer_(move)>
         //             <https://bulbapedia.bulbagarden.net/wiki/Blood_Moon_(move)>
         if matches!(move_id, data::move_id::GIGATONHAMMER | data::move_id::BLOODMOON)
-            && attacker.last_used_move_slot == move_slot
+            && attacker.last_move_id == move_id
+            && self.called_from == u16::MAX
         {
             self.p_move_cancel();
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
