@@ -26740,9 +26740,14 @@ self.trigger_emergency_exits();
                 }
                 if let Some(tg) = target {
                     // `this.queue.willMove(target)`: its pending byte is
-                    // still a move (1 / 2); one that already acted fails it.
-                    let k = pending_kind[tg.side as usize][(tg.slot as usize).min(1)];
+                    // still a move (1 / 2); one that already acted fails it,
+                    // and so does a mon that replaced the slot mid-turn
+                    // (Eject Button, U-turn): the queued move was the old one's.
+                    let (si, sl) = (tg.side as usize, (tg.slot as usize).min(1));
+                    let k = pending_kind[si][sl];
                     if (k == 1 || k == 2)
+                        && !self.replaced_mid_turn[si][sl]
+                        && !self.pursuit_consumed[si][sl]
                         && self
                             .side(tg.side)
                             .active_mon(tg.slot as usize)
