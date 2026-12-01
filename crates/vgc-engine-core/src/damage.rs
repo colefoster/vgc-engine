@@ -2897,6 +2897,10 @@ pub(crate) struct PerHitInvariants {
     pub crit_stage: u8,
     pub base_hit_dmg: u16,
     pub fixed_dmg_snapshot: Option<u16>,
+    /// `ps-rng` only: (user side, user slot, target side, target slot), for
+    /// the later hits' getDamage handler sorts.
+    #[cfg(feature = "ps-rng")]
+    pub ps_pair: (crate::side::SideRef, u8, crate::side::SideRef, u8),
 }
 
 /// Bundle of non-roll inputs the caller assembles for one damaging hit.

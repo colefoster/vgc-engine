@@ -522,8 +522,12 @@ impl Battle {
                         self.ps_speed_cache[side as usize][i] = self.side(side).team[i].stats.spe as i64;
                     }
                 }
+                for slot in 0..self.format().active_count() {
+                    if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                        self.ps_set_speed_cache(side, slot);
+                    }
+                }
             }
-            self.ps_update_speed_all();
         }
     }
 
