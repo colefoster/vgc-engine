@@ -1609,6 +1609,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
                 if let Some(st) = battle.side(side).active_mon(slot as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
                     pmon!(battle, "-activate", side, slot, "|ability: Shed Skin");
                     pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+                    battle.nightmare_end_on_cure(side, slot);
                 }
                 if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                     m.status = crate::pokemon::Status::None;
@@ -1633,6 +1634,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
         if let Some(st) = battle.side(side).active_mon(slot as usize).filter(|m| m.status != crate::pokemon::Status::None).map(|m| crate::battle_protocol::status_id(m.status)) {
             pmon!(battle, "-activate", side, slot, "|ability: Hydration");
             pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+            battle.nightmare_end_on_cure(side, slot);
         }
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             if !matches!(m.status, crate::pokemon::Status::None) {
@@ -1672,6 +1674,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
                 pmon!(battle, "-activate", side, slot, "|ability: Healer");
                 if let Some(st) = battle.side(side).active_mon(s as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
                     pmon!(battle, "-curestatus", side, s, "|{st}|[msg]");
+                    battle.nightmare_end_on_cure(side, s);
                 }
                 if let Some(ally) = battle.side_mut(side).active_mon_mut(s as usize) {
                     ally.status = crate::pokemon::Status::None;
@@ -1720,6 +1723,39 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
         }
         _ => return,
     };
+
+    // Bad Dreams — data/abilities.ts baddreams onResidual (order 28, sub 2):
+    // each foe asleep or with Comatose loses baseMaxhp / 8, through the Damage
+    // event (Magic Guard blocks it).
+    if ability_id == data::ability_id::BADDREAMS {
+        let foe = side.opposing();
+        for fs in 0..battle.format().active_count() as u8 {
+            let (chip, magic_guard) = match battle.side(foe).active_mon(fs as usize) {
+                Some(m)
+                    if m.is_alive()
+                        && (m.status == crate::pokemon::Status::Sleep || m.effective_ability_id() == data::ability_id::COMATOSE) =>
+                {
+                    ((m.stats.hp / 8).max(1), has_magic_guard(m))
+                }
+                _ => continue,
+            };
+            battle.ps_damage_event_with(rng, (foe, fs));
+            if magic_guard {
+                continue;
+            }
+            if let Some(m) = battle.side_mut(foe).active_mon_mut(fs as usize) {
+                m.current_hp = m.current_hp.saturating_sub(chip);
+                if m.current_hp == 0 {
+                    m.fainted = true;
+                }
+            }
+            if battle.plog() {
+                let of = battle.p_ident(side, slot);
+                battle.p_damage(foe, fs, &format!("|[from] ability: Bad Dreams|[of] {of}"));
+            }
+        }
+        return;
+    }
 
     // Pickup — PS data/abilities.ts:3262-3279 (onResidualOrder 28, sub 2):
     // with no item, take the lastItem of a random adjacent active mon that
@@ -2069,6 +2105,9 @@ pub(crate) fn magician_steal(
                 {
                     am.gain_item(item);
                 }
+                // setItem's Start comes before the line: a terrain seed in its
+                // terrain is used at once (data/items.ts grassyseed et al. onStart).
+                crate::item::try_consume_terrain_seed(battle, attacker_side, attacker_slot);
                 // magician onAfterMoveSecondarySelf's line (data/abilities.ts).
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);
@@ -2989,6 +3028,14 @@ pub(crate) fn on_damaging_hit_parts(
                 // setAbility's End of the old ability (data/abilities.ts supremeoverlord
                 // onEnd, flashfire onEnd).
                 battle.p_swap_end_lines(attacker_side, attacker_slot, attacker_curr_id);
+                // ...and Cloud Nine / Air Lock's onEnd: eachEvent('WeatherChange')
+                // inside the hit (data/abilities.ts cloudnine).
+                #[cfg(feature = "ps-rng")]
+                {
+                    std::mem::swap(&mut battle.rng, rng);
+                    battle.ps_weather_suppressor_end_in_hit(attacker_curr_id);
+                    std::mem::swap(&mut battle.rng, rng);
+                }
                 // Illusion's onEnd: `replace` and `-end` ahead of the `-activate`
                 // (data/abilities.ts illusion onEnd).
                 if attacker_curr_id == data::ability_id::ILLUSION {
@@ -3177,6 +3224,24 @@ pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, 
     berserk_check(battle, ts, tsl, total as u32);
 }
 
+/// A Future Sight / Doom Desire hit's AfterMoveSecondary: futuremove onEnd runs
+/// trySpreadMoveHit, so Berserk and Anger Shell check the hit's damage like any
+/// move's (data/conditions.ts futuremove, data/abilities.ts berserk, angershell).
+pub(crate) fn future_hit_after_move_secondary(battle: &mut Battle, ts: SideRef, tsl: u8, dmg: u16) {
+    let Some(t) = battle.side(ts).active_mon(tsl as usize).filter(|t| t.is_alive()) else { return };
+    match t.effective_ability_id() {
+        data::ability_id::BERSERK => berserk_check(battle, ts, tsl, dmg as u32),
+        data::ability_id::ANGERSHELL => {
+            let half = t.stats.hp / 2;
+            if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half {
+                battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::ANGERSHELL));
+                battle.apply_boosts(ts, tsl, &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)], ts, tsl);
+            }
+        }
+        _ => {}
+    }
+}
+
 fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, target_slot: u8) {
     let dmg = battle.side(target_side).active_mon(target_slot as usize).map_or(0, |t| t.last_damage_taken as u32);
     berserk_check(battle, target_side, target_slot, dmg);
@@ -3275,6 +3340,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
             // airballoon onStart; data/abilities.ts symbiosis).
             battle.p_air_balloon(side, slot);
+            crate::item::try_consume_terrain_seed(battle, side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);

@@ -362,7 +362,10 @@ impl PsRng {
                     // spreadDamage's Damage sort, ahead of that target's Focus Band roll.
                     "focusband" | "damage_sort" => phase::DAMAGE * 8 + 4 + rank,
                     "selfdrop" => phase::SELF_DROP * 8,
+                    // hitStepAccuracy's Accuracy event sort comes just before that
+                    // target's roll (sim/battle-actions.ts hitStepAccuracy).
                     "percent" if self.ctx_decision == "accuracy" => phase::ACCURACY * 8 + rank,
+                    "acc_sort" => phase::ACCURACY * 8 + rank,
                     // Before any hit step, a `secondary`-keyed roll is a
                     // pre-move gate (confusion's onBeforeMove randomChance,
                     // data/conditions.js:207), which PS draws first.

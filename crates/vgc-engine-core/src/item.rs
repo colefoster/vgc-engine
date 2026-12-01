@@ -144,6 +144,19 @@ pub fn type_resist_berry_fires(
     if !can_eat_berry(battle, target_side, item_id) {
         return false;
     }
+    // A spread move's getSpreadDamage runs before any of its damage lands: an
+    // Unnerve foe an earlier target's hit knocked out still has HP there
+    // (sim/battle-actions.ts spreadMoveHit, data/abilities.ts unnerve).
+    let opp = target_side.opposing();
+    if data::ITEMS[item_id as usize].is_berry
+        && (0..battle.format().active_count()).any(|s| {
+            battle.spread_hit_before & (1 << (opp as u8 * 2 + s as u8)) != 0
+                && battle.unnerve_unstarted & (1 << (opp as u8 * 2 + s as u8)) == 0
+                && battle.side(opp).active_mon(s).is_some_and(|m| m.current_hp == 0 && m.effective_ability_id() == data::ability_id::UNNERVE)
+        })
+    {
+        return false;
+    }
     // (item id, type_code, requires_se). Type codes match
     // `vgc-engine-data` TYPE_NAMES — 0=Normal, 1=Fire, 2=Water, 3=Electric,
     // 4=Grass, 5=Ice, 6=Fighting, 7=Poison, 8=Ground, 9=Flying, 10=Psychic,
@@ -794,6 +807,7 @@ pub(crate) fn eat_cure_berry(battle: &mut Battle, side: SideRef, slot: u8) {
 fn cure_status_with_line(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(st) = battle.side(side).active_mon(slot as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
         pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+        battle.nightmare_end_on_cure(side, slot);
     }
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.status = crate::pokemon::Status::None;
@@ -930,6 +944,7 @@ pub(crate) fn eat_effect(
         };
         if hit {
             pmon!(battle, "-curestatus", side, slot, "|{}|[msg]", crate::battle_protocol::status_id(cur));
+            battle.nightmare_end_on_cure(side, slot);
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.status = St::None;
             }
@@ -2014,6 +2029,14 @@ fn try_consume_white_herb_inner(battle: &mut Battle, side: SideRef, slot: u8) {
         return;
     }
     try_consume_white_herb_now(battle, side, slot);
+}
+
+/// White Herb's onAnyAfterMove for one holder, ahead of the action's deferred
+/// sweep: a handler sorted before another AfterMove handler.
+pub(crate) fn white_herb_after_move_now(battle: &mut Battle, side: SideRef, slot: u8) {
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
+        try_consume_white_herb_now(battle, side, slot);
+    }
 }
 
 fn try_consume_white_herb_now(battle: &mut Battle, side: SideRef, slot: u8) {
