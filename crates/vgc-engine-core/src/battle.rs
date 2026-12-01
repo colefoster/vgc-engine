@@ -22800,9 +22800,41 @@ self.trigger_emergency_exits();
             }
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
+        // runSwitch's SwitchIn handlers by priority: the ability (Intimidate),
+        // Shields Down and the item's onStart (-1), then White Herb's
+        // onAnySwitchIn (-2) for every holder (data/items.ts whiteherb, grassyseed).
+        let defer = std::mem::replace(&mut self.defer_white_herb, true);
         crate::ability::on_switch_in(self, side, slot);
+        self.defer_white_herb = defer;
+        self.shields_down_update(side, slot);
+        self.defer_white_herb = true;
         crate::item::on_switch_in(self, side, slot);
+        self.defer_white_herb = defer;
+        self.white_herb_any_switch_in();
         true
+    }
+
+    /// White Herb's onAnySwitchIn for each holder on the field, fastest first.
+    fn white_herb_any_switch_in(&mut self) {
+        let mut holders = [(SideRef::P1, 0u8, 0i64); 4];
+        let mut k = 0;
+        for sd in [SideRef::P1, SideRef::P2] {
+            for sl in 0..self.format().active_count().min(2) {
+                if !self.side(sd).active_mon(sl).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
+                    continue;
+                }
+                #[cfg(feature = "ps-rng")]
+                let spe = self.ps_speed(sd, sl).unwrap_or(0);
+                #[cfg(not(feature = "ps-rng"))]
+                let spe = self.side(sd).active_mon(sl).map_or(0, |m| m.stats.spe as i64);
+                holders[k] = (sd, sl as u8, spe);
+                k += 1;
+            }
+        }
+        holders[..k].sort_by_key(|h| -h.2);
+        for &(sd, sl, _) in &holders[..k] {
+            crate::item::try_consume_white_herb(self, sd, sl);
+        }
     }
 
     /// Whether a force-switch (phazing) move can drag out the mon at
