@@ -998,7 +998,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             let item_id = battle
                 .side(side)
                 .active_mon(slot as usize)
-                .map(|m| m.item_id)
+                .map(|m| m.effective_item_id())
                 .unwrap_or(u16::MAX);
             battle.terrain_turns = if item_id == data::item_id::TERRAINEXTENDER { 8 } else { 5 };
             // PS `onTerrainChange` dispatch for terrain seeds — fires on

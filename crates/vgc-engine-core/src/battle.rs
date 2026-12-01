@@ -26431,6 +26431,8 @@ self.trigger_emergency_exits();
         }
         // PR-LC1: terrain field changed — refresh cache (and TerrainChange).
         self.sync_weather_terrain_cache();
+        // durationCallback's source.hasItem: Klutz and Magic Room ignore it
+        // (data/moves.ts electricterrain et al., sim/pokemon.ts ignoringItem).
         let setter_item = self
             .side(setter_side)
             .active_mon(setter_slot as usize)
@@ -26473,8 +26475,6 @@ self.trigger_emergency_exits();
                 if best.is_none_or(|(b, _)| spe > b) {
                     best = Some((spe, sl));
                 }
-        // durationCallback's source.hasItem: Klutz and Magic Room ignore it
-        // (data/moves.ts electricterrain et al., sim/pokemon.ts ignoringItem).
             }
         }
         best.map(|(_, sl)| sl)
