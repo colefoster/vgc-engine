@@ -153,10 +153,11 @@ fn mega_variants_follow_foe_variants() {
             _ => None,
         })
         .collect();
+    // A Mega Stone holder can't Terastallize (sim/battle-actions.ts canTerastallize).
     assert_eq!(got, vec![
-        ("move", foe(0)), ("tera", foe(0)), ("mega", foe(0)),
-        ("move", foe(1)), ("tera", foe(1)), ("mega", foe(1)),
-        ("move", Some(P1B)), ("tera", Some(P1B)), ("mega", Some(P1B)),
+        ("move", foe(0)), ("mega", foe(0)),
+        ("move", foe(1)), ("mega", foe(1)),
+        ("move", Some(P1B)), ("mega", Some(P1B)),
     ]);
 }
 

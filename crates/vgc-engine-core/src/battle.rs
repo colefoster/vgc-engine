@@ -33555,8 +33555,10 @@ mod tests {
 
     #[test]
     fn legal_choices_emits_mega_and_tera_variants() {
-        // A stone-holder with an unspent mega + tera permit gets BOTH a
-        // MegaEvolve and a Terastallize variant alongside each plain Move.
+        // A stone-holder with an unspent mega permit gets a MegaEvolve
+        // variant alongside each plain Move, and no Terastallize one: PS
+        // leaves canTerastallize null for a mon that can Mega Evolve
+        // (sim/battle-actions.ts canTerastallize).
         let p1_json = r#"[
             {"species":"charizard","level":50,"ability":"blaze","item":"charizarditex","nature":"adamant","moves":["flareblitz","dragonclaw","earthquake","roost"],"evs":{"atk":252,"spe":252,"hp":4},"teratype":"fire"}
         ]"#;
@@ -33568,7 +33570,7 @@ mod tests {
         let b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
         let lc = b.legal_choices(SideRef::P1, 0);
         assert!(lc.iter().any(|c| matches!(c, Choice::Move { .. })), "plain moves present");
-        assert!(lc.iter().any(|c| matches!(c, Choice::Terastallize { .. })), "tera variants enumerated");
+        assert!(!lc.iter().any(|c| matches!(c, Choice::Terastallize { .. })), "no tera for a Mega Stone holder");
         assert!(lc.iter().any(|c| matches!(c, Choice::MegaEvolve { .. })), "mega variants enumerated");
         // A holder of a non-matching item gets Tera but no Mega.
         let p1b_json = r#"[
