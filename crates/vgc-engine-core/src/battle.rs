@@ -27103,6 +27103,11 @@ self.trigger_emergency_exits();
                     .active_mon(actor_slot as usize)
                     .map(|a| a.ally_switch_counter())
                     .unwrap_or(0);
+                // onPrepareHit's addVolatile('allyswitch'): a new one sorts
+                // Immunity and TryAddVolatile before onStart (sim/pokemon.ts addVolatile).
+                if counter == 0 {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                }
                 if counter != 0 && self.rng.range(counter) != 0 {
                     if let Some(a) =
                         self.side_mut(actor_side).active_mon_mut(actor_slot as usize)
