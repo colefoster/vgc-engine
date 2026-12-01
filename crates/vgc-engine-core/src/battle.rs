@@ -7680,6 +7680,8 @@ self.trigger_emergency_exits();
             && matches!(lost_ability, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
         {
             self.sync_weather_terrain_cache();
+            // cloudnine onEnd's eachEvent('WeatherChange'): Forecast / Flower Gift.
+            self.refresh_forecast_formes();
         }
         self.side_mut(side).conditions.mega_used = true;
         // formeChange from the stone: Mega Evolution counts as an action for
