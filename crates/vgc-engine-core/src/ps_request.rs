@@ -11,7 +11,6 @@
 //! for input, never inside `step()` with logging off.
 
 use crate::battle::Battle;
-use crate::battle_protocol::type_name;
 use crate::data;
 use crate::pokemon::{Pokemon, VolatileKind};
 use crate::side::SideRef;
