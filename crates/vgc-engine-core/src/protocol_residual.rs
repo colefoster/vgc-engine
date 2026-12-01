@@ -236,12 +236,13 @@ impl Battle {
                             // (data/conditions.ts stall).
                             V::Stall => (NONE, !m.used_stall_this_turn()),
                             V::MagicCoat | V::Snatch | V::PowderShield | V::LaserFocus | V::Endure
-                            | V::HelpingHand | V::Flinch | V::Protect | V::Redirect | V::AllySwitch
+                            | V::HelpingHand | V::Flinch | V::Protect | V::Redirect
                             | V::BeakBlast => (NONE, true),
-                            // Silent durations, Lock-On's 2 and Electrify's 1: a
-                            // handler that doesn't end runs resolveFaints
-                            // (data/moves.ts lockon, electrify; sim/battle.ts fieldEvent).
-                            V::LockOn | V::Electrify => (NONE, v.turns_remaining <= 1),
+                            // Silent durations, Lock-On's 2, Ally Switch's 2 and
+                            // Electrify's 1: a handler that doesn't end runs
+                            // resolveFaints (data/moves.ts lockon, allyswitch,
+                            // electrify; sim/battle.ts fieldEvent).
+                            V::LockOn | V::Electrify | V::AllySwitch => (NONE, v.turns_remaining <= 1),
                             _ => continue,
                         };
                         let order = order as i64;

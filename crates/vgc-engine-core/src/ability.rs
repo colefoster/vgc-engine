@@ -779,6 +779,13 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-ability", side, slot, "|{}", crate::battle_protocol::ability_name(ab));
         }
     }
+    // The terrain seeds and Room Service (onSwitchInPriority -1) run ahead
+    // of a -2 ability's onStart: Hospitality, Protosynthesis, Quark Drive
+    // (sim/battle.ts fieldEvent's sort; data/items.ts electricseed, roomservice).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| switch_in_priority(m.effective_ability_id()) < -1) {
+        crate::item::try_consume_terrain_seed(battle, side, slot);
+        crate::item::try_consume_room_service(battle, side, slot);
+    }
     let outer = std::mem::replace(&mut battle.in_switch_in_start, true);
     on_start(battle, side, slot);
     battle.in_switch_in_start = outer;
@@ -986,11 +993,12 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             //   onModifyDuration(duration, source, effect) {
             //     if (effect && [...terrains].includes(effect.id)) return 8;
             //   }
-            // Reads the SETTER's held item (not the field-owner's).
+            // Reads the SETTER's held item (not the field-owner's), through
+            // hasItem: Klutz and Magic Room ignore it.
             let item_id = battle
                 .side(side)
                 .active_mon(slot as usize)
-                .map(|m| m.item_id)
+                .map(|m| m.effective_item_id())
                 .unwrap_or(u16::MAX);
             battle.terrain_turns = if item_id == data::item_id::TERRAINEXTENDER { 8 } else { 5 };
             // PS `onTerrainChange` dispatch for terrain seeds — fires on
@@ -2571,7 +2579,7 @@ pub(crate) fn on_damaging_hit_parts(
     // fire (sheerforce sets `move.hasSheerForce` which the damage event
     // suppresses). Tatsugiri signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>.
-    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force {
+    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !foes_all_down(battle, target_side) {
         let sheer_force_strip = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
@@ -3237,7 +3245,7 @@ pub(crate) fn future_hit_after_move_secondary(battle: &mut Battle, ts: SideRef, 
         data::ability_id::BERSERK => berserk_check(battle, ts, tsl, dmg as u32),
         data::ability_id::ANGERSHELL => {
             let half = t.stats.hp / 2;
-            if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half {
+            if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half && !foes_all_down(battle, ts) {
                 battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::ANGERSHELL));
                 battle.apply_boosts(ts, tsl, &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)], ts, tsl);
             }
@@ -3251,7 +3259,17 @@ fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, targe
     berserk_check(battle, target_side, target_slot, dmg);
 }
 
+/// `!target.side.foePokemonLeft()` at a move's AfterMoveSecondary: the hit
+/// loop's resolveFaints already took every foe down, so boost() returns false
+/// before the ability announces (sim/battle.ts boost).
+fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
+    battle.side(side.opposing()).team.iter().all(|m| !m.is_alive())
+}
+
 fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
+    if foes_all_down(battle, target_side) {
+        return;
+    }
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
     let max = t.stats.hp as u32;
     let post = t.current_hp as u32;
