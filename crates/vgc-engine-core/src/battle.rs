@@ -11155,8 +11155,15 @@ self.trigger_emergency_exits();
             // A commanding Tatsugiri can never be hit (PS
             // `hitStepInvulnerabilityEvent` returns false for it). Belt-and-
             // braces alongside `enumerate_targets`, which already excludes it.
+            // hitStepInvulnerabilityEvent: a smartTarget miss clears
+            // smartTarget instead of printing (sim/battle-actions.ts:695).
+            let darts_silent = darts_phase[ti] == 1 && darts_smart;
             if defender.commanding {
-                self.p_miss(actor_side, actor_slot, tside, tslot);
+                if darts_silent {
+                    darts_smart = false;
+                } else {
+                    self.p_miss(actor_side, actor_slot, tside, tslot);
+                }
                 continue;
             }
 
@@ -11207,7 +11214,11 @@ self.trigger_emergency_exits();
                     _ => false,
                 };
                 if !hits_through {
-                    self.p_miss(actor_side, actor_slot, tside, tslot);
+                    if darts_silent {
+                        darts_smart = false;
+                    } else {
+                        self.p_miss(actor_side, actor_slot, tside, tslot);
+                    }
                     continue;
                 }
             }
@@ -12216,9 +12227,15 @@ self.trigger_emergency_exits();
                     no_guard_pair || flash_fire_sure_hit,
                     damaging,
                     pending_kind,
+                    darts_phase[ti] == 1 && darts_smart,
                 ) {
                     AccuracyOutcome::Hit => {}
-                    AccuracyOutcome::Miss => continue,
+                    AccuracyOutcome::Miss => {
+                        if darts_phase[ti] == 1 {
+                            darts_smart = false;
+                        }
+                        continue;
+                    }
                 }
             }
             if darts_phase[ti] == 1 {
@@ -17250,6 +17267,7 @@ self.trigger_emergency_exits();
         no_guard_pair: bool,
         damaging: bool,
         pending_kind: &[[u8; 2]; 2],
+        silent_miss: bool,
     ) -> AccuracyOutcome {
         #[cfg(feature = "ps-rng")]
         if !(m.blocked_by_protect && defender.protect_stops(m)) {
@@ -17298,7 +17316,11 @@ self.trigger_emergency_exits();
                 }
             };
             if missed {
-                self.p_miss(actor_side, actor_slot, tside, tslot);
+                // hitStepAccuracy: a smartTarget miss clears smartTarget
+                // instead of printing -miss (sim/battle-actions.ts:801).
+                if !silent_miss {
+                    self.p_miss(actor_side, actor_slot, tside, tslot);
+                }
                 // Blunder Policy — the holder's own move missed due to
                 // accuracy. PS `sim/battle-actions.ts:740` consumes the
                 // item and grants +2 Spe on the miss branch (non-OHKO;
