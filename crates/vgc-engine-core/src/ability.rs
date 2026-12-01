@@ -748,7 +748,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.refresh_forecast_formes();
     }
     // flowergift onStart runs its onWeatherChange (data/abilities.ts).
-    if ability_id == data::ability_id::FLOWERGIFT {
+    // Breakable: a Mold Breaker phazer's drag suppresses it (sim/battle.ts singleEvent).
+    if ability_id == data::ability_id::FLOWERGIFT && !battle.drag_breaks_mold {
         battle.refresh_flower_gift(side, slot);
     }
     // Shields Down onStart (data/abilities.ts:4240-4252). Its

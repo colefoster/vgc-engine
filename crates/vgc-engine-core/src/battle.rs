@@ -438,7 +438,7 @@ pub struct Battle {
     /// abilities suppressed (sim/battle.ts runAction dragIn before
     /// clearActiveMove, suppressingAbility).
     #[serde(skip)]
-    drag_breaks_mold: bool,
+    pub(crate) drag_breaks_mold: bool,
     /// Set while a switch-in runs its ability's onStart, for the abilities
     /// that act onSwitchIn only (Imposter): not on Skill Swap or Neutralizing
     /// Gas ending (data/abilities.ts imposter).
