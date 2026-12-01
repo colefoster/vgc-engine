@@ -19120,6 +19120,18 @@ self.trigger_emergency_exits();
                     started = true;
                 }
             }
+            // An Uproar a calling move started is aimed at that move's
+            // lastMoveTargetLoc, the user's own location, as for lockedmove
+            // (`locked_move_self_drop`; sim/side.ts chooseMove lockedMoveTargetLoc).
+            #[cfg(feature = "ps-rng")]
+            if started {
+                let caller = self.called_from;
+                if caller != u16::MAX && matches!(self.moves()[caller as usize].target, 1 | 3 | 8 | 9 | 12) {
+                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                        a.ps_resolve_pick = 3 + actor_slot;
+                    }
+                }
+            }
             if started {
                 self.p_set_hit(0);
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
