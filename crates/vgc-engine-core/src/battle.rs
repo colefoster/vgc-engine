@@ -27171,7 +27171,16 @@ self.trigger_emergency_exits();
                 let Some((ts, tslot)) = opp_target else { return };
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
-                self.apply_boosts(ts, tslot, &[(0, 2), (1, -2)], actor_side, actor_slot);
+                // TryBoost: Clear Body and kin delete the Def drop with their
+                // `-fail`, ahead of the Atk raise (data/abilities.ts clearbody).
+                let mold = self.move_breaks_mold(actor_side, actor_slot);
+                let def_blocked = self.side(ts).active_mon(tslot as usize)
+                    .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, mold, 1));
+                if def_blocked {
+                    self.p_drop_blocked(ts, tslot, &[1]);
+                }
+                let deltas: &[(u8, i8)] = if def_blocked { &[(0, 2)] } else { &[(0, 2), (1, -2)] };
+                self.apply_boosts(ts, tslot, deltas, actor_side, actor_slot);
                 if ts != actor_side {
                     self.after_foe_drop(ts, tslot, before, true);
                 }
