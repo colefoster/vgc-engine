@@ -2136,6 +2136,24 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 3, 2);
     }
 
+    // Collision Course / Electro Drift onBasePower: ×5461/4096 when
+    // `target.runEffectiveness(move) > 0` (data/moves.ts collisioncourse,
+    // electrodrift). runEffectiveness includes Delta Stream's Flying step and
+    // Terapagos's Tera Shell (-1 at full HP).
+    if matches!(move_id, data::move_id::COLLISIONCOURSE | data::move_id::ELECTRODRIFT) {
+        let mut e = effectiveness_for_attack(attacker, move_id, move_type, defender);
+        if delta_stream_applies(ctx.weather, ctx.champions, move_id, move_type, defender) {
+            e = e.step_down();
+        }
+        let tera_shell = defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+            && defender.current_hp >= def_stats.hp;
+        if !tera_shell && matches!(e, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {
+            bp_mod = chain_modify(bp_mod, 5461, 4096);
+        }
+    }
+
     // Apply the accumulated `onBasePower` chain once, with pokeRound — the
     // single point where every base-power modifier above lands on `bp`.
     bp = apply_modifier(bp, bp_mod);
