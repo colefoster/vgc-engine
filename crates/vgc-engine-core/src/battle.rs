@@ -12101,9 +12101,13 @@ self.trigger_emergency_exits();
                     let move_type = crate::damage::move_type_in_ctx(
                         &attacker, move_id, &eff_ctx,
                     );
-                    let eff = crate::damage::effectiveness_for_attack(
+                    let mut eff = crate::damage::effectiveness_for_attack(
                         &attacker, move_id, move_type, &defender,
                     );
+                    if !eff.is_immune() && crate::damage::delta_stream_applies(eff_ctx.weather, self.champions, move_id, move_type, &defender) {
+                        plog!(self, "|-fieldactivate|Delta Stream");
+                        eff = eff.step_down();
+                    }
                     let super_effective = matches!(
                         eff,
                         crate::damage::TypeEff::DoubleX

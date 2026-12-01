@@ -556,6 +556,47 @@ pub fn type_effectiveness(move_type: u8, defender: &data::SpeciesDef) -> TypeEff
     }
 }
 
+/// Delta Stream's onEffectiveness (data/conditions.ts deltastream): under
+/// it a damaging move's positive typeMod on the Flying type becomes 0, with
+/// `-fieldactivate|Delta Stream`. True when that happens for this target.
+pub fn delta_stream_applies(weather: crate::weather::Weather, champions: bool, move_id: u16, move_type: u8, defender: &Pokemon) -> bool {
+    const FLYING: usize = 9;
+    if weather != crate::weather::Weather::DeltaStream || move_type >= 18 || move_id == data::move_id::STRUGGLE {
+        return false;
+    }
+    if data::move_table(champions)[move_id as usize].category == 2 {
+        return false;
+    }
+    let (types, n) = defender.effective_types();
+    if !types[..n as usize].iter().any(|&t| t as usize == FLYING) {
+        return false;
+    }
+    let code = |c: u8| match c { 1 => 1i32, 2 => -1, 3 => -8, _ => 0 };
+    let mut tm = code(data::TYPE_CHART[FLYING][move_type as usize]);
+    match move_id {
+        // flyingpress / thousandarrows onEffectiveness run first (singleEvent).
+        data::move_id::FLYINGPRESS => tm += code(data::TYPE_CHART[FLYING][FLYING]),
+        data::move_id::THOUSANDARROWS => tm = 0,
+        _ => {}
+    }
+    tm > 0
+}
+
+impl TypeEff {
+    /// One step less effective (Delta Stream's Flying typeMod 1 -> 0).
+    pub fn step_down(self) -> TypeEff {
+        match self {
+            TypeEff::OctupleX => TypeEff::QuadrupleX,
+            TypeEff::QuadrupleX => TypeEff::DoubleX,
+            TypeEff::DoubleX => TypeEff::Neutral,
+            TypeEff::Neutral => TypeEff::HalfX,
+            TypeEff::HalfX => TypeEff::QuarterX,
+            TypeEff::QuarterX => TypeEff::EighthX,
+            e => e,
+        }
+    }
+}
+
 /// Final type effectiveness of `move_id` (already resolved to its
 /// in-context `move_type`) against `defender`, post-Tera and with the
 /// per-move `onEffectiveness` overrides PS applies (Freeze-Dry, Thousand
@@ -2668,9 +2709,12 @@ pub(crate) fn calculate_damage_with_bp(
     // Press / Stellar / Smack Down). Factored into
     // `effectiveness_for_move_type` so the Wonder Guard immunity gate can
     // share the exact same computation PS's `runEffectiveness` uses.
-    let eff = effectiveness_for_attack(attacker, move_id, move_type, defender);
+    let mut eff = effectiveness_for_attack(attacker, move_id, move_type, defender);
     if eff.is_immune() {
         return 0;
+    }
+    if delta_stream_applies(ctx.weather, ctx.champions, move_id, move_type, defender) {
+        eff = eff.step_down();
     }
 
     // Tera Shell — Terapagos-Terastal at full HP downgrades every
@@ -2686,7 +2730,6 @@ pub(crate) fn calculate_damage_with_bp(
     // since HP is no longer full). Net impact on corpus: negligible
     // (Terapagos-Terastal sees no multi-hit hits in the gen-9 doubles
     // corpus in practice).
-    let mut eff = eff;
     if defender.species_id == data::species_id::TERAPAGOSTERASTAL
         && defender.effective_ability_id() == data::ability_id::TERASHELL
         && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
