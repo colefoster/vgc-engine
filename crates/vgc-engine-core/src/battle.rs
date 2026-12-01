@@ -13102,6 +13102,11 @@ self.trigger_emergency_exits();
         let no_guard = |s: SideRef, sl: u8| {
             self.side(s).active_mon(sl as usize).is_some_and(|x| x.effective_ability_id() == data::ability_id::NOGUARD)
         };
+        // A commanding Tatsugiri dodges everything, sure-hit or not
+        // (sim/battle-actions.ts hitStepInvulnerabilityEvent).
+        if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.commanding) {
+            return true;
+        }
         !toxic_sure
             && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.semi_invuln != 0)
             && !no_guard(ts, tslot)
@@ -22993,13 +22998,15 @@ self.trigger_emergency_exits();
             // adjacent ally (PS sim/battle.ts validTargetLoc): Charm / Skill
             // Swap / Simple Beam / Swagger on a partner resolve there.
             _ => match target {
+                // getTarget keeps a chosen commanding foe; the hit step then
+                // misses it (sim/battle.ts getTarget, sim/battle-actions.ts).
                 Some(Target { side: tgt_side, slot: tgt_slot })
                     if (tgt_side == opp_side
                         || (tgt_side == actor_side && tgt_slot != actor_slot && matches!(m.target, 0 | 10)))
                         && self
                             .side(tgt_side)
                             .active_mon(tgt_slot as usize)
-                            .is_some_and(|m| m.is_alive() && !m.commanding) =>
+                            .is_some_and(|mm| mm.is_alive() && (!mm.commanding || (tgt_side == opp_side && matches!(m.target, 0 | 4 | 10)))) =>
                 {
                     Some((tgt_side, tgt_slot))
                 }
@@ -28426,6 +28433,14 @@ fn enumerate_targets(
         0 | 4 | 10 | 13 | 14 => {
             if let Some(t) = chosen {
                 if alive(t.side, t.slot) {
+                    return TargetBuf::single((t.side, t.slot));
+                }
+                // getTarget keeps a chosen commanding foe too: the hit step
+                // makes the move miss it (sim/battle.ts getTarget).
+                if t.side == opp
+                    && matches!(m.target, 0 | 4 | 10)
+                    && battle.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive() && m.commanding)
+                {
                     return TargetBuf::single((t.side, t.slot));
                 }
                 // getTarget keeps a fainted ally at a valid location as the
