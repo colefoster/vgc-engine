@@ -8800,16 +8800,24 @@ self.trigger_emergency_exits();
             // draws before mustrecharge's onBeforeMove cancels it.
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
-                // runMove passes originalTarget: Stalwart / Propeller Tail keep
-                // the location's mon if it is active, without a draw
-                // (sim/battle.ts getTarget; the action aims at lastMoveTargetLoc,
-                // sim/side.ts). getActionSpeed passes none, so only this one.
+                // runMove passes originalTarget, the Pokémon at lastMoveTargetLoc
+                // when the turn was committed (sim/side.ts, sim/battle-queue.ts
+                // resolveAction): Stalwart / Propeller Tail keep it while it is
+                // active, wherever it stands, without a draw (sim/battle.ts
+                // getTarget). getActionSpeed passes none, so only this one.
                 let (tracks, loc) = (
                     matches!(attacker.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL),
                     dec_target(attacker.last_used_move_target),
                 );
+                let orig = self.track_orig[actor_side as usize][(actor_slot as usize).min(1)];
                 let kept = tracks
-                    && loc.is_some_and(|t| self.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive()));
+                    && orig != 255
+                    && loc.is_some_and(|t| {
+                        (0..self.format().active_count().min(2)).any(|s| {
+                            self.side(t.side).active.get(s).copied() == Some(orig)
+                                && self.side(t.side).active_mon(s).is_some_and(|m| m.is_alive())
+                        })
+                    });
                 if !kept {
                     self.ps_get_target_draw(actor_side, actor_slot, move_id, target);
                 }
