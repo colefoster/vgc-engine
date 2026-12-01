@@ -23683,8 +23683,9 @@ self.trigger_emergency_exits();
                 self.resolve_future_hit(tside, tslot as u8, entry);
                 // The hit runs the whole hit loop, with its two Updates (sim/battle.ts
                 // onEnd of futuremove -> trySpreadMoveHit; data/mods/champions/scripts.ts).
+                // A hit its Substitute took drew them in resolve_future_hit.
                 #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() && probe(self) != before {
+                if self.rng.is_ps() && probe(self).0 != before.0 {
                     let saved = self.ps_action_live;
                     self.ps_action_live = live;
                     self.ps_hit_update();
