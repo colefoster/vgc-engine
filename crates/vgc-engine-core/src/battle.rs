@@ -22179,6 +22179,14 @@ self.trigger_emergency_exits();
         if count == 0 {
             return false;
         }
+        // A Sand Spit / Seed Sower field change from this move's DamagingHit
+        // sorted its WeatherChange / TerrainChange then, among the mons on
+        // the field before the drag (sim/field.ts setWeather); the engine
+        // defers that sync, so it runs here before the drag changes them.
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && self.ps_field_seen.is_some_and(|(w, t)| w != self.weather || t != self.terrain) {
+            self.sync_weather_terrain_cache_in_hit();
+        }
         // PS `sample` draws `random(N)` even for a one-mon bench; the engine's
         // `range(1)` skips it, so PS mode draws explicitly.
         #[cfg(feature = "ps-rng")]
