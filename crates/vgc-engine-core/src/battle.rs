@@ -19988,16 +19988,10 @@ self.trigger_emergency_exits();
         if old == data::ability_id::ILLUSION {
             self.p_illusion_break(side, slot);
         }
-        // setAbility runs the old ability's End: Flash Fire's boost goes silently
-        // (data/abilities.ts flashfire onEnd, its condition's onEnd).
-        if old == data::ability_id::FLASHFIRE
-            && self.side(side).active_mon(slot as usize).is_some_and(|t| t.volatiles.has(crate::pokemon::VolatileKind::FlashFire))
-        {
-            if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
-                t.volatiles.remove(crate::pokemon::VolatileKind::FlashFire);
-            }
-            pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
-        }
+        // setAbility runs the old ability's End: Flash Fire's boost goes silently,
+        // Supreme Overlord's count ends silently (data/abilities.ts flashfire,
+        // supremeoverlord onEnd).
+        self.p_swap_end_lines(side, slot, old);
         if old == data::ability_id::NEUTRALIZINGGAS {
             crate::ability::neutralizing_gas_end(self, side, slot, false);
         }
