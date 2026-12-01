@@ -6104,6 +6104,18 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
             self.ps_active_ties(false, "shuffle");
             self.ps_update_volatile_ties();
+            // runAction's switch check: each living mon the residual flagged to
+            // switch (Emergency Exit) runs runPursuitActivation's
+            // eachEvent('Update') before the request (sim/battle.ts runAction,
+            // sim/battle-actions.ts runPursuitActivation).
+            for side in [SideRef::P1, SideRef::P2] {
+                for slot in 0..self.format().active_count().min(2) {
+                    if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && m.pending_self_switch()) {
+                        self.ps_active_ties(false, "shuffle");
+                        self.ps_update_volatile_ties();
+                    }
+                }
+            }
             // The turn's last action ran checkFainted: every fainted active's
             // status becomes 'fnt', on a side that can still switch
             // (sim/battle.js:2075-2085).
