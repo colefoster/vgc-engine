@@ -2753,7 +2753,14 @@ impl Battle {
                     // Dondozo itself (PS calls `this.boost` with no source on
                     // the `commanded` volatile's `onStart`), so this is an
                     // unreflectable self-origin positive boost.
-                    self.apply_boosts(side, ally_slot, &[(0, 2), (1, 2), (2, 2), (3, 2), (4, 2)], side, ally_slot);
+                    // commander onUpdate's `-activate`, then the commanded
+                    // volatile's boost in its key order: atk, spa, spe, def, spd
+                    // (data/abilities.ts commander, data/conditions.ts commanded).
+                    if self.plog() {
+                        let of = self.p_ident(side, ally_slot);
+                        pmon!(self, "-activate", side, slot, "|ability: Commander|[of] {of}");
+                    }
+                    self.apply_boosts(side, ally_slot, &[(0, 2), (2, 2), (4, 2), (1, 2), (3, 2)], side, ally_slot);
                 }
             } else if !ally_is_live_dondozo {
                 // Release: the Dondozo ally is gone/fainted (PS `onUpdate`
