@@ -16410,32 +16410,10 @@ self.trigger_emergency_exits();
             self.spin_clear(ctx.actor_side, ctx.actor_slot, ctx.move_id);
             self.spin_cleared = true;
         }
-        // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it.
-        if hit_sub && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
-            // The Substitute's own applyRecoilDamage runs before AfterSubDamage
-            // (data/moves.ts substitute onTryPrimaryHit): the pop's lines go just
-            // after the move's recoil line.
-            let saved = if ctx.move_def.recoil_num > 0 {
-                self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).map(|w| {
-                    let k = (w.key, w.hit);
-                    w.key = 255 << 16 | (crate::protocol::step::RECOIL as u32) << 8 | 1;
-                    k
-                })
-            } else {
-                None
-            };
-            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                t.consume_item();
-                t.consumed_item = u16::MAX;
-            }
-            self.p_item_line("-enditem", ctx.tside, ctx.tslot, data::item_id::AIRBALLOON, "");
-            crate::ability::on_item_consumed(self, ctx.tside, ctx.tslot);
-            if let Some((key, hit)) = saved {
-                if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-                    w.key = key;
-                    w.hit = hit;
-                }
-            }
+        // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it,
+        // after the Substitute's drain heal (data/moves.ts substitute onTryPrimaryHit).
+        if hit_sub && ctx.move_def.drain_num == 0 {
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0);
         }
         // timesAttacked += hit - 1, only for a target still in targetsCopy after the last
         // hit: a Substitute's hit nulls it, so a hit that stops at the doll doesn't count
@@ -16538,6 +16516,9 @@ self.trigger_emergency_exits();
         // (data/moves.ts:18363-18365).
         let drained = if hit_sub { sub_absorbed } else { hp_lost };
         self.apply_drain_heal(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, m, hit_sub, drained);
+        if hit_sub && m.drain_num > 0 {
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, m.recoil_num > 0);
+        }
 
 
         // Anger Point onHit, runEvent('Hit') before the secondaries
@@ -17419,6 +17400,38 @@ self.trigger_emergency_exits();
         if let Some((of, name)) = lines {
             pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
             pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
+        }
+    }
+
+    /// airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops
+    /// the holder's Air Balloon.
+    fn sub_air_balloon_pop(&mut self, tside: SideRef, tslot: u8, recoil: bool) {
+        if !self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
+            return;
+        }
+        // The Substitute's own applyRecoilDamage runs before AfterSubDamage
+        // (data/moves.ts substitute onTryPrimaryHit): the pop's lines go just
+        // after the move's recoil line.
+        let saved = if recoil {
+            self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).map(|w| {
+                let k = (w.key, w.hit);
+                w.key = 255 << 16 | (crate::protocol::step::RECOIL as u32) << 8 | 1;
+                k
+            })
+        } else {
+            None
+        };
+        if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+            t.consume_item();
+            t.consumed_item = u16::MAX;
+        }
+        self.p_item_line("-enditem", tside, tslot, data::item_id::AIRBALLOON, "");
+        crate::ability::on_item_consumed(self, tside, tslot);
+        if let Some((key, hit)) = saved {
+            if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+                w.key = key;
+                w.hit = hit;
+            }
         }
     }
 
