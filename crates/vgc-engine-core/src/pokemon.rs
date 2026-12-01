@@ -1100,6 +1100,11 @@ pub struct Pokemon {
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
     #[serde(default)]
     pub ripen_weaken: bool,
+    /// Unnerve's `abilityState.unnerved` (data/abilities.ts unnerve): its
+    /// onStart announced; a restart (Neutralizing Gas leaving) stays quiet.
+    /// Cleared by the ability's End and rebuilt on switch-in.
+    #[serde(default)]
+    pub unnerved: bool,
     /// PS `pokemon.addedType` (Trick-or-Treat, Forest's Curse); 255 = none. setType
     /// and switching out clear it.
     #[serde(default = "no_added_type")]
@@ -1269,6 +1274,7 @@ impl Pokemon {
             ate_berry: false,
             ssa_contact: false,
             ripen_weaken: false,
+            unnerved: false,
             added_type: 255,
             type_unseen: false,
             borrowed_slot: (u16::MAX, 0),
@@ -1718,6 +1724,18 @@ impl Pokemon {
                 m.item_id == self.item_id
                     && (m.base_species_id == self.species_id || m.mega_species_id == self.species_id)
             })
+    }
+
+    /// PS `canTerastallize` is null for a mon that can Mega Evolve
+    /// (sim/battle-actions.ts canTerastallize: `pokemon.canMegaEvo`) or did
+    /// (formeChange from a Mega Stone nulls it, sim/pokemon.ts), and false
+    /// while the mon is Transformed into Ogerpon or Terapagos (sim/pokemon.ts
+    /// transformInto; clearVolatile restores it). A set built as a Mega forme
+    /// keeps it.
+    pub fn tera_blocked(&self) -> bool {
+        self.can_mega_evolve
+            || mega_evolved(self)
+            || (self.transform_base.is_some() && matches!(self.species().num, 1017 | 1024))
     }
 
     /// PR-LC3: recompute the `move_locks` bitset from the 6 volatile-

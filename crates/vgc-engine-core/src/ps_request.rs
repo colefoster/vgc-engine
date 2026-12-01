@@ -11,7 +11,6 @@
 //! for input, never inside `step()` with logging off.
 
 use crate::battle::Battle;
-use crate::battle_protocol::type_name;
 use crate::data;
 use crate::pokemon::{Pokemon, VolatileKind};
 use crate::side::SideRef;
@@ -400,10 +399,10 @@ impl Battle {
         out.push_str(if is_active && m.pending_switch_revives() { "true" } else { "false" });
         if !self.ps_champions() {
             out.push_str(",\"teraType\":");
-            json_str(out, if m.tera_type != 255 { type_name(m.tera_type) } else { "" });
+            json_str(out, crate::battle_protocol::tera_type_name(m.tera_type));
             // Fainting deletes `terastallized` (sim/battle.ts:2568).
             out.push_str(",\"terastallized\":");
-            json_str(out, if m.terastallized && m.tera_type != 255 && !fainted { type_name(m.tera_type) } else { "" });
+            json_str(out, if m.terastallized && !fainted { crate::battle_protocol::tera_type_name(m.tera_type) } else { "" });
         }
         out.push('}');
     }
@@ -755,12 +754,9 @@ impl Battle {
             if !s.conditions.mega_used && m.can_mega_evolve {
                 r.can_mega = Some(true);
             }
-            // canTerastallize is null for a mon that can Mega Evolve, or did
-            // (sim/battle-actions.ts canTerastallize, sim/pokemon.ts formeChange).
-            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized
-                && !m.can_mega_evolve && !crate::pokemon::mega_evolved(m)
-            {
-                r.can_tera = Some(type_name(m.tera_type));
+            // canTerastallize (Pokemon::tera_blocked).
+            if !self.ps_champions() && !s.conditions.tera_used && !m.terastallized && !m.tera_blocked() {
+                r.can_tera = Some(crate::battle_protocol::tera_type_name(m.tera_type));
             }
         }
         r

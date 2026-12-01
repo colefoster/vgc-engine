@@ -79,6 +79,11 @@ pub(crate) fn type_name(t: u8) -> &'static str {
     data::TYPE_NAMES.get(t as usize).copied().unwrap_or("???")
 }
 
+/// A Tera type's name: the team loader stores Stellar as 255 (team.rs).
+pub(crate) fn tera_type_name(t: u8) -> &'static str {
+    if t == 255 { "Stellar" } else { type_name(t) }
+}
+
 /// PS `species.baseSpecies`: the shortest-named species sharing the dex
 /// number (Indeedee-F -> Indeedee, Charizard-Mega-X -> Charizard).
 pub(crate) fn base_species_name(species_id: u16) -> &'static str {
@@ -326,9 +331,9 @@ impl Battle {
             data::Gender::Female => s.push_str(", F"),
             _ => {}
         }
-        if m.terastallized && m.tera_type != 255 {
+        if m.terastallized {
             s.push_str(", tera:");
-            s.push_str(type_name(m.tera_type));
+            s.push_str(tera_type_name(m.tera_type));
         }
         s
     }
@@ -886,6 +891,19 @@ impl Battle {
             eff = TypeEff::Neutral;
             crit = false;
         }
+        // Tera Shell (sim/pokemon.ts runEffectiveness): a full-HP
+        // Terapagos-Terastal turns a neutral or super-effective hit into a
+        // resisted one, with its line.
+        if !breaks_mold
+            && defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && defender.current_hp >= defender.stats.hp
+            && move_id != data::move_id::STRUGGLE
+            && !matches!(eff, TypeEff::Immune | TypeEff::HalfX | TypeEff::QuarterX | TypeEff::EighthX)
+        {
+            pmon!(self, "-activate", t_side, t_slot, "|ability: Tera Shell");
+            eff = TypeEff::HalfX;
+        }
         let champ = self.protocol.log().is_some_and(|l| l.champions_hp);
         match eff {
             TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX => {
@@ -1106,6 +1124,12 @@ impl Battle {
             // (Not on a faint: PS prints nothing there.)
             data::ability_id::FLASHFIRE if !fainting && m.volatiles.has(crate::pokemon::VolatileKind::FlashFire) => {
                 pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
+            }
+            // protosynthesis / quarkdrive onEnd: always a silent -end
+            // (data/abilities.ts).
+            data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE => {
+                let name = ability_name(m.effective_ability_id());
+                pmon!(self, "-end", side, slot, "|{name}|[silent]");
             }
             // A switch-out sets beingCalledBack, which skips the line
             // (sim/battle-actions.ts switchIn).
@@ -1329,7 +1353,9 @@ impl Battle {
         }
         // A Mold Breaker user's move ignores the breakable vetoes (all but
         // Comatose and Shields Down; sim/battle.ts suppressingAbility).
-        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
+        // The breakable vetoes below don't run for a Mold Breaker's move, unless
+        // the target holds an Ability Shield.
+        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl)) && !crate::ability::has_ability_shield(m);
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
         let veil = match status {

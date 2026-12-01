@@ -811,7 +811,10 @@ pub fn move_type_in_ctx(
     if move_id == data::move_id::STRUGGLE {
         return TYPELESS;
     }
-    let t = base_move_type_in_ctx(attacker, move_id, ctx);
+    let mut t = base_move_type_in_ctx(attacker, move_id, ctx);
+    if normalizes(attacker, move_id) {
+        t = 0;
+    }
     // data/moves.ts electrify condition onModifyType (priority -2, after -ate).
     if attacker.volatiles.has(crate::pokemon::VolatileKind::Electrify) && move_id != data::move_id::STRUGGLE {
         return 3;
@@ -839,6 +842,20 @@ pub fn move_type_in_ctx(
         }
     }
     t
+}
+
+/// Normalize (data/abilities.ts normalize onModifyType, priority 1, ahead of
+/// the -ate abilities): every move but the type-setting few becomes Normal,
+/// with the -ate's ×1.2 (`typeChangerBoosted`).
+fn normalizes(attacker: &Pokemon, move_id: u16) -> bool {
+    attacker.effective_ability_id() == data::ability_id::NORMALIZE
+        && !matches!(
+            move_id,
+            data::move_id::HIDDENPOWER | data::move_id::JUDGMENT | data::move_id::MULTIATTACK
+                | data::move_id::NATURALGIFT | data::move_id::REVELATIONDANCE | data::move_id::STRUGGLE
+                | data::move_id::TECHNOBLAST | data::move_id::TERRAINPULSE | data::move_id::WEATHERBALL
+        )
+        && !(move_id == data::move_id::TERABLAST && attacker.terastallized)
 }
 
 /// Aura Wheel's type — PS data/moves.ts:801-807 `onModifyType`: Dark when
@@ -1415,6 +1432,10 @@ pub(crate) fn calculate_damage_with_bp(
     // Struggle is `'???'` by now (data/moves.ts struggle onModifyMove).
     if move_id == data::move_id::STRUGGLE {
         move_type = TYPELESS;
+    }
+    if normalizes(attacker, move_id) {
+        move_type = 0;
+        ate_boost = true;
     }
     if move_type == 0 // Normal
         && attacker.effective_ability_id() != u16::MAX
@@ -2611,8 +2632,11 @@ pub(crate) fn calculate_damage_with_bp(
             && attacker.tera_type != 255
             && attacker.tera_type == move_type
             && base_has_move_type;
+        // adaptability onModifySTAB checks hasType: a Terastallized user's
+        // old types no longer count (data/abilities.ts adaptability).
         let adaptability = attacker.effective_ability_id() != u16::MAX
-            && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY;
+            && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY
+            && (eff_has_move_type || added_has_move_type);
         if tera_boosted_stab {
             if adaptability {
                 // ×2.25 = 9/4. PS returns 2.25 from onModifySTAB (modify).
@@ -2663,6 +2687,8 @@ pub(crate) fn calculate_damage_with_bp(
     let mut eff = eff;
     if defender.species_id == data::species_id::TERAPAGOSTERASTAL
         && defender.effective_ability_id() == data::ability_id::TERASHELL
+        && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        && move_id != data::move_id::STRUGGLE
         && defender.current_hp >= def_stats.hp
         && !matches!(eff, TypeEff::EighthX | TypeEff::HalfX | TypeEff::QuarterX)
     {

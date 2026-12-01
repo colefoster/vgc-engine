@@ -293,6 +293,13 @@ pub fn on_after_damage(
     if battle.side(side).active_mon(slot as usize).map_or(true, update_idle) {
         return;
     }
+    // trace onUpdate: still seeking a foe to copy (data/abilities.ts trace),
+    // once its Start has run.
+    if battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m))
+    {
+        crate::ability::trace_update(battle, side, slot);
+    }
     hp_berries_on_update(battle, side, slot, rng);
     // The Update before runSwitch sees no status yet: the engine has applied the
     // hazards, whose handlers PS runs in runSwitch (sim/battle-actions.ts).
@@ -373,6 +380,7 @@ pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
     !(in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp)
         && !in_mask(&UPDATE_CURE_ITEMS, m.item_id)
         && !in_mask(&UPDATE_CURE_ABILITIES, m.effective_ability_id())
+        && m.effective_ability_id() != data::ability_id::TRACE
 }
 
 /// An HP berry its holder would eat at the next Update, by its HP alone.
@@ -720,6 +728,20 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-end", side, slot, "|move: Taunt");
         }
     }
+    let _ = item;
+    eat_cure_berry(battle, side, slot);
+    try_consume_mental_herb(battle, side, slot);
+}
+
+/// A status / confusion cure Berry's eat: Cheri ... Lum, Persim (data/items.ts
+/// onUpdate; Lum's onAfterSetStatus too).
+pub(crate) fn eat_cure_berry(battle: &mut Battle, side: SideRef, slot: u8) {
+    use crate::pokemon::{Status, VolatileKind as VK};
+    let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
+    if !m.is_alive() {
+        return;
+    }
+    let item = m.effective_item_id();
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
     let (status, confused) = (m.status, m.volatiles.has(VK::Confusion));
     let cures_status = match item {
@@ -749,7 +771,6 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
         after_berry_eaten(battle, side, slot, item);
         maybe_on_item_consumed(battle, side, slot, item);
     }
-    try_consume_mental_herb(battle, side, slot);
 }
 
 /// `cureStatus()`: `-curestatus|<status>|[msg]` (sim/pokemon.ts).
@@ -1492,8 +1513,11 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     try_consume_room_service(battle, side, slot);
     // After the priority -1 seeds and Room Service.
     try_consume_white_herb(battle, side, slot);
-    // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb).
-    battle.flush_foe_boost_copies();
+    // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb);
+    // a batched switch-in runs it after every White Herb (-2).
+    if !battle.defer_white_herb_batch() {
+        battle.flush_foe_boost_copies();
+    }
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
     let mut rng = std::mem::replace(battle.rng_mut(), crate::rng::Rng::Splitmix(0));
     on_after_damage(battle, side, slot, &mut rng);

@@ -496,6 +496,9 @@ pub struct Battle {
     /// loop): its `|move|` line reads `[from] ability: Dancer`.
     #[serde(skip)]
     pub(crate) dancing: bool,
+    /// A Rapid / Mortal Spin's clears already ran at a Substitute hit this move.
+    #[serde(skip)]
+    spin_cleared: bool,
     /// Set while a move action runs: White Herb restores on onAnyAfterMove
     /// (data/items.ts:7699-7701; it has no onUpdate at a5df8274), i.e. once
     /// the whole move is over (sim/battle-actions.ts:311-312), so every drop
@@ -1194,6 +1197,7 @@ impl Battle {
             in_switch_in_start: false,
             multihit_now: false,
             dancing: false,
+            spin_cleared: false,
             white_herb_move_defer: false,
             berserk_unchecked: 0,
             disguise_hit_this_move: false,
@@ -1390,6 +1394,9 @@ impl Battle {
     pub(crate) fn run_lead_switch_ins(&mut self, order: ([(SideRef, u8); 4], usize)) {
         let (mut leads, k) = order;
         let speed_order = leads;
+        // Neutralizing Gas (onSwitchInPriority 2) suppresses the batch's other
+        // abilities before Unnerve's priority-1 announcement.
+        crate::ability::recompute_neutralizing_gas(self);
         // Abilities' own onSwitchInPriority first (stable in Speed).
         leads[..k].sort_by_key(|&(s, sl)| {
             -(self.side(s).active_mon(sl as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
@@ -1417,6 +1424,36 @@ impl Battle {
         for &(side, slot) in &speed_order[..k] {
             crate::item::try_consume_white_herb(self, side, slot);
         }
+        self.flush_foe_boost_copies();
+    }
+
+    /// `speedSort(getAllActive())`: the living actives, fastest first, ties
+    /// shuffled (PS's selection sort, `order::ps_speed_sort`).
+    pub(crate) fn alive_speed_order(&mut self) -> ([(SideRef, u8); 4], usize) {
+        let n_active = self.format().active_count();
+        let mut keys = [0i64; 4];
+        let mut items = [(SideRef::P1, 0u8); 4];
+        let mut n = 0usize;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n_active.min(2) {
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive()) else { continue };
+                #[cfg(feature = "ps-rng")]
+                let spe = if self.rng.is_ps() { self.ps_speed(side, slot) } else { None };
+                #[cfg(not(feature = "ps-rng"))]
+                let spe: Option<i64> = None;
+                let spe = spe.unwrap_or_else(|| {
+                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64
+                });
+                keys[n] = -spe;
+                items[n] = (side, slot as u8);
+                n += 1;
+            }
+        }
+        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| rng.speed_sort_draw(a, b));
+        self.rng = rng;
+        (items, n)
     }
 
     /// Air Balloon's onStart and the entry hazards (side conditions' onSwitchIn)
@@ -2532,6 +2569,16 @@ impl Battle {
             .filter(|m| m.is_alive())
             .map(|m| (m.species_id, m.ability_id, m.stats, m.boosts, m.moves));
         let Some((sp, ab, st, boosts, moves)) = payload else { return false };
+        // transformInto's other refusals: Ogerpon / Terapagos when either side
+        // is Terastallized, and a Tera Stellar user (sim/pokemon.ts transformInto).
+        {
+            let (Some(u), Some(t)) = (self.side(user_side).active_mon(user_slot as usize), self.side(target_side).active_mon(target_slot as usize)) else { return false };
+            if (matches!(t.species().num, 1017 | 1024) && (u.terastallized || t.terastallized))
+                || (u.terastallized && u.tera_type == 255)
+            {
+                return false;
+            }
+        }
         // Save the transformer's own species / stats / moves for the
         // switch-out revert (PS baseSpecies, baseMoveSlots).
         if let Some(m) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
@@ -2595,6 +2642,39 @@ impl Battle {
         // transform. We re-fire only Intimidate here — matching the Trace onStart
         // precedent in `ability.rs`; other copied onStart abilities (Download,
         // weather setters, ...) via transform remain future work.
+        // transformInto (gen 6+) swaps the crit volatiles for the target's,
+        // each `[silent]` (sim/pokemon.ts transformInto; data/moves.ts
+        // dragoncheer, focusenergy, laserfocus onStart), and takes the
+        // target's apparentType: a Terastallized or retyped target leaves the
+        // copy's real typing to show at the end of the turn.
+        {
+            use crate::pokemon::VolatileKind as V;
+            let copied = self.side(target_side).active_mon(target_slot as usize).map(|t| {
+                (t.crit_stage_volatile, [V::DragonCheer, V::FocusEnergy, V::LaserFocus].map(|k| t.volatiles.get(k).copied()), t.terastallized || t.type_unseen)
+            });
+            if let Some((crit, crit_vols, unseen)) = copied {
+                let mut had_laser = false;
+                if let Some(a) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
+                    a.crit_stage_volatile = crit;
+                    had_laser = a.volatiles.has(V::LaserFocus);
+                    a.volatiles.remove(V::DragonCheer);
+                    a.volatiles.remove(V::FocusEnergy);
+                    a.volatiles.remove(V::LaserFocus);
+                    for v in crit_vols.into_iter().flatten() {
+                        let _ = a.volatiles.add(v);
+                    }
+                    a.type_unseen = unseen && !a.terastallized;
+                }
+                if had_laser {
+                    pmon!(self, "-end", user_side, user_slot, "|move: Laser Focus|[silent]");
+                }
+                for (v, name) in crit_vols.iter().zip(["Dragon Cheer", "Focus Energy", "Laser Focus"]) {
+                    if v.is_some() {
+                        pmon!(self, "-start", user_side, user_slot, "|move: {name}|[silent]");
+                    }
+                }
+            }
+        }
         // transformInto's `-transform` (sim/pokemon.ts:1343-1347), before
         // the copied ability starts.
         if self.plog() {
@@ -3287,7 +3367,7 @@ impl Battle {
         // `Terastallize` / `MegaEvolve` directly (these are additive).
         // Champions has no Tera: PS's request omits `canTerastallize` there
         // (ps_request.rs, `!self.ps_champions()`), so legal_choices must too.
-        let can_tera = !s.conditions.tera_used && !self.champions;
+        let can_tera = !s.conditions.tera_used && !self.champions && !active.tera_blocked();
         // PR-LC2: read the cached `can_mega_evolve` instead of the
         // per-call `data::mega_stone_for(...)` lookup (~1.4% of the
         // doubles-bench self-time in the flamegraph). Cache is kept
@@ -6504,6 +6584,21 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Every active Trace holder's onUpdate (data/abilities.ts trace), but
+    /// `unstarted`'s.
+    fn trace_updates(&mut self, unstarted: (SideRef, u8)) {
+        let n = self.format().active_count() as u8;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                if (side, slot) != unstarted && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                    m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
+                }) {
+                    crate::ability::trace_update(self, side, slot);
+                }
+            }
+        }
+    }
+
     fn update_hp_berries(&mut self) {
         let n = self.format().active_count() as u8;
         for side in [SideRef::P1, SideRef::P2] {
@@ -6982,40 +7077,114 @@ self.trigger_emergency_exits();
                 if self.side(side).conditions.tera_used {
                     continue;
                 }
+                let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
+                // An Ogerpon whose Tera Type isn't a mask's type only gets a hint
+                // (sim/battle-actions.ts terastallize).
+                if m.species().num == 1017 && !matches!(m.tera_type, 1 | 2 | 4 | 12) {
+                    if self.plog() {
+                        self.p_push(format!("|split|p{}", side as u8 + 1));
+                        self.p_push("|-hint|If Ogerpon Terastallizes into a type other than Fire, Grass, Rock, or Water, the game crashes.".to_string());
+                        self.p_push(String::new());
+                    }
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() {
+                        self.ps_active_ties(false, "shuffle");
+                    }
+                    continue;
+                }
                 let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) else { continue };
                 m.terastallized = true;
                 self.side_mut(side).conditions.tera_used = true;
                 // terastallize (sim/battle-actions.ts:1931-1967).
                 if self.plog() {
                     let t = self.side(side).active_mon(actor_slot as usize).map_or(255, |m| m.tera_type);
-                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::type_name(t));
+                    pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_type_name(t));
                 }
-                // terastallize: Terapagos-Terastal becomes Terapagos-Stellar
-                // (formeChange(..., null, true)); its Tera Shell can't be
-                // suppressed so it stays, but baseAbility is now Teraform Zero
-                // (sim/battle-actions.ts terastallize, sim/pokemon.ts formeChange).
-                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSTERASTAL) {
-                    let forme = data::species_id::TERAPAGOSSTELLAR;
-                    self.set_forme(side, actor_slot, forme, true);
-                    self.p_permanent_forme(side, actor_slot, forme);
-                    self.permanent_forme_hp(side, actor_slot);
-                    if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
-                        let shown = m.effective_ability_id();
-                        m.set_permanent_ability(data::ability_id::TERAFORMZERO);
-                        if shown == data::ability_id::TERASHELL {
-                            m.ability_override = data::ability_id::TERASHELL;
-                        }
-                    }
-                    #[cfg(feature = "ps-rng")]
-                    if self.rng.is_ps() {
-                        self.ps_reset_speed(side, actor_slot as usize);
-                    }
-                }
+                self.tera_forme_change(side, actor_slot);
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
                 }
             }
+        }
+    }
+
+    /// terastallize's forme changes (sim/battle-actions.ts terastallize):
+    /// Ogerpon becomes its mask's Tera forme and Terapagos-Terastal becomes
+    /// Terapagos-Stellar, each a permanent formeChange that hands over the
+    /// forme's ability and runs its Start (Embody Aspect's boost); then
+    /// AfterTerastallization (Teraform Zero).
+    fn tera_forme_change(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        let slug = m.species().slug;
+        let target = if m.species().num == 1017 {
+            let base = if slug == "ogerpontealtera" { "ogerpon" } else { slug.strip_suffix("tera").unwrap_or(slug) };
+            let want = if base == "ogerpon" { "ogerpontealtera".to_string() } else { format!("{base}tera") };
+            data::SPECIES.iter().position(|sp| sp.slug == want).map(|i| i as u16)
+        } else if m.species_id == data::species_id::TERAPAGOSTERASTAL {
+            Some(data::species_id::TERAPAGOSSTELLAR)
+        } else {
+            None
+        };
+        let Some(target) = target else { return };
+        self.permanent_forme_with_ability(side, slot, target);
+        if target == data::species_id::TERAPAGOSSTELLAR
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::TERAFORMZERO)
+            && (self.weather != crate::weather::Weather::None || self.terrain != crate::terrain::Terrain::None)
+        {
+            // teraformzero onAfterTerastallization (data/abilities.ts).
+            pmon!(self, "-ability", side, slot, "|Teraform Zero");
+            if self.weather != crate::weather::Weather::None {
+                plog!(self, "|-weather|none");
+                self.end_weather();
+            }
+            if self.terrain != crate::terrain::Terrain::None {
+                if self.plog() {
+                    let name = crate::battle_protocol::terrain_name(self.terrain);
+                    self.p_push(format!("|-fieldend|{name}"));
+                }
+                self.terrain = crate::terrain::Terrain::None;
+                self.terrain_turns = 0;
+                self.sync_weather_terrain_cache();
+                let n = self.format().active_count() as u8;
+                for s in [SideRef::P1, SideRef::P2] {
+                    for sl in 0..n {
+                        crate::ability::refresh_paradox_booster(self, s, sl);
+                    }
+                }
+            }
+        }
+    }
+
+    /// PS `formeChange(species, source, isPermanent=true)` outside a Mega or
+    /// item: `detailschange`, updateMaxHp's silent heal, and setAbility of
+    /// the forme's first ability, whose Start runs (sim/pokemon.ts
+    /// formeChange, updateMaxHp, setAbility).
+    pub(crate) fn permanent_forme_with_ability(&mut self, side: SideRef, slot: u8, species: u16) {
+        let old_hp = self.side(side).active_mon(slot as usize).map_or(0, |m| m.stats.hp);
+        self.set_forme(side, slot, species, true);
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            let new_hp = crate::pokemon::compute_stats(&data::SPECIES[species as usize], m.level, &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
+            if new_hp != old_hp {
+                m.current_hp = if m.current_hp == 0 { 0 } else { new_hp.saturating_sub(old_hp - m.current_hp.min(old_hp)).max(1) };
+                m.stats.hp = new_hp;
+            }
+        }
+        self.p_permanent_forme(side, slot, species);
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.stats.hp != old_hp && m.current_hp > 0) {
+            self.p_heal(side, slot, "|[silent]");
+        }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_reset_speed(side, slot as usize);
+        }
+        let ab = data::SPECIES[species as usize].legal_abilities[0];
+        if ab != u16::MAX {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                // Recorded for faintMessages' formeRegression (`forme_regression`).
+                m.set_permanent_ability(ab);
+            }
+            crate::ability::on_start(self, side, slot);
         }
     }
 
@@ -7095,6 +7264,11 @@ self.trigger_emergency_exits();
             self.sync_weather_terrain_cache();
         }
         self.side_mut(side).conditions.mega_used = true;
+        // formeChange from the stone: Mega Evolution counts as an action for
+        // Truant (sim/pokemon.ts formeChange).
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
+            m.move_this_turn_result = crate::pokemon::MoveResult::Succeeded;
+        }
         if lost_ability != mega_ability {
             self.p_swap_end_lines(side, actor_slot, lost_ability);
         }
@@ -7218,6 +7392,10 @@ self.trigger_emergency_exits();
                     self.ps_active_ties(false, "shuffle");
                     self.ps_active_ties(true, "shuffle");
                 }
+                // The switch action's Update: a seeking Trace finds the newcomer
+                // (data/abilities.ts trace onUpdate); the newcomer's own Trace
+                // hasn't started seeking yet.
+                self.trace_updates((side, actor_slot));
                 // Switch-in `onStart` fires immediately as this mon enters
                 // (PS order: hazards — already in do_switch — then ability
                 // then item onStart). Forme changes remain a per-species TBD.
@@ -7440,6 +7618,8 @@ self.trigger_emergency_exits();
         // carry `onSwitchInPriority` -1 or -2, data/items.ts).
         // Abilities with their own onSwitchInPriority (Hospitality -2,
         // Unnerve 1, ...) move ahead / behind the rest (stable in Speed).
+        // Neutralizing Gas (priority 2) suppresses the others first.
+        crate::ability::recompute_neutralizing_gas(self);
         entered[..n].sort_by_key(|e| {
             -(self.side(e.1).active_mon(e.2 as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
         });
@@ -7480,6 +7660,8 @@ self.trigger_emergency_exits();
         for &(side, slot) in &speed_order.0[..speed_order.1] {
             crate::item::try_consume_white_herb(self, side, slot);
         }
+        // Opportunist / Mirror Herb's onAnySwitchIn (priority -3).
+        self.flush_foe_boost_copies();
         // runSwitch's own eachEvent('Update').
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
@@ -7622,8 +7804,12 @@ self.trigger_emergency_exits();
                 && s_view.team[team_index as usize].is_alive()
             {
                 crate::ability::on_switch_out(self, side, actor_slot);
+                // The leaving mon's ability End: Neutralizing Gas lifts, a strong
+                // weather it is the source of ends or passes on.
+                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
+                    crate::ability::neutralizing_gas_end(self, side, actor_slot, false);
+                }
                 self.primal_weather_end(side, actor_slot);
-                crate::ability::neutralizing_gas_end(self, side, actor_slot, false);
                 // switchIn runs the leaving mon's ability End
                 // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`).
                 #[cfg(feature = "ps-rng")]
@@ -7732,6 +7918,7 @@ self.trigger_emergency_exits();
             incoming.cud_chew_berry = u16::MAX; // Cud Chew re-eat schedule drops on switch-out.
             incoming.cud_chew_counter = 0;
             incoming.ripen_weaken = false; // abilityState is rebuilt on switch-in (sim/battle-actions.ts switchIn).
+            incoming.unnerved = false;
             incoming.metronome_count = 0;
             // Metronome's volatile comes from the item's Start (data/items.ts
             // metronome onStart), which Magic Room suppresses on this switch-in:
@@ -8039,6 +8226,12 @@ self.trigger_emergency_exits();
         );
         self.weather_turns = if extended { 8 } else { 5 };
         self.refresh_forecast_formes();
+        // setWeather's eachEvent('WeatherChange'): Protosynthesis starts or
+        // ends (data/abilities.ts protosynthesis onWeatherChange).
+        let (order, k) = self.actives_by_speed();
+        for &(s, slot) in &order[..k] {
+            crate::ability::refresh_paradox_booster(self, s, slot);
+        }
     }
 
     /// Forecast (Castform) — PS data/abilities.ts:forecast `onWeatherChange` /
@@ -8273,7 +8466,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !mon.is_grounded() {
+            if !self.hazard_grounded(mon) {
                 Outcome::None
             } else {
                 let (types, num) = mon.effective_types();
@@ -8313,6 +8506,15 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// A hazard's `isGrounded()`: a Mold Breaker's drag ignores Levitate.
+    fn hazard_grounded(&self, mon: &Pokemon) -> bool {
+        if self.drag_breaks_mold && !crate::ability::has_ability_shield(mon) {
+            mon.is_grounded_for_mold_breaker()
+        } else {
+            mon.is_grounded()
+        }
+    }
+
     /// Spikes damage on switch-in. PS data/moves.ts:spikes
     /// `condition.onSwitchIn`:
     ///   if (!pokemon.isGrounded() || pokemon.hasItem('heavydutyboots')) return;
@@ -8333,7 +8535,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !mon.is_grounded() {
+            if !self.hazard_grounded(mon) {
                 return;
             }
             if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
@@ -8386,7 +8588,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !mon.is_grounded() {
+            if !self.hazard_grounded(mon) {
                 return;
             }
             if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
@@ -9352,7 +9554,9 @@ self.trigger_emergency_exits();
         // Gated by `Side::tera_used` — at most one Terastallize per side per
         // battle. PS: `sim/side.ts:Side.canTerastallize`.
         if tera {
-            let tera_used = self.side(actor_side).conditions.tera_used;
+            // (An Ogerpon refused in apply_teras stays refused.)
+            let tera_used = self.side(actor_side).conditions.tera_used
+                || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|m| m.species().num == 1017 && !matches!(m.tera_type, 1 | 2 | 4 | 12));
             if !tera_used {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
@@ -9452,6 +9656,8 @@ self.trigger_emergency_exits();
             }
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.must_recharge = false;
+                // ...and removes the truant volatile (data/conditions.ts mustrecharge).
+                a.truant_loafing = false;
                 // mustrecharge's onBeforeMove returns null.
                 a.move_this_turn_result = crate::pokemon::MoveResult::Skipped;
             }
@@ -10565,10 +10771,13 @@ self.trigger_emergency_exits();
         // unaffected. Damage-path defender checks below already gate on
         // `move.category`, so this only ever bites the status-move
         // defender-ability sites.
+        // A called move takes its caller's ignoreAbility (sim/battle-actions.ts
+        // useMoveInner), so a Status caller's Mycelium Might carries over.
+        let caller_status = self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2;
         let attacker_breaks_mold = matches!(
             attacker_ability_id,
             data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        ) || (m.category == 2 && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
+        ) || ((m.category == 2 || caller_status) && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
         // No Guard (attacker side) — PS data/abilities.ts:2960 `noguard`.
         // `onAnyAccuracy` returns `true` (always hit) and
         // `onAnyInvulnerability` returns 0 (ignore semi-invuln) whenever
@@ -10691,6 +10900,8 @@ self.trigger_emergency_exits();
         // succeeds; with none, all targets protected (NOT_FAIL) is null and
         // anything else (miss, immunity, no target) is a failure.
         let (mut n_live, mut n_protected, mut move_hit) = (0u8, 0u8, false);
+        // move.hitTargets' length (Sparkling Aria's onAfterMove).
+        let mut n_landed = 0u8;
         // Phazing target for Dragon Tail / Circle Throw (`forceSwitch`): the
         // opposing slot that took a REAL (non-Substitute) hit this move. PS
         // runs forceSwitch (battle-actions.ts:1124, step 6) only for targets
@@ -11131,6 +11342,7 @@ self.trigger_emergency_exits();
                     // The doll took it: nothing for Shell Bell's `totalDamage`.
                     self.move_sub_absorbed = self.move_sub_absorbed.saturating_add(1);
                     move_hit = true;
+                    n_landed = n_landed.saturating_add(1);
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
                         self.ps_loop_hits = self.ps_loop_hits.max(1);
@@ -11217,6 +11429,7 @@ self.trigger_emergency_exits();
                 any_damage_dealt = any_damage_dealt.saturating_add(capped);
                 // The hit landed: moveThisTurnResult is true.
                 move_hit = true;
+                n_landed = n_landed.saturating_add(1);
                 // An OHKO runs the same hit loop (data/mods/champions/scripts.ts).
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
@@ -12005,6 +12218,7 @@ self.trigger_emergency_exits();
                 // (Life Orb, sim/battle-actions.ts useMoveInner).
                 self.zero_hit_this_move = true;
                 move_hit = true;
+                n_landed = n_landed.saturating_add(1);
                 continue;
             }
             // Poltergeist (data/moves.ts:13607-13609).
@@ -12901,6 +13115,7 @@ self.trigger_emergency_exits();
             // byte-identical to the pre-PR-D2 inline body. See
             // `docs/per-target-context-design.md`.
             move_hit = true;
+            n_landed = n_landed.saturating_add(1);
             let mut hits_done = 0u8;
             self.multihit_now = ctx.hits > 1 || m.multihit_min > 0;
             for hit_idx in 0..ctx.hits {
@@ -13081,7 +13296,7 @@ self.trigger_emergency_exits();
         if move_id == data::move_id::SPARKLINGARIA
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.effective_ability_id() != data::ability_id::SHEERFORCE)
         {
-            let many = targets.len() > 1;
+            let many = n_landed > 1;
             for &(ts, tsl) in targets.iter() {
                 let cure = self.side(ts).active_mon(tsl as usize).is_some_and(|t| {
                     t.is_alive()
@@ -13788,7 +14003,8 @@ self.trigger_emergency_exits();
         // does NOT block self-boosts). Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Rapid_Spin_(move)>
         // <https://bulbapedia.bulbagarden.net/wiki/Mortal_Spin_(move)>.
-        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) {
+        let spin_cleared = std::mem::take(&mut self.spin_cleared);
+        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) && !spin_cleared {
             let sheer_force = self
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
@@ -13806,37 +14022,42 @@ self.trigger_emergency_exits();
                 // onAfterHit runs inside the hit, ahead of the loop's faintMessages.
                 let saved = self.p_key_save();
                 self.p_tag_step(crate::protocol::step::AFTER_HIT);
-                // onAfterHit: Leech Seed, then each hazard, each with its line, then the
-                // partial trap, whose onEnd prints `-end|...|[partiallytrapped]`
-                // (data/moves.ts rapidspin, mortalspin; data/conditions.ts partiallytrapped).
-                let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
-                if had_seed && self.plog() {
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let name = crate::battle_protocol::move_name(move_id);
-                    pmon!(self, "-end", actor_side, actor_slot, "|Leech Seed|[from] move: {name}|[of] {of}");
-                }
-                if self.plog() {
-                    let sid = self.p_side_ident(actor_side);
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let name = crate::battle_protocol::move_name(move_id);
-                    let c = &self.side(actor_side).conditions;
-                    let (sp, ts, sr, sw) = (c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.stealth_rock, c.sticky_web);
-                    if sp { self.p_push(format!("|-sideend|{sid}|Spikes|[from] move: {name}|[of] {of}")); }
-                    if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
-                    if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
-                    if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
-                }
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)) {
-                    self.p_trap_end(actor_side, actor_slot, "");
-                }
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
-                    a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
-                }
-                self.clear_entry_hazards(actor_side);
+                self.spin_clear(actor_side, actor_slot, move_id);
                 self.p_key_restore(saved);
             }
         }
+    }
+
+    /// Rapid Spin / Mortal Spin's onAfterHit / onAfterSubDamage body: Leech
+    /// Seed, then each hazard, each with its line, then the partial trap,
+    /// whose onEnd prints `-end|...|[partiallytrapped]` (data/moves.ts
+    /// rapidspin, mortalspin; data/conditions.ts partiallytrapped).
+    fn spin_clear(&mut self, actor_side: SideRef, actor_slot: u8, move_id: u16) {
+        let had_seed = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::LeechSeed));
+        if had_seed && self.plog() {
+            let of = self.p_ident(actor_side, actor_slot);
+            let name = crate::battle_protocol::move_name(move_id);
+            pmon!(self, "-end", actor_side, actor_slot, "|Leech Seed|[from] move: {name}|[of] {of}");
+        }
+        if self.plog() {
+            let sid = self.p_side_ident(actor_side);
+            let of = self.p_ident(actor_side, actor_slot);
+            let name = crate::battle_protocol::move_name(move_id);
+            let c = &self.side(actor_side).conditions;
+            let (sp, ts, sr, sw) = (c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.stealth_rock, c.sticky_web);
+            if sp { self.p_push(format!("|-sideend|{sid}|Spikes|[from] move: {name}|[of] {of}")); }
+            if ts { self.p_push(format!("|-sideend|{sid}|Toxic Spikes|[from] move: {name}|[of] {of}")); }
+            if sr { self.p_push(format!("|-sideend|{sid}|Stealth Rock|[from] move: {name}|[of] {of}")); }
+            if sw { self.p_push(format!("|-sideend|{sid}|Sticky Web|[from] move: {name}|[of] {of}")); }
+        }
+        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)) {
+            self.p_trap_end(actor_side, actor_slot, "");
+        }
+        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+            a.volatiles.remove(crate::pokemon::VolatileKind::LeechSeed);
+            a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
+        }
+        self.clear_entry_hazards(actor_side);
     }
 
     // ===== PR-LC4: cold helpers outlined from resolve_move_with_pending =====
@@ -15226,6 +15447,18 @@ self.trigger_emergency_exits();
                 self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::MOXIE));
                 self.apply_boosts(side, slot, &[(0, amount)], side, slot);
             }
+            // chillingneigh / grimneigh onSourceAfterFaint, and As One's halves
+            // (data/abilities.ts): +length Atk / SpA.
+            "chillingneigh" | "grimneigh" | "asoneglastrier" | "asonespectrier" => {
+                let (ab, stat) = match attacker_ability {
+                    "chillingneigh" => (data::ability_id::CHILLINGNEIGH, 0),
+                    "grimneigh" => (data::ability_id::GRIMNEIGH, 2),
+                    "asoneglastrier" => (data::ability_id::CHILLINGNEIGH, 0),
+                    _ => (data::ability_id::GRIMNEIGH, 2),
+                };
+                self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
+                self.apply_boosts(side, slot, &[(stat, amount)], side, slot);
+            }
             "beastboost" | "eelevate" => {
                 if let Some(ab) = self.side(side).active_mon(slot as usize).map(|a| a.effective_ability_id()) {
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
@@ -15361,6 +15594,17 @@ self.trigger_emergency_exits();
             } else {
                 pmon!(self, "-activate", ctx.tside, ctx.tslot, "|move: Substitute|[damage]");
             }
+        }
+        // rapidspin / mortalspin onAfterSubDamage: the clears run at the
+        // Substitute hit, ahead of the move's self boost (data/moves.ts).
+        if hit_sub
+            && matches!(ctx.move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN)
+            && !self.spin_cleared
+            && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive())
+            && !(crate::damage::attacker_has_sheer_force(&ctx.attacker) && crate::damage::move_is_sheer_force_boosted(&self.moves()[ctx.move_id as usize]))
+        {
+            self.spin_clear(ctx.actor_side, ctx.actor_slot, ctx.move_id);
+            self.spin_cleared = true;
         }
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it.
         if hit_sub && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
@@ -16182,8 +16426,14 @@ self.trigger_emergency_exits();
                 && t.effective_ability_id() == data::ability_id::PICKPOCKET
                 && t.item_id == u16::MAX
                 && !t.pending_self_switch()
-        });
-        if !holder_ready {
+        }) && !self.force_switch_flags[tside as usize][(tslot as usize).min(1)];
+        // Dragon Tail / Circle Throw set forceSwitchFlag in the hit, ahead of
+        // AfterMoveSecondary (sim/battle-actions.ts forceSwitch); the engine
+        // sets it after, so ask the same question here.
+        let dragged = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
+            && self.has_eligible_bench(tside)
+            && self.can_be_dragged_out(tside, tslot, self.move_breaks_mold(source_side, source_slot));
+        if !holder_ready || dragged {
             return;
         }
         // source.takeItem(target): Sticky Hold and items a mon can't lose keep it.
@@ -16809,7 +17059,8 @@ self.trigger_emergency_exits();
                 data::ability_id::MOLDBREAKER
                     | data::ability_id::TERAVOLT
                     | data::ability_id::TURBOBLAZE
-            ) || (m.category == 2
+            ) || ((m.category == 2
+                || (self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2))
                 && attacker.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
             if let (Some(want), false) = (want_ability, attacker_breaks_mold) {
                 let orig = targets[0];
@@ -16833,7 +17084,15 @@ self.trigger_emergency_exits();
                             continue;
                         }
                         let spe = crate::order::effective_speed(p, tailwind, self.effective_weather(), self.terrain);
-                        if best.is_none() || spe > best_spe {
+                        // At equal Speed the older abilityState runs first
+                        // (comparePriority's effectOrder, sim/battle.ts): a holder
+                        // that got the ability by Transform or a swap since it came
+                        // in yields to one that has had it all along.
+                        let newer = |m: &Pokemon| m.transform_base.is_some() || m.ability_override != u16::MAX;
+                        let older_tie = spe == best_spe
+                            && best.is_some_and(|(bs, bsl)| self.side(bs).active_mon(bsl as usize).is_some_and(|b| newer(b)))
+                            && !newer(p);
+                        if best.is_none() || spe > best_spe || older_tie {
                             best = Some((side, slot));
                             best_spe = spe;
                         }
@@ -19532,11 +19791,15 @@ self.trigger_emergency_exits();
             }
             pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
         }
+        if old == data::ability_id::NEUTRALIZINGGAS {
+            crate::ability::neutralizing_gas_end(self, side, slot, false);
+        }
         // ...and a strong weather's onEnd (data/abilities.ts desolateland et al.).
         self.primal_weather_end(side, slot);
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             t.ability_override = ability;
             t.protean_used = false;
+            t.unnerved = false;
         }
         if old == data::ability_id::NEUTRALIZINGGAS || ability == data::ability_id::NEUTRALIZINGGAS {
             crate::ability::recompute_neutralizing_gas(self);
@@ -20127,6 +20390,27 @@ self.trigger_emergency_exits();
         }
         pmon!(self, "-start", ts, tslot, "|confusion");
         SpreadHit::True
+    }
+
+    /// addVolatile('confusion') from an ability: Own Tempo, Misty Terrain and
+    /// Safeguard veto it silently (their lines need a move effect), and the
+    /// line names the ability (data/conditions.ts confusion onStart).
+    fn confuse_from_ability(&mut self, ts: SideRef, tslot: u8, us: SideRef, uslot: u8, ability: u16) {
+        use crate::pokemon::VolatileKind as V;
+        let Some(t) = self.side(ts).active_mon(tslot as usize).filter(|t| t.is_alive()) else { return };
+        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0;
+        let guarded = self.side(ts).conditions.safeguard_turns > 0 && (ts, tslot) != (us, uslot);
+        if t.volatiles.has(V::Confusion) || t.effective_ability_id() == data::ability_id::OWNTEMPO || misty || guarded {
+            return;
+        }
+        if self.plog() {
+            let of = self.p_ident(us, uslot);
+            pmon!(self, "-start", ts, tslot, "|confusion|[from] ability: {}|[of] {of}", crate::battle_protocol::ability_name(ability));
+        }
+        let dur = 2 + self.rng.range(4);
+        if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
+            let _ = t.volatiles.add(crate::pokemon::Volatile { kind: V::Confusion, turns_remaining: 0, payload: dur });
+        }
     }
 
     /// getMoveTargets for `allAdjacent`: the ally, then the foes (sim/pokemon.ts).
@@ -20739,6 +21023,9 @@ self.trigger_emergency_exits();
             // The instaswitch: `|switch|`, hazards, switch-in effects (sim/battle.ts:2781-2797,
             // sim/battle-actions.ts switchIn).
             self.do_switch(side, sl as u8, idx);
+            // Its faint cancelled the slot's queued action (sim/battle.ts
+            // faintMessages, queue.cancelAction).
+            self.replaced_mid_turn[side as usize][sl.min(1)] = true;
             crate::ability::on_switch_in(self, side, sl as u8);
             crate::item::on_switch_in(self, side, sl as u8);
         }
@@ -21515,9 +21802,12 @@ self.trigger_emergency_exits();
                 .side(source_side)
                 .active_mon(source_slot as usize)
                 .is_some_and(|s| s.effective_ability_id() == data::ability_id::CORROSION);
+        // A Mold Breaker source's move ignores the breakable status vetoes
+        // (suppressingAbility: not on its own user, nor through Ability Shield).
         let source_breaks_mold = source_slot != u8::MAX
             && (source_side, source_slot) != (side, slot)
-            && self.move_breaks_mold(source_side, source_slot);
+            && self.move_breaks_mold(source_side, source_slot)
+            && !self.side(side).active_mon(slot as usize).is_some_and(crate::ability::has_ability_shield);
         let (immune, terrain_blocks, ability_blocks) = match self.side(side).active_mon(slot as usize) {
             Some(m) if m.is_alive() => {
                 if !matches!(m.status, Status::None) {
@@ -21782,10 +22072,21 @@ self.trigger_emergency_exits();
                 self.try_set_status_from_src(source_side, source_slot, status, side, slot);
             }
         }
+        // Poison Puppeteer (data/abilities.ts poisonpuppeteer onAnyAfterSetStatus):
+        // a Pecharunt's move that poisons another Pokemon confuses it too.
+        if source_slot != u8::MAX
+            && (source_side, source_slot) != (side, slot)
+            && matches!(status, Status::Poison | Status::Toxic)
+            && self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
+                m.effective_ability_id() == data::ability_id::POISONPUPPETEER && m.species().num == 1025
+            })
+        {
+            self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
+        }
         // lumberry onAfterSetStatus eats at once, after Synchronize
         // (onAfterSetStatusPriority -1, data/items.ts).
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::LUMBERRY) {
-            crate::item::on_update_cures(self, side, slot);
+            crate::item::eat_cure_berry(self, side, slot);
         }
     }
 
@@ -23718,6 +24019,10 @@ self.trigger_emergency_exits();
     /// Eject Pack (onAfterBoost; `eject` false for Parting Shot, which it
     /// ignores, data/items.ts:1712) and White Herb, which restores what is
     /// still negative. Returns how many stats fell.
+    pub(crate) fn defer_white_herb_batch(&self) -> bool {
+        self.defer_white_herb
+    }
+
     pub(crate) fn white_herb_deferred(&self) -> bool {
         self.defer_white_herb || self.white_herb_move_defer
     }
@@ -25106,6 +25411,17 @@ self.trigger_emergency_exits();
                 // `attacker.helping_handed_this_turn()`.
                 let n = self.format().active_count() as u8;
                 if n < 2 {
+                    // getRandomTarget is null with one active per side: `null`,
+                    // `[notarget]`, `-fail` (sim/battle.ts getRandomTarget,
+                    // sim/battle-actions.ts useMoveInner).
+                    if self.plog() {
+                        if let Some(l) = self.protocol.log_mut() {
+                            l.retarget_last_move("null");
+                        }
+                        self.p_attr("[notarget]");
+                        pmon!(self, "-fail", actor_side, actor_slot);
+                    }
+                    self.ps_status_failed();
                     return;
                 }
                 let partner_slot = actor_slot ^ 1;
@@ -27142,8 +27458,12 @@ self.trigger_emergency_exits();
                 // Transforming into Aggron must gain Sturdy + Aggron's bulk, so a
                 // Body Press leaves it at 1 HP instead of fainting. Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Transform_(move)>.
+                // transform onHit returns transformInto's result: a refusal
+                // fails the move (data/moves.ts transform).
                 if let Some((ts, tslot)) = opp_target {
-                    self.transform_into(actor_side, actor_slot, ts, tslot, false);
+                    if !self.transform_into(actor_side, actor_slot, ts, tslot, false) {
+                        self.p_try_fail(actor_side, actor_slot);
+                    }
                 }
             }
             data::move_id::SKILLSWAP => {
@@ -27972,6 +28292,13 @@ self.trigger_emergency_exits();
                         // supremeoverlord onEnd).
                         let old = self.side(opp).active_mon(slot as usize).map_or(u16::MAX, current_ability);
                         self.p_swap_end_lines(opp, slot, old);
+                    }
+                    // ...then runs the ability's End (data/moves.ts gastroacid).
+                    if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && current_ability(t) == data::ability_id::NEUTRALIZINGGAS) {
+                        crate::ability::neutralizing_gas_end(self, opp, slot, false);
+                    }
+                    if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
+                        t.unnerved = false;
                     }
                     if let Some(target) = self.side_mut(opp).active_mon_mut(slot as usize) {
                         if target.is_alive() {
@@ -34748,8 +35075,10 @@ mod tests {
 
     #[test]
     fn legal_choices_emits_mega_and_tera_variants() {
-        // A stone-holder with an unspent mega + tera permit gets BOTH a
-        // MegaEvolve and a Terastallize variant alongside each plain Move.
+        // A stone-holder with an unspent mega permit gets a MegaEvolve
+        // variant alongside each plain Move, and no Terastallize one: PS
+        // leaves canTerastallize null for a mon that can Mega Evolve
+        // (sim/battle-actions.ts canTerastallize).
         let p1_json = r#"[
             {"species":"charizard","level":50,"ability":"blaze","item":"charizarditex","nature":"adamant","moves":["flareblitz","dragonclaw","earthquake","roost"],"evs":{"atk":252,"spe":252,"hp":4},"teratype":"fire"}
         ]"#;
@@ -34761,7 +35090,7 @@ mod tests {
         let b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
         let lc = b.legal_choices(SideRef::P1, 0);
         assert!(lc.iter().any(|c| matches!(c, Choice::Move { .. })), "plain moves present");
-        assert!(lc.iter().any(|c| matches!(c, Choice::Terastallize { .. })), "tera variants enumerated");
+        assert!(!lc.iter().any(|c| matches!(c, Choice::Terastallize { .. })), "no tera for a Mega Stone holder");
         assert!(lc.iter().any(|c| matches!(c, Choice::MegaEvolve { .. })), "mega variants enumerated");
         // A holder of a non-matching item gets Tera but no Mega.
         let p1b_json = r#"[
@@ -58010,7 +58339,6 @@ mod battle_ps_damage_tests;
 #[path = "battle_r11_tests.rs"]
 mod r11_tests;
 
-/// serde `skip_serializing_if` for a counter that is new to the format.
 pub(crate) fn is_zero_u8(v: &u8) -> bool {
     *v == 0
 }
