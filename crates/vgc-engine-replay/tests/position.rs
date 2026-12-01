@@ -211,6 +211,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("added_type", serde_json::json!(255)),
                             ("type_unseen", serde_json::json!(false)),
                             ("borrowed_slot", serde_json::json!([65535, 0])),
+                            ("last_move_id", serde_json::json!(65535)),
                             ("last_foe_damage", serde_json::json!(0)),
                             ("hurt_this_turn", serde_json::json!(false)),
                             ("foe_hit_slot", serde_json::json!(0)),

@@ -410,7 +410,8 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
         m.move_actions = (k - 1).min(255) as u8;
     }
     if !last.is_empty() {
-        m.last_used_move_slot = if slug(last) == "struggle" { crate::choice::STRUGGLE_MOVE_SLOT } else { move_slot(m, last, w, "last_move")? };
+        let slot = if slug(last) == "struggle" { crate::choice::STRUGGLE_MOVE_SLOT } else { move_slot(m, last, w, "last_move")? };
+        m.note_move_used(slot);
         m.move_actions = m.move_actions.max(1);
     }
     if !locked.is_empty() {

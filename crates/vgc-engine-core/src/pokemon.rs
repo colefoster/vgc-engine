@@ -462,6 +462,9 @@ fn no_added_type() -> u8 {
     255
 }
 
+/// [`Pokemon::disabled_move_slot`] of a Disable on a move the mon doesn't know.
+pub const DISABLE_NO_SLOT: u8 = 254;
+
 fn no_borrowed_slot() -> (u16, u8) {
     (u16::MAX, 0)
 }
@@ -860,6 +863,12 @@ pub struct Pokemon {
     /// (PS `lastMoveTargetLoc`). Stored encoded rather than as `Target` so
     /// `Pokemon`'s Serialize/Deserialize derive needs no extra bound.
     pub last_used_move_target: u8,
+    /// PS `lastMove` (sim/pokemon.ts moveUsed), by id: a called move released from
+    /// the borrowed slot 3 (Copycat's Solar Beam) stays the last move after the
+    /// slot goes back, though the mon doesn't know it. `u16::MAX` = none. Set with
+    /// `last_used_move_slot` (`note_move_used`), cleared on switch-out.
+    #[serde(default = "no_metronome_move")]
+    pub last_move_id: u16,
     /// Paradox booster stat index (0=atk, 1=def, 2=spa, 3=spd, 4=spe;
     /// 255 = no boost active). Set when Protosynthesis or Quark Drive
     /// activates via its trigger (Sun / Electric Terrain / Booster
@@ -1248,6 +1257,7 @@ impl Pokemon {
             transform_base: None,
             last_used_move_slot: 255,
             last_used_move_target: 255,
+            last_move_id: u16::MAX,
             boosted_stat: 255,
             booster_locked: false,
             ability_suppressed: false,
@@ -1635,6 +1645,30 @@ impl Pokemon {
     pub fn knows_move(&self, id: u16) -> bool {
         self.moves.iter().enumerate().any(|(i, &m)| {
             if i == 3 && self.borrowed_slot.0 != u16::MAX { self.borrowed_slot.0 == id } else { m == id }
+        })
+    }
+
+    /// PS `moveUsed`: `slot` (0..=3, or Struggle's) is the move just used; slot 3
+    /// may hold a borrowed called move.
+    #[inline]
+    pub fn note_move_used(&mut self, slot: u8) {
+        self.last_used_move_slot = slot;
+        self.last_move_id = if slot == crate::choice::STRUGGLE_MOVE_SLOT {
+            data::move_id::STRUGGLE
+        } else {
+            self.moves.get(slot as usize).copied().unwrap_or(u16::MAX)
+        };
+    }
+
+    /// The real move slot (PS `moveSlots`) holding `id`, and its real PP: slot 3
+    /// may be lent to a called locking move.
+    pub fn real_move_slot(&self, id: u16) -> Option<(usize, u8)> {
+        if id == u16::MAX {
+            return None;
+        }
+        (0..4).find_map(|i| {
+            let (m, pp) = if i == 3 && self.borrowed_slot.0 != u16::MAX { self.borrowed_slot } else { (self.moves[i], self.pp[i]) };
+            (m == id).then_some((i, pp))
         })
     }
 
@@ -2202,6 +2236,27 @@ impl Pokemon {
                 payload: slot as u32 & 0xFF,
             });
             self.move_locks |= MOVE_LOCK_DISABLE;
+        }
+    }
+
+    /// Disable by move id (PS `effectState.move`): `slot` is the real slot that
+    /// holds it, or [`DISABLE_NO_SLOT`] when the mon's last move isn't in its
+    /// moveset (a called move released from a borrowed slot).
+    pub fn set_disable_move(&mut self, turns: u8, slot: u8, id: u16) {
+        self.set_disable(turns, slot);
+        if turns > 0 {
+            if let Some(i) = self.volatiles.position(VolatileKind::Disable) {
+                self.volatiles.items[i].payload |= (id as u32 + 1) << 8;
+            }
+        }
+    }
+
+    /// The disabled move's id, `u16::MAX` = none.
+    pub fn disabled_move_id(&self) -> u16 {
+        match self.volatiles.get(VolatileKind::Disable) {
+            Some(v) if v.payload >> 8 != 0 => ((v.payload >> 8) - 1) as u16,
+            Some(v) => self.moves.get((v.payload & 0xFF) as usize).copied().unwrap_or(u16::MAX),
+            None => u16::MAX,
         }
     }
 
