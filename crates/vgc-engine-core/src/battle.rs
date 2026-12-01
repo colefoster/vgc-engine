@@ -22811,6 +22811,9 @@ self.trigger_emergency_exits();
                 self.destiny_bond_downed |= 1 << (attacker_side as u8 * 2 + attacker_slot.min(1));
             }
         }
+        // It faints in the hit loop's faintMessages, so the loop's closing
+        // Update no longer sorts it (data/mods/champions/scripts.ts:550, :573).
+        self.ps_note_hit_ko(attacker_side, attacker_slot);
         // destinybond onFaint: the attacker faints after the holder's
         // `|faint|` (data/moves.ts destinybond condition).
         if self.plog() {
