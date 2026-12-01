@@ -533,6 +533,11 @@ pub struct Battle {
     /// The same for a weather (Sand Spit answering a Future Sight hit).
     #[serde(skip)]
     pub(crate) weather_set_in_residual: bool,
+    /// The status-DOT slots as the residual collected its handlers: a burn
+    /// or poison set later in it (Spicy Spray off a Future Sight hit) has no
+    /// handler that turn (sim/battle.ts fieldEvent).
+    #[serde(skip)]
+    pub(crate) status_dot_at_residual: u8,
     /// Bit `side * 2 + slot` set while a just-entered replacement's
     /// Unnerve has not started yet (PS abilities.ts:5258-5270: it blocks
     /// berries only once onStart set `effectState.unnerved`).
@@ -1304,6 +1309,7 @@ impl Battle {
             in_residual: false,
             terrain_set_in_residual: false,
             weather_set_in_residual: false,
+            status_dot_at_residual: 0,
             unnerve_unstarted: 0,
             hazards_pending: 0,
             status_sure_hit: false,
@@ -24306,6 +24312,7 @@ self.trigger_emergency_exits();
         // runs faintMessages after each (sim/battle.ts:484-567); the engine
         // runs them family by family. The log sorts them back.
         self.p_res_open();
+        self.status_dot_at_residual = self.residual_index.status_dot;
         // Perish Song's handlers in PS's order: speed read when the residual
         // collects them (sim/battle.ts:490-506), ties in collection order.
         let perish_order = self.eot_perish_order();
@@ -25190,7 +25197,7 @@ self.trigger_emergency_exits();
         // (0..4 → P1.0, P1.1, P2.0, P2.1) matches the previous
         // side-then-slot walk exactly. Per-slot reads still consult
         // `active_mon` for Magic Guard / Poison Heal / Heatproof.
-        let dot_bits = self.residual_index.status_dot;
+        let dot_bits = self.residual_index.status_dot & self.status_dot_at_residual;
         // In the residual list's order; each handler's faintMessages can end
         // the battle (sim/battle.ts fieldEvent).
         let (order, k) = self.res_order(rf::STATUS);
