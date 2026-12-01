@@ -251,7 +251,7 @@ impl ProtoSlot {
         return false;
         #[cfg(feature = "protocol")]
         match &self.0 {
-            Some(l) => !l.ended,
+            Some(l) => !l.ended || l.past_end,
             None => false,
         }
     }
@@ -286,6 +286,9 @@ pub struct ProtocolLog {
     pub(crate) last_move_line: Option<usize>,
     /// Set by `|win|` / `|tie|`: PS adds nothing after `battle.end`.
     pub(crate) ended: bool,
+    /// A handler PS still runs after the win (`add` has no ended check) is
+    /// printing: `push` keeps its lines.
+    pub(crate) past_end: bool,
     /// `[side][team index]` PS `pokemon.name`.
     pub(crate) names: [Vec<String>; 2],
     /// `[side][team index]` species shown in `details` (PS
@@ -602,6 +605,7 @@ impl ProtocolLog {
             cur_user: None,
             last_faint: None,
             ee_announced: 0,
+            past_end: false,
             move_target: None,
             last_target: None,
             res_plan: None,
@@ -738,7 +742,7 @@ impl ProtocolLog {
     }
 
     pub(crate) fn push(&mut self, line: String) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         if let Some(t) = line.strip_prefix("|turn|") {
@@ -808,7 +812,7 @@ impl ProtocolLog {
     /// PS `addSplit(side, secret, shared)`: `shared = None` hides the line
     /// from everyone but `side` (and the omniscient channel).
     pub(crate) fn push_split(&mut self, side: u8, secret: String, shared: Option<String>) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         if let Some((s, sl)) = self.hold_for {
@@ -829,7 +833,7 @@ impl ProtocolLog {
     /// A drain `-heal` (`shared` = the public line; both absent for a
     /// full-HP user). Inside a window it is also kept for `window_close`.
     pub(crate) fn push_drain(&mut self, mut d: DrainLine, shared: Option<String>) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         let windowed = self.hold_for.is_none() && self.window.is_some();
@@ -845,7 +849,7 @@ impl ProtocolLog {
     }
 
     pub(crate) fn push_move(&mut self, line: String) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         self.flush_pending_move();

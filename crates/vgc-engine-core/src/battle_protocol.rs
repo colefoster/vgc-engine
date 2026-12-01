@@ -585,7 +585,24 @@ impl Battle {
         let Some(l) = self.protocol.log_mut() else { return };
         if let Some(w) = l.window.as_deref_mut() {
             let from = mark.1.min(w.entries.len());
-            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else { return };
+            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
+                // A residual faint still queued (Perish Song's count ran out with
+                // no resolveFaints after it): its Faint event's lines follow its
+                // `|faint|` whenever that prints.
+                let me = (side as u8, idx);
+                if l.res_plan.is_some()
+                    && l.faint_queue.contains(&me)
+                    && from < w.entries.len()
+                    && w.entries[from..].iter().all(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(_)))
+                {
+                    for (_, e) in w.entries.drain(from..) {
+                        if let crate::protocol::WinEntry::Line(x) = e {
+                            l.faint_chain.push((me, (255, 255), x));
+                        }
+                    }
+                }
+                return;
+            };
             if from == w.entries.len() || at + 1 == from {
                 let key = w.entries[at].0;
                 for e in &mut w.entries[from..] {
@@ -807,8 +824,13 @@ impl Battle {
         if let Some(w) = winner {
             // The win ends the log: it sorts after everything an open
             // window holds, and the window flushes now.
+            // At the hit loop's resolveFaints the lines of the steps after it
+            // (AfterMoveSecondary's Eject Button) still follow the win: `add`
+            // has no ended check (data/mods/champions/scripts.ts hitStepMoveHitLoop).
             if let Some(win) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-                win.key = u32::MAX;
+                if win.key >> 8 != (255 << 8 | crate::protocol::step::LOOP_FAINT as u32) {
+                    win.key = u32::MAX;
+                }
             }
             self.p_push("|".to_string());
             match w {
@@ -1098,6 +1120,15 @@ impl Battle {
             return;
         }
         l.ee_announced |= bit;
+        if l.ended {
+            // The hit loop's resolveFaints ended the battle (the user went down):
+            // its EmergencyExit still runs and `add` has no ended check.
+            let id = self.p_ident(side, slot);
+            if let Some(l) = self.protocol.log_mut() {
+                l.push_past_end(format!("|-activate|{id}|ability: Emergency Exit"));
+            }
+            return;
+        }
         // The hit loop's Update comes first (data/mods/champions/scripts.ts).
         self.attract_update();
         pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");

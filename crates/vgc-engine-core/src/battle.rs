@@ -7680,6 +7680,8 @@ self.trigger_emergency_exits();
             && matches!(lost_ability, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
         {
             self.sync_weather_terrain_cache();
+            // cloudnine onEnd's eachEvent('WeatherChange'): Forecast / Flower Gift.
+            self.refresh_forecast_formes();
         }
         self.side_mut(side).conditions.mega_used = true;
         // formeChange from the stone: Mega Evolution counts as an action for
@@ -14054,11 +14056,12 @@ self.trigger_emergency_exits();
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
         }
-        // ripen onEatItem (data/abilities.ts): a resist berry arms the halving.
-        crate::item::ripen_on_eat_item(self, side, slot, berry);
         let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
         crate::item::eat_effect(self, side, slot, berry, &mut rng, of.filter(|&o| o != (side, slot)));
         self.rng = rng;
+        // eatItem's EatItem event after the berry's Eat (sim/pokemon.ts eatItem):
+        // Ripen, Cud Chew's re-eat schedule, Cheek Pouch.
+        crate::item::on_eat_item_event(self, side, slot, berry, of.filter(|&o| o != (side, slot)));
         // eatItem's AfterUseItem (sim/pokemon.ts): Unburden, Symbiosis.
         crate::ability::on_item_consumed(self, side, slot);
     }
@@ -14087,6 +14090,18 @@ self.trigger_emergency_exits();
                 self.called_saved3.1 = saved3.1.saturating_sub(extra);
             }
         }
+    }
+
+    /// Pressure's extra PP for a move that fails in its TryMove / Try step,
+    /// after useMoveInner's Pressure charge. A called move's charge goes to the
+    /// calling move now and the returned extra is 0 (the lent slot is restored).
+    fn fail_pressure_extra(&mut self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>) -> u8 {
+        let extra = pressure_extra_pp(self, side, slot, m, target);
+        if self.called_from == u16::MAX {
+            return extra;
+        }
+        self.spend_caller_pp(side, slot, extra);
+        0
     }
 
     /// Dancer (sim/battle-actions.ts runMove): after a dance move that did
@@ -16395,32 +16410,10 @@ self.trigger_emergency_exits();
             self.spin_clear(ctx.actor_side, ctx.actor_slot, ctx.move_id);
             self.spin_cleared = true;
         }
-        // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it.
-        if hit_sub && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
-            // The Substitute's own applyRecoilDamage runs before AfterSubDamage
-            // (data/moves.ts substitute onTryPrimaryHit): the pop's lines go just
-            // after the move's recoil line.
-            let saved = if ctx.move_def.recoil_num > 0 {
-                self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).map(|w| {
-                    let k = (w.key, w.hit);
-                    w.key = 255 << 16 | (crate::protocol::step::RECOIL as u32) << 8 | 1;
-                    k
-                })
-            } else {
-                None
-            };
-            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                t.consume_item();
-                t.consumed_item = u16::MAX;
-            }
-            self.p_item_line("-enditem", ctx.tside, ctx.tslot, data::item_id::AIRBALLOON, "");
-            crate::ability::on_item_consumed(self, ctx.tside, ctx.tslot);
-            if let Some((key, hit)) = saved {
-                if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
-                    w.key = key;
-                    w.hit = hit;
-                }
-            }
+        // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it,
+        // after the Substitute's drain heal (data/moves.ts substitute onTryPrimaryHit).
+        if hit_sub && ctx.move_def.drain_num == 0 {
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0);
         }
         // timesAttacked += hit - 1, only for a target still in targetsCopy after the last
         // hit: a Substitute's hit nulls it, so a hit that stops at the doll doesn't count
@@ -16523,6 +16516,9 @@ self.trigger_emergency_exits();
         // (data/moves.ts:18363-18365).
         let drained = if hit_sub { sub_absorbed } else { hp_lost };
         self.apply_drain_heal(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, m, hit_sub, drained);
+        if hit_sub && m.drain_num > 0 {
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, m.recoil_num > 0);
+        }
 
 
         // Anger Point onHit, runEvent('Hit') before the secondaries
@@ -16740,13 +16736,15 @@ self.trigger_emergency_exits();
         // the borrow (mem::replace idiom).
         self.p_tag(crate::protocol::step::UPDATE, ctx.tside, ctx.tslot);
         // berserk onDamage: `checkedBerserk` is false after a single-hit move's
-        // damage, unless Sheer Force is suppressing the move's secondaries.
+        // damage, unless Sheer Force is suppressing the move's secondaries. The
+        // Champions Berserk drops the Sheer Force clause
+        // (data/mods/champions/abilities.ts berserk).
         if !hit_sub
             && effective_dmg > 0
             && ctx.hits == 1
             && m.multihit_min == 0
             && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK)
-            && !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug)
+            && (self.champions || !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug))
         {
             self.berserk_unchecked |= 1 << (ctx.tside as u8 * 2 + ctx.tslot);
         }
@@ -17402,6 +17400,38 @@ self.trigger_emergency_exits();
         if let Some((of, name)) = lines {
             pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
             pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
+        }
+    }
+
+    /// airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops
+    /// the holder's Air Balloon.
+    fn sub_air_balloon_pop(&mut self, tside: SideRef, tslot: u8, recoil: bool) {
+        if !self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_item_id() == data::item_id::AIRBALLOON) {
+            return;
+        }
+        // The Substitute's own applyRecoilDamage runs before AfterSubDamage
+        // (data/moves.ts substitute onTryPrimaryHit): the pop's lines go just
+        // after the move's recoil line.
+        let saved = if recoil {
+            self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).map(|w| {
+                let k = (w.key, w.hit);
+                w.key = 255 << 16 | (crate::protocol::step::RECOIL as u32) << 8 | 1;
+                k
+            })
+        } else {
+            None
+        };
+        if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+            t.consume_item();
+            t.consumed_item = u16::MAX;
+        }
+        self.p_item_line("-enditem", tside, tslot, data::item_id::AIRBALLOON, "");
+        crate::ability::on_item_consumed(self, tside, tslot);
+        if let Some((key, hit)) = saved {
+            if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+                w.key = key;
+                w.hit = hit;
+            }
         }
     }
 
@@ -19201,7 +19231,7 @@ self.trigger_emergency_exits();
                 // Pressure still applies — PS deducts the foe's extra PP in
                 // `useMove` (before the move's TryMove veto). See
                 // `pressure_extra_pp`.
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     // PS runMove's moveUsed (lastMove) precedes the onTry
@@ -19239,7 +19269,7 @@ self.trigger_emergency_exits();
                     self.p_attr("[still]");
                     pmon!(self, "-fail", actor_side, actor_slot, "|{}|[from] {from}", m.name);
                 }
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     mon.note_move_used(move_slot);
@@ -19264,7 +19294,7 @@ self.trigger_emergency_exits();
                 self.p_attr("[still]");
                 pmon!(self, "cant", actor_side, actor_slot, "|move: Heal Block|{}", m.name);
             }
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+            let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 mon.note_move_used(move_slot);
@@ -19313,7 +19343,7 @@ self.trigger_emergency_exits();
                 };
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     // PS runMove's moveUsed (lastMove) precedes the onTry
@@ -19344,7 +19374,7 @@ self.trigger_emergency_exits();
             });
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
-                let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+                let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
                     mon.note_move_used(move_slot);
@@ -19388,7 +19418,7 @@ self.trigger_emergency_exits();
             && self.called_from == u16::MAX
         {
             self.p_move_cancel();
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+            let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 // Set last_used_move_slot to 255 so a third attempt
@@ -19459,7 +19489,7 @@ self.trigger_emergency_exits();
                 }
             }
             // Failure still ticks PP per PS (plus Pressure extra).
-            let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
+            let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
                 mon.note_move_used(move_slot);
@@ -22371,7 +22401,13 @@ self.trigger_emergency_exits();
                 // phazer's Mold Breaker, which dragIn's rerun still sees
                 // through the active move).
                 if flags[si][slot] && self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                    // runAction's phazing loop has no ended check: a Red Card drag
+                    // after runMove's checkWin still prints (sim/battle.ts runAction).
+                    let past = self.protocol.log_mut().map(|l| std::mem::replace(&mut l.past_end, l.ended));
                     self.force_switch_random(side, slot as u8);
+                    if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
+                        l.past_end = p;
+                    }
                     // runAction's faintMessages: hazards can KO the dragged mon.
                     self.p_queue_faint_if_down(side, slot as u8);
                     self.p_faint_messages();
@@ -22785,9 +22821,42 @@ self.trigger_emergency_exits();
             }
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
+        // runSwitch's SwitchIn handlers by priority: the ability (Intimidate),
+        // Shields Down and the item's onStart (-1), then White Herb's
+        // onAnySwitchIn (-2) for every holder (data/items.ts whiteherb, grassyseed).
+        let defer = std::mem::replace(&mut self.defer_white_herb, true);
         crate::ability::on_switch_in(self, side, slot);
+        self.defer_white_herb = defer;
+        self.shields_down_update(side, slot);
+        self.defer_white_herb = true;
         crate::item::on_switch_in(self, side, slot);
+        self.defer_white_herb = defer;
+        self.white_herb_any_switch_in();
         true
+    }
+
+    /// White Herb's onAnySwitchIn / onAnyAfterMove for each holder on the field,
+    /// fastest first (data/items.ts whiteherb).
+    fn white_herb_any_switch_in(&mut self) {
+        let mut holders = [(SideRef::P1, 0u8, 0i64); 4];
+        let mut k = 0;
+        for sd in [SideRef::P1, SideRef::P2] {
+            for sl in 0..self.format().active_count().min(2) {
+                if !self.side(sd).active_mon(sl).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
+                    continue;
+                }
+                #[cfg(feature = "ps-rng")]
+                let spe = self.ps_speed(sd, sl).unwrap_or(0);
+                #[cfg(not(feature = "ps-rng"))]
+                let spe = self.side(sd).active_mon(sl).map_or(0, |m| m.stats.spe as i64);
+                holders[k] = (sd, sl as u8, spe);
+                k += 1;
+            }
+        }
+        holders[..k].sort_by_key(|h| -h.2);
+        for &(sd, sl, _) in &holders[..k] {
+            crate::item::try_consume_white_herb(self, sd, sl);
+        }
     }
 
     /// Whether a force-switch (phazing) move can drag out the mon at
@@ -23333,10 +23402,13 @@ self.trigger_emergency_exits();
                 pmon!(self, "-activate", side, slot, "|ability: Synchronize");
                 // The source's trySetStatus treats Synchronize like a status move, so a
                 // failure shows a line (sim/pokemon.ts setStatus, data/abilities.ts synchronize).
+                // A source Destiny Bond took down in this hit is still up in PS: it
+                // faints at the hit loop's faintMessages (data/moves.ts destinybond).
+                let doomed = self.destiny_bond_downed & (1 << (source_side as u8 * 2 + source_slot.min(1))) != 0;
                 if let Some((current, immune)) = self
                     .side(source_side)
                     .active_mon(source_slot as usize)
-                    .filter(|m| m.is_alive())
+                    .filter(|m| m.is_alive() || doomed)
                     .map(|m| (m.status, is_type_immune_to_status(m.effective_types(), status)))
                 {
                     if current == status {
@@ -25205,7 +25277,10 @@ self.trigger_emergency_exits();
         let Some(t) = self.side(tside).active_mon(tslot as usize) else { return };
         let (types, n) = t.effective_types();
         let ghost = (0..n as usize).any(|i| types[i] == 13);
-        let held = t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload));
+        // No Retreat's own `trapped` (data/moves.ts noretreat onStart) is kept as
+        // the NoRetreat volatile here.
+        let held = t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload))
+            || t.volatiles.has(crate::pokemon::VolatileKind::NoRetreat);
         if !t.is_alive() || ghost || held {
             return;
         }
@@ -25484,10 +25559,13 @@ self.trigger_emergency_exits();
             return;
         }
         self.white_herb_move_defer = false;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..self.format().active_count() as u8 {
-                crate::item::try_consume_white_herb(self, side, slot);
-            }
+        // onAnyAfterMove: the holders' handlers run fastest first. runMove's
+        // AfterMove still runs after the hit loop's resolveFaints ended the
+        // battle (the user went down), and `add` has no ended check.
+        let past = self.protocol.log_mut().map(|l| std::mem::replace(&mut l.past_end, l.ended));
+        self.white_herb_any_switch_in();
+        if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
+            l.past_end = p;
         }
     }
 
@@ -26724,8 +26802,9 @@ self.trigger_emergency_exits();
                 // stops spread (`allAdjacent` / `allAdjacentFoes`) moves,
                 // Quick Guard priority > 0 moves.
                 // onTry `!!this.queue.willAct()`: nothing left to act fails it.
-                // (Turn-start switches already ran: only moves can still act.)
-                if pending_kind.iter().flatten().all(|&k| !matches!(k, 1 | 2)) {
+                // (Turn-start switches already ran: only moves can still act.) A
+                // faster mon that fainted before its turn has left the queue.
+                if !will_act {
                     self.p_try_fail(actor_side, actor_slot);
                     self.ps_status_failed();
                     return;
@@ -29768,6 +29847,10 @@ self.trigger_emergency_exits();
                         // supremeoverlord onEnd).
                         let old = self.side(opp).active_mon(slot as usize).map_or(u16::MAX, current_ability);
                         self.p_swap_end_lines(opp, slot, old);
+                        // illusion onEnd: `replace`, then `-end|..|Illusion`.
+                        if old == data::ability_id::ILLUSION {
+                            self.p_illusion_break(opp, slot);
+                        }
                     }
                     // ...then runs the ability's End (data/moves.ts gastroacid).
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && current_ability(t) == data::ability_id::NEUTRALIZINGGAS) {
@@ -30693,7 +30776,9 @@ self.trigger_emergency_exits();
                     if self.plog() {
                         if self.side(rside).active_mon(rslot as usize).is_some_and(|r| r.current_hp != hp_before) {
                             self.p_heal(rside, rslot, "");
-                        } else if self.side(rside).active_mon(rslot as usize).is_some_and(|r| r.current_hp >= r.stats.hp) {
+                        } else if self.side(rside).active_mon(rslot as usize).is_some_and(|r| r.current_hp >= r.stats.hp || r.is_heal_blocked()) {
+                            // heal() returns false at full HP and on Heal Block's
+                            // onTryHeal: onHit's `-fail|target|heal`.
                             pmon!(self, "-fail", rside, rslot, "|heal");
                         }
                     }
