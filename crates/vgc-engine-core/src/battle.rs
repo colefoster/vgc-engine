@@ -22178,9 +22178,11 @@ self.trigger_emergency_exits();
         let sun_blocks_freeze = leaf_guard_sun && matches!(status, Status::Freeze);
         // sweetveil onAllySetStatus prints its -block for any effect, so an
         // ability's sleep (Effect Spore) shows it too (data/abilities.ts sweetveil).
+        // Yawn's residual sleep too, ahead of the terrain's handler, which has
+        // no Speed (data/moves.ts yawn onEnd, mistyterrain onSetStatus).
         if matches!(status, Status::Sleep)
-            && matches!(fx, crate::protocol::StatusFx::Ability(..))
-            && !(immune || terrain_blocks || ability_blocks)
+            && ((matches!(fx, crate::protocol::StatusFx::Ability(..)) && !(immune || terrain_blocks || ability_blocks))
+                || (self.in_residual && !(immune || ability_blocks)))
         {
             if let Some(h) = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL) {
                 if self.plog() {
@@ -24550,8 +24552,27 @@ self.trigger_emergency_exits();
                     let uproar = [SideRef::P1, SideRef::P2].iter().any(|&sd| {
                         (0..self.format().active_count()).any(|sl| self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar)))
                     });
+                    // SetStatus runs the mons' handlers (their Speed) before the
+                    // terrain's (no Speed): a sleep-blocking ability or an ally's
+                    // veil stops the event first (data/abilities.ts sweetveil et al.).
+                    let ability_first = {
+                        use data::ability_id as a;
+                        let sun = matches!(self.effective_weather(), crate::weather::Weather::Sun);
+                        let grass = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                            let (t, n) = m.effective_types();
+                            t[..n as usize].contains(&4)
+                        });
+                        let own = self.side(side).active_mon(slot as usize).map_or(0, |m| m.effective_ability_id());
+                        matches!(own, a::INSOMNIA | a::VITALSPIRIT | a::PURIFYINGSALT | a::COMATOSE)
+                            || (own == a::LEAFGUARD && sun)
+                            || (0..self.format().active_count()).any(|s| {
+                                self.side(side).active_mon(s).is_some_and(|h| {
+                                    h.is_alive() && (h.effective_ability_id() == a::SWEETVEIL || (h.effective_ability_id() == a::FLOWERVEIL && grass))
+                                })
+                            })
+                    };
                     match self.terrain {
-                        _ if uproar => {}
+                        _ if uproar || ability_first => {}
                         crate::terrain::Terrain::Misty if grounded => pmon!(self, "-activate", side, slot, "|move: Misty Terrain"),
                         crate::terrain::Terrain::Electric if grounded => pmon!(self, "-activate", side, slot, "|move: Electric Terrain"),
                         _ => {}
