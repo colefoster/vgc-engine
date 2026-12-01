@@ -5453,7 +5453,7 @@ self.trigger_emergency_exits();
                 if target.is_some() {
                     // A chosen target: only getActionSpeed -> getTarget,
                     // which redraws when that target already fainted.
-                    self.ps_get_target_draw(side, actor_slot, move_id, target);
+                    self.ps_get_target_draw_with(side, actor_slot, move_id, target, false);
                     self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
@@ -5679,7 +5679,7 @@ self.trigger_emergency_exits();
                     _ => continue,
                 }
             };
-            self.ps_get_target_draw(a.side, actor_slot, move_id, target);
+            self.ps_get_target_draw_with(a.side, actor_slot, move_id, target, false);
             self.ps_get_stat_ties(a.side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
         }
     }
@@ -5694,6 +5694,14 @@ self.trigger_emergency_exits();
     /// Stalwart / Propeller Tail keep an active original target.
     #[cfg(feature = "ps-rng")]
     fn ps_get_target_draw(&mut self, side: SideRef, slot: u8, move_id: u16, target: Option<Target>) -> Option<Target> {
+        self.ps_get_target_draw_with(side, slot, move_id, target, true)
+    }
+
+    /// [`Battle::ps_get_target_draw`]; `original` says getTarget has an
+    /// originalTarget for Snipe Shot / Stalwart / Propeller Tail to track
+    /// (runMove's call has one, getActionSpeed's has none).
+    #[cfg(feature = "ps-rng")]
+    fn ps_get_target_draw_with(&mut self, side: SideRef, slot: u8, move_id: u16, target: Option<Target>, original: bool) -> Option<Target> {
         let n_active = self.format().active_count();
         let alive_at = |b: &Self, t: Target| b.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive());
         let Some(user) = self.side(side).active_mon(slot as usize) else { return None };
@@ -5748,9 +5756,10 @@ self.trigger_emergency_exits();
             }
             _ => target,
         };
-        let tracks = move_id == data::move_id::SNIPESHOT
-            || ability == data::ability_id::STALWART
-            || ability == data::ability_id::PROPELLERTAIL;
+        let tracks = original
+            && (move_id == data::move_id::SNIPESHOT
+                || ability == data::ability_id::STALWART
+                || ability == data::ability_id::PROPELLERTAIL);
         if let Some(t) = target {
             if tracks && alive_at(self, t) {
                 return None;
@@ -22048,7 +22057,9 @@ self.trigger_emergency_exits();
         // location never validates (Howl's `allies`, spread moves).
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_get_target_draw(ts, tslot, mid, target);
+            // getActionSpeed passes no originalTarget, so Stalwart / Propeller
+            // Tail track nothing here (sim/battle.ts getTarget).
+            self.ps_get_target_draw_with(ts, tslot, mid, target, false);
         }
         #[allow(unused_mut)]
         let mut insert = 255u8;
