@@ -2460,7 +2460,12 @@ impl Battle {
             return;
         }
         self.p_attr("[miss]");
-        let src = self.p_ident_idx(side, idx);
+        // A source an earlier residual handler knocked out had its `|faint|`
+        // flushed by that handler's resolveFaints, so it is no longer
+        // isActive (sim/battle.ts fieldEvent, sim/pokemon.ts toString), even
+        // if the residual window prints that line later.
+        let down = self.side(side).team.get(idx as usize).is_some_and(|m| m.current_hp == 0);
+        let src = if down { format!("p{}: {}", side as u8 + 1, self.p_name(side, idx)) } else { self.p_ident_idx(side, idx) };
         let t = self.p_ident(tside, tslot);
         self.p_push(format!("|-miss|{src}|{t}"));
     }
