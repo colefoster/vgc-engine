@@ -4690,6 +4690,15 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// [`Self::ps_weather_suppressor_ties`] for an onEnd inside a hit (Mummy's
+    /// setAbility): a mon the hit took to 0 HP is not `fainted` yet.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_weather_suppressor_end_in_hit(&mut self, ability: u16) {
+        if self.rng.is_ps() && matches!(ability, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+            let _ = self.ps_field_change_ties(true);
+        }
+    }
+
     /// `ps-rng` only: the Champions hit loop's faintMessages
     /// (data/mods/champions/scripts.ts, after the loop) runs each knocked-out
     /// target's ability End; a Cloud Nine / Air Lock holder's onEnd sorts

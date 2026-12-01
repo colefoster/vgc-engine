@@ -2989,6 +2989,14 @@ pub(crate) fn on_damaging_hit_parts(
                 // setAbility's End of the old ability (data/abilities.ts supremeoverlord
                 // onEnd, flashfire onEnd).
                 battle.p_swap_end_lines(attacker_side, attacker_slot, attacker_curr_id);
+                // ...and Cloud Nine / Air Lock's onEnd: eachEvent('WeatherChange')
+                // inside the hit (data/abilities.ts cloudnine).
+                #[cfg(feature = "ps-rng")]
+                {
+                    std::mem::swap(&mut battle.rng, rng);
+                    battle.ps_weather_suppressor_end_in_hit(attacker_curr_id);
+                    std::mem::swap(&mut battle.rng, rng);
+                }
                 // Illusion's onEnd: `replace` and `-end` ahead of the `-activate`
                 // (data/abilities.ts illusion onEnd).
                 if attacker_curr_id == data::ability_id::ILLUSION {
