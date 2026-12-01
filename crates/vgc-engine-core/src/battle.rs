@@ -22709,11 +22709,8 @@ self.trigger_emergency_exits();
                 } else {
                     pmon!(self, "-activate", tside, tslot, "|move: Substitute|[damage]");
                 }
-                #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() {
-                    self.ps_active_ties(false, "shuffle");
-                    self.ps_active_ties(false, "shuffle");
-                }
+                // The hit loop's two Updates are drawn by the residual caller,
+                // which sees the Substitute's HP change (`eot_future_sight_delivery`).
                 return;
             }
             // disguise onDamage takes any Move effect (data/abilities.ts disguise): the 0 still
