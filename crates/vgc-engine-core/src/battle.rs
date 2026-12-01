@@ -29413,8 +29413,10 @@ self.trigger_emergency_exits();
                         let flying = data::TYPE_NAMES.iter().position(|n| n.eq_ignore_ascii_case("flying")).map(|i| i as u8);
                         if move_id == data::move_id::ROOST
                             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
+                                // A Stellar user's getTypes runs the Type event, where roost's
+                                // own onType already drops Flying (sim/pokemon.ts getTypes).
                                 let (t, n) = a.effective_types();
-                                a.terastallized && flying.is_some_and(|f| t[..n as usize].contains(&f))
+                                a.terastallized && a.tera_type != 255 && flying.is_some_and(|f| t[..n as usize].contains(&f))
                             })
                         {
                             self.p_push("|-hint|If a Terastallized Pokemon uses Roost, it remains Flying-type.".to_string());
