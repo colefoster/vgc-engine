@@ -19426,7 +19426,10 @@ self.trigger_emergency_exits();
         // the once-after-hits stat change (spe+1, def-1). White Herb / Eject
         // Pack react to the def drop exactly as for `self_stat_drops`.
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Scale_Shot_(move)>.
-        if m.slug == "scaleshot" && move_hit {
+        // battle.boost returns at once for a user at 0 HP (sim/battle.ts boost:
+        // `if (!target?.hp) return 0`), e.g. one Innards Out took down.
+        let user_up = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
+        if m.slug == "scaleshot" && move_hit && user_up {
             // After the whole hit step (sim/battle-actions.ts:520).
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::SELF_BOOST);
@@ -19445,10 +19448,12 @@ self.trigger_emergency_exits();
         // move; the user drops its own Def by 1 after hitting. White Herb /
         // Eject Pack react to the drop exactly as for Scale Shot.
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Clanging_Scales_(move)>.
-        if m.slug == "clangingscales" && move_hit {
+        if m.slug == "clangingscales" && move_hit && user_up {
             // After the whole hit step (sim/battle-actions.ts:520).
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::SELF_BOOST);
+            // selfBoost runs with isSelf: a stat at its limit prints nothing.
+            self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
             self.apply_boosts(actor_side, actor_slot, &[(1, -1)], actor_side, actor_slot);
             crate::item::try_consume_white_herb(self, actor_side, actor_slot);
             let _ = crate::item::try_consume_eject_pack(self, actor_side, actor_slot, true);
