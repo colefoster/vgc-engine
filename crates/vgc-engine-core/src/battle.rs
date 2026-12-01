@@ -15292,6 +15292,16 @@ self.trigger_emergency_exits();
         if let Some(busted_id) = busted_id {
             self.set_forme(tside, tslot, busted_id, true);
         }
+        // The chip is a damage() like any other: Focus Band's onDamage rolls its
+        // randomChance(1, 10) first and, the effect being no Move, never saves
+        // (data/items.ts focusband). The hit Disguise took had none: its
+        // onDamage returned 0 ahead of Focus Band.
+        if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0 && d.effective_item_id() == data::item_id::FOCUSBAND) {
+            #[cfg(feature = "ps-rng")]
+            let _ = if self.rng.is_ps() { self.rng.ps_random_range("focusband", 0, 10) } else { self.rng.range(10) };
+            #[cfg(not(feature = "ps-rng"))]
+            let _ = self.rng.range(10);
+        }
         if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             d.disguise_busted = true;
             d.current_hp = d.current_hp.saturating_sub(chip);
@@ -15301,8 +15311,6 @@ self.trigger_emergency_exits();
         if let Some(busted_id) = busted_id.filter(|_| self.plog()) {
             self.p_permanent_forme(tside, tslot, busted_id);
             let name = data::SPECIES[busted_id as usize].name;
-            // No Focus Band roll for this one: measured against the oracle in two games with
-            // a Focus Band Mimikyu (data/abilities.ts disguise onUpdate's this.damage).
             self.p_direct_damage(tside, tslot, &format!("|[from] pokemon: {name}"));
             if let Some(m) = self.side_mut(tside).active_mon_mut(tslot as usize) {
                 m.hurt_this_turn = m.current_hp > 0;
