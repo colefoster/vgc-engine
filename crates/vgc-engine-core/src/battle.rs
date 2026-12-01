@@ -6589,7 +6589,12 @@ self.trigger_emergency_exits();
         {
             self.ps_inline_hit_updates = false;
         }
-        self.update_hp_berries();
+        // A pending drag (Red Card, Roar) comes before the action's Update
+        // (sim/battle.ts runAction): an item Symbiosis passed in
+        // AfterMoveSecondary waits for `run_pending_drags`' Update.
+        if self.force_switch_flags == [[false; 2]; 2] {
+            self.update_hp_berries();
+        }
         self.multi_targeted_defenders = 0;
         self.spread_segmentable_defenders = 0;
         self.finalize_move_resolution(order, idx, pending_kind);
