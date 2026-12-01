@@ -26421,9 +26421,12 @@ self.trigger_emergency_exits();
                     return;
                 }
                 let last = match self.side(ts).active_mon(tslot as usize) {
-                    Some(t) if t.is_alive() && t.encore_turns() == 0 && t.last_used_move_slot != 255 => {
-                        let last = t.last_used_move_slot;
-                        let mid = t.moves.get(last as usize).copied().unwrap_or(u16::MAX);
+                    Some(t) if t.is_alive() && t.encore_turns() == 0 && t.last_move_id != u16::MAX => {
+                        // `target.lastMove` by id, and getMoveData's real slot: a called
+                        // move the mon doesn't know fails (data/moves.ts encore onStart).
+                        let mid = t.last_move_id;
+                        let Some((last, pp)) = t.real_move_slot(mid) else { return };
+                        let last = last as u8;
                         let exempt = matches!(
                             mid,
                             u16::MAX
@@ -26434,8 +26437,7 @@ self.trigger_emergency_exits();
                                 | data::move_id::MEFIRST | data::move_id::NATUREPOWER
                                 | data::move_id::METRONOME | data::move_id::SLEEPTALK
                         );
-                        let no_pp = t.pp.get(last as usize).copied().unwrap_or(0) == 0;
-                        if exempt || no_pp {
+                        if exempt || pp == 0 {
                             return;
                         }
                         last
