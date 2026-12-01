@@ -31,6 +31,7 @@ pub(crate) enum PsEvent {
     TryAddVolatile,
     Damage,
     Immunity,
+    TryMove,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -225,6 +226,8 @@ impl Battle {
                 E::TryAddVolatile => [(false, 0), (false, 0), (false, 0)],
                 // endure's onDamagePriority -10 (data/moves.ts endure).
                 E::Damage => [(m.volatiles.has(V::Endure), -10), (false, 0), (false, 0)],
+                // powder (-1) and the Metronome item's volatile (-2) never tie.
+                E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
                     (matches!(m.semi_invuln, 1 | 2), 0),
@@ -438,6 +441,14 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::Damage, P::Any) => match id {
             X::DAMP => 0,
+            _ => return None,
+        },
+        (E::TryMove, P::Any) => match id {
+            X::DAMP => 0,
+            _ => return None,
+        },
+        (E::TryMove, P::Foe) => match id {
+            X::ARMORTAIL | X::DAZZLING | X::QUEENLYMAJESTY => 0,
             _ => return None,
         },
         (E::Immunity, P::On) => match id {

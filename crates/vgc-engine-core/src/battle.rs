@@ -10304,6 +10304,10 @@ self.trigger_emergency_exits();
             attacker.metronome_count = a.metronome_count;
         }
 
+        // useMoveInner's runEvent('TryMove', user): Damp's onAnyTryMove and the
+        // foes' Dazzling / Queenly Majesty / Armor Tail onFoeTryMove tie on
+        // their holders' Speed (sim/battle-actions.ts useMoveInner).
+        self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
         // Priority-block abilities — Dazzling / Queenly Majesty / Armor Tail.
         // PS `data/abilities.ts` dazzling(854)/queenlymajesty(3706)/
         // armortail(215) share one `onFoeTryMove(target, source, move)`:
