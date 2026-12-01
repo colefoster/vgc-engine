@@ -15519,9 +15519,11 @@ self.trigger_emergency_exits();
                     | data::ability_id::MYCELIUMMIGHT
             );
             if !attacker_breaks_mold {
+                // An allAdjacentFoes move hits both foes whatever target a caller
+                // (Copycat's getRandomTarget) handed it.
                 let resolved: Option<(SideRef, u8)> = match target {
-                    Some(t) => Some((t.side, t.slot)),
-                    None => {
+                    Some(t) if m.target != 6 => Some((t.side, t.slot)),
+                    _ => {
                         let opp = actor_side.opposing();
                         let n = self.format().active_count() as u8;
                         let mut count = 0u8;
