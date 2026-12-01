@@ -2096,9 +2096,11 @@ pub(crate) fn calculate_damage_with_bp(
     // Terastallization's 60 BP floor, after the BasePower event: a move of
     // the Terastallized user's type (a Stellar user: a type not yet
     // boosted) under 60 BP hits as 60, unless it has priority, is
-    // multi-hit, or is a 0 / 150 BP variable-power move
-    // (sim/battle-actions.ts:1659-1667).
-    if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !matches!(m.base_power, 0 | 150) {
+    // multi-hit, or is a 0 / 150 BP move with a basePowerCallback
+    // (sim/battle-actions.ts:1659-1667). Fling and Present set their power
+    // in onPrepareHit / onModifyMove instead, so they get the floor.
+    let variable_bp = matches!(m.base_power, 0 | 150) && !matches!(m.slug, "fling" | "present");
+    if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !variable_bp {
         let has_type = if attacker.tera_type == 255 {
             attacker.stellar_boosted_types & stellar_bit(move_type) == 0
         } else {
