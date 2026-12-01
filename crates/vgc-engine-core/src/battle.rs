@@ -4899,18 +4899,11 @@ self.trigger_emergency_exits();
                 };
                 // Champions gives non-Ghost Curse a self target (no draw).
                 // Elsewhere resolveAction still reads its `normal` target and
-                // picks a random foe, which getActionSpeed's getTarget then
-                // keeps (sim/battle-queue.ts resolveAction).
+                // picks a random foe, as for any targetless normal move
+                // (sim/battle-queue.ts resolveAction).
                 let (types, nt) = mon.effective_types();
                 let ghost = types[..nt as usize].contains(&13) || mon.added_type == 13; // Ghost type index
-                if move_id == data::move_id::CURSE && !ghost {
-                    if !self.champions && n_active > 1 {
-                        let foe = side.opposing();
-                        let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
-                        if n > 0 {
-                            let _ = self.rng.ps_random_range("random_target", 0, n as u32);
-                        }
-                    }
+                if move_id == data::move_id::CURSE && !ghost && self.champions {
                     continue;
                 }
                 // A lockedmove (Outrage) action keeps lastMoveTargetLoc, the
@@ -5195,15 +5188,30 @@ self.trigger_emergency_exits();
         // resolveAction). A Ghost's is an ordinary `normal` move: no
         // tracksTarget at the oracle's commit (data/mods/champions/moves.ts curse).
         let curse = move_id == data::move_id::CURSE;
+        let mut curse_pick = false;
         if curse {
             let (types, nt) = user.effective_types();
-            if !(types[..nt as usize].contains(&13) || user.added_type == 13) || self.curse_pinned_self(side, slot) {
+            let ghost = types[..nt as usize].contains(&13) || user.added_type == 13;
+            if (!ghost && self.champions) || self.curse_pinned_self(side, slot) {
                 return None;
             }
+            // Outside Champions a non-Ghost's Curse aims at resolveAction's
+            // foe pick until its onModifyMove makes it a self move.
+            curse_pick = !ghost;
+        }
+        // Terapagos-Stellar's Tera Starstorm is requested as allAdjacentFoes,
+        // so it comes targetless: resolveAction's pick is a `normal` move's
+        // location (data/moves.ts terastarstorm, sim/pokemon.ts getMoves).
+        if move_id == data::move_id::TERASTARSTORM && user.species_id == data::species_id::TERAPAGOSSTELLAR {
+            curse_pick = true;
         }
         // A scripted move's targetLoc is resolveAction's pick, a foe
         // location that validates like a `normal` move's while it lives.
         let target = match (tcode, target) {
+            (0, None) if curse_pick => {
+                let p = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
+                (p != 255).then(|| Target { side: side.opposing(), slot: p })
+            }
             (14, None) => {
                 let p = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
                 (p != 255).then(|| Target { side: side.opposing(), slot: p })
@@ -7309,6 +7317,7 @@ self.trigger_emergency_exits();
             let outgoing_idx = s.active[actor_slot as usize] as usize;
             if let Some(outgoing) = s.team.get_mut(outgoing_idx) {
                 outgoing.ability_override = u16::MAX;
+                outgoing.apparent_tera = false;
                 outgoing.revert_transform();
                 // clearVolatile's setSpecies(baseSpecies) recomputes
                 // storedStats (sim/pokemon.ts clearVolatile, setSpecies), so
@@ -9543,10 +9552,13 @@ self.trigger_emergency_exits();
         // target with `getRandomTarget` → `Side.randomFoe` after the
         // ModifyMove singleEvent and again after the runEvent: `baseTarget`
         // still holds the original target type, so both checks fire.
+        // Tera Starstorm's onModifyMove does the same for Terapagos-Stellar
+        // (data/moves.ts terastarstorm).
         let ef_spread;
-        let m = if move_id == data::move_id::EXPANDINGFORCE
+        let m = if (move_id == data::move_id::EXPANDINGFORCE
             && matches!(self.terrain, crate::terrain::Terrain::Psychic)
-            && attacker.is_grounded()
+            && attacker.is_grounded())
+            || (move_id == data::move_id::TERASTARSTORM && attacker.species_id == data::species_id::TERAPAGOSSTELLAR)
         {
             ef_spread = data::MoveDef { target: 6, ..*m };
             #[cfg(feature = "ps-rng")]
@@ -12769,6 +12781,23 @@ self.trigger_emergency_exits();
     fn p_type_unseen_lines(&mut self) {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
+                // An Illusion shows its disguise's real types: a Tera type the
+                // disguise's apparentType lost when it left the field
+                // (sim/battle.ts endTurn, `pokemon.illusion || pokemon`).
+                let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+                let disguise = self.protocol.log().and_then(|l| l.illusion[side as usize].get(idx as usize).copied()).filter(|&d| d != 255 && d != idx);
+                if let Some(d) = disguise.filter(|_| self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && !m.terastallized)) {
+                    let shown = self.side(side).team.get(d as usize).is_some_and(|dm| {
+                        let s = dm.species();
+                        dm.terastallized && !dm.apparent_tera && dm.tera_type != 255
+                            && !(s.num_types == 1 && s.types[0] == dm.tera_type)
+                    });
+                    if shown {
+                        let t = crate::battle_protocol::type_name(self.side(side).team[d as usize].tera_type);
+                        pmon!(self, "-start", side, slot, "|typechange|{t}|[silent]");
+                        self.side_mut(side).team[d as usize].apparent_tera = true;
+                    }
+                }
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.type_unseen) {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.type_unseen = false;
@@ -14347,7 +14376,13 @@ self.trigger_emergency_exits();
         // `ctx.defender` is the pre-move snapshot; show the damage calc
         // the current HP for later hits, then restore the snapshot.
         let snap_hp = ctx.defender.current_hp;
-        if hit_idx >= 1 {
+        // Tera Shell keeps the later hits of a move whose first hit it
+        // resisted resisted (sim/pokemon.ts runEffectiveness).
+        let shell = ctx.defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && ctx.defender.effective_ability_id() == data::ability_id::TERASHELL
+            && !ctx.attacker_breaks_mold
+            && ctx.defender.current_hp >= ctx.defender.stats.hp;
+        if hit_idx >= 1 && !shell {
             if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
                 ctx.defender.current_hp = d.current_hp;
             }
@@ -14410,9 +14445,9 @@ self.trigger_emergency_exits();
             if busted_since {
                 let mut now = ctx.defender.clone();
                 now.disguise_busted = true;
-                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &now, crit);
+                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &now, crit, hit_idx == 0);
             } else {
-                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit);
+                self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit, hit_idx == 0);
             }
             // The bypassed Protect (data/mods/champions/scripts.ts:298-305):
             // the ability that broke it, then `-zbroken`.
@@ -20843,7 +20878,7 @@ self.trigger_emergency_exits();
             if self.plog() {
                 let attacker = self.side(src_side).team[src_idx].clone();
                 if let Some(defender) = self.side(tside).active_mon(tslot as usize).cloned() {
-                    self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &attacker, &defender, ps_crit);
+                    self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &attacker, &defender, ps_crit, true);
                 }
             }
             if future_berry {
