@@ -6264,7 +6264,9 @@ self.trigger_emergency_exits();
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
         let saved_orig = self.instructed_track_orig(action);
-        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, false);
+        // The window draws the hit loop's Updates in their step, ahead of
+        // afterMoveSecondaryEvent (an Eject Button tie).
+        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, true);
         if !windowed {
             self.ps_inline_hit_updates = true;
             if unheld != u16::MAX {
@@ -6288,10 +6290,7 @@ self.trigger_emergency_exits();
         // instructed mon's own included (data/moves.ts round, instruct).
         self.apply_round_on_try(order, idx);
         self.track_orig[action.side as usize][(action.actor_slot as usize).min(1)] = saved_orig;
-        if self.ps_loop_hits > 0 {
-            if windowed {
-                self.ps_hit_update();
-            }
+        if self.ps_loop_hits > 0 && !windowed {
             self.ps_hit_loop_faint_ends();
             self.ps_active_ties(false, "shuffle");
         }
@@ -14388,7 +14387,9 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         let windowed = {
             let inline = std::mem::replace(&mut self.ps_inline_hit_updates, false);
-            let w = self.ps_spread_window(action, pending_kind, will_act, false);
+            // The window draws the called move's hit loop Updates in their step,
+            // ahead of its afterMoveSecondaryEvent (an Eject Button tie).
+            let w = self.ps_spread_window(action, pending_kind, will_act, true);
             self.ps_inline_hit_updates = if w { false } else { inline };
             w
         };
@@ -14401,16 +14402,12 @@ self.trigger_emergency_exits();
         // included (data/mods/champions/scripts.ts:575), inside the caller's hit.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && self.ps_loop_hits > 0 {
-            if windowed {
-                let dead = self.ps_hit_dead;
-                let gone = self.ps_update_gone;
-                self.ps_hit_update();
-                self.ps_hit_dead = dead;
-                self.ps_update_gone = gone;
+            // A windowed one drew them inside its window.
+            if !windowed {
+                self.ps_apply_disguise_speed_due();
+                self.ps_hit_loop_faint_ends();
+                self.ps_loop_end_update(side, slot);
             }
-            self.ps_apply_disguise_speed_due();
-            self.ps_hit_loop_faint_ends();
-            self.ps_loop_end_update(side, slot);
             self.ps_loop_hits = 0;
             // Its faintMessages have run: the caller's own Updates don't see the KOs
             // (data/mods/champions/scripts.ts:550, sim/battle.ts getAllActive).
