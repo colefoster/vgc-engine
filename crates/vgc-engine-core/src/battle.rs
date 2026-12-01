@@ -5225,7 +5225,7 @@ self.trigger_emergency_exits();
                 end += 1;
             }
             for i in st..end.saturating_sub(1) {
-                let _ = self.rng.ps_random_range("shuffle", i as u32, end as u32);
+                let _ = self.rng.ps_random_range("acc_sort", i as u32, end as u32);
             }
             st = end;
         }
