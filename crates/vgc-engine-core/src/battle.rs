@@ -14123,7 +14123,11 @@ self.trigger_emergency_exits();
     /// data/moves.ts stockpile condition onEnd: undoes the stat changes it made.
     fn end_stockpile(&mut self, side: SideRef, slot: u8) {
         use crate::pokemon::VolatileKind as V;
-        let Some(state) = self.side(side).active_mon(slot as usize).and_then(|m| m.volatiles.get(V::Stockpile).map(|v| v.payload)) else {
+        // sim/pokemon.ts removeVolatile: `if (!this.hp) return false` (a user
+        // Destiny Bond knocked out keeps it silently).
+        let Some(state) = self.side(side).active_mon(slot as usize)
+            .filter(|m| m.current_hp > 0)
+            .and_then(|m| m.volatiles.get(V::Stockpile).map(|v| v.payload)) else {
             return;
         };
         if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
