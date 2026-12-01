@@ -20175,6 +20175,14 @@ self.trigger_emergency_exits();
             "wideguard" => self.side(side).conditions.wide_guard_this_turn,
             // No effect of their own to fail (Splash onTryHit, Haze onHitField).
             "splash" | "celebrate" | "holdhands" | "haze" => true,
+            // A non-Ghost's standard Curse is all `move.self` boosts, which
+            // runMoveEffects doesn't count: didSomething stays undefined, so it
+            // succeeds even at +6 / -6 (data/moves.ts curse onTryHit; Champions'
+            // onHit returns the boost's result instead).
+            "curse" if !self.champions && {
+                let (t, n) = user.effective_types();
+                !(t[..n as usize].contains(&13) || user.added_type == 13)
+            } => true,
             // onHit returns nothing, so hitting a target at -6/-6 still counts
             // (data/moves.ts partingshot; runMoveEffects' didSomething).
             #[cfg(feature = "ps-rng")]
