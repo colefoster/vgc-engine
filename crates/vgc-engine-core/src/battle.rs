@@ -13674,7 +13674,7 @@ self.trigger_emergency_exits();
             let locked = (mon.lockin_turns > 0 && mon.lockin_move_slot == 3)
                 || (mon.charging_turns > 0 && mon.charging_move_slot == 3);
             if locked {
-                mon.borrowed_slot = (saved.0, saved.1);
+                mon.borrowed_slot = (if saved.0 == u16::MAX { crate::pokemon::BORROWED_EMPTY } else { saved.0 }, saved.1);
             } else {
                 mon.moves[3] = saved.0;
                 mon.pp[3] = saved.1;

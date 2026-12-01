@@ -465,6 +465,10 @@ fn no_added_type() -> u8 {
 /// [`Pokemon::disabled_move_slot`] of a Disable on a move the mon doesn't know.
 pub const DISABLE_NO_SLOT: u8 = 254;
 
+/// `borrowed_slot.0` for a lent slot 3 that was empty (a mon with fewer than four
+/// moves), so the lend still reads as one and gives the slot back.
+pub const BORROWED_EMPTY: u16 = u16::MAX - 1;
+
 fn no_borrowed_slot() -> (u16, u8) {
     (u16::MAX, 0)
 }
@@ -1672,14 +1676,22 @@ impl Pokemon {
         })
     }
 
+    /// Slot 3's real move and PP, under a called move's borrow too (`u16::MAX` = empty).
+    pub fn real_slot3(&self) -> (u16, u8) {
+        match self.borrowed_slot {
+            (u16::MAX, _) => (self.moves[3], self.pp[3]),
+            (BORROWED_EMPTY, pp) => (u16::MAX, pp),
+            b => b,
+        }
+    }
+
     /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX
             && !(self.lockin_turns > 0 && self.lockin_move_slot == 3)
             && !(self.charging_turns > 0 && self.charging_move_slot == 3)
         {
-            self.moves[3] = self.borrowed_slot.0;
-            self.pp[3] = self.borrowed_slot.1;
+            (self.moves[3], self.pp[3]) = self.real_slot3();
             self.borrowed_slot = (u16::MAX, 0);
         }
     }
