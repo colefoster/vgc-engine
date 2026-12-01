@@ -19464,7 +19464,17 @@ self.trigger_emergency_exits();
                 return PreMoveOutcome::Abort;
             }
         }
-
+        // choicelock onBeforeMove (priority 0): a holder whose Choice item is
+        // gone (Trick, Knock Off) drops the lock as it moves, so the next
+        // DisableMove has no choicelock handler (data/conditions.ts choicelock).
+        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+            if a.locked_move_slot() != 255
+                && !matches!(a.item_id, data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
+                && a.effective_ability_id() != data::ability_id::GORILLATACTICS
+            {
+                a.set_locked_move_slot(255);
+            }
+        }
 
         PreMoveOutcome::Proceed
     }
