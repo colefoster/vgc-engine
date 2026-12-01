@@ -12041,9 +12041,7 @@ self.trigger_emergency_exits();
                 // as a sure-hit move. hitStepAccuracy's Accuracy event also
                 // reaches the target's Glaive Rush (onAccuracy) and the user's
                 // Lock-On (onSourceAccuracy) (data/moves.ts glaiverush, lockon).
-                let locked_on = attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| {
-                    v.payload == (tside as u8 as u32) << 1 | tslot as u32 | (self.side(tside).active[tslot as usize] as u32) << 8
-                });
+                let locked_on = attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| self.lock_on_target_is(v.payload, tside, tslot));
                 let sure_hit = locked_on || defender.volatiles.has(crate::pokemon::VolatileKind::GlaiveRush);
                 if !no_guard_pair && !sure_hit {
                     // OHKO accuracy: threshold-aware draw, eff_acc is the
@@ -21540,9 +21538,8 @@ self.trigger_emergency_exits();
         // The user's Lock-On on this target: lockon's onSourceAccuracy returns
         // true, so there is no roll (data/moves.ts lockon).
         if let Some((us, usl, ts, tsl)) = self.status_acc_pair {
-            let key = (ts as u8 as u32) << 1 | tsl as u32 | (self.side(ts).active.get(tsl as usize).copied().unwrap_or(255) as u32) << 8;
             if self.side(us).active_mon(usl as usize)
-                .is_some_and(|a| a.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| v.payload == key))
+                .is_some_and(|a| a.volatiles.get(crate::pokemon::VolatileKind::LockOn).is_some_and(|v| self.lock_on_target_is(v.payload, ts, tsl)))
             {
                 return true;
             }
@@ -25574,6 +25571,15 @@ self.trigger_emergency_exits();
                 }
             }
         }
+    }
+
+    /// Whether a Lock-On volatile's payload names the mon now in `(side,
+    /// slot)`: lockon onSourceAccuracy compares the mon (effectState.source,
+    /// data/moves.ts lockon), so an Ally Switch since doesn't lose it. The
+    /// payload's slot bit is where it stood when locked.
+    pub(crate) fn lock_on_target_is(&self, payload: u32, side: SideRef, slot: u8) -> bool {
+        (payload >> 1) & 1 == side as u32
+            && self.side(side).active.get(slot as usize).is_some_and(|&idx| payload >> 8 == idx as u32)
     }
 
     pub(crate) fn octolock_source_active(&self, payload: u32) -> bool {
