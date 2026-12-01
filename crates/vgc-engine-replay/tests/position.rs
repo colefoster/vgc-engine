@@ -194,6 +194,19 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     let Some(team) = battle[side]["team"].as_array_mut() else { continue };
                     for mon in team {
                         let m = mon.as_object_mut().unwrap();
+                        // last_move_id (since 0.5): the id of the last move, which
+                        // follows from last_used_move_slot unless a called move held a
+                        // borrowed slot. Dropped when it is the slot's move, so the
+                        // digest still guards every pre-existing byte.
+                        let slot = m.get("last_used_move_slot").and_then(|v| v.as_u64()).unwrap_or(255) as usize;
+                        let implied = match slot {
+                            255 => serde_json::json!(65535),
+                            4 => serde_json::json!(vgc_engine_data::move_id::STRUGGLE),
+                            i => m.get("moves").and_then(|v| v.get(i)).cloned().unwrap_or(serde_json::json!(65535)),
+                        };
+                        if m.get("last_move_id") == Some(&implied) {
+                            m.remove("last_move_id");
+                        }
                         for (key, rest) in [
                             ("lockin_true", serde_json::json!(0)),
                             ("ps_resolve_pick", serde_json::json!(0)),

@@ -608,7 +608,7 @@ impl Battle {
                     (VolatileKind::LeechSeed, "move: Leech Seed".into()),
                     (VolatileKind::Taunt, "move: Taunt".into()),
                     (VolatileKind::Encore, "Encore".into()),
-                    (VolatileKind::Disable, format!("Disable|{}", mv(m.disabled_move_slot()))),
+                    (VolatileKind::Disable, format!("Disable|{}", if m.disabled_move_slot() == crate::pokemon::DISABLE_NO_SLOT { crate::battle_protocol::move_name(m.disabled_move_id()) } else { mv(m.disabled_move_slot()) })),
                     (VolatileKind::Yawn, "move: Yawn".into()),
                     (VolatileKind::HealBlock, "move: Heal Block".into()),
                     (VolatileKind::MagnetRise, "Magnet Rise".into()),

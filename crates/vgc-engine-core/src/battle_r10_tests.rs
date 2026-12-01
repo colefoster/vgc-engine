@@ -734,7 +734,7 @@ fn encore_forced_adjacent_ally_move_draws_nothing_without_an_ally() {
         TeamBuilder::from_json(r#"[{"species":"whimsicott","level":50,"ability":"prankster","moves":["encore","splash"]}]"#).unwrap(),
     );
     b.set_format_id(CHAMPIONS_ID);
-    b.p1.team[0].last_used_move_slot = 0;
+    b.p1.team[0].note_move_used(0);
     b.step(&[mv(0, 1, None)], &[mv(0, 0, Some(t(SideRef::P1, 0)))]);
     let log = b.rng_mut().take_recording_log().unwrap();
     assert!(b.p1.team[0].encore_turns() > 0, "Encore landed");

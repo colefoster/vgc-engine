@@ -7931,6 +7931,7 @@ self.trigger_emergency_exits();
             incoming.set_locked_move_slot(255); // Choice lock clears on switch.
             incoming.set_substitute_hp(0); // Sub doesn't survive switch-out.
             incoming.last_used_move_slot = 255;
+            incoming.last_move_id = u16::MAX;
             incoming.last_used_move_target = 255;
             incoming.clear_encore();
             incoming.boosted_stat = 255;
@@ -13592,7 +13593,7 @@ self.trigger_emergency_exits();
         // below follows the mon.
         let caller_idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255) as usize;
         let Some(mon) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
-        let saved = (mon.moves[3], mon.pp[3], mon.last_used_move_slot, mon.last_used_move_target, mon.moves_used);
+        let saved = (mon.moves[3], mon.pp[3], mon.last_used_move_slot, mon.last_used_move_target, mon.moves_used, mon.last_move_id);
         mon.moves[3] = called;
         mon.pp[3] = 1;
         let outer = self.called_from;
@@ -13650,7 +13651,7 @@ self.trigger_emergency_exits();
         }
         self.called_from = outer;
         // Pressure may have charged the caller's own PP in the lent slot.
-        let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4) } else { saved };
+        let saved = if outer == u16::MAX { (saved.0, self.called_saved3.1, saved.2, saved.3, saved.4, saved.5) } else { saved };
         self.called_saved3 = outer_saved3;
         self.called_ran = true;
         // The caller reached its onHit, so its own hit loop runs whatever the
@@ -13661,6 +13662,7 @@ self.trigger_emergency_exits();
         }
         if let Some(mon) = self.side_mut(side).team.get_mut(caller_idx) {
             mon.last_used_move_slot = saved.2;
+            mon.last_move_id = saved.5;
             // twoturnmove onStart: a called charge move keeps its target's location
             // for the release (data/conditions.ts twoturnmove).
             if !(mon.charging_turns > 0 && mon.charging_move_slot == 3) {
@@ -13672,7 +13674,7 @@ self.trigger_emergency_exits();
             let locked = (mon.lockin_turns > 0 && mon.lockin_move_slot == 3)
                 || (mon.charging_turns > 0 && mon.charging_move_slot == 3);
             if locked {
-                mon.borrowed_slot = (saved.0, saved.1);
+                mon.borrowed_slot = (if saved.0 == u16::MAX { crate::pokemon::BORROWED_EMPTY } else { saved.0 }, saved.1);
             } else {
                 mon.moves[3] = saved.0;
                 mon.pp[3] = saved.1;
@@ -17849,7 +17851,7 @@ self.trigger_emergency_exits();
                         if !called {
                             a.spend_pp(move_slot, 1 + extra);
                         }
-                        a.last_used_move_slot = move_slot;
+                        a.note_move_used(move_slot);
                         a.last_used_move_target = enc_target(target);
                         a.charging_turns = 1;
                         a.charging_move_slot = move_slot;
@@ -17900,7 +17902,7 @@ self.trigger_emergency_exits();
                     if !called {
                         a.spend_pp(move_slot, 1 + extra);
                     }
-                    a.last_used_move_slot = move_slot;
+                    a.note_move_used(move_slot);
                     a.last_used_move_target = enc_target(target);
                     a.charging_turns = 1;
                     a.charging_move_slot = move_slot;
@@ -17948,7 +17950,7 @@ self.trigger_emergency_exits();
             // Still update `last_used_move_slot` so Encore / Choice item
             // bookkeeping is consistent.
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                mon.last_used_move_slot = move_slot;
+                mon.note_move_used(move_slot);
                 mon.last_used_move_target = enc_target(target);
                 // A Choice item picked up mid-charge (Trick) locks on the
                 // release turn too: choicescarf onModifyMove adds
@@ -17996,7 +17998,7 @@ self.trigger_emergency_exits();
                 // Track the most recent move used — Encore reads this when
                 // it lands on a target. PS sim/pokemon.ts updates lastMove
                 // after PP deduction, regardless of accuracy outcome.
-                mon.last_used_move_slot = move_slot;
+                mon.note_move_used(move_slot);
                 mon.last_used_move_target = enc_target(target);
             }
             // Leppa Berry — PS `onUpdate` eats once a move hits 0 PP.
@@ -18270,7 +18272,7 @@ self.trigger_emergency_exits();
             pmon!(self, "-fail", actor_side, actor_slot);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1);
-                mon.last_used_move_slot = move_slot;
+                mon.note_move_used(move_slot);
                 mon.last_used_move_target = enc_target(target);
                 mon.lock_choice(move_slot);
             }
@@ -18316,7 +18318,7 @@ self.trigger_emergency_exits();
                     mon.spend_pp(move_slot, 1 + extra);
                     // PS runMove's moveUsed (lastMove) precedes the onTry
                     // veto: the failed move is still the last move.
-                    mon.last_used_move_slot = move_slot;
+                    mon.note_move_used(move_slot);
                     mon.last_used_move_target = enc_target(target);
                     mon.lock_choice(move_slot);
                 }
@@ -18352,7 +18354,7 @@ self.trigger_emergency_exits();
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
-                    mon.last_used_move_slot = move_slot;
+                    mon.note_move_used(move_slot);
                     mon.last_used_move_target = enc_target(target);
                     mon.lock_choice(move_slot);
                 }
@@ -18377,7 +18379,7 @@ self.trigger_emergency_exits();
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
-                mon.last_used_move_slot = move_slot;
+                mon.note_move_used(move_slot);
                 mon.last_used_move_target = enc_target(target);
                 mon.lock_choice(move_slot);
             }
@@ -18428,7 +18430,7 @@ self.trigger_emergency_exits();
                     mon.spend_pp(move_slot, 1 + extra);
                     // PS runMove's moveUsed (lastMove) precedes the onTry
                     // veto: the failed move is still the last move.
-                    mon.last_used_move_slot = move_slot;
+                    mon.note_move_used(move_slot);
                     mon.last_used_move_target = enc_target(target);
                     mon.lock_choice(move_slot);
                 }
@@ -18457,7 +18459,7 @@ self.trigger_emergency_exits();
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     mon.spend_pp(move_slot, 1 + extra);
-                    mon.last_used_move_slot = move_slot;
+                    mon.note_move_used(move_slot);
                     mon.last_used_move_target = enc_target(target);
                     mon.lock_choice(move_slot);
                 }
@@ -18494,7 +18496,8 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Gigaton_Hammer_(move)>
         //             <https://bulbapedia.bulbagarden.net/wiki/Blood_Moon_(move)>
         if matches!(move_id, data::move_id::GIGATONHAMMER | data::move_id::BLOODMOON)
-            && attacker.last_used_move_slot == move_slot
+            && attacker.last_move_id == move_id
+            && self.called_from == u16::MAX
         {
             self.p_move_cancel();
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
@@ -18505,6 +18508,7 @@ self.trigger_emergency_exits();
                 // turn (the move becomes usable again every other
                 // turn whether the user actually used it or not).
                 mon.last_used_move_slot = 255;
+                mon.last_move_id = u16::MAX;
                 mon.last_used_move_target = 255;
             }
             return MoveIdentityOutcome::Abort;
@@ -18570,7 +18574,7 @@ self.trigger_emergency_exits();
             let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + extra);
-                mon.last_used_move_slot = move_slot;
+                mon.note_move_used(move_slot);
                 mon.last_used_move_target = enc_target(target);
                 mon.lock_choice(move_slot);
             }
@@ -18932,7 +18936,8 @@ self.trigger_emergency_exits();
         // a called two-turn move releasing from the borrowed slot 3 is not the move
         // that slot really holds.
         let borrowed_other = move_slot == 3 && attacker.borrowed_slot.0 != u16::MAX && attacker.borrowed_slot.0 != move_id;
-        if attacker.disabled_move_slot() == move_slot && !borrowed_other {
+        let disabled_unknown = attacker.disabled_move_slot() == crate::pokemon::DISABLE_NO_SLOT && attacker.disabled_move_id() == move_id;
+        if (attacker.disabled_move_slot() == move_slot && !borrowed_other) || disabled_unknown {
             pmon!(self, "cant", actor_side, actor_slot, "|Disable|{}", m.name);
             return PreMoveOutcome::Abort;
         }
@@ -19113,6 +19118,18 @@ self.trigger_emergency_exits();
                     a.lockin_turns = 1;
                     a.lockin_move_slot = a.moves.iter().position(|&x| x == data::move_id::UPROAR).unwrap_or(255) as u8;
                     started = true;
+                }
+            }
+            // An Uproar a calling move started is aimed at that move's
+            // lastMoveTargetLoc, the user's own location, as for lockedmove
+            // (`locked_move_self_drop`; sim/side.ts chooseMove lockedMoveTargetLoc).
+            #[cfg(feature = "ps-rng")]
+            if started {
+                let caller = self.called_from;
+                if caller != u16::MAX && matches!(self.moves()[caller as usize].target, 1 | 3 | 8 | 9 | 12) {
+                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                        a.ps_resolve_pick = 3 + actor_slot;
+                    }
                 }
             }
             if started {
@@ -26417,9 +26434,12 @@ self.trigger_emergency_exits();
                     return;
                 }
                 let last = match self.side(ts).active_mon(tslot as usize) {
-                    Some(t) if t.is_alive() && t.encore_turns() == 0 && t.last_used_move_slot != 255 => {
-                        let last = t.last_used_move_slot;
-                        let mid = t.moves.get(last as usize).copied().unwrap_or(u16::MAX);
+                    Some(t) if t.is_alive() && t.encore_turns() == 0 && t.last_move_id != u16::MAX => {
+                        // `target.lastMove` by id, and getMoveData's real slot: a called
+                        // move the mon doesn't know fails (data/moves.ts encore onStart).
+                        let mid = t.last_move_id;
+                        let Some((last, pp)) = t.real_move_slot(mid) else { return };
+                        let last = last as u8;
                         let exempt = matches!(
                             mid,
                             u16::MAX
@@ -26430,8 +26450,7 @@ self.trigger_emergency_exits();
                                 | data::move_id::MEFIRST | data::move_id::NATUREPOWER
                                 | data::move_id::METRONOME | data::move_id::SLEEPTALK
                         );
-                        let no_pp = t.pp.get(last as usize).copied().unwrap_or(0) == 0;
-                        if exempt || no_pp {
+                        if exempt || pp == 0 {
                             return;
                         }
                         last
@@ -27336,17 +27355,12 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 let Some((ts, tslot)) = opp_target else { return };
                 let Some(t) = self.side(ts).active_mon(tslot as usize) else { return };
-                let i = t.last_used_move_slot as usize;
-                // A calling move in slot 4 that lent its slot to a locking called
-                // move (Copycat -> Uproar) is still the lastMove; its PP is the
-                // borrowed one.
+                // deductPP(lastMove.id): the real slot holding it (a calling move in
+                // slot 4 that lent its slot keeps its PP in the borrow); a called
+                // move the mon doesn't know has none.
+                let mid = t.last_move_id;
+                let Some((i, pp)) = t.real_move_slot(mid) else { return };
                 let borrowed = i == 3 && t.borrowed_slot.0 != u16::MAX;
-                let (mid, pp) = if borrowed {
-                    t.borrowed_slot
-                } else {
-                    let Some(&mid) = t.moves.get(i).filter(|&&x| x != u16::MAX) else { return };
-                    (mid, t.pp.get(i).copied().unwrap_or(0))
-                };
                 let took = pp.min(4);
                 if took == 0 { return; }
                 self.status_hit_failed = false;
@@ -27903,11 +27917,18 @@ self.trigger_emergency_exits();
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Disable_(move)>
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((opp, slot)) = opp_target {
-                    let last_slot = self
+                    // `target.lastMove` by id (onTryHit: none or Struggle fails); the
+                    // slot that holds it, if the mon knows it, for onStart's PP check
+                    // and the selection lock.
+                    let (last_id, real) = self
                         .side(opp)
                         .active_mon(slot as usize)
-                        .map(|t| t.last_used_move_slot)
-                        .unwrap_or(255);
+                        .map_or((u16::MAX, None), |t| (t.last_move_id, t.real_move_slot(t.last_move_id)));
+                    let last_slot = if last_id == u16::MAX || last_id == data::move_id::STRUGGLE {
+                        255
+                    } else {
+                        real.map_or(crate::pokemon::DISABLE_NO_SLOT, |(i, _)| i as u8)
+                    };
                     let attacker_breaks_mold = self
                         .side(actor_side)
                         .active_mon(actor_slot as usize)
@@ -27926,11 +27947,10 @@ self.trigger_emergency_exits();
                         return;
                     }
                     let appliable = last_slot != 255
-                        && (last_slot as usize) < 4
+                        && real.is_none_or(|(_, pp)| pp > 0)
                         && self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                             t.is_alive()
                                 && t.disabled_move_slot() == 255
-                                && t.pp[last_slot as usize] > 0
                         })
                         && !self.side_has_aroma_veil(opp, attacker_breaks_mold);
                     if appliable {
@@ -27939,12 +27959,9 @@ self.trigger_emergency_exits();
                         let will_move = matches!(pending_kind[opp as usize][(slot as usize).min(1)], 1 | 2);
                         let turns = if will_move { 4 } else { 5 };
                         if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
-                            t.set_disable(turns, last_slot);
+                            t.set_disable_move(turns, last_slot, last_id);
                         }
-                        if self.plog() {
-                            let mv = self.side(opp).active_mon(slot as usize).map_or(u16::MAX, |t| t.moves[last_slot as usize]);
-                            pmon!(self, "-start", opp, slot, "|Disable|{}", crate::battle_protocol::move_name(mv));
-                        }
+                        pmon!(self, "-start", opp, slot, "|Disable|{}", crate::battle_protocol::move_name(last_id));
                         // Mental Herb's onUpdate cures it (data/items.ts mentalherb).
                         crate::item::try_consume_mental_herb(self, opp, slot);
                     }
@@ -29496,9 +29513,15 @@ self.trigger_emergency_exits();
                 let (last_slot, last_tgt_enc, last_move_id, pp_left) =
                     match self.side(ts).active_mon(tslot as usize) {
                         Some(t) if t.is_alive() => {
-                            let slot = t.last_used_move_slot;
-                            let mid = t.moves.get(slot as usize).copied().unwrap_or(u16::MAX);
-                            let pp = t.pp.get(slot as usize).copied().unwrap_or(0);
+                            // `target.lastMove` by id; its real slot (getMoveData), or the
+                            // borrowed slot 3 a called lock still holds it in. A called move
+                            // the mon no longer holds anywhere isn't modelled: no re-run.
+                            let mid = t.last_move_id;
+                            let (slot, pp) = match t.real_move_slot(mid) {
+                                Some((i, pp)) => (i as u8, pp),
+                                None if mid != u16::MAX && t.borrowed_slot.0 != u16::MAX && t.moves[3] == mid => (3, t.pp[3]),
+                                None => (255, 0),
+                            };
                             (slot, t.last_used_move_target, mid, pp)
                         }
                         _ => return,
@@ -31263,12 +31286,17 @@ fn apply_move_secondary(
         // eeriespell secondary onHit: 3 PP off the target's last move (data/moves.ts).
         if move_slug == "eeriespell" {
             if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
-                let i = t.last_used_move_slot as usize;
-                if t.is_alive() && i < t.moves.len() && t.moves[i] != u16::MAX {
-                    let took = t.pp[i].min(3);
+                // deductPP(lastMove.id, 3) on the real slot holding it.
+                let mid = t.last_move_id;
+                if let Some((i, pp)) = t.real_move_slot(mid).filter(|_| t.is_alive()) {
+                    let took = pp.min(3);
                     if took > 0 {
-                        t.pp[i] -= took;
-                        let name = crate::battle_protocol::move_name(t.moves[i]);
+                        if i == 3 && t.borrowed_slot.0 != u16::MAX {
+                            t.borrowed_slot.1 = pp - took;
+                        } else {
+                            t.pp[i] = pp - took;
+                        }
+                        let name = crate::battle_protocol::move_name(mid);
                         pmon!(battle, "-activate", target_side, target_slot, "|move: Eerie Spell|{name}|{took}");
                     }
                 }
