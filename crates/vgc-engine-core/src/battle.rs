@@ -13825,16 +13825,38 @@ self.trigger_emergency_exits();
             let md = &self.moves()[called as usize];
             let gravity_flag = matches!(called, data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK | data::move_id::SPLASH | data::move_id::MAGNETRISE | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS);
             let name = md.name;
-            if u.throat_chop_turns() > 0 && md.is_sound {
-                pmon!(self, "cant", side, slot, "|move: Throat Chop");
-                return;
-            }
-            if self.gravity_turns > 0 && gravity_flag {
-                pmon!(self, "cant", side, slot, "|move: Gravity|{name}");
-                return;
-            }
-            if u.heal_block_turns() > 0 && md.is_heal {
-                pmon!(self, "cant", side, slot, "|move: Heal Block|{name}");
+            let stop = if u.throat_chop_turns() > 0 && md.is_sound {
+                Some(0)
+            } else if self.gravity_turns > 0 && gravity_flag {
+                Some(1)
+            } else if u.heal_block_turns() > 0 && md.is_heal {
+                Some(2)
+            } else {
+                None
+            };
+            if let Some(why) = stop {
+                // useMoveInner draws getRandomTarget for a called move with no
+                // target, then once more after the runEvent('ModifyMove') that
+                // returned false: `baseTarget !== move.target` holds for `false`,
+                // whose dex entry has no target type, so it samples a foe
+                // (sim/battle-actions.ts useMoveInner, sim/battle.ts getRandomTarget).
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    if target.is_none() {
+                        let _ = self.ps_get_target_draw(side, slot, called, None);
+                    }
+                    let foe = side.opposing();
+                    let n_active = self.format().active_count();
+                    let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive())).count();
+                    if n > 0 && n_active > 1 {
+                        let _ = self.rng.ps_random_range("random_target", 0, n as u32);
+                    }
+                }
+                match why {
+                    0 => pmon!(self, "cant", side, slot, "|move: Throat Chop"),
+                    1 => pmon!(self, "cant", side, slot, "|move: Gravity|{name}"),
+                    _ => pmon!(self, "cant", side, slot, "|move: Heal Block|{name}"),
+                }
                 return;
             }
         }
