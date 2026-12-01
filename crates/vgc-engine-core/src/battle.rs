@@ -5231,6 +5231,36 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// `ps-rng` only: Champions hitStepMoveHitLoop's eachEvent('Update')
+    /// after each hit (drawn inline for a single-target move; once for a
+    /// spread move's one hit) and once more after the loop
+    /// (data/mods/champions/scripts.ts:538, :575), drawn once the move
+    /// resolved. A spread move draws them inside its window, in the phase
+    /// ahead of afterMoveSecondaryEvent's sort.
+    #[cfg(feature = "ps-rng")]
+    fn ps_hit_loop_updates(&mut self, action: ScheduledAction, windowed: bool) {
+        if !(self.rng.is_ps() && self.ps_loop_hits > 0) {
+            return;
+        }
+        if windowed {
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+            }
+            // Drawn after the whole move resolved, Life Orb included, so
+            // only a user KO'd inside the hit stays marked: it is `fainted`
+            // by the closing Update (ps_note_hit_ko). An Attract or Syrup
+            // Bomb the loop's closing Update ended was still up at the
+            // per-hit one, and sorts in the closing one too.
+            let dead = self.ps_hit_dead;
+            let gone = self.ps_update_gone;
+            self.ps_hit_update();
+            self.ps_hit_dead = dead;
+            self.ps_update_gone = gone;
+        }
+        self.ps_hit_loop_faint_ends();
+        self.ps_loop_end_update(action.side, action.actor_slot);
+    }
+
     /// `ps-rng` only: resolve a spread move (allAdjacent / allAdjacentFoes)
     /// with its draws in PS's order. PS runs each hit step across every
     /// target before the next (sim/battle-actions.ts trySpreadMoveHit:
@@ -5291,6 +5321,7 @@ self.trigger_emergency_exits();
             let Some(p) = dry.rng.ps_mut() else { break };
             p.window_begin(map.as_ref());
             dry.resolve_move_with_pending(action, pending_kind, will_act);
+            dry.ps_hit_loop_updates(action, true);
             let Some((tags, n)) = dry.rng.ps_mut().and_then(|p| p.window_tags()) else { break };
             if n > WINDOW_CAP {
                 map = None;
@@ -5318,6 +5349,7 @@ self.trigger_emergency_exits();
             p.window_begin(map.as_ref());
         }
         self.resolve_move_with_pending(action, pending_kind, will_act);
+        self.ps_hit_loop_updates(action, true);
         if let Some(p) = self.rng.ps_mut() {
             p.window_end();
         }
@@ -6880,26 +6912,10 @@ self.trigger_emergency_exits();
             }
             self.resolve_move_with_pending(action, pending_kind, will_act);
         }
-        // Champions hitStepMoveHitLoop: eachEvent('Update') after each hit
-        // (drawn inline for a single-target move; once for a spread move's
-        // one hit) and once more after the loop (data/mods/champions/
-        // scripts.ts:538, :575).
+        // A spread move draws its hit loop's Updates inside its window.
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() && self.ps_loop_hits > 0 {
-            if windowed {
-                // Drawn after the whole move resolved, Life Orb included, so
-                // only a user KO'd inside the hit stays marked: it is `fainted`
-                // by the closing Update (ps_note_hit_ko). An Attract or Syrup
-                // Bomb the loop's closing Update ended was still up at the
-                // per-hit one, and sorts in the closing one too.
-                let dead = self.ps_hit_dead;
-                let gone = self.ps_update_gone;
-                self.ps_hit_update();
-                self.ps_hit_dead = dead;
-                self.ps_update_gone = gone;
-            }
-            self.ps_hit_loop_faint_ends();
-            self.ps_loop_end_update(action.side, action.actor_slot);
+        if !windowed {
+            self.ps_hit_loop_updates(action, false);
         }
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && self.ps_move_used {
@@ -17271,6 +17287,20 @@ self.trigger_emergency_exits();
     /// Buttons in that order (255 = none) and the targets in the order of
     /// their other handlers, the rest after them.
     fn after_secondary_order(&mut self) -> ([u8; 3], [u8; 3]) {
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(Some(crate::ps_rng::phase::AFTER_SECONDARY));
+        }
+        let out = self.after_secondary_sort();
+        // EmergencyExit and AfterMoveSecondarySelf follow it.
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(Some(crate::ps_rng::phase::POST));
+        }
+        out
+    }
+
+    fn after_secondary_sort(&mut self) -> ([u8; 3], [u8; 3]) {
         // ((priority, speed, subOrder), target index, Eject Button)
         let mut h = [((0i64, 0i64, 0i64), 0u8, false); 12];
         let mut n = 0;
@@ -17327,9 +17357,18 @@ self.trigger_emergency_exits();
                     list.swap(sorted + t, index);
                 }
             }
-            // PS shuffles a tie here. Not drawn: for a spread move (the only
-            // way to have two targets) the engine draws the hit loop's
-            // Updates, which come first in PS, after the move resolved.
+            // A tie shuffles (sim/prng.ts shuffle). Two targets come only from a
+            // spread move, whose window puts these draws after the hit loop's
+            // Updates (phase AFTER_SECONDARY).
+            #[cfg(feature = "ps-rng")]
+            if len > 1 && self.rng.is_ps() {
+                for i in sorted..sorted + len - 1 {
+                    let j = self.rng.ps_random_range("shuffle", i as u32, (sorted + len) as u32) as usize;
+                    if j != i {
+                        list.swap(i, j);
+                    }
+                }
+            }
             sorted += len;
         }
         let (mut eject, mut targets) = ([255u8; 3], [255u8; 3]);
