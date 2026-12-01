@@ -25556,7 +25556,9 @@ self.trigger_emergency_exits();
         }
         let Some(t) = self.side(tside).active_mon(tslot as usize) else { return };
         let (types, n) = t.effective_types();
-        let ghost = (0..n as usize).any(|i| types[i] == 13);
+        // runStatusImmunity('trapped') reads getTypes, Trick-or-Treat's Ghost
+        // included (sim/pokemon.ts getTypes, data/typechart.ts).
+        let ghost = (0..n as usize).any(|i| types[i] == 13) || (!t.terastallized && t.added_type == 13);
         // No Retreat's own `trapped` (data/moves.ts noretreat onStart) is kept as
         // the NoRetreat volatile here.
         let held = t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload))
@@ -30063,7 +30065,7 @@ self.trigger_emergency_exits();
                 let Some((ts, tslot)) = opp_target else { return };
                 let ghost = self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                     let (types, n) = t.effective_types();
-                    (0..n as usize).any(|i| types[i] == 13)
+                    (0..n as usize).any(|i| types[i] == 13) || (!t.terastallized && t.added_type == 13)
                 });
                 if ghost {
                     // hitStepTryImmunity's `-immune` (sim/battle-actions.ts:673-675).
