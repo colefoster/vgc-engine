@@ -1102,6 +1102,10 @@ pub struct Battle {
     /// DamagingHit handlers still see it standing. Cleared as a move starts.
     #[serde(skip)]
     pub(crate) destiny_bond_downed: u8,
+    /// The last field sync's WeatherChange speed sort (actives in run order),
+    /// which Forecast and Flower Gift react in; read within the step.
+    #[serde(skip)]
+    pub(crate) ps_weather_change_order: ([u8; 4], u8),
     /// The last setStatus's SetStatus sort, its ability handlers in run
     /// order as `ally << 4 | slot` (onAllySetStatus vs the target's own
     /// onSetStatus), for the protocol's block line; read within the step.
@@ -1360,6 +1364,7 @@ impl Battle {
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
             ps_set_status_order: ([0; 6], 0),
+            ps_weather_change_order: ([0; 4], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
@@ -1794,12 +1799,13 @@ impl Battle {
         // actives. Every engine change site syncs right after it.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
+            self.ps_weather_change_order.1 = 0;
             if let Some((w, t)) = self.ps_field_seen {
                 if w != self.weather {
-                    self.ps_field_change_ties(in_hit);
+                    self.ps_weather_change_order = self.ps_field_change_ties(in_hit);
                 }
                 if t != self.terrain {
-                    self.ps_field_change_ties(in_hit);
+                    let _ = self.ps_field_change_ties(in_hit);
                 }
                 self.ps_field_seen = Some((self.weather, self.terrain));
             }
@@ -4186,8 +4192,9 @@ self.trigger_emergency_exits();
     /// `fainted` yet, so getAllActive still has it, on its cached Speed.
     #[cfg(feature = "ps-rng")]
     #[track_caller]
-    fn ps_field_change_ties(&mut self, in_hit: bool) {
+    fn ps_field_change_ties(&mut self, in_hit: bool) -> ([u8; 4], u8) {
         let mut keys = [0i64; 4];
+        let mut items = [(SideRef::P1, 0u8); 4];
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) {
@@ -4203,13 +4210,21 @@ self.trigger_emergency_exits();
                     None
                 };
                 if let Some(k) = key {
-                    keys[n] = k;
+                    keys[n] = -k;
+                    items[n] = (side, slot as u8);
                     n += 1;
                 }
             }
         }
-        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
-        let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+        // speedSort over getAllActive, its ties shuffled; the order the
+        // eachEvent then runs the actives in (sim/battle.ts eachEvent).
+        crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+        // As `side << 4 | slot`.
+        let mut out = [0u8; 4];
+        for (o, &(side, slot)) in out.iter_mut().zip(&items[..n]) {
+            *o = (side as u8) << 4 | slot;
+        }
+        (out, n as u8)
     }
 
     /// `ps-rng` only: runSwitch's `speedSort(getAllActive(true))`, which sets
@@ -8551,7 +8566,17 @@ self.trigger_emergency_exits();
     pub(crate) fn refresh_forecast_formes(&mut self) {
         // eachEvent('WeatherChange') runs the actives in speed order
         // (sim/battle.ts eachEvent; Trick Room reverses it).
-        let (order, k) = self.update_event_order();
+        // Under ps-rng the field sync's WeatherChange sort, ties shuffled.
+        let (order, k) = match std::mem::replace(&mut self.ps_weather_change_order.1, 0) {
+            0 => self.update_event_order(),
+            n => {
+                let mut o = [(SideRef::P1, 0u8); 4];
+                for (d, &e) in o.iter_mut().zip(&self.ps_weather_change_order.0[..n as usize]) {
+                    *d = (if e >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, e & 0xF);
+                }
+                (o, n as usize)
+            }
+        };
         for &(side, slot) in &order[..k] {
             self.refresh_forecast(side, slot);
             self.refresh_flower_gift(side, slot);
