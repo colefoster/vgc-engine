@@ -19640,6 +19640,11 @@ self.trigger_emergency_exits();
         self.multihit_now = false;
         self.p_emergency_exit_targets(actor_side, actor_slot, move_id);
         self.p_close_move_window();
+        // AfterMoveSecondarySelf reads the item held now: Pickpocket may have
+        // moved it during the hit (data/items.ts lifeorb, shellbell). Its handler
+        // list is built before Magician's steal, so a stolen Life Orb or Shell
+        // Bell does nothing this move (sim/battle.ts runEvent).
+        let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_item_id());
         // magician onAfterMoveSecondarySelf (data/abilities.ts): a holder left
         // without an item only now (its berry went in the closing Update) takes
         // one from the fastest target it hit.
@@ -19660,9 +19665,6 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        // AfterMoveSecondarySelf reads the item held now: Pickpocket or Magician may
-        // have moved it during the hit (data/items.ts lifeorb, shellbell).
-        let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_item_id());
         if attacker_item_id == data::item_id::LIFEORB && move_hit {
             // Sheer Force + Life Orb: PS `sim/battle-actions.ts:531`
             // gates the whole `AfterMoveSecondarySelf` step on
