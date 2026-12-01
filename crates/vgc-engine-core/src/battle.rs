@@ -22401,7 +22401,13 @@ self.trigger_emergency_exits();
                 // phazer's Mold Breaker, which dragIn's rerun still sees
                 // through the active move).
                 if flags[si][slot] && self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                    // runAction's phazing loop has no ended check: a Red Card drag
+                    // after runMove's checkWin still prints (sim/battle.ts runAction).
+                    let past = self.protocol.log_mut().map(|l| std::mem::replace(&mut l.past_end, l.ended));
                     self.force_switch_random(side, slot as u8);
+                    if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
+                        l.past_end = p;
+                    }
                     // runAction's faintMessages: hazards can KO the dragged mon.
                     self.p_queue_faint_if_down(side, slot as u8);
                     self.p_faint_messages();
