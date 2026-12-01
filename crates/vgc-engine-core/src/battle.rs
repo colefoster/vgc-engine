@@ -5914,9 +5914,11 @@ self.trigger_emergency_exits();
             if (!ghost && self.champions) || self.curse_pinned_self(side, slot) {
                 return None;
             }
-            // Outside Champions a non-Ghost's Curse aims at resolveAction's
-            // foe pick until its onModifyMove makes it a self move.
-            curse_pick = !ghost;
+            // Outside Champions a targetless Curse (chosen by a non-Ghost)
+            // aims at resolveAction's foe pick until its onModifyMove makes it
+            // a self move, even once the user is a Ghost again (a fainted
+            // Terastallized user; sim/battle.ts getTarget validates targetLoc).
+            curse_pick = true;
         }
         // Terapagos-Stellar's Tera Starstorm is requested as allAdjacentFoes,
         // so it comes targetless: resolveAction's pick is a `normal` move's
