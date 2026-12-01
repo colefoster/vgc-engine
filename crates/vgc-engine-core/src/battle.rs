@@ -11511,8 +11511,10 @@ self.trigger_emergency_exits();
                 if self.plog() {
                     self.p_tag(crate::protocol::step::DAMAGE, tside, tslot);
                     self.p_damage(tside, tslot, "");
-                    // illusion onDamagingHit (data/abilities.ts).
-                    self.p_illusion_break(tside, tslot);
+                }
+                // illusion onDamagingHit (data/abilities.ts).
+                self.p_illusion_break(tside, tslot);
+                if self.plog() {
                     if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp == 0) {
                         let saved = self.p_key_save();
                         self.p_set_hit(255);
@@ -52195,6 +52197,28 @@ mod tests {
             b.p2.team[0].current_hp > hp_before_t3,
             "Leftovers heals once Heal Block expires",
         );
+    }
+
+    #[test]
+    fn illusion_disguise_is_state_without_a_log() {
+        // Illusion's onBeforeSwitchIn picks the last unfainted mon to the
+        // holder's right; a Neutralizing Gas lead ends it (data/abilities.ts
+        // illusion, neutralizinggas). Neither needs the protocol log.
+        let p1_json = r#"[
+            {"species":"zoroark","level":50,"ability":"illusion","moves":["splash"]},
+            {"species":"snorlax","level":50,"ability":"thickfat","moves":["splash"]},
+            {"species":"mew","level":50,"ability":"synchronize","moves":["splash"]}
+        ]"#;
+        let foes = |a: &str| format!(r#"[
+            {{"species":"weezing","level":50,"ability":"{a}","moves":["splash"]}},
+            {{"species":"blissey","level":50,"ability":"naturalcure","moves":["splash"]}}
+        ]"#);
+        let cfg = || BattleConfig { format: Format::Doubles, seed: 1 };
+        let b = Battle::new(cfg(), TeamBuilder::from_json(p1_json).unwrap(), TeamBuilder::from_json(&foes("levitate")).unwrap());
+        assert_eq!(b.p1.team[0].illusion, 2, "Zoroark shows Mew");
+        assert_eq!(b.p1.team[1].illusion, 255);
+        let b = Battle::new(cfg(), TeamBuilder::from_json(p1_json).unwrap(), TeamBuilder::from_json(&foes("neutralizinggas")).unwrap());
+        assert_eq!(b.p1.team[0].illusion, 255, "Neutralizing Gas ended the Illusion");
     }
 
     #[test]
