@@ -493,6 +493,11 @@ impl Battle {
         {
             return Some(true);
         }
+        // belch onDisableMove (data/moves.ts belch); Champions drops it
+        // (data/mods/champions/moves.ts belch).
+        if mv == data::move_id::BELCH && !m.ate_berry && !self.ps_champions() {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
