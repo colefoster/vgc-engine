@@ -11545,7 +11545,7 @@ self.trigger_emergency_exits();
                 // holder's Substitute takes (data/items.ts chopleberry et al.).
                 defender_resist_berry: fixed_damage.is_none()
                     && !(defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates)
-                    && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender),
+                    && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender, attacker_breaks_mold),
                 parental_bond_hit: false,
             };
             // Fickle Beam — PS data/moves.ts:ficklebeam onBasePower:
@@ -20612,7 +20612,10 @@ self.trigger_emergency_exits();
         let (future_berry, def_mod) = match self.side(tside).active_mon(tslot as usize).cloned() {
             Some(d) => {
                 let hits_sub = d.substitute_hp() > 0 && src_mon.effective_ability_id() != data::ability_id::INFILTRATOR;
-                let berry = !hits_sub && crate::item::type_resist_berry_fires(self, tside, tslot, entry.move_id, future_type, &d);
+                let berry = !hits_sub && crate::item::type_resist_berry_fires(
+                    self, tside, tslot, entry.move_id, future_type, &d,
+                    matches!(src_mon.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE),
+                );
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
                     || (d.effective_item_id() == data::item_id::EVIOLITE && d.species().is_nfe);
                 (berry, if boosted { 6144u32 } else { 0 })
