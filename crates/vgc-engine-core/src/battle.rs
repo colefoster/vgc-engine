@@ -9866,11 +9866,14 @@ self.trigger_emergency_exits();
         // is preserved. See `check_pre_move_status`.
         // Heal Block and Throat Chop's onBeforeMove tie at priority 6 on the holder
         // (data/moves.ts healblock, throatchop; sim/battle.ts speedSort).
+        // A Dancer's copy goes through runMove's BeforeMove too
+        // (sim/battle-actions.ts runMove, `externalMove`).
+        let before_move = !called || self.dancing;
         #[cfg(feature = "ps-rng")]
-        if !called && self.rng.is_ps() && attacker.heal_block_turns() > 0 && attacker.throat_chop_turns() > 0 {
+        if before_move && self.rng.is_ps() && attacker.heal_block_turns() > 0 && attacker.throat_chop_turns() > 0 {
             let _ = self.rng.ps_random_range("shuffle", 0, 2);
         }
-        if !called && matches!(
+        if before_move && matches!(
             self.check_pre_move_status(
                 actor_side, actor_slot, move_id, move_slot, m, &attacker, target,
             ),
@@ -13591,7 +13594,7 @@ self.trigger_emergency_exits();
     /// copies it, slowest stored Speed first, once the faints so far are
     /// resolved: `-activate|<dancer>|ability: Dancer`, then the move with no
     /// PP, at the first dance's target when that is the dancer's foe and the
-    /// user its ally, else at the user. (The copy skips BeforeMove here.)
+    /// user its ally, else at the user. The copy runs BeforeMove.
     fn run_dancers(&mut self, action: ScheduledAction, pending_kind: &[[u8; 2]; 2], will_act: bool) {
         let (Choice::Move { move_slot, target, .. } | Choice::Terastallize { move_slot, target, .. } | Choice::MegaEvolve { move_slot, target, .. }) = action.choice else { return };
         let (side, slot) = (action.side, action.actor_slot);
@@ -13632,8 +13635,20 @@ self.trigger_emergency_exits();
             pmon!(self, "-activate", ds, dsl, "|ability: Dancer");
             let (ts, tsl) = if first_target.0 != ds && side == ds { first_target } else { (side, slot) };
             let outer = std::mem::replace(&mut self.dancing, true);
+            // The copy's own hit loop (none if BeforeMove stops it); the
+            // first dance's closing Updates already ran.
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_loop_hits = 0;
+            }
             self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
             self.dancing = outer;
+            // A confused dancer's self-hit lands inside its BeforeMove
+            // (data/conditions.ts confusion onBeforeMove), as Instruct's does.
+            if let Some(pending) = self.pending_yield.take() {
+                let event = crate::rng::RngEvent::DamageRoll(self.rng.damage_roll());
+                self.apply_pending_yield(pending, event);
+            }
         }
     }
 
@@ -18828,13 +18843,29 @@ self.trigger_emergency_exits();
         // choicelock onBeforeMove, priority 12: a move other than the locked one, picked
         // while Magic Room hid the item, fails once the item is back; no PP is lost
         // (data/conditions.ts choicelock).
+        // A Dancer's copy sits in the lent slot 3: the conditions name their
+        // move by id (choicelock / disable `effectState.move`).
+        let (dancing, saved3) = (self.dancing, self.called_saved3.0);
+        let own_move = move |a: &Pokemon, s: u8| -> u16 {
+            if dancing && s == 3 { saved3 } else { a.moves.get(s as usize).copied().unwrap_or(u16::MAX) }
+        };
         if let Some(a) = self.side(actor_side).active_mon(actor_slot as usize) {
+            let other = if dancing { own_move(a, a.locked_move_slot()) != move_id } else { a.locked_move_slot() != move_slot };
             if a.locked_move_slot() != 255
-                && a.locked_move_slot() != move_slot
+                && other
                 && move_id != data::move_id::STRUGGLE
                 && matches!(a.effective_item_id(), data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
             {
-                self.p_move_announce(actor_side, actor_slot, move_id, attacker, target);
+                if dancing {
+                    // choicelock's addMove names no target and no source effect.
+                    let called = std::mem::replace(&mut self.called_from, u16::MAX);
+                    self.dancing = false;
+                    self.p_move_announce(actor_side, actor_slot, move_id, attacker, None);
+                    self.dancing = true;
+                    self.called_from = called;
+                } else {
+                    self.p_move_announce(actor_side, actor_slot, move_id, attacker, target);
+                }
                 self.p_attr("[still]");
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return PreMoveOutcome::Abort;
@@ -19009,7 +19040,12 @@ self.trigger_emergency_exits();
         // a called two-turn move releasing from the borrowed slot 3 is not the move
         // that slot really holds.
         let borrowed_other = move_slot == 3 && attacker.borrowed_slot.0 != u16::MAX && attacker.borrowed_slot.0 != move_id;
-        if attacker.disabled_move_slot() == move_slot && !borrowed_other {
+        let disabled = if dancing {
+            attacker.disabled_move_slot() != 255 && own_move(attacker, attacker.disabled_move_slot()) == move_id
+        } else {
+            attacker.disabled_move_slot() == move_slot && !borrowed_other
+        };
+        if disabled {
             pmon!(self, "cant", actor_side, actor_slot, "|Disable|{}", m.name);
             return PreMoveOutcome::Abort;
         }
