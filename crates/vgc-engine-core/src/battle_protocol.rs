@@ -912,6 +912,19 @@ impl Battle {
             eff = TypeEff::Neutral;
             crit = false;
         }
+        // Tera Shell (sim/pokemon.ts runEffectiveness): a full-HP
+        // Terapagos-Terastal announces it and takes a hit it doesn't resist
+        // and isn't immune to as resisted. Breakable.
+        if !breaks_mold
+            && defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && defender.current_hp >= defender.stats.hp
+            && move_id != data::move_id::STRUGGLE
+            && !matches!(eff, TypeEff::Immune | TypeEff::HalfX | TypeEff::QuarterX | TypeEff::EighthX)
+        {
+            pmon!(self, "-activate", t_side, t_slot, "|ability: Tera Shell");
+            eff = TypeEff::HalfX;
+        }
         let champ = self.protocol.log().is_some_and(|l| l.champions_hp);
         match eff {
             TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX => {
