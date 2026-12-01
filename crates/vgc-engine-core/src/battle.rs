@@ -21150,7 +21150,12 @@ self.trigger_emergency_exits();
             .side(b_side)
             .active_mon(b_slot as usize)
             .is_some_and(held_item_is_swappable);
-        if !a_ok || !b_ok {
+        // trick onHit: then each item's TakeItem against its new holder.
+        let handover_ok = match (self.side(a_side).active_mon(a_slot as usize), self.side(b_side).active_mon(b_slot as usize)) {
+            (Some(a), Some(b)) => item_takeable(a_item, b) && item_takeable(b_item, a),
+            _ => false,
+        };
+        if !a_ok || !b_ok || !handover_ok {
             return false;
         }
         // Both items leave through takeItem, whose TakeItem event latches Unburden
@@ -32132,16 +32137,23 @@ fn scan_aura_field(b: &Battle) -> (bool, bool, bool) {
 /// #889), adamantcrystal (Dialga #483) / lustrousglobe (Palkia #484) /
 /// griseouscore (Giratina #487), boosterenergy (Paradox holders).
 fn held_item_is_swappable(mon: &Pokemon) -> bool {
-    if mon.item_id == u16::MAX {
+    item_takeable(mon.item_id, mon)
+}
+
+/// The item's onTakeItem with `mon` as the Pokemon it is checked against:
+/// its holder when taken, the receiver when Trick / Switcheroo hands it
+/// over (data/moves.ts trick `singleEvent('TakeItem', myItem, ..., target)`).
+fn item_takeable(item_id: u16, mon: &Pokemon) -> bool {
+    if item_id == u16::MAX {
         return true;
     }
-    // A Mega Stone can't leave its own species (data/items.ts mega stones
-    // onTakeItem).
-    if mon.holds_own_mega_stone() {
+    // A Mega Stone can't leave, or go to, its own species (data/items.ts mega
+    // stones onTakeItem).
+    if data::MEGA_STONES.iter().any(|m| m.item_id == item_id && (m.base_species_id == mon.species_id || m.mega_species_id == mon.species_id)) {
         return false;
     }
     let num = mon.species().num;
-    match mon.item_id {
+    match item_id {
         data::item_id::CORNERSTONEMASK
         | data::item_id::HEARTHFLAMEMASK
         | data::item_id::WELLSPRINGMASK => num != 1017,
