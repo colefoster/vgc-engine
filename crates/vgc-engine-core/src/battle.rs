@@ -14635,7 +14635,17 @@ self.trigger_emergency_exits();
                     any_alive_target && all_targets_dark
                 }
             };
-            if blocked {
+            // Magic Bounce's TryHit comes before hitStepTryImmunity: a Mega
+            // Sableye sends the move back (data/abilities.ts magicbounce), unless
+            // Psychic Terrain's TryHit (priority 4) stopped it first.
+            let bounced = blocked
+                && m.is_reflectable
+                && self.find_magic_bounce_target(actor_side, m, target).is_some_and(|(bs, bsl)| {
+                    !(matches!(self.terrain, crate::terrain::Terrain::Psychic)
+                        && m.priority as i32 + 1 > 0
+                        && self.side(bs).active_mon(bsl as usize).is_some_and(|d| d.is_grounded() && d.semi_invuln == 0))
+                });
+            if blocked && !bounced {
                 // hitStepTryImmunity's Prankster check (sim/battle-actions.ts:676-683).
                 if self.plog() {
                     let opp2 = actor_side.opposing();
