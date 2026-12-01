@@ -16156,7 +16156,10 @@ self.trigger_emergency_exits();
         }
         self.p_set_hit_after_loop();
         self.p_tag(crate::protocol::step::AFTER_SECONDARY, ctx.tside, ctx.tslot);
+        // A spread move's steal picks among all its hit targets by Speed after
+        // the move (the AfterMoveSecondarySelf loop), not the first one KO'd.
         if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| !t.is_alive())
+            && !matches!(ctx.move_def.target, 5 | 6)
             && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| {
                 a.is_alive() && a.effective_ability_id() == data::ability_id::MAGICIAN
             })
@@ -19639,8 +19642,24 @@ self.trigger_emergency_exits();
                 a.is_alive() && a.item_id == u16::MAX && a.effective_ability_id() == data::ability_id::MAGICIAN
             })
         {
+            // speedSort(hitTargets) on each Pokemon's cached `speed`, a tie
+            // shuffled (data/abilities.ts magician, sim/battle.ts speedSort).
             let tg = &mut hit_targets[..n_hit_targets];
-            tg.sort_by_key(|&(s, sl)| std::cmp::Reverse(self.p_res_speed(s, sl)));
+            tg.sort_by_key(|&(s, sl)| std::cmp::Reverse(self.handler_speed(s, sl)));
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && tg.len() > 1 {
+                let mut keys = [0i64; 4];
+                let mut orig = [(SideRef::P1, 0u8); 4];
+                for (i, &t) in tg.iter().enumerate().take(4) {
+                    keys[i] = self.handler_speed(t.0, t.1);
+                    orig[i] = t;
+                }
+                let n = tg.len().min(4);
+                let perm = self.ps_shuffle_ties(&keys[..n], "shuffle");
+                for i in 0..n {
+                    tg[i] = orig[perm[i] as usize];
+                }
+            }
             for &(ts, tsl) in tg.iter() {
                 if (ts, tsl) == (actor_side, actor_slot) {
                     continue;
