@@ -2314,6 +2314,11 @@ impl Battle {
                         // handler is gone from fieldEvent's sort, and the request
                         // shows the base ability (sim/pokemon.ts clearVolatile).
                         m.ability_override = u16::MAX;
+                        // setSpecies(baseSpecies): setType(species.types), addedType = ''.
+                        // A fainted Reflect Type user's request shows Curse by its own
+                        // types (sim/pokemon.ts clearVolatile, setSpecies).
+                        m.clear_type_override();
+                        m.added_type = 255;
                     }
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
