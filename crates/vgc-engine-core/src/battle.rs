@@ -28707,7 +28707,9 @@ fn pressure_extra_pp(
         return 0;
     }
     let count_all = || (0..active_n).filter(|&s| is_pressure_foe(s)).count() as u8;
-    if matches!(m.slug, "imprison" | "snatch" | "spikes" | "stealthrock" | "toxicspikes") {
+    // `mustpressure` moves (data/moves.ts) take Pressure from every foe
+    // (sim/pokemon.ts getMoveTargets).
+    if matches!(m.slug, "imprison" | "snatch" | "spikes" | "stealthrock" | "toxicspikes" | "terablast") {
         return count_all();
     }
     // Expanding Force from a grounded user in Psychic Terrain is
