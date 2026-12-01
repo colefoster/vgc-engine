@@ -1148,6 +1148,11 @@ pub struct Battle {
     /// DamagingHit handlers still see it standing. Cleared as a move starts.
     #[serde(skip)]
     pub(crate) destiny_bond_downed: u8,
+    /// Destiny Bond counter-faints the move's hits set off, as (attacker side,
+    /// slot, holder side, slot): they run after the last target, at the hit
+    /// loop's faintMessages, so the user still drains from the later targets.
+    #[serde(skip)]
+    db_deferred: [Option<(SideRef, u8, SideRef, u8)>; 2],
     /// The last field sync's WeatherChange speed sort (actives in run order),
     /// which Forecast and Flower Gift react in; read within the step.
     #[serde(skip)]
@@ -1430,6 +1435,7 @@ impl Battle {
             commit_switch_order: None,
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
+            db_deferred: [None; 2],
             ps_set_status_order: ([0; 6], 0),
             ps_weather_change_order: ([0; 4], 0),
             #[cfg(feature = "ps-rng")]
@@ -13970,6 +13976,11 @@ self.trigger_emergency_exits();
             drag_target = ctx.drag_target;
         }
         self.spread_hit_before = 0;
+        for i in 0..self.db_deferred.len() {
+            if let Some((a, asl, t, tsl)) = self.db_deferred[i].take() {
+                self.apply_destiny_bond_counter_faint(a, asl, t, tsl);
+            }
+        }
         // A target still to be hit held back an earlier one's DamagingHit handlers
         // and then took no hit: they run now, and the hit's Update after them.
         if self.dh_deferred[0].is_some() {
@@ -16922,8 +16933,15 @@ self.trigger_emergency_exits();
         // attacker faints too (PS onFaint, at faintMessages): it still has its
         // HP through the secondaries, DamagingHit (Rocky Helmet, Rough Skin) and
         // the move's AfterHit (Knock Off, Thief: sim/battle-actions.ts
-        // spreadMoveHit `moveData.onAfterHit && pokemon.hp`).
-        self.apply_destiny_bond_counter_faint(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot);
+        // spreadMoveHit `moveData.onAfterHit && pokemon.hp`). A spread move's
+        // later targets still see it standing: it waits for the last one.
+        if ctx.actor_side != ctx.tside
+            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.fainted && d.volatiles.has(crate::pokemon::VolatileKind::DestinyBond))
+        {
+            if let Some(e) = self.db_deferred.iter_mut().find(|e| e.is_none()) {
+                *e = Some((ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot));
+            }
+        }
 
         // Pinch berries (Sitrus / Starf etc.) are eaten at the hit loop's
         // eachEvent('Update'), after the move's AfterHit (Knock Off takes
