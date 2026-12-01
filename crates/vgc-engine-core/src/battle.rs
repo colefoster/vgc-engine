@@ -22535,6 +22535,7 @@ self.trigger_emergency_exits();
         };
         let atk_mod = if src_mon.effective_item_id() == data::item_id::CHOICESPECS { 6144u32 } else { 0 };
         let wonder_room = self.wonder_room_turns > 0;
+        let src_infiltrates = src_mon.effective_ability_id() == data::ability_id::INFILTRATOR;
         let dmg = {
             let attacker = &src_mon;
             let defender = match self.side(tside).active_mon(tslot as usize) {
@@ -22562,9 +22563,12 @@ self.trigger_emergency_exits();
                     is_spread: false,
                     weather,
                     terrain: active_terrain,
-                    defender_has_reflect: def_conds.reflect_turns > 0,
-                    defender_has_light_screen: def_conds.light_screen_turns > 0,
-                    defender_has_aurora_veil: def_conds.aurora_veil_turns > 0,
+                    // An on-field Infiltrator source sets `infiltrates`: the screens'
+                    // onAnyModifyDamage skip it (data/conditions.ts futuremove onEnd,
+                    // data/moves.ts reflect / lightscreen / auroraveil).
+                    defender_has_reflect: def_conds.reflect_turns > 0 && !src_infiltrates,
+                    defender_has_light_screen: def_conds.light_screen_turns > 0 && !src_infiltrates,
+                    defender_has_aurora_veil: def_conds.aurora_veil_turns > 0 && !src_infiltrates,
                     is_doubles,
                     fairy_aura_active,
                     dark_aura_active,
