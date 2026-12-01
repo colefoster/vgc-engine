@@ -4917,10 +4917,17 @@ self.trigger_emergency_exits();
                     // Its `originalTarget` is whoever stands at that location now
                     // (sim/battle-queue.ts resolveAction): Stalwart / Propeller Tail
                     // aim the locked move there (sim/battle.ts getTarget).
+                    // A pick of 3 + slot is the user's own side (a lock a calling
+                    // move started): the pick then reads 2 + slot.
                     if last_pick != 0 {
-                        self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = last_pick - 1;
+                        let (tside, s, enc) = if last_pick >= 3 {
+                            (side, last_pick - 3, last_pick - 1)
+                        } else {
+                            (side.opposing(), last_pick - 1, last_pick - 1)
+                        };
+                        self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = enc;
                         self.ps_original_idx[side as usize][(actor_slot as usize).min(1)] =
-                            self.side(side.opposing()).active.get(last_pick as usize - 1).copied().unwrap_or(255);
+                            self.side(tside).active.get(s as usize).copied().unwrap_or(255);
                     }
                     continue;
                 }
@@ -8852,12 +8859,16 @@ self.trigger_emergency_exits();
             let (si, sl) = (actor_side as usize, (actor_slot as usize).min(1));
             // `originalTarget.isActive`: the Pokémon itself, wherever it stands
             // now. Once it has left the field a randomNormal move draws anew.
+            // A pick of 2 + slot is on the user's own side (a lock a calling
+            // move started, aimed at the user's location).
             let original_idx = self.ps_original_idx[si][sl];
+            let raw_pick = self.ps_scripted_pick[si][sl];
+            let pick_side = if raw_pick != 255 && raw_pick >= 2 { actor_side } else { actor_side.opposing() };
             let original = (0..self.format().active_count().min(2))
                 .find(|&s| {
                     original_idx != 255
-                        && self.side(actor_side.opposing()).active.get(s).copied() == Some(original_idx)
-                        && self.side(actor_side.opposing()).active_mon(s).is_some_and(|d| d.is_alive())
+                        && self.side(pick_side).active.get(s).copied() == Some(original_idx)
+                        && self.side(pick_side).active_mon(s).is_some_and(|d| d.is_alive())
                 })
                 .map_or(255, |s| s as u8);
             let tracked = target.is_none()
@@ -8880,7 +8891,7 @@ self.trigger_emergency_exits();
                 }
             }
             let pick = if tracked {
-                Some(Target { side: actor_side.opposing(), slot: original })
+                Some(Target { side: pick_side, slot: original })
             } else {
                 self.ps_get_target_draw(actor_side, actor_slot, move_id, target)
             };
@@ -12560,6 +12571,19 @@ self.trigger_emergency_exits();
             a.lockin_true = roll;
             a.lockin_turns = 2;
             a.lockin_move_slot = a.moves.iter().position(|&x| x == move_id).unwrap_or(255) as u8;
+            // A lock a calling move started (Sleep Talk, Copycat, Metronome) is
+            // aimed at that move's lastMoveTargetLoc: its own `self` target, the
+            // user's location (sim/battle-queue.ts resolveAction, sim/pokemon.ts
+            // moveUsed; sim/side.ts chooseMove's lockedMoveTargetLoc).
+            #[cfg(feature = "ps-rng")]
+            {
+                let caller = self.called_from;
+                if caller != u16::MAX && matches!(self.moves()[caller as usize].target, 1 | 3 | 8 | 9 | 12) {
+                    if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                        a.ps_resolve_pick = 3 + slot;
+                    }
+                }
+            }
         } else if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
             if a.lockin_true >= 2 {
                 a.lockin_turns = 2;
