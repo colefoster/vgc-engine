@@ -39,6 +39,10 @@ chance = []
 # and compiles in the PS draw-order alignment at gated call sites. Off by
 # default: without it those blocks don't exist and behaviour is unchanged.
 ps-rng = []
+# Check `Battle::canonical_hash` against the serde reference projection on
+# every call (same equivalence classes over every state hashed on a thread).
+# Slow; for audits only.
+key-audit = []
 
 [dev-dependencies]
 bincode = "1"

@@ -84,4 +84,9 @@ fn main() {
             })
         );
     }
+    #[cfg(feature = "key-audit")]
+    {
+        let (calls, classes) = vgc_engine_core::canonical_hash::key_audit::stats();
+        eprintln!("key-audit: {calls} canonical_hash calls, {classes} classes, fast == reference partition");
+    }
 }

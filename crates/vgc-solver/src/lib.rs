@@ -71,7 +71,7 @@
 //!   is monotone in HP (e.g. `hp_ratio_leaf`, `kho_race_leaf`). Engine-
 //!   side `chance.rs` stays on 16 buckets unconditionally.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use vgc_engine_core::{
@@ -291,6 +291,12 @@ pub(crate) fn merge_outcome(dedup: &mut HashMap<u64, Outcome>, best: &mut HashMa
             dedup.insert(h, Outcome { hash: h, battle, prob });
         }
     }
+}
+
+/// An empty keyed-oracle table sized for `sites` draw sites (at most one
+/// queue per site), so building it per replay never rehashes.
+pub(crate) fn keyed_table(sites: usize) -> vgc_engine_core::KeyedTable {
+    vgc_engine_core::KeyedTable::with_capacity_and_hasher(sites, Default::default())
 }
 
 /// Upper bound on lazy re-record loop iterations. Each iteration discovers
@@ -693,7 +699,7 @@ fn defender_joint_enumerate(
             prob *= num as f64 / denom as f64;
         }
 
-        let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+        let mut table = crate::keyed_table(per_site.len());
         for (slot, (key, _, _, _)) in per_site.iter().enumerate() {
             table.entry(*key).or_default().push_back(joint_events[slot]);
         }
@@ -701,7 +707,7 @@ fn defender_joint_enumerate(
             return None;
         }
         let mut combo = base.clone();
-        combo.set_rng(Rng::oracle_keyed(table, record_seed));
+        combo.set_rng(Rng::oracle_keyed_table(table, record_seed));
         let _ = combo.step(p1_choices, p2_choices);
         if let Some(u) = combo.rng().unmatched_draws() {
             if u > 0 {
@@ -771,7 +777,7 @@ fn enumerate_defender_group(
             prob *= num as f64 / denom as f64;
         }
 
-        let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+        let mut table = crate::keyed_table(per_site.len());
         for (slot, (key, _, _, _)) in per_site.iter().enumerate() {
             table.entry(*key).or_default().push_back(joint_events[slot]);
         }
@@ -779,7 +785,7 @@ fn enumerate_defender_group(
             return None;
         }
         let mut combo = base.clone();
-        combo.set_rng(Rng::oracle_keyed(table, record_seed));
+        combo.set_rng(Rng::oracle_keyed_table(table, record_seed));
         let _ = combo.step(p1_choices, p2_choices);
         if let Some(u) = combo.rng().unmatched_draws() {
             if u > 0 {
@@ -886,7 +892,7 @@ fn enumerate_pass(
     let mut combo_miss_logs: Vec<Vec<RecordedDraw>> = Vec::new();
 
     loop {
-        let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+        let mut table = crate::keyed_table(per_site.len());
         let mut prob = 1.0f64;
         for (slot, (key, outcomes, _, _)) in per_site.iter().enumerate() {
             let (event, num, denom) = outcomes[idx[slot]];
@@ -898,7 +904,7 @@ fn enumerate_pass(
             return PassResult { dedup, raw_combos, unmatched_total, combo_miss_logs };
         }
         let mut combo = base.clone();
-        combo.set_rng(Rng::oracle_keyed(table, record_seed));
+        combo.set_rng(Rng::oracle_keyed_table(table, record_seed));
         let _ = combo.step(p1_choices, p2_choices);
         if let Some(u) = combo.rng().unmatched_draws() {
             unmatched_total += u;

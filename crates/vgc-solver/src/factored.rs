@@ -37,7 +37,7 @@
 //!   battle ends (so later actions and end-of-turn residuals are skipped)
 //!   replays all member combinations instead of the representatives.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use vgc_engine_core::{Battle, Choice, DrawSpace, RecordedDraw, Rng, RngDecision, RngEvent, RngKey, SlotRef, NO_SLOT};
 
@@ -211,8 +211,8 @@ fn group_leftovers(rng: &Rng, keys: &[RngKey]) -> Vec<(usize, usize)> {
     out
 }
 
-fn build_table(per_site: &[Site], events: &[RngEvent]) -> HashMap<RngKey, VecDeque<RngEvent>> {
-    let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::with_capacity(per_site.len());
+fn build_table(per_site: &[Site], events: &[RngEvent]) -> vgc_engine_core::KeyedTable {
+    let mut table = crate::keyed_table(per_site.len());
     for (i, (key, _, _, _)) in per_site.iter().enumerate() {
         table.entry(*key).or_default().push_back(events[i]);
     }
@@ -358,7 +358,7 @@ fn tensor(
                     return Err(FactorBail::Budget);
                 }
                 let mut combo = base.clone();
-                combo.set_rng(Rng::oracle_keyed(build_table(&per_site, &events), record_seed));
+                combo.set_rng(Rng::oracle_keyed_table(build_table(&per_site, &events), record_seed));
                 let _ = combo.step(p1, p2);
                 report.group_replays += 1;
                 let miss = combo.rng_mut().take_miss_log().unwrap_or_default();
@@ -430,7 +430,7 @@ fn tensor(
                 return Err(FactorBail::Budget);
             }
             let mut combo = base.clone();
-            combo.set_rng(Rng::oracle_keyed(build_table(&per_site, &events), record_seed));
+            combo.set_rng(Rng::oracle_keyed_table(build_table(&per_site, &events), record_seed));
             let _ = combo.step(p1, p2);
             report.product_replays += 1;
             if combo.rng().unmatched_draws().unwrap_or(0) > 0 {
@@ -471,7 +471,7 @@ fn tensor(
                         return Err(FactorBail::Budget);
                     }
                     let mut c = base.clone();
-                    c.set_rng(Rng::oracle_keyed(build_table(&per_site, &events), record_seed));
+                    c.set_rng(Rng::oracle_keyed_table(build_table(&per_site, &events), record_seed));
                     let _ = c.step(p1, p2);
                     report.product_replays += 1;
                     if c.rng().unmatched_draws().unwrap_or(0) > 0 {

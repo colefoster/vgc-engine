@@ -103,7 +103,7 @@ pub use pokemon::{
     Nature, Pokemon, Stat, StatSpread, Status, Volatile, VolatileKind, VolatileSet,
 };
 pub use rng::{
-    expand_uniform_damage, DamageSegments, DrawSpace, RecordedDraw, Rng, RngDecision, RngEvent,
+    expand_uniform_damage, DamageSegments, DrawSpace, KeyedTable, RecordedDraw, Rng, RngDecision, RngEvent,
     RngKey, SlotRef, NO_SLOT,
 };
 pub use protocol::{ProtocolLog, ProtocolMode, ProtocolOptions, ProtocolView, StreamChunk, SyncKind, SyncPoint};
