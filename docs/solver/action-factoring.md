@@ -1,8 +1,16 @@
 # Action-independence factoring (PR-I.2)
 
-Lossless: a factored cell has the same canonical states with the same
-probabilities as the flat cross product. Opt-in via
+Lossless relative to the flat cross product over per-site expansions
+(`expand`, damage segments): a factored cell has the same canonical states
+with the same probabilities. Opt-in via
 `SolverConfig::use_action_independence_factoring` (default off).
+
+**Since #5, outcome classes (`classes.rs`) are the default lossless path.**
+They are verified per context and more exact than the segment expansions.
+Factoring defers to them (`FactorBail::Classes`), so it engages only when
+classes are off (`set_outcome_classes_disabled`) or a lossy damage collapse
+is on. The census, fuzz and A/B below ran on the segment path, which is
+where factoring applies.
 
 Code: `crates/vgc-solver/src/factoring.rs` (the gate, `factor_groups`),
 `crates/vgc-solver/src/factored.rs` (the tensor enumerator). Design history:

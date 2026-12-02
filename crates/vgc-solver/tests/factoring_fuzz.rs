@@ -6,7 +6,8 @@
 //! actions. Every cell the factored enumerator handles itself must give the
 //! same frontier as the flat cross product: the same canonical states with
 //! the same probabilities (|Δp| summed < 1e-9). Cells it hands back must be
-//! the default enumerator's frontier unchanged.
+//! the default enumerator's frontier unchanged. Outcome classes are off
+//! (factoring defers to them when they apply).
 //!
 //! The default test runs a small sample; the `#[ignore]` one runs thousands:
 //! `cargo test --release -p vgc-solver --test factoring_fuzz -- --ignored`.
@@ -116,8 +117,11 @@ fn l1(a: &OutcomeFrontier, b: &OutcomeFrontier) -> f64 {
     d
 }
 
-/// Run `cells` random cells; returns (engaged, refused) counts.
+/// Run `cells` random cells; returns (engaged, refused) counts. Outcome
+/// classes are switched off: factoring is defined over (and engages only
+/// with) the per-site expansions.
 fn fuzz(seed: u64, cells: usize, cap: u64) -> (usize, usize) {
+    vgc_solver::classes::set_outcome_classes_disabled(true);
     let mut rng = Lcg(seed);
     let (mut engaged, mut refused, mut done) = (0, 0, 0);
     let mut bails: HashMap<&'static str, usize> = HashMap::new();

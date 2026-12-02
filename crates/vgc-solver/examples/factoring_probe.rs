@@ -56,6 +56,9 @@ fn choice_str(b: &Battle, side: SideRef, c: &Choice) -> String {
 }
 
 fn main() {
+    // Factoring engages only where outcome classes do not apply; compare
+    // like with like on the per-site-expansion path.
+    vgc_solver::classes::set_outcome_classes_disabled(true);
     let a: Vec<String> = std::env::args().collect();
     let line_no: usize = a[2].parse().unwrap();
     let cell: usize = a[3].parse().unwrap();

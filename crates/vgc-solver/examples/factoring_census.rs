@@ -125,6 +125,9 @@ fn context(b: &Battle, p1: &[Choice], p2: &[Choice]) -> Value {
 }
 
 fn main() {
+    // Factoring engages only where outcome classes do not apply; compare
+    // like with like on the per-site-expansion path.
+    vgc_solver::classes::set_outcome_classes_disabled(true);
     let a: Vec<String> = std::env::args().collect();
     let get = |k: &str| a.iter().position(|x| x == k).and_then(|i| a.get(i + 1)).map(|s| s.as_str());
     let from: usize = get("--from").map(|v| v.parse().unwrap()).unwrap_or(0);

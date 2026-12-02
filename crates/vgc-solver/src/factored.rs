@@ -54,6 +54,10 @@ type Site = (RngKey, Vec<(RngEvent, u32, u32)>, DrawSpace, RngEvent);
 pub enum FactorBail {
     /// The gate refused the cell (`factorability_refusal` says why).
     Classifier,
+    /// Outcome classes ([`crate::classes`]) apply to this cell: the default
+    /// lossless path already enumerates it by verified class, so factoring
+    /// (defined over per-site segment expansions) defers to it.
+    Classes,
     /// A draw with no acting slot (tiebreak shuffle, field / residual draw).
     Unattributed,
     /// A draw the gate does not model (not accuracy / crit / damage of the
@@ -77,6 +81,7 @@ impl FactorBail {
     pub fn as_str(self) -> &'static str {
         match self {
             FactorBail::Classifier => "classifier",
+            FactorBail::Classes => "classes",
             FactorBail::Unattributed => "unattributed",
             FactorBail::SiteShape => "site_shape",
             FactorBail::SingleGroup => "single_group",
@@ -119,7 +124,9 @@ impl FactorReport {
 /// [`crate::enumerate_outcomes_with`], but cells the gate splits into
 /// independent groups are enumerated as a tensor of per-group classes. Any bail
 /// falls back to the flat enumerator, so the result is always a full
-/// lossless frontier.
+/// frontier. The tensor works over the per-site expansions (`expand`: damage
+/// segments), so it engages only where outcome classes do not apply (classes
+/// disabled, or a lossy damage collapse); with classes on it defers to them.
 pub fn enumerate_outcomes_factored(
     base: &Battle,
     p1_choices: &[Choice],
@@ -139,6 +146,10 @@ pub fn enumerate_outcomes_factored_report(
     opts: EnumerateOpts,
 ) -> (OutcomeFrontier, FactorReport) {
     let mut report = FactorReport::default();
+    if crate::classes::classes_apply(opts) {
+        report.bail = Some(FactorBail::Classes);
+        return (enumerate_outcomes_with(base, p1_choices, p2_choices, record_seed, opts), report);
+    }
     match factor_groups(base, p1_choices, p2_choices) {
         Err(_) => report.bail = Some(FactorBail::Classifier),
         Ok(g) => match tensor(base, p1_choices, p2_choices, record_seed, opts, Some(&g), &mut report) {
@@ -538,8 +549,11 @@ mod tests {
         Choice::Move { actor_slot, move_slot, target: Some(Target { side, slot }) }
     }
 
-    /// The flat cross product (mutual-focus tensor off): the reference.
+    /// The flat cross product over per-site expansions (mutual-focus tensor
+    /// and outcome classes off): the reference. Also switches classes off for
+    /// the factored call that follows on this thread.
     fn flat(b: &Battle, p1: &[Choice], p2: &[Choice], seed: u64) -> OutcomeFrontier {
+        crate::classes::set_outcome_classes_disabled(true);
         set_joint_collapse_disabled(true);
         let f = crate::enumerate_outcomes_with(b, p1, p2, seed, LOSSLESS);
         set_joint_collapse_disabled(false);
