@@ -629,6 +629,17 @@ impl Rng {
         crate::ps_rng::PsRng::from_seed_str(seed).map(Self::Ps)
     }
 
+    /// `OracleKeyed` only: the table holds a pinned roll for the next damage
+    /// draw under the current move context. The draw then needs neither the
+    /// `(lo, hi)` hint nor the recorded segments (both only feed a miss), so
+    /// the caller can skip computing them. `false` for every other variant.
+    pub fn keyed_damage_pinned(&self) -> bool {
+        match self {
+            Rng::OracleKeyed(k) => k.table.get(&k.key(RngDecision::Damage)).is_some_and(|q| !q.is_empty()),
+            _ => false,
+        }
+    }
+
     /// True for the keyed-oracle variant (the conformance harness).
     ///
     /// TEST-ORACLE-ONLY engine branches hang off this predicate (owner-approved,

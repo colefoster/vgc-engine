@@ -18899,6 +18899,12 @@ self.trigger_emergency_exits();
                 let ctx = crate::damage::ctx_from_inputs(inputs);
                 (ctx, self.rng.damage_roll())
             }
+            // A solver replay with this roll pinned: the hint and the
+            // segments (up to 34 damage calcs) would only matter on a miss.
+            Rng::OracleKeyed(_) if self.rng.keyed_damage_pinned() => {
+                let ctx = crate::damage::ctx_from_inputs(inputs);
+                (ctx, self.rng.damage_roll())
+            }
             _ => {
                 let (ctx, lo, hi) = crate::damage::damage_range_for(
                     attacker, defender, move_id, inputs, bp_override,
