@@ -410,10 +410,11 @@ const UPDATE_CURE_ABILITIES: [u64; 16] = id_mask([
 /// or a half with Gluttony); the rest of eachEvent('Update') is `on_update_cures`.
 #[inline]
 pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
-    !(in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp)
-        && !in_mask(&UPDATE_CURE_ITEMS, m.item_id)
-        && !in_mask(&UPDATE_CURE_ABILITIES, m.effective_ability_id())
-        && m.effective_ability_id() != data::ability_id::TRACE
+    if (in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp) || in_mask(&UPDATE_CURE_ITEMS, m.item_id) {
+        return false;
+    }
+    let ability = m.effective_ability_id();
+    !in_mask(&UPDATE_CURE_ABILITIES, ability) && ability != data::ability_id::TRACE
 }
 
 /// An HP berry its holder would eat at the next Update, by its HP alone.
