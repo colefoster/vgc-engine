@@ -134,10 +134,12 @@ pub struct SolverConfig {
     pub lossy_damage_3bucket: bool,
     /// PR-I.2 — opt in to action-independence tensor enumeration.
     /// When `true`, each cell's outcome frontier is built via
-    /// [`crate::enumerate_outcomes_factored`], which consults the PR-I.1
-    /// classifier and runs the tensor-product path on the `FullyFactor`
-    /// subset of cells. Falls back per-cell to the full cross-product
-    /// otherwise. Default `false` preserves pre-PR-I.2 behavior bit-for-bit.
+    /// [`crate::enumerate_outcomes_factored`]: cells the gate
+    /// ([`crate::factor_groups`]) splits into independent groups are
+    /// enumerated as a tensor of per-group classes (same canonical states and
+    /// probabilities as the cross product; a state's representative battle
+    /// can differ within its canonical hash), the rest fall back per cell.
+    /// See `docs/solver/action-factoring.md`. Default `false`.
     pub use_action_independence_factoring: bool,
     /// PR-L / PR-L2 — auto-engage [`Self::lossy_damage_3bucket`] on a
     /// per-cell basis when the pre-enum draw tensor exceeds this many

@@ -1,6 +1,8 @@
 # PR-I — Action-Independence Factoring for Doubles Outcome Enumeration
 
-**Status:** Design / scoping.
+**Status:** Superseded in part (2026-12-02). PR-I.2 shipped with a deny-by-default
+group gate instead of the §2.2 breaker catalog, which proved unsound on real
+positions: see `docs/solver/action-factoring.md`.
 **Author:** scoping agent, 2026-06-29.
 **Crate:** `vgc-solver` (with possible thin engine helper).
 **Prereqs:** none (the seam already exists at `enumerate_outcomes`).
