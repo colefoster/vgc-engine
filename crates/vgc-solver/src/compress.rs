@@ -7,7 +7,18 @@
 //! Profiling the real endgame fixtures put ~100% of solver wall time here.
 //!
 //! [`enumerate_outcomes_compressed`] trades a bounded, reported amount of
-//! fidelity for a hard per-cell replay cap:
+//! fidelity for a hard per-cell replay cap.
+//!
+//! **Default: verified outcome classes** ([`crate::classes`]). Each hit's
+//! accuracy, crit and roll form one damage-ordered chain; boxes of chain
+//! intervals are verified at their corners, heaviest first, until the caps.
+//! Verified mass is exact; everything else (a leftover box kept on a
+//! replayed combo's state, or dropped) is reported as dropped, and the
+//! frontier is within that mass of the full one in total variation. There is
+//! no 3-roll collapse and no unreported error.
+//!
+//! **Legacy** (with `classes::set_outcome_classes_disabled` or
+//! `set_ko_split_disabled`, and always for [`enumerate_outcomes_classes`]):
 //!
 //! 1. **Damage rolls by outcome class.** A site the engine segmented by the
 //!    defender's post-hit canonical HP bucket (KO / not, plus the HP bands
@@ -36,9 +47,9 @@
 //! `m` moves a cell's expected payoff by at most `2m`. The dropped mass of
 //! every cell is tracked; the solver reports the maximum
 //! ([`crate::SolverStats::chance_mass_dropped_max`]). The 3-roll damage
-//! collapse has no such bound — it is exact for KO/not only where the site
-//! was segmented. Compression is opt-in (`SolverConfig::chance_compression`);
-//! the default lossless path is untouched.
+//! collapse has no such bound, and the engine segments it trusts are not
+//! exact either (see `docs/solver/chance-classes.md`). Compression is opt-in
+//! (`SolverConfig::chance_compression`).
 
 use std::collections::{BinaryHeap, HashMap};
 
@@ -101,6 +112,11 @@ pub fn enumerate_outcomes_compressed(
     record_seed: u64,
     cc: ChanceCompression,
 ) -> (OutcomeFrontier, f64) {
+    // Verified outcome classes under the same caps (see `classes`); the
+    // legacy collapse below runs with classes or segments disabled.
+    if !crate::classes::outcome_classes_disabled() && !vgc_engine_core::ko_split_disabled_state() {
+        return crate::classes::enumerate_compressed(base, p1, p2, record_seed, cc);
+    }
     let (f, dropped, _) = compressed_impl(base, p1, p2, record_seed, cc, false);
     (f, dropped)
 }
@@ -457,12 +473,21 @@ mod tests {
         (rows[0].clone(), cols[0].clone())
     }
 
+    /// These tests pin the legacy collapse; the classed served path is
+    /// tested in `tests/outcome_classes.rs`.
+    fn legacy_compressed(b: &Battle, r: &[Choice], c: &[Choice], cc: ChanceCompression) -> (OutcomeFrontier, f64) {
+        crate::classes::set_outcome_classes_disabled(true);
+        let out = enumerate_outcomes_compressed(b, r, c, 0xC0DE, cc);
+        crate::classes::set_outcome_classes_disabled(false);
+        out
+    }
+
     #[test]
     fn compressed_probs_sum_to_one_and_respect_cap() {
         let b = spread_fixture();
         let (r, c) = cell(&b);
         let cc = ChanceCompression { mass_eps: 0.02, max_combos: 32 };
-        let (f, dropped) = enumerate_outcomes_compressed(&b, &r, &c, 0xC0DE, cc);
+        let (f, dropped) = legacy_compressed(&b, &r, &c, cc);
         let total: f64 = f.outcomes.iter().map(|o| o.prob).sum();
         assert!((total - 1.0).abs() < 1e-9, "renormalized mass {total}");
         assert!(f.raw_combos <= 8 * 32 * (f.lazy_iterations as usize + 1));
@@ -480,7 +505,7 @@ mod tests {
             EnumerateOpts { lossy_damage_3bucket: true, auto_lossy_damage_threshold: None });
         crate::set_joint_collapse_disabled(false);
         let cc = ChanceCompression { mass_eps: 0.0, max_combos: usize::MAX };
-        let (f, dropped) = enumerate_outcomes_compressed(&b, &r, &c, 0xC0DE, cc);
+        let (f, dropped) = legacy_compressed(&b, &r, &c, cc);
         assert!(dropped < 1e-9, "dropped {dropped}");
         let a: HashMap<u64, f64> = full.outcomes.iter().map(|o| (o.hash, o.prob)).collect();
         let z: HashMap<u64, f64> = f.outcomes.iter().map(|o| (o.hash, o.prob)).collect();
@@ -521,8 +546,8 @@ mod tests {
         // more of the prior.
         let b = spread_fixture();
         let (r, c) = cell(&b);
-        let (f1, d1) = enumerate_outcomes_compressed(&b, &r, &c, 0xC0DE, ChanceCompression { mass_eps: 0.0, max_combos: 1 });
-        let (_f8, d8) = enumerate_outcomes_compressed(&b, &r, &c, 0xC0DE, ChanceCompression { mass_eps: 0.0, max_combos: 8 });
+        let (f1, d1) = legacy_compressed(&b, &r, &c, ChanceCompression { mass_eps: 0.0, max_combos: 1 });
+        let (_f8, d8) = legacy_compressed(&b, &r, &c, ChanceCompression { mass_eps: 0.0, max_combos: 8 });
         assert!(!f1.outcomes.is_empty());
         assert!(d8 < d1, "more replays must cover more mass ({d8} vs {d1})");
     }
