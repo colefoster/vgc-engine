@@ -54,11 +54,11 @@
 //! refactor cost, not by external dependencies — so it can land
 //! incrementally without breaking solver callers.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use crate::battle::Battle;
 use crate::choice::Choice;
-use crate::rng::{DrawSpace, RecordedDraw, Rng, RngEvent, RngKey};
+use crate::rng::{DrawSpace, KeyedTable, RecordedDraw, Rng, RngEvent, RngKey};
 
 /// One realized outcome on the frontier. Mirrors
 /// `vgc_solver::Outcome` — same shape, lives in engine-core so the
@@ -309,7 +309,7 @@ fn enumerate_pass(
     let mut combo_miss_logs: Vec<Vec<RecordedDraw>> = Vec::new();
 
     loop {
-        let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+        let mut table = KeyedTable::with_capacity_and_hasher(per_site.len(), Default::default());
         let mut prob = 1.0f64;
         for (slot, (key, outcomes, _, _)) in per_site.iter().enumerate() {
             let (event, num, denom) = outcomes[idx[slot]];
@@ -318,7 +318,7 @@ fn enumerate_pass(
         }
 
         let mut combo = base.clone();
-        combo.set_rng(Rng::oracle_keyed(table, record_seed));
+        combo.set_rng(Rng::oracle_keyed_table(table, record_seed));
         let _ = combo.step(p1_choices, p2_choices);
         if let Some(u) = combo.rng().unmatched_draws() {
             unmatched_total += u;
