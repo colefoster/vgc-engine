@@ -2491,7 +2491,11 @@ impl Battle {
                     self.forme_regression(side, slot);
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
-                    crate::ability::neutralizing_gas_end(self, side, slot, true);
+                    // With `guard`, neutralizing_gas_end does nothing unless
+                    // another active is gassed: skip it when none is.
+                    if self.any_active_gassed() {
+                        crate::ability::neutralizing_gas_end(self, side, slot, true);
+                    }
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
                     self.gulp_missile_leave_field(side, slot);
@@ -26577,6 +26581,20 @@ self.trigger_emergency_exits();
             }
         }
         Some((out, m))
+    }
+
+    /// Whether a living active has its ability suppressed by something other
+    /// than Gastro Acid (the gas): `neutralizing_gas_end`'s `gassed` test.
+    #[inline]
+    fn any_active_gassed(&self) -> bool {
+        let n = self.format().active_count();
+        [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..n).any(|sl| {
+                self.side(s).active_mon(sl).is_some_and(|o| {
+                    o.ability_suppressed && o.is_alive() && !o.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+                })
+            })
+        })
     }
 
     /// Whether a live active has an effective ability `f` accepts.
