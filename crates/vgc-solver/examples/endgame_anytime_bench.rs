@@ -41,6 +41,9 @@ fn main() {
         vgc_solver::ChanceCompression { mass_eps: e.parse().unwrap(), max_combos: c.parse().unwrap() }
     });
     let node_budget: u64 = get("--node-budget").map(|v| v.parse().unwrap()).unwrap_or(u64::MAX);
+    // --lossless: no auto-lossy damage collapse (the default config's
+    // `auto_lossy_damage_threshold`), for an exact reference solve.
+    let lossless = args.iter().any(|a| a == "--lossless");
     let skip: usize = get("--skip").map(|v| v.parse().unwrap()).unwrap_or(0);
     let limit: usize = get("--limit").map(|v| v.parse().unwrap()).unwrap_or(usize::MAX);
     let leaf_arg = get("--leaf").unwrap_or_else(|| "hp".into());
@@ -59,6 +62,7 @@ fn main() {
             // --budget-ms 0 = no deadline (node budget only).
             deadline: (budget_ms > 0).then(|| t0 + Duration::from_millis(budget_ms)),
             chance_compression: compress,
+            auto_lossy_damage_threshold: if lossless { None } else { SolverConfig::default().auto_lossy_damage_threshold },
             ..SolverConfig::default()
         };
         let mut tt = HashMap::new();

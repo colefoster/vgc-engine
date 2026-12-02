@@ -308,3 +308,106 @@ fn consecutive_protect_gate_is_one_third() {
     assert!((blocked - 1.0 / 3.0).abs() < 1e-9, "P(second Protect holds) = {blocked}");
     assert_same(&f, &full(&b, &p1, &p2).expect("small grid"), "second protect");
 }
+
+// ---- served (compressed) path ---------------------------------------------
+
+/// Total variation between two frontiers (by canonical state).
+fn tv(a: &OutcomeFrontier, b: &OutcomeFrontier) -> f64 {
+    let mut m: std::collections::HashMap<u64, f64> = std::collections::HashMap::new();
+    for o in &a.outcomes {
+        *m.entry(o.hash).or_default() += o.prob;
+    }
+    for o in &b.outcomes {
+        *m.entry(o.hash).or_default() -= o.prob;
+    }
+    0.5 * m.values().map(|x| x.abs()).sum::<f64>()
+}
+
+/// Generated 2v2 cells on the served path: uncapped it is exact (states and
+/// masses of the full cross product, nothing reported dropped); at the served
+/// caps the reported dropped mass bounds the distance to the full frontier.
+#[test]
+fn compressed_classes_are_exact_uncapped_and_honest_capped() {
+    use vgc_solver::{enumerate_outcomes_compressed, ChanceCompression};
+    let mut rng = Sm(20261203);
+    let (mut checked, mut capped) = (0, 0);
+    for _ in 0..80 {
+        if checked >= 30 {
+            break;
+        }
+        let b = gen_battle(&mut rng);
+        let rows = joint_actions(&b, SideRef::P1);
+        let cols = joint_actions(&b, SideRef::P2);
+        let n = rows.len() * cols.len();
+        for _ in 0..8 {
+            let ci = (rng.next() % n as u64) as usize;
+            let (r, c) = (&rows[ci / cols.len()], &cols[ci % cols.len()]);
+            let Some(want) = full(&b, r, c) else { continue };
+            let (f, dropped) = enumerate_outcomes_compressed(&b, r, c, 0xC0DE, ChanceCompression { mass_eps: 0.0, max_combos: 1 << 40 });
+            assert!(dropped < 1e-12, "uncapped dropped {dropped}");
+            assert!(same(&f, &want), "uncapped compressed != full: {r:?} x {c:?} (tv {})", tv(&f, &want));
+            let (f, dropped) = enumerate_outcomes_compressed(&b, r, c, 0xC0DE, ChanceCompression::default());
+            let d = tv(&f, &want);
+            assert!(d <= dropped + 1e-9, "served: tv {d} > reported {dropped} for {r:?} x {c:?}");
+            capped += (dropped > 0.0) as u32;
+            checked += 1;
+        }
+    }
+    assert!(checked >= 30, "only {checked} cells under the reference cap");
+    eprintln!("{checked} cells, {capped} with mass reported dropped at the served caps");
+}
+
+/// The spread + Sash + Life Orb cell at the served caps: honest, and no worse
+/// than the legacy 3-roll path's distance to the full frontier.
+#[test]
+fn compressed_classes_beat_the_three_roll_collapse() {
+    use vgc_solver::{enumerate_outcomes_compressed, ChanceCompression};
+    const P1: &str = r#"[
+        {"species":"garchomp","level":50,"ability":"roughskin","item":"lifeorb","nature":"jolly","moves":["earthquake"],"evs":{"atk":252,"spe":252}},
+        {"species":"rotom-wash","level":50,"ability":"levitate","nature":"calm","moves":["protect"]}
+    ]"#;
+    const P2: &str = r#"[
+        {"species":"whimsicott","level":50,"ability":"prankster","item":"focussash","nature":"timid","moves":["moonblast"],"evs":{"hp":4,"spe":252}},
+        {"species":"tyranitar","level":50,"ability":"sandstream","item":"sitrusberry","nature":"careful","moves":["protect"],"evs":{"hp":252,"spd":252}}
+    ]"#;
+    for ttar in [0.55, 0.8, 1.0] {
+        let b = doubles(P1, P2, &[0.5, 1.0, 1.0, ttar]);
+        let p1 = [spread(0, 0), Choice::Pass { actor_slot: 1 }];
+        let p2 = [Choice::Pass { actor_slot: 0 }, Choice::Pass { actor_slot: 1 }];
+        let want = full(&b, &p1, &p2).expect("small grid");
+        let (f, dropped) = enumerate_outcomes_compressed(&b, &p1, &p2, 0xC0DE, ChanceCompression::default());
+        set_outcome_classes_disabled(true);
+        let (old, old_dropped) = enumerate_outcomes_compressed(&b, &p1, &p2, 0xC0DE, ChanceCompression::default());
+        set_outcome_classes_disabled(false);
+        let (d, d_old) = (tv(&f, &want), tv(&old, &want));
+        assert!(d <= dropped + 1e-9, "tv {d} > reported {dropped}");
+        assert!(d <= d_old + 1e-9, "classes tv {d} worse than 3-roll tv {d_old} (reported {old_dropped})");
+    }
+}
+
+/// The served path respects its replay caps: per pass at most 4 × max_combos
+/// plus one bisection in flight, and more replays verify more mass.
+#[test]
+fn compressed_classes_respect_the_replay_cap() {
+    use vgc_solver::{enumerate_outcomes_compressed, ChanceCompression};
+    const P1: &str = r#"[
+        {"species":"garchomp","level":50,"ability":"roughskin","item":"lifeorb","nature":"jolly","moves":["rockslide"],"evs":{"atk":252,"spe":252}},
+        {"species":"tyranitar","level":50,"ability":"sandstream","nature":"adamant","moves":["rockslide"],"evs":{"atk":252}}
+    ]"#;
+    const P2: &str = r#"[
+        {"species":"whimsicott","level":50,"ability":"prankster","item":"focussash","nature":"timid","moves":["moonblast"],"evs":{"hp":4,"spe":252}},
+        {"species":"incineroar","level":50,"ability":"intimidate","item":"sitrusberry","nature":"careful","moves":["flareblitz"],"evs":{"hp":252}}
+    ]"#;
+    let b = doubles(P1, P2, &[1.0, 1.0, 0.7, 0.6]);
+    let p1 = [spread(0, 0), spread(1, 0)];
+    let p2 = [mv(0, 0, SideRef::P1, 0), mv(1, 0, SideRef::P1, 1)];
+    let mut last = 1.0;
+    for max in [4usize, 16, 64] {
+        let (f, dropped) = enumerate_outcomes_compressed(&b, &p1, &p2, 0xC0DE, ChanceCompression { mass_eps: 0.0, max_combos: max });
+        let total: f64 = f.outcomes.iter().map(|o| o.prob).sum();
+        assert!((total - 1.0).abs() < 1e-9, "renormalized mass {total}");
+        assert!(f.raw_combos <= (4 * max + 16) * (f.lazy_iterations as usize + 1) + 1, "max {max}: {} replays", f.raw_combos);
+        assert!(dropped <= last + 1e-12, "max {max}: dropped {dropped} after {last}");
+        last = dropped;
+    }
+}

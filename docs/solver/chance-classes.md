@@ -202,12 +202,118 @@ depth 2): the default path now equals the exact value; legacy was 0.36 off.
   behind a Recording / OracleKeyed check or returns early under `ps-rng`.
 - `perf-guard`: pass.
 
+## Served path (compressed), 2026-12-02
+
+`enumerate_outcomes_compressed` (the `chance_compression` path that
+`solve_endgame_anytime` and `solve_belief` serve with) now runs
+`classes::enumerate_compressed` instead of the engine segments plus the
+3-roll collapse.
+
+**How.** The same hit chains, but boxes are processed heaviest first under
+the compression caps, and split only where needed:
+
+- A box's non-chain sites (secondaries, ties, gates, ranges) are split into
+  single values without replaying anything.
+- A box of chain intervals is replayed at its corners (Gray-code order, so the
+  first disagreement names the chain). Agreeing corners: the box is one exact
+  outcome.
+- Disagreeing: split the box at that chain's cuts already found in this cell
+  if any fall inside it (independent hits share thresholds), else bisect the
+  interval in the corner's context and split at the new cuts. Bisection
+  pivots on the engine's segment starts and the miss / crit boundaries, so a
+  right guess costs two replays.
+- Stop at `1 - mass_eps` verified mass; or past `max_combos` replays once
+  verified plus witnessed mass (pending boxes that contain a replayed combo)
+  reaches `MIN_MASS`; or at `4 × max_combos` (legacy: 8×).
+- A leftover box that contains a replayed combo keeps its mass on that
+  combo's state; the rest is dropped and the frontier renormalized.
+
+**Error.** The reported dropped mass is everything not verified. The frontier
+is within that mass of the full one in total variation, so a cell's payoff
+moves by at most twice the reported mass (leaf values in [−1, 1]). The 3-roll
+collapse is gone from this path, not bounded: it had no bound, and the
+segments it trusted are not exact either. The legacy path stays behind
+`classes::set_outcome_classes_disabled(true)` (and `set_ko_split_disabled`),
+and the opt-in `outcome_classes` mode still uses it. In `safe_ko`, the
+`(1 - dropped) × value` lower bound holds when the reported mass is 0; a
+leftover box kept on a witness's state is an approximation, as the 3-roll
+representatives were.
+
+### Per cell (`examples/compress_census.rs`)
+
+48 of the 387 real fixtures, 10 root cells each (480), served caps
+(`0.02, 64`); "full" is the lossless cross product where it fits in 100k
+replays (375 cells).
+
+| | legacy | classes |
+|---|---|---|
+| replays (all 480 cells) | 38,430 | **27,701** (−28%) |
+| time | 236 ms | **183 ms** |
+| TV distance to full, mean / max | 0.035 / 0.87 | **0.0048 / 0.10** |
+| cells where TV > reported dropped mass | **69 / 375** | 0 / 375 |
+| mean reported dropped mass | 0.039 | 0.078 |
+
+Legacy under-reports: in 69 cells its frontier is further from the truth than
+the mass it reports, up to 0.87 TV. Classes spend more replays than legacy on
+small cells (4-30 legacy replays: +25-50%), where legacy's error is largest
+(mean TV 0.05-0.07 there vs 0.001 or less), and far fewer on large ones
+(100+ legacy replays: −40%).
+
+### Solves at the served setting
+
+colepc WSL, lanes pinned with `taskset` (cpus 4, 8, 12, 16); before =
+`374da8c8` (main), after = this branch, both built with
+`--features vgc-engine-core/ps-rng`. Load 1.6 at the start, about 4 during.
+The 387-fixture runs alternated (cpu 4: before then after; cpu 8: after then
+before); the two rounds agree to 0.03 depth.
+
+`replays/s` is not comparable across the two builds: the classed path's
+`raw_combos` counts every replay (record pass and lazy passes included), the
+legacy one only its last pass. Matrix cells per second measure the work.
+
+| anytime 1 s, `--compress 0.02,64` | 387 fixtures, before | after | 600 endgames (hp), before | after |
+|---|---|---|---|---|
+| matrix cells / s | 13.2 k | 13.1 k | 19.5 k | 18.9 k |
+| mean completed depth | 2.51 | 2.51 | 3.01 | 2.99 |
+| no depth completed | 1 | 1 | 6 | 2 |
+| exact to end of game | 26 | 26 | 49 | 50 |
+| mean reported dropped mass per cell | 0.032 | 0.047 | 0.030 | 0.042 |
+| top action differs, before vs after | 59 / 385 | | | |
+
+Root value against the winner, 583 endgames with a value in all four runs
+(LL of `(value + 1) / 2`, clipped at 1e-4, P1's view, as `value-net.md`):
+
+| leaf | before | after | after − before (95% paired bootstrap) |
+|---|---|---|---|
+| `hp_ratio` | 0.4680 | 0.4668 | −0.0012 [−0.0061, +0.0035] |
+| value net `vn_octnov_d2` | 0.4119 | 0.4123 | +0.0004 [−0.0047, +0.0054] |
+
+Log loss against the winner does not move: at depth 2.5-3 the chance error
+is small next to the leaf's.
+
+**Value error against a lossless solve.** Fixed-depth solves (no deadline,
+30 s cap) of the 65-fixture `fx65` subset, served compression vs lossless
+classes (`--lossless`: no auto-lossy collapse), on the fixtures all three
+finish:
+
+| | depth 1 (50 fixtures) before | after | depth 2 (39) before | after |
+|---|---|---|---|---|
+| mean abs value error | 0.0061 | **0.0012** | 0.0116 | **0.0009** |
+| max | 0.207 | 0.023 | 0.248 | 0.012 |
+| fixtures with error > 0.01 | 4 | 1 | 6 | 1 |
+| top action differs from lossless | 4 | 2 | 3 | 1 |
+| replays | 320 k | 227 k | 2.98 M | 2.36 M |
+| time | 2.5 s | 1.6 s | 18.3 s | 14.2 s |
+
+The 26 positions both builds solved to the end of the game in the 1 s
+anytime run: a lossless solve to the end finished on 24. After matches it
+(max abs difference 0.0006); before is off by up to 0.25 (mean 0.013).
+
 ## Follow-ups
 
-- The served compressed path still collapses unsegmented rolls to 3 lossy
-  representatives. Half the generated 2v2 cells are exact under classes in
-  at most 512 replays; using classes there when they fit would make those
-  cells exact at similar cost.
+- Small cells on the served path still cost 30-50% more replays than the
+  legacy collapse did (+25-50%); the lossless path's per-context refinement does not
+  yet use the served path's hint pivots or shared cuts.
 - Thresholded percent sites (accuracy, secondaries) and `UniformRange` picks
   are still enumerated raw. Several 8-way range draws in the real set never
   change the state; an engine annotation like `RangeGate` would remove them.
@@ -225,6 +331,11 @@ chance_census real_s8.jsonl --cells 12 --cap 140000 > census_real.jsonl
 chance_solve_ab budget_repro_2v2.jsonl --depth 1 --budget 20000000
 chance_solve_ab real_s8.jsonl --depth 1 --budget 2000000
 cargo test --release -p vgc-solver --test outcome_classes
+# served path (build with --features vgc-engine-core/ps-rng)
+compress_census real387.jsonl --cells 10 --cap 100000          # per cell, legacy vs classes
+endgame_anytime_bench real387.jsonl --compress 0.02,64 --budget-ms 1000
+endgame_anytime_bench bench_fx600.jsonl --compress 0.02,64 --budget-ms 1000 [--leaf vn_octnov_d2.vnet]
+endgame_anytime_bench fx65.jsonl --mode exact --max-depth D --budget-ms 30000 [--compress 0.02,64 | --lossless]
 ```
 
 Each census line has `old` (segments + tensor), `cur` (classes) and `ref`

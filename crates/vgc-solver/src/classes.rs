@@ -104,6 +104,8 @@ fn bump(f: impl FnOnce(&mut ClassStats)) {
 struct Atom {
     key: RngKey,
     vals: Vec<(RngEvent, u32, u32)>,
+    /// A damage draw's engine segment starts (rolls), when recorded.
+    seg_starts: Vec<u16>,
 }
 
 impl Atom {
@@ -112,7 +114,17 @@ impl Atom {
             DrawSpace::UniformDamage { .. } => (0..16u8).map(|r| (RngEvent::DamageRoll(r), 1, 16)).collect(),
             _ => expand(space, drawn, LOSSLESS),
         };
-        Atom { key, vals }
+        let mut seg_starts = Vec::new();
+        if let DrawSpace::UniformDamage { segments: Some(seg), .. } = space {
+            let mut at = 0u16;
+            for &(_, n) in seg.as_slice() {
+                at += n as u16;
+                if at < 16 {
+                    seg_starts.push(at);
+                }
+            }
+        }
+        Atom { key, vals, seg_starts }
     }
     fn w(&self, v: u16) -> f64 {
         let (_, n, d) = self.vals[v as usize];
@@ -145,12 +157,17 @@ struct Site {
     /// A hit chain (intervals are refined); otherwise every value is its own
     /// interval.
     chain: bool,
+    /// Likely cut points of a chain (first value of a new state): hit after
+    /// miss, crit after non-crit, the engine's segment starts in each half.
+    /// They only steer the served path's bisection; every cut is still found
+    /// by replay.
+    hints: Vec<u16>,
 }
 
 impl Site {
     fn single(a: usize, atom: &Atom) -> Self {
         let n = atom.vals.len() as u16;
-        Site { atoms: vec![a], vals: (0..n).map(|v| (vec![v], atom.w(v), atom.w(v))).collect(), starts: (0..n).collect(), hi: n, chain: false }
+        Site { atoms: vec![a], vals: (0..n).map(|v| (vec![v], atom.w(v), atom.w(v))).collect(), starts: (0..n).collect(), hi: n, chain: false, hints: Vec::new() }
     }
 
     /// A hit chain. `acc` and `crit` are optional; `dmg` is a damage atom.
@@ -180,7 +197,17 @@ impl Site {
             Some(c) if atoms[c].vals.len() == 2 => vec![Some(1), Some(0)],
             _ => vec![None],
         };
-        for c in crits {
+        let nc0 = hit_miss.is_some() as u16;
+        let mut hints: Vec<u16> = Vec::new();
+        if nc0 > 0 {
+            hints.push(nc0);
+        }
+        for (h, c) in crits.into_iter().enumerate() {
+            let base = nc0 + 16 * h as u16;
+            if h > 0 {
+                hints.push(base);
+            }
+            hints.extend(atoms[dmg].seg_starts.iter().map(|&s| base + s));
             for r in 0..16u16 {
                 let mut set = vec![(dmg, r)];
                 if let Some(a) = acc { set.push((a, 0)); }
@@ -190,7 +217,8 @@ impl Site {
             }
         }
         let hi = vals.len() as u16;
-        Site { atoms: idx, vals, starts: vec![0], hi, chain: true }
+        hints.sort_unstable();
+        Site { atoms: idx, vals, starts: vec![0], hi, chain: true, hints }
     }
 
     fn end(&self, j: usize) -> u16 {
@@ -467,7 +495,7 @@ fn refine(
             // the box check rests on), and cut there.
             let mut stack = vec![(lo, hi)];
             while let Some((a, b)) = stack.pop() {
-                let mut at = |v: u16, memo: &mut HashMap<Vec<u16>, u64>, misses: &mut Vec<Vec<RecordedDraw>>| -> Option<u64> {
+                let at = |v: u16, memo: &mut HashMap<Vec<u16>, u64>, misses: &mut Vec<Vec<RecordedDraw>>| -> Option<u64> {
                     let mut combo = ctx.clone();
                     combo[i] = v;
                     if let Some(&h) = memo.get(&combo) {
@@ -630,4 +658,326 @@ fn odometer_before(a: &[u16], b: &[u16]) -> bool {
 /// (`set_ko_split_disabled`: the full-cross-product reference and `exact_hp`).
 pub(crate) fn classes_apply(opts: EnumerateOpts) -> bool {
     !opts.lossy_damage_3bucket && !outcome_classes_disabled() && !vgc_engine_core::ko_split_disabled_state()
+}
+
+// ---------------------------------------------------------------------------
+// Served (compressed) path: verified classes under a replay cap.
+// ---------------------------------------------------------------------------
+
+/// A pending box: one value interval per site, and its probability mass.
+struct PBox {
+    iv: Vec<(u16, u16)>,
+    mass: f64,
+    /// A replayed combo inside the box, if any.
+    wit: Option<Vec<u16>>,
+}
+impl PartialEq for PBox {
+    fn eq(&self, o: &Self) -> bool {
+        self.mass == o.mass
+    }
+}
+impl Eq for PBox {}
+impl PartialOrd for PBox {
+    fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(o))
+    }
+}
+impl Ord for PBox {
+    fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+        self.mass.total_cmp(&o.mass)
+    }
+}
+
+/// Verified outcome classes under [`crate::ChanceCompression`]'s caps: the
+/// served path's chance enumeration (see `docs/solver/chance-classes.md`).
+///
+/// Boxes are processed heaviest first. A box's non-chain sites are split
+/// into single values (no replay); a box of chain intervals is replayed at
+/// its corners and, when they agree, accepted as one exact outcome. When two
+/// corners differ at one chain, the box is split at that chain's cuts found
+/// earlier in this cell when any fall inside it (independent hits share
+/// their thresholds), else the interval is bisected in the corner's context
+/// and the box split at the new cuts. Only that box is split.
+///
+/// It stops at `1 - mass_eps` verified mass; or past `max_combos` replays
+/// once verified plus *witnessed* mass (pending boxes holding a replayed
+/// combo) reaches [`crate::compress::MIN_MASS`]; or at 4 × `max_combos`.
+///
+/// Returns the frontier and the mass not verified. A leftover box holding a
+/// replayed combo keeps its mass on that combo's state (an approximation,
+/// like the legacy 3-roll representatives, but reported); the rest is
+/// dropped and the frontier renormalized. Leaf values are in [−1, 1], so the
+/// cell's expected payoff moves by at most 2 × the reported mass (the
+/// frontier is within that mass of the full one in total variation). With no
+/// cap binding the frontier equals [`enumerate`]'s in states and masses
+/// (representatives can differ: the highest-prior replayed combo).
+pub(crate) fn enumerate_compressed(
+    base: &Battle,
+    p1: &[Choice],
+    p2: &[Choice],
+    seed: u64,
+    cc: crate::ChanceCompression,
+) -> (OutcomeFrontier, f64) {
+    bump(|s| s.cells += 1);
+    if budget::tick() {
+        return (OutcomeFrontier::aborted(), 1.0);
+    }
+    let mut rec = base.clone();
+    rec.set_rng(Rng::recording(seed));
+    let _ = rec.step(p1, p2);
+    let log = rec.rng_mut().take_recording_log().expect("RNG was set to Recording above");
+    if log.is_empty() {
+        let h = rec.canonical_hash();
+        let f = OutcomeFrontier { outcomes: vec![Outcome { hash: h, battle: rec, prob: 1.0 }], raw_combos: 1, unmatched_total: 0, lazy_iterations: 0 };
+        return (f, 0.0);
+    }
+    let mut atoms: Vec<Atom> = log.iter().map(|d| Atom::new(d.key, d.space, d.drawn)).collect();
+    let mut replays_total = 1usize;
+    let mut lazy = 0u32;
+    loop {
+        let sites = build_sites(&atoms);
+        let pass = compressed_pass(base, p1, p2, seed, &atoms, &sites, cc);
+        let Some(pass) = pass else {
+            return (OutcomeFrontier::aborted(), 1.0);
+        };
+        replays_total += pass.replays;
+        if !pass.misses.is_empty() && lazy < MAX_LAZY_ITERATIONS && budget::tripped().is_none() {
+            let new_sites = discover_new_sites(&[], &pass.misses, LOSSLESS);
+            if !new_sites.is_empty() {
+                atoms.extend(new_sites.into_iter().map(|(k, _, s, d)| Atom::new(k, s, d)));
+                lazy += 1;
+                continue;
+            }
+        }
+        let mut outcomes: Vec<Outcome> = pass.states.into_iter().map(|(h, (m, _, b))| Outcome { hash: h, battle: b, prob: m }).collect();
+        outcomes.sort_by_key(|o| o.hash);
+        // Summed in hash order, so the renormalization is deterministic.
+        let kept: f64 = outcomes.iter().map(|o| o.prob).sum();
+        for o in &mut outcomes {
+            o.prob /= kept.max(f64::MIN_POSITIVE);
+        }
+        let f = OutcomeFrontier { outcomes, raw_combos: replays_total, unmatched_total: pass.unmatched, lazy_iterations: lazy };
+        return (f, (1.0 - pass.exact).clamp(0.0, 1.0));
+    }
+}
+
+struct Pass {
+    /// hash -> (mass, representative prior, representative battle)
+    states: HashMap<u64, (f64, f64, Battle)>,
+    /// Mass accepted exactly (verified boxes).
+    exact: f64,
+    replays: usize,
+    unmatched: u32,
+    misses: Vec<Vec<RecordedDraw>>,
+}
+
+/// Bisection point strictly inside `(a, b)`: at a hinted cut (either side of
+/// it) when one is inside, nearest the middle; else the middle. A right hint
+/// finds its cut in two replays instead of a full bisection.
+fn pivot(hints: &[u16], a: u16, b: u16) -> u16 {
+    let mid = a + (b - a) / 2;
+    hints
+        .iter()
+        .flat_map(|&h| [h.wrapping_sub(1), h])
+        .filter(|&m| a < m && m < b)
+        .min_by_key(|&m| (m as i32 - mid as i32).abs())
+        .unwrap_or(mid)
+}
+
+/// Hard replay cap per pass, in units of `max_combos` (the legacy
+/// compressor's is 8; verified classes reach lower error with 4).
+const HARD_CAP: usize = 4;
+
+fn compressed_pass(
+    base: &Battle,
+    p1: &[Choice],
+    p2: &[Choice],
+    seed: u64,
+    atoms: &[Atom],
+    sites: &[Site],
+    cc: crate::ChanceCompression,
+) -> Option<Pass> {
+    use std::collections::BinaryHeap;
+    let n = sites.len();
+    let mut pass = Pass { states: HashMap::new(), exact: 0.0, replays: 0, unmatched: 0, misses: Vec::new() };
+    let mut memo: HashMap<Vec<u16>, u64> = HashMap::new();
+    let mass_of = |iv: &[(u16, u16)]| -> f64 {
+        iv.iter().zip(sites).map(|(&(lo, hi), s)| (lo..=hi).map(|v| s.vals[v as usize].1).sum::<f64>()).product()
+    };
+    // Pending boxes, and the mass of those holding a replayed combo (a
+    // witness whose state can stand in for the box if replays run out).
+    let mut heap: BinaryHeap<PBox> = BinaryHeap::new();
+    let mut witnessed = 0.0f64;
+    // Cuts found so far per chain: a disagreeing box is first split at the
+    // ones inside it (independent chains share their cut points), and only
+    // bisected when none are.
+    let mut learned: Vec<Vec<u16>> = vec![Vec::new(); n];
+    let iv0: Vec<(u16, u16)> = sites.iter().map(|s| (0, s.vals.len() as u16 - 1)).collect();
+    heap.push(PBox { mass: mass_of(&iv0), iv: iv0, wit: None });
+    // Replay a combo (memoized), keeping the best representative per state.
+    let look = |combo: &[u16], pass: &mut Pass, memo: &mut HashMap<Vec<u16>, u64>| -> Option<u64> {
+        if let Some(&h) = memo.get(combo) {
+            return Some(h);
+        }
+        if budget::tick() {
+            return None;
+        }
+        let ac = atom_combo(atoms, sites, combo);
+        let mut b = base.clone();
+        b.set_rng(Rng::oracle_keyed_table(table(atoms, &ac), seed));
+        let _ = b.step(p1, p2);
+        bump(|s| s.replays += 1);
+        pass.replays += 1;
+        pass.unmatched += b.rng().unmatched_draws().unwrap_or(0);
+        let m = b.rng_mut().take_miss_log().unwrap_or_default();
+        if !m.is_empty() {
+            pass.misses.push(m);
+        }
+        let h = b.canonical_hash();
+        let prior = atoms.iter().zip(&ac).fold(1.0f64, |p, (a, &v)| p * a.w(v));
+        match pass.states.get_mut(&h) {
+            Some(e) if prior <= e.1 => {}
+            Some(e) => {
+                e.1 = prior;
+                e.2 = b;
+            }
+            None => {
+                pass.states.insert(h, (0.0, prior, b));
+            }
+        }
+        memo.insert(combo.to_vec(), h);
+        Some(h)
+    };
+    // Stop at `1 - mass_eps` verified; or past `max_combos` replays once
+    // verified + witnessed mass reaches MIN_MASS (a witnessed box stands in
+    // as the legacy compressor's replayed 3-roll representative did); or at
+    // `4 × max_combos`. The mass reported dropped is everything not verified.
+    let done = |pass: &Pass, witnessed: f64| {
+        pass.exact >= 1.0 - cc.mass_eps - 1e-12
+            || (pass.replays >= cc.max_combos && pass.exact + witnessed >= crate::compress::MIN_MASS)
+            || pass.replays >= cc.max_combos.saturating_mul(HARD_CAP)
+    };
+    let push = |heap: &mut BinaryHeap<PBox>, witnessed: &mut f64, bx: PBox| {
+        if bx.wit.is_some() {
+            *witnessed += bx.mass;
+        }
+        heap.push(bx);
+    };
+    'boxes: while let Some(bx) = heap.pop() {
+        if bx.wit.is_some() {
+            witnessed -= bx.mass;
+        }
+        if done(&pass, witnessed) {
+            push(&mut heap, &mut witnessed, bx);
+            break;
+        }
+        // Non-chain sites: one box per value (no replay).
+        if let Some(i) = (0..n).find(|&i| !sites[i].chain && bx.iv[i].0 != bx.iv[i].1) {
+            for v in bx.iv[i].0..=bx.iv[i].1 {
+                let mut iv = bx.iv.clone();
+                iv[i] = (v, v);
+                push(&mut heap, &mut witnessed, PBox { mass: mass_of(&iv), iv, wit: None });
+            }
+            continue;
+        }
+        // Corners in Gray-code order: neighbours differ at one chain, so the
+        // first disagreement names the edge.
+        let dims: Vec<usize> = (0..n).filter(|&i| bx.iv[i].0 != bx.iv[i].1).collect();
+        let corner = |mask: u64| -> Vec<u16> {
+            let mut c: Vec<u16> = bx.iv.iter().map(|&(lo, _)| lo).collect();
+            for (d, &i) in dims.iter().enumerate() {
+                if mask >> d & 1 == 1 {
+                    c[i] = bx.iv[i].1;
+                }
+            }
+            c
+        };
+        let mut prev_mask = 0u64;
+        let mut prev = look(&corner(0), &mut pass, &mut memo)?;
+        let mut edge: Option<(usize, Vec<u16>)> = None;
+        for g in 1..(1u64 << dims.len()) {
+            if done(&pass, witnessed + bx.mass) {
+                // Out of replays mid-box: leave it pending, witnessed.
+                let wit = Some(corner(0));
+                push(&mut heap, &mut witnessed, PBox { wit, ..bx });
+                break 'boxes;
+            }
+            let mask = g ^ (g >> 1);
+            let h = look(&corner(mask), &mut pass, &mut memo)?;
+            if h != prev {
+                let d = (mask ^ prev_mask).trailing_zeros() as usize;
+                edge = Some((dims[d], corner(prev_mask)));
+                break;
+            }
+            prev = h;
+            prev_mask = mask;
+        }
+        let Some((i, ctx)) = edge else {
+            pass.exact += bx.mass;
+            pass.states.get_mut(&prev).expect("replayed").0 += bx.mass;
+            continue;
+        };
+        let (lo, hi) = bx.iv[i];
+        let known: Vec<u16> = learned[i].iter().copied().filter(|&c| c > lo && c <= hi).collect();
+        if !known.is_empty() {
+            let mut start = lo;
+            for &c in known.iter().chain(std::iter::once(&(hi + 1))) {
+                let mut iv = bx.iv.clone();
+                iv[i] = (start, c - 1);
+                push(&mut heap, &mut witnessed, PBox { mass: mass_of(&iv), iv, wit: None });
+                start = c;
+            }
+            continue;
+        }
+        // Bisect chain i in that corner's context; split this box at the
+        // cuts. Each part's first value was replayed in that context: its
+        // witness.
+        let mut cuts: Vec<u16> = Vec::new();
+        let mut stack = vec![(lo, hi)];
+        while let Some((a, b)) = stack.pop() {
+            let mut at = |v: u16| {
+                let mut c = ctx.clone();
+                c[i] = v;
+                look(&c, &mut pass, &mut memo)
+            };
+            let (ha, hb) = (at(a)?, at(b)?);
+            if ha == hb || b == a {
+                continue;
+            }
+            if b == a + 1 {
+                cuts.push(b);
+                bump(|s| s.refinements += 1);
+                continue;
+            }
+            let m = pivot(&sites[i].hints, a, b);
+            stack.push((m, b));
+            stack.push((a, m));
+        }
+        cuts.sort_unstable();
+        for &c in &cuts {
+            if let Err(p) = learned[i].binary_search(&c) {
+                learned[i].insert(p, c);
+            }
+        }
+        let mut start = lo;
+        for &c in cuts.iter().chain(std::iter::once(&(hi + 1))) {
+            let mut iv = bx.iv.clone();
+            iv[i] = (start, c - 1);
+            let mut wit = ctx.clone();
+            wit[i] = start;
+            push(&mut heap, &mut witnessed, PBox { mass: mass_of(&iv), iv, wit: Some(wit) });
+            start = c;
+        }
+    }
+    // Leftover boxes: a witnessed box keeps its mass on its witness's state
+    // (not exact, so reported dropped); the rest is dropped.
+    for bx in heap {
+        let inside = |c: &Vec<u16>| c.iter().zip(&bx.iv).all(|(&v, &(lo, hi))| lo <= v && v <= hi);
+        let h = bx.wit.as_ref().and_then(|w| memo.get(w)).or_else(|| memo.iter().filter(|(c, _)| inside(c)).min_by(|a, b| a.0.cmp(b.0)).map(|(_, h)| h));
+        if let Some(h) = h {
+            pass.states.get_mut(h).expect("replayed").0 += bx.mass;
+        }
+    }
+    pass.states.retain(|_, s| s.0 > 0.0);
+    Some(pass)
 }
