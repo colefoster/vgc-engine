@@ -50,7 +50,7 @@
 //! battles.
 
 use std::cell::Cell;
-use std::collections::{HashMap, VecDeque};
+use std::collections::HashMap;
 
 use vgc_engine_core::{Battle, Choice, DrawSpace, RecordedDraw, Rng, RngEvent, RngKey};
 
@@ -296,8 +296,8 @@ fn atom_combo(atoms: &[Atom], sites: &[Site], combo: &[u16]) -> Vec<u16> {
     out
 }
 
-fn table(atoms: &[Atom], ac: &[u16]) -> HashMap<RngKey, VecDeque<RngEvent>> {
-    let mut t: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+fn table(atoms: &[Atom], ac: &[u16]) -> vgc_engine_core::KeyedTable {
+    let mut t = crate::keyed_table(atoms.len());
     for (a, &v) in atoms.iter().zip(ac) {
         t.entry(a.key).or_default().push_back(a.vals[v as usize].0);
     }
@@ -314,7 +314,7 @@ fn replay(base: &Battle, p1: &[Choice], p2: &[Choice], seed: u64, atoms: &[Atom]
         return None;
     }
     let mut b = base.clone();
-    b.set_rng(Rng::oracle_keyed(table(atoms, &atom_combo(atoms, sites, combo)), seed));
+    b.set_rng(Rng::oracle_keyed_table(table(atoms, &atom_combo(atoms, sites, combo)), seed));
     let _ = b.step(p1, p2);
     let misses = b.rng_mut().take_miss_log().unwrap_or_default();
     bump(|s| s.replays += 1);
@@ -610,7 +610,7 @@ fn build_frontier(
             return None;
         }
         let mut b = base.clone();
-        b.set_rng(Rng::oracle_keyed(table(atoms, &ac), seed));
+        b.set_rng(Rng::oracle_keyed_table(table(atoms, &ac), seed));
         let _ = b.step(p1, p2);
         bump(|s| s.replays += 1);
         debug_assert_eq!(b.canonical_hash(), h, "representative left its verified box");
