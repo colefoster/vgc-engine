@@ -1805,6 +1805,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             }
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.item_id = item;
+                m.sync_item();
                 m.sync_can_mega_evolve();
             }
             // pickup onResidual's message, then setItem runs the item's Start
@@ -1879,6 +1880,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 let last = m.consumed_item;
                 if m.is_alive() && m.item_id == u16::MAX && last != u16::MAX && data::ITEMS[last as usize].is_berry {
                     m.item_id = last;
+                    m.sync_item();
                     m.consumed_item = u16::MAX;
                     m.sync_can_mega_evolve();
                     battle.p_item_line("-item", side, slot, last, "|[from] ability: Harvest");
@@ -2109,6 +2111,7 @@ pub(crate) fn magician_steal(
                     battle.side_mut(target_side).active_mon_mut(target_slot as usize)
                 {
                     tm.item_id = u16::MAX;
+                    tm.sync_item();
                     tm.sync_can_mega_evolve();
                     // takeItem's TakeItem event: unburden onTakeItem
                     // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
@@ -3372,6 +3375,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // Unburden, mirroring PS's `takeItem` → `onTakeItem`).
             if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
                 p.item_id = u16::MAX;
+                p.sync_item();
                 p.sync_can_mega_evolve();
                 if p.effective_ability_id() == data::ability_id::UNBURDEN {
                     p.unburden_active = true;
@@ -3383,6 +3387,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             if !battle.side(side).active_mon(slot as usize).is_some_and(|r| crate::battle::item_takeable(partner_item, r)) {
                 if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
                     p.item_id = partner_item;
+                    p.sync_item();
                     p.sync_can_mega_evolve();
                 }
                 break;

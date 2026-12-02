@@ -7134,6 +7134,7 @@ self.trigger_emergency_exits();
                     for s in 0..n {
                         if let Some(mon) = self.side_mut(side).active_mon_mut(s as usize) {
                             mon.item_suppressed = false;
+                            mon.sync_item();
                         }
                     }
                 }
@@ -8649,6 +8650,7 @@ self.trigger_emergency_exits();
             // field (not a volatile), so the blanket `volatiles.clear()` above
             // does not touch it — set it explicitly to the current field state.
             incoming.item_suppressed = magic_room_active;
+            incoming.sync_item();
             if copy_volatiles {
                 // Baton Pass — PS sim/pokemon.ts:1246 copyVolatileFrom:
                 // boosts plus every volatile whose condition lacks
@@ -16274,6 +16276,7 @@ self.trigger_emergency_exits();
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
                 let had_item = t.item_id != u16::MAX;
                 t.item_id = u16::MAX;
+                t.sync_item();
                 t.sync_can_mega_evolve();
                 // takeItem's TakeItem event: unburden onTakeItem adds its volatile
                 // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
@@ -16348,6 +16351,7 @@ self.trigger_emergency_exits();
         }
         if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
             t.item_id = u16::MAX;
+            t.sync_item();
             t.sync_can_mega_evolve();
             if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
                 t.unburden_active = true;
@@ -16480,6 +16484,7 @@ self.trigger_emergency_exits();
             if let (true, Some(berry)) = (user_alive, berry) {
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                     t.item_id = u16::MAX;
+                    t.sync_item();
                     if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
                         t.unburden_active = true;
                     }
@@ -17857,6 +17862,7 @@ self.trigger_emergency_exits();
         });
         if let Some(s) = self.side_mut(source_side).active_mon_mut(source_slot as usize) {
             s.item_id = u16::MAX;
+            s.sync_item();
             s.sync_can_mega_evolve();
             // takeItem's TakeItem event: unburden onTakeItem adds its volatile
             // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
@@ -24118,6 +24124,7 @@ self.trigger_emergency_exits();
         if !src_active {
             src_mon.boosts = Default::default();
             src_mon.item_id = u16::MAX;
+            src_mon.sync_item();
             src_mon.ability_suppressed = true;
             src_mon.sync_ability();
             // clearVolatile also ended a Helping Hand it got this turn, and
@@ -24611,6 +24618,7 @@ self.trigger_emergency_exits();
                 for slot in 0..self.format().active_count() {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
                         m.item_suppressed = false;
+                        m.sync_item();
                     }
                 }
             }
@@ -27448,6 +27456,7 @@ self.trigger_emergency_exits();
                     for s in 0..n {
                         if let Some(mon) = self.side_mut(side).active_mon_mut(s as usize) {
                             mon.item_suppressed = !active;
+                            mon.sync_item();
                         }
                     }
                 }
@@ -29009,6 +29018,7 @@ self.trigger_emergency_exits();
                 };
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.item_id = u16::MAX;
+                    a.sync_item();
                     a.sync_can_mega_evolve();
                 }
                 if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
@@ -29586,6 +29596,7 @@ self.trigger_emergency_exits();
                         Some(item) => {
                             if let Some(t) = self.side_mut(ts).active_mon_mut(sl as usize) {
                                 t.item_id = u16::MAX;
+                                t.sync_item();
                                 t.sync_can_mega_evolve();
                                 if t.effective_ability_id() == data::ability_id::UNBURDEN {
                                     t.unburden_active = true;
@@ -30260,6 +30271,7 @@ self.trigger_emergency_exits();
                     if a.item_id == u16::MAX && a.consumed_item != u16::MAX {
                         let item = a.consumed_item;
                         a.item_id = item;
+                        a.sync_item();
                         a.consumed_item = u16::MAX;
                         a.sync_can_mega_evolve();
                         self.p_item_line("-item", actor_side, actor_slot, item, "|[from] move: Recycle");
@@ -37775,6 +37787,7 @@ mod tests {
         // No-item variant: same stats, blank item.
         let mut chansey_no = chansey_evi.clone();
         chansey_no.item_id = u16::MAX;
+        chansey_no.sync_item();
         // Apply Eviolite's spd bump to the eviolite variant (the battle
         // loop does this inline; we replicate it for the pure-fn call).
         chansey_evi.stats.spd = (chansey_evi.stats.spd as u32 * 3 / 2).min(u16::MAX as u32) as u16;
@@ -38262,8 +38275,10 @@ mod tests {
         b.step(&[Choice::Move { actor_slot: 0, move_slot: 0, target: None }], &pass);
         assert_eq!(b.p1.team[0].locked_move_slot(), 0);
         b.p1.team[0].item_id = u16::MAX;
+        b.p1.team[0].sync_item();
         b.step(&[Choice::Move { actor_slot: 0, move_slot: 2, target: None }], &pass);
         b.p1.team[0].item_id = data::item_id::CHOICESCARF;
+        b.p1.team[0].sync_item();
         b.step(&[Choice::Move { actor_slot: 0, move_slot: 2, target: None }], &pass);
         assert_eq!(b.p1.team[0].locked_move_slot(), 2, "relocked into Bulk Up, not Roost");
     }
@@ -38357,6 +38372,7 @@ mod tests {
         let bare    = {
             let mut m = b.p1.team[0].clone();
             m.item_id = u16::MAX;
+            m.sync_item();
             crate::order::effective_speed(&m, false, crate::weather::Weather::None, crate::terrain::Terrain::None)
         };
         assert!(scarfed > bare);
@@ -45203,6 +45219,7 @@ mod tests {
         // Build a vanilla Pidgey w/o item for comparison.
         let mut bare = b.p1.team[0].clone();
         bare.item_id = u16::MAX;
+        bare.sync_item();
         let spe_bare = effective_speed(&bare, false, Weather::None, crate::terrain::Terrain::None);
         assert_eq!(spe, spe_bare / 2, "Iron Ball halves speed");
         // Pidgey holding Iron Ball IS grounded → EQ hits it.
@@ -47724,6 +47741,7 @@ mod tests {
         // Sash on the same hit would clamp to the same value — we want
         // the test to fail loudly if Sturdy stops working).
         b.p2.team[0].item_id = u16::MAX;
+        b.p2.team[0].sync_item();
         b.step(
             &[Choice::Move { actor_slot: 0, move_slot: 0, target: Some(t(SideRef::P2, 0)) }],
             &[Choice::Pass { actor_slot: 0 }],
@@ -50678,6 +50696,7 @@ mod tests {
         // With an item: base BP.
         let leftovers = data::ITEMS.iter().position(|i| i.slug == "leftovers").unwrap() as u16;
         p1[0].item_id = leftovers;
+        p1[0].sync_item();
         let dmg_with_item = calculate_damage(&p1[0], &p2[0], acro,
             DamageContext { roll: 15, ..DamageContext::default() });
         assert!(dmg_no_item > dmg_with_item * 18 / 10,
@@ -57724,6 +57743,7 @@ mod tests {
         let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 7 }, p1, p2);
         // Strip pikachu's Focus Sash so the OHKO actually lands.
         b.p2.team[0].item_id = u16::MAX;
+        b.p2.team[0].sync_item();
         b.p2.team[0].current_hp = 1;
         // Pre-Intimidate adjustment: Incineroar isn't on the field here
         // (singles), so Garchomp's Atk stays 0 before the KO.
@@ -58111,6 +58131,7 @@ mod tests {
         let p2 = TeamBuilder::from_json(p2_json).unwrap();
         let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 7 }, p1, p2);
         b.p2.team[0].item_id = u16::MAX;
+        b.p2.team[0].sync_item();
         b.p2.team[0].current_hp = 1;
         // Find which stat is highest pre-KO; that's the index expected to
         // get +1 (best_stat_index is the exact PS getBestStat ordering).
@@ -60508,6 +60529,7 @@ mod tests {
         b.magic_room_turns = 3;
         b.wonder_room_turns = 5;
         b.p1.team[0].item_suppressed = true;
+        b.p1.team[0].sync_item();
 
         let json = serde_json::to_string(&b).expect("serialize");
         let b2: Battle = serde_json::from_str(&json).expect("deserialize");

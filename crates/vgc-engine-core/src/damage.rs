@@ -3588,12 +3588,14 @@ mod tests {
         let mut plain = make_mon("skarmory", 50, "hardy", StatSpread::ZERO);
         let mut light = make_mon("skarmory", 50, "hardy", StatSpread::ZERO);
         light.item_id = float_stone;
+        light.sync_item();
         let dmg_plain = calculate_damage(&attacker, &plain, lk, ctx);
         let dmg_light = calculate_damage(&attacker, &light, lk, ctx);
         assert!(dmg_plain > dmg_light,
                 "Float Stone should drop Low Kick a BP tier (80→60): plain={dmg_plain} float={dmg_light}");
         // Control: removing the item restores the heavier hit.
         plain.item_id = u16::MAX;
+        plain.sync_item();
         assert_eq!(calculate_damage(&attacker, &plain, lk, ctx), dmg_plain);
     }
 
@@ -3621,6 +3623,7 @@ mod tests {
         assert_eq!(calculate_damage(&normal_user, &ghost, tackle, ctx), 0,
             "control: Normal should be immune vs Ghost");
         ghost.item_id = ring;
+        ghost.sync_item();
         assert!(calculate_damage(&normal_user, &ghost, tackle, ctx) > 0,
             "Ring Target: Normal should now hit a Ghost holder");
 
@@ -3630,6 +3633,7 @@ mod tests {
         assert!(effectiveness_for_move_type(eq, 8, &flyer).is_immune(),
             "control: Ground should be immune vs Flying");
         flyer.item_id = ring;
+        flyer.sync_item();
         assert!(!effectiveness_for_move_type(eq, 8, &flyer).is_immune(),
             "Ring Target: Ground should now hit a Flying holder");
         // is_grounded should also report the Flying Ring Target holder as
@@ -3647,6 +3651,7 @@ mod tests {
         // Hydreigon is a Levitate user with no Flying type.
         let mut mon = make_mon("hydreigon", 50, "modest", StatSpread::ZERO);
         mon.item_id = ring;
+        mon.sync_item();
         // Force the Levitate ability id so effective_ability_slug == levitate.
         mon.ability_id = data::ABILITIES.iter()
             .position(|a| a.slug == "levitate").expect("levitate") as u16;
@@ -4222,6 +4227,7 @@ mod tests {
         let mask_id = data::ITEMS.iter()
             .position(|i| i.slug == "hearthflamemask").unwrap() as u16;
         atk.item_id = mask_id;
+        atk.sync_item();
         let with_mask = mk(&atk, tackle);
         assert!(with_mask > base, "Hearthflame Mask boosts the matching Ogerpon forme");
 
@@ -4232,6 +4238,7 @@ mod tests {
             StatSpread { hp: 0, atk: 252, def: 0, spa: 0, spd: 0, spe: 4 });
         let no_mask = mk(&wrong, tackle);
         wrong.item_id = mask_id;
+        wrong.sync_item();
         let with_mask_wrong = mk(&wrong, tackle);
         assert_eq!(no_mask, with_mask_wrong,
             "Hearthflame Mask must not boost a non-Hearthflame Ogerpon");
@@ -4259,6 +4266,7 @@ mod tests {
         let plate = data::ITEMS.iter()
             .position(|i| i.slug == "flameplate").unwrap() as u16;
         atk.item_id = plate;
+        atk.sync_item();
         let with_fire = mk(&atk, firepunch);
         let with_tackle = mk(&atk, tackle);
         assert!(with_fire > base_fire, "Flame Plate boosts Fire moves");

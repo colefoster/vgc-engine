@@ -758,6 +758,13 @@ pub struct Pokemon {
     #[serde(skip)]
     pub(crate) eff_ability: u16,
     pub item_id: u16,
+    /// Cached [`Pokemon::compute_effective_item_id`]: a pure function of
+    /// `item_id`, `item_suppressed` and the effective ability (Klutz). Any
+    /// write to `item_id` or `item_suppressed` must be followed by
+    /// [`Pokemon::sync_item`]; [`Pokemon::sync_ability`] refreshes it too.
+    /// Debug builds assert it on every read; not serialized.
+    #[serde(skip)]
+    pub(crate) eff_item: u16,
     /// PR-LC2: cached `data::mega_stone_for(item_id, species_id).is_some()`.
     /// Read in `Battle::legal_choices_into` to gate the Mega-Evolve choice
     /// without the per-call binary search through the mega-stone table
@@ -1322,6 +1329,7 @@ impl Pokemon {
             // ---- inert runtime / volatile defaults (single source) ----
             ability_override: u16::MAX,
             eff_ability: u16::MAX,
+            eff_item: u16::MAX,
             consumed_item: u16::MAX,
             status: Status::None,
             boosts: [0; 7],
@@ -1649,6 +1657,15 @@ impl Pokemon {
     #[inline]
     pub fn sync_ability(&mut self) {
         self.eff_ability = self.compute_effective_ability_id();
+        // Klutz makes the effective item depend on the ability.
+        self.eff_item = self.compute_effective_item_id();
+    }
+
+    /// Refresh the `eff_item` cache after writing `item_id` or
+    /// `item_suppressed`.
+    #[inline]
+    pub fn sync_item(&mut self) {
+        self.eff_item = self.compute_effective_item_id();
     }
 
     /// What [`Self::effective_ability_id`] returns, computed from the fields.
@@ -1680,6 +1697,16 @@ impl Pokemon {
     /// deliberately read `item_id` directly, matching PS's `pokemon.item`.
     #[inline(always)]
     pub fn effective_item_id(&self) -> u16 {
+        debug_assert_eq!(
+            self.eff_item,
+            self.compute_effective_item_id(),
+            "stale eff_item: a write to item_id / item_suppressed missed sync_item"
+        );
+        self.eff_item
+    }
+
+    /// What [`Self::effective_item_id`] returns, computed from the fields.
+    pub fn compute_effective_item_id(&self) -> u16 {
         if self.item_suppressed {
             return u16::MAX;
         }
@@ -1800,6 +1827,7 @@ impl Pokemon {
         }
         self.used_item_this_turn = true;
         self.item_id = u16::MAX;
+        self.sync_item();
         self.sync_can_mega_evolve();
     }
 
@@ -1818,6 +1846,7 @@ impl Pokemon {
     /// ...): a Mega Stone gained this way never enables Mega Evolution.
     pub fn gain_item(&mut self, item: u16) {
         self.item_id = item;
+        self.sync_item();
         if mega_stone_of(item, self.mega_check_species()).is_some() {
             self.mega_stone_gained = true;
         }

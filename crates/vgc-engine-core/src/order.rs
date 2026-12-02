@@ -994,6 +994,7 @@ mod tests {
         let m = &mut b.p1.team[0];
         m.status = Status::Paralysis;
         m.item_id = data::item_id::CHOICESCARF;
+        m.sync_item();
         m.current_hp = 0;
         m.fainted = true;
         assert_eq!(effective_speed(m, true, crate::weather::Weather::None, crate::terrain::Terrain::None), m.stats.spe);

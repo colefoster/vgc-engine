@@ -329,6 +329,7 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
         let id = item_id(board_item).ok_or_else(|| format!("{w}: unknown item {board_item:?}"))?;
         if id != b.set_item {
             m.item_id = id;
+            m.sync_item();
         }
     }
     if consumed && b.set_item != u16::MAX {
@@ -337,6 +338,7 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
         }
         m.consumed_item = b.set_item;
         m.item_id = u16::MAX;
+        m.sync_item();
     }
     m.sync_can_mega_evolve();
     if fainted {
