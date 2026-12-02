@@ -96,8 +96,11 @@ alternated twice.
 | same: mean completed depth | 1.99 | 2.16 |
 | same: positions with no completed iteration | 28 / 130 | 20 / 130 |
 
-Engine default path: `step_digest` (3,000 battles per workload) identical to
-main; `perf_bench` instructions per step within the guard (see the PR).
+Engine: `step_digest` (3,000 battles per workload, 12,751 digests) identical to
+main; `ci_guard.sh` on `perf_bench`: -0.2% instructions per step. The keyed
+oracle's table type changed, so the real-replay keyed accuracy run (`accuracy
+keyed`, samples E and F, 2,600 replays) was compared with main: every record
+identical.
 
 ## Left
 
