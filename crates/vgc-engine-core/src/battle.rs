@@ -1617,9 +1617,9 @@ impl Battle {
                 n += 1;
             }
         }
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| rng.speed_sort_draw(a, b));
-        self.rng = rng;
+        self.restore_rng(rng);
         (items, n)
     }
 
@@ -1722,12 +1722,32 @@ impl Battle {
         &mut self.rng
     }
 
+    /// Take the PRNG out of the battle so it can be passed as `&mut Rng`
+    /// alongside `&mut self`; [`Self::restore_rng`] puts it back.
+    #[inline(always)]
+    pub(crate) fn lend_rng(&mut self) -> Rng {
+        std::mem::replace(&mut self.rng, Rng::Splitmix(0))
+    }
+
+    /// Put back the PRNG [`Self::lend_rng`] took. The placeholder it replaces
+    /// is a `Splitmix`, which owns nothing, so its drop glue (an out-of-line
+    /// call, since other variants own heap data) is skipped.
+    #[inline(always)]
+    pub(crate) fn restore_rng(&mut self, rng: Rng) {
+        let old = std::mem::replace(&mut self.rng, rng);
+        if matches!(old, Rng::Splitmix(_)) {
+            std::mem::forget(old);
+        } else {
+            drop(old);
+        }
+    }
+
     /// Replace the battle's RNG outright. Used by the outcome-frontier
     /// solver to swap a baseline `Splitmix` for either an `Rng::Recording`
     /// (discovery pass) or an `Rng::OracleKeyed` (combo replay) before
     /// calling `step()`.
     pub fn set_rng(&mut self, rng: Rng) {
-        self.rng = rng;
+        self.restore_rng(rng);
     }
 
     /// Battle-end state. `None` if the battle has not ended yet;
@@ -4114,9 +4134,9 @@ self.trigger_emergency_exits();
                         capped = cur - 1;
                         pmon!(self, "-ability", actor_side, actor_slot, "|Sturdy");
                     }
-                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    let mut rng = self.lend_rng();
                     let capped = crate::item::on_before_damage(self, actor_side, actor_slot, capped, &mut rng).unwrap_or(capped);
-                    self.rng = rng;
+                    self.restore_rng(rng);
                     if let Some(m) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         m.current_hp = m.current_hp.saturating_sub(capped);
                         if m.current_hp == 0 {
@@ -5578,9 +5598,9 @@ self.trigger_emergency_exits();
         if keyed {
             self.rng.set_move_context(0, crate::rng::NO_SLOT, u16::MAX, crate::rng::NO_SLOT);
         }
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| rng.speed_sort_draw(a, b));
-        self.rng = rng;
+        self.restore_rng(rng);
         if keyed {
             self.rng.set_move_context(0, crate::rng::NO_SLOT, 0, crate::rng::NO_SLOT);
         }
@@ -6173,9 +6193,9 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         crate::order::ps_speed_sort(&mut keys[..k], &mut items[..k], |a, b| rng.speed_sort_draw(a, b));
-        self.rng = rng;
+        self.restore_rng(rng);
         let mut moves = ([(0u8, 0u8); 4], 0u8);
         let mut switches = ([(0u8, 0u8); 4], 0u8);
         for &(side, slot, kind) in &items[..k] {
@@ -6210,9 +6230,9 @@ self.trigger_emergency_exits();
         // (sim/battle.ts runAction queue.sort); other rngs keep tied moves in
         // queue order.
         if self.rng.is_oracle_keyed() {
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             let _ = crate::order::resort_remaining(self, order, idx, &keys, Some(&mut rng));
-            self.rng = rng;
+            self.restore_rng(rng);
             return;
         }
         let _ = crate::order::resort_remaining(self, order, idx, &keys, None);
@@ -6447,9 +6467,9 @@ self.trigger_emergency_exits();
         self.ps_resort_get_targets(&acts[..k]);
         // queue.sort(): PS's speedSort, tie shuffles applied.
         let keys = self.turn_keys;
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         let _ = crate::order::resort_remaining(self, order, idx, &keys, Some(&mut rng));
-        self.rng = rng;
+        self.restore_rng(rng);
     }
 
     /// `originalTarget` of every move action (sim/battle-queue.ts
@@ -6829,7 +6849,7 @@ self.trigger_emergency_exits();
             self.ps_update_speed_all();
             self.ps_resort_get_targets(&acts[..k]);
         }
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         let mut keys = crate::order::TurnKeys::default();
         #[allow(unused_mut)]
         let mut order = crate::order::action_order_keyed(self, p1_choices, p2_choices, &mut rng, &mut keys);
@@ -6866,7 +6886,7 @@ self.trigger_emergency_exits();
             }
             let _ = crate::order::resort_from(self, &mut order, start, &keys, Some(&mut rng));
         }
-        self.rng = rng;
+        self.restore_rng(rng);
         // Consume Custap Berry for any holder whose `onFractionalPriority`
         // fired this turn. PS `data/items.ts:custapberry` consumes the
         // item in the same evaluation that bumps priority (see PS
@@ -7143,9 +7163,9 @@ self.trigger_emergency_exits();
             if self.side(side).active_mon(slot as usize).map_or(true, crate::item::update_idle) {
                 continue;
             }
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             crate::item::on_after_damage(self, side, slot, &mut rng);
-            self.rng = rng;
+            self.restore_rng(rng);
         }
     }
 
@@ -7986,9 +8006,9 @@ self.trigger_emergency_exits();
             for i in 0..n {
                 keys[i] = if tr { acts[i].0 as i64 } else { -(acts[i].0 as i64) };
             }
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             crate::order::ps_speed_sort(&mut keys[..n], &mut acts[..n], |a, b| rng.speed_sort_draw(a, b));
-            self.rng = rng;
+            self.restore_rng(rng);
         }
         for &(_, side, actor_slot, team_index) in &acts[..n] {
             let opp_choices = match side {
@@ -8190,9 +8210,9 @@ self.trigger_emergency_exits();
             self.unnerve_unstarted |= 1 << (side as u8 * 2 + slot);
         }
         for &(_, side, slot) in &entered[..n] {
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             crate::item::on_after_damage(self, side, slot, &mut rng);
-            self.rng = rng;
+            self.restore_rng(rng);
         }
         self.unnerve_unstarted = 0;
         if speed_order.1 > 0 {
@@ -8305,9 +8325,9 @@ self.trigger_emergency_exits();
         // brought into range is eaten, after their lines (data/items.ts oranberry).
         for &(side, slot) in &speed_order.0[..speed_order.1] {
             if entered[..n].iter().any(|e| (e.1, e.2) == (side, slot)) {
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, side, slot, &mut rng);
-                self.rng = rng;
+                self.restore_rng(rng);
             }
         }
     }
@@ -12294,9 +12314,9 @@ self.trigger_emergency_exits();
                         c = def_cur - 1;
                         pmon!(self, "-activate", tside, tslot, "|move: Endure");
                     }
-                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    let mut rng = self.lend_rng();
                     let out = crate::item::on_before_damage(self, tside, tslot, c, &mut rng).unwrap_or(c);
-                    self.rng = rng;
+                    self.restore_rng(rng);
                     out
                 };
                 if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
@@ -12357,7 +12377,7 @@ self.trigger_emergency_exits();
                 // OHKO move, rolled before DamagingHit (data/items.ts kingsrock,
                 // sim/battle-actions.ts secondaries).
                 {
-                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    let mut rng = self.lend_rng();
                     rng.set_decision(RngDecision::Secondary);
                     if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0) {
                         apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
@@ -12365,7 +12385,7 @@ self.trigger_emergency_exits();
                         // The KO'd target still rolls; the flinch has no one to stop.
                         let _ = rng.percent_1_100();
                     }
-                    self.rng = rng;
+                    self.restore_rng(rng);
                 }
                 self.apply_destiny_bond_counter_faint(actor_side, actor_slot, tside, tslot);
                 // The hit's DamagingHit and AfterMoveSecondary run as for any other move
@@ -14150,9 +14170,9 @@ self.trigger_emergency_exits();
             let (order, k) = self.update_event_order();
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
                 self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
-                self.rng = rng;
+                self.restore_rng(rng);
             }
         }
 
@@ -14359,9 +14379,9 @@ self.trigger_emergency_exits();
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
         }
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         crate::item::eat_effect(self, side, slot, berry, &mut rng, of.filter(|&o| o != (side, slot)));
-        self.rng = rng;
+        self.restore_rng(rng);
         // eatItem's EatItem event after the berry's Eat (sim/pokemon.ts eatItem):
         // Ripen, Cud Chew's re-eat schedule, Cheek Pouch.
         crate::item::on_eat_item_event(self, side, slot, berry, of.filter(|&o| o != (side, slot)));
@@ -14847,9 +14867,9 @@ self.trigger_emergency_exits();
             // which restores PP and says so (data/items.ts leppaberry onEat).
             if item == data::item_id::LEPPABERRY && self.side(ts).active_mon(tslot as usize).is_some() {
                 self.p_tag(crate::protocol::step::EFFECTS, ts, tslot);
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::item::eat_effect(self, ts, tslot, item, &mut rng, Some((ctx.actor_side, ctx.actor_slot)));
-                self.rng = rng;
+                self.restore_rng(rng);
             }
             return;
         }
@@ -14858,9 +14878,9 @@ self.trigger_emergency_exits();
             if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                 t.ate_berry = true;
             }
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             crate::item::eat_effect(self, ts, tslot, item, &mut rng, Some((ctx.actor_side, ctx.actor_slot)));
-            self.rng = rng;
+            self.restore_rng(rng);
             // fling onHit's runEvent('EatItem') (data/moves.ts fling).
             crate::item::on_eat_item_event(self, ts, tslot, item, Some((ctx.actor_side, ctx.actor_slot)));
         } else if item == data::item_id::WHITEHERB {
@@ -16106,9 +16126,9 @@ self.trigger_emergency_exits();
             // borrow (mirrors apply_secondary_effect's pattern). Veto
             // predicates inside `on_before_damage` STAY there — do not
             // lift ahead of the draw (PsGen5 discipline).
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             let out = crate::item::on_before_damage(self, ctx.tside, ctx.tslot, capped, &mut rng).unwrap_or(capped);
-            self.rng = rng;
+            self.restore_rng(rng);
             out
         };
         (hit_sub, effective_dmg)
@@ -16474,9 +16494,9 @@ self.trigger_emergency_exits();
                             && (u.item_id == u16::MAX || u.effective_item_id() == u16::MAX))
                 });
                 if !ignoring {
-                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    let mut rng = self.lend_rng();
                     crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
-                    self.rng = rng;
+                    self.restore_rng(rng);
                 }
                 crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
                 crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
@@ -16970,7 +16990,7 @@ self.trigger_emergency_exits();
         let decision = crate::secondary::should_run_secondary_block(self, &ctx.attacker, m, alive_post, hit_sub);
         self.p_tag(crate::protocol::step::SECONDARY, ctx.tside, ctx.tslot);
         if decision != crate::secondary::SecondaryProcDecision::Skip {
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             // The keyed context set at the loop top travelled in with the
             // mem::replace; tag the decision so percent draws here key as
             // Secondary (not the Accuracy set before the accuracy roll).
@@ -17008,9 +17028,9 @@ self.trigger_emergency_exits();
                     let _ = rng.percent_1_100();
                 }
             }
-            self.rng = rng;
+            self.restore_rng(rng);
         } else if sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug) {
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             rng.set_decision(RngDecision::Secondary);
             if !hit_sub {
                 apply_flinch_item_secondary(self, ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, m.slug, &mut rng);
@@ -17018,7 +17038,7 @@ self.trigger_emergency_exits();
                 // A Substitute's null target still rolls (sim/battle-actions.ts secondaries).
                 let _ = rng.percent_1_100();
             }
-            self.rng = rng;
+            self.restore_rng(rng);
         }
 
         if ctx.move_id == data::move_id::FLING {
@@ -17185,9 +17205,9 @@ self.trigger_emergency_exits();
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
                     continue;
                 }
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
-                self.rng = rng;
+                self.restore_rng(rng);
                 if self.plog() {
                     self.p_downed_ability_update(s, sl);
                 }
@@ -17502,9 +17522,9 @@ self.trigger_emergency_exits();
             matches!(d.effective_ability_id(), data::ability_id::ROUGHSKIN | data::ability_id::IRONBARBS)
         });
         if classes & 0b001 != 0 && order1 {
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
-            self.rng = rng;
+            self.restore_rng(rng);
         }
         // Defender's held item reacts to the contact hit — Rocky Helmet (1/6
         // max HP recoil). Contact-only, attacker not Magic-Guarded. PS
@@ -17524,9 +17544,9 @@ self.trigger_emergency_exits();
                     u16::MAX,
                 )
             {
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
-                self.rng = rng;
+                self.restore_rng(rng);
             }
             // Sand Spit / Seed Sower changed the field while the PRNG was lent
             // out: setWeather / setTerrain's eachEvent speed sort (sim/field.ts)
@@ -17553,9 +17573,9 @@ self.trigger_emergency_exits();
             // The attacker's onSourceDamagingHit (Poison Touch, Toxic Chain)
             // comes after the target's own handlers (sim/battle.ts findEventHandlers).
             if crate::ability::damaging_hit_has_handler(u16::MAX, attacker_ability) {
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, false, attacker_ability);
-                self.rng = rng;
+                self.restore_rng(rng);
             }
         }
     }
@@ -20921,9 +20941,9 @@ self.trigger_emergency_exits();
         if user_update_due {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
-            self.rng = rng;
+            self.restore_rng(rng);
         }
         let mut hit_targets = [(actor_side, 255u8); 3];
         let mut n_hit_targets = 0;
@@ -21505,10 +21525,10 @@ self.trigger_emergency_exits();
         } else {
             mon.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX)
         };
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         let src = crate::order::quick_fractional_source(self, side, actor_slot, move_id, &mut rng);
         let fired = src != 0;
-        self.rng = rng;
+        self.restore_rng(rng);
         // quickdraw / quickclaw onFractionalPriority's `-activate`, for the
         // one that fired.
         if fired && self.plog() {
@@ -23029,10 +23049,10 @@ self.trigger_emergency_exits();
         // Quick Claw on the Encore user's draw context, as at the PS site),
         // and the slot's fractional key is recomputed for the forced move,
         // so insertChoice and the re-sort below use it.
-        let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+        let mut rng = self.lend_rng();
         let src = crate::order::quick_fractional_source(self, ts, tslot, mid, &mut rng);
         let quick = src != 0;
-        self.rng = rng;
+        self.restore_rng(rng);
         // quickdraw / quickclaw onFractionalPriority's `-activate`, after
         // Encore's `-start`.
         if quick {
@@ -24354,9 +24374,9 @@ self.trigger_emergency_exits();
             }
             let capped = if endured { self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp - 1) } else { dmg };
             // spreadDamage's onDamage: Focus Band, Focus Sash (data/items.ts).
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+            let mut rng = self.lend_rng();
             let capped = crate::item::on_before_damage(self, tside, tslot, capped, &mut rng).unwrap_or(capped);
-            self.rng = rng;
+            self.restore_rng(rng);
             // The HP the hit took: what Innards Out deals back (data/abilities.ts
             // innardsout onDamagingHit's `damage`).
             let mut lost = 0;
@@ -24389,9 +24409,9 @@ self.trigger_emergency_exits();
             // (data/mods/champions/scripts.ts hitStepMoveHitLoop; data/items.ts oranberry).
             let (order, k) = self.actives_by_speed();
             for &(s, sl) in &order[..k] {
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
-                self.rng = rng;
+                self.restore_rng(rng);
             }
             // AfterMoveSecondary: the target's Berserk / Anger Shell (ability) before its
             // Red Card (item).
@@ -25038,9 +25058,9 @@ self.trigger_emergency_exits();
                 rf::GRASSY => self.grassy_terrain_heal(side, slot),
                 rf::CURES if cures => {
                     self.p_res(5, 3, Some((side, slot)));
-                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    let mut rng = self.lend_rng();
                     crate::ability::on_residual_cures(self, side, slot, &mut rng);
-                    self.rng = rng;
+                    self.restore_rng(rng);
                 }
                 rf::ITEM5 => {
                     self.p_res(5, 4, Some((side, slot)));
@@ -25180,9 +25200,9 @@ self.trigger_emergency_exits();
                 rf::UPROAR => self.uproar_residual(side, slot),
                 rf::ABIL28 if abil => {
                     self.p_res(28, 2, Some((side, slot)));
-                    let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                    let mut rng = self.lend_rng();
                     crate::ability::on_residual(self, side, slot, &mut rng);
-                    self.rng = rng;
+                    self.restore_rng(rng);
                 }
                 rf::ITEM28 => {
                     self.p_res(28, 3, Some((side, slot)));
@@ -31110,9 +31130,9 @@ self.trigger_emergency_exits();
                 // at exactly 1/2 HP must eat its Sitrus — the engine left it
                 // unhealed). mem::replace swaps self.rng across the &mut self
                 // borrow exactly like the in-combat hit path (Starf draws RNG).
-                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
+                let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
-                self.rng = rng;
+                self.restore_rng(rng);
             }
             data::move_id::PAINSPLIT => {
                 // PS data/moves.ts:painsplit onHit: averages user + target
