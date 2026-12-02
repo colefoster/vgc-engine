@@ -117,6 +117,7 @@ fn receiver_takes_the_fainted_allys_ability() {
     assert_eq!(log[faint + 1], "|-ability|p1a: Passimian|Intimidate|Receiver|[from] ability: Receiver|[of] p1b: Incineroar");
     // The same fainted ally never fires it twice (a later switch-in beside it).
     b.p1.team[0].ability_override = data::ability_id::RECEIVER;
+    b.p1.team[0].sync_ability();
     b.step(&[mv(0, 0, None), Choice::Pass { actor_slot: 1 }], &[mv(0, 0, Some(t(SideRef::P1, 0))), mv(1, 0, None)]);
     assert_eq!(b.p1.team[0].effective_ability_id(), data::ability_id::RECEIVER);
 }
@@ -130,6 +131,7 @@ fn receiver_ignores_noreceiver_abilities() {
     let mut b = doubles(p1, p2, 3);
     b.p1.team[1].current_hp = 1;
     b.p1.team[1].ability_override = data::ability_id::TRACE;
+    b.p1.team[1].sync_ability();
     b.step(&[mv(0, 0, None), mv(1, 0, None)], &[mv(0, 0, Some(t(SideRef::P1, 1))), mv(1, 0, None)]);
     assert!(b.p1.team[1].fainted);
     assert_eq!(b.p1.team[0].effective_ability_id(), data::ability_id::RECEIVER);

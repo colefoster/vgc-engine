@@ -1207,6 +1207,7 @@ pub fn on_attacker_contact_hit(
                 .active_mon_mut(target_slot as usize)
             {
                 t.item_id = u16::MAX;
+                t.sync_item();
                 t.sync_can_mega_evolve();
             }
             if let Some(a) = battle
@@ -1214,6 +1215,7 @@ pub fn on_attacker_contact_hit(
                 .active_mon_mut(attacker_slot as usize)
             {
                 a.item_id = barb_id;
+                a.sync_item();
                 a.sync_can_mega_evolve();
             }
         }
@@ -1583,9 +1585,9 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.flush_foe_boost_copies();
     }
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
-    let mut rng = std::mem::replace(battle.rng_mut(), crate::rng::Rng::Splitmix(0));
+    let mut rng = battle.lend_rng();
     on_after_damage(battle, side, slot, &mut rng);
-    *battle.rng_mut() = rng;
+    battle.restore_rng(rng);
 }
 
 /// Terrain seed dispatch — consumes the holder's seed if it's currently
