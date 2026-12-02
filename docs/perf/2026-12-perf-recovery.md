@@ -17,7 +17,7 @@ which are deterministic.
 | `36e9c43e` (0.6.x) | 4,212 | | 40,539 | 12,886 |
 | `main` (0.7.0, `12b51396`) | 5,824 | +38% | 56,728 | 20,180 |
 | PR #2 (`85250620`) | 4,790 | +14% | 45,265 | 18,757 |
-| derived-state caches (PR #3) | see second pass | | 40,566 | |
+| derived-state caches (PR #7) | see second pass | | 40,566 | |
 
 So PR #2 took 18% less time per step than `main` but was still 14% short
 of `36e9c43e`; see "What is left" and "Second pass" below. The `PS_RNG=1`
@@ -126,7 +126,7 @@ The `ps-rng` gates on the final commit (unraid `vgc-parity`):
 
 ## Second pass: derived-state caches (2026-12-02)
 
-PR #3 follows the suggestion above: cache each mon's effective ability and
+PR #7 follows the suggestion above: cache each mon's effective ability and
 item, invalidated where they change, plus a few smaller cuts. Output is
 unchanged.
 
@@ -134,7 +134,7 @@ unchanged.
 |---|---:|---:|---:|---:|---:|
 | `36e9c43e` (0.6.x) | 4,120 | | 40,539 | 2,598 | 12,898 |
 | `main` (`85250620`, PR #2) | 4,758 | +15% | 45,265 | 3,376 | 18,734 |
-| PR #3 (`839dfc27`) | 4,320 | +5% | 40,566 | 2,960 | 18,201 |
+| PR #7 (`839dfc27`) | 4,320 | +5% | 40,566 | 2,960 | 18,201 |
 
 ns/step: `perf_bench --battles 5000` pinned to P-core 4 (sibling idle),
 median of 7 alternating runs per pair, two pairs per build averaged. The box
@@ -144,7 +144,7 @@ heavier load was about 2x slower for every build but kept the ratios (+4% and
 `perf_bench --battles 1000`; L1i misses are cachegrind's simulation of a
 32 KB 8-way L1i for `--battles 500`. Both are deterministic.
 
-So PR #3 takes 9% less time per step than `main` and is about 5% above
+So PR #7 takes 9% less time per step than `main` and is about 5% above
 `36e9c43e`. Instructions per step are back to 0.6.x; what remains is
 instruction-cache misses (+14%, see below) and branch mispredicts.
 
@@ -188,7 +188,7 @@ misses).
 
 ### What is left after the second pass
 
-Simulated L1i misses per step: 0.6.x 2,598, PR #3 2,960, `main` 3,376. The
+Simulated L1i misses per step: 0.6.x 2,598, PR #7 2,960, `main` 3,376. The
 extra misses are spread over the large functions that gained mechanics
 (`resolve_move_inner` +85, `resolve_end_of_turn` +69, `apply_self_effects`
 +53, `turn_prologue` +44, `step_one` +42, `faint_forme_cleanup` +31): each
@@ -229,17 +229,17 @@ Same machine, Showdown `16db150a` (`node tools/perf/ps_bench.js`,
 
 | measure | vgc-engine | Showdown | ratio |
 |---|---:|---:|---:|
-| one thread, fresh random teams per battle | 7,892 ns/step (PR #2); 7,083 (PR #3) | 2,386,057 ns/turn | **302x; 337x** |
-| one thread, `perf_bench` fixed teams | 4,790 ns/step (PR #2); 4,320 (PR #3) | 2,200,000-2,250,000 ns/turn | about 460x; about 515x |
+| one thread, fresh random teams per battle | 7,892 ns/step (PR #2); 7,083 (PR #7) | 2,386,057 ns/turn | **302x; 337x** |
+| one thread, `perf_bench` fixed teams | 4,790 ns/step (PR #2); 4,320 (PR #7) | 2,200,000-2,250,000 ns/turn | about 460x; about 515x |
 | 16 threads vs 16 processes, steps/turns per second | 1,075,911 | 1,461 | 560-740x |
 
 The 16-core row varies with other load on the shared box: two runs gave 559x
 and 736x.
 
-The PR #3 engine figures are the `random` row of `perf_matrix --st-battles
+The PR #7 engine figures are the `random` row of `perf_matrix --st-battles
 2000` (mean ns/step, median of 3 runs pinned to P-core 4) and the
 `perf_bench` median above, against the Showdown figures measured for PR #2.
-Showdown was rerun alongside on the PR #3 day, but the box was busy with other
+Showdown was rerun alongside on the PR #7 day, but the box was busy with other
 jobs and it came out 39% slower (3.31 ms/turn), which would overstate the
 ratio. The 16-core row was not rerun.
 
