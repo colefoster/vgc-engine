@@ -619,8 +619,26 @@ fn full_happiness() -> u8 {
 }
 
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
+/// One bit per species id that some `MEGA_STONES` row turns into, so
+/// [`mega_base_species`] rejects the (usual) non-Mega species without the
+/// linear scan.
+const MEGA_FORMES: [u64; data::SPECIES.len() / 64 + 1] = {
+    let mut mask = [0u64; data::SPECIES.len() / 64 + 1];
+    let mut i = 0;
+    while i < data::MEGA_STONES.len() {
+        let id = data::MEGA_STONES[i].mega_species_id as usize;
+        mask[id / 64] |= 1 << (id % 64);
+        i += 1;
+    }
+    mask
+};
+
 /// The Mega forme `species_id` came from, when it is one.
 pub(crate) fn mega_base_species(species_id: u16) -> Option<u16> {
+    let id = species_id as usize;
+    if MEGA_FORMES.get(id / 64).map_or(true, |w| w >> (id % 64) & 1 == 0) {
+        return None;
+    }
     data::MEGA_STONES.iter().find(|m| m.mega_species_id == species_id).map(|m| m.base_species_id)
 }
 
