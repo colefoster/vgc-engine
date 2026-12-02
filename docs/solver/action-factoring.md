@@ -112,7 +112,8 @@ a learned leaf, not from action factoring.
   doubles teams drawn from a pool that mixes listed and unlisted traits. Half
   are endgames with the bench fainted. Joint actions are random, and so is
   the record seed. The default test runs 80 cells. The `#[ignore]` run covers
-  20 × 200 cells.
+  20 × 200 cells (cap 50k combinations): 1,037 engaged cells, all exact;
+  2,993 refused (2026-12-02).
 - Unit fixtures: one test per gate rule (`factoring::tests`). Exactness
   fixtures cover four-way attacks, faint-before-acting, Protect, a switch, a
   secondary and battle-ending cells. The gate is load-bearing: on Life Orb +
