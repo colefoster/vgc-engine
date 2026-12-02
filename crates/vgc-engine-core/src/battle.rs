@@ -24500,7 +24500,12 @@ self.trigger_emergency_exits();
             }
         }
         // The abilities' handlers (subOrder 7) and the items' (8) by Speed, then subOrder.
-        let (group, g) = self.res_group(&[rf::ABIL29, rf::ITEM29]);
+        const FAMS29: [u8; 2] = [rf::ABIL29, rf::ITEM29];
+        let few = self.res_group_few(&FAMS29, |m, fam| match fam {
+            rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH),
+            _ => m.item_id == data::item_id::WHITEHERB,
+        });
+        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS29));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
@@ -24937,7 +24942,17 @@ self.trigger_emergency_exits();
         // on_residual_cures acts on these alone: skip it without them.
         let cures = self.plog()
             || self.any_active_ability(|a| matches!(a, data::ability_id::SHEDSKIN | data::ability_id::HYDRATION | data::ability_id::HEALER));
-        let (group, g) = self.res_group(&[rf::GRASSY, rf::CURES, rf::ITEM5]);
+        const FAMS: [u8; 3] = [rf::GRASSY, rf::CURES, rf::ITEM5];
+        let grassy = matches!(self.terrain, crate::terrain::Terrain::Grassy) && !self.terrain_set_in_residual;
+        let few = self.res_group_few(&FAMS, |m, fam| match fam {
+            rf::GRASSY => grassy,
+            rf::CURES => {
+                cures
+                    && matches!(m.effective_ability_id(), data::ability_id::SHEDSKIN | data::ability_id::HYDRATION | data::ability_id::HEALER)
+            }
+            _ => matches!(m.item_id, data::item_id::LEFTOVERS | data::item_id::BLACKSLUDGE),
+        });
+        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
@@ -25054,7 +25069,29 @@ self.trigger_emergency_exits();
                         | data::ability_id::BADDREAMS
                 )
             });
-        let (group, g) = self.res_group(&[rf::UPROAR, rf::ABIL28, rf::ITEM28]);
+        const FAMS: [u8; 3] = [rf::UPROAR, rf::ABIL28, rf::ITEM28];
+        // res_faint_events runs between these handlers; the fast path needs it inert.
+        let few = if self.receiver_possible == Some(false) {
+            self.res_group_few(&FAMS, |m, fam| match fam {
+                rf::UPROAR => m.volatiles.has(crate::pokemon::VolatileKind::Uproar),
+                rf::ABIL28 => {
+                    abil && matches!(
+                        m.effective_ability_id(),
+                        data::ability_id::PICKUP
+                            | data::ability_id::CUDCHEW
+                            | data::ability_id::SLOWSTART
+                            | data::ability_id::HARVEST
+                            | data::ability_id::SPEEDBOOST
+                            | data::ability_id::MOODY
+                            | data::ability_id::BADDREAMS
+                    )
+                }
+                _ => matches!(m.item_id, data::item_id::STICKYBARB | data::item_id::FLAMEORB | data::item_id::TOXICORB),
+            })
+        } else {
+            None
+        };
+        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
@@ -25332,8 +25369,14 @@ self.trigger_emergency_exits();
         // `active_mon` for Magic Guard / Poison Heal / Heatproof.
         let dot_bits = self.residual_index.status_dot & self.status_dot_at_residual;
         // In the residual list's order; each handler's faintMessages can end
-        // the battle (sim/battle.ts fieldEvent).
-        let (order, k) = self.res_order(rf::STATUS);
+        // the battle (sim/battle.ts fieldEvent). A lone holder needs no sort:
+        // the loop skips every other slot before doing anything.
+        let (order, k) = if dot_bits.count_ones() == 1 {
+            let a = dot_bits.trailing_zeros() as u8;
+            ([(if a < 2 { SideRef::P1 } else { SideRef::P2 }, a & 1); 4], 1)
+        } else {
+            self.res_order(rf::STATUS)
+        };
         for &(side, slot) in &order[..k] {
             let abs_slot = ResidualIndex::abs_slot(side, slot);
             if (dot_bits >> abs_slot) & 1 == 0 {
@@ -26443,6 +26486,43 @@ self.trigger_emergency_exits();
             }
         }
         (out, m)
+    }
+
+    /// [`Battle::res_group`]'s list when at most one of its handlers can act,
+    /// without the Speed sort: `acts(mon, family)` says whether that family's
+    /// handler can do anything for the mon (a `false` must be a sure no-op,
+    /// and stay one while the other handlers run). With one acting handler
+    /// the order can't change the result, so this lists just that one;
+    /// `None` (use `res_group`) when two or more can act, when a protocol log
+    /// is kept (its residual bookkeeping reads every handler) or when the
+    /// battle is already decided (the caller's loop would stop at the
+    /// first entry, whichever it is).
+    #[inline(always)]
+    fn res_group_few(
+        &self,
+        fams: &[u8],
+        acts: impl Fn(&Pokemon, u8) -> bool,
+    ) -> Option<([(u8, SideRef, u8); 12], usize)> {
+        if self.plog() || self.eot_decided() {
+            return None;
+        }
+        let mut out = [(0u8, SideRef::P1, 0u8); 12];
+        let mut m = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) as u8 {
+                let Some(mon) = self.side(side).active_mon(slot as usize) else { continue };
+                for &fam in fams {
+                    if acts(mon, fam) {
+                        if m == 1 {
+                            return None;
+                        }
+                        out[0] = (fam, side, slot);
+                        m = 1;
+                    }
+                }
+            }
+        }
+        Some((out, m))
     }
 
     /// Whether a live active has an effective ability `f` accepts.
