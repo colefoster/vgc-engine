@@ -7085,6 +7085,12 @@ self.trigger_emergency_exits();
     }
 
     fn update_hp_berries(&mut self) {
+        // Nothing to run when every active is idle: skip the speed sort. The
+        // loop below only mutates state through a non-idle holder, so an
+        // all-idle field is a no-op either way.
+        if !self.any_active_update_pending() {
+            return;
+        }
         // eachEvent('Update') runs the actives in speed order (sim/battle.ts eachEvent).
         let (order, k) = self.update_event_order();
         for &(side, slot) in &order[..k] {
@@ -24750,6 +24756,10 @@ self.trigger_emergency_exits();
                 due |= 1 << (tside as usize * 2 + tslot);
             }
         }
+        // No hit due: the loop below only acts on `due` slots.
+        if due == 0 {
+            return;
+        }
         let (order, k) = self.res_order(rf::FUTURE);
         for &(tside, tslot) in &order[..k] {
             let tslot = tslot as usize;
@@ -24808,6 +24818,11 @@ self.trigger_emergency_exits();
         //    cancelled by Heal Block on the receiver (PS `onTryHeal`); skipped
         //    if the slot is empty or its occupant fainted.
         // PR-EOT1: hoist `active_count`.
+        // No Wish pending in a slot the order lists: the loop below is a no-op.
+        let n = self.format().active_count().min(2);
+        if self.wish_pending.iter().all(|w| w[..n].iter().all(Option::is_none)) {
+            return;
+        }
         let (order, k) = self.res_order(rf::WISH);
         for &(wside, wslot) in &order[..k] {
             let wslot = wslot as usize;
@@ -26657,6 +26672,16 @@ self.trigger_emergency_exits();
                     && self.handler_speed(sd, sl) >= veil
             })
         })
+    }
+
+    /// Whether some active slot that [`Battle::actives_by_speed`] lists is
+    /// not [`crate::item::update_idle`].
+    #[inline(always)]
+    fn any_active_update_pending(&self) -> bool {
+        let n = self.format().active_count().min(2);
+        [SideRef::P1, SideRef::P2]
+            .into_iter()
+            .any(|side| (0..n).any(|slot| self.side(side).active_mon(slot).is_some_and(|m| !crate::item::update_idle(m))))
     }
 
     /// The active slots in PS `speedSort` order by action speed (Trick
