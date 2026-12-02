@@ -236,6 +236,11 @@ impl Side {
 
     /// True if every Pokémon on the team has fainted.
     pub fn is_defeated(&self) -> bool {
+        // A living active mon is the usual answer, and cheaper to find than
+        // a walk over the whole team; the result is the same.
+        if self.active.iter().any(|&i| self.team.get(i as usize).is_some_and(|m| m.is_alive())) {
+            return false;
+        }
         self.team.iter().all(|m| !m.is_alive())
     }
 
