@@ -52,3 +52,73 @@ jobs:
         run: cargo test -p vgc-engine-conformance --features ps-rng --test ps_suite
       - name: Save/load differential
         run: cargo test -p vgc-engine-conformance --features ps-rng --test save_load
+
+  # Fails when perf_bench's instructions/step grow more than 5% over the base
+  # commit's (PR base, or the previous main for a push), both built here.
+  # tools/perf/ci_guard.sh explains why it counts instructions rather than
+  # timing. The perf-regression-ok label turns a failure into a warning.
+  perf-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    env:
+      CARGO_TERM_COLOR: always
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Fetch @pkmn/dex JSON (localdex 0.1.1)
+        run: |
+          dex="$RUNNER_TEMP/localdex"
+          mkdir -p "$dex"
+          curl -fsSL https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz | tar xz -C "$dex"
+          cd "$dex/package/data"
+          sha256sum -c <<'SUMS'
+          5df2a9f82d0fa9aac45d3e10658337aaa3479a0ef36f44c88654b474f9f00279  abilities.json
+          f2d802b82db287773ae995bc13da3d5fcc0d7d6bdb7cf1126a6183421d868ceb  items.json
+          5ea968c2e1007119eff7b1b866266d8198a09b0449662992fd2f06932b06f538  learnsets.json
+          0042d1bbb34966aa9447efac380d8120df320ef33083b72f0c37ffdde6c27c9d  moves.json
+          16b38cbc1d0e0f14d13b0577b051ab4823e6e4b1b57dea4384e4ac0856cc58b1  pokedex.json
+          538c8e9dc921ec3d77d403e87a7524446d7c5e9bfaac10fdc3a03ff648aadce2  typechart.json
+          SUMS
+          echo "VGC_DEX_DIR=$dex/package/data" >> "$GITHUB_ENV"
+
+      - name: Install valgrind
+        run: sudo apt-get update -q && sudo apt-get install -y -q valgrind
+
+      - name: Build head and base perf_bench
+        run: |
+          if [ -z "$BASE_SHA" ] || ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            echo "No base commit to compare against; skipping."
+            echo "SKIP_GUARD=1" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          cargo build --release -p vgc-engine-golden --example perf_bench
+          cp target/release/examples/perf_bench "$RUNNER_TEMP/perf_bench_head"
+          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/base" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
+            cargo build --release -p vgc-engine-golden --example perf_bench)
+          cp target/release/examples/perf_bench "$RUNNER_TEMP/perf_bench_base"
+
+      # Labels are read now, not from the event, so re-running the job after
+      # adding perf-regression-ok picks it up.
+      - name: Compare instructions per step
+        if: env.SKIP_GUARD != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          ALLOW=0
+          if [ -n "$PR" ] && gh api "repos/$GITHUB_REPOSITORY/issues/$PR/labels" --jq '.[].name' | grep -qx perf-regression-ok; then
+            ALLOW=1
+          fi
+          ALLOW=$ALLOW tools/perf/ci_guard.sh "$RUNNER_TEMP/perf_bench_base" "$RUNNER_TEMP/perf_bench_head"
