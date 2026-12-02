@@ -26016,11 +26016,24 @@ self.trigger_emergency_exits();
     /// (data/moves.ts attract condition), at the Update after an action.
     #[inline]
     pub(crate) fn attract_update(&mut self) {
-        let n = self.format().active_count() as u8;
-        if self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract) {
+        use crate::pokemon::VolatileKind as V;
+        // One pass over the actives for both checks; Attract's Update only
+        // clears volatiles, so it can't add the Syrup Bomb one checked here.
+        let n = self.format().active_count();
+        let mut present = 0u64;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                if let Some(m) = self.side(side).active_mon(slot) {
+                    present |= m.volatiles.present;
+                }
+            }
+        }
+        if present & (1u64 << V::Attract as u8) != 0 {
             self.attract_update_cold(false);
         }
-        self.syrup_bomb_update();
+        if present & (1u64 << V::SyrupBomb as u8) != 0 {
+            self.syrup_bomb_update();
+        }
     }
 
     /// The actives in eachEvent's order: by Speed, and under `ps-rng` by the cached
