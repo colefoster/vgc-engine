@@ -2527,6 +2527,11 @@ impl Battle {
                     }
                 }
             }
+            // Branch-free check first: the walk below mispredicts on `fainted`
+            // for every mon, and almost never finds one to regress.
+            if !self.side(side).team.iter().fold(false, |a, m| a | (m.fainted & m.terastallized)) {
+                continue;
+            }
             for i in 0..self.side(side).team.len() {
                 let m = &mut self.side_mut(side).team[i];
                 if !(m.fainted && m.terastallized) {
