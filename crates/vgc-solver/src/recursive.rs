@@ -951,100 +951,13 @@ impl<'a, 'b> MatrixGame for RecursiveGame<'a, 'b> {
         past_deadline(self.state)
     }
     fn payoff(&mut self, i: usize, j: usize) -> f64 {
-        // `exact_hp` forces fully-lossless enumerate opts regardless of the
-        // lossy fields — every damaging hit expands to all 16 damage rolls so
-        // survivor HP is preserved exactly. Paired with the thread-local
-        // `set_ko_split_disabled(true)` (segments off) + `set_joint_collapse_
-        // disabled(true)` (tensor off) set by `ExactHpGuard`, this is the exact
-        // reference-oracle enumeration path.
-        let opts = if self.state.cfg.exact_hp {
-            EnumerateOpts { lossy_damage_3bucket: false, auto_lossy_damage_threshold: None }
-        } else {
-            EnumerateOpts {
-                lossy_damage_3bucket: self.state.cfg.lossy_damage_3bucket,
-                auto_lossy_damage_threshold: self.state.cfg.auto_lossy_damage_threshold,
-            }
-        };
-        // Per-slot Choice arrays for this joint action pair. Length =
-        // active_count on each side (1 for singles, 2 for doubles).
-        let row_joint: &[Choice] = &self.row_choices[i];
-        let col_joint: &[Choice] = &self.col_choices[j];
         if past_deadline(self.state) {
             return 0.0;
         }
-        self.state.stats.cells += 1;
-        let t0 = Instant::now();
-        let frontier = if let Some(n) = self.state.cfg.chance_samples {
-            let f = crate::sampled::enumerate_outcomes_sampled(
-                self.battle, row_joint, col_joint, crate::sampled::node_seed(self.state.cfg.record_seed, self.node_hash), n);
-            self.state.stats.sampled_cells += 1;
-            self.state.stats.samples += f.raw_combos as u64;
-            f
-        } else if self.state.cfg.outcome_classes {
-            let cc = self.state.cfg.chance_compression.unwrap_or_default();
-            let (f, dropped, rep) = crate::compress::enumerate_outcomes_classes(
-                self.battle, row_joint, col_joint, self.state.cfg.record_seed, cc);
-            let st = &mut *self.state.stats;
-            st.chance_mass_dropped_max = st.chance_mass_dropped_max.max(dropped);
-            st.chance_mass_dropped_sum += dropped;
-            st.cells_dropped_over_5pct += (dropped > 0.05) as u64;
-            use crate::compress::ClassFallback as F;
-            match rep.fallback {
-                Some(why) => {
-                    st.class_fallbacks += 1;
-                    match why {
-                        F::Unclassified => st.class_fallback_unclassified += 1,
-                        F::Focus => st.class_fallback_focus += 1,
-                        F::RollCoupledHp => st.class_fallback_roll_hp += 1,
-                        F::DamageReading => st.class_fallback_damage_reading += 1,
-                    }
-                }
-                None if rep.classified_sites > 0 => {
-                    st.class_cells += 1;
-                    st.class_sites += rep.classified_sites as u64;
-                    st.class_count += rep.classes as u64;
-                }
-                None => {}
-            }
-            st.class_lazy_unclassified += rep.lazy_unclassified as u64;
-            f
-        } else if let Some(cc) = self.state.cfg.chance_compression {
-            let (f, dropped) = crate::compress::enumerate_outcomes_compressed(
-                self.battle, row_joint, col_joint, self.state.cfg.record_seed, cc);
-            let st = &mut *self.state.stats;
-            st.chance_mass_dropped_max = st.chance_mass_dropped_max.max(dropped);
-            st.chance_mass_dropped_sum += dropped;
-            st.cells_dropped_over_5pct += (dropped > 0.05) as u64;
-            f
-        } else if let Some(limit) = self.state.cfg.max_chance_combinations {
-            match crate::enumerate_outcomes_bounded(self.battle, row_joint, col_joint, self.state.cfg.record_seed, opts, Some(limit)) {
-                Ok(frontier) => frontier,
-                Err(_) => {
-                    self.state.stats.chance_cutoffs += 1;
-                    self.any_estimated_child = true;
-                    return leaf_eval(self.state, self.battle);
-                }
-            }
-        } else if self.state.cfg.use_action_independence_factoring {
-            enumerate_outcomes_factored(
-                self.battle,
-                row_joint,
-                col_joint,
-                self.state.cfg.record_seed,
-                opts,
-            )
-        } else {
-            enumerate_outcomes_with(
-                self.battle,
-                row_joint,
-                col_joint,
-                self.state.cfg.record_seed,
-                opts,
-            )
+        let Some(frontier) = cell_frontier(self.state, self.battle, self.node_hash, &self.row_choices[i], &self.col_choices[j]) else {
+            self.any_estimated_child = true;
+            return leaf_eval(self.state, self.battle);
         };
-        self.state.stats.enumerate_ns += t0.elapsed().as_nanos() as u64;
-        self.state.stats.outcomes += frontier.outcomes.len() as u64;
-        self.state.stats.raw_combos += frontier.raw_combos as u64;
         let mut acc = 0.0;
         for outcome in &frontier.outcomes {
             let child = solve(&outcome.battle, self.depth_remaining, self.state);
@@ -1054,6 +967,151 @@ impl<'a, 'b> MatrixGame for RecursiveGame<'a, 'b> {
             acc += outcome.prob * child.value;
         }
         acc
+    }
+}
+
+/// The outcome frontier of one matrix cell (`row_joint` x `col_joint` at
+/// `battle`) under the configured chance mode, with its stats recorded.
+/// `None` = `max_chance_combinations` refused the cell (the caller
+/// leaf-evaluates `battle` and marks the node estimated).
+fn cell_frontier(
+    state: &mut SolverState,
+    battle: &Battle,
+    node_hash: u64,
+    row_joint: &[Choice],
+    col_joint: &[Choice],
+) -> Option<crate::OutcomeFrontier> {
+    let opts = if state.cfg.exact_hp {
+        EnumerateOpts { lossy_damage_3bucket: false, auto_lossy_damage_threshold: None }
+    } else {
+        EnumerateOpts {
+            lossy_damage_3bucket: state.cfg.lossy_damage_3bucket,
+            auto_lossy_damage_threshold: state.cfg.auto_lossy_damage_threshold,
+        }
+    };
+    state.stats.cells += 1;
+    let t0 = Instant::now();
+    let frontier = if let Some(n) = state.cfg.chance_samples {
+        let f = crate::sampled::enumerate_outcomes_sampled(
+            battle, row_joint, col_joint, crate::sampled::node_seed(state.cfg.record_seed, node_hash), n);
+        state.stats.sampled_cells += 1;
+        state.stats.samples += f.raw_combos as u64;
+        f
+    } else if state.cfg.outcome_classes {
+        let cc = state.cfg.chance_compression.unwrap_or_default();
+        let (f, dropped, rep) = crate::compress::enumerate_outcomes_classes(
+            battle, row_joint, col_joint, state.cfg.record_seed, cc);
+        let st = &mut *state.stats;
+        st.chance_mass_dropped_max = st.chance_mass_dropped_max.max(dropped);
+        st.chance_mass_dropped_sum += dropped;
+        st.cells_dropped_over_5pct += (dropped > 0.05) as u64;
+        use crate::compress::ClassFallback as F;
+        match rep.fallback {
+            Some(why) => {
+                st.class_fallbacks += 1;
+                match why {
+                    F::Unclassified => st.class_fallback_unclassified += 1,
+                    F::Focus => st.class_fallback_focus += 1,
+                    F::RollCoupledHp => st.class_fallback_roll_hp += 1,
+                    F::DamageReading => st.class_fallback_damage_reading += 1,
+                }
+            }
+            None if rep.classified_sites > 0 => {
+                st.class_cells += 1;
+                st.class_sites += rep.classified_sites as u64;
+                st.class_count += rep.classes as u64;
+            }
+            None => {}
+        }
+        st.class_lazy_unclassified += rep.lazy_unclassified as u64;
+        f
+    } else if let Some(cc) = state.cfg.chance_compression {
+        let (f, dropped) = crate::compress::enumerate_outcomes_compressed(
+            battle, row_joint, col_joint, state.cfg.record_seed, cc);
+        let st = &mut *state.stats;
+        st.chance_mass_dropped_max = st.chance_mass_dropped_max.max(dropped);
+        st.chance_mass_dropped_sum += dropped;
+        st.cells_dropped_over_5pct += (dropped > 0.05) as u64;
+        f
+    } else if let Some(limit) = state.cfg.max_chance_combinations {
+        match crate::enumerate_outcomes_bounded(battle, row_joint, col_joint, state.cfg.record_seed, opts, Some(limit)) {
+            Ok(frontier) => frontier,
+            Err(_) => {
+                state.stats.chance_cutoffs += 1;
+                return None;
+            }
+        }
+    } else if state.cfg.use_action_independence_factoring {
+        enumerate_outcomes_factored(
+            battle,
+            row_joint,
+            col_joint,
+            state.cfg.record_seed,
+            opts,
+        )
+    } else {
+        enumerate_outcomes_with(
+            battle,
+            row_joint,
+            col_joint,
+            state.cfg.record_seed,
+            opts,
+        )
+    };
+    state.stats.enumerate_ns += t0.elapsed().as_nanos() as u64;
+    state.stats.outcomes += frontier.outcomes.len() as u64;
+    state.stats.raw_combos += frontier.raw_combos as u64;
+    Some(frontier)
+}
+
+/// One world's solver context for [`crate::belief`]: the frontier of a root
+/// cell, and its children solved by the recursive solver with this world's
+/// TT, stats and scalar leaf. Same code paths as [`RecursiveGame::payoff`].
+pub(crate) struct CellCtx<'a> {
+    pub cfg: &'a SolverConfig,
+    pub leaf: &'a mut dyn FnMut(&Battle) -> f64,
+    pub tt: &'a mut HashMap<u64, SolvedNode>,
+    pub stats: &'a mut SolverStats,
+    pub nodes: &'a mut u64,
+}
+
+impl CellCtx<'_> {
+    fn with_state<R>(&mut self, f: impl FnOnce(&mut SolverState) -> R) -> R {
+        let mut state = SolverState {
+            cfg: self.cfg,
+            leaf: &mut *self.leaf,
+            tt: &mut *self.tt,
+            nodes: *self.nodes,
+            stats: &mut *self.stats,
+            root_pending: false,
+            root_values: None,
+        };
+        let r = f(&mut state);
+        *self.nodes = state.nodes;
+        r
+    }
+
+    /// The deadline or replay budget has tripped.
+    pub(crate) fn aborted(&mut self) -> bool {
+        self.with_state(past_deadline)
+    }
+
+    /// See [`cell_frontier`].
+    pub(crate) fn frontier(&mut self, battle: &Battle, node_hash: u64, row: &[Choice], col: &[Choice]) -> Option<crate::OutcomeFrontier> {
+        self.with_state(|s| cell_frontier(s, battle, node_hash, row, col))
+    }
+
+    /// `battle` solved `depth` plies deep: (P1 value, estimated).
+    pub(crate) fn solve_child(&mut self, battle: &Battle, depth: u32) -> (f64, bool) {
+        self.with_state(|s| {
+            let n = solve(battle, depth, s);
+            (n.value, matches!(n.provenance, Provenance::Estimated(_)))
+        })
+    }
+
+    /// The scalar leaf (chance-limit fallback).
+    pub(crate) fn leaf(&mut self, battle: &Battle) -> f64 {
+        self.with_state(|s| leaf_eval(s, battle))
     }
 }
 

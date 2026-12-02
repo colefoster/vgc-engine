@@ -190,6 +190,7 @@ pub mod endgame;
 pub mod factoring;
 pub mod recursive;
 pub mod worlds;
+pub mod belief;
 pub mod safe_ko;
 #[cfg(feature = "instrumentation")]
 pub mod instrumentation;
@@ -208,6 +209,7 @@ pub use recursive::{
     SolverStats, Truncation,
 };
 pub use worlds::{endgame_solve_worlds, WorldResult, WorldsSolve};
+pub use belief::{bayes_double_oracle, belief_solve, solve_bayes_lp, BayesGame, BayesSolution, BeliefConfig, BeliefSolve, BeliefStats};
 pub use safe_ko::{solve_safe_ko, SafeKoAction, SafeKoConfig, SafeKoResult};
 pub use budget::StopReason;
 
