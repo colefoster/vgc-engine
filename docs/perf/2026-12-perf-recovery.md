@@ -16,11 +16,13 @@ which are deterministic.
 |---|---:|---:|---:|---:|
 | `36e9c43e` (0.6.x) | 4,212 | | 40,539 | 12,886 |
 | `main` (0.7.0, `12b51396`) | 5,824 | +38% | 56,728 | 20,180 |
-| this branch | 4,790 | +14% | 45,265 | 18,757 |
+| PR #2 (`85250620`) | 4,790 | +14% | 45,265 | 18,757 |
+| derived-state caches (PR #3) | see second pass | | 40,566 | |
 
-So the branch takes 18% less time per step than `main` but is still 14% short
-of `36e9c43e`; see "What is left". The `PS_RNG=1` build (`--features ps-rng`,
-Showdown's PRNG and draw order) gains 7%; it is only used for conformance.
+So PR #2 took 18% less time per step than `main` but was still 14% short
+of `36e9c43e`; see "What is left" and "Second pass" below. The `PS_RNG=1`
+build (`--features ps-rng`, Showdown's PRNG and draw order) gains 7%; it is
+only used for conformance.
 
 The default build's output is unchanged: `step_digest` (below) gives the same
 digest as `main` for 3,000 battles in each of its workloads, and the `ps-rng`
@@ -122,6 +124,79 @@ The `ps-rng` gates on the final commit (unraid `vgc-parity`):
 | real replays (`acc psrng F`) | 1,300 / 1,300, BROKEN 0 |
 | `cargo test --workspace --exclude vgc-engine-py` | pass |
 
+## Second pass: derived-state caches (2026-12-02)
+
+PR #3 follows the suggestion above: cache each mon's effective ability and
+item, invalidated where they change, plus a few smaller cuts. Output is
+unchanged.
+
+| build | ns/step | vs `36e9c43e` | instructions/step | simulated L1i misses/step | `PS_RNG=1` ns/step |
+|---|---:|---:|---:|---:|---:|
+| `36e9c43e` (0.6.x) | 4,120 | | 40,539 | 2,598 | 12,898 |
+| `main` (`85250620`, PR #2) | 4,758 | +15% | 45,265 | 3,376 | 18,734 |
+| PR #3 (`839dfc27`) | 4,320 | +5% | 40,566 | 2,960 | 18,201 |
+
+ns/step: `perf_bench --battles 5000` pinned to P-core 4 (sibling idle),
+median of 7 alternating runs per pair, two pairs per build averaged. The box
+was shared with other jobs (load average about 7); a later three-way run under
+heavier load was about 2x slower for every build but kept the ratios (+4% and
++14% against `36e9c43e`). Instructions are cachegrind counts for
+`perf_bench --battles 1000`; L1i misses are cachegrind's simulation of a
+32 KB 8-way L1i for `--battles 500`. Both are deterministic.
+
+So PR #3 takes 9% less time per step than `main` and is about 5% above
+`36e9c43e`. Instructions per step are back to 0.6.x; what remains is
+instruction-cache misses (+14%, see below) and branch mispredicts.
+
+| commit | change | instructions/step |
+|---|---|---:|
+| DamagingHit dispatch | skip `on_damaging_hit_parts` (and the PRNG lend) when neither the target's nor the attacker's ability has a DamagingHit handler | 45,265 -> 44,358 |
+| `lend_rng` / `restore_rng` | forget the `Splitmix(0)` placeholder instead of calling `Rng`'s drop glue | -> 44,041 |
+| effective ability cache | `Pokemon::eff_ability`, refreshed by `sync_ability()` after every write to `ability_id`, `ability_override`, `ability_suppressed`, `transform_base` | -> 41,427 |
+| `is_alive`, foe-boost check | non-short-circuit `&`; compare the pending stage array with zero | -> 41,240 |
+| Neutralizing Gas recompute | write the suppression flag (and refresh the cache) only when it changes | -> 41,138 |
+| sound flag | test `MoveDef::is_sound` before the hand-kept sound-move slug list | -> 41,022 |
+| effective item cache | `Pokemon::eff_item`, refreshed by `sync_item()` and `sync_ability()` (Klutz) | -> 40,865 |
+| boxed oracle states | `Rng` shrinks from ~88 to 24 bytes, so each PRNG lend moves less | -> 40,566 |
+
+The caches are `#[serde(skip)]`, so the wire format is unchanged.
+`Pokemon`'s `Deserialize` wraps the derived one (`#[serde(remote = "Self")]`)
+and recomputes them, so every load path gets correct values without calling
+`rehydrate_caches` (which refreshes them too). Debug builds assert both caches
+against the fields on every read, so the test suite catches a missed
+`sync_ability` / `sync_item`; code outside the crate that writes those fields
+must call them.
+
+The sound-flag change keeps the old answers exactly: every move on the
+`is_sound_move` list carries the dex flag in both move tables, which
+`is_sound_move_def_matches_the_list` checks. The Champions table also flags
+Dragon Cheer, which the list leaves out, so Dragon Cheer in Champions is still
+treated as not a sound move for Substitute, Throat Spray and Punk Rock. That
+may be a mechanics gap; it is out of scope here.
+
+Checked at every commit with `step_digest` (12,750 battles, identical to
+`main`), and on the final commit with the same gates as PR #2: r10a and r9a
+15,000 / 15,000 identical, r11a 14,959 (unchanged, BROKEN 0, MOVED 0), r8s and
+r7s 3,000 / 3,000, `tera1` and `tera2` 3,000 / 3,000, `ps_suite` and
+`save_load` pass, the build without `ps-rng` builds, real replays
+(`acc psrng F`) 1,300 / 1,300 with BROKEN 0, and
+`cargo test --workspace --exclude vgc-engine-py` passes.
+
+Tried and dropped: marking the rare-move blocks of `apply_self_effects` with a
+`#[cold]` call to move them off the hot path (no change in simulated L1i
+misses).
+
+### What is left after the second pass
+
+Simulated L1i misses per step: 0.6.x 2,598, PR #3 2,960, `main` 3,376. The
+extra misses are spread over the large functions that gained mechanics
+(`resolve_move_inner` +85, `resolve_end_of_turn` +69, `apply_self_effects`
++53, `turn_prologue` +44, `step_one` +42, `faint_forme_cleanup` +31): each
+step now runs more distinct code, so it touches more cache lines, though not
+more instructions. Closing that needs layout work (profile-guided
+optimization in the build that ships, or splitting hot checks from cold
+bodies across those functions) rather than fewer instructions.
+
 ## The CI guard
 
 `.github/workflows/ci.yml` job `perf-guard` builds `perf_bench` at the head
@@ -154,12 +229,19 @@ Same machine, Showdown `16db150a` (`node tools/perf/ps_bench.js`,
 
 | measure | vgc-engine | Showdown | ratio |
 |---|---:|---:|---:|
-| one thread, fresh random teams per battle | 7,892 ns/step | 2,386,057 ns/turn | **302x** |
-| one thread, `perf_bench` fixed teams | 4,790 ns/step | 2,200,000-2,250,000 ns/turn | about 460x |
+| one thread, fresh random teams per battle | 7,892 ns/step (PR #2); 7,083 (PR #3) | 2,386,057 ns/turn | **302x; 337x** |
+| one thread, `perf_bench` fixed teams | 4,790 ns/step (PR #2); 4,320 (PR #3) | 2,200,000-2,250,000 ns/turn | about 460x; about 515x |
 | 16 threads vs 16 processes, steps/turns per second | 1,075,911 | 1,461 | 560-740x |
 
 The 16-core row varies with other load on the shared box: two runs gave 559x
 and 736x.
+
+The PR #3 engine figures are the `random` row of `perf_matrix --st-battles
+2000` (mean ns/step, median of 3 runs pinned to P-core 4) and the
+`perf_bench` median above, against the Showdown figures measured for PR #2.
+Showdown was rerun alongside on the PR #3 day, but the box was busy with other
+jobs and it came out 39% slower (3.31 ms/turn), which would overstate the
+ratio. The 16-core row was not rerun.
 
 The random-team row includes generating and checking two legal teams per
 battle on the engine side, as Showdown's random format does. Showdown also
