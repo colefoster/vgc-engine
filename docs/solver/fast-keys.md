@@ -86,18 +86,20 @@ With the new key a truncated solve is reproducible across builds and runs.
 ## Speed
 
 unraid i5-12600K, one pinned P-core, box shared with other jobs; base and new
-alternated twice.
+alternated twice. "main" is d1beb367 (with PR #7's derived-state caches, which
+made `step()` cheaper and so the key a larger share); the first column pair is
+against the earlier main 85250620, where the profile above was taken.
 
-| workload | before | after |
-|---|---|---|
-| lossless depth-1 solves, 14 fixtures: instructions | 370.3e9 | 311.5e9 (-15.9%) |
-| same: wall | 45.2-46.3 s | 30.6-31.6 s (1.47x) |
-| served config, 1,000 ms deadline, 65 fixtures x 2: replays/s | 54,370 | 81,897 (1.51x) |
-| same: mean completed depth | 1.99 | 2.16 |
-| same: positions with no completed iteration | 28 / 130 | 20 / 130 |
+| workload | 85250620 | + this | d1beb367 | + this |
+|---|---|---|---|---|
+| lossless depth-1 solves, 14 fixtures: instructions | 370.3e9 | 311.5e9 (-15.9%) | 333.0e9 | 274.1e9 (-17.7%) |
+| same: wall | 45.2-46.3 s | 30.6-31.6 s (1.47x) | 31.6-31.8 s | 19.2-19.4 s (1.64x) |
+| served config, 1,000 ms deadline, 65 fixtures x 2: replays/s | 54,370 | 81,897 (1.51x) | 76,422 | 131,805 (1.72x) |
+| same: mean completed depth | 1.99 | 2.16 | 2.16 | 2.45 |
+| same: positions with no completed iteration | 28 / 130 | 20 / 130 | 18 / 130 | 6 / 130 |
 
 Engine: `step_digest` (3,000 battles per workload, 12,751 digests) identical to
-main; `ci_guard.sh` on `perf_bench`: -0.2% instructions per step. The keyed
+main (both mains above); `ci_guard.sh` on `perf_bench`: -0.2% and +0.0% instructions per step. The keyed
 oracle's table type changed, so the real-replay keyed accuracy run (`accuracy
 keyed`, samples E and F, 2,600 replays) was compared with main: every record
 identical.
