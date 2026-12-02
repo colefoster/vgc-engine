@@ -8,24 +8,27 @@
 //! per segment. That partition is computed from one HP snapshot at the draw
 //! site, so it is wrong whenever the defender's HP changes again later in the
 //! turn (Leftovers, weather / burn chip, its own Life Orb recoil, ...): two
-//! rolls in one segment can end the turn in different buckets. On the census
-//! cells (`examples/chance_census.rs`) 25 of 496 such frontiers differed from
-//! the full cross product.
+//! rolls in one segment can end the turn in different buckets. In the census
+//! (`examples/chance_census.rs`) that frontier differed from the full cross
+//! product on 89 of 1,298 real-position cells and 20 of 232 generated 2v2
+//! cells.
 //!
-//! This module enumerates damage rolls by **interval classes that are
+//! This module enumerates damaging hits by **interval classes that are
 //! verified, not assumed**:
 //!
-//! 1. Each damage site's 16 rolls are split into contiguous intervals (the
-//!    engine's segments when present, else one interval). Every other site
-//!    keeps its raw outcomes as singletons.
-//! 2. A *box* is one interval per site. Every box's corners (each interval's
-//!    first and last roll) are replayed. A box whose corners all reach the
-//!    same canonical state is accepted as one outcome carrying the box's
-//!    whole probability mass.
+//! 1. Each damage roll is grouped with the same hit's crit and accuracy draws
+//!    into one *chain* whose values are ordered by damage dealt: miss, the 16
+//!    non-crit rolls, the 16 crit rolls. Every other site (secondaries,
+//!    ranges, ties, gates) keeps its raw outcomes.
+//! 2. Chains are refined separately in each *context*: each combination of
+//!    the other sites' outcomes. Within a context every chain starts as one
+//!    interval; a *box* is one interval per chain, and every box's corners
+//!    (each interval's two ends) are replayed. A box whose corners all reach
+//!    the same canonical state is one outcome carrying its whole mass.
 //! 3. A box whose corners disagree has an edge (two corners differing at one
-//!    site) with different states. That site's interval is probed roll by
-//!    roll in that corner's context and cut where the state changes. Repeat
-//!    until every box is uniform. Worst case this is the full cross product.
+//!    chain) with different states. That interval is bisected in the edge's
+//!    context and cut where the state changes. Repeat until every box is
+//!    uniform. Worst case this is the full cross product.
 //!
 //! **Why corners suffice.** Damage is monotone in the roll, and everything a
 //! roll feeds within a turn is monotone in the damage: HP after later fixed
@@ -42,7 +45,7 @@
 //! **Bit-exact representative.** A frontier entry carries one `Battle` for
 //! its canonical state. The full enumerator keeps the state's highest-prior
 //! combo, first in odometer order on ties ([`crate::merge_outcome`]). This
-//! module picks the same combo (it is always a box corner) and replays it,
+//! module picks the same combo and replays it,
 //! so the frontier equals the full one in states, masses and representative
 //! battles.
 
@@ -126,6 +129,7 @@ impl Atom {
 /// dealt: miss, then the 16 non-crit rolls, then the 16 crit rolls. Each
 /// value assigns every atom of the site (an unused atom gets its modal value,
 /// as the full enumerator's representative would).
+#[derive(Clone)]
 struct Site {
     /// Atom indices, ascending.
     atoms: Vec<usize>,
@@ -136,12 +140,17 @@ struct Site {
     /// Interval starts, ascending, `starts[0] == 0`. For a site with no
     /// damage order to exploit, every value is its own interval.
     starts: Vec<u16>,
+    /// One past the last interval's end (`vals.len()` unless pinned).
+    hi: u16,
+    /// A hit chain (intervals are refined); otherwise every value is its own
+    /// interval.
+    chain: bool,
 }
 
 impl Site {
     fn single(a: usize, atom: &Atom) -> Self {
         let n = atom.vals.len() as u16;
-        Site { atoms: vec![a], vals: (0..n).map(|v| (vec![v], atom.w(v), atom.w(v))).collect(), starts: (0..n).collect() }
+        Site { atoms: vec![a], vals: (0..n).map(|v| (vec![v], atom.w(v), atom.w(v))).collect(), starts: (0..n).collect(), hi: n, chain: false }
     }
 
     /// A hit chain. `acc` and `crit` are optional; `dmg` is a damage atom.
@@ -180,11 +189,12 @@ impl Site {
                 push(&set);
             }
         }
-        Site { atoms: idx, vals, starts: vec![0] }
+        let hi = vals.len() as u16;
+        Site { atoms: idx, vals, starts: vec![0], hi, chain: true }
     }
 
     fn end(&self, j: usize) -> u16 {
-        self.starts.get(j + 1).map_or(self.vals.len() as u16, |s| *s) - 1
+        self.starts.get(j + 1).map_or(self.hi, |s| *s) - 1
     }
 
     /// Interval endpoints: the values whose combos are replayed.
@@ -197,6 +207,11 @@ impl Site {
             }
         }
         e
+    }
+
+    /// This site restricted to value `v` (one interval `[v, v]`).
+    fn pinned(&self, v: u16) -> Self {
+        Site { starts: vec![v], hi: v + 1, ..self.clone() }
     }
 
     fn cut(&mut self, at: u16) -> bool {
@@ -334,40 +349,33 @@ pub(crate) fn enumerate(
     let mut atoms: Vec<Atom> = per_site.iter().map(|&(k, s, d)| Atom::new(k, s, d)).collect();
     let mut lazy_iterations = 0u32;
     'sites: loop {
-        let mut sites = build_sites(&atoms);
-        // combo -> state hash. Kept across refinement rounds: a combo's
-        // replay does not depend on the partition.
+        let sites = build_sites(&atoms);
+        // Chains are refined separately in every context: each combination
+        // of the other (few-valued) sites' outcomes. A cut one context needs
+        // (a KO threshold that exists only when the tie goes one way) then
+        // does not multiply the grid of every other context.
+        let flat: Vec<usize> = (0..sites.len()).filter(|&i| !sites[i].chain).collect();
+        // combo -> state hash, shared by every context.
         let mut memo: HashMap<Vec<u16>, u64> = HashMap::new();
         let mut misses: Vec<Vec<RecordedDraw>> = Vec::new();
         let mut unmatched_total = 0u32;
-        let raw_combos;
+        let mut states: States = HashMap::new();
+        let mut spent = 0u64;
+        let mut fpos = vec![0usize; flat.len()];
         loop {
-            let eps: Vec<Vec<u16>> = sites.iter().map(Site::endpoints).collect();
-            let grid = eps.iter().fold(1u64, |a, e| a.saturating_mul(e.len() as u64));
-            if max_combinations.is_some_and(|l| grid > l) {
-                return Err(grid);
+            let mut local: Vec<Site> = sites.clone();
+            for (k, &i) in flat.iter().enumerate() {
+                local[i] = sites[i].pinned(fpos[k] as u16);
             }
-            // 1. Replay every corner of every box.
-            let mut pos = vec![0usize; sites.len()];
-            loop {
-                let combo: Vec<u16> = pos.iter().zip(&eps).map(|(&p, e)| e[p]).collect();
-                if !memo.contains_key(&combo) {
-                    let Some(r) = replay(base, p1, p2, seed, &atoms, &sites, &combo) else {
-                        return Ok(OutcomeFrontier::aborted());
-                    };
-                    if !r.misses.is_empty() {
-                        unmatched_total += r.misses.len() as u32;
-                        misses.push(r.misses);
-                    }
-                    memo.insert(combo, r.hash);
-                }
-                if !odometer(&mut pos, |k| eps[k].len()) {
-                    break;
-                }
+            let can_extend = lazy_iterations < MAX_LAZY_ITERATIONS;
+            match refine(base, p1, p2, seed, &atoms, &mut local, &mut memo, &mut misses, &mut unmatched_total, &mut spent, max_combinations, can_extend) {
+                Refined::Done => {}
+                Refined::Aborted => return Ok(OutcomeFrontier::aborted()),
+                Refined::Over(n) => return Err(n),
             }
-            // 2. A combo read a site the record pass never saw: extend the
-            //    atom list (as the flat path does) and start over.
-            if !misses.is_empty() && lazy_iterations < MAX_LAZY_ITERATIONS {
+            // A combo read a site the record pass never saw: extend the atom
+            // list (as the flat path does) and start over.
+            if !misses.is_empty() && can_extend {
                 let new_sites = discover_new_sites(&[], &misses, LOSSLESS);
                 if !new_sites.is_empty() {
                     atoms.extend(new_sites.into_iter().map(|(k, _, s, d)| Atom::new(k, s, d)));
@@ -375,68 +383,129 @@ pub(crate) fn enumerate(
                     continue 'sites;
                 }
             }
-            // 3. Verify every box; probe and cut the ones that disagree.
-            let cuts = disagreeing_edges(&sites, &memo);
-            if cuts.is_empty() {
-                raw_combos = memo.len();
-                break;
-            }
-            let mut refined = false;
-            for (i, ctx) in cuts {
-                let (lo, hi) = {
-                    let j = sites[i].starts.partition_point(|&s| s <= ctx[i]) - 1;
-                    (sites[i].starts[j], sites[i].end(j))
-                };
-                // Find where the state changes along [lo, hi] in this context
-                // by bisection (equal ends => constant, the same monotone
-                // argument the box check rests on), and cut there.
-                let mut stack = vec![(lo, hi)];
-                while let Some((a, b)) = stack.pop() {
-                    let mut at = |v: u16, memo: &mut HashMap<Vec<u16>, u64>, misses: &mut Vec<Vec<RecordedDraw>>| -> Option<u64> {
-                        let mut combo = ctx.clone();
-                        combo[i] = v;
-                        if let Some(&h) = memo.get(&combo) {
-                            return Some(h);
-                        }
-                        let r = replay(base, p1, p2, seed, &atoms, &sites, &combo)?;
-                        bump(|s| s.probes += 1);
-                        if !r.misses.is_empty() {
-                            misses.push(r.misses);
-                        }
-                        memo.insert(combo, r.hash);
-                        Some(r.hash)
-                    };
-                    let (Some(ha), Some(hb)) = (at(a, &mut memo, &mut misses), at(b, &mut memo, &mut misses)) else {
-                        return Ok(OutcomeFrontier::aborted());
-                    };
-                    if ha == hb || b == a {
-                        continue;
-                    }
-                    if b == a + 1 {
-                        if sites[i].cut(b) {
-                            refined = true;
-                            bump(|s| s.refinements += 1);
-                        }
-                        continue;
-                    }
-                    let m = a + (b - a) / 2;
-                    stack.push((m, b));
-                    stack.push((a, m));
-                }
-            }
-            if !misses.is_empty() && lazy_iterations < MAX_LAZY_ITERATIONS {
-                continue;
-            }
-            if !refined {
-                // Out of lazy iterations with a site still unmatched: the
-                // edge cannot be resolved by cutting. Accept as is (the flat
-                // path reports the same leak through `unmatched_total`).
-                raw_combos = memo.len();
+            collect_boxes(&atoms, &local, &memo, &mut states);
+            if !odometer(&mut fpos, |k| sites[flat[k]].vals.len()) {
                 break;
             }
         }
-        return Ok(build_frontier(base, p1, p2, seed, &atoms, &sites, &memo, raw_combos, unmatched_total, lazy_iterations)
+        let raw_combos = memo.len();
+        return Ok(build_frontier(base, p1, p2, seed, &atoms, states, raw_combos, unmatched_total, lazy_iterations)
             .unwrap_or_else(OutcomeFrontier::aborted));
+    }
+}
+
+enum Refined {
+    Done,
+    Aborted,
+    Over(u64),
+}
+
+/// Replay every box corner of `sites`, then cut disagreeing intervals until
+/// every box is uniform (or, while `can_extend`, a site the record pass
+/// missed shows up: the caller extends the atoms and restarts). `spent`
+/// accumulates corner grids against `max_combinations`.
+#[allow(clippy::too_many_arguments)]
+fn refine(
+    base: &Battle,
+    p1: &[Choice],
+    p2: &[Choice],
+    seed: u64,
+    atoms: &[Atom],
+    sites: &mut [Site],
+    memo: &mut HashMap<Vec<u16>, u64>,
+    misses: &mut Vec<Vec<RecordedDraw>>,
+    unmatched_total: &mut u32,
+    spent: &mut u64,
+    max_combinations: Option<u64>,
+    can_extend: bool,
+) -> Refined {
+    let mut counted = 0u64;
+    loop {
+        let eps: Vec<Vec<u16>> = sites.iter().map(Site::endpoints).collect();
+        let grid = eps.iter().fold(1u64, |a, e| a.saturating_mul(e.len() as u64));
+        // Charge only this context's growth since its last round.
+        *spent = spent.saturating_add(grid.saturating_sub(counted));
+        counted = grid;
+        if max_combinations.is_some_and(|l| *spent > l) {
+            return Refined::Over(*spent);
+        }
+        // 1. Replay every corner of every box.
+        let mut pos = vec![0usize; sites.len()];
+        loop {
+            let combo: Vec<u16> = pos.iter().zip(&eps).map(|(&p, e)| e[p]).collect();
+            if !memo.contains_key(&combo) {
+                let Some(r) = replay(base, p1, p2, seed, atoms, sites, &combo) else {
+                    return Refined::Aborted;
+                };
+                if !r.misses.is_empty() {
+                    *unmatched_total += r.misses.len() as u32;
+                    misses.push(r.misses);
+                }
+                memo.insert(combo, r.hash);
+            }
+            if !odometer(&mut pos, |k| eps[k].len()) {
+                break;
+            }
+        }
+        // 2. Unseen sites: let the caller extend the atoms first.
+        if can_extend && !misses.is_empty() {
+            return Refined::Done;
+        }
+        // 3. Verify every box; probe and cut the ones that disagree.
+        let cuts = disagreeing_edges(sites, memo);
+        if cuts.is_empty() {
+            return Refined::Done;
+        }
+        let mut refined = false;
+        for (i, ctx) in cuts {
+            let (lo, hi) = {
+                let j = sites[i].starts.partition_point(|&s| s <= ctx[i]) - 1;
+                (sites[i].starts[j], sites[i].end(j))
+            };
+            // Find where the state changes along [lo, hi] in this context by
+            // bisection (equal ends => constant, the same monotone argument
+            // the box check rests on), and cut there.
+            let mut stack = vec![(lo, hi)];
+            while let Some((a, b)) = stack.pop() {
+                let mut at = |v: u16, memo: &mut HashMap<Vec<u16>, u64>, misses: &mut Vec<Vec<RecordedDraw>>| -> Option<u64> {
+                    let mut combo = ctx.clone();
+                    combo[i] = v;
+                    if let Some(&h) = memo.get(&combo) {
+                        return Some(h);
+                    }
+                    let r = replay(base, p1, p2, seed, atoms, sites, &combo)?;
+                    bump(|s| s.probes += 1);
+                    if !r.misses.is_empty() {
+                        misses.push(r.misses);
+                    }
+                    memo.insert(combo, r.hash);
+                    Some(r.hash)
+                };
+                let (Some(ha), Some(hb)) = (at(a, memo, misses), at(b, memo, misses)) else {
+                    return Refined::Aborted;
+                };
+                if ha == hb || b == a {
+                    continue;
+                }
+                if b == a + 1 {
+                    if sites[i].cut(b) {
+                        refined = true;
+                        bump(|s| s.refinements += 1);
+                    }
+                    continue;
+                }
+                let m = a + (b - a) / 2;
+                stack.push((m, b));
+                stack.push((a, m));
+            }
+        }
+        if (can_extend && !misses.is_empty()) || !refined {
+            // Unseen sites (caller extends), or out of lazy iterations with
+            // a site still unmatched: the edge cannot be resolved by cutting;
+            // accept as is (the flat path reports the same leak through
+            // `unmatched_total`).
+            return Refined::Done;
+        }
     }
 }
 
@@ -479,34 +548,28 @@ fn disagreeing_edges(sites: &[Site], memo: &HashMap<Vec<u16>, u64>) -> Vec<(usiz
     out
 }
 
-/// One frontier entry per state: summed box masses, and the full
+/// hash -> (mass, representative prior, representative atom combo).
+type States = HashMap<u64, (f64, f64, Vec<u16>)>;
+
+/// Add every (uniform) box of `sites` to `states`: its mass, and the full
 /// enumerator's representative (highest-prior combo, earliest in its
-/// odometer order on ties), replayed.
-#[allow(clippy::too_many_arguments)]
-fn build_frontier(
-    base: &Battle,
-    p1: &[Choice],
-    p2: &[Choice],
-    seed: u64,
-    atoms: &[Atom],
-    sites: &[Site],
-    memo: &HashMap<Vec<u16>, u64>,
-    raw_combos: usize,
-    unmatched_total: u32,
-    lazy_iterations: u32,
-) -> Option<OutcomeFrontier> {
-    // hash -> (mass, representative prior, representative atom combo)
-    let mut states: HashMap<u64, (f64, f64, Vec<u16>)> = HashMap::new();
+/// odometer order on ties).
+fn collect_boxes(atoms: &[Atom], sites: &[Site], memo: &HashMap<Vec<u16>, u64>, states: &mut States) {
     let mut bi = vec![0usize; sites.len()];
     loop {
         let mut mass = 1.0f64;
         let mut rep: Vec<u16> = Vec::with_capacity(sites.len());
+        let mut first: Vec<u16> = Vec::with_capacity(sites.len());
         for (i, s) in sites.iter().enumerate() {
             let (lo, hi) = (s.starts[bi[i]], s.end(bi[i]));
             mass *= (lo..=hi).map(|v| s.vals[v as usize].1).sum::<f64>();
             rep.push(s.modal_in(lo, hi));
+            first.push(lo);
         }
-        let h = memo[&rep];
+        // The box is uniform, so its first corner's state is every combo's.
+        // (The representative can be interior: a miss + rolls interval whose
+        // likeliest value is its lowest roll.)
+        let h = memo[&first];
         let ac = atom_combo(atoms, sites, &rep);
         // The prior exactly as the full enumerator computes it.
         let prior = atoms.iter().zip(&ac).fold(1.0f64, |p, (a, &v)| p * a.w(v));
@@ -526,6 +589,21 @@ fn build_frontier(
             break;
         }
     }
+}
+
+/// One frontier entry per state, its representative replayed.
+#[allow(clippy::too_many_arguments)]
+fn build_frontier(
+    base: &Battle,
+    p1: &[Choice],
+    p2: &[Choice],
+    seed: u64,
+    atoms: &[Atom],
+    states: States,
+    raw_combos: usize,
+    unmatched_total: u32,
+    lazy_iterations: u32,
+) -> Option<OutcomeFrontier> {
     let mut outcomes = Vec::with_capacity(states.len());
     for (h, (prob, _, ac)) in states {
         if budget::tick() {
