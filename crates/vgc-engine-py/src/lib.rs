@@ -1981,7 +1981,9 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
 /// schema) and returning one P1-perspective score per state, called once
 /// per root cell at the depth limit (and with single states inside deeper
 /// solves); terminals are scored +-1 / 0 in Rust and never sent. Values are
-/// memoized per world by canonical hash when `leaf` is given.
+/// memoized per world by canonical hash when `leaf` is given. `value_net`: a
+/// `vgc_engine.ValueNet`, scored in Rust with the GIL released (instead of
+/// `leaf`).
 ///
 /// `own_menu`: our joint actions to consider, in preference order (ties in
 /// our strategy go to the earlier entry); `opp_menus`: one optional menu per
@@ -2002,7 +2004,7 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
 ///  "chance_mass_dropped_max": float}
 /// ```
 #[pyfunction]
-#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true))]
+#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None))]
 #[allow(clippy::too_many_arguments)]
 fn solve_belief<'py>(
     py: Python<'py>,
@@ -2021,11 +2023,16 @@ fn solve_belief<'py>(
     opp_menus: Option<Vec<Option<Vec<Vec<LegalChoice>>>>>,
     leaf: Option<PyObject>,
     anytime: bool,
+    value_net: Option<PyRef<'py, PyValueNet>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     if battles.is_empty() {
         return Err(PyValueError::new_err("battles is empty"));
     }
+    if leaf.is_some() && value_net.is_some() {
+        return Err(PyValueError::new_err("pass leaf or value_net, not both"));
+    }
+    let net = value_net.as_deref().map(|n| std::sync::Arc::clone(&n.inner));
     let w = weights.unwrap_or_else(|| vec![1.0; battles.len()]);
     if w.len() != battles.len() || w.iter().any(|x| !x.is_finite() || *x < 0.0) {
         return Err(PyValueError::new_err("weights: one finite non-negative weight per battle"));
@@ -2081,6 +2088,11 @@ fn solve_belief<'py>(
         })
     };
     let r = match &leaf {
+        None if net.is_some() => py.allow_threads(|| {
+            let net = net.as_deref().unwrap();
+            let mut scratch = net.new_scratch();
+            run(&mut |states: &[&core::Battle]| states.iter().map(|b| net.value(b, &mut scratch)).collect())
+        }),
         None => py.allow_threads(|| run(&mut vgc_solver::belief::batch_leaf(vgc_solver::hp_ratio_leaf))),
         Some(cb) => {
             let mut f = |states: &[&core::Battle]| -> Vec<f64> {
