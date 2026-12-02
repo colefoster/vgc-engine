@@ -75,6 +75,7 @@ pub(crate) fn trace_update(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some((new_id, src)) = found {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.ability_override = new_id;
+            m.sync_ability();
             m.protean_used = false;
         }
         battle.stamp_ability_order(side, slot);
@@ -560,6 +561,7 @@ fn recompute_neutralizing_gas_without(battle: &mut Battle, ending: Option<(SideR
                 // Gastro Acid suppresses on its own, whatever the gas does
                 // (data/moves.ts gastroacid; sim/pokemon.ts ignoringAbility).
                 m.ability_suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+                m.sync_ability();
             }
         }
     }
@@ -3082,6 +3084,7 @@ pub(crate) fn on_damaging_hit_parts(
                     .active_mon_mut(attacker_slot as usize)
                 {
                     a.ability_override = rep;
+                    a.sync_ability();
                     a.protean_used = false;
                 }
                 battle.stamp_ability_order(attacker_side, attacker_slot);
@@ -3146,6 +3149,7 @@ pub(crate) fn on_damaging_hit_parts(
                 .active_mon_mut(attacker_slot as usize)
             {
                 a.ability_override = target_id;
+                a.sync_ability();
                 a.protean_used = false;
             }
             if let Some(t) = battle
@@ -3153,6 +3157,7 @@ pub(crate) fn on_damaging_hit_parts(
                 .active_mon_mut(target_slot as usize)
             {
                 t.ability_override = attacker_id;
+                t.sync_ability();
                 t.protean_used = false;
             }
             battle.stamp_ability_order(attacker_side, attacker_slot);

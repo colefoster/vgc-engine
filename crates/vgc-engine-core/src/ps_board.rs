@@ -292,6 +292,7 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
     if let Some((mega, ability)) = b.mega {
         m.change_forme(mega, true);
         m.ability_id = ability;
+        m.sync_ability();
     }
     if let Some(f) = b.forme {
         m.change_forme(f, true);
@@ -313,6 +314,7 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
         let id = ability_id(a).ok_or_else(|| format!("{w}: unknown ability {a:?}"))?;
         if id != m.ability_id {
             m.ability_override = id;
+            m.sync_ability();
         }
     }
     // Item: "" on the board with a set item = consumed / removed, unless it

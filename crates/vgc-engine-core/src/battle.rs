@@ -2019,6 +2019,7 @@ impl Battle {
             for mon in self.side_mut(side).team.iter_mut() {
                 mon.sync_move_locks();
                 mon.sync_can_mega_evolve();
+                mon.sync_ability();
             }
         }
     }
@@ -2539,6 +2540,7 @@ impl Battle {
                         // handler is gone from fieldEvent's sort, and the request
                         // shows the base ability (sim/pokemon.ts clearVolatile).
                         m.ability_override = u16::MAX;
+                        m.sync_ability();
                         // setSpecies(baseSpecies): setType(species.types), addedType = ''.
                         // A fainted Reflect Type user's request shows Curse by its own
                         // types (sim/pokemon.ts clearVolatile, setSpecies).
@@ -2573,6 +2575,7 @@ impl Battle {
                         m.stats.hp = crate::pokemon::compute_stats(species, m.stat_level(), &m.ivs, &m.evs, crate::pokemon::nature_by_id(m.nature_id)).hp;
                         m.ability_id = species.legal_abilities[0];
                         m.ability_override = u16::MAX;
+                        m.sync_ability();
                     }
                     m.change_forme(origin, true);
                     // setSpecies caches the raw Speed (sim/pokemon.ts:1418).
@@ -2619,6 +2622,7 @@ impl Battle {
             m.terastallized = false;
             if m.set_ability_id != u16::MAX {
                 m.ability_id = m.set_ability_id;
+                m.sync_ability();
                 m.set_ability_id = u16::MAX;
             }
         }
@@ -2818,6 +2822,7 @@ impl Battle {
                     moves: m.moves,
                     pp: m.pp,
                 });
+                m.sync_ability();
             }
         }
         // The transformer's ability BEFORE the copy — PS `oldAbility` in
@@ -2848,6 +2853,7 @@ impl Battle {
         }
         if let Some(m) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
             m.ability_id = ab;
+            m.sync_ability();
             let hp = m.stats.hp;
             m.stats = st;
             m.stats.hp = hp;
@@ -8477,11 +8483,13 @@ self.trigger_emergency_exits();
                     let saved = self.side(side).active_mon(actor_slot as usize).map_or(false, |m| m.ability_suppressed);
                     if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                         m.ability_suppressed = true;
+                        m.sync_ability();
                     }
                     self.sync_weather_terrain_cache();
                     self.refresh_forecast_formes();
                     if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                         m.ability_suppressed = saved;
+                        m.sync_ability();
                     }
                     self.sync_weather_terrain_cache();
                 }
@@ -8512,6 +8520,7 @@ self.trigger_emergency_exits();
             let outgoing_idx = s.active[actor_slot as usize] as usize;
             if let Some(outgoing) = s.team.get_mut(outgoing_idx) {
                 outgoing.ability_override = u16::MAX;
+                outgoing.sync_ability();
                 outgoing.apparent_tera = false;
                 outgoing.revert_transform();
                 // clearVolatile's setSpecies(baseSpecies) recomputes
@@ -8565,6 +8574,7 @@ self.trigger_emergency_exits();
             incoming.set_pending_self_switch(false);
             incoming.ability_suppressed = false; // Gastro Acid clears on switch-out.
             incoming.ability_override = u16::MAX; // Skill Swap override clears on switch-out.
+            incoming.sync_ability();
             incoming.ability_order = ability_order;
             incoming.clear_type_override(); // Protean / Color Change typing clears on switch-out.
             incoming.protean_used = false; // Protean / Libero once-per-switch latch resets.
@@ -8652,6 +8662,7 @@ self.trigger_emergency_exits();
                 incoming.boosts = boosts;
                 incoming.crit_stage_volatile = crit;
                 incoming.ability_suppressed = suppressed;
+                incoming.sync_ability();
                 for v in &vols.items[..vols.len as usize] {
                     if matches!(v.kind, V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
                         | V::LeechSeed | V::Curse | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise
@@ -16666,9 +16677,11 @@ self.trigger_emergency_exits();
                     ctx.defender.current_hp = d.current_hp;
                 }
                 ctx.defender.ability_override = d.ability_override;
+                ctx.defender.sync_ability();
             }
             if let Some(a) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize) {
                 ctx.attacker.ability_override = a.ability_override;
+                ctx.attacker.sync_ability();
             }
         }
         // A resist berry's onSourceModifyDamage runs in every hit's getDamage:
@@ -16704,6 +16717,8 @@ self.trigger_emergency_exits();
         );
         ctx.defender.current_hp = snap_hp;
         (ctx.attacker.ability_override, ctx.defender.ability_override) = snap_abilities;
+        ctx.attacker.sync_ability();
+        ctx.defender.sync_ability();
         #[cfg(feature = "ps-rng")]
         if hit_idx >= 1 && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
             self.ps_modify_damage_ties(ctx.actor_side, ctx.actor_slot as u8, ctx.tside, ctx.tslot);
@@ -20700,6 +20715,7 @@ self.trigger_emergency_exits();
                 if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_ability_id() != _attacker.effective_ability_id()) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.ability_override = _attacker.effective_ability_id();
+                        a.sync_ability();
                     }
                 }
                 // PS `selfDrops` rolls `random(100)` for a `self.boosts`
@@ -20714,6 +20730,7 @@ self.trigger_emergency_exits();
                 self.apply_boosts(actor_side, actor_slot, drops, actor_side, actor_slot);
                 if let (Some(ov), Some(a)) = (live_override, self.side_mut(actor_side).active_mon_mut(actor_slot as usize)) {
                     a.ability_override = ov;
+                    a.sync_ability();
                 }
                 // White Herb consumes itself to restore negative stages.
                 crate::item::try_consume_white_herb(self, actor_side, actor_slot);
@@ -21373,6 +21390,7 @@ self.trigger_emergency_exits();
         self.ps_weather_suppressor_ties(old);
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             t.ability_override = ability;
+            t.sync_ability();
             t.protean_used = false;
             t.unnerved = false;
         }
@@ -23865,6 +23883,7 @@ self.trigger_emergency_exits();
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                     m.ability_id = ab;
                     m.ability_override = u16::MAX;
+                    m.sync_ability();
                 }
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
@@ -24101,6 +24120,7 @@ self.trigger_emergency_exits();
             src_mon.boosts = Default::default();
             src_mon.item_id = u16::MAX;
             src_mon.ability_suppressed = true;
+            src_mon.sync_ability();
             // clearVolatile also ended a Helping Hand it got this turn, and
             // Focus Energy / Dragon Cheer's crit stages.
             src_mon.set_helping_handed(false);
@@ -29751,10 +29771,12 @@ self.trigger_emergency_exits();
                             .unwrap_or(u16::MAX);
                         if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                             s.ability_override = target_eff_id;
+                            s.sync_ability();
                             s.protean_used = false;
                         }
                         if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                             t.ability_override = source_eff_id;
+                            t.sync_ability();
                             t.protean_used = false;
                         }
                         // skillSwap: the source's abilityState, then the target's.
@@ -29838,6 +29860,7 @@ self.trigger_emergency_exits();
                             self.p_swap_end_lines(actor_side, actor_slot, old_id);
                             if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                                 s.ability_override = target_eff_id;
+                                s.sync_ability();
                                 s.protean_used = false;
                             }
                             self.stamp_ability_order(actor_side, actor_slot);
@@ -30647,6 +30670,7 @@ self.trigger_emergency_exits();
                     if let Some(target) = self.side_mut(opp).active_mon_mut(slot as usize) {
                         if target.is_alive() {
                             target.ability_suppressed = true;
+                            target.sync_ability();
                             let _ = target.volatiles.add(crate::pokemon::Volatile {
                                 kind: crate::pokemon::VolatileKind::GastroAcid,
                                 turns_remaining: 0,
@@ -50547,6 +50571,7 @@ mod tests {
         let rh_id = data::ABILITIES.iter().position(|a| a.slug == "rockhead").unwrap() as u16;
         let mut p1_rh = p1.clone();
         p1_rh[0].ability_id = rh_id;
+        p1_rh[0].sync_ability();
         // Baseline: no Rock Head — should take recoil.
         let mut b1 = Battle::new(BattleConfig { format: Format::Singles, seed: 7 }, p1, p2.clone());
         let hp1 = b1.p1.team[0].current_hp;
@@ -51442,6 +51467,7 @@ mod tests {
         let mut p1_reck = p1.clone();
         let reck = data::ABILITIES.iter().position(|a| a.slug == "reckless").unwrap() as u16;
         p1_reck[0].ability_id = reck;
+        p1_reck[0].sync_ability();
         let boosted = calculate_damage(&p1_reck[0], &p2[0], fb,
             DamageContext { roll: 15, ..DamageContext::default() });
         let ratio = (boosted as u32) * 100 / baseline as u32;
@@ -51748,6 +51774,7 @@ mod tests {
         let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1, p2);
         // Stalwart on the attacker (Duraludon/Archaludon's ability).
         b.p2.team[0].ability_id = data::ability_id::STALWART;
+        b.p2.team[0].sync_ability();
         let indeedee_hp_before = b.p1.team[0].current_hp;
         let garchomp_hp_before = b.p1.team[1].current_hp;
         b.step(
@@ -51790,6 +51817,7 @@ mod tests {
         let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1, p2);
         // Propeller Tail on the attacker (Inteleon's HA).
         b.p1.team[0].ability_id = data::ability_id::PROPELLERTAIL;
+        b.p1.team[0].sync_ability();
         let snorlax_hp_before = b.p2.team[0].current_hp;
         let rod_hp_before = b.p2.team[1].current_hp;
         let rod_spa_before = b.p2.team[1].boosts[2];
@@ -59609,6 +59637,7 @@ mod tests {
             let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
             let ab_id = data::ABILITIES.iter().position(|a| a.slug == def_ability).unwrap() as u16;
             b.p2.team[0].ability_id = ab_id;
+            b.p2.team[0].sync_ability();
             let pre = b.p2.team[0].current_hp;
             b.step(
                 &[Choice::Move { actor_slot: 0, move_slot: 0, target: Some(t(SideRef::P2, 0)) }],
@@ -59767,6 +59796,7 @@ mod tests {
         // Swap Latias's ability to Telepathy.
         let telepathy_id = data::ABILITIES.iter().position(|a| a.slug == "telepathy").unwrap() as u16;
         b.p1.team[1].ability_id = telepathy_id;
+        b.p1.team[1].sync_ability();
         let ally_pre = b.p1.team[1].current_hp;
         // Garchomp Earthquake; partner does nothing; opponents do nothing.
         b.step(
@@ -59806,6 +59836,7 @@ mod tests {
             let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: s }, p1, p2);
             let fg_id = data::ABILITIES.iter().position(|a| a.slug == "friendguard").unwrap() as u16;
             b.p2.team[1].ability_id = fg_id;
+            b.p2.team[1].sync_ability();
             let pre = b.p2.team[0].current_hp;
             b.step(
                 &[Choice::Move { actor_slot: 0, move_slot: 0, target: Some(t(SideRef::P2, 0)) },
@@ -59821,6 +59852,7 @@ mod tests {
             let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: s }, p1, p2);
             let pressure_id = data::ABILITIES.iter().position(|a| a.slug == "pressure").unwrap() as u16;
             b.p2.team[1].ability_id = pressure_id;
+            b.p2.team[1].sync_ability();
             let pre = b.p2.team[0].current_hp;
             b.step(
                 &[Choice::Move { actor_slot: 0, move_slot: 0, target: Some(t(SideRef::P2, 0)) },
@@ -59995,6 +60027,7 @@ mod tests {
         // Force airlock via the abilities table lookup.
         let air_lock_id = data::ABILITIES.iter().position(|a| a.slug == "airlock").unwrap() as u16;
         b.p2.team[0].ability_id = air_lock_id;
+        b.p2.team[0].sync_ability();
         let pre = b.p2.team[0].current_hp;
         b.step(
             &[Choice::Pass { actor_slot: 0 }],
