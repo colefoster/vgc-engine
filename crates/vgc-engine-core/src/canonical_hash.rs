@@ -21,12 +21,13 @@
 //! 2. Sorts the bench mons by a canonical key tuple so permutations collide.
 //! 3. Omits the RNG and the per-step transient queues entirely.
 //!
-//! The hash is computed by serializing the canonical view straight into
-//! a folded-multiply hasher (`hash_ser::HashSer`: field names, variant
-//! names, lengths and a tag per value kind — the structure JSON would carry,
-//! without building the text; struct-derived `Serialize` is field-order
-//! deterministic and no `HashMap` is in the included state). It runs once
-//! per enumerated outcome, so it is on the solver's hot path.
+//! The projection is defined by the serde views below
+//! ([`Battle::canonical_hash_reference`] serializes them into a hasher).
+//! [`Battle::canonical_hash`] runs once per enumerated outcome, on the
+//! solver's hot path, so it walks the same fields by hand into fixed-layout
+//! blocks instead (about 5x cheaper; see `docs/solver/fast-keys.md`). The two
+//! give different values but the same equivalence classes; the `key-audit`
+//! feature checks that on every call.
 //!
 //! See `plans/endgame_solver_campaign.md` § M2 for the projection spec.
 
@@ -35,6 +36,7 @@ use serde::Serialize;
 use std::hash::Hasher;
 
 use crate::battle::{Battle, BattleConfig, FutureEffect, WishEffect};
+use crate::hash_ser::{fold_mul, K1, K2};
 use crate::pokemon::{Pokemon, Volatile, VolatileKind, VolatileSet};
 use crate::side::{Side, SideConditions, SideRef};
 
@@ -514,9 +516,23 @@ impl Battle {
     /// HP, etc. hash to DIFFERENT values.
     ///
     /// Suitable as the key type of the solver-side transposition table.
-    /// Not in the per-`step()` hot path — allocates an intermediate JSON
-    /// buffer.
+    /// Computed by a hand-written walk over the same projection
+    /// ([`Battle::canonical_hash_reference`] is the serde version it must
+    /// agree with: equal here iff equal there). No allocation.
     pub fn canonical_hash(&self) -> u64 {
+        let h = fast_key(self);
+        #[cfg(feature = "key-audit")]
+        key_audit::check(h, self.canonical_hash_reference());
+        h
+    }
+
+    /// The canonical projection serialized through serde into a hasher: the
+    /// reference definition of the TT key. [`Battle::canonical_hash`] must
+    /// induce exactly the same equivalence classes (its values differ). Kept
+    /// for the equivalence tests and the `key-audit` feature; several times
+    /// slower. Process-local: field names hash by address.
+    #[doc(hidden)]
+    pub fn canonical_hash_reference(&self) -> u64 {
         let view = CanonicalBattleView {
             decision_phases: self.decision_phases,
             ally_targets: self.ally_targets,
@@ -542,6 +558,369 @@ impl Battle {
         view.serialize(&mut crate::hash_ser::HashSer(&mut h))
             .expect("canonical projection serializes by construction");
         h.finish()
+    }
+}
+
+// ---- Fast key -------------------------------------------------------------
+//
+// The same projection as the serde views above, written field by field into
+// fixed-layout byte blocks and absorbed by a 4-lane folded-multiply hash.
+// Every block has a fixed size and every variable part (an empty active slot,
+// the bench length, an `Option`) is preceded by a tag or count, so the byte
+// stream decodes back to the projected values: two states give the same
+// stream iff they agree on every projected value, i.e. iff the serde
+// projection agrees. Adding a field to a view means adding it to both walks;
+// `fast_key_classifies_every_serialized_field` fails until a new serialized
+// `Pokemon` / `SideConditions` / `Battle` field is classified.
+
+/// Bytes one Pokémon writes (see `key_mon`), rounded up to whole 32-byte rows.
+const MON_BLOCK: usize = 224;
+const SIDE_BLOCK: usize = 32;
+const BATTLE_BLOCK: usize = 96;
+
+struct Cursor<'a> {
+    b: &'a mut [u8],
+    p: usize,
+}
+
+impl Cursor<'_> {
+    #[inline(always)]
+    fn u8(&mut self, v: u8) {
+        self.b[self.p] = v;
+        self.p += 1;
+    }
+    #[inline(always)]
+    fn bool(&mut self, v: bool) {
+        self.u8(v as u8);
+    }
+    #[inline(always)]
+    fn bytes<const N: usize>(&mut self, v: [u8; N]) {
+        self.b[self.p..self.p + N].copy_from_slice(&v);
+        self.p += N;
+    }
+    #[inline(always)]
+    fn u16(&mut self, v: u16) {
+        self.bytes(v.to_le_bytes());
+    }
+    #[inline(always)]
+    fn u32(&mut self, v: u32) {
+        self.bytes(v.to_le_bytes());
+    }
+    #[inline(always)]
+    fn u64(&mut self, v: u64) {
+        self.bytes(v.to_le_bytes());
+    }
+}
+
+/// Four independent folded-multiply chains over 32-byte rows (one word per
+/// lane), so the multiplies overlap instead of forming one serial chain.
+struct Lanes([u64; 4]);
+
+impl Lanes {
+    fn new() -> Self {
+        Lanes([K2, K2 ^ 0x9e37_79b9_7f4a_7c15, K2 ^ 0x6a09_e667_f3bc_c908, K2 ^ 0xbb67_ae85_84ca_a73b])
+    }
+
+    #[inline]
+    fn absorb(&mut self, block: &[u8]) {
+        debug_assert_eq!(block.len() % 32, 0);
+        let [mut a, mut b, mut c, mut d] = self.0;
+        let w = |r: &[u8], i: usize| u64::from_le_bytes(r[i..i + 8].try_into().unwrap());
+        for r in block.chunks_exact(32) {
+            a = fold_mul(a ^ w(r, 0), K1);
+            b = fold_mul(b ^ w(r, 8), K1);
+            c = fold_mul(c ^ w(r, 16), K1);
+            d = fold_mul(d ^ w(r, 24), K1);
+        }
+        self.0 = [a, b, c, d];
+    }
+
+    fn finish(self) -> u64 {
+        let [a, b, c, d] = self.0;
+        let mut h = fold_mul(a, K1);
+        h = fold_mul(h ^ b, K1);
+        h = fold_mul(h ^ c, K1);
+        h = fold_mul(h ^ d, K1);
+        fold_mul(h, K2 ^ 0x9e37_79b9_7f4a_7c15)
+    }
+}
+
+/// `CanonicalPokemonView` as a fixed-layout block. Field order and widths
+/// are free; what matters is that every field of the serde view is here.
+fn key_mon(l: &mut Lanes, p: &Pokemon) {
+    let mut buf = [0u8; MON_BLOCK];
+    let mut w = Cursor { b: &mut buf, p: 0 };
+    w.u16(p.species_id);
+    w.u16(forme_origin_key(p));
+    w.u8(p.level);
+    w.u8(p.gender as u8);
+    for m in p.moves {
+        w.u16(m);
+    }
+    w.bytes(p.pp);
+    w.bytes(p.max_pp_override);
+    w.u16(p.ability_id);
+    w.u16(p.ability_override);
+    w.u16(p.item_id);
+    w.u16(p.consumed_item);
+    key_stats(&mut w, &p.stats);
+    w.u32(hp_bucket(p));
+    key_spread(&mut w, &p.ivs);
+    key_spread(&mut w, &p.evs);
+    w.u8(p.nature_id);
+    w.u8(p.status as u8);
+    w.bytes(p.boosts.map(|b| b as u8));
+    w.bool(p.fainted);
+    w.u8(p.turns_active);
+    w.u8(p.move_actions);
+    match &p.transform_base {
+        None => {
+            w.u8(0);
+            w.p += 28;
+        }
+        Some(t) => {
+            let crate::pokemon::TransformBase { species_id, ability_id, stats, moves, pp } = t;
+            w.u8(1);
+            w.u16(*species_id);
+            w.u16(*ability_id);
+            key_stats(&mut w, stats);
+            for m in moves {
+                w.u16(*m);
+            }
+            w.bytes(*pp);
+        }
+    }
+    w.u8(p.last_used_move_slot);
+    w.u8(p.last_used_move_target);
+    w.u8(p.boosted_stat);
+    w.bool(p.booster_locked);
+    // CanonicalVolatileSetView: all 8 slots (the tail past `len` included),
+    // with the in-store Substitute / DamagedThisTurn payloads normalized.
+    let vs = &p.volatiles;
+    for (i, v) in vs.items.iter().enumerate() {
+        let Volatile { kind, turns_remaining, mut payload } = *v;
+        if i < vs.len as usize {
+            if kind == VolatileKind::DamagedThisTurn {
+                payload = 0;
+            }
+            if kind == VolatileKind::Substitute && payload > 0 {
+                payload = 1;
+            }
+        }
+        w.u8(kind as u8);
+        w.u8(turns_remaining);
+        w.u32(payload);
+    }
+    w.u8(vs.len);
+    w.u64(vs.present);
+    w.u8(p.semi_invuln);
+    w.u8(p.charging_turns);
+    w.u8(p.charging_move_slot);
+    w.bool(p.must_recharge);
+    w.u8(p.lockin_turns);
+    w.u8(p.lockin_move_slot);
+    w.u8(p.lockin_true);
+    w.bool(p.lost_focus);
+    w.u8(p.metronome_count);
+    w.u16(p.metronome_move);
+    w.u8(p.tera_type);
+    w.bool(p.terastallized);
+    w.u32(p.stellar_boosted_types);
+    w.u8(p.crit_stage_volatile);
+    w.bool(p.ability_suppressed);
+    w.bool(p.item_suppressed);
+    w.u8(p.slow_start_active_turns);
+    w.bool(p.truant_loafing);
+    w.u8(p.times_attacked);
+    w.bytes(p.type_override);
+    w.bool(p.protean_used);
+    w.bool(p.disguise_busted);
+    w.bool(p.syrup_triggered);
+    w.bool(p.micle_next_move);
+    w.bool(p.unburden_active);
+    w.bool(p.commanding);
+    w.bool(p.commanded);
+    w.u16(p.cud_chew_berry);
+    w.u8(p.cud_chew_counter);
+    w.u8(p.supreme_overlord_fallen);
+    w.u8(p.move_last_turn_result as u8);
+    w.u8(p.moves_used);
+    debug_assert!(w.p <= MON_BLOCK);
+    l.absorb(&buf);
+}
+
+#[inline(always)]
+fn key_stats(w: &mut Cursor, s: &crate::pokemon::FinalStats) {
+    let crate::pokemon::FinalStats { hp, atk, def, spa, spd, spe } = *s;
+    for v in [hp, atk, def, spa, spd, spe] {
+        w.u16(v);
+    }
+}
+
+#[inline(always)]
+fn key_spread(w: &mut Cursor, s: &crate::pokemon::StatSpread) {
+    let crate::pokemon::StatSpread { hp, atk, def, spa, spd, spe } = *s;
+    w.bytes([hp, atk, def, spa, spd, spe]);
+}
+
+/// `CanonicalSideView`: a header (which active slots are filled, the bench
+/// length, the persistent side conditions), then the active mons, then the
+/// bench in `bench_sort_key` order (stable: ties keep team order).
+fn key_side(l: &mut Lanes, side: &Side) {
+    let (a0, a1) = (side.active[0], side.active[1]);
+    let c = &side.conditions;
+    let mut buf = [0u8; SIDE_BLOCK];
+    let mut w = Cursor { b: &mut buf, p: 0 };
+    let n_bench = side.team.iter().enumerate().filter(|(i, _)| *i as u8 != a0 && *i as u8 != a1).count();
+    w.bool(a0 != 255);
+    w.bool(a1 != 255);
+    w.u32(n_bench as u32);
+    w.u8(c.tailwind_turns);
+    w.u8(c.reflect_turns);
+    w.u8(c.light_screen_turns);
+    w.u8(c.aurora_veil_turns);
+    w.u8(c.safeguard_turns);
+    w.u8(c.mist_turns);
+    w.bool(c.stealth_rock);
+    w.u8(c.toxic_spikes_layers);
+    w.u8(c.spikes_layers);
+    w.bool(c.sticky_web);
+    w.bool(c.tera_used);
+    w.bool(c.mega_used);
+    l.absorb(&buf);
+    if a0 != 255 {
+        key_mon(l, &side.team[a0 as usize]);
+    }
+    if a1 != 255 {
+        key_mon(l, &side.team[a1 as usize]);
+    }
+    // Stable insertion sort of the bench by `bench_sort_key` — the order
+    // `sort_by_key` gives — without allocating for any real team size.
+    type Key = (u16, u16, u16, u8, u16, u8, u8, u8, u16);
+    const STACK: usize = 16;
+    let mut stack: [(Key, usize); STACK] = [(Default::default(), 0); STACK];
+    let mut heap: Vec<(Key, usize)> = Vec::new();
+    let bench: &mut [(Key, usize)] = if n_bench <= STACK { &mut stack[..n_bench] } else {
+        heap.resize(n_bench, (Default::default(), 0));
+        &mut heap[..]
+    };
+    let mut n = 0;
+    for (i, p) in side.team.iter().enumerate() {
+        if i as u8 == a0 || i as u8 == a1 {
+            continue;
+        }
+        let k = (bench_sort_key(p), i);
+        let mut j = n;
+        while j > 0 && bench[j - 1].0 > k.0 {
+            bench[j] = bench[j - 1];
+            j -= 1;
+        }
+        bench[j] = k;
+        n += 1;
+    }
+    for &(_, i) in bench.iter() {
+        key_mon(l, &side.team[i]);
+    }
+}
+
+fn fast_key(b: &Battle) -> u64 {
+    let mut l = Lanes::new();
+    let mut buf = [0u8; BATTLE_BLOCK];
+    let mut w = Cursor { b: &mut buf, p: 0 };
+    w.bool(b.decision_phases);
+    w.bool(b.ally_targets);
+    let BattleConfig { format, seed } = &b.config;
+    w.u8(*format as u8);
+    w.u64(*seed);
+    w.u8(b.weather as u8);
+    w.u8(b.weather_turns);
+    w.u8(b.primal_weather_src);
+    w.u8(b.terrain as u8);
+    w.u8(b.terrain_turns);
+    w.u8(b.trick_room_turns);
+    w.u8(b.gravity_turns);
+    w.u8(b.magic_room_turns);
+    w.u8(b.wonder_room_turns);
+    w.u8(b.fairy_lock_turns);
+    for f in b.future_pending.iter().flatten() {
+        match f {
+            None => {
+                w.u8(0);
+                w.p += 5;
+            }
+            Some(FutureEffect { turns, source_side, source_team_idx, move_id }) => {
+                w.u8(1);
+                w.u8(*turns);
+                w.u8(*source_side);
+                w.u8(*source_team_idx);
+                w.u16(*move_id);
+            }
+        }
+    }
+    for x in b.wish_pending.iter().flatten() {
+        match x {
+            None => {
+                w.u8(0);
+                w.p += 3;
+            }
+            Some(WishEffect { turns, heal }) => {
+                w.u8(1);
+                w.u8(*turns);
+                w.u16(*heal);
+            }
+        }
+    }
+    w.u32(b.turn);
+    w.u8(match b.ended {
+        None => 0,
+        Some(None) => 1,
+        Some(Some(SideRef::P1)) => 2,
+        Some(Some(SideRef::P2)) => 3,
+    });
+    debug_assert!(w.p <= BATTLE_BLOCK);
+    l.absorb(&buf);
+    key_side(&mut l, &b.p1);
+    key_side(&mut l, &b.p2);
+    l.finish()
+}
+
+/// `key-audit` feature: every [`Battle::canonical_hash`] call also computes
+/// the serde reference and checks, over every state hashed on this thread,
+/// that fast keys and reference keys are in one-to-one correspondence (the
+/// same equivalence classes). Panics on the first split or merge.
+#[cfg(feature = "key-audit")]
+pub mod key_audit {
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    #[derive(Default)]
+    struct Maps {
+        fast_to_ref: HashMap<u64, u64>,
+        ref_to_fast: HashMap<u64, u64>,
+        checked: u64,
+    }
+
+    thread_local! {
+        static MAPS: RefCell<Maps> = RefCell::new(Maps::default());
+    }
+
+    pub(crate) fn check(fast: u64, reference: u64) {
+        MAPS.with(|m| {
+            let mut m = m.borrow_mut();
+            m.checked += 1;
+            let r = *m.fast_to_ref.entry(fast).or_insert(reference);
+            assert_eq!(r, reference, "canonical_hash merges two reference classes (fast key {fast:#x})");
+            let f = *m.ref_to_fast.entry(reference).or_insert(fast);
+            assert_eq!(f, fast, "canonical_hash splits one reference class (reference key {reference:#x})");
+        });
+    }
+
+    /// `(calls checked, distinct classes)` on this thread.
+    pub fn stats() -> (u64, usize) {
+        MAPS.with(|m| {
+            let m = m.borrow();
+            (m.checked, m.fast_to_ref.len())
+        })
     }
 }
 
@@ -1068,6 +1447,178 @@ mod tests {
             b.canonical_hash(),
             "sleep counter 1 vs 2 must remain distinct"
         );
+    }
+
+    // ----- fast key vs serde reference -----
+
+    /// Random legal play from `b` for up to `turns` turns, returning every
+    /// state reached (the start included).
+    fn random_states(mut b: Battle, seed: u64, turns: usize) -> Vec<Battle> {
+        let mut picker = crate::rng::Rng::new(seed);
+        let mut out = vec![b.clone()];
+        for _ in 0..turns {
+            if b.is_terminal() {
+                break;
+            }
+            let pick = |b: &Battle, side: SideRef, picker: &mut crate::rng::Rng| -> Vec<crate::Choice> {
+                let mut used = [false; 6];
+                (0..b.config.format.active_count() as u8)
+                    .map(|slot| {
+                        let lc: Vec<_> = b
+                            .legal_choices(side, slot)
+                            .into_iter()
+                            .filter(|c| !matches!(c, crate::Choice::Switch { team_index, .. } if used[*team_index as usize]))
+                            .collect();
+                        if lc.is_empty() {
+                            return crate::Choice::Pass { actor_slot: slot };
+                        }
+                        let c = lc[picker.range(lc.len() as u32) as usize];
+                        if let crate::Choice::Switch { team_index, .. } = c {
+                            used[team_index as usize] = true;
+                        }
+                        c
+                    })
+                    .collect()
+            };
+            let p1 = pick(&b, SideRef::P1, &mut picker);
+            let p2 = pick(&b, SideRef::P2, &mut picker);
+            let _ = b.step(&p1, &p2);
+            out.push(b.clone());
+        }
+        out
+    }
+
+    /// Fast and reference keys partition `states` identically.
+    fn assert_same_classes(states: &[Battle]) -> usize {
+        use std::collections::HashMap;
+        let mut f2r: HashMap<u64, u64> = HashMap::new();
+        let mut r2f: HashMap<u64, u64> = HashMap::new();
+        for s in states {
+            let (f, r) = (s.canonical_hash(), s.canonical_hash_reference());
+            assert_eq!(*f2r.entry(f).or_insert(r), r, "fast key merges two reference classes");
+            assert_eq!(*r2f.entry(r).or_insert(f), f, "fast key splits a reference class");
+        }
+        f2r.len()
+    }
+
+    #[test]
+    fn fast_key_matches_reference_classes_on_random_play() {
+        let mut states = Vec::new();
+        for seed in 0..80u64 {
+            let mut b = fixture();
+            b.set_rng(crate::rng::Rng::new(seed));
+            for s in random_states(b, seed, 30) {
+                // Variants the projection must merge or split, hashed too.
+                let mut v = s.clone();
+                v.p1.team.swap(2, 3);
+                for a in v.p1.active.iter_mut() {
+                    if *a == 2 || *a == 3 {
+                        *a = 5 - *a;
+                    }
+                }
+                states.push(v);
+                let mut v = s.clone();
+                if let Some(m) = v.p2.team.iter_mut().find(|m| m.current_hp > 1) {
+                    m.current_hp -= 1;
+                }
+                states.push(v);
+                states.push(s);
+            }
+        }
+        let classes = assert_same_classes(&states);
+        assert!(classes > 500, "sample too small: {classes} classes");
+    }
+
+    /// Perturb every serialized leaf of a state's JSON in turn; fast and
+    /// reference keys must agree on whether the change matters. Catches a
+    /// field added to (or dropped from) one walk but not the other, in any
+    /// nested type.
+    #[test]
+    fn fast_key_agrees_with_reference_on_every_serialized_leaf() {
+        use serde_json::Value;
+        fn leaves(v: &Value, path: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+            match v {
+                Value::Object(m) => {
+                    for (k, x) in m {
+                        path.push(k.clone());
+                        leaves(x, path, out);
+                        path.pop();
+                    }
+                }
+                Value::Array(a) => {
+                    for (i, x) in a.iter().enumerate() {
+                        path.push(i.to_string());
+                        leaves(x, path, out);
+                        path.pop();
+                    }
+                }
+                _ => out.push(path.clone()),
+            }
+        }
+        fn at<'a>(v: &'a mut Value, path: &[String]) -> &'a mut Value {
+            path.iter().fold(v, |v, k| match v {
+                Value::Object(m) => m.get_mut(k).unwrap(),
+                Value::Array(a) => &mut a[k.parse::<usize>().unwrap()],
+                _ => unreachable!(),
+            })
+        }
+        const VARIANTS: &[&str] = &[
+            "None", "Rain", "Sun", "Snow", "Electric", "Grassy", "Sleep", "Burn", "Toxic", "Male", "Female",
+            "Genderless", "Taunt", "Confusion", "Substitute", "Encore", "Protect", "Failed", "Succeeded", "Skipped",
+            "singles", "doubles", "P1", "P2",
+        ];
+        let mut bases = random_states(fixture(), 7, 4);
+        let mut b = fixture();
+        let a0 = b.p1.active[0] as usize;
+        b.p1.team[a0].volatiles.add(Volatile { kind: VolatileKind::Substitute, turns_remaining: 0, payload: 40 });
+        b.p1.team[a0].transform_base = Some(crate::pokemon::TransformBase {
+            species_id: 1,
+            ability_id: 2,
+            stats: Default::default(),
+            moves: [1, 2, 3, 4],
+            pp: [1, 2, 3, 4],
+        });
+        b.future_pending[0][1] = Some(FutureEffect { turns: 2, source_side: 1, source_team_idx: 0, move_id: 1 });
+        b.wish_pending[1][0] = Some(WishEffect { turns: 1, heal: 50 });
+        bases.push(b);
+        let mut tried = 0;
+        for base in &bases {
+            let json = serde_json::to_value(base).unwrap();
+            let (bf, br) = (base.canonical_hash(), base.canonical_hash_reference());
+            let mut paths = Vec::new();
+            leaves(&json, &mut Vec::new(), &mut paths);
+            for path in &paths {
+                if path.first().map(String::as_str) == Some("rng") {
+                    continue;
+                }
+                let orig = at(&mut json.clone(), path).clone();
+                let mut cands: Vec<Value> = match &orig {
+                    Value::Bool(x) => vec![Value::Bool(!x)],
+                    Value::Number(n) => {
+                        let x = n.as_f64().unwrap();
+                        [x + 1.0, x - 1.0, 0.0].iter().filter(|&&y| y != x && y >= -6.0).map(|&y| serde_json::json!(y as i64)).collect()
+                    }
+                    Value::String(_) => VARIANTS.iter().map(|s| Value::String(s.to_string())).collect(),
+                    Value::Null => vec![],
+                    _ => vec![],
+                };
+                cands.retain(|c| *c != orig);
+                for c in cands {
+                    let mut j = json.clone();
+                    *at(&mut j, path) = c;
+                    let Ok(mut m) = serde_json::from_value::<Battle>(j) else { continue };
+                    // An active index past the team panics in both walks.
+                    if [&m.p1, &m.p2].iter().any(|s| s.active.iter().any(|&a| a != 255 && a as usize >= s.team.len())) {
+                        continue;
+                    }
+                    m.rehydrate_caches();
+                    tried += 1;
+                    let (mf, mr) = (m.canonical_hash(), m.canonical_hash_reference());
+                    assert_eq!(mf == bf, mr == br, "fast and reference keys disagree on leaf {}", path.join("."));
+                }
+            }
+        }
+        assert!(tried > 5_000, "too few perturbations tried: {tried}");
     }
 
     #[test]

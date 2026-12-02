@@ -16,6 +16,9 @@ vgc-engine-core = { workspace = true }
 # LP-solve invocations, wall-clock). Zero-cost when off: every counter
 # update is inside a `#[cfg(feature = "instrumentation")]` block.
 instrumentation = []
+# Check every `canonical_hash` against the serde reference projection (same
+# equivalence classes); the benches print the audit counts. Slow.
+key-audit = ["vgc-engine-core/key-audit"]
 
 [dev-dependencies]
 serde_json = { workspace = true }

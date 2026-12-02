@@ -124,11 +124,11 @@ impl<'a, 'b, H: Hasher> ser::SerializeMap for &'b mut HashSer<'a, H> {
 /// there is no structured (Fx-style) collision.
 pub(crate) struct FoldHasher(u64);
 
-const K1: u64 = 0x243f_6a88_85a3_08d3;
-const K2: u64 = 0x1319_8a2e_0370_7344;
+pub(crate) const K1: u64 = 0x243f_6a88_85a3_08d3;
+pub(crate) const K2: u64 = 0x1319_8a2e_0370_7344;
 
 #[inline]
-fn fold_mul(a: u64, b: u64) -> u64 {
+pub(crate) fn fold_mul(a: u64, b: u64) -> u64 {
     let r = (a as u128).wrapping_mul(b as u128);
     (r as u64) ^ ((r >> 64) as u64)
 }
