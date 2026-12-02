@@ -17518,11 +17518,16 @@ self.trigger_emergency_exits();
             if lost_hp {
                 self.p_illusion_break(tside, tslot);
             }
-            let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
-            if !order1 {
+            if !order1
+                && crate::ability::damaging_hit_has_handler(
+                    self.side(tside).active_mon(tslot as usize).map_or(u16::MAX, |d| d.effective_ability_id()),
+                    u16::MAX,
+                )
+            {
+                let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
                 crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, true, u16::MAX);
+                self.rng = rng;
             }
-            self.rng = rng;
             // Sand Spit / Seed Sower changed the field while the PRNG was lent
             // out: setWeather / setTerrain's eachEvent speed sort (sim/field.ts)
             // runs inside DamagingHit, before the hit loop's faintMessages (a
@@ -17547,7 +17552,7 @@ self.trigger_emergency_exits();
             crate::item::on_damaging_hit(self, tside, tslot, actor_side, actor_slot, move_id);
             // The attacker's onSourceDamagingHit (Poison Touch, Toxic Chain)
             // comes after the target's own handlers (sim/battle.ts findEventHandlers).
-            if attacker_ability != u16::MAX {
+            if crate::ability::damaging_hit_has_handler(u16::MAX, attacker_ability) {
                 let mut rng = std::mem::replace(&mut self.rng, Rng::Splitmix(0));
                 crate::ability::on_damaging_hit_parts(self, tside, tslot, move_id, actor_side, actor_slot, &mut rng, crit, false, attacker_ability);
                 self.rng = rng;

@@ -2172,6 +2172,25 @@ pub fn on_damaging_hit(
     on_damaging_hit_parts(battle, target_side, target_slot, move_id, attacker_side, attacker_slot, rng, crit, true, attacker_ability_id);
 }
 
+/// Whether [`on_damaging_hit_parts`] has anything to run for a target whose
+/// ability is `target_ability` (u16::MAX when only the attacker's part runs)
+/// and an attacker whose ability is `attacker_ability`. Every statement there
+/// with an effect is gated on one of these ids, so for any other pair the
+/// call is a no-op and the caller can skip it.
+#[inline(always)]
+pub(crate) fn damaging_hit_has_handler(target_ability: u16, attacker_ability: u16) -> bool {
+    use data::ability_id as a;
+    matches!(attacker_ability, a::POISONTOUCH | a::TOXICCHAIN)
+        || matches!(
+            target_ability,
+            a::COTTONDOWN | a::SANDSPIT | a::WEAKARMOR | a::COLORCHANGE | a::TOXICDEBRIS | a::WINDPOWER
+                | a::ELECTROMORPHOSIS | a::STAMINA | a::BERSERK | a::JUSTIFIED | a::GOOEY | a::TANGLINGHAIR
+                | a::SEEDSOWER | a::THERMALEXCHANGE | a::STEAMENGINE | a::RATTLED | a::ANGERSHELL | a::GULPMISSILE
+                | a::ROUGHSKIN | a::IRONBARBS | a::STATIC | a::FLAMEBODY | a::POISONPOINT | a::SPICYSPRAY
+                | a::CUTECHARM | a::CURSEDBODY | a::EFFECTSPORE | a::MUMMY | a::LINGERINGAROMA | a::WANDERINGSPIRIT
+        )
+}
+
 /// The target's own DamagingHit abilities (`target_part`) and the attacker's
 /// onSourceDamagingHit ones (Poison Touch, Toxic Chain; `attacker_ability_id`,
 /// read when the event collected its handlers, u16::MAX for none).
@@ -2198,6 +2217,11 @@ pub(crate) fn on_damaging_hit_parts(
         Some(m) => (if target_part { m.effective_ability_id() } else { u16::MAX }, m.is_alive()),
         None => return,
     };
+    // Gooey / Seed Sower / Thermal Exchange below re-read the target's ability,
+    // which nothing before them changes unless `ability_id` has a handler.
+    if !damaging_hit_has_handler(ability_id, attacker_ability_id) {
+        return;
+    }
     // Cotton Down — PS `data/abilities.ts:715` `onDamagingHit`:
     //   this.boost({spe: -1}, source, target, null, false, true);
     //   for (const pokemon of this.getAllActive()) {
