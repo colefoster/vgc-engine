@@ -16508,33 +16508,34 @@ self.trigger_emergency_exits();
         // Fell Stinger — onAfterMoveSecondarySelf: +3 Atk when the target
         // fainted (data/moves.ts:5211-5212). After Moxie's AfterFaint.
         let fell_stinger = move_id == data::move_id::FELLSTINGER;
+        use data::ability_id as A;
         let attacker_ability = self
             .side(side)
             .active_mon(slot as usize)
-            .map(|a| if a.is_alive() { a.effective_ability_slug() } else { "" })
-            .unwrap_or("");
+            .map(|a| if a.is_alive() { a.effective_ability_id() } else { u16::MAX })
+            .unwrap_or(u16::MAX);
         let amount = length.min(12) as i8;
         match attacker_ability {
             // faintMessages' checkWin ends the battle before runEvent('AfterFaint')
             // (sim/battle.ts faintMessages).
             _ if self.p1.is_defeated() || self.p2.is_defeated() => {}
-            "moxie" => {
+            A::MOXIE => {
                 self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::MOXIE));
                 self.apply_boosts(side, slot, &[(0, amount)], side, slot);
             }
             // chillingneigh / grimneigh onSourceAfterFaint, and As One's halves
             // (data/abilities.ts): +length Atk / SpA.
-            "chillingneigh" | "grimneigh" | "asoneglastrier" | "asonespectrier" => {
+            A::CHILLINGNEIGH | A::GRIMNEIGH | A::ASONEGLASTRIER | A::ASONESPECTRIER => {
                 let (ab, stat) = match attacker_ability {
-                    "chillingneigh" => (data::ability_id::CHILLINGNEIGH, 0),
-                    "grimneigh" => (data::ability_id::GRIMNEIGH, 2),
-                    "asoneglastrier" => (data::ability_id::CHILLINGNEIGH, 0),
+                    A::CHILLINGNEIGH => (data::ability_id::CHILLINGNEIGH, 0),
+                    A::GRIMNEIGH => (data::ability_id::GRIMNEIGH, 2),
+                    A::ASONEGLASTRIER => (data::ability_id::CHILLINGNEIGH, 0),
                     _ => (data::ability_id::GRIMNEIGH, 2),
                 };
                 self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
                 self.apply_boosts(side, slot, &[(stat, amount)], side, slot);
             }
-            "beastboost" | "eelevate" => {
+            A::BEASTBOOST | A::EELEVATE => {
                 if let Some(ab) = self.side(side).active_mon(slot as usize).map(|a| a.effective_ability_id()) {
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
                 }
