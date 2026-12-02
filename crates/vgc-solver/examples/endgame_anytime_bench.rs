@@ -4,7 +4,11 @@
 //!
 //!   cargo run --release -p vgc-solver --example endgame_anytime_bench -- \
 //!       <fixtures.jsonl> [--budget-ms 2000] [--mode anytime|plain] [--max-depth 16] [--limit N]
+//!       [--leaf hp|<model.vnet>]
 //!
+//! `--leaf` picks the leaf evaluator: `hp_ratio_leaf` (default) or a
+//! value-net weight file (`vgc_solver::value_net`); `leaf_ms` is the time
+//! spent inside it.
 //! Prints one JSON line per fixture: wall ms, completed depth, provenance,
 //! value, the root argmax joint, and the profile counters.
 use std::collections::HashMap;
@@ -39,6 +43,9 @@ fn main() {
     let node_budget: u64 = get("--node-budget").map(|v| v.parse().unwrap()).unwrap_or(u64::MAX);
     let skip: usize = get("--skip").map(|v| v.parse().unwrap()).unwrap_or(0);
     let limit: usize = get("--limit").map(|v| v.parse().unwrap()).unwrap_or(usize::MAX);
+    let leaf_arg = get("--leaf").unwrap_or_else(|| "hp".into());
+    let net = (leaf_arg != "hp").then(|| vgc_solver::ValueNet::load(std::path::Path::new(&leaf_arg)).expect("value net"));
+    let mut scratch = net.as_ref().map(|n| n.new_scratch());
     let file = std::fs::File::open(path).expect("fixtures");
     for (i, line) in std::io::BufReader::new(file).lines().enumerate().skip(skip).take(limit) {
         let line = line.unwrap();
@@ -56,15 +63,26 @@ fn main() {
         };
         let mut tt = HashMap::new();
         let mut st = SolverStats::default();
+        let mut leaf_ns = 0u128;
+        let mut leaf = |s: &Battle| -> f64 {
+            let t = Instant::now();
+            let v = match (&net, scratch.as_mut()) {
+                (Some(n), Some(sc)) => n.value(s, sc),
+                _ => hp_ratio_leaf(s),
+            };
+            leaf_ns += t.elapsed().as_nanos();
+            v
+        };
         let (node, depth, timed_out) = if mode == "anytime" {
-            let r = endgame_solve_anytime(&b, &cfg, hp_ratio_leaf, &mut tt, &mut st);
+            let r = endgame_solve_anytime(&b, &cfg, &mut leaf, &mut tt, &mut st);
             (r.node, r.depth_completed, r.timed_out)
         } else {
-            let n = endgame_solve_with_tt_stats(&b, &cfg, hp_ratio_leaf, &mut tt, &mut st);
+            let n = endgame_solve_with_tt_stats(&b, &cfg, &mut leaf, &mut tt, &mut st);
             let to = st.timed_out;
             (if to { None } else { Some(n) }, if to { 0 } else { max_depth }, to)
         };
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        let leaf_ms = leaf_ns as f64 / 1e6;
         let (p, v, top) = match &node {
             Some(n) => {
                 let top = n.row_joint_policy.iter().max_by(|a, b| a.1.total_cmp(&b.1)).map(|x| format!("{:?}", x.0));
@@ -79,7 +97,7 @@ fn main() {
                 "side": rec["side"], "ms": ms, "depth": depth, "timed_out": timed_out, "prov": p, "value": v, "top": top,
                 "nodes": st.nodes_visited, "tt_hits": st.tt_hits, "tt_lookups": st.tt_lookups, "cells": st.cells,
                 "outcomes": st.outcomes, "raw_combos": st.raw_combos, "enum_ms": st.enumerate_ns as f64 / 1e6,
-                "leaf_calls": st.leaf_calls, "tt_size": tt.len(), "dropped_max": st.chance_mass_dropped_max,
+                "leaf_calls": st.leaf_calls, "leaf": leaf_arg, "label": rec["label"], "tt_size": tt.len(), "leaf_ms": leaf_ms, "dropped_max": st.chance_mass_dropped_max,
                 "dropped_mean": st.chance_mass_dropped_sum / (st.cells.max(1) as f64), "cells_drop5": st.cells_dropped_over_5pct,
             })
         );
