@@ -3306,7 +3306,7 @@ impl Battle {
         // Nothing pending is the common case: skip the Speed sort (and the call).
         let n = self.format().active_count().min(2);
         let pending = |sd: &Side| {
-            sd.active[..n].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending.iter().fold(0u8, |a, &d| a | d as u8) != 0))
+            sd.active[..n].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending != [0; 7]))
         };
         if !pending(&self.p1) && !pending(&self.p2) {
             return;

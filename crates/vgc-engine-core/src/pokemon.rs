@@ -1447,7 +1447,9 @@ impl Pokemon {
 
     #[inline(always)]
     pub fn is_alive(&self) -> bool {
-        !self.fainted && self.current_hp > 0
+        // Non-short-circuit `&`: both reads are plain loads, and one branch
+        // on the combined result predicts better than two.
+        !self.fainted & (self.current_hp > 0)
     }
 
     /// True if the holder negates its own TYPE-based immunities — i.e. it
