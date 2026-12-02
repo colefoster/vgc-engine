@@ -560,8 +560,12 @@ fn recompute_neutralizing_gas_without(battle: &mut Battle, ending: Option<(SideR
             if let Some(m) = battle.side_mut(s).active_mon_mut(slot as usize) {
                 // Gastro Acid suppresses on its own, whatever the gas does
                 // (data/moves.ts gastroacid; sim/pokemon.ts ignoringAbility).
-                m.ability_suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
-                m.sync_ability();
+                let suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+                // Usually unchanged: skip the write and the cache refresh.
+                if m.ability_suppressed != suppressed {
+                    m.ability_suppressed = suppressed;
+                    m.sync_ability();
+                }
             }
         }
     }
