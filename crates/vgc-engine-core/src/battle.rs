@@ -2531,9 +2531,10 @@ impl Battle {
                     }
                 }
             }
-            // Branch-free check first: the walk below mispredicts on `fainted`
-            // for every mon, and almost never finds one to regress.
-            if !self.side(side).team.iter().fold(false, |a, m| a | (m.fainted & m.terastallized)) {
+            // Cheap check first: the walk below branches on `fainted` for every
+            // mon (mispredicting) and almost never finds one to regress; this
+            // branches only on the combined test, which is almost always false.
+            if !self.side(side).team.iter().any(|m| m.fainted & m.terastallized) {
                 continue;
             }
             for i in 0..self.side(side).team.len() {
