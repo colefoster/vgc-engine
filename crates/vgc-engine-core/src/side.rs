@@ -224,6 +224,7 @@ impl Side {
         Self { team, active, format, conditions: SideConditions::default(), ps_order: identity_order() }
     }
 
+    #[inline(always)]
     pub fn active_mon(&self, slot: usize) -> Option<&Pokemon> {
         let idx = *self.active.get(slot)?;
         self.team.get(idx as usize)

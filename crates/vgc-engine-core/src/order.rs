@@ -99,7 +99,7 @@ impl ActionOrder {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     pub fn as_slice(&self) -> &[ScheduledAction] {
         match self {
             ActionOrder::Inline { buf, len } => &buf[..*len],
@@ -155,7 +155,7 @@ impl ActionOrder {
 
 impl core::ops::Deref for ActionOrder {
     type Target = [ScheduledAction];
-    #[inline]
+    #[inline(always)]
     fn deref(&self) -> &[ScheduledAction] {
         self.as_slice()
     }
