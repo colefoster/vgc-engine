@@ -451,6 +451,11 @@ pub enum DrawSpace {
     ///   equally-weighted outcomes corresponding to the two orderings
     ///   within the tied bracket. PR-E.
     Tiebreak { speeds_tied: bool },
+    /// One Fisher-Yates step of a speed-tie shuffle over `span >= 3` tied
+    /// actions (`RngEvent::Tiebreak`, used `% span`). A 2-way step stays
+    /// `Tiebreak { speeds_tied: true }`. Enumerators expand it to `span`
+    /// equally likely outcomes, so a 3- or 4-way tie yields all `k!` orders.
+    TieShuffle { span: u8 },
 }
 
 /// One recorded draw site, with its full probability space and the
@@ -669,7 +674,7 @@ impl Rng {
             return self.ps_random_range("shuffle", a, b);
         }
         let span = b.saturating_sub(a).max(1) as u64;
-        a + (self.tiebreak_shuffle() % span) as u32
+        a + (self.tiebreak_shuffle_span(span) % span) as u32
     }
 
     /// Protocol-log only: a recorded PS pick the engine itself never draws
@@ -1055,6 +1060,34 @@ impl Rng {
             },
             // Oracle / OraclePartial / PsGen5 / Splitmix: same advance as
             // `next_u64` (no recording layer to tag).
+            _ => self.next_u64(),
+        }
+    }
+
+    /// [`Rng::tiebreak_shuffle`] for one Fisher-Yates step over `span` tied
+    /// actions. The same draw for every variant; a recording / keyed-miss
+    /// log tags a `span >= 3` step [`DrawSpace::TieShuffle`] so the
+    /// enumerator can expand it to `span` outcomes instead of 2.
+    #[cfg_attr(feature = "ps-rng", track_caller)]
+    pub fn tiebreak_shuffle_span(&mut self, span: u64) -> u64 {
+        if span <= 2 {
+            return self.tiebreak_shuffle();
+        }
+        let space = DrawSpace::TieShuffle { span: span.min(u8::MAX as u64) as u8 };
+        match self {
+            Rng::Recording(r) => {
+                let v = r.step();
+                r.push(RngDecision::Tiebreak, space, RngEvent::Tiebreak(v));
+                v
+            }
+            Rng::OracleKeyed(k) => match k.take(RngDecision::Tiebreak) {
+                Some(RngEvent::Tiebreak(v)) => v,
+                _ => {
+                    let v = k.fallback();
+                    k.record_miss(RngDecision::Tiebreak, space, RngEvent::Tiebreak(v));
+                    v
+                }
+            },
             _ => self.next_u64(),
         }
     }

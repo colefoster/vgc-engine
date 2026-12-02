@@ -256,3 +256,30 @@ fn generated_doubles_cells_are_exact() {
     }
     assert!(checked >= 30, "only {checked} cells under the reference cap");
 }
+
+/// A 3-way speed tie: three identical Garchomp at 1 HP; whoever moves first
+/// KOs its target. Garchomp C (P2) KOs A; A and B both target C. C moves
+/// first in 1/3 of the 3! orders (then A faints too); C always faints.
+/// Before `TieShuffle` the span-3 shuffle step expanded to 2 values only.
+#[test]
+fn three_way_speed_tie_enumerates_every_order() {
+    const P1: &str = r#"[
+        {"species":"garchomp","level":50,"ability":"sandveil","nature":"jolly","moves":["dragonclaw"],"evs":{"atk":252,"spe":252}},
+        {"species":"garchomp","level":50,"ability":"sandveil","nature":"jolly","moves":["dragonclaw"],"evs":{"atk":252,"spe":252}}
+    ]"#;
+    const P2: &str = r#"[
+        {"species":"garchomp","level":50,"ability":"sandveil","nature":"jolly","moves":["dragonclaw"],"evs":{"atk":252,"spe":252}},
+        {"species":"snorlax","level":50,"ability":"thickfat","nature":"brave","moves":["protect"],"evs":{"hp":252}}
+    ]"#;
+    let mut b = doubles(P1, P2, &[0.0, 0.0, 0.0, 1.0]);
+    let p1 = [mv(0, 0, SideRef::P2, 0), mv(1, 0, SideRef::P2, 0)];
+    let p2 = [mv(0, 0, SideRef::P1, 0), Choice::Pass { actor_slot: 1 }];
+    b.set_rng(Rng::new(0));
+    // (The full grid is ~1e10 here: every order discovers more hit sites,
+    // e.g. B's Dragon Claw retargeting Snorlax once C is down.)
+    let f = classed(&b, &p1, &p2);
+    let p_a_down: f64 = f.outcomes.iter().filter(|o| o.battle.p1.team[0].current_hp == 0).map(|o| o.prob).sum();
+    let p_c_down: f64 = f.outcomes.iter().filter(|o| o.battle.p2.team[0].current_hp == 0).map(|o| o.prob).sum();
+    assert!((p_a_down - 1.0 / 3.0).abs() < 1e-9, "P(A faints) = {p_a_down}, want 1/3");
+    assert!((p_c_down - 1.0).abs() < 1e-9, "P(C faints) = {p_c_down}, want 1");
+}

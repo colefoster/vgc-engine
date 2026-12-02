@@ -45,6 +45,7 @@ fn kind(d: &vgc_engine_core::RecordedDraw) -> String {
         DrawSpace::Crit { .. } => "crit".into(),
         DrawSpace::Tiebreak { speeds_tied: true } => "tie".into(),
         DrawSpace::Tiebreak { .. } => "tie_none".into(),
+        DrawSpace::TieShuffle { span } => format!("tie{span}"),
     }
 }
 
@@ -57,6 +58,7 @@ fn cur_count(s: &DrawSpace) -> u64 {
         DrawSpace::UniformPercent { threshold: Some(t) } => if *t == 0 || *t >= 100 { 1 } else { 2 },
         DrawSpace::Crit { .. } => 2,
         DrawSpace::Tiebreak { speeds_tied } => if *speeds_tied { 2 } else { 1 },
+        DrawSpace::TieShuffle { span } => *span as u64,
     }
 }
 
@@ -75,6 +77,7 @@ fn raw_values(d: &vgc_engine_core::RecordedDraw) -> Vec<RngEvent> {
             e => vec![e],
         },
         DrawSpace::Tiebreak { .. } => vec![d.drawn],
+        DrawSpace::TieShuffle { span } => (0..span as u64).map(RngEvent::Tiebreak).collect(),
     }
 }
 

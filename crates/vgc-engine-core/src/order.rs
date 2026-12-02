@@ -534,7 +534,7 @@ fn shuffle_tie_groups(entries: &mut [MoveEntry], rng: &mut Rng) {
                     }
                     continue;
                 }
-                let v = rng.tiebreak_shuffle();
+                let v = rng.tiebreak_shuffle_span(span);
                 let j = i + (v % span) as usize;
                 if j != i {
                     entries.swap(i, j);

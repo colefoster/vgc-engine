@@ -272,8 +272,7 @@ fn expand(space: DrawSpace, drawn: RngEvent) -> Vec<(RngEvent, u32, u32)> {
                 // the dominant 2-way tie (span = 2) the swap decision is
                 // `v & 1`, so binary-enumerate both orderings by flipping the
                 // LOW BIT — guaranteeing `drawn`/`alt` land on opposite swap
-                // outcomes. (≥3-way ties under-enumerate to 2 branches — a
-                // documented, astronomically rare endgame limitation.)
+                // outcomes. A ≥3-way step is `TieShuffle` (below).
                 let alt = match drawn {
                     RngEvent::Tiebreak(v) => RngEvent::Tiebreak(v ^ 1),
                     other => other,
@@ -282,6 +281,9 @@ fn expand(space: DrawSpace, drawn: RngEvent) -> Vec<(RngEvent, u32, u32)> {
             } else {
                 vec![(drawn, 1, 1)]
             }
+        }
+        DrawSpace::TieShuffle { span } => {
+            (0..span as u64).map(|r| (RngEvent::Tiebreak(r), 1, span as u32)).collect()
         }
     }
 }

@@ -741,6 +741,7 @@ fn convert(ev: RngEvent, space: &DrawSpace) -> Option<RngEvent> {
         (DrawSpace::UniformRange(n), RngEvent::Crit(b)) if *n > 1 => Some(RngEvent::Range(if b { 0 } else { n - 1 })),
         (DrawSpace::UniformPercent { .. }, RngEvent::Crit(b)) => Some(RngEvent::PercentRoll(if b { 1 } else { 100 })),
         (DrawSpace::Tiebreak { .. }, RngEvent::Tiebreak(v)) => Some(RngEvent::Tiebreak(v)),
+        (DrawSpace::TieShuffle { .. }, RngEvent::Tiebreak(v)) => Some(RngEvent::Tiebreak(v)),
         _ => None,
     }
 }

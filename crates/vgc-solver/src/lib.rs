@@ -47,16 +47,13 @@
 //!
 //! ## Known v1 limitations
 //!
-//! - **Tiebreak: 2-way binary-enumerated, ≥3-way under-enumerated.** A
-//!   genuine speed tie now records a Fisher-Yates `tiebreak_shuffle` draw per
-//!   adjacent tied pair (engine `order.rs`, PS `prng.shuffle`). For the
-//!   dominant 2-way tie `expand` binary-enumerates both orderings (½ each)
-//!   by flipping the drawn value's low bit — the swap decision `v % 2`. A
-//!   no-tie turn records ZERO tiebreak draws, so nothing to expand.
-//!   ≥3-way ties (a group of ≥3 identical-speed actors) draw `k-1` shuffle
-//!   values; `expand` still yields only 2 branches per draw, so those
-//!   orderings under-enumerate — astronomically rare at the endgame; a
-//!   future PR can enumerate the full `k!` orderings.
+//! - **Tiebreak.** A genuine speed tie records one Fisher-Yates
+//!   `tiebreak_shuffle` draw per step over the tied group (engine `order.rs`,
+//!   PS `prng.shuffle`). A 2-way step (`Tiebreak { speeds_tied: true }`) is
+//!   binary-enumerated by flipping the drawn value's low bit (the swap
+//!   decision `v % 2`); a ≥3-way step is `TieShuffle { span }` and expands to
+//!   its `span` residues, so a k-way tie yields all `k!` orders. A no-tie turn
+//!   records ZERO tiebreak draws.
 //!
 //! - **Full percent enumeration.** `UniformPercent` expands to 100
 //!   outcomes per site; dedup collapses them but the step calls are paid.
@@ -373,9 +370,7 @@ fn expand(space: DrawSpace, drawn: RngEvent, opts: EnumerateOpts) -> Vec<(RngEve
                 // orderings (1/2 each) by flipping the LOW BIT of the drawn
                 // value — this guarantees `drawn` and `alt` land on opposite
                 // swap outcomes (the old `0`/`u64::MAX` straddle collided for
-                // even non-zero draws). ≥3-way ties (astronomically rare in
-                // the endgame) still under-enumerate to 2 branches — a
-                // documented v1 limitation.
+                // even non-zero draws). A ≥3-way step is `TieShuffle`.
                 let alt = match drawn {
                     RngEvent::Tiebreak(v) => RngEvent::Tiebreak(v ^ 1),
                     other => other,
@@ -384,6 +379,11 @@ fn expand(space: DrawSpace, drawn: RngEvent, opts: EnumerateOpts) -> Vec<(RngEve
             } else {
                 vec![(drawn, 1, 1)]
             }
+        }
+        // A >=3-way tie step: the value is used `% span`, so residues
+        // 0..span are its `span` equally likely outcomes.
+        DrawSpace::TieShuffle { span } => {
+            (0..span as u64).map(|r| (RngEvent::Tiebreak(r), 1, span as u32)).collect()
         }
     }
 }
@@ -414,6 +414,7 @@ fn outcome_count_lossless(space: DrawSpace) -> u32 {
                 1
             }
         }
+        DrawSpace::TieShuffle { span } => span as u32,
     }
 }
 

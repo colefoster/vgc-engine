@@ -23,6 +23,7 @@ fn main() {
         DrawSpace::UniformPercent { threshold: Some(t) } => if *t == 0 || *t >= 100 { 1 } else { 2 },
         DrawSpace::Crit { .. } => 2,
         DrawSpace::Tiebreak { speeds_tied } => if *speeds_tied { 2 } else { 1 },
+        DrawSpace::TieShuffle { span } => *span as u64,
     }};
     let mut all = Vec::new();
     for r in &rows { for c in &cols {
