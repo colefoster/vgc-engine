@@ -405,15 +405,35 @@ const UPDATE_CURE_ABILITIES: [u64; 16] = id_mask([
     data::ability_id::OBLIVIOUS,
 ]);
 
+/// Either Update item set: one lookup rejects every other item.
+const UPDATE_ITEMS: [u64; 16] = {
+    let mut mask = [0u64; 16];
+    let mut k = 0;
+    while k < 16 {
+        mask[k] = HP_BERRIES[k] | UPDATE_CURE_ITEMS[k];
+        k += 1;
+    }
+    mask
+};
+
+/// The abilities that keep a mon's Update busy: the cures and Trace.
+const UPDATE_ABILITIES: [u64; 16] = {
+    let mut mask = UPDATE_CURE_ABILITIES;
+    let t = data::ability_id::TRACE;
+    mask[(t >> 6) as usize] |= 1 << (t & 63);
+    mask
+};
+
 /// `on_after_damage` has nothing to do for this mon. It runs for every active
 /// after every action and hit. The HP berries eat at half HP at most (a quarter,
 /// or a half with Gluttony); the rest of eachEvent('Update') is `on_update_cures`.
-#[inline]
+#[inline(always)]
 pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
-    !(in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp)
-        && !in_mask(&UPDATE_CURE_ITEMS, m.item_id)
-        && !in_mask(&UPDATE_CURE_ABILITIES, m.effective_ability_id())
-        && m.effective_ability_id() != data::ability_id::TRACE
+    let item = m.item_id;
+    if in_mask(&UPDATE_ITEMS, item) && (in_mask(&UPDATE_CURE_ITEMS, item) || m.current_hp * 2 <= m.stats.hp) {
+        return false;
+    }
+    !in_mask(&UPDATE_ABILITIES, m.effective_ability_id())
 }
 
 /// An HP berry its holder would eat at the next Update, by its HP alone.

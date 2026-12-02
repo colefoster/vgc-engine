@@ -2491,7 +2491,11 @@ impl Battle {
                     self.forme_regression(side, slot);
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
-                    crate::ability::neutralizing_gas_end(self, side, slot, true);
+                    // With `guard`, neutralizing_gas_end does nothing unless
+                    // another active is gassed: skip it when none is.
+                    if self.any_active_gassed() {
+                        crate::ability::neutralizing_gas_end(self, side, slot, true);
+                    }
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
                     self.gulp_missile_leave_field(side, slot);
@@ -2526,6 +2530,12 @@ impl Battle {
                         self.ps_reset_speed(side, slot as usize);
                     }
                 }
+            }
+            // Cheap check first: the walk below branches on `fainted` for every
+            // mon (mispredicting) and almost never finds one to regress; this
+            // branches only on the combined test, which is almost always false.
+            if !self.side(side).team.iter().any(|m| m.fainted & m.terastallized) {
+                continue;
             }
             for i in 0..self.side(side).team.len() {
                 let m = &mut self.side_mut(side).team[i];
@@ -3265,12 +3275,21 @@ impl Battle {
     /// ends the move or switch: onAnyAfterMove, onAnySwitchIn, onAnyAfterMega,
     /// onResidual (data/abilities.ts opportunist, data/items.ts mirrorherb). The
     /// copy writes the stages directly, so it can't chain into another copy.
+    #[inline(always)]
     pub(crate) fn flush_foe_boost_copies(&mut self) {
-        // Nothing pending is the common case: skip the Speed sort.
-        let pending = |sd: &Side| sd.active[..self.format().active_count().min(2)].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending != [0; 7]));
+        // Nothing pending is the common case: skip the Speed sort (and the call).
+        let n = self.format().active_count().min(2);
+        let pending = |sd: &Side| {
+            sd.active[..n].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending.iter().fold(0u8, |a, &d| a | d as u8) != 0))
+        };
         if !pending(&self.p1) && !pending(&self.p2) {
             return;
         }
+        self.flush_foe_boost_copies_cold();
+    }
+
+    #[inline(never)]
+    fn flush_foe_boost_copies_cold(&mut self) {
         let (order, k) = self.residual_speed_order();
         for &(side, slot) in &order[..k] {
             let Some(m) = self.side(side).active_mon(slot as usize) else { continue };
@@ -3590,6 +3609,12 @@ impl Battle {
             data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF
         );
         let is_assault_vest = active.effective_item_id() == data::item_id::ASSAULTVEST;
+        // Whether `imprisoned` can say yes for any move: a foe holds Imprison.
+        let foe_imprison = {
+            let foe = self.side(side.opposing());
+            (0..self.format().active_count())
+                .any(|s| foe.active_mon(s).is_some_and(|m| m.volatiles.has(crate::pokemon::VolatileKind::Imprison)))
+        };
         // Gorilla Tactics (PS data/abilities.ts:1609) locks the holder into
         // its first selected move exactly like a Choice item, but driven by
         // the ability instead of an item. Reuses the same `locked_move_slot`
@@ -3690,7 +3715,7 @@ impl Battle {
                 continue;
             }
             // Imprison: a foe's imprison onFoeDisableMove (data/moves.ts:9504).
-            if self.imprisoned(side, move_id) {
+            if foe_imprison && self.imprisoned(side, move_id) {
                 continue;
             }
             // Champions: Fake Out / First Impression are disabled once the mon
@@ -6543,16 +6568,35 @@ self.trigger_emergency_exits();
                     foe_active[fs] = foe.active[fs];
                 }
             }
+            // The volatiles this loop clears; with none of them present
+            // every removal below is a no-op, so one mask test skips them.
+            const PER_TURN: u64 = {
+                use crate::pokemon::VolatileKind as V;
+                let kinds = [
+                    V::Protect, V::Stall, V::Flinch, V::HelpingHand, V::Redirect, V::DamagedThisTurn,
+                    V::PendingSelfSwitch, V::Endure, V::Roost, V::BeakBlast,
+                ];
+                let mut mask = 0u64;
+                let mut i = 0;
+                while i < kinds.len() {
+                    mask |= 1u64 << (kinds[i] as u8);
+                    i += 1;
+                }
+                mask
+            };
             for m in self.side_mut(s).team.iter_mut() {
                 if m.foe_hit_slot != 0 {
                     m.retain_foe_hits(|idx| foe_active.contains(&idx));
                 }
-                m.set_protected(false);
-                m.clear_used_stall_this_turn();
-                m.set_flinched(false);
-                m.set_helping_handed(false);
-                m.set_redirecting(false, false);
-                m.set_damaged_this_turn(false);
+                let vol = m.volatiles.present & PER_TURN != 0;
+                if vol {
+                    m.set_protected(false);
+                    m.clear_used_stall_this_turn();
+                    m.set_flinched(false);
+                    m.set_helping_handed(false);
+                    m.set_redirecting(false, false);
+                    m.set_damaged_this_turn(false);
+                }
                 m.lost_focus = false;
                 m.last_attacker = (255, 255);
                 m.last_attacker_category = 255;
@@ -6563,16 +6607,18 @@ self.trigger_emergency_exits();
                 m.last_spec_attacker = (255, 255);
                 m.last_spec_damage = 0;
                 m.counter_armed = 0;
-                m.set_pending_self_switch(false);
-                // Endure is a duration-1 volatile (PS `data/moves.ts:4823`
-                // `condition: { duration: 1 }`): it protects only on the
-                // turn it was used, then expires. Cleared at the same
-                // per-turn reset as Protect so it never carries over.
-                m.volatiles.remove(crate::pokemon::VolatileKind::Endure);
-                m.volatiles.remove(crate::pokemon::VolatileKind::Roost);
-                // beakblast's condition also has duration 1 (data/moves.ts beakblast):
-                // a charge whose move never ran (asleep, flinched) ends with the turn.
-                m.volatiles.remove(crate::pokemon::VolatileKind::BeakBlast);
+                if vol {
+                    m.set_pending_self_switch(false);
+                    // Endure is a duration-1 volatile (PS `data/moves.ts:4823`
+                    // `condition: { duration: 1 }`): it protects only on the
+                    // turn it was used, then expires. Cleared at the same
+                    // per-turn reset as Protect so it never carries over.
+                    m.volatiles.remove(crate::pokemon::VolatileKind::Endure);
+                    m.volatiles.remove(crate::pokemon::VolatileKind::Roost);
+                    // beakblast's condition also has duration 1 (data/moves.ts beakblast):
+                    // a charge whose move never ran (asleep, flinched) ends with the turn.
+                    m.volatiles.remove(crate::pokemon::VolatileKind::BeakBlast);
+                }
             }
         }
         // damage_only: the calc's Helping Hand survives the reset above.
@@ -7085,6 +7131,12 @@ self.trigger_emergency_exits();
     }
 
     fn update_hp_berries(&mut self) {
+        // Nothing to run when every active is idle: skip the speed sort. The
+        // loop below only mutates state through a non-idle holder, so an
+        // all-idle field is a no-op either way.
+        if !self.any_active_update_pending() {
+            return;
+        }
         // eachEvent('Update') runs the actives in speed order (sim/battle.ts eachEvent).
         let (order, k) = self.update_event_order();
         for &(side, slot) in &order[..k] {
@@ -7730,7 +7782,15 @@ self.trigger_emergency_exits();
     /// Tera Shift's onSwitchIn (priority 2, data/abilities.ts terashift): a
     /// Terapagos not yet in its Terastal forme changes into it for good,
     /// taking Tera Shell.
+    #[inline(always)]
     pub(crate) fn tera_shift(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOS) {
+            self.tera_shift_cold(side, slot);
+        }
+    }
+
+    #[inline(never)]
+    fn tera_shift_cold(&mut self, side: SideRef, slot: u8) {
         let shifts = self.side(side).active_mon(slot as usize).is_some_and(|m| {
             m.current_hp > 0
                 && m.species_id == data::species_id::TERAPAGOS
@@ -9031,6 +9091,11 @@ self.trigger_emergency_exits();
             return;
         }
         self.hazards_pending &= !bit;
+        // No hazard on the side: each handler below would return at once.
+        let c = &self.side(side).conditions;
+        if !c.stealth_rock && c.spikes_layers == 0 && c.toxic_spikes_layers == 0 && !c.sticky_web {
+            return;
+        }
         // Hazards run in the order they were laid (effectOrder, sim/battle.ts
         // comparePriority). White Herb's onAnySwitchIn (priority -2) comes after
         // every hazard of the batch (sim/battle.ts fieldEvent, data/items.ts whiteherb).
@@ -16502,33 +16567,34 @@ self.trigger_emergency_exits();
         // Fell Stinger — onAfterMoveSecondarySelf: +3 Atk when the target
         // fainted (data/moves.ts:5211-5212). After Moxie's AfterFaint.
         let fell_stinger = move_id == data::move_id::FELLSTINGER;
+        use data::ability_id as A;
         let attacker_ability = self
             .side(side)
             .active_mon(slot as usize)
-            .map(|a| if a.is_alive() { a.effective_ability_slug() } else { "" })
-            .unwrap_or("");
+            .map(|a| if a.is_alive() { a.effective_ability_id() } else { u16::MAX })
+            .unwrap_or(u16::MAX);
         let amount = length.min(12) as i8;
         match attacker_ability {
             // faintMessages' checkWin ends the battle before runEvent('AfterFaint')
             // (sim/battle.ts faintMessages).
             _ if self.p1.is_defeated() || self.p2.is_defeated() => {}
-            "moxie" => {
+            A::MOXIE => {
                 self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::MOXIE));
                 self.apply_boosts(side, slot, &[(0, amount)], side, slot);
             }
             // chillingneigh / grimneigh onSourceAfterFaint, and As One's halves
             // (data/abilities.ts): +length Atk / SpA.
-            "chillingneigh" | "grimneigh" | "asoneglastrier" | "asonespectrier" => {
+            A::CHILLINGNEIGH | A::GRIMNEIGH | A::ASONEGLASTRIER | A::ASONESPECTRIER => {
                 let (ab, stat) = match attacker_ability {
-                    "chillingneigh" => (data::ability_id::CHILLINGNEIGH, 0),
-                    "grimneigh" => (data::ability_id::GRIMNEIGH, 2),
-                    "asoneglastrier" => (data::ability_id::CHILLINGNEIGH, 0),
+                    A::CHILLINGNEIGH => (data::ability_id::CHILLINGNEIGH, 0),
+                    A::GRIMNEIGH => (data::ability_id::GRIMNEIGH, 2),
+                    A::ASONEGLASTRIER => (data::ability_id::CHILLINGNEIGH, 0),
                     _ => (data::ability_id::GRIMNEIGH, 2),
                 };
                 self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
                 self.apply_boosts(side, slot, &[(stat, amount)], side, slot);
             }
-            "beastboost" | "eelevate" => {
+            A::BEASTBOOST | A::EELEVATE => {
                 if let Some(ab) = self.side(side).active_mon(slot as usize).map(|a| a.effective_ability_id()) {
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(ab));
                 }
@@ -17616,6 +17682,12 @@ self.trigger_emergency_exits();
         for i in 0..3u8 {
             let Some((ts, tsl, ..)) = self.after_secondary_pending[i as usize] else { continue };
             let Some(m) = self.side(ts).active_mon(tsl as usize) else { continue };
+            // A target with none of the handlers below adds nothing: skip its Speed.
+            let frz = m.status == Status::Freeze;
+            let abil = matches!(current_ability(m), data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET);
+            if !frz && !abil && !matches!(m.item_id, data::item_id::EJECTBUTTON | data::item_id::KEEBERRY | data::item_id::MARANGABERRY | data::item_id::REDCARD) {
+                continue;
+            }
             // handler.speed: the holder's `speed` as of the last updateSpeed.
             #[cfg(feature = "ps-rng")]
             let spe = if self.rng.is_ps() { self.ps_speed(ts, tsl as usize).unwrap_or(0) } else { self.p_res_speed(ts, tsl) };
@@ -17628,10 +17700,10 @@ self.trigger_emergency_exits();
                     n += 1;
                 }
             };
-            if m.status == Status::Freeze {
+            if frz {
                 push((0, spe, 2), false);
             }
-            if matches!(current_ability(m), data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET) {
+            if abil {
                 push((0, spe, 7), false);
             }
             match m.item_id {
@@ -22786,10 +22858,16 @@ self.trigger_emergency_exits();
     /// PS sim/battle.ts:2821-2829: after each action, every active mon with
     /// `forceSwitchFlag` (Red Card) still standing is dragged out for a
     /// random bench mon (`dragIn`, which re-runs the DragOut check).
+    #[inline(always)]
     fn run_pending_drags(&mut self, mover: Option<crate::order::ScheduledAction>) {
         if self.force_switch_flags == [[false; 2]; 2] {
             return;
         }
+        self.run_pending_drags_cold(mover);
+    }
+
+    #[inline(never)]
+    fn run_pending_drags_cold(&mut self, mover: Option<crate::order::ScheduledAction>) {
         let flags = std::mem::take(&mut self.force_switch_flags);
         // The action's move is still the active move here (gen 5+ clears it
         // after the drags): a Mold Breaker user's move keeps the dragged
@@ -24494,7 +24572,12 @@ self.trigger_emergency_exits();
             }
         }
         // The abilities' handlers (subOrder 7) and the items' (8) by Speed, then subOrder.
-        let (group, g) = self.res_group(&[rf::ABIL29, rf::ITEM29]);
+        const FAMS29: [u8; 2] = [rf::ABIL29, rf::ITEM29];
+        let few = self.res_group_few(&FAMS29, |m, fam| match fam {
+            rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH),
+            _ => m.item_id == data::item_id::WHITEHERB,
+        });
+        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS29));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
@@ -24750,6 +24833,10 @@ self.trigger_emergency_exits();
                 due |= 1 << (tside as usize * 2 + tslot);
             }
         }
+        // No hit due: the loop below only acts on `due` slots.
+        if due == 0 {
+            return;
+        }
         let (order, k) = self.res_order(rf::FUTURE);
         for &(tside, tslot) in &order[..k] {
             let tslot = tslot as usize;
@@ -24808,6 +24895,11 @@ self.trigger_emergency_exits();
         //    cancelled by Heal Block on the receiver (PS `onTryHeal`); skipped
         //    if the slot is empty or its occupant fainted.
         // PR-EOT1: hoist `active_count`.
+        // No Wish pending in a slot the order lists: the loop below is a no-op.
+        let n = self.format().active_count().min(2);
+        if self.wish_pending.iter().all(|w| w[..n].iter().all(Option::is_none)) {
+            return;
+        }
         let (order, k) = self.res_order(rf::WISH);
         for &(wside, wslot) in &order[..k] {
             let wslot = wslot as usize;
@@ -24922,7 +25014,17 @@ self.trigger_emergency_exits();
         // on_residual_cures acts on these alone: skip it without them.
         let cures = self.plog()
             || self.any_active_ability(|a| matches!(a, data::ability_id::SHEDSKIN | data::ability_id::HYDRATION | data::ability_id::HEALER));
-        let (group, g) = self.res_group(&[rf::GRASSY, rf::CURES, rf::ITEM5]);
+        const FAMS: [u8; 3] = [rf::GRASSY, rf::CURES, rf::ITEM5];
+        let grassy = matches!(self.terrain, crate::terrain::Terrain::Grassy) && !self.terrain_set_in_residual;
+        let few = self.res_group_few(&FAMS, |m, fam| match fam {
+            rf::GRASSY => grassy,
+            rf::CURES => {
+                cures
+                    && matches!(m.effective_ability_id(), data::ability_id::SHEDSKIN | data::ability_id::HYDRATION | data::ability_id::HEALER)
+            }
+            _ => matches!(m.item_id, data::item_id::LEFTOVERS | data::item_id::BLACKSLUDGE),
+        });
+        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
@@ -24993,6 +25095,9 @@ self.trigger_emergency_exits();
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n {
                 let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
+                if m.volatiles.present & (1u64 << V::LockOn as u8 | 1u64 << V::Electrify as u8 | 1u64 << V::MagnetRise as u8) == 0 {
+                    continue;
+                }
                 for k in [V::LockOn, V::Electrify] {
                     if let Some(v) = m.volatiles.get(k).copied() {
                         m.volatiles.remove(k);
@@ -25039,7 +25144,29 @@ self.trigger_emergency_exits();
                         | data::ability_id::BADDREAMS
                 )
             });
-        let (group, g) = self.res_group(&[rf::UPROAR, rf::ABIL28, rf::ITEM28]);
+        const FAMS: [u8; 3] = [rf::UPROAR, rf::ABIL28, rf::ITEM28];
+        // res_faint_events runs between these handlers; the fast path needs it inert.
+        let few = if self.receiver_possible == Some(false) {
+            self.res_group_few(&FAMS, |m, fam| match fam {
+                rf::UPROAR => m.volatiles.has(crate::pokemon::VolatileKind::Uproar),
+                rf::ABIL28 => {
+                    abil && matches!(
+                        m.effective_ability_id(),
+                        data::ability_id::PICKUP
+                            | data::ability_id::CUDCHEW
+                            | data::ability_id::SLOWSTART
+                            | data::ability_id::HARVEST
+                            | data::ability_id::SPEEDBOOST
+                            | data::ability_id::MOODY
+                            | data::ability_id::BADDREAMS
+                    )
+                }
+                _ => matches!(m.item_id, data::item_id::STICKYBARB | data::item_id::FLAMEORB | data::item_id::TOXICORB),
+            })
+        } else {
+            None
+        };
+        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
@@ -25317,8 +25444,14 @@ self.trigger_emergency_exits();
         // `active_mon` for Magic Guard / Poison Heal / Heatproof.
         let dot_bits = self.residual_index.status_dot & self.status_dot_at_residual;
         // In the residual list's order; each handler's faintMessages can end
-        // the battle (sim/battle.ts fieldEvent).
-        let (order, k) = self.res_order(rf::STATUS);
+        // the battle (sim/battle.ts fieldEvent). A lone holder needs no sort:
+        // the loop skips every other slot before doing anything.
+        let (order, k) = if dot_bits.count_ones() == 1 {
+            let a = dot_bits.trailing_zeros() as u8;
+            ([(if a < 2 { SideRef::P1 } else { SideRef::P2 }, a & 1); 4], 1)
+        } else {
+            self.res_order(rf::STATUS)
+        };
         for &(side, slot) in &order[..k] {
             let abs_slot = ResidualIndex::abs_slot(side, slot);
             if (dot_bits >> abs_slot) & 1 == 0 {
@@ -25915,13 +26048,26 @@ self.trigger_emergency_exits();
     /// stages it still has. Before the forced switches the move set up.
     /// attract's onUpdate: the volatile ends once its source left the field
     /// (data/moves.ts attract condition), at the Update after an action.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn attract_update(&mut self) {
-        let n = self.format().active_count() as u8;
-        if self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract) {
+        use crate::pokemon::VolatileKind as V;
+        // One pass over the actives for both checks; Attract's Update only
+        // clears volatiles, so it can't add the Syrup Bomb one checked here.
+        let n = self.format().active_count();
+        let mut present = 0u64;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                if let Some(m) = self.side(side).active_mon(slot) {
+                    present |= m.volatiles.present;
+                }
+            }
+        }
+        if present & (1u64 << V::Attract as u8) != 0 {
             self.attract_update_cold(false);
         }
-        self.syrup_bomb_update();
+        if present & (1u64 << V::SyrupBomb as u8) != 0 {
+            self.syrup_bomb_update();
+        }
     }
 
     /// The actives in eachEvent's order: by Speed, and under `ps-rng` by the cached
@@ -26309,7 +26455,7 @@ self.trigger_emergency_exits();
 
     /// A side has nothing left: the residual's next faintMessages ends the
     /// battle (sim/battle.ts:560-566).
-    #[inline]
+    #[inline(always)]
     fn eot_decided(&self) -> bool {
         !self.res_run_out && (self.p1.is_defeated() || self.p2.is_defeated())
     }
@@ -26428,6 +26574,57 @@ self.trigger_emergency_exits();
             }
         }
         (out, m)
+    }
+
+    /// [`Battle::res_group`]'s list when at most one of its handlers can act,
+    /// without the Speed sort: `acts(mon, family)` says whether that family's
+    /// handler can do anything for the mon (a `false` must be a sure no-op,
+    /// and stay one while the other handlers run). With one acting handler
+    /// the order can't change the result, so this lists just that one;
+    /// `None` (use `res_group`) when two or more can act, when a protocol log
+    /// is kept (its residual bookkeeping reads every handler) or when the
+    /// battle is already decided (the caller's loop would stop at the
+    /// first entry, whichever it is).
+    #[inline(always)]
+    fn res_group_few(
+        &self,
+        fams: &[u8],
+        acts: impl Fn(&Pokemon, u8) -> bool,
+    ) -> Option<([(u8, SideRef, u8); 12], usize)> {
+        if self.plog() || self.eot_decided() {
+            return None;
+        }
+        let mut out = [(0u8, SideRef::P1, 0u8); 12];
+        let mut m = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) as u8 {
+                let Some(mon) = self.side(side).active_mon(slot as usize) else { continue };
+                for &fam in fams {
+                    if acts(mon, fam) {
+                        if m == 1 {
+                            return None;
+                        }
+                        out[0] = (fam, side, slot);
+                        m = 1;
+                    }
+                }
+            }
+        }
+        Some((out, m))
+    }
+
+    /// Whether a living active has its ability suppressed by something other
+    /// than Gastro Acid (the gas): `neutralizing_gas_end`'s `gassed` test.
+    #[inline]
+    fn any_active_gassed(&self) -> bool {
+        let n = self.format().active_count();
+        [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..n).any(|sl| {
+                self.side(s).active_mon(sl).is_some_and(|o| {
+                    o.ability_suppressed && o.is_alive() && !o.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+                })
+            })
+        })
     }
 
     /// Whether a live active has an effective ability `f` accepts.
@@ -26657,6 +26854,16 @@ self.trigger_emergency_exits();
                     && self.handler_speed(sd, sl) >= veil
             })
         })
+    }
+
+    /// Whether some active slot that [`Battle::actives_by_speed`] lists is
+    /// not [`crate::item::update_idle`].
+    #[inline(always)]
+    fn any_active_update_pending(&self) -> bool {
+        let n = self.format().active_count().min(2);
+        [SideRef::P1, SideRef::P2]
+            .into_iter()
+            .any(|side| (0..n).any(|slot| self.side(side).active_mon(slot).is_some_and(|m| !crate::item::update_idle(m))))
     }
 
     /// The active slots in PS `speedSort` order by action speed (Trick

@@ -522,7 +522,7 @@ pub struct VolatileSet {
 
 impl VolatileSet {
     /// Find the slot index of the given kind, or `None` if absent.
-    #[inline]
+    #[inline(always)]
     pub fn position(&self, k: VolatileKind) -> Option<usize> {
         // Fast reject via the presence bitmask before the linear scan.
         if !self.has(k) {
@@ -532,11 +532,12 @@ impl VolatileSet {
     }
 
     /// O(1) presence test via the bitmask.
-    #[inline]
+    #[inline(always)]
     pub fn has(&self, k: VolatileKind) -> bool {
         self.present & (1u64 << (k as u8)) != 0
     }
 
+    #[inline(always)]
     pub fn get(&self, k: VolatileKind) -> Option<&Volatile> {
         self.position(k).map(|i| &self.items[i])
     }
@@ -565,6 +566,7 @@ impl VolatileSet {
     }
 
     /// Remove a volatile by kind. No-op if absent.
+    #[inline(always)]
     pub fn remove(&mut self, k: VolatileKind) {
         if let Some(i) = self.position(k) {
             let last = self.len as usize - 1;
@@ -619,8 +621,26 @@ fn full_happiness() -> u8 {
 }
 
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
+/// One bit per species id that some `MEGA_STONES` row turns into, so
+/// [`mega_base_species`] rejects the (usual) non-Mega species without the
+/// linear scan.
+const MEGA_FORMES: [u64; data::SPECIES.len() / 64 + 1] = {
+    let mut mask = [0u64; data::SPECIES.len() / 64 + 1];
+    let mut i = 0;
+    while i < data::MEGA_STONES.len() {
+        let id = data::MEGA_STONES[i].mega_species_id as usize;
+        mask[id / 64] |= 1 << (id % 64);
+        i += 1;
+    }
+    mask
+};
+
 /// The Mega forme `species_id` came from, when it is one.
 pub(crate) fn mega_base_species(species_id: u16) -> Option<u16> {
+    let id = species_id as usize;
+    if MEGA_FORMES.get(id / 64).map_or(true, |w| w >> (id % 64) & 1 == 0) {
+        return None;
+    }
     data::MEGA_STONES.iter().find(|m| m.mega_species_id == species_id).map(|m| m.base_species_id)
 }
 
@@ -1396,6 +1416,7 @@ impl Pokemon {
         w.max(1)
     }
 
+    #[inline(always)]
     pub fn is_alive(&self) -> bool {
         !self.fainted && self.current_hp > 0
     }
@@ -1582,7 +1603,7 @@ impl Pokemon {
     /// of materializing the slug and running a `strcmp`. The two accessors
     /// are kept in exact lockstep: `effective_ability_slug()` returns
     /// `""` iff this returns `u16::MAX`.
-    #[inline]
+    #[inline(always)]
     pub fn effective_ability_id(&self) -> u16 {
         if self.ability_suppressed {
             return u16::MAX;
@@ -1609,7 +1630,7 @@ impl Pokemon {
     /// raw `item_id` field is left untouched (the item is suppressed, not
     /// removed). Presence reads (Acrobatics / Fling / Knock Off / Poltergeist)
     /// deliberately read `item_id` directly, matching PS's `pokemon.item`.
-    #[inline]
+    #[inline(always)]
     pub fn effective_item_id(&self) -> u16 {
         if self.item_suppressed {
             return u16::MAX;
@@ -2144,7 +2165,7 @@ impl Pokemon {
     }
 
     /// Choice-item locked move slot. 255 when not locked.
-    #[inline]
+    #[inline(always)]
     pub fn locked_move_slot(&self) -> u8 {
         self.volatiles
             .get(VolatileKind::Locked)
@@ -2624,7 +2645,7 @@ impl Pokemon {
     /// Remaining Taunt turns. `0` if not taunted. While > 0 the holder
     /// cannot select or use Status-category moves. PS
     /// `data/moves.ts:taunt` condition `duration: 3`.
-    #[inline]
+    #[inline(always)]
     pub fn taunt_turns(&self) -> u8 {
         self.volatiles
             .get(VolatileKind::Taunt)
@@ -2696,7 +2717,7 @@ impl Pokemon {
     /// Substitute HP. `0` = no sub. When > 0, incoming damage is
     /// absorbed by the sub before reaching `current_hp` (sound moves
     /// bypass it — PR-51).
-    #[inline]
+    #[inline(always)]
     pub fn substitute_hp(&self) -> u16 {
         self.volatiles
             .get(VolatileKind::Substitute)
