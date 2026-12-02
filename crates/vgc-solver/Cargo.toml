@@ -9,6 +9,7 @@ description = "Outcome-frontier enumeration and endgame solver on top of vgc-eng
 
 [dependencies]
 vgc-engine-core = { workspace = true }
+serde_json = { workspace = true }
 
 [features]
 # Spike-only instrumentation for measure_2v2.rs — captures per-call
@@ -21,4 +22,4 @@ instrumentation = []
 key-audit = ["vgc-engine-core/key-audit"]
 
 [dev-dependencies]
-serde_json = { workspace = true }
+vgc-engine-replay = { workspace = true }
