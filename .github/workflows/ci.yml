@@ -14,7 +14,9 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # The debug-build vgc-solver tests alone take 20-40 min depending on the
+    # runner; 45 cut slow runners off mid-test.
+    timeout-minutes: 60
     env:
       CARGO_TERM_COLOR: always
     steps:
