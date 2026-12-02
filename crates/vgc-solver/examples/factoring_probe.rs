@@ -44,9 +44,9 @@ fn mon_line(b: &Battle) -> String {
 
 fn choice_str(b: &Battle, side: SideRef, c: &Choice) -> String {
     match *c {
-        Choice::Move { actor_slot, move_slot, target }
-        | Choice::Terastallize { actor_slot, move_slot, target }
-        | Choice::MegaEvolve { actor_slot, move_slot, target } => {
+        Choice::Move { actor_slot, move_slot, .. }
+        | Choice::Terastallize { actor_slot, move_slot, .. }
+        | Choice::MegaEvolve { actor_slot, move_slot, .. } => {
             let m = b.side(side).active_mon(actor_slot as usize);
             let mid = m.and_then(|m| m.moves.get(move_slot as usize).copied()).unwrap_or(0);
             format!("{c:?} [{}]", data::MOVES.get(mid as usize).map(|d| d.slug).unwrap_or("?"))
