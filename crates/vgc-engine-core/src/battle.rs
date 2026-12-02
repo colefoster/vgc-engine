@@ -3275,12 +3275,21 @@ impl Battle {
     /// ends the move or switch: onAnyAfterMove, onAnySwitchIn, onAnyAfterMega,
     /// onResidual (data/abilities.ts opportunist, data/items.ts mirrorherb). The
     /// copy writes the stages directly, so it can't chain into another copy.
+    #[inline(always)]
     pub(crate) fn flush_foe_boost_copies(&mut self) {
-        // Nothing pending is the common case: skip the Speed sort.
-        let pending = |sd: &Side| sd.active[..self.format().active_count().min(2)].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending != [0; 7]));
+        // Nothing pending is the common case: skip the Speed sort (and the call).
+        let n = self.format().active_count().min(2);
+        let pending = |sd: &Side| {
+            sd.active[..n].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending.iter().fold(0u8, |a, &d| a | d as u8) != 0))
+        };
         if !pending(&self.p1) && !pending(&self.p2) {
             return;
         }
+        self.flush_foe_boost_copies_cold();
+    }
+
+    #[inline(never)]
+    fn flush_foe_boost_copies_cold(&mut self) {
         let (order, k) = self.residual_speed_order();
         for &(side, slot) in &order[..k] {
             let Some(m) = self.side(side).active_mon(slot as usize) else { continue };
@@ -7773,7 +7782,15 @@ self.trigger_emergency_exits();
     /// Tera Shift's onSwitchIn (priority 2, data/abilities.ts terashift): a
     /// Terapagos not yet in its Terastal forme changes into it for good,
     /// taking Tera Shell.
+    #[inline(always)]
     pub(crate) fn tera_shift(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOS) {
+            self.tera_shift_cold(side, slot);
+        }
+    }
+
+    #[inline(never)]
+    fn tera_shift_cold(&mut self, side: SideRef, slot: u8) {
         let shifts = self.side(side).active_mon(slot as usize).is_some_and(|m| {
             m.current_hp > 0
                 && m.species_id == data::species_id::TERAPAGOS
@@ -22841,10 +22858,16 @@ self.trigger_emergency_exits();
     /// PS sim/battle.ts:2821-2829: after each action, every active mon with
     /// `forceSwitchFlag` (Red Card) still standing is dragged out for a
     /// random bench mon (`dragIn`, which re-runs the DragOut check).
+    #[inline(always)]
     fn run_pending_drags(&mut self, mover: Option<crate::order::ScheduledAction>) {
         if self.force_switch_flags == [[false; 2]; 2] {
             return;
         }
+        self.run_pending_drags_cold(mover);
+    }
+
+    #[inline(never)]
+    fn run_pending_drags_cold(&mut self, mover: Option<crate::order::ScheduledAction>) {
         let flags = std::mem::take(&mut self.force_switch_flags);
         // The action's move is still the active move here (gen 5+ clears it
         // after the drags): a Mold Breaker user's move keeps the dragged
@@ -26025,7 +26048,7 @@ self.trigger_emergency_exits();
     /// stages it still has. Before the forced switches the move set up.
     /// attract's onUpdate: the volatile ends once its source left the field
     /// (data/moves.ts attract condition), at the Update after an action.
-    #[inline]
+    #[inline(always)]
     pub(crate) fn attract_update(&mut self) {
         use crate::pokemon::VolatileKind as V;
         // One pass over the actives for both checks; Attract's Update only
@@ -26432,7 +26455,7 @@ self.trigger_emergency_exits();
 
     /// A side has nothing left: the residual's next faintMessages ends the
     /// battle (sim/battle.ts:560-566).
-    #[inline]
+    #[inline(always)]
     fn eot_decided(&self) -> bool {
         !self.res_run_out && (self.p1.is_defeated() || self.p2.is_defeated())
     }
