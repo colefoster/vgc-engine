@@ -11847,7 +11847,7 @@ self.trigger_emergency_exits();
         // before any other target's getSpreadDamage (data/moves.ts substitute,
         // sim/battle-actions.ts spreadMoveHit): those targets are resolved first,
         // so they take a Stellar move's first boost and heal its drain first.
-        if damaging && targets.len() > 1 && darts_phase == [0; 4] && !is_sound_move(m.slug) && !mr_ctx.attacker_infiltrates {
+        if damaging && targets.len() > 1 && darts_phase == [0; 4] && !is_sound_move_def(m) && !mr_ctx.attacker_infiltrates {
             let subbed = |b: &Self, (s, sl): (SideRef, u8)| b.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive() && d.substitute_hp() > 0);
             let first_plain = targets.iter().position(|&t| !subbed(self, t));
             if first_plain.is_some_and(|i| targets.iter().skip(i).any(|&t| subbed(self, t))) {
@@ -12809,7 +12809,7 @@ self.trigger_emergency_exits();
             // but our resolution only iterates real targets so the
             // self-check is implicit. Bulbapedia:
             // <https://bulbapedia.bulbagarden.net/wiki/Soundproof_(Ability)>.
-            if is_sound_move(m.slug) {
+            if is_sound_move_def(m) {
                 let def_ability = defender.effective_ability_id();
                 if def_ability == data::ability_id::SOUNDPROOF && !attacker_breaks_mold {
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
@@ -13628,7 +13628,7 @@ self.trigger_emergency_exits();
                 // A resist berry's onSourceModifyDamage returns early on a hit its
                 // holder's Substitute takes (data/items.ts chopleberry et al.).
                 defender_resist_berry: fixed_damage.is_none()
-                    && !(defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates)
+                    && !(defender.substitute_hp() > 0 && !is_sound_move_def(m) && !attacker_infiltrates)
                     && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender, attacker_breaks_mold),
                 parental_bond_hit: false,
             };
@@ -13655,7 +13655,7 @@ self.trigger_emergency_exits();
                 // the Substitute's own line (data/moves.ts substitute).
                 self.p_attr("[anim] Fickle Beam All Out");
                 let saved = self.p_key_save();
-                if defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates {
+                if defender.substitute_hp() > 0 && !is_sound_move_def(m) && !attacker_infiltrates {
                     self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
                 }
                 pmon!(self, "-activate", actor_side, actor_slot, "|move: Fickle Beam");
@@ -13956,7 +13956,7 @@ self.trigger_emergency_exits();
                     champions: self.champions,
                     ..DamageContext::default()
                 });
-                let hits_sub = defender.substitute_hp() > 0 && !is_sound_move(m.slug) && !attacker_infiltrates;
+                let hits_sub = defender.substitute_hp() > 0 && !is_sound_move_def(m) && !attacker_infiltrates;
                 let halved = !hits_sub && crate::item::try_consume_type_resist_berry(
                     self, tside, tslot, move_id, berry_move_type, &defender, Some((actor_side, actor_slot)),
                 );
@@ -16064,11 +16064,10 @@ self.trigger_emergency_exits();
         dmg: u16,
     ) -> (bool, u16) {
         let sub_hp_pre = ctx.defender.substitute_hp();
-        let slug = ctx.move_def.slug;
         // Infiltrator and sound moves both bypass the target's Substitute
         // (PS: `move.infiltrates` / the `sound` flag let the hit pass
         // straight through to the mon).
-        let hit_sub = sub_hp_pre > 0 && !is_sound_move(slug) && !ctx.attacker_infiltrates;
+        let hit_sub = sub_hp_pre > 0 && !is_sound_move_def(&ctx.move_def) && !ctx.attacker_infiltrates;
         let effective_dmg = if hit_sub {
             let absorbed = dmg.min(sub_hp_pre);
             if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
@@ -16692,7 +16691,7 @@ self.trigger_emergency_exits();
             let mut fires = false;
             if ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
                 if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
-                    if d.substitute_hp() == 0 || is_sound_move(ctx.move_def.slug) || ctx.attacker_infiltrates {
+                    if d.substitute_hp() == 0 || is_sound_move_def(&ctx.move_def) || ctx.attacker_infiltrates {
                         let ty = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext {
                             weather: self.effective_weather(),
                             terrain: self.terrain,
@@ -16753,7 +16752,7 @@ self.trigger_emergency_exits();
             ctx.defender.set_substitute_hp(sub);
         }
         // A Substitute's whole hit runs in TryPrimaryHit, before the other targets' steps.
-        let sub_takes_hit = ctx.defender.substitute_hp() > 0 && !is_sound_move(ctx.move_def.slug) && !ctx.attacker_infiltrates;
+        let sub_takes_hit = ctx.defender.substitute_hp() > 0 && !is_sound_move_def(&ctx.move_def) && !ctx.attacker_infiltrates;
         if sub_takes_hit {
             self.p_tag(crate::protocol::step::SUB_HIT, ctx.tside, ctx.tslot);
         }
@@ -34241,6 +34240,15 @@ fn is_type_immune_to_status((types, n): ([u8; 2], u8), status: Status) -> bool {
 ///
 /// Used for the gen-6+ "sound bypasses Substitute" rule and (when
 /// implemented) the Soundproof / Throat Spray / Punk Rock hooks.
+/// [`is_sound_move`] for a move's def. Every listed move carries the dex's
+/// sound flag (the Champions table also flags Dragon Cheer, which the list
+/// leaves out), so testing the flag first only runs the slug match for
+/// sound moves.
+#[inline(always)]
+pub(crate) fn is_sound_move_def(m: &data::MoveDef) -> bool {
+    m.is_sound && is_sound_move(m.slug)
+}
+
 pub(crate) fn is_sound_move(slug: &str) -> bool {
     matches!(
         slug,
@@ -34394,6 +34402,15 @@ mod tests {
     use super::*;
     use crate::choice::{Choice, Target};
     use crate::team::TeamBuilder;
+
+    /// Every move on the `is_sound_move` list carries the dex's sound flag,
+    /// in both move tables, so `is_sound_move_def` gives the same answer.
+    #[test]
+    fn is_sound_move_def_matches_the_list() {
+        for m in data::move_table(false).iter().chain(data::move_table(true)) {
+            assert_eq!(is_sound_move_def(m), is_sound_move(m.slug), "{}", m.slug);
+        }
+    }
 
     const P1: &str = r#"[
         {"species":"garchomp","level":50,"ability":"roughskin","item":"lifeorb","nature":"adamant","moves":["earthquake","dragonclaw","aerialace","ironhead"],"evs":{"hp":4,"atk":252,"spe":252}},

@@ -974,7 +974,7 @@ impl Battle {
             // hitSub: a Substitute stops it unless the move bypasses or
             // infiltrates (data/abilities.ts disguise onEffectiveness).
             && (defender.substitute_hp() == 0
-                || crate::battle::is_sound_move(self.moves()[move_id as usize].slug)
+                || crate::battle::is_sound_move_def(&self.moves()[move_id as usize])
                 || attacker.effective_ability_id() == data::ability_id::INFILTRATOR)
             && eff != TypeEff::Immune
         {

@@ -2144,7 +2144,7 @@ pub(crate) fn calculate_damage_with_bp(
     // (Special/sound ×0.5) lives below in the damage-modifier block.
     // Toxtricity signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Punk_Rock_(Ability)>.
-    if crate::battle::is_sound_move(m.slug)
+    if crate::battle::is_sound_move_def(m)
         && attacker.effective_ability_id() == data::ability_id::PUNKROCK
     {
         bp_mod = chain_modify(bp_mod, 5325, 4096);
@@ -2911,7 +2911,7 @@ pub(crate) fn calculate_damage_with_bp(
     // Punk Rock (defensive half) — ×0.5 incoming sound. PS `:punkrock`
     // onSourceModifyDamage; `breakable: 1`. Toxtricity.
     if def_ab == data::ability_id::PUNKROCK
-        && crate::battle::is_sound_move(m.slug)
+        && crate::battle::is_sound_move_def(m)
         && !attacker_breaks_mold
     {
         dmg_mod = chain_modify(dmg_mod, 1, 2);
