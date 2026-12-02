@@ -24,6 +24,7 @@ fn main() {
         DrawSpace::Crit { .. } => 2,
         DrawSpace::Tiebreak { speeds_tied } => if *speeds_tied { 2 } else { 1 },
         DrawSpace::TieShuffle { span } => *span as u64,
+        DrawSpace::RangeGate { .. } => 2,
     }};
     let mut all = Vec::new();
     for r in &rows { for c in &cols {

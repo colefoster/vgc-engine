@@ -385,6 +385,9 @@ fn expand(space: DrawSpace, drawn: RngEvent, opts: EnumerateOpts) -> Vec<(RngEve
         DrawSpace::TieShuffle { span } => {
             (0..span as u64).map(|r| (RngEvent::Tiebreak(r), 1, span as u32)).collect()
         }
+        DrawSpace::RangeGate { pass, fail, num, den } => {
+            vec![(RngEvent::Range(pass), num, den), (RngEvent::Range(fail), den - num, den)]
+        }
     }
 }
 
@@ -415,6 +418,7 @@ fn outcome_count_lossless(space: DrawSpace) -> u32 {
             }
         }
         DrawSpace::TieShuffle { span } => span as u32,
+        DrawSpace::RangeGate { .. } => 2,
     }
 }
 

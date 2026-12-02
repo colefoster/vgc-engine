@@ -456,6 +456,12 @@ pub enum DrawSpace {
     /// `Tiebreak { speeds_tied: true }`. Enumerators expand it to `span`
     /// equally likely outcomes, so a 3- or 4-way tie yields all `k!` orders.
     TieShuffle { span: u8 },
+    /// A `RngEvent::Range` draw over `0..den` whose caller reads only
+    /// pass / fail: `Range(pass)` stands for the `num` passing values and
+    /// `Range(fail)` for the other `den - num`. Enumerators expand it to those
+    /// two outcomes instead of `den`. Written by [`Rng::range_is_zero`]
+    /// (`pass: 0`, `num: 1`) and [`Rng::chance_keyed`] (`pass: 1`).
+    RangeGate { pass: u32, fail: u32, num: u32, den: u32 },
 }
 
 /// One recorded draw site, with its full probability space and the
@@ -1179,6 +1185,37 @@ impl Rng {
         }
     }
 
+    /// `range(n) == 0` for a gate whose caller reads nothing else (stall
+    /// success, full paralysis, a thaw, Focus Band). The same draw as
+    /// [`Rng::range`] for every variant; a recording / keyed-miss log tags it
+    /// [`DrawSpace::RangeGate`] so the enumerator replays pass and fail, not
+    /// all `n` values.
+    #[cfg_attr(feature = "ps-rng", track_caller)]
+    pub fn range_is_zero(&mut self, n: u32) -> bool {
+        if n > 1 {
+            let space = DrawSpace::RangeGate { pass: 0, fail: 1, num: 1, den: n };
+            match self {
+                Rng::Recording(r) => {
+                    let v = (r.step() as u32) % n;
+                    r.push(RngDecision::Range, space, RngEvent::Range(v));
+                    return v == 0;
+                }
+                Rng::OracleKeyed(k) => {
+                    return match k.take(RngDecision::Range) {
+                        Some(RngEvent::Range(v)) if v < n => v == 0,
+                        _ => {
+                            let v = (k.fallback() as u32) % n;
+                            k.record_miss(RngDecision::Range, space, RngEvent::Range(v));
+                            v == 0
+                        }
+                    };
+                }
+                _ => {}
+            }
+        }
+        self.range(n) == 0
+    }
+
     /// PS `randomChance(num, den)` boolean gate recorded under the `Range`
     /// decision — e.g. Fickle Beam's `onBasePower` 3/10 chance to double its
     /// base power. The conformance recorder logs only the boolean RESULT (the
@@ -1212,7 +1249,7 @@ impl Rng {
                     let pass = ((k.fallback() as u32) % den) < num;
                     k.record_miss(
                         RngDecision::Range,
-                        DrawSpace::UniformRange(den),
+                        DrawSpace::RangeGate { pass: 1, fail: 0, num, den },
                         RngEvent::Range(pass as u32),
                     );
                     pass
@@ -1222,7 +1259,7 @@ impl Rng {
                 let pass = ((r.step() as u32) % den) < num;
                 r.push(
                     RngDecision::Range,
-                    DrawSpace::UniformRange(den),
+                    DrawSpace::RangeGate { pass: 1, fail: 0, num, den },
                     RngEvent::Range(pass as u32),
                 );
                 pass

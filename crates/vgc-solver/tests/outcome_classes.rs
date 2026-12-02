@@ -283,3 +283,28 @@ fn three_way_speed_tie_enumerates_every_order() {
     assert!((p_a_down - 1.0 / 3.0).abs() < 1e-9, "P(A faints) = {p_a_down}, want 1/3");
     assert!((p_c_down - 1.0).abs() < 1e-9, "P(C faints) = {p_c_down}, want 1");
 }
+
+/// Protect's stall gate reads only `range(3^k) == 0`: the second Protect in
+/// a row succeeds with probability 1/3, enumerated as 2 outcomes.
+#[test]
+fn consecutive_protect_gate_is_one_third() {
+    const P1: &str = r#"[
+        {"species":"garchomp","level":50,"ability":"roughskin","nature":"jolly","moves":["dragonclaw"],"evs":{"atk":252,"spe":252}},
+        {"species":"amoonguss","level":50,"ability":"regenerator","nature":"calm","moves":["protect"]}
+    ]"#;
+    const P2: &str = r#"[
+        {"species":"snorlax","level":50,"ability":"thickfat","nature":"careful","moves":["protect"],"evs":{"hp":252}},
+        {"species":"amoonguss","level":50,"ability":"regenerator","nature":"calm","moves":["protect"]}
+    ]"#;
+    let mut b = doubles(P1, P2, &[1.0, 1.0, 1.0, 1.0]);
+    b.set_rng(Rng::new(1));
+    let p1 = [mv(0, 0, SideRef::P2, 0), Choice::Pass { actor_slot: 1 }];
+    let p2 = [mv(0, 0, SideRef::P2, 0), Choice::Pass { actor_slot: 1 }];
+    let _ = b.step(&p1, &p2);
+    let hp = b.p2.team[0].current_hp;
+    assert_eq!(hp, b.p2.team[0].stats.hp, "first Protect always works");
+    let f = classed(&b, &p1, &p2);
+    let blocked: f64 = f.outcomes.iter().filter(|o| o.battle.p2.team[0].current_hp == hp).map(|o| o.prob).sum();
+    assert!((blocked - 1.0 / 3.0).abs() < 1e-9, "P(second Protect holds) = {blocked}");
+    assert_same(&f, &full(&b, &p1, &p2).expect("small grid"), "second protect");
+}

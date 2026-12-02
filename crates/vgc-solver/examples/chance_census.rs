@@ -46,6 +46,7 @@ fn kind(d: &vgc_engine_core::RecordedDraw) -> String {
         DrawSpace::Tiebreak { speeds_tied: true } => "tie".into(),
         DrawSpace::Tiebreak { .. } => "tie_none".into(),
         DrawSpace::TieShuffle { span } => format!("tie{span}"),
+        DrawSpace::RangeGate { den, .. } => format!("gate{den}:{}", d.key.move_id),
     }
 }
 
@@ -59,6 +60,7 @@ fn cur_count(s: &DrawSpace) -> u64 {
         DrawSpace::Crit { .. } => 2,
         DrawSpace::Tiebreak { speeds_tied } => if *speeds_tied { 2 } else { 1 },
         DrawSpace::TieShuffle { span } => *span as u64,
+        DrawSpace::RangeGate { .. } => 2,
     }
 }
 
@@ -78,6 +80,7 @@ fn raw_values(d: &vgc_engine_core::RecordedDraw) -> Vec<RngEvent> {
         },
         DrawSpace::Tiebreak { .. } => vec![d.drawn],
         DrawSpace::TieShuffle { span } => (0..span as u64).map(RngEvent::Tiebreak).collect(),
+        DrawSpace::RangeGate { pass, fail, .. } => vec![RngEvent::Range(pass), RngEvent::Range(fail)],
     }
 }
 

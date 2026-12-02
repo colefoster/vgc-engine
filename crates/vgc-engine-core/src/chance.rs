@@ -285,6 +285,9 @@ fn expand(space: DrawSpace, drawn: RngEvent) -> Vec<(RngEvent, u32, u32)> {
         DrawSpace::TieShuffle { span } => {
             (0..span as u64).map(|r| (RngEvent::Tiebreak(r), 1, span as u32)).collect()
         }
+        DrawSpace::RangeGate { pass, fail, num, den } => {
+            vec![(RngEvent::Range(pass), num, den), (RngEvent::Range(fail), den - num, den)]
+        }
     }
 }
 

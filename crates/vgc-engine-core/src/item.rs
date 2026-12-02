@@ -301,9 +301,9 @@ pub fn on_before_damage(
             // target (sim/battle-actions.ts spreadMoveHit), so this draw sorts
             // after all of the move's damage rolls.
             #[cfg(feature = "ps-rng")]
-            let proc = if rng.is_ps() { rng.ps_random_range("focusband", 0, 10) == 0 } else { rng.range(10) == 0 };
+            let proc = if rng.is_ps() { rng.ps_random_range("focusband", 0, 10) == 0 } else { rng.range_is_zero(10) };
             #[cfg(not(feature = "ps-rng"))]
-            let proc = rng.range(10) == 0;
+            let proc = rng.range_is_zero(10);
             if proc && incoming >= current {
                 pmon!(battle, "-activate", side, slot, "|item: Focus Band");
                 return Some(current - 1);
