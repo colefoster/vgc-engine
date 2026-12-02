@@ -1325,6 +1325,7 @@ mod tests {
         // Berserk on the slower mon: it reads what the faster hit did.
         let i = b2.p2.active[0] as usize;
         b2.p2.team[i].ability_id = data::ability_id::BERSERK;
+        b2.rehydrate_caches();
         assert_no_factor(&b2, &p1c, &p2c, "Berserk on the slower mon in singles");
     }
 
@@ -1403,6 +1404,7 @@ mod tests {
         let mut b = doubles_battle(baseline_p1_json(), baseline_p2_json());
         let i = b.p2.active[1] as usize;
         b.p2.team[i].status = Status::Paralysis;
+        b.rehydrate_caches();
         let (p1, p2) = clean_attack_choices();
         assert_eq!(classify_factorability(&b, &p1, &p2), Factorability::FullyFactor);
     }

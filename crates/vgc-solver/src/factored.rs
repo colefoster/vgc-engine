@@ -608,6 +608,7 @@ mod tests {
             let m = &mut b.p2.team[i];
             m.current_hp = (m.stats.hp / 6).max(1);
         }
+        b.rehydrate_caches();
         let p1 = [mv(0, 0, SideRef::P2, 0), mv(1, 0, SideRef::P2, 1)];
         let p2 = [mv(0, 0, SideRef::P1, 0), mv(1, 0, SideRef::P1, 1)];
         assert_exact_and_engaged(&b, &p1, &p2);
@@ -642,6 +643,7 @@ mod tests {
                 let (i, j) = (b.p1.active[0] as usize, b.p2.active[0] as usize);
                 b.p1.team[i].current_hp = (b.p1.team[i].stats.hp as u32 * v_pct / 100) as u16;
                 b.p2.team[j].current_hp = (b.p2.team[j].stats.hp as u32 * d_pct / 100) as u16;
+                b.rehydrate_caches();
                 let reference = flat(&b, &c1, &c2, 0xC0DE);
                 if let (Ok(ug), _) = tensor_enumerate_ungated(&b, &c1, &c2, 0xC0DE, LOSSLESS) {
                     if l1(&ug, &reference) > 1e-6 {
@@ -673,6 +675,7 @@ mod tests {
                 let (i, j) = (b.p1.active[0] as usize, b.p2.active[0] as usize);
                 b.p1.team[i].current_hp = (b.p1.team[i].stats.hp as u32 * p1_pct / 100).max(1) as u16;
                 b.p2.team[j].current_hp = (b.p2.team[j].stats.hp as u32 * p2_pct / 100).max(1) as u16;
+                b.rehydrate_caches();
                 let reference = flat(&b, &c1, &c2, 0xC0DE);
                 let (f, rep) = enumerate_outcomes_factored_report(&b, &c1, &c2, 0xC0DE, LOSSLESS);
                 let d = l1(&f, &reference);

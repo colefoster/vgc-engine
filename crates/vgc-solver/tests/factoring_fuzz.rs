@@ -90,6 +90,7 @@ fn position(rng: &mut Lcg) -> Battle {
             }
         }
     }
+    b.rehydrate_caches();
     b
 }
 
