@@ -1935,6 +1935,208 @@ fn solve_endgame_worlds<'py>(
     Ok(d)
 }
 
+/// The solver's joint actions for `side` ("p1" / "p2") at `battle`: the
+/// per-slot `legal_choices` product (mid-turn pivot picks included when the
+/// battle has decision phases), as lists of choice tuples. These are the
+/// joints `solve_belief`'s menus and policies use.
+#[pyfunction]
+#[pyo3(signature = (battle, side = "p1"))]
+fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>>> {
+    let s = match side {
+        "p1" => core::SideRef::P1,
+        "p2" => core::SideRef::P2,
+        s => return Err(PyValueError::new_err(format!("side={s:?} (\"p1\" | \"p2\")"))),
+    };
+    Ok(vgc_solver::joint_actions(&battle.inner, s).iter().map(|j| j.iter().map(choice_to_tuple).collect()).collect())
+}
+
+/// **Belief search over hidden opponent sets** (`vgc_solver::belief_solve`).
+///
+/// `battles` are belief worlds of one position that differ only in the
+/// opponent's hidden fields (e.g. `position_from_replay(...,
+/// prior_sample_seed=s)`), `weights` their unnormalized posterior (default
+/// uniform). `side` is whose decision this is. Solves the Bayesian game at
+/// the root: one mixed strategy for `side` (it cannot see the world) against
+/// an opponent that knows its world and best-responds in each, by double
+/// oracle over full-width opponent actions (unless `opp_menus` restricts
+/// them). Cells: chance enumerated (`compress` / `outcome_classes` /
+/// `chance_samples` as in `solve_endgame_anytime`), children solved
+/// `max_depth - 1` more plies per world, then the leaf.
+///
+/// `leaf`: `None` = the Rust `hp_ratio_leaf` (GIL released). Otherwise a
+/// callable taking a `list[dict]` of observations (the `Battle.observe()`
+/// schema) and returning one P1-perspective score per state, called once
+/// per root cell at the depth limit (and with single states inside deeper
+/// solves); terminals are scored +-1 / 0 in Rust and never sent. Values are
+/// memoized per world by canonical hash when `leaf` is given.
+///
+/// `own_menu`: our joint actions to consider, in preference order (ties in
+/// our strategy go to the earlier entry); `opp_menus`: one optional menu per
+/// world. Menus use `row_joint_policy`-style joints; entries illegal in a
+/// world are dropped, and a menu with no legal entry means full width.
+///
+/// Returns (values from `side`'s perspective):
+/// ```text
+/// {"chosen": joint | None, "value_own": float | None,
+///  "policy": [[joint, p], ...], "action_values": [[joint, v_own], ...],
+///  "opp_policies": [[[joint, p], ...] per world], "world_values": [...],
+///  "weights": [...], "exploitability": float | None, "converged": bool,
+///  "depth_completed": int, "exact": bool, "iterations": int,
+///  "own_actions": int, "opp_actions": [int per world],
+///  "truncated": bool, "truncation_reason": str | None, "elapsed_ms": float,
+///  "root_cells": int, "cells": int, "leaf_states": int, "leaf_batches": int,
+///  "leaf_memo_hits": int, "nodes": int, "raw_combos": int,
+///  "chance_mass_dropped_max": float}
+/// ```
+#[pyfunction]
+#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true))]
+#[allow(clippy::too_many_arguments)]
+fn solve_belief<'py>(
+    py: Python<'py>,
+    battles: Vec<PyRef<'py, PyBattle>>,
+    weights: Option<Vec<f64>>,
+    side: &str,
+    time_budget_ms: u64,
+    max_depth: u32,
+    compress: bool,
+    mass_eps: f64,
+    max_combos: usize,
+    outcome_classes: bool,
+    chance_samples: Option<u32>,
+    replay_budget: Option<u64>,
+    own_menu: Option<Vec<Vec<LegalChoice>>>,
+    opp_menus: Option<Vec<Option<Vec<Vec<LegalChoice>>>>>,
+    leaf: Option<PyObject>,
+    anytime: bool,
+) -> PyResult<Bound<'py, PyDict>> {
+    let t0 = std::time::Instant::now();
+    if battles.is_empty() {
+        return Err(PyValueError::new_err("battles is empty"));
+    }
+    let w = weights.unwrap_or_else(|| vec![1.0; battles.len()]);
+    if w.len() != battles.len() || w.iter().any(|x| !x.is_finite() || *x < 0.0) {
+        return Err(PyValueError::new_err("weights: one finite non-negative weight per battle"));
+    }
+    if chance_samples == Some(0) {
+        return Err(PyValueError::new_err("chance_samples must be >= 1"));
+    }
+    let side_ref = match side {
+        "p1" => core::SideRef::P1,
+        "p2" => core::SideRef::P2,
+        s => return Err(PyValueError::new_err(format!("side={s:?} (\"p1\" | \"p2\")"))),
+    };
+    let joints = |js: Vec<Vec<LegalChoice>>| -> PyResult<Vec<Vec<core::Choice>>> {
+        js.iter().map(|j| j.iter().map(choice_from_tuple).collect()).collect()
+    };
+    let own_menu = own_menu.map(joints).transpose()?;
+    let opp_menus: Vec<Option<Vec<Vec<core::Choice>>>> = match opp_menus {
+        Some(v) => {
+            if v.len() != battles.len() {
+                return Err(PyValueError::new_err("opp_menus: one entry (or None) per battle"));
+            }
+            v.into_iter().map(|m| m.map(joints).transpose()).collect::<PyResult<_>>()?
+        }
+        None => Vec::new(),
+    };
+    let cfg = vgc_solver::BeliefConfig {
+        solver: vgc_solver::SolverConfig {
+            max_depth: max_depth.max(1),
+            node_budget: u64::MAX,
+            deadline: Some(t0 + std::time::Duration::from_millis(time_budget_ms)),
+            replay_budget,
+            chance_compression: compress.then_some(vgc_solver::ChanceCompression { mass_eps, max_combos }),
+            outcome_classes,
+            chance_samples,
+            ..vgc_solver::SolverConfig::default()
+        },
+        own_menu,
+        opp_menus,
+        anytime,
+        memo_leaf: leaf.is_some(),
+    };
+    let owned: Vec<core::Battle> = battles.iter().map(|b| b.inner.clone()).collect();
+    let callback_err: std::cell::RefCell<Option<PyErr>> = std::cell::RefCell::new(None);
+    let run = |leaf_fn: &mut dyn FnMut(&[&core::Battle]) -> Vec<f64>| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let worlds: Vec<(&core::Battle, f64)> = owned.iter().zip(w.iter().copied()).collect();
+            vgc_solver::belief_solve(&worlds, side_ref, &cfg, leaf_fn)
+        }))
+        .map_err(|e| {
+            e.downcast_ref::<&str>().map(|s| s.to_string())
+                .or_else(|| e.downcast_ref::<String>().cloned())
+                .unwrap_or_else(|| "solver panicked".into())
+        })
+    };
+    let r = match &leaf {
+        None => py.allow_threads(|| run(&mut vgc_solver::belief::batch_leaf(vgc_solver::hp_ratio_leaf))),
+        Some(cb) => {
+            let mut f = |states: &[&core::Battle]| -> Vec<f64> {
+                if callback_err.borrow().is_some() {
+                    return vec![0.0; states.len()];
+                }
+                match eval_batch_py(py, cb, states) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        *callback_err.borrow_mut() = Some(e);
+                        vec![0.0; states.len()]
+                    }
+                }
+            };
+            run(&mut f)
+        }
+    };
+    if let Some(e) = callback_err.borrow_mut().take() {
+        return Err(e);
+    }
+    let r = match r {
+        Ok(r) => r,
+        Err(msg) => {
+            let d = solver_error_dict(py, &msg, t0)?;
+            d.set_item("chosen", py.None())?;
+            return Ok(d);
+        }
+    };
+    let joint_py = |j: &Vec<core::Choice>| -> Vec<LegalChoice> { j.iter().map(choice_to_tuple).collect() };
+    let pairs = |v: &[(Vec<core::Choice>, f64)]| -> PyResult<Bound<'py, PyList>> {
+        let out = PyList::empty(py);
+        for (j, x) in v {
+            out.append((joint_py(j), *x))?;
+        }
+        Ok(out)
+    };
+    let d = PyDict::new(py);
+    d.set_item("chosen", r.chosen.as_ref().map(joint_py))?;
+    d.set_item("value_own", r.value)?;
+    d.set_item("policy", pairs(&r.policy)?)?;
+    d.set_item("action_values", pairs(&r.action_values)?)?;
+    let opp = PyList::empty(py);
+    for pol in &r.opp_policies {
+        opp.append(pairs(pol)?)?;
+    }
+    d.set_item("opp_policies", opp)?;
+    d.set_item("world_values", r.world_values.iter().map(|v| if v.is_finite() { Some(*v) } else { None }).collect::<Vec<_>>())?;
+    d.set_item("weights", r.weights.clone())?;
+    d.set_item("exploitability", r.exploitability)?;
+    d.set_item("converged", r.converged)?;
+    d.set_item("depth_completed", r.depth_completed)?;
+    d.set_item("exact", r.exact)?;
+    d.set_item("iterations", r.iterations)?;
+    d.set_item("own_actions", r.own_actions.len())?;
+    d.set_item("opp_actions", r.opp_action_counts.clone())?;
+    d.set_item("truncated", r.truncated.is_some())?;
+    d.set_item("truncation_reason", r.truncated.map(|t| t.as_str()))?;
+    d.set_item("elapsed_ms", t0.elapsed().as_secs_f64() * 1000.0)?;
+    d.set_item("root_cells", r.stats.root_cells)?;
+    d.set_item("cells", r.stats.solver.cells)?;
+    d.set_item("leaf_states", r.stats.leaf_states)?;
+    d.set_item("leaf_batches", r.stats.leaf_batches)?;
+    d.set_item("leaf_memo_hits", r.stats.leaf_memo_hits)?;
+    d.set_item("nodes", r.stats.solver.nodes_visited)?;
+    d.set_item("raw_combos", r.stats.solver.raw_combos)?;
+    d.set_item("chance_mass_dropped_max", r.stats.solver.chance_mass_dropped_max)?;
+    Ok(d)
+}
+
 /// Shallow "safe KO" search (vgc_solver::solve_safe_ko): our joint action
 /// that, against EVERY opponent joint reply (pure, worst case) with chance
 /// weighted, knocks out at least one opposing mon within `horizon` turns
@@ -2233,6 +2435,8 @@ fn vgc_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(solve_endgame_exact, m)?)?;
     m.add_function(wrap_pyfunction!(solve_endgame_anytime, m)?)?;
     m.add_function(wrap_pyfunction!(solve_endgame_worlds, m)?)?;
+    m.add_function(wrap_pyfunction!(solve_belief, m)?)?;
+    m.add_function(wrap_pyfunction!(joint_actions, m)?)?;
     m.add_function(wrap_pyfunction!(solve_safe_ko, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

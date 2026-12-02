@@ -1,0 +1,76 @@
+"""`solve_belief`: Bayesian-game root search over sampled opponent worlds."""
+import time
+
+import pytest
+
+import vgc_engine
+
+P1 = """[
+    {"species":"maushold","level":50,"ability":"technician","item":"widelens","nature":"jolly","moves":["populationbomb","followme","protect","bite"]},
+    {"species":"typhlosion","level":50,"ability":"blaze","item":"choicescarf","nature":"timid","moves":["heatwave","eruption","scorchingsands","shadowball"]}
+]"""
+P2 = """[
+    {"species":"garchomp","level":50,"ability":"roughskin","item":"lifeorb","nature":"jolly","moves":["earthquake","rockslide","dragonclaw","protect"]},
+    {"species":"incineroar","level":50,"ability":"intimidate","item":"sitrusberry","nature":"careful","moves":["fakeout","flareblitz","knockoff","partingshot"]}
+]"""
+CHOMP = """[{"species":"garchomp","level":50,"ability":"roughskin","item":"","nature":"adamant",
+             "evs":{"atk":252,"spe":252,"hp":4},"moves":["earthquake","fireblast"]}]"""
+
+
+def bronzong(ability):
+    p2 = ('[{"species":"bronzong","level":50,"ability":"%s","item":"","nature":"relaxed",'
+          '"evs":{"hp":252,"def":252},"moves":["gyroball","trickroom"]}]' % ability)
+    return vgc_engine.Battle.from_teams(CHOMP, p2, format="singles", seed=5)
+
+
+@pytest.mark.parametrize("side", ["p1", "p2"])
+def test_one_world_is_the_depth1_solve(side):
+    b = bronzong("levitate")
+    kw = dict(max_depth=1, time_budget_ms=60_000, replay_budget=1_000_000)
+    single = vgc_engine.solve_endgame_anytime(b, **kw)
+    r = vgc_engine.solve_belief([b], side=side, **kw)
+    sign = 1 if side == "p1" else -1
+    assert r["converged"] and r["depth_completed"] == 1
+    assert abs(r["value_own"] - sign * single["value"]) < 1e-6
+    assert r["exploitability"] < 1e-6
+    assert r["chosen"] in [j for j, p in r["policy"]]
+
+
+def test_hidden_ability_weights_the_pick():
+    heat, lev = bronzong("heatproof"), bronzong("levitate")
+    kw = dict(max_depth=1, time_budget_ms=60_000, replay_budget=1_000_000)
+    slot = lambda r: r["chosen"][0][2]
+    assert slot(vgc_engine.solve_belief([heat], **kw)) == 0          # Earthquake
+    assert slot(vgc_engine.solve_belief([lev], **kw)) == 1           # Fire Blast
+    assert slot(vgc_engine.solve_belief([heat, lev], weights=[0.2, 0.8], **kw)) == 1
+    r = vgc_engine.solve_belief([heat, lev], weights=[0.9, 0.1], **kw)
+    assert slot(r) == 0 and len(r["opp_policies"]) == 2 and abs(sum(r["weights"]) - 1) < 1e-12
+
+
+def test_python_leaf_is_batched_and_errors_propagate():
+    b = vgc_engine.Battle.from_teams(P1, P2, format="doubles", seed=3)
+    calls = []
+
+    def leaf(obs):
+        calls.append(len(obs))
+        return [0.0] * len(obs)
+
+    menu = vgc_engine.joint_actions(b, "p1")[:3]
+    r = vgc_engine.solve_belief([b, b], side="p1", leaf=leaf, own_menu=menu, time_budget_ms=60_000)
+    assert r["chosen"] in menu and r["own_actions"] == 3
+    assert r["leaf_batches"] == len(calls) and r["leaf_states"] == sum(calls)
+    assert all(n >= 1 for n in calls)
+
+    def bad(obs):
+        raise RuntimeError("boom")
+
+    with pytest.raises(RuntimeError, match="boom"):
+        vgc_engine.solve_belief([b], leaf=bad, time_budget_ms=60_000)
+
+
+def test_deadline():
+    b = vgc_engine.Battle.from_teams(P1, P2, format="doubles", seed=3)
+    t0 = time.perf_counter()
+    r = vgc_engine.solve_belief([b] * 4, time_budget_ms=300, max_depth=3)
+    assert time.perf_counter() - t0 < 0.3 + 0.15
+    assert r["truncated"]
