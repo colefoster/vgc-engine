@@ -9069,6 +9069,11 @@ self.trigger_emergency_exits();
             return;
         }
         self.hazards_pending &= !bit;
+        // No hazard on the side: each handler below would return at once.
+        let c = &self.side(side).conditions;
+        if !c.stealth_rock && c.spikes_layers == 0 && c.toxic_spikes_layers == 0 && !c.sticky_web {
+            return;
+        }
         // Hazards run in the order they were laid (effectOrder, sim/battle.ts
         // comparePriority). White Herb's onAnySwitchIn (priority -2) comes after
         // every hazard of the batch (sim/battle.ts fieldEvent, data/items.ts whiteherb).
