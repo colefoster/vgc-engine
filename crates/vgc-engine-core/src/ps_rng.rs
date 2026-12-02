@@ -197,6 +197,14 @@ pub mod phase {
     pub const SELF_DROP: u8 = 3;
     pub const SECONDARY: u8 = 4;
     pub const ABILITY: u8 = 5;
+    /// The hit loop's per-hit and closing Updates
+    /// (data/mods/champions/scripts.ts hitStepMoveHitLoop), which the engine
+    /// draws once the move resolved.
+    pub const LOOP_UPDATE: u8 = 6;
+    /// afterMoveSecondaryEvent's speedSort across the targets.
+    pub const AFTER_SECONDARY: u8 = 7;
+    /// Everything after it: EmergencyExit, AfterMoveSecondarySelf (Life Orb).
+    pub const POST: u8 = 8;
 }
 
 /// A reorder window over the next draws: the engine's i-th draw inside it
@@ -213,6 +221,8 @@ struct DrawWindow {
     trace_from: usize,
     /// An accuracy or damage-step draw has been made.
     hit_seen: bool,
+    /// A phase every next draw takes ([`PsRng::window_force_phase`]), else 0xFF.
+    force: u8,
 }
 
 impl PsRng {
@@ -352,16 +362,20 @@ impl PsRng {
                 } else {
                     1 + self.ctx_target % 2
                 };
-                let tag = match op {
+                let tag = if w.force != 0xFF { w.force * 8 } else { match op {
                     // A Substitute takes its hit in spreadMoveHit's
                     // TryPrimaryHit step (data/moves.ts substitute
                     // onTryPrimaryHit -> getDamage), before every other
                     // target's getSpreadDamage.
                     "crit" | "damage" if self.ctx_sub => phase::ACCURACY * 8 + 4 + rank,
                     "crit" | "damage" => phase::DAMAGE * 8 + rank,
-                    "focusband" => phase::DAMAGE * 8 + 4 + rank,
+                    // spreadDamage's Damage sort, ahead of that target's Focus Band roll.
+                    "focusband" | "damage_sort" => phase::DAMAGE * 8 + 4 + rank,
                     "selfdrop" => phase::SELF_DROP * 8,
+                    // hitStepAccuracy's Accuracy event sort comes just before that
+                    // target's roll (sim/battle-actions.ts hitStepAccuracy).
                     "percent" if self.ctx_decision == "accuracy" => phase::ACCURACY * 8 + rank,
+                    "acc_sort" => phase::ACCURACY * 8 + rank,
                     // Before any hit step, a `secondary`-keyed roll is a
                     // pre-move gate (confusion's onBeforeMove randomChance,
                     // data/conditions.js:207), which PS draws first.
@@ -369,12 +383,12 @@ impl PsRng {
                     "percent" if self.ctx_decision == "secondary" => phase::SECONDARY * 8 + rank,
                     _ if at.file().ends_with("ability.rs") => phase::ABILITY * 8,
                     _ => prev,
-                };
+                } };
                 // Before any hit step every draw is runMove / useMoveInner's
                 // (BeforeMove's confusion roll, Expanding Force's re-picks),
                 // whatever decision context it carries.
                 w.hit_seen |= matches!(tag / 8, phase::ACCURACY | phase::DAMAGE);
-                w.tags[i] = if w.hit_seen { tag } else { phase::PRE };
+                w.tags[i] = if w.hit_seen || w.force != 0xFF { tag } else { phase::PRE };
                 return w.raws[w.map[i] as usize];
             }
             // Past the window: PS's own next draws, after everything mapped.
@@ -410,7 +424,16 @@ impl PsRng {
             n: 0,
             trace_from: self.trace.as_ref().map_or(0, |t| t.len()),
             hit_seen: false,
+            force: 0xFF,
         }));
+    }
+
+    /// Give every next draw in the open window the [`phase`] `p` (`None`:
+    /// back to tagging by op). No-op without a window.
+    pub fn window_force_phase(&mut self, p: Option<u8>) {
+        if let Some(w) = self.window.as_mut() {
+            w.force = p.unwrap_or(0xFF);
+        }
     }
 
     /// The phase tag of each draw made in the open window, in engine order.

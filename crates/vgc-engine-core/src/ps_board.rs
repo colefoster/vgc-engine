@@ -253,6 +253,7 @@ fn build_mon(board_mon: &Value, set: Option<&Value>, champions: bool, where_: &s
         evs,
         teratype: tera,
         gender: (!s(set, "gender").is_empty()).then(|| s(set, "gender").to_string()),
+        happiness: int(set.get("happiness")).map(|h| h.clamp(0, 255) as u8).unwrap_or(255),
     };
     let mon = build_member_in(&member, champions).map_err(|e| format!("{where_}: {e}"))?;
     let set_item = mon.item_id;
@@ -409,7 +410,8 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
         m.move_actions = (k - 1).min(255) as u8;
     }
     if !last.is_empty() {
-        m.last_used_move_slot = if slug(last) == "struggle" { crate::choice::STRUGGLE_MOVE_SLOT } else { move_slot(m, last, w, "last_move")? };
+        let slot = if slug(last) == "struggle" { crate::choice::STRUGGLE_MOVE_SLOT } else { move_slot(m, last, w, "last_move")? };
+        m.note_move_used(slot);
         m.move_actions = m.move_actions.max(1);
     }
     if !locked.is_empty() {

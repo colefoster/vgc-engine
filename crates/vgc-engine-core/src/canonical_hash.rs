@@ -410,6 +410,9 @@ struct CanonicalBattleView<'a> {
     p2: CanonicalSideView<'a>,
     weather: &'a Weather,
     weather_turns: u8,
+    // Skipped while 255 (no strong weather) so every older hash is unchanged.
+    #[serde(skip_serializing_if = "is_no_primal")]
+    primal_weather_src: u8,
     terrain: &'a Terrain,
     terrain_turns: u8,
     trick_room_turns: u8,
@@ -522,6 +525,7 @@ impl Battle {
             p2: canonical_side(&self.p2),
             weather: &self.weather,
             weather_turns: self.weather_turns,
+            primal_weather_src: self.primal_weather_src,
             terrain: &self.terrain,
             terrain_turns: self.terrain_turns,
             trick_room_turns: self.trick_room_turns,
@@ -1081,4 +1085,8 @@ mod tests {
             "tailwind_turns 1 vs 3 must remain distinct"
         );
     }
+}
+
+fn is_no_primal(v: &u8) -> bool {
+    *v == 255
 }

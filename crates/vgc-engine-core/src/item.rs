@@ -88,8 +88,10 @@ pub fn try_consume_type_resist_berry(
     move_id: u16,
     move_type: u8,
     defender: &crate::pokemon::Pokemon,
+    attacker: Option<(SideRef, u8)>,
 ) -> bool {
-    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender) {
+    let breaks_mold = attacker.is_some_and(|(s, sl)| battle.move_breaks_mold(s, sl));
+    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold) {
         return false;
     }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
@@ -104,10 +106,14 @@ pub fn try_consume_type_resist_berry(
     // onSourceModifyDamage `[weaken]` (data/items.ts occaberry et al.).
     battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[eat]");
     // eatItem's runEvent('EatItem'), ahead of onEat's return (sim/pokemon.ts eatItem,
-    // data/abilities.ts cheekpouch).
-    on_eat_item_event(battle, target_side, target_slot, item_id, None);
-    battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
+    // data/abilities.ts cheekpouch). The eat happens inside the attacker's
+    // ModifyDamage event, so eatItem's source is the attacker and Cheek Pouch's
+    // heal names it with `[of]` (sim/pokemon.ts eatItem, sim/battle.ts heal).
+    on_eat_item_event(battle, target_side, target_slot, item_id, attacker);
+    // eatItem ends with runEvent('AfterUseItem') (Symbiosis), before the berry's
+    // own `[weaken]` line (sim/pokemon.ts eatItem).
     maybe_on_item_consumed(battle, target_side, target_slot, item_id);
+    battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
     true
 }
 
@@ -127,6 +133,7 @@ pub fn type_resist_berry_fires(
     move_id: u16,
     move_type: u8,
     defender: &crate::pokemon::Pokemon,
+    breaks_mold: bool,
 ) -> bool {
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
@@ -135,6 +142,19 @@ pub fn type_resist_berry_fires(
     // Unnerve on the opposing side suppresses all Berry effects (resist
     // berries included). Gate before the type table.
     if !can_eat_berry(battle, target_side, item_id) {
+        return false;
+    }
+    // A spread move's getSpreadDamage runs before any of its damage lands: an
+    // Unnerve foe an earlier target's hit knocked out still has HP there
+    // (sim/battle-actions.ts spreadMoveHit, data/abilities.ts unnerve).
+    let opp = target_side.opposing();
+    if data::ITEMS[item_id as usize].is_berry
+        && (0..battle.format().active_count()).any(|s| {
+            battle.spread_hit_before & (1 << (opp as u8 * 2 + s as u8)) != 0
+                && battle.unnerve_unstarted & (1 << (opp as u8 * 2 + s as u8)) == 0
+                && battle.side(opp).active_mon(s).is_some_and(|m| m.current_hp == 0 && m.effective_ability_id() == data::ability_id::UNNERVE)
+        })
+    {
         return false;
     }
     // (item id, type_code, requires_se). Type codes match
@@ -178,8 +198,26 @@ pub fn type_resist_berry_fires(
         return false;
     }
     if requires_se {
+        // An intact Disguise's onEffectiveness makes typeMod 0 (data/abilities.ts disguise).
+        if !breaks_mold
+            && !defender.disguise_busted
+            && defender.effective_ability_id() == data::ability_id::DISGUISE
+            && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+        {
+            return false;
+        }
         use crate::damage::TypeEff;
-        let eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
+        let mut eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
+        // A Normal or Fighting hit that lands on a Ghost went past the immunity
+        // (Scrappy, Mind's Eye, Foresight): typeMod sums the other types, the
+        // Ghost entry counting 0 (sim/pokemon.ts runEffectiveness, sim/dex.ts
+        // getEffectiveness).
+        if eff == TypeEff::Immune {
+            eff = crate::damage::effectiveness_inner(move_id, move_type, defender, true);
+        }
+        if crate::damage::delta_stream_applies(battle.effective_weather(), battle.champions, move_id, move_type, defender) {
+            eff = eff.step_down();
+        }
         if !matches!(eff, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {
             return false;
         }
@@ -288,6 +326,13 @@ pub fn on_after_damage(
     if battle.side(side).active_mon(slot as usize).map_or(true, update_idle) {
         return;
     }
+    // trace onUpdate: still seeking a foe to copy (data/abilities.ts trace),
+    // once its Start has run.
+    if battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m))
+    {
+        crate::ability::trace_update(battle, side, slot);
+    }
     hp_berries_on_update(battle, side, slot, rng);
     // The Update before runSwitch sees no status yet: the engine has applied the
     // hazards, whose handlers PS runs in runSwitch (sim/battle-actions.ts).
@@ -368,6 +413,13 @@ pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
     !(in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp)
         && !in_mask(&UPDATE_CURE_ITEMS, m.item_id)
         && !in_mask(&UPDATE_CURE_ABILITIES, m.effective_ability_id())
+        && m.effective_ability_id() != data::ability_id::TRACE
+}
+
+/// An HP berry its holder would eat at the next Update, by its HP alone.
+#[inline]
+pub(crate) fn hp_berry_due(m: &crate::pokemon::Pokemon) -> bool {
+    in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp
 }
 
 fn hp_berries_on_update(
@@ -384,6 +436,23 @@ fn hp_berries_on_update(
     // pinch stat berries, Figy family, Micle, Lansat, Starf). If an
     // opposing mon has Unnerve, none of them may be eaten.
     if !can_eat_berry(battle, side, item_id) {
+        return;
+    }
+    // berserk onTryEatItem: no healing berry until the move's AfterMoveSecondary
+    // has checked Berserk (data/abilities.ts berserk).
+    if battle.berserk_unchecked & (1 << (side as u8 * 2 + slot)) != 0
+        && matches!(
+            item_id,
+            data::item_id::SITRUSBERRY
+                | data::item_id::ORANBERRY
+                | data::item_id::FIGYBERRY
+                | data::item_id::WIKIBERRY
+                | data::item_id::MAGOBERRY
+                | data::item_id::AGUAVBERRY
+                | data::item_id::IAPAPABERRY
+        )
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::BERSERK)
+    {
         return;
     }
     // Healing berries' onTryEatItem asks runEvent('TryHeal'), and Heal Block's
@@ -582,6 +651,14 @@ fn hp_berries_on_update(
 /// `eatItem`'s EatItem event (sim/pokemon.ts eatItem): Cud Chew remembers the
 /// berry and Cheek Pouch heals. Runs after the berry's own onEat.
 fn after_berry_eaten(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16) {
+    // ripen onEatItem (data/abilities.ts): any Berry rewrites berryWeaken, so a
+    // non-resist one eaten after a Flung resist Berry disarms the halving.
+    if item_id != u16::MAX
+        && data::ITEMS[item_id as usize].is_berry
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == u16::MAX)
+    {
+        ripen_on_eat_item(battle, side, slot, item_id);
+    }
     // Cud Chew — PS `data/abilities.ts:732` `onEatItem`: when the holder
     // eats a Berry, store it on `effectState.berry` with `counter = 2` so
     // it is re-eaten one more time at the end of the next turn. We detect
@@ -669,21 +746,39 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
         pmon!(battle, "-end", side, slot, "|confusion");
     }
     if ability == data::ability_id::OBLIVIOUS && (attracted || taunted) {
-        // oblivious onUpdate: `-activate`, removeVolatile('attract'), then
-        // `-end|move: Taunt` from Taunt's own onEnd.
-        pmon!(battle, "-activate", side, slot, "|ability: Oblivious");
+        // oblivious onUpdate: each volatile gets its own `-activate`, then
+        // removeVolatile runs its onEnd: attract's silent `-end` ahead of
+        // Oblivious's own, Taunt's `-end|move: Taunt` (data/abilities.ts
+        // oblivious; data/conditions.ts attract).
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.volatiles.remove(VK::Attract);
             m.volatiles.remove(VK::Taunt);
             m.sync_move_locks();
         }
         if attracted {
+            pmon!(battle, "-activate", side, slot, "|ability: Oblivious");
+            pmon!(battle, "-end", side, slot, "|Attract|[silent]");
             pmon!(battle, "-end", side, slot, "|move: Attract|[from] ability: Oblivious");
         }
         if taunted {
+            pmon!(battle, "-activate", side, slot, "|ability: Oblivious");
             pmon!(battle, "-end", side, slot, "|move: Taunt");
         }
     }
+    let _ = item;
+    eat_cure_berry(battle, side, slot);
+    try_consume_mental_herb(battle, side, slot);
+}
+
+/// A status / confusion cure Berry's eat: Cheri ... Lum, Persim (data/items.ts
+/// onUpdate; Lum's onAfterSetStatus too).
+pub(crate) fn eat_cure_berry(battle: &mut Battle, side: SideRef, slot: u8) {
+    use crate::pokemon::{Status, VolatileKind as VK};
+    let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
+    if !m.is_alive() {
+        return;
+    }
+    let item = m.effective_item_id();
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
     let (status, confused) = (m.status, m.volatiles.has(VK::Confusion));
     let cures_status = match item {
@@ -713,13 +808,13 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
         after_berry_eaten(battle, side, slot, item);
         maybe_on_item_consumed(battle, side, slot, item);
     }
-    try_consume_mental_herb(battle, side, slot);
 }
 
 /// `cureStatus()`: `-curestatus|<status>|[msg]` (sim/pokemon.ts).
 fn cure_status_with_line(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(st) = battle.side(side).active_mon(slot as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
         pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
+        battle.nightmare_end_on_cure(side, slot);
     }
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.status = crate::pokemon::Status::None;
@@ -769,6 +864,7 @@ fn eat_heal(battle: &mut Battle, side: SideRef, slot: u8, amount: u16, name: &st
 /// runEvent('EatItem') for a berry fed from outside (Fling): Cud Chew schedules
 /// the re-eat, Cheek Pouch heals (data/abilities.ts cudchew, cheekpouch).
 pub(crate) fn on_eat_item_event(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, of: Option<(SideRef, u8)>) {
+    ripen_on_eat_item(battle, side, slot, berry_id);
     let in_residual = battle.in_residual;
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         if m.effective_ability_id() == data::ability_id::CUDCHEW {
@@ -777,6 +873,24 @@ pub(crate) fn on_eat_item_event(battle: &mut Battle, side: SideRef, slot: u8, be
         }
     }
     on_cheek_pouch(battle, side, slot, berry_id, of);
+}
+
+/// data/abilities.ts ripen onEatItem: `abilityState.berryWeaken` records whether
+/// the Berry just eaten is one of the resist Berries, whoever fed it (its own
+/// trigger, Fling, Bug Bite). Ripen's onSourceModifyDamage halves the next
+/// damage calc against the holder and clears it.
+pub(crate) fn ripen_on_eat_item(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
+    use data::item_id as I;
+    let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
+    if m.effective_ability_id() != data::ability_id::RIPEN {
+        return;
+    }
+    m.ripen_weaken = matches!(
+        berry_id,
+        I::BABIRIBERRY | I::CHARTIBERRY | I::CHILANBERRY | I::CHOPLEBERRY | I::COBABERRY | I::COLBURBERRY
+            | I::HABANBERRY | I::KASIBBERRY | I::KEBIABERRY | I::OCCABERRY | I::PASSHOBERRY | I::PAYAPABERRY
+            | I::RINDOBERRY | I::ROSELIBERRY | I::SHUCABERRY | I::TANGABERRY | I::WACANBERRY | I::YACHEBERRY
+    );
 }
 
 /// data/abilities.ts cheekpouch onEatItem: heals a third; `[of]` an outside source.
@@ -837,6 +951,7 @@ pub(crate) fn eat_effect(
         };
         if hit {
             pmon!(battle, "-curestatus", side, slot, "|{}|[msg]", crate::battle_protocol::status_id(cur));
+            battle.nightmare_end_on_cure(side, slot);
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.status = St::None;
             }
@@ -1012,6 +1127,8 @@ pub fn on_pp_depleted(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-activate", side, slot, "|item: Leppa Berry|{}|[consumed]", crate::battle_protocol::move_name(move_id));
         }
     }
+    // eatItem's EatItem event after onEat: Cheek Pouch, Cud Chew (sim/pokemon.ts eatItem).
+    after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);
 }
 
@@ -1082,6 +1199,7 @@ pub fn on_attacker_contact_hit(
         }
     }
     if item_id == data::item_id::ROCKYHELMET {
+        battle.ps_damage_event((attacker_side, attacker_slot));
         let attacker_alive_and_no_mg = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
@@ -1127,6 +1245,18 @@ pub fn on_attacker_contact_hit(
 /// Ripen (Tropius/Bounsweet/etc.) isn't wired yet — Jaboca always uses
 /// the /8 branch here. Magic Guard on the attacker blocks the recoil.
 /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Jaboca_Berry>.
+/// airballoon onDamagingHit (data/items.ts): the balloon pops.
+pub(crate) fn pop_air_balloon(battle: &mut Battle, side: SideRef, slot: u8) {
+    if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        t.consume_item();
+        // The pop clears the item without setting lastItem: Recycle can't bring
+        // it back (data/items.ts airballoon).
+        t.consumed_item = u16::MAX;
+    }
+    battle.p_item_line("-enditem", side, slot, data::item_id::AIRBALLOON, "");
+    crate::ability::on_item_consumed(battle, side, slot);
+}
+
 pub fn on_damaging_hit(
     battle: &mut Battle,
     target_side: SideRef,
@@ -1145,17 +1275,7 @@ pub fn on_damaging_hit(
         None => return,
     };
     if raw_item_id == data::item_id::AIRBALLOON {
-        if let Some(t) = battle
-            .side_mut(target_side)
-            .active_mon_mut(target_slot as usize)
-        {
-            t.consume_item();
-            // The pop clears the item without setting lastItem: Recycle can't bring
-            // it back (data/items.ts airballoon).
-            t.consumed_item = u16::MAX;
-        }
-        battle.p_item_line("-enditem", target_side, target_slot, raw_item_id, "");
-        crate::ability::on_item_consumed(battle, target_side, target_slot);
+        pop_air_balloon(battle, target_side, target_slot);
     }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
@@ -1293,7 +1413,7 @@ pub fn on_damaging_hit(
     // Body / Clear Amulet don't block. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Kee_Berry>.
     if item_id == data::item_id::KEEBERRY && berry_ok {
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category == 0 {
             if let Some(t) = battle
                 .side_mut(target_side)
@@ -1311,7 +1431,7 @@ pub fn on_damaging_hit(
     // of Kee for SpD on Special hit. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Maranga_Berry>.
     if item_id == data::item_id::MARANGABERRY && berry_ok {
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category == 1 {
             if let Some(t) = battle
                 .side_mut(target_side)
@@ -1330,7 +1450,7 @@ pub fn on_damaging_hit(
     // (Ripen ×2 deferred). Magic Guard on attacker blocks. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Rowap_Berry>.
     if item_id == data::item_id::ROWAPBERRY && berry_ok {
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category == 1 {
             let attacker_alive_and_no_mg = battle
                 .side(attacker_side)
@@ -1343,6 +1463,7 @@ pub fn on_damaging_hit(
                 {
                     t.consume_item();
                 }
+                battle.ps_damage_event((attacker_side, attacker_slot));
                 if let Some(a) = battle
                     .side_mut(attacker_side)
                     .active_mon_mut(attacker_slot as usize)
@@ -1359,7 +1480,7 @@ pub fn on_damaging_hit(
     }
     if item_id == data::item_id::JABOCABERRY && berry_ok {
         // Physical-only gate. PS reads `move.category === 'Physical'`.
-        let category = data::MOVES[move_id as usize].category;
+        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
         if category != 0 {
             return;
         }
@@ -1378,6 +1499,7 @@ pub fn on_damaging_hit(
         {
             t.consume_item();
         }
+        battle.ps_damage_event((attacker_side, attacker_slot));
         if let Some(a) = battle
             .side_mut(attacker_side)
             .active_mon_mut(attacker_slot as usize)
@@ -1435,8 +1557,11 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     try_consume_room_service(battle, side, slot);
     // After the priority -1 seeds and Room Service.
     try_consume_white_herb(battle, side, slot);
-    // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb).
-    battle.flush_foe_boost_copies();
+    // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb);
+    // a batched switch-in runs it after every White Herb (-2).
+    if !battle.defer_white_herb_batch() {
+        battle.flush_foe_boost_copies();
+    }
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
     let mut rng = std::mem::replace(battle.rng_mut(), crate::rng::Rng::Splitmix(0));
     on_after_damage(battle, side, slot, &mut rng);
@@ -1459,10 +1584,18 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
 /// Called from `on_switch_in` (matches `onStart`) AND from the terrain-set
 /// sites in `battle.rs` / `ability.rs` (matches `onTerrainChange`).
 pub fn try_consume_terrain_seed(battle: &mut Battle, side: SideRef, slot: u8) {
+    // A flung item stays held until the fling volatile's next Update: a seed
+    // Fling threw still reacts to a terrain the hit set (Seed Sower), and the
+    // Update then removes nothing (data/moves.ts fling condition onUpdate).
+    let flung = battle.fling_pending.filter(|&(s, sl, it)| s == side && sl == slot && it != u16::MAX).map(|p| p.2);
     let item_id = match battle.side(side).active_mon(slot as usize) {
-        Some(m) if m.is_alive() => m.effective_item_id(),
+        Some(m) if m.is_alive() => match (m.effective_item_id(), flung) {
+            (u16::MAX, Some(it)) => it,
+            (it, _) => it,
+        },
         _ => return,
     };
+    let flung = flung.is_some_and(|it| it == item_id);
     use crate::terrain::Terrain;
     // (item id, required terrain, stat index — 1 = Def, 3 = SpD).
     let entry = match item_id {
@@ -1479,7 +1612,13 @@ pub fn try_consume_terrain_seed(battle: &mut Battle, side: SideRef, slot: u8) {
     if battle.terrain != req_terrain {
         return;
     }
-    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+    if flung {
+        // fling onUpdate then sets lastItem to the empty item.
+        battle.fling_pending = Some((side, slot, u16::MAX));
+        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+            m.consumed_item = u16::MAX;
+        }
+    } else if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.consume_item();
     }
     // Booster-energy terrain orb self-boost (+1).
@@ -1620,16 +1759,45 @@ pub(crate) fn try_consume_mental_herb(battle: &mut Battle, side: SideRef, slot: 
         (VK::Disable, "|Disable"),
         (VK::HealBlock, "|move: Heal Block"),
     ];
+    // The residual action's closing Update comes after Taunt, Encore and
+    // Disable ran out (onResidualOrder 15-17; their `-end` is printed then, the
+    // engine drops them at nextTurn): a timer ending this turn is already gone.
+    let in_residual = battle.in_residual;
+    let ending = |m: &crate::pokemon::Pokemon, k: VK| {
+        in_residual
+            && match k {
+                VK::Taunt => m.taunt_turns() == 1,
+                VK::Encore => {
+                    let locked = m.encored_move_slot() as usize;
+                    m.encore_turns() == 1 || m.pp.get(locked).copied().unwrap_or(0) == 0
+                }
+                VK::Disable => m.disabled_move_slot() != 255 && m.disable_turns() == 1,
+                _ => false,
+            }
+    };
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
-    if !kinds.iter().any(|(k, _)| m.volatiles.has(*k)) {
+    if !kinds.iter().any(|(k, _)| m.volatiles.has(*k) && !ending(m, *k)) {
         return;
     }
+    let gone = [VK::Taunt, VK::Encore, VK::Disable].map(|k| m.volatiles.has(k) && ending(m, k));
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.consume_item();
+        if gone[0] {
+            m.volatiles.remove(VK::Taunt);
+        }
+        if gone[1] {
+            m.clear_encore();
+        }
+        if gone[2] {
+            m.clear_disable();
+        }
+        m.sync_move_locks();
     }
     battle.p_item_line("-enditem", side, slot, item_id, "");
-    mental_herb_end(battle, side, slot, kinds);
+    // useItem ends with runEvent('AfterUseItem') (Symbiosis), before the
+    // volatiles go (sim/pokemon.ts useItem, data/items.ts mentalherb).
     maybe_on_item_consumed(battle, side, slot, item_id);
+    mental_herb_end(battle, side, slot, kinds);
 }
 
 fn mental_herb_end(battle: &mut Battle, side: SideRef, slot: u8, kinds: [(crate::pokemon::VolatileKind, &str); 6]) {
@@ -1713,6 +1881,16 @@ pub(crate) fn try_consume_eject_button(
     if battle.force_switch_flags[target_side as usize][(target_slot as usize).min(1)] {
         return false;
     }
+    // One Eject Button per move: not while another active is already
+    // switching out by item or ability (`pokemon.switchFlag === true`,
+    // data/items.ts ejectbutton).
+    for side in [SideRef::P1, SideRef::P2] {
+        for slot in 0..battle.format().active_count() {
+            if battle.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && m.pending_switch_is_forced()) {
+                return false;
+            }
+        }
+    }
     // Consume the item, then force-switch.
     let phases = battle.decision_phases;
     battle.p_item_line("-enditem", target_side, target_slot, item_id, "");
@@ -1779,6 +1957,9 @@ pub(crate) fn try_consume_red_card(
     // useItem's AfterUseItem: Symbiosis (data/abilities.ts symbiosis).
     crate::ability::on_item_consumed(battle, target_side, target_slot);
     if !battle.can_be_dragged_out(attacker_side, attacker_slot, false) {
+        // runEvent('DragOut'): the blocker's `-activate` (data/abilities.ts
+        // suctioncups, guarddog; data/moves.ts ingrain onDragOut).
+        battle.p_drag_blocked(attacker_side, attacker_slot);
         return false;
     }
     battle.force_switch_flags[attacker_side as usize][(attacker_slot as usize).min(1)] = true;
@@ -1855,6 +2036,14 @@ fn try_consume_white_herb_inner(battle: &mut Battle, side: SideRef, slot: u8) {
         return;
     }
     try_consume_white_herb_now(battle, side, slot);
+}
+
+/// White Herb's onAnyAfterMove for one holder, ahead of the action's deferred
+/// sweep: a handler sorted before another AfterMove handler.
+pub(crate) fn white_herb_after_move_now(battle: &mut Battle, side: SideRef, slot: u8) {
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
+        try_consume_white_herb_now(battle, side, slot);
+    }
 }
 
 fn try_consume_white_herb_now(battle: &mut Battle, side: SideRef, slot: u8) {
@@ -1941,15 +2130,18 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8) {
             if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp != before) {
                 battle.p_heal(side, slot, "|[from] item: Black Sludge");
             }
-        } else if !magic_guard {
-            if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-                let chip = (m.stats.hp / 8).max(1);
-                m.current_hp = m.current_hp.saturating_sub(chip);
-                if m.current_hp == 0 {
-                    m.fainted = true;
+        } else {
+            battle.ps_damage_event((side, slot));
+            if !magic_guard {
+                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                    let chip = (m.stats.hp / 8).max(1);
+                    m.current_hp = m.current_hp.saturating_sub(chip);
+                    if m.current_hp == 0 {
+                        m.fainted = true;
+                    }
                 }
+                battle.p_damage(side, slot, "|[from] item: Black Sludge");
             }
-            battle.p_damage(side, slot, "|[from] item: Black Sludge");
         }
     }
     // Sticky Barb is PS order 28 — fires AFTER status DOT (9-10), not
@@ -1987,6 +2179,7 @@ pub fn on_residual_late(battle: &mut Battle, side: SideRef, slot: u8) {
             None => return,
         };
         let magic_guard = crate::ability::has_magic_guard(mon);
+        battle.ps_damage_event((side, slot));
         if !magic_guard {
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 let chip = (m.stats.hp / 8).max(1);

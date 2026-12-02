@@ -462,6 +462,13 @@ fn no_added_type() -> u8 {
     255
 }
 
+/// [`Pokemon::disabled_move_slot`] of a Disable on a move the mon doesn't know.
+pub const DISABLE_NO_SLOT: u8 = 254;
+
+/// `borrowed_slot.0` for a lent slot 3 that was empty (a mon with fewer than four
+/// moves), so the lend still reads as one and gives the slot back.
+pub const BORROWED_EMPTY: u16 = u16::MAX - 1;
+
 fn no_borrowed_slot() -> (u16, u8) {
     (u16::MAX, 0)
 }
@@ -606,7 +613,43 @@ fn unknown_set_species() -> u16 {
     u16::MAX
 }
 
+/// Serde default for [`Pokemon::happiness`]: PS's default of 255.
+fn full_happiness() -> u8 {
+    255
+}
+
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
+/// The Mega forme `species_id` came from, when it is one.
+pub(crate) fn mega_base_species(species_id: u16) -> Option<u16> {
+    data::MEGA_STONES.iter().find(|m| m.mega_species_id == species_id).map(|m| m.base_species_id)
+}
+
+/// Mega Evolved in this battle (a set built as a Mega forme did not).
+pub(crate) fn mega_evolved(m: &Pokemon) -> bool {
+    m.species_id != m.set_species_id && mega_base_species(m.species_id).is_some()
+}
+
+/// The stone row for `item_id` on `species_id`, a Mega forme counting as its
+/// base species (PS canMegaEvo: `item.megaEvolves === species.baseSpecies`,
+/// unless the stone's forme is the current one).
+pub(crate) fn mega_stone_of(item_id: u16, species_id: u16) -> Option<&'static data::MegaStone> {
+    let base = mega_base_species(species_id).unwrap_or(species_id);
+    data::mega_stone_for(item_id, base).filter(|s| s.mega_species_id != species_id)
+}
+
+/// Abilities flagged `notransform` (data/abilities.ts): ignored while their
+/// holder is Transformed (sim/pokemon.ts ignoringAbility).
+#[inline]
+pub(crate) fn ability_ignored_transformed(id: u16) -> bool {
+    use data::ability_id as a;
+    matches!(
+        id,
+        a::DISGUISE | a::EMBODYASPECTCORNERSTONE | a::EMBODYASPECTHEARTHFLAME | a::EMBODYASPECTTEAL
+            | a::EMBODYASPECTWELLSPRING | a::GULPMISSILE | a::HUNGERSWITCH | a::ICEFACE
+            | a::NEUTRALIZINGGAS | a::PROTOSYNTHESIS | a::QUARKDRIVE | a::TERASHIFT | a::ZEROTOHERO
+    )
+}
+
 pub(crate) fn is_minior_core(species_id: u16) -> bool {
     species_id != data::species_id::MINIORMETEOR
         && data::SPECIES.get(species_id as usize).is_some_and(|s| s.slug.starts_with("minior"))
@@ -640,6 +683,28 @@ pub struct Pokemon {
     #[serde(default = "unknown_set_species")]
     pub set_species_id: u16,
     pub level: u8,
+    /// PS `pokemon.happiness` (sim/pokemon.ts:363): Return's and
+    /// Frustration's power.
+    #[serde(default = "full_happiness")]
+    pub happiness: u8,
+    /// Champions stats ignore the level (data/mods/champions/scripts.ts
+    /// statModify without Level Clause Mod): set for a Champions mon whose
+    /// level isn't 50, whose stats are those of level 50. The damage
+    /// formula still reads `level`.
+    #[serde(default)]
+    pub stats_at_50: bool,
+    /// PS `apparentType` is the Tera type: set when it Terastallizes,
+    /// reset when it leaves the field (clearVolatile's setSpecies). An
+    /// Illusion wearing this mon shows the Tera type once, at nextTurn
+    /// (sim/battle.ts endTurn).
+    #[serde(default)]
+    pub apparent_tera: bool,
+    /// The held Mega Stone was gained mid-battle (Thief, Covet, Trick,
+    /// Pickpocket, Magician, Symbiosis ...). PS decides canMegaEvo once, in
+    /// the Pokemon constructor (sim/pokemon.ts), so the stone never enables
+    /// Mega Evolution.
+    #[serde(default)]
+    pub mega_stone_gained: bool,
     /// This individual's gender. Resolved at team build via PS precedence
     /// (explicit set gender → species fixed gender → ratio'd). For a
     /// ratio'd species with no explicit gender this is `Gender::Random`
@@ -791,6 +856,14 @@ pub struct Pokemon {
     /// this turn. Read by Mirror Coat (`data/moves.ts:mirrorcoat`).
     pub last_spec_attacker: (u8, u8),
     pub last_spec_damage: u16,
+    /// The duration-1 `counter` (bit 0) / `mirrorcoat` (bit 1) volatile their
+    /// beforeTurnCallback adds when the move is the one chosen for the turn
+    /// (data/moves.ts counter, mirrorcoat). Without it the move's onTry fails:
+    /// a Counter reached through a mid-turn Encore or Sleep Talk. Bit 2: the
+    /// duration-1 `focuspunch` volatile its priorityChargeCallback adds, which
+    /// Instruct checks (data/moves.ts focuspunch, instruct).
+    #[serde(default)]
+    pub counter_armed: u8,
     /// Slot index of the most recent move this mon used (PP-consumed),
     /// or 255 if it hasn't moved yet on the field. Cleared on switch-
     /// out. Used by Encore to determine the lock target.
@@ -802,6 +875,12 @@ pub struct Pokemon {
     /// (PS `lastMoveTargetLoc`). Stored encoded rather than as `Target` so
     /// `Pokemon`'s Serialize/Deserialize derive needs no extra bound.
     pub last_used_move_target: u8,
+    /// PS `lastMove` (sim/pokemon.ts moveUsed), by id: a called move released from
+    /// the borrowed slot 3 (Copycat's Solar Beam) stays the last move after the
+    /// slot goes back, though the mon doesn't know it. `u16::MAX` = none. Set with
+    /// `last_used_move_slot` (`note_move_used`), cleared on switch-out.
+    #[serde(default = "no_metronome_move")]
+    pub last_move_id: u16,
     /// Paradox booster stat index (0=atk, 1=def, 2=spa, 3=spd, 4=spe;
     /// 255 = no boost active). Set when Protosynthesis or Quark Drive
     /// activates via its trigger (Sun / Electric Terrain / Booster
@@ -868,6 +947,12 @@ pub struct Pokemon {
     /// lockedmove's `trueDuration` (data/conditions.ts); `lockin_turns` is its `duration`.
     #[serde(default)]
     pub lockin_true: u8,
+    /// The foe slot + 1 that Showdown's resolveAction picked for this mon's last
+    /// targetless move action (0 = none): the `lastMoveTargetLoc` a lockedmove turn
+    /// is aimed at (sim/side.ts chooseMove, sim/battle-queue.ts resolveAction).
+    /// Written only under Showdown's PRNG.
+    #[serde(default)]
+    pub ps_resolve_pick: u8,
     /// Tera type. PS `pokemon.teraType` — encoded as a type code
     /// 0..=17 (same indexing as `species().types`). 255 = none assigned
     /// (legacy / set without teratype). Set at team load from the JSON
@@ -938,6 +1023,11 @@ pub struct Pokemon {
     /// (Pokemon.attackedBy, cleared on switching, sim/pokemon.ts getLastDamagedBy).
     #[serde(default)]
     pub foe_hit_slot: u8,
+    /// The foes behind `foe_hit_slot`, oldest first: `(team index << 1 | slot at
+    /// the hit) + 1`, 0 = empty. A foe that left the field is dropped at the end
+    /// of the turn (sim/battle.ts endTurn, `attackedBy.splice`).
+    #[serde(default)]
+    pub foe_hits: [u8; 4],
     /// Runtime battle-type override (Protean / Libero / Color Change /
     /// Reflect Type / Conversion). `[255, 255]` = no override (use the
     /// species' innate types). Otherwise `type_override[0]` is the
@@ -1042,6 +1132,26 @@ pub struct Pokemon {
     /// PS `pokemon.ateBerry` (sim/pokemon.ts eatItem), for Belch. Survives switching.
     #[serde(default)]
     pub ate_berry: bool,
+    /// This mon's last Shell Side Arm came out Physical, which gives that use
+    /// the contact flag (data/moves.ts shellsidearm onModifyMove). Rewritten
+    /// by every Shell Side Arm; read only for that move.
+    #[serde(default)]
+    pub ssa_contact: bool,
+    /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
+    /// the holder ate a resist Berry, by any route, and the next damage calc
+    /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
+    #[serde(default)]
+    pub ripen_weaken: bool,
+    /// Defense Curl's `defensecurl` volatile (data/moves.ts defensecurl):
+    /// set by the move, cleared on switch-out. Only its addVolatile sorts
+    /// read it (a restart sorts nothing).
+    #[serde(default)]
+    pub defense_curl: bool,
+    /// Unnerve's `abilityState.unnerved` (data/abilities.ts unnerve): its
+    /// onStart announced; a restart (Neutralizing Gas leaving) stays quiet.
+    /// Cleared by the ability's End and rebuilt on switch-in.
+    #[serde(default)]
+    pub unnerved: bool,
     /// PS `pokemon.addedType` (Trick-or-Treat, Forest's Curse); 255 = none. setType
     /// and switching out clear it.
     #[serde(default = "no_added_type")]
@@ -1065,6 +1175,27 @@ pub struct Pokemon {
     /// (sim/battle-actions.ts:139). Read by Last Resort.
     #[serde(default)]
     pub moves_used: u8,
+    /// PS `pokemon.swordBoost` (bit 0) / `shieldBoost` (bit 1): Intrepid
+    /// Sword / Dauntless Shield already boosted this battle. Survives switching.
+    #[serde(default)]
+    pub once_boosts: u8,
+    /// PS `abilityState.effectOrder`: when this mon's ability state was
+    /// last created ([`crate::battle::Battle`]'s `effect_order` stamp at a
+    /// switch-in or an ability change), 0 for a lead. Older states win
+    /// redirect ties (sim/battle.ts compareRedirectOrder).
+    #[serde(default)]
+    pub ability_order: u32,
+    /// The set's ability (PS `set.ability`) once a permanent forme change
+    /// (Mega Evolution, Tera Shift) overwrote `ability_id`; `u16::MAX` =
+    /// `ability_id` is still the set's. A fainted mon's formeRegression
+    /// restores it (sim/battle.ts faintMessages).
+    #[serde(default = "unknown_set_species")]
+    pub set_ability_id: u16,
+    /// PS `pokemon.illusion`: the team index this Illusion holder shows,
+    /// 255 = none. Set by Illusion's onBeforeSwitchIn, cleared by its End
+    /// (data/abilities.ts illusion).
+    #[serde(default = "no_added_type")]
+    pub illusion: u8,
 }
 
 /// PS's four-valued move result (`boolean | null | undefined`,
@@ -1117,12 +1248,16 @@ impl Pokemon {
         tera_type: u8,
     ) -> Self {
         // PR-LC2: derived cache, must match `sync_can_mega_evolve`.
-        let can_mega_evolve = data::mega_stone_for(item_id, species_id).is_some();
+        let can_mega_evolve = mega_stone_of(item_id, species_id).is_some();
         Pokemon {
             // ---- identity (from params) ----
             species_id,
             set_species_id: species_id,
             level,
+            happiness: 255,
+            stats_at_50: false,
+            apparent_tera: false,
+            mega_stone_gained: false,
             gender,
             moves,
             pp,
@@ -1151,6 +1286,7 @@ impl Pokemon {
             transform_base: None,
             last_used_move_slot: 255,
             last_used_move_target: 255,
+            last_move_id: u16::MAX,
             boosted_stat: 255,
             booster_locked: false,
             ability_suppressed: false,
@@ -1165,6 +1301,7 @@ impl Pokemon {
             last_phys_damage: 0,
             last_spec_attacker: (255, 255),
             last_spec_damage: 0,
+            counter_armed: 0,
             terastallized: false,
             stellar_boosted_types: 0,
             semi_invuln: 0,
@@ -1174,12 +1311,14 @@ impl Pokemon {
             lockin_turns: 0,
             lockin_move_slot: 255,
             lockin_true: 0,
+            ps_resolve_pick: 0,
             lost_focus: false,
             volatiles: VolatileSet::default(),
             slow_start_active_turns: 0,
             truant_loafing: false,
             times_attacked: 0,
             foe_hit_slot: 0,
+            foe_hits: [0; 4],
             type_override: [255, 255],
             protean_used: false,
             disguise_busted: false,
@@ -1196,12 +1335,20 @@ impl Pokemon {
             supreme_overlord_fallen: u8::MAX,
             used_item_this_turn: false,
             ate_berry: false,
+            ssa_contact: false,
+            ripen_weaken: false,
+            defense_curl: false,
+            unnerved: false,
             added_type: 255,
             type_unseen: false,
             borrowed_slot: (u16::MAX, 0),
             move_this_turn_result: MoveResult::None,
             move_last_turn_result: MoveResult::None,
             moves_used: 0,
+            once_boosts: 0,
+            ability_order: 0,
+            set_ability_id: u16::MAX,
+            illusion: 255,
         }
     }
 
@@ -1421,7 +1568,7 @@ impl Pokemon {
         } else {
             self.ability_id
         };
-        if id == u16::MAX {
+        if id == u16::MAX || (self.transform_base.is_some() && ability_ignored_transformed(id)) {
             return "";
         }
         data::ABILITIES.get(id as usize).map(|a| a.slug).unwrap_or("")
@@ -1440,11 +1587,15 @@ impl Pokemon {
         if self.ability_suppressed {
             return u16::MAX;
         }
-        if self.ability_override != u16::MAX {
+        let id = if self.ability_override != u16::MAX {
             self.ability_override
         } else {
             self.ability_id
+        };
+        if self.transform_base.is_some() && ability_ignored_transformed(id) {
+            return u16::MAX;
         }
+        id
     }
 
     /// Effective held-item id — `u16::MAX` when no item is held. Mirror of
@@ -1488,14 +1639,87 @@ impl Pokemon {
     /// Bestow, Magician, Symbiosis, Sticky Barb), which must keep clearing
     /// `item_id` directly WITHOUT touching `consumed_item`.
     #[inline]
+    /// PS `gotAttacked` for a damaging hit from the foe at `team_idx` / `slot`.
+    pub fn record_foe_hit(&mut self, team_idx: u8, slot: u8) {
+        let mut kept = [0u8; 4];
+        let mut n = 0;
+        for &e in self.foe_hits.iter() {
+            if e != 0 && (e - 1) >> 1 != team_idx {
+                kept[n] = e;
+                n += 1;
+            }
+        }
+        if n == kept.len() {
+            kept.copy_within(1.., 0);
+            n -= 1;
+        }
+        kept[n] = ((team_idx << 1) | (slot & 1)) + 1;
+        self.foe_hits = kept;
+        self.foe_hit_slot = slot + 1;
+    }
+
+    /// Keeps the `foe_hits` whose source `is_active` says is still on the field.
+    pub fn retain_foe_hits(&mut self, is_active: impl Fn(u8) -> bool) {
+        let mut kept = [0u8; 4];
+        let mut n = 0;
+        for &e in self.foe_hits.iter() {
+            if e != 0 && is_active((e - 1) >> 1) {
+                kept[n] = e;
+                n += 1;
+            }
+        }
+        self.foe_hits = kept;
+        self.foe_hit_slot = if n == 0 { 0 } else { ((kept[n - 1] - 1) & 1) + 1 };
+    }
+
+    /// Whether `id` is in the real moveset (PS `moveSlots`): slot 3 may be lent
+    /// to a called locking move.
+    pub fn knows_move(&self, id: u16) -> bool {
+        self.moves.iter().enumerate().any(|(i, &m)| {
+            if i == 3 && self.borrowed_slot.0 != u16::MAX { self.borrowed_slot.0 == id } else { m == id }
+        })
+    }
+
+    /// PS `moveUsed`: `slot` (0..=3, or Struggle's) is the move just used; slot 3
+    /// may hold a borrowed called move.
+    #[inline]
+    pub fn note_move_used(&mut self, slot: u8) {
+        self.last_used_move_slot = slot;
+        self.last_move_id = if slot == crate::choice::STRUGGLE_MOVE_SLOT {
+            data::move_id::STRUGGLE
+        } else {
+            self.moves.get(slot as usize).copied().unwrap_or(u16::MAX)
+        };
+    }
+
+    /// The real move slot (PS `moveSlots`) holding `id`, and its real PP: slot 3
+    /// may be lent to a called locking move.
+    pub fn real_move_slot(&self, id: u16) -> Option<(usize, u8)> {
+        if id == u16::MAX {
+            return None;
+        }
+        (0..4).find_map(|i| {
+            let (m, pp) = if i == 3 && self.borrowed_slot.0 != u16::MAX { self.borrowed_slot } else { (self.moves[i], self.pp[i]) };
+            (m == id).then_some((i, pp))
+        })
+    }
+
+    /// Slot 3's real move and PP, under a called move's borrow too (`u16::MAX` = empty).
+    pub fn real_slot3(&self) -> (u16, u8) {
+        match self.borrowed_slot {
+            (u16::MAX, _) => (self.moves[3], self.pp[3]),
+            (BORROWED_EMPTY, pp) => (u16::MAX, pp),
+            b => b,
+        }
+    }
+
     /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX
             && !(self.lockin_turns > 0 && self.lockin_move_slot == 3)
             && !(self.charging_turns > 0 && self.charging_move_slot == 3)
         {
-            self.moves[3] = self.borrowed_slot.0;
-            self.pp[3] = self.borrowed_slot.1;
+            (self.moves[3], self.pp[3]) = self.real_slot3();
             self.borrowed_slot = (u16::MAX, 0);
         }
     }
@@ -1517,7 +1741,38 @@ impl Pokemon {
     /// catches missed call sites under `cfg(debug_assertions)`.
     #[inline]
     pub fn sync_can_mega_evolve(&mut self) {
-        self.can_mega_evolve = data::mega_stone_for(self.item_id, self.species_id).is_some();
+        self.can_mega_evolve =
+            !self.mega_stone_gained && mega_stone_of(self.item_id, self.mega_check_species()).is_some();
+    }
+
+    /// Take `item` from another Pokemon (Thief, Trick, Pickpocket, Symbiosis
+    /// ...): a Mega Stone gained this way never enables Mega Evolution.
+    pub fn gain_item(&mut self, item: u16) {
+        self.item_id = item;
+        if mega_stone_of(item, self.mega_check_species()).is_some() {
+            self.mega_stone_gained = true;
+        }
+        self.sync_can_mega_evolve();
+    }
+
+    /// The species PS's canMegaEvo was decided for: the Pokemon's own, not a
+    /// Transform target's (it is set once, in the Pokemon constructor, from
+    /// `baseSpecies`; sim/pokemon.ts, data/mods/champions/scripts.ts canMegaEvo).
+    /// A Ditto holding Charizardite X and transformed into Charizard can't Mega
+    /// Evolve, and keeps its own Tera.
+    #[inline]
+    pub(crate) fn mega_check_species(&self) -> u16 {
+        self.transform_base.map_or(self.species_id, |t| t.species_id)
+    }
+
+    /// Overwrite the ability for good (a permanent forme change), keeping
+    /// the set's for formeRegression.
+    pub(crate) fn set_permanent_ability(&mut self, ability: u16) {
+        if self.set_ability_id == u16::MAX {
+            self.set_ability_id = self.ability_id;
+        }
+        self.ability_id = ability;
+        self.ability_override = u16::MAX;
     }
 
     /// Swap species in place, for active or benched mons alike; see
@@ -1526,7 +1781,7 @@ impl Pokemon {
     pub fn change_forme(&mut self, new_species_id: u16, recompute_stats: bool) {
         if recompute_stats {
             let species = &data::SPECIES[new_species_id as usize];
-            let stats = compute_stats(species, self.level, &self.ivs, &self.evs, nature_by_id(self.nature_id));
+            let stats = compute_stats(species, self.stat_level(), &self.ivs, &self.evs, nature_by_id(self.nature_id));
             self.stats.atk = stats.atk;
             self.stats.def = stats.def;
             self.stats.spa = stats.spa;
@@ -1535,6 +1790,11 @@ impl Pokemon {
         }
         self.species_id = new_species_id;
         self.sync_can_mega_evolve();
+    }
+
+    /// The level its stats are computed at (see `stats_at_50`).
+    pub fn stat_level(&self) -> u8 {
+        if self.stats_at_50 { 50 } else { self.level }
     }
 
     /// The core colour Shields Down returns this Minior to: its
@@ -1553,6 +1813,23 @@ impl Pokemon {
     /// the current forme is kept rather than guessed.
     pub fn morpeko_origin(&self) -> Option<u16> {
         is_morpeko(self.set_species_id).then_some(self.set_species_id)
+    }
+
+    /// PS `formeRegression`'s set species: what faintMessages restores
+    /// (sim/battle.ts faintMessages). Terastallizing sets it for an Ogerpon
+    /// or Terapagos (their Tera formes) and for a Morpeko out of its set
+    /// forme (sim/battle-actions.ts terastallize).
+    pub fn forme_regression_origin(&self) -> Option<u16> {
+        use data::species_id as sp;
+        if !self.terastallized || self.transform_base.is_some() || self.set_species_id == self.species_id {
+            return None;
+        }
+        match self.species_id {
+            sp::OGERPONTEALTERA | sp::OGERPONWELLSPRINGTERA | sp::OGERPONHEARTHFLAMETERA | sp::OGERPONCORNERSTONETERA
+            | sp::TERAPAGOSSTELLAR => Some(self.set_species_id),
+            _ if is_morpeko(self.species_id) => self.morpeko_origin(),
+            _ => None,
+        }
     }
 
     /// The forme a Cramorant's non-permanent Gulp Missile change returns to:
@@ -1588,6 +1865,18 @@ impl Pokemon {
                 m.item_id == self.item_id
                     && (m.base_species_id == self.species_id || m.mega_species_id == self.species_id)
             })
+    }
+
+    /// PS `canTerastallize` is null for a mon that can Mega Evolve
+    /// (sim/battle-actions.ts canTerastallize: `pokemon.canMegaEvo`) or did
+    /// (formeChange from a Mega Stone nulls it, sim/pokemon.ts), and false
+    /// while the mon is Transformed into Ogerpon or Terapagos (sim/pokemon.ts
+    /// transformInto; clearVolatile restores it). A set built as a Mega forme
+    /// keeps it.
+    pub fn tera_blocked(&self) -> bool {
+        self.can_mega_evolve
+            || mega_evolved(self)
+            || (self.transform_base.is_some() && matches!(self.species().num, 1017 | 1024))
     }
 
     /// PR-LC3: recompute the `move_locks` bitset from the 6 volatile-
@@ -2008,6 +2297,27 @@ impl Pokemon {
                 payload: slot as u32 & 0xFF,
             });
             self.move_locks |= MOVE_LOCK_DISABLE;
+        }
+    }
+
+    /// Disable by move id (PS `effectState.move`): `slot` is the real slot that
+    /// holds it, or [`DISABLE_NO_SLOT`] when the mon's last move isn't in its
+    /// moveset (a called move released from a borrowed slot).
+    pub fn set_disable_move(&mut self, turns: u8, slot: u8, id: u16) {
+        self.set_disable(turns, slot);
+        if turns > 0 {
+            if let Some(i) = self.volatiles.position(VolatileKind::Disable) {
+                self.volatiles.items[i].payload |= (id as u32 + 1) << 8;
+            }
+        }
+    }
+
+    /// The disabled move's id, `u16::MAX` = none.
+    pub fn disabled_move_id(&self) -> u16 {
+        match self.volatiles.get(VolatileKind::Disable) {
+            Some(v) if v.payload >> 8 != 0 => ((v.payload >> 8) - 1) as u16,
+            Some(v) => self.moves.get((v.payload & 0xFF) as usize).copied().unwrap_or(u16::MAX),
+            None => u16::MAX,
         }
     }
 

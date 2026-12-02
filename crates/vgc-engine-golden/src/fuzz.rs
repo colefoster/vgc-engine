@@ -204,6 +204,7 @@ fn random_member(
         evs: random_evs(rng),
         teratype: None, // Tera is banned in Reg M-B; leaving it unset keeps the team legal.
         gender: None,   // let the battle constructor roll ratio'd genders.
+        happiness: 255,
     }
 }
 

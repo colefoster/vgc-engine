@@ -5,9 +5,8 @@
 //! Heat Rock for Sun, Smooth Rock for Sand, Icy Rock for Snow) land in
 //! the items PR.
 //!
-//! Strong-weather forms (Primal Rain / Desolate Land / Delta Stream)
-//! from gen 6 mega ability mons are not in scope (Champions VGC 2026
-//! Reg M-A doesn't allow them).
+//! Strong weathers (Desolate Land / Primordial Sea / Delta Stream) are
+//! `Sun` / `Rain` / `DeltaStream` with `Battle::primal_weather_src` set.
 
 use serde::{Deserialize, Serialize};
 
@@ -19,6 +18,9 @@ pub enum Weather {
     Sun,
     Sand,
     Snow,
+    /// Delta Stream (data/conditions.ts deltastream). Desolate Land and
+    /// Primordial Sea are `Sun` / `Rain` with `Battle::primal_weather_src` set.
+    DeltaStream,
 }
 
 impl Weather {

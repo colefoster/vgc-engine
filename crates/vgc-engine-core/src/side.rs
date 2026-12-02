@@ -166,6 +166,13 @@ pub struct SideConditions {
     /// or unknown.
     #[serde(default)]
     pub hazard_order: [u8; 4],
+    /// Order the residual side conditions went up: PS's sideConditions key
+    /// order, in which fieldEvent collects their handlers (a tie between the
+    /// two sides' Light Screens sorts on it). [Reflect, Light Screen,
+    /// Safeguard, Mist, Tailwind, Aurora Veil], 0 = never set or unknown.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default)]
+    pub res_order: [u8; 6],
     /// True once this side has used Terastallize this battle. Gen-9
     /// rule: at most one mon per side may Terastallize per battle.
     /// PS `side.terastallized` mirror. Not on a `SideConditions` tick.
@@ -189,6 +196,16 @@ pub struct SideConditions {
 }
 
 impl SideConditions {
+    /// A residual side condition (index as in `res_order`) started: its
+    /// handler is collected after the ones already up.
+    #[inline]
+    pub(crate) fn note_res_cond(&mut self, _cond: usize) {
+        #[cfg(feature = "ps-rng")]
+        {
+            self.res_order[_cond] = self.res_order.iter().copied().max().unwrap_or(0).saturating_add(1);
+        }
+    }
+
     /// A hazard went up: it runs after the ones already down.
     pub(crate) fn note_hazard(&mut self, hazard: usize) {
         if self.hazard_order[hazard] == 0 {

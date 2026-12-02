@@ -621,6 +621,7 @@ mod tests {
             evs: StatSpread::default(),
             teratype: None,
             gender: None,
+            happiness: 255,
         }
     }
 

@@ -594,7 +594,12 @@ pub(crate) fn effective_move_priority(battle: &Battle, m: &Pokemon, mid: u16, ba
         (mid, base, category)
     };
     let mut pri = base;
-    if category == 2 && m.effective_ability_id() == data::ability_id::PRANKSTER {
+    // A fainted mon keeps its queued action, but it is no longer active and
+    // runEvent('ModifyPriority') collects no handlers for it (sim/battle.ts
+    // findEventHandlers: `target.isActive`): the re-sort reads the move's own
+    // priority. The move's singleEvent (Grassy Glide) still runs.
+    let ability = if m.is_alive() { m.effective_ability_id() } else { u16::MAX };
+    if category == 2 && ability == data::ability_id::PRANKSTER {
         pri += 1;
     }
     if mid == data::move_id::GRASSYGLIDE
@@ -606,7 +611,7 @@ pub(crate) fn effective_move_priority(battle: &Battle, m: &Pokemon, mid: u16, ba
     // Triage — PS data/abilities.ts:5172 `if (move?.flags['heal']) return
     // priority + 3;` (Draining Kiss, Drain Punch, Giga Drain, Recover, ...).
     // https://bulbapedia.bulbagarden.net/wiki/Triage_(Ability)
-    if m.effective_ability_id() == data::ability_id::TRIAGE
+    if ability == data::ability_id::TRIAGE
         && (mid as usize) < data::MOVES.len()
         && data::MOVES[mid as usize].is_heal
     {
@@ -616,7 +621,7 @@ pub(crate) fn effective_move_priority(battle: &Battle, m: &Pokemon, mid: u16, ba
     // 'Flying' && pokemon.hp === pokemon.maxhp) return priority + 1;`. The
     // type is the dex type: ModifyType runs at use time, after the sort.
     // https://bulbapedia.bulbagarden.net/wiki/Gale_Wings_(Ability)
-    if m.effective_ability_id() == data::ability_id::GALEWINGS
+    if ability == data::ability_id::GALEWINGS
         && m.current_hp == m.stats.hp
         && (mid as usize) < data::MOVES.len()
         && data::MOVES[mid as usize].type_ == 9
@@ -676,7 +681,9 @@ pub(crate) fn resort_from(
         // A mon forced out mid-turn had its action cancelled
         // (sim/battle-actions.ts:107 queue.cancelAction): sort it last,
         // tied with nothing.
-        if battle.replaced_mid_turn[si][sl] {
+        // So did one queue.cancelMove dropped (Smack Down grounding a Fly or
+        // Bounce user, data/moves.ts smackdown; a Pursuit already run).
+        if battle.replaced_mid_turn[si][sl] || battle.pursuit_consumed[si][sl] {
             out[k] = (i8::MAX, k as i32, 0, 0);
             continue;
         }

@@ -71,6 +71,8 @@ pub mod order;
 pub mod rng;
 #[cfg(feature = "ps-rng")]
 pub mod ps_rng;
+#[cfg(feature = "ps-rng")]
+mod ps_events;
 mod secondary;
 pub mod step_machine;
 pub mod terrain;

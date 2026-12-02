@@ -46,7 +46,9 @@ pub(crate) fn move_is_sheer_force_boosted(m: &data::MoveDef) -> bool {
 /// helper rather than reading `MoveDef::makes_contact` directly when an
 /// attacker is in hand.
 pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
-    if !m.makes_contact {
+    // A Physical Shell Side Arm has the contact flag for that use
+    // (data/moves.ts shellsidearm onModifyMove: `move.flags.contact = 1`).
+    if !m.makes_contact && !(attacker.ssa_contact && m.slug == "shellsidearm") {
         return false;
     }
     if m.is_punch && attacker.effective_item_id() == data::item_id::PUNCHINGGLOVE {
@@ -554,6 +556,47 @@ pub fn type_effectiveness(move_type: u8, defender: &data::SpeciesDef) -> TypeEff
     }
 }
 
+/// Delta Stream's onEffectiveness (data/conditions.ts deltastream): under
+/// it a damaging move's positive typeMod on the Flying type becomes 0, with
+/// `-fieldactivate|Delta Stream`. True when that happens for this target.
+pub fn delta_stream_applies(weather: crate::weather::Weather, champions: bool, move_id: u16, move_type: u8, defender: &Pokemon) -> bool {
+    const FLYING: usize = 9;
+    if weather != crate::weather::Weather::DeltaStream || move_type >= 18 || move_id == data::move_id::STRUGGLE {
+        return false;
+    }
+    if data::move_table(champions)[move_id as usize].category == 2 {
+        return false;
+    }
+    let (types, n) = defender.effective_types();
+    if !types[..n as usize].iter().any(|&t| t as usize == FLYING) {
+        return false;
+    }
+    let code = |c: u8| match c { 1 => 1i32, 2 => -1, 3 => -8, _ => 0 };
+    let mut tm = code(data::TYPE_CHART[FLYING][move_type as usize]);
+    match move_id {
+        // flyingpress / thousandarrows onEffectiveness run first (singleEvent).
+        data::move_id::FLYINGPRESS => tm += code(data::TYPE_CHART[FLYING][FLYING]),
+        data::move_id::THOUSANDARROWS => tm = 0,
+        _ => {}
+    }
+    tm > 0
+}
+
+impl TypeEff {
+    /// One step less effective (Delta Stream's Flying typeMod 1 -> 0).
+    pub fn step_down(self) -> TypeEff {
+        match self {
+            TypeEff::OctupleX => TypeEff::QuadrupleX,
+            TypeEff::QuadrupleX => TypeEff::DoubleX,
+            TypeEff::DoubleX => TypeEff::Neutral,
+            TypeEff::Neutral => TypeEff::HalfX,
+            TypeEff::HalfX => TypeEff::QuarterX,
+            TypeEff::QuarterX => TypeEff::EighthX,
+            e => e,
+        }
+    }
+}
+
 /// Final type effectiveness of `move_id` (already resolved to its
 /// in-context `move_type`) against `defender`, post-Tera and with the
 /// per-move `onEffectiveness` overrides PS applies (Freeze-Dry, Thousand
@@ -594,15 +637,18 @@ const TYPE_FIGHTING: u8 = 6;
 const TYPE_GHOST: usize = 13;
 
 /// `effectiveness_base` plus the type Trick-or-Treat / Forest's Curse added
-/// (sim/pokemon.ts getTypes includes addedType).
-fn effectiveness_inner(
+/// (sim/pokemon.ts getTypes includes addedType), which a non-Stellar
+/// Terastallized mon's getTypes leaves out (it returns the Tera type alone).
+pub(crate) fn effectiveness_inner(
     move_id: u16,
     move_type: u8,
     defender: &Pokemon,
     ignore_ghost: bool,
 ) -> TypeEff {
     let base = effectiveness_base(move_id, move_type, defender, ignore_ghost);
-    if defender.added_type == 255 || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune {
+    if defender.added_type == 255
+        || (defender.terastallized && defender.tera_type != 255)
+        || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
         return base;
     }
     let mut net = match base {
@@ -809,7 +855,10 @@ pub fn move_type_in_ctx(
     if move_id == data::move_id::STRUGGLE {
         return TYPELESS;
     }
-    let t = base_move_type_in_ctx(attacker, move_id, ctx);
+    let mut t = base_move_type_in_ctx(attacker, move_id, ctx);
+    if normalizes(attacker, move_id) {
+        t = 0;
+    }
     // data/moves.ts electrify condition onModifyType (priority -2, after -ate).
     if attacker.volatiles.has(crate::pokemon::VolatileKind::Electrify) && move_id != data::move_id::STRUGGLE {
         return 3;
@@ -839,6 +888,20 @@ pub fn move_type_in_ctx(
     t
 }
 
+/// Normalize (data/abilities.ts normalize onModifyType, priority 1, ahead of
+/// the -ate abilities): every move but the type-setting few becomes Normal,
+/// with the -ate's ×1.2 (`typeChangerBoosted`).
+fn normalizes(attacker: &Pokemon, move_id: u16) -> bool {
+    attacker.effective_ability_id() == data::ability_id::NORMALIZE
+        && !matches!(
+            move_id,
+            data::move_id::HIDDENPOWER | data::move_id::JUDGMENT | data::move_id::MULTIATTACK
+                | data::move_id::NATURALGIFT | data::move_id::REVELATIONDANCE | data::move_id::STRUGGLE
+                | data::move_id::TECHNOBLAST | data::move_id::TERRAINPULSE | data::move_id::WEATHERBALL
+        )
+        && !(move_id == data::move_id::TERABLAST && attacker.terastallized)
+}
+
 /// Aura Wheel's type — PS data/moves.ts:801-807 `onModifyType`: Dark when
 /// the user is Morpeko-Hangry, Electric otherwise.
 pub fn aura_wheel_type(attacker: &Pokemon) -> u8 {
@@ -846,6 +909,19 @@ pub fn aura_wheel_type(attacker: &Pokemon) -> u8 {
         15 // Dark
     } else {
         3 // Electric
+    }
+}
+
+/// Ivy Cudgel's type — PS data/moves.ts ivycudgel `onModifyType`: Water,
+/// Fire or Rock for the Wellspring, Hearthflame or Cornerstone Ogerpon
+/// (their Tera formes too), Grass otherwise.
+pub fn ivy_cudgel_type(attacker: &Pokemon) -> u8 {
+    use data::species_id as sp;
+    match attacker.species_id {
+        sp::OGERPONWELLSPRING | sp::OGERPONWELLSPRINGTERA => 2,
+        sp::OGERPONHEARTHFLAME | sp::OGERPONHEARTHFLAMETERA => 1,
+        sp::OGERPONCORNERSTONE | sp::OGERPONCORNERSTONETERA => 12,
+        _ => 4,
     }
 }
 
@@ -900,7 +976,7 @@ fn base_move_type_in_ctx(
             Weather::Rain => 2,
             Weather::Sand => 12,
             Weather::Snow => 5,
-            Weather::None => m.type_,
+            Weather::None | Weather::DeltaStream => m.type_,
         }
     } else if move_id == data::move_id::TERRAINPULSE {
         use crate::terrain::Terrain;
@@ -927,6 +1003,8 @@ fn base_move_type_in_ctx(
         }
     } else if move_id == data::move_id::AURAWHEEL {
         aura_wheel_type(attacker)
+    } else if move_id == data::move_id::IVYCUDGEL {
+        ivy_cudgel_type(attacker)
     } else {
         m.type_
     }
@@ -996,6 +1074,7 @@ pub(crate) fn calculate_damage_with_bp(
             | data::move_id::GYROBALL | data::move_id::ELECTROBALL
             | data::move_id::FLING | data::move_id::HARDPRESS
             | data::move_id::FLAIL | data::move_id::REVERSAL | data::move_id::SPITUP
+            | data::move_id::RETURN | data::move_id::FRUSTRATION
     ) {
         return 0;
     }
@@ -1044,7 +1123,7 @@ pub(crate) fn calculate_damage_with_bp(
             Weather::Rain => (2u8, 100),
             Weather::Sand => (12u8, 100),
             Weather::Snow => (5u8, 100),
-            Weather::None => (m.type_, m.base_power as u32),
+            Weather::None | Weather::DeltaStream => (m.type_, m.base_power as u32),
         }
     } else if move_id == data::move_id::RAGINGBULL {
         // Raging Bull — PS data/moves.ts:ragingbull `onModifyType`: type follows
@@ -1060,6 +1139,8 @@ pub(crate) fn calculate_damage_with_bp(
         (ty, m.base_power as u32)
     } else if move_id == data::move_id::AURAWHEEL {
         (aura_wheel_type(attacker), m.base_power as u32)
+    } else if move_id == data::move_id::IVYCUDGEL {
+        (ivy_cudgel_type(attacker), m.base_power as u32)
     } else if move_id == data::move_id::HARDPRESS {
         // PS data/moves.ts hardpress basePowerCallback:
         // floor(floor((100 * (100 * floor(hp * 4096 / maxhp)) + 2047) / 4096) / 100) || 1.
@@ -1164,6 +1245,8 @@ pub(crate) fn calculate_damage_with_bp(
             if fbp == 255 { 0 } else { fbp as u32 }
         };
         (m.type_, bp)
+    } else if matches!(move_id, data::move_id::RETURN | data::move_id::FRUSTRATION) {
+        (m.type_, return_power(move_id, attacker.happiness))
     } else if matches!(move_id, data::move_id::LOWKICK | data::move_id::GRASSKNOT) {
         // PS data/moves.ts:lowkick / :grassknot basePowerCallback
         // keys off the *target's* weight in hg:
@@ -1414,6 +1497,10 @@ pub(crate) fn calculate_damage_with_bp(
     if move_id == data::move_id::STRUGGLE {
         move_type = TYPELESS;
     }
+    if normalizes(attacker, move_id) {
+        move_type = 0;
+        ate_boost = true;
+    }
     if move_type == 0 // Normal
         && attacker.effective_ability_id() != u16::MAX
         && !matches!(
@@ -1480,8 +1567,19 @@ pub(crate) fn calculate_damage_with_bp(
     // Grassy Terrain weakens Earthquake/Bulldoze/Magnitude to ×0.5 against a
     // grounded target — PS data/moves.ts:grassyterrain `onBasePower`
     // (`chainModify(0.5)`), for a grounded, not semi-invulnerable target.
+    // A Mold Breaker's move sees through the target's Levitate / Eelevate
+    // (sim/pokemon.ts isGrounded, sim/battle.ts suppressingAbility).
+    let defender_grounded = if matches!(
+        attacker.effective_ability_id(),
+        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+    ) && defender.effective_item_id() != data::item_id::ABILITYSHIELD
+    {
+        defender.is_grounded_for_mold_breaker()
+    } else {
+        defender.is_grounded()
+    };
     if matches!(ctx.terrain, crate::terrain::Terrain::Grassy)
-        && defender.is_grounded()
+        && defender_grounded
         && defender.semi_invuln == 0
         && matches!(
             move_id,
@@ -1494,7 +1592,7 @@ pub(crate) fn calculate_damage_with_bp(
     // data/moves.ts:mistyterrain `onBasePower` (`chainModify(0.5)`), for a
     // grounded, not semi-invulnerable target. Dragon = type code 14.
     if matches!(ctx.terrain, crate::terrain::Terrain::Misty)
-        && defender.is_grounded()
+        && defender_grounded
         && defender.semi_invuln == 0
         && move_type == 14
     {
@@ -1692,6 +1790,39 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 4506, 4096);
     }
 
+    // Photon Geyser / Light That Burns the Sky — `onModifyMove` PS sets
+    // category to 'Physical' iff atk > spa (PS uses the *boosted* atk
+    // and spa via `getStat('atk', false, true)`). Otherwise the move
+    // stays Special. We pick the same category here so the rest of the
+    // formula (atk/def vs spa/spd, stage selection, screens) routes
+    // through the right branch. Necrozma / Ultra Necrozma signatures.
+    // PS: data/moves.ts:photongeyser (line 13342),
+    //     data/moves.ts:lightthatburnsthesky.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Photon_Geyser_(move)>
+    //             <https://bulbapedia.bulbagarden.net/wiki/Light_That_Burns_the_Sky_(move)>
+    let physical = if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY) {
+        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
+        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
+        atk_boosted > spa_boosted
+    } else if matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized {
+        // Tera Blast: PS data/moves.ts:terablast:19239 `onModifyMove`
+        //   if (pokemon.terastallized && pokemon.getStat('atk', false, true)
+        //       > pokemon.getStat('spa', false, true)) move.category =
+        //   'Physical';
+        // PS `getStat(stat, unboosted=false, unmodified=true)` keeps stage
+        // boosts but ignores ability/item modifiers. We approximate via
+        // boosted Atk vs SpA (same logic Photon Geyser uses) — accurate
+        // for the corpus's most common pivots (no Choice Specs on a
+        // would-be-physical Tera Blast).
+        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
+        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
+        atk_boosted > spa_boosted
+    } else if move_id == data::move_id::SHELLSIDEARM {
+        ctx.ssa_physical
+    } else {
+        m.category == 0
+    };
+
     // Muscle Band — PS `data/items.ts:muscleband` `onBasePower`:
     //   if (move.category === 'Physical') return this.chainModify([4505, 4096]);
     // ×4505/4096 (≈×1.1) BP on the holder's physical moves. Runs at the
@@ -1700,7 +1831,9 @@ pub(crate) fn calculate_damage_with_bp(
     // scenarios happened to agree there, but the generator matrix (PR #81)
     // showed off-by-1 vs PS at other magnitudes.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Muscle_Band>.
-    if m.category == 0
+    // move.category after onModifyMove: a physical Tera Blast / Photon
+    // Geyser / Shell Side Arm (data/moves.ts terablast onModifyMove).
+    if physical
         && attacker.effective_item_id() == data::item_id::MUSCLEBAND
     {
         bp_mod = chain_modify(bp_mod, 4505, 4096);
@@ -1711,7 +1844,8 @@ pub(crate) fn calculate_damage_with_bp(
     // ×4505/4096 (≈×1.1) BP on the holder's special moves. Same base-power
     // step as Muscle Band; see comment above.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Wise_Glasses>.
-    if m.category == 1
+    if !physical
+        && m.category != 2
         && attacker.effective_item_id() == data::item_id::WISEGLASSES
     {
         bp_mod = chain_modify(bp_mod, 4505, 4096);
@@ -2052,6 +2186,30 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 3, 2);
     }
 
+    // Grav Apple's onBasePower: ×1.5 under Gravity (data/moves.ts gravapple),
+    // which grounds every active, the user included (GravityGrounded).
+    if move_id == data::move_id::GRAVAPPLE && attacker.volatiles.has(crate::pokemon::VolatileKind::GravityGrounded) {
+        bp_mod = chain_modify(bp_mod, 3, 2);
+    }
+
+    // Collision Course / Electro Drift onBasePower: ×5461/4096 when
+    // `target.runEffectiveness(move) > 0` (data/moves.ts collisioncourse,
+    // electrodrift). runEffectiveness includes Delta Stream's Flying step and
+    // Terapagos's Tera Shell (-1 at full HP).
+    if matches!(move_id, data::move_id::COLLISIONCOURSE | data::move_id::ELECTRODRIFT) {
+        let mut e = effectiveness_for_attack(attacker, move_id, move_type, defender);
+        if delta_stream_applies(ctx.weather, ctx.champions, move_id, move_type, defender) {
+            e = e.step_down();
+        }
+        let tera_shell = defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+            && defender.current_hp >= def_stats.hp;
+        if !tera_shell && matches!(e, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {
+            bp_mod = chain_modify(bp_mod, 5461, 4096);
+        }
+    }
+
     // Apply the accumulated `onBasePower` chain once, with pokeRound — the
     // single point where every base-power modifier above lands on `bp`.
     bp = apply_modifier(bp, bp_mod);
@@ -2059,11 +2217,17 @@ pub(crate) fn calculate_damage_with_bp(
     // Terastallization's 60 BP floor, after the BasePower event: a move of
     // the Terastallized user's type (a Stellar user: a type not yet
     // boosted) under 60 BP hits as 60, unless it has priority, is
-    // multi-hit, or is a 0 / 150 BP variable-power move
-    // (sim/battle-actions.ts:1659-1667).
-    if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !matches!(m.base_power, 0 | 150) {
-        let has_type = if attacker.tera_type == 255 {
-            (move_type as u32) < 32 && attacker.stellar_boosted_types & (1u32 << move_type as u32) == 0
+    // multi-hit, or is a 0 / 150 BP move with a basePowerCallback
+    // (sim/battle-actions.ts:1659-1667). Fling and Present set their power
+    // in onPrepareHit / onModifyMove instead, so they get the floor.
+    let variable_bp = matches!(m.base_power, 0 | 150) && !matches!(m.slug, "fling" | "present");
+    if attacker.terastallized && bp < 60 && m.priority <= 0 && m.multihit_min == 0 && !variable_bp {
+        // Struggle's '???' is never among stellarBoostedTypes, nor any
+        // Tera type.
+        let has_type = if move_id == data::move_id::STRUGGLE {
+            attacker.tera_type == 255
+        } else if attacker.tera_type == 255 {
+            attacker.stellar_boosted_types & stellar_bit(move_type) == 0
         } else {
             let (t, n) = attacker.effective_types();
             t[..n as usize].contains(&move_type)
@@ -2073,38 +2237,6 @@ pub(crate) fn calculate_damage_with_bp(
         }
     }
 
-    // Photon Geyser / Light That Burns the Sky — `onModifyMove` PS sets
-    // category to 'Physical' iff atk > spa (PS uses the *boosted* atk
-    // and spa via `getStat('atk', false, true)`). Otherwise the move
-    // stays Special. We pick the same category here so the rest of the
-    // formula (atk/def vs spa/spd, stage selection, screens) routes
-    // through the right branch. Necrozma / Ultra Necrozma signatures.
-    // PS: data/moves.ts:photongeyser (line 13342),
-    //     data/moves.ts:lightthatburnsthesky.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Photon_Geyser_(move)>
-    //             <https://bulbapedia.bulbagarden.net/wiki/Light_That_Burns_the_Sky_(move)>
-    let physical = if matches!(move_id, data::move_id::PHOTONGEYSER | data::move_id::LIGHTTHATBURNSTHESKY) {
-        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
-        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
-        atk_boosted > spa_boosted
-    } else if matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM) && attacker.terastallized {
-        // Tera Blast: PS data/moves.ts:terablast:19239 `onModifyMove`
-        //   if (pokemon.terastallized && pokemon.getStat('atk', false, true)
-        //       > pokemon.getStat('spa', false, true)) move.category =
-        //   'Physical';
-        // PS `getStat(stat, unboosted=false, unmodified=true)` keeps stage
-        // boosts but ignores ability/item modifiers. We approximate via
-        // boosted Atk vs SpA (same logic Photon Geyser uses) — accurate
-        // for the corpus's most common pivots (no Choice Specs on a
-        // would-be-physical Tera Blast).
-        let atk_boosted = apply_boost(atk_stats.atk as u32, attacker.boosts[0]);
-        let spa_boosted = apply_boost(atk_stats.spa as u32, attacker.boosts[2]);
-        atk_boosted > spa_boosted
-    } else if move_id == data::move_id::SHELLSIDEARM {
-        ctx.ssa_physical
-    } else {
-        m.category == 0
-    };
 
     // Boost-stage indices into `Pokemon::boosts`:
     //   0 atk, 1 def, 2 spa, 3 spd, 4 spe, 5 acc, 6 eva
@@ -2208,14 +2340,14 @@ pub(crate) fn calculate_damage_with_bp(
     //   — Mold Breaker on the OPPOSING side bypasses. Clodsire /
     //   Quagsire signature. Bulbapedia:
     //   <https://bulbapedia.bulbagarden.net/wiki/Unaware_(Ability)>.
-    let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE;
+    // An Explosion-family user is at 0 HP before its hit (selfdestruct
+    // 'always'), so findEventHandlers' foes() / alliesAndSelf() leave its
+    // onAnyModifyBoost out (sim/battle.ts findEventHandlers, sim/side.ts allies).
+    let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE
+        && !matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION);
     let defender_unaware = defender.effective_ability_id() == data::ability_id::UNAWARE;
     let attacker_breaks_mold = matches!(
         attacker.effective_ability_id(),
-        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-    );
-    let defender_breaks_mold = matches!(
-        defender.effective_ability_id(),
         data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
     );
     let mut atk_policy = if ctx.crit { BoostIgnore::Negative } else { BoostIgnore::None };
@@ -2223,7 +2355,10 @@ pub(crate) fn calculate_damage_with_bp(
     if defender_unaware && !attacker_breaks_mold {
         atk_policy = BoostIgnore::All;
     }
-    if (attacker_unaware && !defender_breaks_mold) || ignores_defensive_boosts(move_id) {
+    // The attacker's own Unaware is never suppressed by the target's Mold
+    // Breaker: suppressingAbility needs the Mold Breaker to be the one moving
+    // (sim/battle.ts suppressingAbility, data/abilities.ts unaware).
+    if attacker_unaware || ignores_defensive_boosts(move_id) {
         def_policy = BoostIgnore::All;
     }
     let eff_atk_stage = atk_policy.project(atk_stage);
@@ -2584,8 +2719,9 @@ pub(crate) fn calculate_damage_with_bp(
     // the hit lands.
     let stellar = attacker.terastallized
         && attacker.tera_type == 255
-        && (move_type as u32) < 32
-        && (attacker.stellar_boosted_types & (1u32 << (move_type as u32))) == 0;
+        && move_id != data::move_id::STRUGGLE
+        && ((attacker.stellar_boosted_types & stellar_bit(move_type)) == 0
+            || attacker.stellar_boosted_types & STELLAR_MOVE_BOOSTED != 0);
     if stellar {
         if is_stab {
             // ×2 (over-rides the regular ×1.5 / Adaptability path).
@@ -2599,8 +2735,14 @@ pub(crate) fn calculate_damage_with_bp(
             && attacker.tera_type != 255
             && attacker.tera_type == move_type
             && base_has_move_type;
-        let adaptability = attacker.effective_ability_id() != u16::MAX
-            && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY;
+        // adaptability onModifySTAB checks hasType: a Terastallized user's
+        // old types no longer count (data/abilities.ts adaptability). A
+        // Stellar user runs no ModifySTAB at all, its one-time boost spent
+        // (sim/battle-actions.ts modifyDamage).
+        let adaptability = !(attacker.terastallized && attacker.tera_type == 255)
+            && attacker.effective_ability_id() != u16::MAX
+            && attacker.effective_ability_id() == data::ability_id::ADAPTABILITY
+            && (eff_has_move_type || added_has_move_type);
         if tera_boosted_stab {
             if adaptability {
                 // ×2.25 = 9/4. PS returns 2.25 from onModifySTAB (modify).
@@ -2630,9 +2772,12 @@ pub(crate) fn calculate_damage_with_bp(
     // Press / Stellar / Smack Down). Factored into
     // `effectiveness_for_move_type` so the Wonder Guard immunity gate can
     // share the exact same computation PS's `runEffectiveness` uses.
-    let eff = effectiveness_for_attack(attacker, move_id, move_type, defender);
+    let mut eff = effectiveness_for_attack(attacker, move_id, move_type, defender);
     if eff.is_immune() {
         return 0;
+    }
+    if delta_stream_applies(ctx.weather, ctx.champions, move_id, move_type, defender) {
+        eff = eff.step_down();
     }
 
     // Tera Shell — Terapagos-Terastal at full HP downgrades every
@@ -2648,9 +2793,10 @@ pub(crate) fn calculate_damage_with_bp(
     // since HP is no longer full). Net impact on corpus: negligible
     // (Terapagos-Terastal sees no multi-hit hits in the gen-9 doubles
     // corpus in practice).
-    let mut eff = eff;
     if defender.species_id == data::species_id::TERAPAGOSTERASTAL
         && defender.effective_ability_id() == data::ability_id::TERASHELL
+        && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        && move_id != data::move_id::STRUGGLE
         && defender.current_hp >= def_stats.hp
         && !matches!(eff, TypeEff::EighthX | TypeEff::HalfX | TypeEff::QuarterX)
     {
@@ -2828,6 +2974,10 @@ pub(crate) fn calculate_damage_with_bp(
         if defender.effective_ability_id() == data::ability_id::RIPEN {
             dmg_mod = chain_modify(dmg_mod, 2048, 4096);
         }
+    } else if defender.ripen_weaken && defender.effective_ability_id() == data::ability_id::RIPEN {
+        // berryWeaken left by a resist Berry eaten outside a damage calc (Fling,
+        // Bug Bite): Ripen halves this hit, whatever its type.
+        dmg_mod = chain_modify(dmg_mod, 2048, 4096);
     }
 
     // Apply the whole ModifyDamage chain in a single pokeRound (PS parity).
@@ -2881,6 +3031,10 @@ pub(crate) struct PerHitInvariants {
     pub crit_stage: u8,
     pub base_hit_dmg: u16,
     pub fixed_dmg_snapshot: Option<u16>,
+    /// `ps-rng` only: (user side, user slot, target side, target slot), for
+    /// the later hits' getDamage handler sorts.
+    #[cfg(feature = "ps-rng")]
+    pub ps_pair: (crate::side::SideRef, u8, crate::side::SideRef, u8),
 }
 
 /// Bundle of non-roll inputs the caller assembles for one damaging hit.
@@ -2967,6 +3121,27 @@ pub(crate) fn ctx_from_inputs(inputs: DamageInputs) -> DamageContext {
         attacker_stat_mod: inputs.attacker_stat_mod,
         defender_stat_mod: inputs.defender_stat_mod,
     }
+}
+
+/// Set only on a move's attacker snapshot once one of its hits used a Stellar
+/// boost (PS `move.stellarBoosted`): the later targets keep the boost.
+pub(crate) const STELLAR_MOVE_BOOSTED: u32 = 1 << 31;
+
+/// A move type's bit in `Pokemon::stellar_boosted_types`: the type code, or
+/// bit 18 for a Stellar-type move (Tera Blast, Tera Starstorm).
+pub(crate) fn stellar_bit(move_type: u8) -> u32 {
+    match move_type {
+        255 => 1 << 18,
+        t if t < 18 => 1 << t,
+        _ => 0,
+    }
+}
+
+/// Return's and Frustration's basePowerCallback: `floor(happiness * 10 / 25)
+/// || 1`, Frustration on `255 - happiness` (data/moves.ts return, frustration).
+pub(crate) fn return_power(move_id: u16, happiness: u8) -> u32 {
+    let h = if move_id == data::move_id::FRUSTRATION { 255 - happiness } else { happiness } as u32;
+    (h * 10 / 25).max(1)
 }
 
 /// Pre-roll damage-range computation, extracted from

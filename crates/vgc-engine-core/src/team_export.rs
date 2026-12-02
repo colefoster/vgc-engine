@@ -108,6 +108,7 @@ fn parse_header(line: &str) -> Result<TeamMember, TeamLoadError> {
         evs: StatSpread::default(),
         teratype: None,
         gender,
+        happiness: 255,
     })
 }
 

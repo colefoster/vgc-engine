@@ -13,7 +13,7 @@
 //! caller wants each player to have seen.
 
 use crate::battle::Battle;
-use crate::battle_protocol::{base_species_name, preview_details, terrain_name, type_name, weather_id};
+use crate::battle_protocol::{base_species_name, preview_details, terrain_name, tera_name, weather_id};
 use crate::data;
 use crate::pokemon::VolatileKind;
 use crate::protocol::{ProtocolLog, ProtocolOptions, SyncKind};
@@ -429,19 +429,17 @@ impl Battle {
             log.pos[s][..n].copy_from_slice(&pos);
         }
         // Illusion disguises: an active Illusion holder whose last switch-in
-        // showed another team member's name.
+        // showed another team member's name (the real one: none).
         for side in [SideRef::P1, SideRef::P2] {
             let s = side as usize;
             for slot in 0..self.format().active_count().min(2) {
                 let idx = self.side(side).active[slot] as usize;
                 let Some(m) = self.side(side).team.get(idx) else { continue };
-                if m.effective_ability_id() != data::ability_id::ILLUSION || !m.is_alive() {
+                if m.effective_ability_id() != data::ability_id::ILLUSION || !m.is_alive() || idx >= 6 {
                     continue;
                 }
                 if let Some(d) = facts.occ[s][slot] {
-                    if d != idx && idx < 6 {
-                        log.illusion[s][idx] = d as u8;
-                    }
+                    self.side_mut(side).team[idx].illusion = if d != idx { d as u8 } else { 255 };
                 }
             }
         }
@@ -522,8 +520,12 @@ impl Battle {
                         self.ps_speed_cache[side as usize][i] = self.side(side).team[i].stats.spe as i64;
                     }
                 }
+                for slot in 0..self.format().active_count() {
+                    if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                        self.ps_set_speed_cache(side, slot);
+                    }
+                }
             }
-            self.ps_update_speed_all();
         }
     }
 
@@ -584,8 +586,8 @@ impl Battle {
                 }
                 let m = m.clone();
                 let id = self.p_ident(side, slot);
-                if m.terastallized && m.tera_type != 255 {
-                    self.p_push(format!("|-terastallize|{id}|{}", type_name(m.tera_type)));
+                if m.terastallized {
+                    self.p_push(format!("|-terastallize|{id}|{}", tera_name(m.tera_type)));
                 }
                 const STATS: [&str; 7] = ["atk", "def", "spa", "spd", "spe", "accuracy", "evasion"];
                 for (k, &b) in m.boosts.iter().enumerate() {
@@ -604,7 +606,7 @@ impl Battle {
                     (VolatileKind::LeechSeed, "move: Leech Seed".into()),
                     (VolatileKind::Taunt, "move: Taunt".into()),
                     (VolatileKind::Encore, "Encore".into()),
-                    (VolatileKind::Disable, format!("Disable|{}", mv(m.disabled_move_slot()))),
+                    (VolatileKind::Disable, format!("Disable|{}", if m.disabled_move_slot() == crate::pokemon::DISABLE_NO_SLOT { crate::battle_protocol::move_name(m.disabled_move_id()) } else { mv(m.disabled_move_slot()) })),
                     (VolatileKind::Yawn, "move: Yawn".into()),
                     (VolatileKind::HealBlock, "move: Heal Block".into()),
                     (VolatileKind::MagnetRise, "Magnet Rise".into()),

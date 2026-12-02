@@ -11,7 +11,7 @@
 //! for input, never inside `step()` with logging off.
 
 use crate::battle::Battle;
-use crate::battle_protocol::type_name;
+use crate::battle_protocol::tera_name;
 use crate::data;
 use crate::pokemon::{Pokemon, VolatileKind};
 use crate::side::SideRef;
@@ -73,6 +73,9 @@ pub(crate) fn target_str(code: u8) -> &'static str {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReqMove {
     pub name: &'static str,
+    /// Return / Frustration: the power getMoves appends to the name
+    /// (sim/pokemon.ts getMoves); 0 for every other move.
+    pub power: u8,
     pub id: &'static str,
     /// The engine move slot this entry selects (`STRUGGLE_MOVE_SLOT` for
     /// Struggle, 0 for Recharge).
@@ -121,7 +124,11 @@ impl ActiveRequest {
                 out.push(',');
             }
             out.push_str("{\"move\":");
-            json_str(out, mv.name);
+            if mv.power > 0 {
+                json_str(out, &format!("{} {}", mv.name, mv.power));
+            } else {
+                json_str(out, mv.name);
+            }
             out.push_str(",\"id\":");
             json_str(out, mv.id);
             if let Some((pp, maxpp)) = mv.pp {
@@ -344,7 +351,7 @@ impl Battle {
         };
         let st = crate::pokemon::compute_stats(
             &data::SPECIES[species as usize],
-            m.level,
+            m.stat_level(),
             &m.ivs,
             &m.evs,
             crate::pokemon::nature_by_id(m.nature_id),
@@ -360,7 +367,7 @@ impl Battle {
             // A called locking move holds slot 3; the side keeps its real moves.
             _ if m.borrowed_slot.0 != u16::MAX => {
                 let mut real = m.moves;
-                real[3] = m.borrowed_slot.0;
+                real[3] = m.real_slot3().0;
                 real
             }
             _ => m.moves,
@@ -370,11 +377,13 @@ impl Battle {
                 out.push(',');
             }
             first = false;
-            // Return and Frustration list their power (sim/side.ts getRequestData);
-            // the engine doesn't model happiness, so it's PS's default of 255.
+            // Return and Frustration list their power (sim/pokemon.ts
+            // getSwitchRequestData).
             match mv {
-                data::move_id::RETURN => json_str(out, "return102"),
-                data::move_id::FRUSTRATION => json_str(out, "frustration1"),
+                data::move_id::RETURN | data::move_id::FRUSTRATION => {
+                    let slug = data::MOVES[mv as usize].slug;
+                    json_str(out, &format!("{slug}{}", crate::damage::return_power(mv, m.happiness)));
+                }
                 _ => json_str(out, data::MOVES.get(mv as usize).map(|d| d.slug).unwrap_or("")),
             }
         }
@@ -400,10 +409,10 @@ impl Battle {
         out.push_str(if is_active && m.pending_switch_revives() { "true" } else { "false" });
         if !self.ps_champions() {
             out.push_str(",\"teraType\":");
-            json_str(out, if m.tera_type != 255 { type_name(m.tera_type) } else { "" });
+            json_str(out, tera_name(m.tera_type));
             // Fainting deletes `terastallized` (sim/battle.ts:2568).
             out.push_str(",\"terastallized\":");
-            json_str(out, if m.terastallized && m.tera_type != 255 && !fainted { type_name(m.tera_type) } else { "" });
+            json_str(out, if m.terastallized && !fainted { tera_name(m.tera_type) } else { "" });
         }
         out.push('}');
     }
@@ -480,6 +489,32 @@ impl Battle {
         if self.ps_champions() && m.move_actions > 0 && matches!(mv, data::move_id::FAKEOUT | data::move_id::FIRSTIMPRESSION) {
             return Some(true);
         }
+        // gravity onDisableMove (data/moves.ts gravity condition, flags.gravity). A field
+        // condition: endTurn runs DisableMove for a fainted active too (sim/battle.ts endTurn).
+        if self.gravity_turns > 0
+            && matches!(
+                mv,
+                data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP
+                    | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK
+                    | data::move_id::SPLASH | data::move_id::MAGNETRISE
+                    | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS
+            )
+        {
+            return Some(true);
+        }
+        // belch onDisableMove (data/moves.ts): `pokemon.ateBerry` survives
+        // switching and fainting. Champions drops it (data/mods/champions/moves.ts belch).
+        if mv == data::move_id::BELCH && !m.ate_berry && !self.ps_champions() {
+            return Some(true);
+        }
+        // stuffcheeks onDisableMove (data/moves.ts): `!pokemon.getItem().isBerry`,
+        // the held item even while suppressed. Champions drops it too.
+        if mv == data::move_id::STUFFCHEEKS
+            && !self.ps_champions()
+            && !(m.item_id != u16::MAX && data::ITEMS[m.item_id as usize].is_berry)
+        {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
@@ -500,28 +535,18 @@ impl Battle {
         if m.throat_chop_turns() > 0 && md.is_sound {
             return Some(true);
         }
-        // gravity onDisableMove (data/moves.ts gravity condition, flags.gravity).
-        if self.gravity_turns > 0
-            && matches!(
-                mv,
-                data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP
-                    | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK
-                    | data::move_id::SPLASH | data::move_id::MAGNETRISE
-                    | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS
-            )
-        {
-            return Some(true);
-        }
         if m.taunt_turns() > 0 && md.category == 2 && mv != data::move_id::MEFIRST {
             return Some(true);
         }
         if m.heal_block_turns() > 0 && md.is_heal {
             return Some(true);
         }
-        if m.volatiles.has(VolatileKind::Torment) && m.last_used_move_slot as usize == i {
+        // torment onDisableMove and the cantusetwice check (sim/battle.ts endTurn)
+        // disable `lastMove.id`, which a called move left the mon not knowing.
+        if m.volatiles.has(VolatileKind::Torment) && m.last_move_id == mv && mv != data::move_id::STRUGGLE {
             return Some(true);
         }
-        if md.cannot_use_twice && m.last_used_move_slot as usize == i {
+        if md.cannot_use_twice && m.last_move_id == mv {
             return Some(true);
         }
         if self.ps_foe_imprisons(side, mv) {
@@ -534,7 +559,7 @@ impl Battle {
         let foe = self.side(side.opposing());
         mv != data::move_id::STRUGGLE
             && (0..self.format().active_count()).any(|s| {
-                foe.active_mon(s).is_some_and(|f| f.is_alive() && f.volatiles.has(VolatileKind::Imprison) && f.moves.contains(&mv))
+                foe.active_mon(s).is_some_and(|f| f.is_alive() && f.volatiles.has(VolatileKind::Imprison) && f.knows_move(mv))
             })
     }
 
@@ -549,10 +574,13 @@ impl Battle {
     fn ps_trap_state(&self, side: SideRef, slot: usize) -> (Option<bool>, bool) {
         let Some(m) = self.side(side).active_mon(slot) else { return (None, false) };
         let (types, n_types) = m.effective_types();
-        let ghost = (0..n_types as usize).any(|i| types[i] == 13);
+        // hasType counts the added type (Trick-or-Treat; sim/pokemon.ts getTypes).
+        let ghost = (0..n_types as usize).any(|i| types[i] == 13) || m.added_type == 13;
         let steel = (0..n_types as usize).any(|i| types[i] == 16);
         let mut trapped: Option<bool> = None; // Some(true) = 'hidden'
         let mut maybe = false;
+        // Set by the species loop that runs after the MaybeTrapPokemon event.
+        let mut maybe_species = false;
         if !ghost {
             if m.volatiles.get(VolatileKind::PartialTrap).is_some_and(|v| self.partial_trap_source_active(v.payload))
                 || m.volatiles.has(VolatileKind::NoRetreat)
@@ -600,25 +628,38 @@ impl Battle {
             if ghost {
                 continue;
             }
-            let species = &data::SPECIES[f.species_id as usize];
+            // `(source.illusion || source).species`: an Illusion foe is scanned
+            // as the species it shows (sim/battle.ts endTurn).
+            let shown = Some(f.illusion)
+                .filter(|&i| i != 255)
+                .and_then(|i| self.side(foe).team.get(i as usize))
+                .map_or(f.species_id, |d| d.species_id);
+            let species = &data::SPECIES[shown as usize];
             let hide_others = self.ps_no_maybe_trap;
-            for ab in std::iter::once(fa).chain(species.legal_abilities.iter().copied().filter(|&a| !hide_others && a != u16::MAX && a != fa)) {
-                let hit = match ab {
-                    data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
-                    data::ability_id::ARENATRAP => m.is_grounded(),
-                    data::ability_id::MAGNETPULL => steel,
-                    _ => false,
-                };
-                if hit {
-                    maybe = true;
-                }
+            let hits = |ab: u16| match ab {
+                data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
+                data::ability_id::ARENATRAP => m.is_grounded(),
+                data::ability_id::MAGNETPULL => steel,
+                _ => false,
+            };
+            if hits(fa) {
+                maybe = true;
+            }
+            // The species loop compares an ability name to `source.ability`, an
+            // id, so it never skips the foe's current ability
+            // (sim/battle.ts endTurn, `abilityName === source.ability`).
+            if !hide_others && species.legal_abilities.iter().any(|&a| a != u16::MAX && hits(a)) {
+                maybe_species = true;
             }
         }
-        // Shed Shell (data/items.ts:5639) and Champions Run Away clear both.
-        if m.item_id == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
+        // Shed Shell (data/items.ts:5639) and Champions Run Away clear both, at
+        // priority -10 of the TrapPokemon / MaybeTrapPokemon events: the species
+        // loop runs after them.
+        if m.effective_item_id() == data::item_id::SHEDSHELL || (self.ps_champions() && my_ability == data::ability_id::RUNAWAY) {
             trapped = None;
             maybe = false;
         }
+        maybe |= maybe_species;
         // Commander (data/conditions.ts:820, :834): `trapped = true`.
         if m.commanding || m.commanded {
             trapped = Some(false);
@@ -631,6 +672,19 @@ impl Battle {
         let s = self.side(side);
         let mut r = ActiveRequest::default();
         let Some(m) = s.active_mon(slot) else { return r };
+        // A fainted mon's volatiles are gone (sim/pokemon.ts clearVolatile): a called
+        // locking move no longer holds its fourth slot, which shows its own move.
+        let unlent;
+        let m = if m.fainted && m.borrowed_slot.0 != u16::MAX {
+            unlent = {
+                let mut c = m.clone();
+                (c.moves[3], c.pp[3]) = c.real_slot3();
+                c
+            };
+            &unlent
+        } else {
+            m
+        };
         let locked = self.ps_locked_move(m);
         let hard_locked = locked.is_some();
         let is_last = self.ps_is_last_active(side, slot);
@@ -638,6 +692,7 @@ impl Battle {
         if let Some((name, id, mslot)) = locked {
             r.moves.push(ReqMove {
                 name,
+                power: 0,
                 id,
                 slot: mslot,
                 pp: None,
@@ -666,6 +721,11 @@ impl Battle {
                 }
                 r.moves.push(ReqMove {
                     name: d.name,
+                    power: if matches!(mv, data::move_id::RETURN | data::move_id::FRUSTRATION) {
+                        crate::damage::return_power(mv, m.happiness) as u8
+                    } else {
+                        0
+                    },
                     id: d.slug,
                     slot: i as u8,
                     // Transform gives every copied move 5 / 5 PP (sim/pokemon.ts
@@ -681,6 +741,7 @@ impl Battle {
                 r.moves.clear();
                 r.moves.push(ReqMove {
                     name: "Struggle",
+                    power: 0,
                     id: "struggle",
                     slot: crate::choice::STRUGGLE_MOVE_SLOT,
                     pp: None,
@@ -716,8 +777,9 @@ impl Battle {
             if !s.conditions.mega_used && m.can_mega_evolve {
                 r.can_mega = Some(true);
             }
-            if !self.ps_champions() && !s.conditions.tera_used && m.tera_type != 255 && !m.terastallized {
-                r.can_tera = Some(type_name(m.tera_type));
+            // canTerastallize (Pokemon::tera_blocked).
+            if !self.ps_champions() && !s.conditions.tera_used && !m.terastallized && !m.tera_blocked() {
+                r.can_tera = Some(crate::battle_protocol::tera_name(m.tera_type));
             }
         }
         r

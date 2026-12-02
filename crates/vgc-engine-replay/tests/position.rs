@@ -148,7 +148,10 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                 // vgc-engine-conformance), at their resting value.
                 for (key, rest) in [
                     ("called_ran", serde_json::json!(false)),
+                    ("primal_weather_src", serde_json::json!(255)),
+                    ("effect_order", serde_json::json!(0)),
                     ("disguise_hit_this_move", serde_json::json!(false)),
+                    ("eject_cancel_self_switch", serde_json::json!(false)),
                     ("fling_pending", serde_json::Value::Null),
                     ("healing_wish", serde_json::json!([[false, false], [false, false]])),
                     ("last_hit_crit", serde_json::json!(false)),
@@ -163,6 +166,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("status_sure_hit", serde_json::json!(false)),
                     ("ps_status_sub_null", serde_json::json!(false)),
                     ("receiver_possible", serde_json::Value::Null),
+                    ("track_orig", serde_json::json!([[255, 255], [255, 255]])),
                     ("turn_keys", serde_json::json!({"qc_bump": [[0, 0], [0, 0]], "frac": [[0, 0], [0, 0]], "bias": [[0, 0], [0, 0]]})),
                     // ps-rng only.
                     ("ps_action_live", serde_json::json!(0)),
@@ -172,12 +176,16 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("ps_commit_teras", serde_json::json!([[[0, 0], [0, 0], [0, 0], [0, 0]], 0])),
                     ("ps_fainted_transform_moves", serde_json::json!([[[65535, 65535, 65535, 65535], [65535, 65535, 65535, 65535]], [[65535, 65535, 65535, 65535], [65535, 65535, 65535, 65535]]])),
                     ("ps_hit_dead", serde_json::json!(0)),
+                    ("ps_update_gone", serde_json::json!([0, 0, 0, 0])),
+                    ("tera_shifted", serde_json::json!(0)),
                     ("ps_loop_hits", serde_json::json!(0)),
                     ("ps_move_used", serde_json::json!(false)),
                     ("ps_scripted_pick", serde_json::json!([[255, 255], [255, 255]])),
+                    ("ps_original_idx", serde_json::json!([[255, 255], [255, 255]])),
                     ("ps_status_fnt", serde_json::json!([0, 0])),
                     ("ps_status_missed", serde_json::json!(false)),
                     ("ps_twoturn_release", serde_json::json!([0, 0])),
+                    ("ps_lock_lent", serde_json::json!([[65535, 65535], [65535, 65535]])),
                 ] {
                     if battle.get(key) == Some(&rest) {
                         battle.as_object_mut().unwrap().remove(key);
@@ -191,13 +199,32 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     let Some(team) = battle[side]["team"].as_array_mut() else { continue };
                     for mon in team {
                         let m = mon.as_object_mut().unwrap();
+                        // last_move_id (since 0.5): the id of the last move, which
+                        // follows from last_used_move_slot unless a called move held a
+                        // borrowed slot. Dropped when it is the slot's move, so the
+                        // digest still guards every pre-existing byte.
+                        let slot = m.get("last_used_move_slot").and_then(|v| v.as_u64()).unwrap_or(255) as usize;
+                        let implied = match slot {
+                            255 => serde_json::json!(65535),
+                            4 => serde_json::json!(vgc_engine_data::move_id::STRUGGLE),
+                            i => m.get("moves").and_then(|v| v.get(i)).cloned().unwrap_or(serde_json::json!(65535)),
+                        };
+                        if m.get("last_move_id") == Some(&implied) {
+                            m.remove("last_move_id");
+                        }
                         for (key, rest) in [
                             ("lockin_true", serde_json::json!(0)),
+                            ("ps_resolve_pick", serde_json::json!(0)),
                             ("last_foe_damage", serde_json::json!(0)),
                             ("lost_focus", serde_json::json!(false)),
                             ("metronome_count", serde_json::json!(0)),
                             ("metronome_move", serde_json::json!(65535)),
                             ("ate_berry", serde_json::json!(false)),
+                            ("ssa_contact", serde_json::json!(false)),
+                            ("ripen_weaken", serde_json::json!(false)),
+                            ("unnerved", serde_json::json!(false)),
+                            ("counter_armed", serde_json::json!(0)),
+                            ("foe_hits", serde_json::json!([0, 0, 0, 0])),
                             ("foe_boosts_pending", serde_json::json!([0, 0, 0, 0, 0, 0, 0])),
                             ("added_type", serde_json::json!(255)),
                             ("type_unseen", serde_json::json!(false)),
@@ -205,6 +232,15 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("last_foe_damage", serde_json::json!(0)),
                             ("hurt_this_turn", serde_json::json!(false)),
                             ("foe_hit_slot", serde_json::json!(0)),
+                            ("once_boosts", serde_json::json!(0)),
+                            ("ability_order", serde_json::json!(0)),
+                            ("set_ability_id", serde_json::json!(65535)),
+                            ("happiness", serde_json::json!(255)),
+                            ("stats_at_50", serde_json::json!(false)),
+                            ("apparent_tera", serde_json::json!(false)),
+                            ("mega_stone_gained", serde_json::json!(false)),
+                            ("illusion", serde_json::json!(255)),
+                            ("defense_curl", serde_json::json!(false)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);
@@ -218,6 +254,10 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                         if c.get("hazard_order") == Some(&serde_json::json!([0, 0, 0, 0])) {
                             c.remove("hazard_order");
                         }
+                        // ps-rng only: the order side conditions were set in (0 = none).
+                        if c.get("res_order") == Some(&serde_json::json!([0, 0, 0, 0, 0, 0])) {
+                            c.remove("res_order");
+                        }
                     }
                 }
                 // Same for the turn-scoped ps-rng field, absent without the feature.
@@ -226,6 +266,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("boost_changes", serde_json::json!(0)),
                     ("zero_hit_this_move", serde_json::json!(false)),
                     ("mega_keeps_stall", serde_json::json!([[false, false], [false, false]])),
+                    ("curse_self_queued", serde_json::json!([[false, false], [false, false]])),
                 ] {
                     if battle[key] == rest {
                         battle.as_object_mut().unwrap().remove(key);

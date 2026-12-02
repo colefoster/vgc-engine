@@ -773,6 +773,7 @@ fn board_from_battle(b: &Battle, omni: &[String]) -> Mapped {
         vgc_engine_core::Weather::Rain => "RainDance",
         vgc_engine_core::Weather::Sand => "Sandstorm",
         vgc_engine_core::Weather::Snow => "Snowscape",
+        vgc_engine_core::Weather::DeltaStream => "DeltaStream",
     };
     if !w.is_empty() {
         field["weather"] = json!(w);

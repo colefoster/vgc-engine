@@ -251,7 +251,7 @@ impl ProtoSlot {
         return false;
         #[cfg(feature = "protocol")]
         match &self.0 {
-            Some(l) => !l.ended,
+            Some(l) => !l.ended || l.past_end,
             None => false,
         }
     }
@@ -286,6 +286,9 @@ pub struct ProtocolLog {
     pub(crate) last_move_line: Option<usize>,
     /// Set by `|win|` / `|tie|`: PS adds nothing after `battle.end`.
     pub(crate) ended: bool,
+    /// A handler PS still runs after the win (`add` has no ended check) is
+    /// printing: `push` keeps its lines.
+    pub(crate) past_end: bool,
     /// `[side][team index]` PS `pokemon.name`.
     pub(crate) names: [Vec<String>; 2],
     /// `[side][team index]` species shown in `details` (PS
@@ -310,6 +313,8 @@ pub struct ProtocolLog {
     pub(crate) last_move: [[u16; 2]; 2],
     /// A defrost move thawed its user: print the cure after `|move|`.
     pub(crate) defrost_pending: bool,
+    /// Struggle's `-activate` already printed, ahead of Stance Change's forme change.
+    pub(crate) struggle_announced: bool,
     /// The next `apply_boosts` call's effect.
     pub(crate) boost_fx: BoostFx,
     /// The next status infliction's effect.
@@ -326,6 +331,13 @@ pub struct ProtocolLog {
     pub(crate) hit_crit: bool,
     /// `-hitcount` to print after the hit loop: (side, slot, hits).
     pub(crate) hitcount: Option<(u8, u8, u8)>,
+    /// An OHKO move's target went down: `-ohko` follows the hit loop's
+    /// resolveFaints (and its `|win|`, when the user went down too).
+    pub(crate) ohko_pending: bool,
+    /// `[side*8 + team index]` bits: a formeRegression applied before the
+    /// mon's `|faint|` printed (a residual faint): its `detailschange` is
+    /// still owed.
+    pub(crate) faint_regressed: u16,
     /// The hit loop's end (faintMessages, `-hitcount`) already printed.
     pub(crate) loop_ended: bool,
     /// Lines printed right before a mon's `|faint|` (Destiny Bond).
@@ -373,10 +385,11 @@ pub struct ProtocolLog {
     pub(crate) held: Vec<(u8, u8, WinEntry)>,
     /// Unnerve holders already announced ahead of a switch-in batch.
     pub(crate) pre_announced: u8,
+    /// Air Balloons already announced for a switch-in batch, ahead of their
+    /// holders' late (`onSwitchInPriority` < 0) abilities.
+    pub(crate) balloon_announced: u8,
     /// PS `side.pokemon` order (position -> team index); switches swap.
     pub(crate) pos: [[u8; 6]; 2],
-    /// Illusion disguise per team index (255 = none).
-    pub(crate) illusion: [[u8; 6]; 2],
     /// `pickedTeamSize` (team preview's `maxChosenTeamSize`), 0 = none.
     pub(crate) picked_team_size: u8,
     /// Shared HP lines carry exact HP (a `debug` format).
@@ -449,6 +462,30 @@ pub(crate) enum WinEntry {
     Split(u8, String, String),
 }
 
+/// A drain `-heal` written inside a reorder window. PS heals in step order
+/// (a Substitute's hit and its drain run in TryPrimaryHit, ahead of every
+/// other target's damage), so when the window reorders the heals each line's
+/// HP is recomputed in that order on close.
+#[derive(Debug, Clone)]
+pub(crate) struct DrainLine {
+    pub(crate) key: u32,
+    pub(crate) side: u8,
+    /// HP the heal adds before the max-HP cap.
+    pub(crate) heal: u16,
+    /// The user's HP before this heal, in engine order.
+    pub(crate) hp_before: u16,
+    pub(crate) maxhp: u16,
+    pub(crate) status: &'static str,
+    pub(crate) champions: bool,
+    /// `|-heal|<ident>|` and the `|[from] drain|[of] ...` tail.
+    pub(crate) head: String,
+    pub(crate) tail: String,
+    /// The secret line written in engine order (`None`: full HP, no line).
+    pub(crate) written: Option<String>,
+    /// Liquid Ooze: `heal` is taken off instead (a `-damage` line).
+    pub(crate) ooze: bool,
+}
+
 /// A reorder window: the engine resolves a spread move target by target,
 /// PS step by step across all targets (sim/battle-actions.ts
 /// trySpreadMoveHit / spreadMoveHit). Lines are tagged with the current
@@ -464,6 +501,8 @@ pub(crate) struct Window {
     pub(crate) n_ranks: u8,
     /// The hit number of the lines that follow (255 = after the loop).
     pub(crate) hit: u8,
+    /// The drain heals written in this window, in engine order.
+    pub(crate) drains: Vec<DrainLine>,
 }
 
 /// A residual handler PS collects (see protocol_residual.rs).
@@ -545,6 +584,7 @@ impl ProtocolLog {
             switch_ctx: None,
             last_move: [[u16::MAX; 2]; 2],
             defrost_pending: false,
+            struggle_announced: false,
             boost_fx: BoostFx::Move,
             status_fx: StatusFx::Plain,
             active_move: u16::MAX,
@@ -552,6 +592,8 @@ impl ProtocolLog {
             window: None,
             hit_crit: false,
             hitcount: None,
+            ohko_pending: false,
+            faint_regressed: 0,
             loop_ended: false,
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),
@@ -563,6 +605,7 @@ impl ProtocolLog {
             cur_user: None,
             last_faint: None,
             ee_announced: 0,
+            past_end: false,
             move_target: None,
             last_target: None,
             res_plan: None,
@@ -574,8 +617,8 @@ impl ProtocolLog {
             hold_for: None,
             held: Vec::new(),
             pre_announced: 0,
+            balloon_announced: 0,
             pos: [[0, 1, 2, 3, 4, 5]; 2],
-            illusion: [[255; 6]; 2],
             picked_team_size: 0,
             random_pick: None,
             ps_target_pick: None,
@@ -699,7 +742,7 @@ impl ProtocolLog {
     }
 
     pub(crate) fn push(&mut self, line: String) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         if let Some(t) = line.strip_prefix("|turn|") {
@@ -715,6 +758,11 @@ impl ProtocolLog {
             w.entries.push((w.key, WinEntry::Line(line)));
             return;
         }
+        self.lines.push(line);
+    }
+
+    /// A line PS adds after the battle ended (`|win|` printed).
+    pub(crate) fn push_past_end(&mut self, line: String) {
         self.lines.push(line);
     }
 
@@ -764,7 +812,7 @@ impl ProtocolLog {
     /// PS `addSplit(side, secret, shared)`: `shared = None` hides the line
     /// from everyone but `side` (and the omniscient channel).
     pub(crate) fn push_split(&mut self, side: u8, secret: String, shared: Option<String>) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         if let Some((s, sl)) = self.hold_for {
@@ -782,8 +830,26 @@ impl ProtocolLog {
         self.lines.push(shared.unwrap_or_default());
     }
 
+    /// A drain `-heal` (`shared` = the public line; both absent for a
+    /// full-HP user). Inside a window it is also kept for `window_close`.
+    pub(crate) fn push_drain(&mut self, mut d: DrainLine, shared: Option<String>) {
+        if self.ended && !self.past_end {
+            return;
+        }
+        let windowed = self.hold_for.is_none() && self.window.is_some();
+        if let (Some(secret), Some(shared)) = (d.written.clone(), shared) {
+            self.push_split(d.side, secret, Some(shared));
+        }
+        if windowed {
+            if let Some(w) = self.window.as_deref_mut() {
+                d.key = w.key;
+                w.drains.push(d);
+            }
+        }
+    }
+
     pub(crate) fn push_move(&mut self, line: String) {
-        if self.ended {
+        if self.ended && !self.past_end {
             return;
         }
         self.flush_pending_move();
@@ -810,6 +876,38 @@ impl ProtocolLog {
     /// Close the window: its lines, stably sorted by key, join the log.
     pub(crate) fn window_close(&mut self) {
         let Some(mut w) = self.window.take() else { return };
+        // Drain heals the sort moves past each other (a Substitute target
+        // listed after a real hit): each line shows the user's HP after the
+        // heals PS ran before it (sim/battle.ts heal caps at max HP and
+        // prints nothing for a full-HP user).
+        if w.drains.windows(2).any(|p| p[1].key < p[0].key) {
+            let mut drains = std::mem::take(&mut w.drains);
+            let mut hp = drains[0].hp_before;
+            drains.sort_by_key(|d| d.key);
+            let mut gone = Vec::new();
+            for d in drains {
+                let at = d.written.as_ref().and_then(|s| {
+                    w.entries.iter().position(|(k, e)| *k == d.key && matches!(e, WinEntry::Split(_, a, _) if a == s))
+                });
+                let new = if d.ooze { hp.saturating_sub(d.heal) } else { (hp as u32 + d.heal as u32).min(d.maxhp as u32) as u16 };
+                if new > hp || (d.ooze && at.is_some()) {
+                    let (secret, shared) = health(new, d.maxhp, d.status, d.champions);
+                    let shared = if self.exact_hp { secret.clone() } else { shared };
+                    let e = WinEntry::Split(d.side, format!("{}{secret}{}", d.head, d.tail), format!("{}{shared}{}", d.head, d.tail));
+                    match at {
+                        Some(i) => w.entries[i].1 = e,
+                        None => w.entries.push((d.key, e)),
+                    }
+                } else if let Some(i) = at {
+                    gone.push(i);
+                }
+                hp = new;
+            }
+            gone.sort_unstable();
+            for i in gone.into_iter().rev() {
+                w.entries.remove(i);
+            }
+        }
         w.entries.sort_by_key(|(k, _)| *k);
         for (_, e) in w.entries {
             match e {
