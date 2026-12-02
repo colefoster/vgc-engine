@@ -749,13 +749,13 @@ pub(crate) fn enumerate_compressed(
                 continue;
             }
         }
-        let kept: f64 = pass.states.values().map(|s| s.0).sum();
-        let mut outcomes: Vec<Outcome> = pass
-            .states
-            .into_iter()
-            .map(|(h, (m, _, b))| Outcome { hash: h, battle: b, prob: m / kept.max(f64::MIN_POSITIVE) })
-            .collect();
+        let mut outcomes: Vec<Outcome> = pass.states.into_iter().map(|(h, (m, _, b))| Outcome { hash: h, battle: b, prob: m }).collect();
         outcomes.sort_by_key(|o| o.hash);
+        // Summed in hash order, so the renormalization is deterministic.
+        let kept: f64 = outcomes.iter().map(|o| o.prob).sum();
+        for o in &mut outcomes {
+            o.prob /= kept.max(f64::MIN_POSITIVE);
+        }
         let f = OutcomeFrontier { outcomes, raw_combos: replays_total, unmatched_total: pass.unmatched, lazy_iterations: lazy };
         return (f, (1.0 - pass.exact).clamp(0.0, 1.0));
     }
