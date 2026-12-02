@@ -121,8 +121,9 @@ solver.
 - Python: `vgc_engine.solve_belief(battles, weights, side, time_budget_ms, max_depth, compress, mass_eps,
   max_combos, outcome_classes, chance_samples, replay_budget, own_menu, opp_menus, leaf, anytime)` and
   `vgc_engine.joint_actions(battle, side)`. `leaf=None` runs the Rust `hp_ratio_leaf` with the GIL released; a
-  callable gets `list[observation]` and returns P1-perspective scores (the `solve_endgame` contract). The `vn`
-  value net plugs in here.
+  callable gets `list[observation]` and returns P1-perspective scores (the `solve_endgame` contract).
+  `value_net=vgc_engine.ValueNet(path)` scores the leaves with the `vn` state-only value net in Rust
+  (`docs/solver/value-net.md`), GIL released.
 
 The engine's default path is untouched: no `vgc-engine-core` change; the recursive solver's only change is the
 `cell_frontier` extraction.
@@ -155,6 +156,14 @@ kcheck-mt smoke (unraid E-cores, loaded box, real150 scenarios, ACT-doduo-ar-2 m
 `hp_ratio_leaf`, outcome classes): drawing and weighting 16 candidate worlds 35-60 ms; the Bayesian solve
 converged on every decision in 0.04-4.9 s (median ~0.7 s) against full-width opponents of 40-60 joint actions per
 world, 50-1,400 root cells, exploitability 0.
+
+## Sim result (mimikyu kcheck-mt, pre-registered)
+
+Fresh pool realBZ900 (hil 2026-12-01) x 8 seeds, ACT-doduo-ar-2 menus (top 8), K=4 worlds, depth 1, gate 0.02,
+leaf = value net **`vn_d2_wd05`** (sha256 `a84cc988a86bb1af...`; the final `vn_octnov_d2` came later and was not
+scored): search − ACT as served **+1.4pp [+0.1, +2.7]**; the same search on one prior-modal world +0.0pp; belief −
+one world +1.4pp [+0.3, +2.5]. Opponent guards: usage_prior +1.3, heuristic +1.9, held-out neural +7.8, ACT-self
++7.1. Not served. Details: mimikyu `plans/act_belief_search_20261202.md`.
 
 ## Reproduce
 

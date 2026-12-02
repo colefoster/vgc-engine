@@ -74,3 +74,17 @@ def test_deadline():
     r = vgc_engine.solve_belief([b] * 4, time_budget_ms=300, max_depth=3)
     assert time.perf_counter() - t0 < 0.3 + 0.15
     assert r["truncated"]
+
+
+def test_value_net_leaf(tmp_path):
+    """value_net= scores the depth-limit states with the net in Rust: one world equals the anytime solve with
+    the same net, and it refuses a Python leaf at the same time."""
+    from test_value_net import synthetic_net
+    net = vgc_engine.ValueNet(str(synthetic_net(tmp_path / "n.vnet")))
+    b = bronzong("levitate")
+    kw = dict(max_depth=1, time_budget_ms=60_000, replay_budget=1_000_000)
+    single = vgc_engine.solve_endgame_anytime(b, value_net=net, **kw)
+    r = vgc_engine.solve_belief([b], value_net=net, **kw)
+    assert r["converged"] and abs(r["value_own"] - single["value"]) < 1e-6
+    with pytest.raises(ValueError, match="leaf or value_net"):
+        vgc_engine.solve_belief([b], value_net=net, leaf=lambda obs: [0.0] * len(obs), **kw)
