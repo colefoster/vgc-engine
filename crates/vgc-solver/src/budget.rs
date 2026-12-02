@@ -37,14 +37,7 @@ thread_local! {
     static DEADLINE: Cell<Option<Instant>> = const { Cell::new(None) };
     static REPLAYS_LEFT: Cell<u64> = const { Cell::new(u64::MAX) };
     static TRIPPED: Cell<Option<StopReason>> = const { Cell::new(None) };
-    /// Replays started on this thread, ever (telemetry; never reset).
-    static REPLAYS_DONE: Cell<u64> = const { Cell::new(0) };
-}
-
-/// Replays the enumerators have started on this thread (monotone). Diff two
-/// reads to count the replays of a solve or a cell, guard or not.
-pub fn replays_done() -> u64 {
-    REPLAYS_DONE.get()
+    static REPLAYS_TOTAL: Cell<u64> = const { Cell::new(0) };
 }
 
 /// Installs a budget for the current thread; restores the previous one on drop.
@@ -90,7 +83,7 @@ pub(crate) fn tick() -> bool {
     if check().is_some() {
         return true;
     }
-    REPLAYS_DONE.set(REPLAYS_DONE.get() + 1);
+    REPLAYS_TOTAL.set(REPLAYS_TOTAL.get() + 1);
     let left = REPLAYS_LEFT.get();
     if left == 0 {
         TRIPPED.set(Some(StopReason::ReplayBudget));
@@ -100,6 +93,12 @@ pub(crate) fn tick() -> bool {
         REPLAYS_LEFT.set(left - 1);
     }
     false
+}
+
+/// Replays started on this thread since it began (every enumerator ticks
+/// before each `step()` replay). Diff two reads to count a solve's replays.
+pub fn replays_total() -> u64 {
+    REPLAYS_TOTAL.get()
 }
 
 /// Replays left in the current budget (`u64::MAX` = unlimited). Lets a

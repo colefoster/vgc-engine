@@ -15,7 +15,7 @@ use std::time::Instant;
 
 use serde_json::{json, Value};
 use vgc_engine_core::{Battle, Rng};
-use vgc_solver::budget::replays_done;
+use vgc_solver::budget::replays_total;
 use vgc_solver::{endgame_solve_with_tt_stats, hp_ratio_leaf, SolverConfig, SolverStats};
 
 fn read_battle(s: &str) -> Option<Battle> {
@@ -29,14 +29,14 @@ fn read_battle(s: &str) -> Option<Battle> {
 }
 
 fn arm(b: &Battle, cfg: &SolverConfig, budget: u64) -> Value {
-    let r0 = replays_done();
+    let r0 = replays_total();
     let t0 = Instant::now();
     let mut tt = HashMap::new();
     let mut st = SolverStats::default();
     let cfg = SolverConfig { replay_budget: Some(budget), ..cfg.clone() };
     let node = endgame_solve_with_tt_stats(b, &cfg, hp_ratio_leaf, &mut tt, &mut st);
     let ms = t0.elapsed().as_secs_f64() * 1e3;
-    let replays = replays_done() - r0;
+    let replays = replays_total() - r0;
     if st.stop_reason.is_some() {
         return json!({"budget": true, "ms": ms});
     }

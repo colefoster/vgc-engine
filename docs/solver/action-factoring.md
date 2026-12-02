@@ -60,7 +60,7 @@ Code: `crates/vgc-solver/src/factoring.rs` (the gate, `factor_groups`),
   those residuals. Those cells are replayed member by member instead.
   Adversarial review found this case; the real census then confirmed it.
 - Diagnostics: `factorability_refusal`, `FactorReport`,
-  `tensor_enumerate_ungated` (audit only), `budget::replays_done`.
+  `tensor_enumerate_ungated` (audit only), `budget::replays_total`.
 
 ## Numbers
 

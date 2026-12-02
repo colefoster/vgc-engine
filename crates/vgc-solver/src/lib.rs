@@ -47,16 +47,13 @@
 //!
 //! ## Known v1 limitations
 //!
-//! - **Tiebreak: 2-way binary-enumerated, ≥3-way under-enumerated.** A
-//!   genuine speed tie now records a Fisher-Yates `tiebreak_shuffle` draw per
-//!   adjacent tied pair (engine `order.rs`, PS `prng.shuffle`). For the
-//!   dominant 2-way tie `expand` binary-enumerates both orderings (½ each)
-//!   by flipping the drawn value's low bit — the swap decision `v % 2`. A
-//!   no-tie turn records ZERO tiebreak draws, so nothing to expand.
-//!   ≥3-way ties (a group of ≥3 identical-speed actors) draw `k-1` shuffle
-//!   values; `expand` still yields only 2 branches per draw, so those
-//!   orderings under-enumerate — astronomically rare at the endgame; a
-//!   future PR can enumerate the full `k!` orderings.
+//! - **Tiebreak.** A genuine speed tie records one Fisher-Yates
+//!   `tiebreak_shuffle` draw per step over the tied group (engine `order.rs`,
+//!   PS `prng.shuffle`). A 2-way step (`Tiebreak { speeds_tied: true }`) is
+//!   binary-enumerated by flipping the drawn value's low bit (the swap
+//!   decision `v % 2`); a ≥3-way step is `TieShuffle { span }` and expands to
+//!   its `span` residues, so a k-way tie yields all `k!` orders. A no-tie turn
+//!   records ZERO tiebreak draws.
 //!
 //! - **Full percent enumeration.** `UniformPercent` expands to 100
 //!   outcomes per site; dedup collapses them but the step calls are paid.
@@ -183,6 +180,7 @@ pub fn take_joint_collapse_engaged() -> bool {
 
 pub mod nash;
 pub mod budget;
+pub mod classes;
 pub mod compress;
 pub mod sampled;
 pub mod double_oracle;
@@ -374,9 +372,7 @@ fn expand(space: DrawSpace, drawn: RngEvent, opts: EnumerateOpts) -> Vec<(RngEve
                 // orderings (1/2 each) by flipping the LOW BIT of the drawn
                 // value — this guarantees `drawn` and `alt` land on opposite
                 // swap outcomes (the old `0`/`u64::MAX` straddle collided for
-                // even non-zero draws). ≥3-way ties (astronomically rare in
-                // the endgame) still under-enumerate to 2 branches — a
-                // documented v1 limitation.
+                // even non-zero draws). A ≥3-way step is `TieShuffle`.
                 let alt = match drawn {
                     RngEvent::Tiebreak(v) => RngEvent::Tiebreak(v ^ 1),
                     other => other,
@@ -385,6 +381,14 @@ fn expand(space: DrawSpace, drawn: RngEvent, opts: EnumerateOpts) -> Vec<(RngEve
             } else {
                 vec![(drawn, 1, 1)]
             }
+        }
+        // A >=3-way tie step: the value is used `% span`, so residues
+        // 0..span are its `span` equally likely outcomes.
+        DrawSpace::TieShuffle { span } => {
+            (0..span as u64).map(|r| (RngEvent::Tiebreak(r), 1, span as u32)).collect()
+        }
+        DrawSpace::RangeGate { pass, fail, num, den } => {
+            vec![(RngEvent::Range(pass), num, den), (RngEvent::Range(fail), den - num, den)]
         }
     }
 }
@@ -415,6 +419,8 @@ fn outcome_count_lossless(space: DrawSpace) -> u32 {
                 1
             }
         }
+        DrawSpace::TieShuffle { span } => span as u32,
+        DrawSpace::RangeGate { .. } => 2,
     }
 }
 
@@ -479,10 +485,16 @@ pub fn enumerate_outcomes_bounded(
     if !effective_opts.lossy_damage_3bucket {
         if let Some(threshold) = opts.auto_lossy_damage_threshold {
             let mut tensor: u64 = 1;
-            for d in &initial_log {
-                tensor = tensor.saturating_mul(outcome_count_lossless(d.space) as u64);
-                if tensor > threshold as u64 {
-                    break;
+            if classes::classes_apply(effective_opts) {
+                // Classed cells replay interval endpoints, not every roll.
+                let sites: Vec<_> = initial_log.iter().map(|d| (d.key, d.space, d.drawn)).collect();
+                tensor = classes::initial_corner_count(&sites);
+            } else {
+                for d in &initial_log {
+                    tensor = tensor.saturating_mul(outcome_count_lossless(d.space) as u64);
+                    if tensor > threshold as u64 {
+                        break;
+                    }
                 }
             }
             if tensor > threshold as u64 {
@@ -511,6 +523,13 @@ pub fn enumerate_outcomes_bounded(
             unmatched_total: 0,
             lazy_iterations: 0,
         });
+    }
+
+    // Verified outcome classes (lossless; see `classes`). Supersedes the
+    // segment collapse and the mutual-focus tensor below.
+    if classes::classes_apply(effective_opts) {
+        let sites: Vec<_> = per_site.iter().map(|(k, _, s, d)| (*k, *s, *d)).collect();
+        return classes::enumerate(base, p1_choices, p2_choices, record_seed, &sites, max_combinations);
     }
 
     // Sound mutual-focus tensor: when ≥1 defender is hit by ≥2 attackers AND
@@ -1652,12 +1671,15 @@ mod tests {
     fn enumerate_outcomes_with_3bucket_shrinks_raw_combos() {
         let b = fixture();
         // Aerial Ace: no accuracy roll, but a damage roll fires.
+        // The 16-roll flat path (classes already replay far fewer).
+        crate::classes::set_outcome_classes_disabled(true);
         let default_frontier = enumerate_outcomes(
             &b,
             &[move_choice(2)],
             &[switch_choice(1)],
             11,
         );
+        crate::classes::set_outcome_classes_disabled(false);
         let lossy_frontier = enumerate_outcomes_with(
             &b,
             &[move_choice(2)],
@@ -1893,6 +1915,8 @@ mod tests {
             (thread_engaged(), auto_lossy_engaged_count())
         });
         let engaging = std::thread::spawn(move || {
+            // Classed cells replay far fewer than 25 combos here.
+            crate::classes::set_outcome_classes_disabled(true);
             let (b, p1, p2) = big_tensor_battle_and_choices();
             after_reset.wait();
             let _ = enumerate_outcomes_with(
@@ -1911,6 +1935,8 @@ mod tests {
     #[test]
     fn auto_lossy_engages_above_threshold() {
         let _g = pr_l_test_lock();
+        // Classed cells replay far fewer than 25 combos here.
+        crate::classes::set_outcome_classes_disabled(true);
         let (b, p1, p2) = big_tensor_battle_and_choices();
         reset_thread_engaged();
         let auto = enumerate_outcomes_with(
@@ -1937,6 +1963,7 @@ mod tests {
         // Probabilities still sum to 1.
         let total: f64 = auto.outcomes.iter().map(|o| o.prob).sum();
         assert!((total - 1.0).abs() < 1e-9, "auto-lossy probs sum to {total}");
+        crate::classes::set_outcome_classes_disabled(false);
     }
 
     #[test]

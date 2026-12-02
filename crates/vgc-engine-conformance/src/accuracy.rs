@@ -741,6 +741,10 @@ fn convert(ev: RngEvent, space: &DrawSpace) -> Option<RngEvent> {
         (DrawSpace::UniformRange(n), RngEvent::Crit(b)) if *n > 1 => Some(RngEvent::Range(if b { 0 } else { n - 1 })),
         (DrawSpace::UniformPercent { .. }, RngEvent::Crit(b)) => Some(RngEvent::PercentRoll(if b { 1 } else { 100 })),
         (DrawSpace::Tiebreak { .. }, RngEvent::Tiebreak(v)) => Some(RngEvent::Tiebreak(v)),
+        (DrawSpace::TieShuffle { .. }, RngEvent::Tiebreak(v)) => Some(RngEvent::Tiebreak(v)),
+        // Recorded as `UniformRange(den)` before `RangeGate`; mapped the same.
+        (DrawSpace::RangeGate { den, .. }, RngEvent::Range(v)) if v < *den => Some(RngEvent::Range(v)),
+        (DrawSpace::RangeGate { den, .. }, RngEvent::Crit(b)) if *den > 1 => Some(RngEvent::Range(if b { 0 } else { den - 1 })),
         _ => None,
     }
 }
