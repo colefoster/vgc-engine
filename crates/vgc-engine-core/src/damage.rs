@@ -2144,7 +2144,7 @@ pub(crate) fn calculate_damage_with_bp(
     // (Special/sound ×0.5) lives below in the damage-modifier block.
     // Toxtricity signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Punk_Rock_(Ability)>.
-    if crate::battle::is_sound_move(m.slug)
+    if crate::battle::is_sound_move_def(m)
         && attacker.effective_ability_id() == data::ability_id::PUNKROCK
     {
         bp_mod = chain_modify(bp_mod, 5325, 4096);
@@ -2911,7 +2911,7 @@ pub(crate) fn calculate_damage_with_bp(
     // Punk Rock (defensive half) — ×0.5 incoming sound. PS `:punkrock`
     // onSourceModifyDamage; `breakable: 1`. Toxtricity.
     if def_ab == data::ability_id::PUNKROCK
-        && crate::battle::is_sound_move(m.slug)
+        && crate::battle::is_sound_move_def(m)
         && !attacker_breaks_mold
     {
         dmg_mod = chain_modify(dmg_mod, 1, 2);
@@ -3588,12 +3588,14 @@ mod tests {
         let mut plain = make_mon("skarmory", 50, "hardy", StatSpread::ZERO);
         let mut light = make_mon("skarmory", 50, "hardy", StatSpread::ZERO);
         light.item_id = float_stone;
+        light.sync_item();
         let dmg_plain = calculate_damage(&attacker, &plain, lk, ctx);
         let dmg_light = calculate_damage(&attacker, &light, lk, ctx);
         assert!(dmg_plain > dmg_light,
                 "Float Stone should drop Low Kick a BP tier (80→60): plain={dmg_plain} float={dmg_light}");
         // Control: removing the item restores the heavier hit.
         plain.item_id = u16::MAX;
+        plain.sync_item();
         assert_eq!(calculate_damage(&attacker, &plain, lk, ctx), dmg_plain);
     }
 
@@ -3621,6 +3623,7 @@ mod tests {
         assert_eq!(calculate_damage(&normal_user, &ghost, tackle, ctx), 0,
             "control: Normal should be immune vs Ghost");
         ghost.item_id = ring;
+        ghost.sync_item();
         assert!(calculate_damage(&normal_user, &ghost, tackle, ctx) > 0,
             "Ring Target: Normal should now hit a Ghost holder");
 
@@ -3630,6 +3633,7 @@ mod tests {
         assert!(effectiveness_for_move_type(eq, 8, &flyer).is_immune(),
             "control: Ground should be immune vs Flying");
         flyer.item_id = ring;
+        flyer.sync_item();
         assert!(!effectiveness_for_move_type(eq, 8, &flyer).is_immune(),
             "Ring Target: Ground should now hit a Flying holder");
         // is_grounded should also report the Flying Ring Target holder as
@@ -3647,9 +3651,11 @@ mod tests {
         // Hydreigon is a Levitate user with no Flying type.
         let mut mon = make_mon("hydreigon", 50, "modest", StatSpread::ZERO);
         mon.item_id = ring;
+        mon.sync_item();
         // Force the Levitate ability id so effective_ability_slug == levitate.
         mon.ability_id = data::ABILITIES.iter()
             .position(|a| a.slug == "levitate").expect("levitate") as u16;
+        mon.sync_ability();
         assert!(!mon.is_grounded(),
             "Ring Target must NOT negate Levitate's airborne immunity");
     }
@@ -4092,6 +4098,7 @@ mod tests {
         let sf_id = data::ABILITIES.iter()
             .position(|a| a.slug == "sandforce").unwrap() as u16;
         atk.ability_id = sf_id;
+        atk.sync_ability();
         let def = make_mon("pikachu", 50, "hardy", StatSpread::ZERO);
         let mk = |w: crate::weather::Weather, mid: u16| calculate_damage(&atk, &def, mid,
             DamageContext { ssa_physical: false, crit: false, roll: 15, is_spread: false,
@@ -4129,6 +4136,7 @@ mod tests {
         let sn_id = data::ABILITIES.iter()
             .position(|a| a.slug == "sniper").unwrap() as u16;
         atk.ability_id = sn_id;
+        atk.sync_ability();
         let snip_crit = mk(&atk, true);
         let snip_no = mk(&atk, false);
         assert_eq!(snip_no, no_crit, "Sniper must not affect non-crit");
@@ -4159,6 +4167,7 @@ mod tests {
         let if_id = data::ABILITIES.iter()
             .position(|a| a.slug == "ironfist").unwrap() as u16;
         atk.ability_id = if_id;
+        atk.sync_ability();
         let if_punch = mk(&atk, punch);
         let if_tackle = mk(&atk, tackle);
         assert!(if_punch > no_punch, "Iron Fist boosts Drain Punch");
@@ -4189,6 +4198,7 @@ mod tests {
         let tech_id = data::ABILITIES.iter()
             .position(|a| a.slug == "technician").unwrap() as u16;
         atk.ability_id = tech_id;
+        atk.sync_ability();
         let tech_bullet = mk(&atk, bullet);
         let tech_quake = mk(&atk, quake);
         assert!(tech_bullet > no_bullet, "Technician boosts Bullet Punch (40 BP)");
@@ -4217,6 +4227,7 @@ mod tests {
         let mask_id = data::ITEMS.iter()
             .position(|i| i.slug == "hearthflamemask").unwrap() as u16;
         atk.item_id = mask_id;
+        atk.sync_item();
         let with_mask = mk(&atk, tackle);
         assert!(with_mask > base, "Hearthflame Mask boosts the matching Ogerpon forme");
 
@@ -4227,6 +4238,7 @@ mod tests {
             StatSpread { hp: 0, atk: 252, def: 0, spa: 0, spd: 0, spe: 4 });
         let no_mask = mk(&wrong, tackle);
         wrong.item_id = mask_id;
+        wrong.sync_item();
         let with_mask_wrong = mk(&wrong, tackle);
         assert_eq!(no_mask, with_mask_wrong,
             "Hearthflame Mask must not boost a non-Hearthflame Ogerpon");
@@ -4254,6 +4266,7 @@ mod tests {
         let plate = data::ITEMS.iter()
             .position(|i| i.slug == "flameplate").unwrap() as u16;
         atk.item_id = plate;
+        atk.sync_item();
         let with_fire = mk(&atk, firepunch);
         let with_tackle = mk(&atk, tackle);
         assert!(with_fire > base_fire, "Flame Plate boosts Fire moves");
@@ -4280,6 +4293,7 @@ mod tests {
         let ml_id = data::ABILITIES.iter()
             .position(|a| a.slug == "megalauncher").unwrap() as u16;
         atk.ability_id = ml_id;
+        atk.sync_ability();
         let ml_aura = mk(&atk, aura);
         let ml_psy = mk(&atk, psy);
         assert!(ml_aura > no_aura, "Mega Launcher boosts Aura Sphere");
@@ -4307,6 +4321,7 @@ mod tests {
         let sj_id = data::ABILITIES.iter()
             .position(|a| a.slug == "strongjaw").unwrap() as u16;
         atk.ability_id = sj_id;
+        atk.sync_ability();
         let sj_crunch = mk(&atk, crunch);
         let sj_tackle = mk(&atk, tackle);
         assert!(sj_crunch > no_crunch, "Strong Jaw boosts Crunch");
@@ -4335,6 +4350,7 @@ mod tests {
         let sh_id = data::ABILITIES.iter()
             .position(|a| a.slug == "sharpness").unwrap() as u16;
         atk.ability_id = sh_id;
+        atk.sync_ability();
         let sh_slash = mk(&atk, slash);
         let sh_tackle = mk(&atk, tackle);
         assert!(sh_slash > no_slash, "Sharpness boosts Leaf Blade");
@@ -4368,6 +4384,7 @@ mod tests {
         let px_id = data::ABILITIES.iter()
             .position(|a| a.slug == "pixilate").unwrap() as u16;
         atk.ability_id = px_id;
+        atk.sync_ability();
         let px_ghost = mk(&atk, &ghost);
         let px_neutral = mk(&atk, &neutral);
         assert!(px_ghost > 0, "Pixilate makes Hyper Voice Fairy — hits Ghost");
@@ -4404,6 +4421,7 @@ mod tests {
         let lv_id = data::ABILITIES.iter()
             .position(|a| a.slug == "liquidvoice").unwrap() as u16;
         atk.ability_id = lv_id;
+        atk.sync_ability();
         let lv_ghost = mk(&atk, &ghost);
         let lv_neutral = mk(&atk, &neutral);
         assert!(lv_ghost > 0, "Liquid Voice makes Hyper Voice Water — hits Ghost");
@@ -4434,6 +4452,7 @@ mod tests {
         let ctrl_neutral = mk(&atk, &neutral);
         assert_eq!(ctrl_ghost, 0, "Normal Hyper Voice is immune vs Ghost");
         atk.ability_id = data::ability_id::DRAGONIZE;
+        atk.sync_ability();
         let dz_ghost = mk(&atk, &ghost);
         let dz_neutral = mk(&atk, &neutral);
         assert!(dz_ghost > 0, "Dragonize makes Hyper Voice Dragon — hits Ghost");
@@ -4461,6 +4480,7 @@ mod tests {
         let ctrl_fire = mk(&atk, fire);
         let ctrl_elec = mk(&atk, elec);
         atk.ability_id = data::ability_id::FIREMANE;
+        atk.sync_ability();
         let fm_fire = mk(&atk, fire);
         let fm_elec = mk(&atk, elec);
         assert!(fm_fire > ctrl_fire,
@@ -4489,6 +4509,7 @@ mod tests {
         let ctrl_fire = mk(&atk, fire);
         let ctrl_water = mk(&atk, water);
         atk.ability_id = data::ability_id::MEGASOL;
+        atk.sync_ability();
         let ms_fire = mk(&atk, fire);
         let ms_water = mk(&atk, water);
         assert!(ms_fire > ctrl_fire,
@@ -4505,6 +4526,7 @@ mod tests {
         let ctx = DamageContext { ssa_physical: false, crit: false, roll: 15, is_spread: false, weather: crate::weather::Weather::None, defender_has_reflect: false, defender_has_light_screen: false, defender_has_aurora_veil: false, is_doubles: false, terrain: crate::terrain::Terrain::None, fairy_aura_active: false, dark_aura_active: false, aura_break_active: false, attacker_total_fainted_allies: 0, speed_stats: None, attacker_stats: None, defender_stats: None, pursuit_doubled: false, ally_power_spot: false, ally_battery: false, steely_spirit_holders: 0, defender_friend_guarded: false, attacker_moves_last: false, champions: false, defender_resist_berry: false, parental_bond_hit: false, attacker_stat_mod: 0, defender_stat_mod: 0 };
         let mut atk = make_mon("snorlax", 50, "modest", StatSpread { hp: 0, atk: 0, def: 0, spa: 252, spd: 0, spe: 0 });
         atk.ability_id = data::ability_id::MEGASOL;
+        atk.sync_ability();
         let def = make_mon("snorlax", 50, "hardy", StatSpread::ZERO);
         assert_eq!(move_type_in_ctx(&atk, move_id("weatherball"), &ctx), 1, "Fire");
         let sunny = DamageContext { weather: crate::weather::Weather::Sun, ..ctx };
@@ -4560,6 +4582,7 @@ mod tests {
         let ps_id = data::ABILITIES.iter()
             .position(|a| a.slug == "purifyingsalt").unwrap() as u16;
         def.ability_id = ps_id;
+        def.sync_ability();
         let ps_ghost = mk(&def, ghost);
         let ps_other = mk(&def, other);
         assert!(ps_ghost < ctrl_ghost,
@@ -4588,6 +4611,7 @@ mod tests {
         let gt_id = data::ABILITIES.iter()
             .position(|a| a.slug == "gorillatactics").unwrap() as u16;
         atk.ability_id = gt_id;
+        atk.sync_ability();
         let gt_phys = mk(&atk, eq);
         // ×1.5 Atk is linear in damage's base term; assert the boosted
         // physical hit is ~1.5× (allow integer-rounding slack).
@@ -4620,6 +4644,7 @@ mod tests {
         let hustle_id = data::ABILITIES.iter()
             .position(|a| a.slug == "hustle").unwrap() as u16;
         atk.ability_id = hustle_id;
+        atk.sync_ability();
         let hustle_phys = mk(&atk, phys);
         let hustle_spec = mk(&atk, spec);
         let ratio_x100 = (hustle_phys as u32) * 100 / (base_phys.max(1) as u32);
@@ -4677,6 +4702,7 @@ mod tests {
             let id = data::ABILITIES.iter()
                 .position(|a| a.slug == slug).unwrap() as u16;
             atk.ability_id = id;
+            atk.sync_ability();
             let boosted_phys = mk(&atk, phys);
             let boosted_spec = mk(&atk, spec);
             // ×2 Atk is linear in damage's base term; expect ~2× (rounding slack).
@@ -4698,6 +4724,7 @@ mod tests {
         let mut atk = make_mon("medichammega", 50, "hardy",
             StatSpread { hp: 0, atk: 252, def: 0, spa: 0, spd: 0, spe: 0 });
         atk.ability_id = data::ability_id::PUREPOWER;
+        atk.sync_ability();
         let def = make_mon("snorlax", 50, "hardy", StatSpread::ZERO);
         let mk = |roll: u8| calculate_damage(&atk, &def, move_id("drainpunch"),
             DamageContext { ssa_physical: false, crit: false, roll, is_spread: false,
@@ -4733,6 +4760,7 @@ mod tests {
         let tc_id = data::ABILITIES.iter()
             .position(|a| a.slug == "toughclaws").unwrap() as u16;
         atk.ability_id = tc_id;
+        atk.sync_ability();
         let tc_tackle = mk(&atk, tackle);
         let tc_eq = mk(&atk, eq);
         assert!(tc_tackle > no_t_tackle, "Tough Claws boosts contact Tackle");
@@ -4748,6 +4776,7 @@ mod tests {
         let ovr_id = data::ABILITIES.iter()
             .position(|a| a.slug == "supremeoverlord").unwrap() as u16;
         atk.ability_id = ovr_id;
+        atk.sync_ability();
         let def = make_mon("pikachu", 50, "hardy", StatSpread::ZERO);
         let mid = move_id("earthquake");
         let mk = |fallen: u8| calculate_damage(&atk, &def, mid,
@@ -4786,6 +4815,7 @@ mod tests {
         let ada_id = data::ABILITIES.iter()
             .position(|a| a.slug == "adaptability").unwrap() as u16;
         atk.ability_id = ada_id;
+        atk.sync_ability();
         let ada = mk(&atk);
         let ratio_x100 = (ada as u32) * 100 / (base.max(1) as u32);
         assert!((130..=136).contains(&ratio_x100),
@@ -5026,6 +5056,7 @@ mod tests {
         let mut def = make_mon("terapagosterastal", 50, "hardy", StatSpread::ZERO);
         let ts_ability = data::ABILITIES.iter().position(|a| a.slug == "terashell").expect("terashell") as u16;
         def.ability_id = ts_ability;
+        def.sync_ability();
         let cc = move_id("closecombat");
         let mk = |d: &Pokemon| calculate_damage(&atk, d, cc,
             DamageContext { ssa_physical: false, crit: false, roll: 15, is_spread: false,
@@ -5053,6 +5084,7 @@ mod tests {
             StatSpread { hp: 0, atk: 252, def: 0, spa: 0, spd: 0, spe: 4 });
         let guts = data::ABILITIES.iter().position(|a| a.slug == "guts").expect("guts") as u16;
         atk.ability_id = guts;
+        atk.sync_ability();
         let def = make_mon("pikachu", 50, "hardy", StatSpread::ZERO);
         let ctx = DamageContext { ssa_physical: false, crit: false, roll: 15, is_spread: false,
             weather: crate::weather::Weather::None,
@@ -5082,6 +5114,7 @@ mod tests {
             StatSpread { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 });
         let ab = data::ABILITIES.iter().position(|a| a.slug == "marvelscale").expect("marvelscale") as u16;
         def.ability_id = ab;
+        def.sync_ability();
         let eq = move_id("earthquake");
         let ctx = DamageContext { ssa_physical: false, crit: false, roll: 15, is_spread: false,
             weather: crate::weather::Weather::None,
@@ -5138,9 +5171,11 @@ mod tests {
             aura_break_active: false, attacker_total_fainted_allies: 0, speed_stats: None, attacker_stats: None, defender_stats: None, pursuit_doubled: false, ally_power_spot: false, ally_battery: false, steely_spirit_holders: 0, defender_friend_guarded: false, attacker_moves_last: false, champions: false, defender_resist_berry: false, parental_bond_hit: false, attacker_stat_mod: 0, defender_stat_mod: 0 };
         // Neutral ability — baseline.
         def.ability_id = neutral;
+        def.sync_ability();
         let baseline = calculate_damage(&atk, &def, eq, ctx);
         // Fur Coat — physical halved.
         def.ability_id = furcoat;
+        def.sync_ability();
         let with_fur = calculate_damage(&atk, &def, eq, ctx);
         assert!(with_fur < baseline,
             "Fur Coat should reduce physical damage (baseline={baseline}, fur={with_fur})");
@@ -5151,8 +5186,10 @@ mod tests {
         // Special move — Fur Coat must NOT apply.
         let surf = move_id("surf");
         def.ability_id = neutral;
+        def.sync_ability();
         let special_baseline = calculate_damage(&atk, &def, surf, ctx);
         def.ability_id = furcoat;
+        def.sync_ability();
         let special_fur = calculate_damage(&atk, &def, surf, ctx);
         assert_eq!(special_baseline, special_fur,
             "Fur Coat must not affect special-move damage");

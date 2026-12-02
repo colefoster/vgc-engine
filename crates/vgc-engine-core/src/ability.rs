@@ -75,6 +75,7 @@ pub(crate) fn trace_update(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some((new_id, src)) = found {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.ability_override = new_id;
+            m.sync_ability();
             m.protean_used = false;
         }
         battle.stamp_ability_order(side, slot);
@@ -559,7 +560,12 @@ fn recompute_neutralizing_gas_without(battle: &mut Battle, ending: Option<(SideR
             if let Some(m) = battle.side_mut(s).active_mon_mut(slot as usize) {
                 // Gastro Acid suppresses on its own, whatever the gas does
                 // (data/moves.ts gastroacid; sim/pokemon.ts ignoringAbility).
-                m.ability_suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+                let suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+                // Usually unchanged: skip the write and the cache refresh.
+                if m.ability_suppressed != suppressed {
+                    m.ability_suppressed = suppressed;
+                    m.sync_ability();
+                }
             }
         }
     }
@@ -1799,6 +1805,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             }
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.item_id = item;
+                m.sync_item();
                 m.sync_can_mega_evolve();
             }
             // pickup onResidual's message, then setItem runs the item's Start
@@ -1873,6 +1880,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 let last = m.consumed_item;
                 if m.is_alive() && m.item_id == u16::MAX && last != u16::MAX && data::ITEMS[last as usize].is_berry {
                     m.item_id = last;
+                    m.sync_item();
                     m.consumed_item = u16::MAX;
                     m.sync_can_mega_evolve();
                     battle.p_item_line("-item", side, slot, last, "|[from] ability: Harvest");
@@ -2103,6 +2111,7 @@ pub(crate) fn magician_steal(
                     battle.side_mut(target_side).active_mon_mut(target_slot as usize)
                 {
                     tm.item_id = u16::MAX;
+                    tm.sync_item();
                     tm.sync_can_mega_evolve();
                     // takeItem's TakeItem event: unburden onTakeItem
                     // (sim/pokemon.ts takeItem, data/abilities.ts unburden).
@@ -2172,6 +2181,25 @@ pub fn on_damaging_hit(
     on_damaging_hit_parts(battle, target_side, target_slot, move_id, attacker_side, attacker_slot, rng, crit, true, attacker_ability_id);
 }
 
+/// Whether [`on_damaging_hit_parts`] has anything to run for a target whose
+/// ability is `target_ability` (u16::MAX when only the attacker's part runs)
+/// and an attacker whose ability is `attacker_ability`. Every statement there
+/// with an effect is gated on one of these ids, so for any other pair the
+/// call is a no-op and the caller can skip it.
+#[inline(always)]
+pub(crate) fn damaging_hit_has_handler(target_ability: u16, attacker_ability: u16) -> bool {
+    use data::ability_id as a;
+    matches!(attacker_ability, a::POISONTOUCH | a::TOXICCHAIN)
+        || matches!(
+            target_ability,
+            a::COTTONDOWN | a::SANDSPIT | a::WEAKARMOR | a::COLORCHANGE | a::TOXICDEBRIS | a::WINDPOWER
+                | a::ELECTROMORPHOSIS | a::STAMINA | a::BERSERK | a::JUSTIFIED | a::GOOEY | a::TANGLINGHAIR
+                | a::SEEDSOWER | a::THERMALEXCHANGE | a::STEAMENGINE | a::RATTLED | a::ANGERSHELL | a::GULPMISSILE
+                | a::ROUGHSKIN | a::IRONBARBS | a::STATIC | a::FLAMEBODY | a::POISONPOINT | a::SPICYSPRAY
+                | a::CUTECHARM | a::CURSEDBODY | a::EFFECTSPORE | a::MUMMY | a::LINGERINGAROMA | a::WANDERINGSPIRIT
+        )
+}
+
 /// The target's own DamagingHit abilities (`target_part`) and the attacker's
 /// onSourceDamagingHit ones (Poison Touch, Toxic Chain; `attacker_ability_id`,
 /// read when the event collected its handlers, u16::MAX for none).
@@ -2198,6 +2226,11 @@ pub(crate) fn on_damaging_hit_parts(
         Some(m) => (if target_part { m.effective_ability_id() } else { u16::MAX }, m.is_alive()),
         None => return,
     };
+    // Gooey / Seed Sower / Thermal Exchange below re-read the target's ability,
+    // which nothing before them changes unless `ability_id` has a handler.
+    if !damaging_hit_has_handler(ability_id, attacker_ability_id) {
+        return;
+    }
     // Cotton Down — PS `data/abilities.ts:715` `onDamagingHit`:
     //   this.boost({spe: -1}, source, target, null, false, true);
     //   for (const pokemon of this.getAllActive()) {
@@ -3058,6 +3091,7 @@ pub(crate) fn on_damaging_hit_parts(
                     .active_mon_mut(attacker_slot as usize)
                 {
                     a.ability_override = rep;
+                    a.sync_ability();
                     a.protean_used = false;
                 }
                 battle.stamp_ability_order(attacker_side, attacker_slot);
@@ -3122,6 +3156,7 @@ pub(crate) fn on_damaging_hit_parts(
                 .active_mon_mut(attacker_slot as usize)
             {
                 a.ability_override = target_id;
+                a.sync_ability();
                 a.protean_used = false;
             }
             if let Some(t) = battle
@@ -3129,6 +3164,7 @@ pub(crate) fn on_damaging_hit_parts(
                 .active_mon_mut(target_slot as usize)
             {
                 t.ability_override = attacker_id;
+                t.sync_ability();
                 t.protean_used = false;
             }
             battle.stamp_ability_order(attacker_side, attacker_slot);
@@ -3339,6 +3375,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // Unburden, mirroring PS's `takeItem` → `onTakeItem`).
             if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
                 p.item_id = u16::MAX;
+                p.sync_item();
                 p.sync_can_mega_evolve();
                 if p.effective_ability_id() == data::ability_id::UNBURDEN {
                     p.unburden_active = true;
@@ -3350,6 +3387,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             if !battle.side(side).active_mon(slot as usize).is_some_and(|r| crate::battle::item_takeable(partner_item, r)) {
                 if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
                     p.item_id = partner_item;
+                    p.sync_item();
                     p.sync_can_mega_evolve();
                 }
                 break;

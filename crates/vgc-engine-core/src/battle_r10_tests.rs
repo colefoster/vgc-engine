@@ -31,6 +31,7 @@ fn mega_sol_solar_beam_skips_the_charge() {
         3,
     );
     b.p1.team[0].ability_id = data::ability_id::MEGASOL;
+    b.p1.team[0].sync_ability();
     b.step(&[mv(0, 0, Some(t(SideRef::P2, 0)))], &[mv(0, 0, None)]);
     assert_eq!(b.p1.team[0].charging_turns, 0);
     assert!(b.p2.team[0].current_hp < b.p2.team[0].stats.hp, "fired on turn 1");
@@ -113,6 +114,7 @@ fn sitrus_fires_right_after_sand_chip_before_grassy_heal() {
     b.set_terrain(crate::terrain::Terrain::Grassy);
     b.terrain_turns = 5;
     b.p2.team[0].ability_id = data::ability_id::SANDSTREAM;
+    b.p2.team[0].sync_ability();
     let max = b.p1.team[0].stats.hp;
     b.p1.team[0].current_hp = max / 2 + 3;
     let hp = b.p1.team[0].current_hp;

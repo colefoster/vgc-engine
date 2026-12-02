@@ -235,6 +235,7 @@ fn another_species_with_the_ability_does_not_load() {
     let pelipper = r#"{"species":"pelipper","level":50,"gender":"M","ability":"drizzle","nature":"hardy","moves":["surf","splash"]}"#;
     let mut b = battle(&format!("[{pelipper}]"), SNORLAX, 3);
     b.p1.team[0].ability_id = data::ability_id::GULPMISSILE;
+    b.p1.team[0].sync_ability();
     let before = b.p1.team[0].species_id;
     b.step(&[mv(SURF)], &[foe(FOE_SPLASH)]);
     assert_eq!(b.p1.team[0].species_id, before);

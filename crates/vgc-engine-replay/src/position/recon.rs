@@ -539,6 +539,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             let mut np: vgc_engine_core::Pokemon = serde_json::from_value(pv).map_err(|e| err("board", e.to_string()))?;
             np.change_forme(target.species_id, false);
             np.ability_id = target.ability_id;
+            np.sync_ability();
             let hp = np.stats.hp;
             np.stats = target.stats;
             np.stats.hp = hp;

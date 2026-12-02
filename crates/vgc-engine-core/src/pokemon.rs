@@ -693,7 +693,10 @@ fn supreme_overlord_unset() -> u8 {
 }
 
 /// One Pokémon. Phase 2 carries the minimum a damage calc needs.
+// `remote = "Self"` keeps the derived (de)serializers as inherent functions;
+// the `Deserialize` impl below wraps them to fill the skipped caches.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(remote = "Self")]
 pub struct Pokemon {
     pub species_id: u16,
     /// The species the set was built as (PS `pokemon.set.species`), which
@@ -746,7 +749,22 @@ pub struct Pokemon {
     /// Acid / Worry Seed / Entrainment / Role Play / Simple Beam /
     /// Doodle). Reset to the sentinel on switch-out.
     pub ability_override: u16,
+    /// Cached [`Pokemon::compute_effective_ability_id`], read by
+    /// `effective_ability_id` on every ability check. A pure function of
+    /// `ability_suppressed`, `ability_override`, `ability_id` and
+    /// `transform_base`: any write to those must be followed by
+    /// [`Pokemon::sync_ability`]. Debug builds assert the cache on every
+    /// read. Not serialized; deserializing a `Pokemon` recomputes it.
+    #[serde(skip)]
+    pub(crate) eff_ability: u16,
     pub item_id: u16,
+    /// Cached [`Pokemon::compute_effective_item_id`]: a pure function of
+    /// `item_id`, `item_suppressed` and the effective ability (Klutz). Any
+    /// write to `item_id` or `item_suppressed` must be followed by
+    /// [`Pokemon::sync_item`]; [`Pokemon::sync_ability`] refreshes it too.
+    /// Debug builds assert it on every read; not serialized.
+    #[serde(skip)]
+    pub(crate) eff_item: u16,
     /// PR-LC2: cached `data::mega_stone_for(item_id, species_id).is_some()`.
     /// Read in `Battle::legal_choices_into` to gate the Mega-Evolve choice
     /// without the per-call binary search through the mega-stone table
@@ -1234,6 +1252,21 @@ pub enum MoveResult {
     Succeeded,
 }
 
+
+impl Serialize for Pokemon {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        Pokemon::serialize(self, s)
+    }
+}
+
+impl<'de> Deserialize<'de> for Pokemon {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut p = Pokemon::deserialize(d)?;
+        p.sync_ability();
+        Ok(p)
+    }
+}
+
 impl Pokemon {
     pub fn max_pp(&self, slot: usize) -> u8 {
         if self.max_pp_override[slot] != 0 { self.max_pp_override[slot] }
@@ -1269,7 +1302,7 @@ impl Pokemon {
     ) -> Self {
         // PR-LC2: derived cache, must match `sync_can_mega_evolve`.
         let can_mega_evolve = mega_stone_of(item_id, species_id).is_some();
-        Pokemon {
+        let mut p = Pokemon {
             // ---- identity (from params) ----
             species_id,
             set_species_id: species_id,
@@ -1295,6 +1328,8 @@ impl Pokemon {
             tera_type,
             // ---- inert runtime / volatile defaults (single source) ----
             ability_override: u16::MAX,
+            eff_ability: u16::MAX,
+            eff_item: u16::MAX,
             consumed_item: u16::MAX,
             status: Status::None,
             boosts: [0; 7],
@@ -1369,7 +1404,9 @@ impl Pokemon {
             ability_order: 0,
             set_ability_id: u16::MAX,
             illusion: 255,
-        }
+        };
+        p.sync_ability();
+        p
     }
 
     /// PS `deductPP`: spend `n` PP from `slot` and mark the slot used.
@@ -1418,7 +1455,9 @@ impl Pokemon {
 
     #[inline(always)]
     pub fn is_alive(&self) -> bool {
-        !self.fainted && self.current_hp > 0
+        // Non-short-circuit `&`: both reads are plain loads, and one branch
+        // on the combined result predicts better than two.
+        !self.fainted & (self.current_hp > 0)
     }
 
     /// True if the holder negates its own TYPE-based immunities — i.e. it
@@ -1605,6 +1644,32 @@ impl Pokemon {
     /// `""` iff this returns `u16::MAX`.
     #[inline(always)]
     pub fn effective_ability_id(&self) -> u16 {
+        debug_assert_eq!(
+            self.eff_ability,
+            self.compute_effective_ability_id(),
+            "stale eff_ability: a write to the ability fields missed sync_ability"
+        );
+        self.eff_ability
+    }
+
+    /// Refresh the `eff_ability` cache after writing `ability_id`,
+    /// `ability_override`, `ability_suppressed` or `transform_base`.
+    #[inline]
+    pub fn sync_ability(&mut self) {
+        self.eff_ability = self.compute_effective_ability_id();
+        // Klutz makes the effective item depend on the ability.
+        self.eff_item = self.compute_effective_item_id();
+    }
+
+    /// Refresh the `eff_item` cache after writing `item_id` or
+    /// `item_suppressed`.
+    #[inline]
+    pub fn sync_item(&mut self) {
+        self.eff_item = self.compute_effective_item_id();
+    }
+
+    /// What [`Self::effective_ability_id`] returns, computed from the fields.
+    pub fn compute_effective_ability_id(&self) -> u16 {
         if self.ability_suppressed {
             return u16::MAX;
         }
@@ -1632,6 +1697,16 @@ impl Pokemon {
     /// deliberately read `item_id` directly, matching PS's `pokemon.item`.
     #[inline(always)]
     pub fn effective_item_id(&self) -> u16 {
+        debug_assert_eq!(
+            self.eff_item,
+            self.compute_effective_item_id(),
+            "stale eff_item: a write to item_id / item_suppressed missed sync_item"
+        );
+        self.eff_item
+    }
+
+    /// What [`Self::effective_item_id`] returns, computed from the fields.
+    pub fn compute_effective_item_id(&self) -> u16 {
         if self.item_suppressed {
             return u16::MAX;
         }
@@ -1752,6 +1827,7 @@ impl Pokemon {
         }
         self.used_item_this_turn = true;
         self.item_id = u16::MAX;
+        self.sync_item();
         self.sync_can_mega_evolve();
     }
 
@@ -1770,6 +1846,7 @@ impl Pokemon {
     /// ...): a Mega Stone gained this way never enables Mega Evolution.
     pub fn gain_item(&mut self, item: u16) {
         self.item_id = item;
+        self.sync_item();
         if mega_stone_of(item, self.mega_check_species()).is_some() {
             self.mega_stone_gained = true;
         }
@@ -1794,6 +1871,7 @@ impl Pokemon {
         }
         self.ability_id = ability;
         self.ability_override = u16::MAX;
+        self.sync_ability();
     }
 
     /// Swap species in place, for active or benched mons alike; see
@@ -1868,6 +1946,7 @@ impl Pokemon {
             let hp = self.stats.hp;
             self.species_id = base.species_id;
             self.ability_id = base.ability_id;
+            self.sync_ability();
             self.stats = base.stats;
             self.stats.hp = hp;
             self.moves = base.moves;
@@ -3052,6 +3131,7 @@ mod tests {
         assert_eq!(data::ABILITIES[mon.effective_ability_id() as usize].slug, "roughskin");
         let mut sup = mon.clone();
         sup.ability_suppressed = true;
+        sup.sync_ability();
         assert_eq!(sup.effective_ability_slug(), "");
         assert_eq!(sup.effective_ability_id(), u16::MAX);
     }

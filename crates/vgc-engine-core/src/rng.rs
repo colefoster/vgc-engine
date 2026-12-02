@@ -508,13 +508,16 @@ impl OracleState {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum Rng {
     Splitmix(u64),
-    Oracle(OracleState),
+    // The large oracle / recording states are boxed so `Rng` stays small:
+    // the battle lends its PRNG out (a move of the whole enum) dozens of
+    // times a step.
+    Oracle(Box<OracleState>),
     /// Partial oracle: pop only when the next event's variant matches
     /// the requested draw; otherwise the embedded Splitmix state takes
     /// over for this draw and the queue position is unchanged. Use
     /// this for the corpus harness when only some draw sites are
     /// recorded.
-    OraclePartial { state: OracleState, fallback: u64 },
+    OraclePartial { state: Box<OracleState>, fallback: u64 },
     /// Bit-exact PS Gen5 LCG (PR-209's `PsGen5Rng`). Engine and PS
     /// from the same `[u16; 4]` seed produce identical PRNG values at
     /// every site — the corpus harness can ditch the oracle queue and
@@ -532,7 +535,7 @@ pub enum Rng {
     /// deterministic Splitmix fallback and bumps `unmatched` without
     /// disturbing any other lookup. See
     /// `docs/ps-comparison-harness-design.md`.
-    OracleKeyed(KeyedState),
+    OracleKeyed(Box<KeyedState>),
     /// Recording mode for outcome-frontier enumeration. Picks each draw
     /// deterministically from an embedded Splitmix stream (so `step()`
     /// makes progress along a single path) and appends a [`RecordedDraw`]
@@ -540,7 +543,7 @@ pub enum Rng {
     /// Used by the bruteforce / matrix-game layer to discover what sites
     /// fire on a given `(state, joint_action)` before enumerating their
     /// cross-product through `OracleKeyed`. See `docs/plan` Phase 4.
-    Recording(RecordingState),
+    Recording(Box<RecordingState>),
 }
 
 impl Rng {
@@ -550,7 +553,7 @@ impl Rng {
     }
 
     pub fn oracle(events: Vec<RngEvent>) -> Self {
-        Self::Oracle(OracleState::new(events))
+        Self::Oracle(Box::new(OracleState::new(events)))
     }
 
     /// Partial-oracle constructor: replay the queued `events` only
@@ -559,7 +562,7 @@ impl Rng {
     /// seeded from `fallback_seed`. See module docs.
     pub fn oracle_partial(events: Vec<RngEvent>, fallback_seed: u64) -> Self {
         Self::OraclePartial {
-            state: OracleState::new(events),
+            state: Box::new(OracleState::new(events)),
             fallback: fallback_seed,
         }
     }
@@ -687,7 +690,7 @@ impl Rng {
     /// damage-bucket flip — before populating it). `fallback_seed` seeds
     /// the Splitmix stream used for any draw that misses the table.
     pub fn oracle_keyed(table: HashMap<RngKey, VecDeque<RngEvent>>, fallback_seed: u64) -> Self {
-        Self::OracleKeyed(KeyedState {
+        Self::OracleKeyed(Box::new(KeyedState {
             table,
             ctx_turn: 0,
             ctx_actor: NO_SLOT,
@@ -698,7 +701,7 @@ impl Rng {
             fallback: fallback_seed,
             unmatched: 0,
             miss_log: Vec::new(),
-        })
+        }))
     }
 
     /// Drain the miss-log of an `OracleKeyed` Rng — the `(key, space,
@@ -723,7 +726,7 @@ impl Rng {
     /// Read the log via [`Rng::recording_log`] after the host `step()`
     /// call returns.
     pub fn recording(fallback_seed: u64) -> Self {
-        Self::Recording(RecordingState {
+        Self::Recording(Box::new(RecordingState {
             fallback: fallback_seed,
             log: Vec::new(),
             ctx_turn: 0,
@@ -731,7 +734,7 @@ impl Rng {
             ctx_target: NO_SLOT,
             ctx_move: 0,
             ctx_decision: RngDecision::Range,
-        })
+        }))
     }
 
     /// Borrow the [`RecordedDraw`] log on a `Recording` Rng. Returns

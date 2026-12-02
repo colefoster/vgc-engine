@@ -936,6 +936,7 @@ mod tests {
         let mut b = Battle::new(BattleConfig::default(), p1, p2);
         assert_eq!(state_priority(&b, SideRef::P1, 0, 0), 1);
         b.p1.team[0].ability_override = data::ability_id::SIMPLE;
+        b.p1.team[0].sync_ability();
         assert_eq!(state_priority(&b, SideRef::P1, 0, 0), 0);
     }
 
@@ -993,6 +994,7 @@ mod tests {
         let m = &mut b.p1.team[0];
         m.status = Status::Paralysis;
         m.item_id = data::item_id::CHOICESCARF;
+        m.sync_item();
         m.current_hp = 0;
         m.fainted = true;
         assert_eq!(effective_speed(m, true, crate::weather::Weather::None, crate::terrain::Terrain::None), m.stats.spe);
@@ -1112,6 +1114,7 @@ mod tests {
         let ss_id = data::ABILITIES.iter()
             .position(|a| a.slug == "swiftswim").unwrap() as u16;
         mon.ability_id = ss_id;
+        mon.sync_ability();
         let dry = effective_speed(&mon, false, crate::weather::Weather::None, crate::terrain::Terrain::None);
         let rain = effective_speed(&mon, false, crate::weather::Weather::Rain, crate::terrain::Terrain::None);
         let sun = effective_speed(&mon, false, crate::weather::Weather::Sun, crate::terrain::Terrain::None);
@@ -1126,6 +1129,7 @@ mod tests {
         let b = make_battle();
         let mut mon = b.p1.team[0].clone();
         mon.ability_id = data::ability_id::SURGESURFER;
+        mon.sync_ability();
         let w = crate::weather::Weather::None;
         let none = effective_speed(&mon, false, w, crate::terrain::Terrain::None);
         let electric = effective_speed(&mon, false, w, crate::terrain::Terrain::Electric);
@@ -1141,6 +1145,7 @@ mod tests {
         let id = data::ABILITIES.iter()
             .position(|a| a.slug == "chlorophyll").unwrap() as u16;
         mon.ability_id = id;
+        mon.sync_ability();
         let dry = effective_speed(&mon, false, crate::weather::Weather::None, crate::terrain::Terrain::None);
         let sun = effective_speed(&mon, false, crate::weather::Weather::Sun, crate::terrain::Terrain::None);
         assert_eq!(sun, dry * 2);
@@ -1449,6 +1454,7 @@ mod tests {
         let mut mon = b.p1.team[0].clone();
         let qf = data::ABILITIES.iter().position(|a| a.slug == "quickfeet").expect("quickfeet") as u16;
         mon.ability_id = qf;
+        mon.sync_ability();
         let healthy = effective_speed(&mon, false, crate::weather::Weather::None, crate::terrain::Terrain::None);
         mon.status = Status::Burn; // statused but not paralyzed // AUDIT-OK: standalone clone, not a Battle slot
         let burned = effective_speed(&mon, false, crate::weather::Weather::None, crate::terrain::Terrain::None);
