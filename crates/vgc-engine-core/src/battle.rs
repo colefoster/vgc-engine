@@ -17664,6 +17664,12 @@ self.trigger_emergency_exits();
         for i in 0..3u8 {
             let Some((ts, tsl, ..)) = self.after_secondary_pending[i as usize] else { continue };
             let Some(m) = self.side(ts).active_mon(tsl as usize) else { continue };
+            // A target with none of the handlers below adds nothing: skip its Speed.
+            let frz = m.status == Status::Freeze;
+            let abil = matches!(current_ability(m), data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET);
+            if !frz && !abil && !matches!(m.item_id, data::item_id::EJECTBUTTON | data::item_id::KEEBERRY | data::item_id::MARANGABERRY | data::item_id::REDCARD) {
+                continue;
+            }
             // handler.speed: the holder's `speed` as of the last updateSpeed.
             #[cfg(feature = "ps-rng")]
             let spe = if self.rng.is_ps() { self.ps_speed(ts, tsl as usize).unwrap_or(0) } else { self.p_res_speed(ts, tsl) };
@@ -17676,10 +17682,10 @@ self.trigger_emergency_exits();
                     n += 1;
                 }
             };
-            if m.status == Status::Freeze {
+            if frz {
                 push((0, spe, 2), false);
             }
-            if matches!(current_ability(m), data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET) {
+            if abil {
                 push((0, spe, 7), false);
             }
             match m.item_id {
