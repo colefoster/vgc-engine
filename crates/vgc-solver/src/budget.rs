@@ -93,6 +93,12 @@ pub(crate) fn tick() -> bool {
     false
 }
 
+/// Replays left in the current budget (`u64::MAX` = unlimited). Lets a
+/// measurement count replays: install a large finite budget, diff after.
+pub fn replays_left() -> u64 {
+    REPLAYS_LEFT.get()
+}
+
 /// Has the current budget tripped (without re-reading the clock)?
 #[inline]
 pub(crate) fn tripped() -> Option<StopReason> {

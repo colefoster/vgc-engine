@@ -183,6 +183,7 @@ pub fn take_joint_collapse_engaged() -> bool {
 
 pub mod nash;
 pub mod budget;
+pub mod classes;
 pub mod compress;
 pub mod sampled;
 pub mod double_oracle;
@@ -477,10 +478,16 @@ pub fn enumerate_outcomes_bounded(
     if !effective_opts.lossy_damage_3bucket {
         if let Some(threshold) = opts.auto_lossy_damage_threshold {
             let mut tensor: u64 = 1;
-            for d in &initial_log {
-                tensor = tensor.saturating_mul(outcome_count_lossless(d.space) as u64);
-                if tensor > threshold as u64 {
-                    break;
+            if classes::classes_apply(effective_opts) {
+                // Classed cells replay interval endpoints, not every roll.
+                let sites: Vec<_> = initial_log.iter().map(|d| (d.key, d.space, d.drawn)).collect();
+                tensor = classes::initial_corner_count(&sites);
+            } else {
+                for d in &initial_log {
+                    tensor = tensor.saturating_mul(outcome_count_lossless(d.space) as u64);
+                    if tensor > threshold as u64 {
+                        break;
+                    }
                 }
             }
             if tensor > threshold as u64 {
@@ -509,6 +516,13 @@ pub fn enumerate_outcomes_bounded(
             unmatched_total: 0,
             lazy_iterations: 0,
         });
+    }
+
+    // Verified outcome classes (lossless; see `classes`). Supersedes the
+    // segment collapse and the mutual-focus tensor below.
+    if classes::classes_apply(effective_opts) {
+        let sites: Vec<_> = per_site.iter().map(|(k, _, s, d)| (*k, *s, *d)).collect();
+        return classes::enumerate(base, p1_choices, p2_choices, record_seed, &sites, max_combinations);
     }
 
     // Sound mutual-focus tensor: when ≥1 defender is hit by ≥2 attackers AND
