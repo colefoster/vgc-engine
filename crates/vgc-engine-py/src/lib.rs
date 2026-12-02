@@ -1591,7 +1591,7 @@ fn solve_endgame_exact<'py>(
         replay_budget,
         ..vgc_solver::SolverConfig::default()
     };
-    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, false) {
+    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, false, None) {
         Ok(x) => x,
         Err(msg) => return solver_error_dict(py, &msg, t0),
     };
@@ -1624,12 +1624,14 @@ fn bounded_solve(
     battle: &core::Battle,
     cfg: &vgc_solver::SolverConfig,
     anytime: bool,
+    net: Option<&vgc_solver::ValueNet>,
 ) -> Result<(vgc_solver::BoundedSolve, vgc_solver::SolverStats), String> {
     let b = battle.clone();
     py.allow_threads(|| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut stats = vgc_solver::SolverStats::default();
-            let r = vgc_solver::endgame_solve_bounded(&b, cfg, vgc_solver::hp_ratio_leaf,
+            let mut leaf = leaf_for(net);
+            let r = vgc_solver::endgame_solve_bounded(&b, cfg, &mut leaf,
                 &mut std::collections::HashMap::new(), &mut stats, anytime);
             (r, stats)
         }))
@@ -1639,6 +1641,14 @@ fn bounded_solve(
                 .unwrap_or_else(|| "solver panicked".into())
         })
     })
+}
+
+/// The solver leaf: the value net when given, else `hp_ratio_leaf`.
+fn leaf_for(net: Option<&vgc_solver::ValueNet>) -> Box<dyn FnMut(&core::Battle) -> f64 + '_> {
+    match net {
+        Some(n) => Box::new(n.leaf()),
+        None => Box::new(vgc_solver::hp_ratio_leaf),
+    }
 }
 
 /// `truncated` / `truncation_reason` / `elapsed_ms` (shared by both solvers).
@@ -1705,7 +1715,7 @@ fn solver_error_dict<'py>(py: Python<'py>, msg: &str, t0: std::time::Instant) ->
 ///   oracle. Reports `menu_rows`, `menu_cols`, `menu_fallbacks` (a menu with
 ///   no legal entry is ignored).
 #[pyfunction]
-#[pyo3(signature = (battle, time_budget_ms = 2000, max_depth = 16, compress = true, mass_eps = 0.02, max_combos = 64, replay_budget = None, outcome_classes = false, chance_samples = None, row_menu = None, col_menu = None, row_support = None, col_support = None))]
+#[pyo3(signature = (battle, time_budget_ms = 2000, max_depth = 16, compress = true, mass_eps = 0.02, max_combos = 64, replay_budget = None, outcome_classes = false, chance_samples = None, row_menu = None, col_menu = None, row_support = None, col_support = None, value_net = None))]
 #[allow(clippy::too_many_arguments)]
 fn solve_endgame_anytime<'py>(
     py: Python<'py>,
@@ -1722,6 +1732,7 @@ fn solve_endgame_anytime<'py>(
     col_menu: Option<Vec<Vec<LegalChoice>>>,
     row_support: Option<Vec<Vec<LegalChoice>>>,
     col_support: Option<Vec<Vec<LegalChoice>>>,
+    value_net: Option<PyRef<'py, PyValueNet>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     let joints = |v: Option<Vec<Vec<LegalChoice>>>| -> PyResult<Option<Vec<Vec<core::Choice>>>> {
@@ -1751,7 +1762,7 @@ fn solve_endgame_anytime<'py>(
         root_menu,
         ..vgc_solver::SolverConfig::default()
     };
-    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, true) {
+    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, true, value_net.as_deref().map(|n| &*n.inner)) {
         Ok(x) => x,
         Err(msg) => return solver_error_dict(py, &msg, t0),
     };
@@ -1828,7 +1839,7 @@ fn solve_endgame_anytime<'py>(
 ///              "chance_mass_dropped_max"}, ...]}
 /// ```
 #[pyfunction]
-#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 16, compress = true, mass_eps = 0.02, max_combos = 64, replay_budget = None))]
+#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 16, compress = true, mass_eps = 0.02, max_combos = 64, replay_budget = None, value_net = None))]
 #[allow(clippy::too_many_arguments)]
 fn solve_endgame_worlds<'py>(
     py: Python<'py>,
@@ -1841,6 +1852,7 @@ fn solve_endgame_worlds<'py>(
     mass_eps: f64,
     max_combos: usize,
     replay_budget: Option<u64>,
+    value_net: Option<PyRef<'py, PyValueNet>>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     if battles.is_empty() {
@@ -1864,10 +1876,11 @@ fn solve_endgame_worlds<'py>(
         ..vgc_solver::SolverConfig::default()
     };
     let owned: Vec<core::Battle> = battles.iter().map(|b| b.inner.clone()).collect();
+    let net = value_net.as_deref().map(|n| &*n.inner);
     let r = py.allow_threads(|| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let worlds: Vec<(&core::Battle, f64)> = owned.iter().zip(w.iter().copied()).collect();
-            vgc_solver::endgame_solve_worlds(&worlds, side_ref, &cfg, vgc_solver::hp_ratio_leaf)
+            vgc_solver::endgame_solve_worlds(&worlds, side_ref, &cfg, leaf_for(net))
         }))
         .map_err(|e| {
             e.downcast_ref::<&str>().map(|s| s.to_string())
@@ -2421,6 +2434,87 @@ fn position_from_replay(
     Ok(b)
 }
 
+/// Layout and vocabulary of the value-net features (`vgc_solver::value_net`):
+/// sizes, the column -> embedding-table map and the dex slugs, as a dict.
+#[pyfunction]
+fn value_net_spec(py: Python<'_>) -> PyResult<PyObject> {
+    let text = vgc_solver::value_net::spec_json().to_string();
+    Ok(py.import("json")?.call_method1("loads", (text,))?.unbind())
+}
+
+/// A writable, C-contiguous buffer of `T` with exactly `n` items, as a slice.
+fn buffer_mut<'a, T: pyo3::buffer::Element>(buf: &'a pyo3::buffer::PyBuffer<T>, n: usize, what: &str) -> PyResult<&'a mut [T]> {
+    if buf.readonly() || !buf.is_c_contiguous() || buf.item_count() != n {
+        return Err(PyValueError::new_err(format!(
+            "{what}: need a writable C-contiguous buffer of {n} items, got {} (readonly={})",
+            buf.item_count(),
+            buf.readonly()
+        )));
+    }
+    // SAFETY: the buffer is writable, C-contiguous, holds exactly `n` items of
+    // `T` (PyBuffer::get checked the format), and the caller holds the GIL
+    // for the slice's lifetime, so no other Python code touches it.
+    Ok(unsafe { std::slice::from_raw_parts_mut(buf.buf_ptr() as *mut T, n) })
+}
+
+/// Encode battles into caller-owned arrays, without copies:
+/// `cats` int32 `(len(battles), n_cat)`, `nums` float32
+/// `(len(battles), n_num)` (`value_net_spec()` has the sizes). Any
+/// writable C-contiguous buffer works (numpy arrays, torch CPU tensors'
+/// `.numpy()`). Full state of both sides; no protocol history.
+#[pyfunction]
+fn value_net_encode(battles: Vec<PyRef<'_, PyBattle>>, cats: &Bound<'_, PyAny>, nums: &Bound<'_, PyAny>) -> PyResult<()> {
+    use vgc_solver::value_net::{encode, N_CAT, N_NUM};
+    let cb = pyo3::buffer::PyBuffer::<i32>::get(cats)?;
+    let nb = pyo3::buffer::PyBuffer::<f32>::get(nums)?;
+    let c = buffer_mut(&cb, battles.len() * N_CAT, "cats")?;
+    let n = buffer_mut(&nb, battles.len() * N_NUM, "nums")?;
+    for (i, b) in battles.iter().enumerate() {
+        encode(&b.inner, &mut c[i * N_CAT..(i + 1) * N_CAT], &mut n[i * N_NUM..(i + 1) * N_NUM]);
+    }
+    Ok(())
+}
+
+/// The state-only value net on the CPU (`vgc_solver::ValueNet`), loaded
+/// from a `tools/value-net/export.py` weight file. Pass it to
+/// `solve_endgame_anytime(..., value_net=net)` to use it as the leaf.
+#[pyclass(name = "ValueNet", frozen)]
+pub struct PyValueNet {
+    inner: std::sync::Arc<vgc_solver::ValueNet>,
+}
+
+#[pymethods]
+impl PyValueNet {
+    #[new]
+    fn new(path: &str) -> PyResult<Self> {
+        let n = vgc_solver::ValueNet::load(std::path::Path::new(path)).map_err(PyValueError::new_err)?;
+        Ok(PyValueNet { inner: std::sync::Arc::new(n) })
+    }
+
+    /// P1's leaf value per battle, in [-1, 1] (2 * P(P1 wins) - 1;
+    /// terminal states exact).
+    fn values(&self, battles: Vec<PyRef<'_, PyBattle>>) -> Vec<f64> {
+        let mut s = self.inner.new_scratch();
+        battles.iter().map(|b| self.inner.value(&b.inner, &mut s)).collect()
+    }
+
+    /// P(P1 wins) per battle (the raw net; terminal states not special-cased).
+    fn win_prob(&self, battles: Vec<PyRef<'_, PyBattle>>) -> Vec<f64> {
+        let mut s = self.inner.new_scratch();
+        battles.iter().map(|b| 1.0 / (1.0 + (-(self.inner.logit(&b.inner, &mut s) as f64)).exp())).collect()
+    }
+
+    #[getter]
+    fn param_count(&self) -> usize {
+        self.inner.param_count()
+    }
+
+    #[getter]
+    fn meta(&self) -> String {
+        self.inner.meta.clone()
+    }
+}
+
 #[pymodule]
 fn vgc_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyBattle>()?;
@@ -2438,6 +2532,9 @@ fn vgc_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(solve_belief, m)?)?;
     m.add_function(wrap_pyfunction!(joint_actions, m)?)?;
     m.add_function(wrap_pyfunction!(solve_safe_ko, m)?)?;
+    m.add_class::<PyValueNet>()?;
+    m.add_function(wrap_pyfunction!(value_net_spec, m)?)?;
+    m.add_function(wrap_pyfunction!(value_net_encode, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }
