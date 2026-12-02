@@ -18899,6 +18899,12 @@ self.trigger_emergency_exits();
                 let ctx = crate::damage::ctx_from_inputs(inputs);
                 (ctx, self.rng.damage_roll())
             }
+            // A solver replay with this roll pinned: the hint and the
+            // segments (up to 34 damage calcs) would only matter on a miss.
+            Rng::OracleKeyed(_) if self.rng.keyed_damage_pinned() => {
+                let ctx = crate::damage::ctx_from_inputs(inputs);
+                (ctx, self.rng.damage_roll())
+            }
             _ => {
                 let (ctx, lo, hi) = crate::damage::damage_range_for(
                     attacker, defender, move_id, inputs, bp_override,
@@ -20291,11 +20297,11 @@ self.trigger_emergency_exits();
                 }
                 left == 0 || {
                     self.rng.set_move_context(self.turn + 1, ctx_actor, gate_move, ctx_target);
-                    self.rng.range(4) == 0
+                    self.rng.range_is_zero(4)
                 }
             } else {
                 self.rng.set_move_context(self.turn + 1, ctx_actor, gate_move, ctx_target);
-                self.rng.range(5) == 0
+                self.rng.range_is_zero(5)
             };
             self.rng.set_move_context(self.turn + 1, ctx_actor, move_id, ctx_target);
             if thaws_self || lucky_thaw {
@@ -20524,7 +20530,7 @@ self.trigger_emergency_exits();
             // no PS draw carries, so it pairs with the parked bool.
             let gate_move = if self.rng.is_oracle_keyed() { u16::MAX - 4 } else { move_id };
             self.rng.set_move_context(self.turn + 1, ctx_actor, gate_move, ctx_target);
-            let full = self.rng.range(denom) == 0;
+            let full = self.rng.range_is_zero(denom);
             self.rng.set_move_context(self.turn + 1, ctx_actor, move_id, ctx_target);
             if full {
                 pmon!(self, "cant", actor_side, actor_slot, "|par");
@@ -27234,7 +27240,7 @@ self.trigger_emergency_exits();
                     0 => 1,
                     n => 3u32.saturating_pow(n.min(6) as u32),
                 };
-                let success = self.rng.range(denom) == 0;
+                let success = self.rng.range_is_zero(denom);
                 // The move's PrepareHit passed: Protean / Libero's runs next.
                 if success {
                     self.protean_after_stall(actor_side, actor_slot, move_id);
@@ -27303,7 +27309,7 @@ self.trigger_emergency_exits();
                     0 => 1,
                     n => 3u32.saturating_pow(n.min(6) as u32),
                 };
-                let success = self.rng.range(denom) == 0;
+                let success = self.rng.range_is_zero(denom);
                 if success {
                     self.protean_after_stall(actor_side, actor_slot, move_id);
                 }
@@ -27891,7 +27897,7 @@ self.trigger_emergency_exits();
                 if counter == 0 {
                     self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 }
-                if counter != 0 && self.rng.range(counter) != 0 {
+                if counter != 0 && !self.rng.range_is_zero(counter) {
                     if let Some(a) =
                         self.side_mut(actor_side).active_mon_mut(actor_slot as usize)
                     {

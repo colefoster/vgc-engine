@@ -16,6 +16,9 @@
 //!      Fixed by a blunt guard that disables collapse for any defender
 //!      that could be multiply-hit / redirected / spread-hit this turn.
 //!
+//! Since verified outcome classes became the default lossless path, these
+//! tests run the legacy path (`classes::set_outcome_classes_disabled`).
+//!
 //! These solves enumerate the FULL 16-roll frontier as the reference, so
 //! they are slow — marked `#[ignore]`; run explicitly:
 //!   cargo test -p vgc-solver --test collapse_soundness -- --ignored --nocapture
@@ -33,7 +36,11 @@ use vgc_solver::{
 
 fn dist(b: &Battle, p1: &[Choice], p2: &[Choice]) -> HashMap<u64, f64> {
     let opts = EnumerateOpts { lossy_damage_3bucket: false, auto_lossy_damage_threshold: None };
+    // This file guards the legacy segment / tensor path; the default classed
+    // path is checked in `tests/outcome_classes.rs`.
+    vgc_solver::classes::set_outcome_classes_disabled(true);
     let f = enumerate_outcomes_with(b, p1, p2, 0xC0DE, opts);
+    vgc_solver::classes::set_outcome_classes_disabled(false);
     let mut m = HashMap::new();
     for o in &f.outcomes {
         *m.entry(o.hash).or_insert(0.0) += o.prob;
@@ -497,7 +504,10 @@ fn raw_combos_on(b: &Battle, p1: &[Choice], p2: &[Choice]) -> usize {
     set_ko_split_disabled(false);
     set_joint_collapse_disabled(false);
     let opts = EnumerateOpts { lossy_damage_3bucket: false, auto_lossy_damage_threshold: None };
-    enumerate_outcomes_with(b, p1, p2, 0xC0DE, opts).raw_combos
+    vgc_solver::classes::set_outcome_classes_disabled(true);
+    let n = enumerate_outcomes_with(b, p1, p2, 0xC0DE, opts).raw_combos;
+    vgc_solver::classes::set_outcome_classes_disabled(false);
+    n
 }
 
 /// raw_combos with the fully-lossless reference (all collapse OFF → flat 16^k).

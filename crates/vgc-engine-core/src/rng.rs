@@ -451,6 +451,17 @@ pub enum DrawSpace {
     ///   equally-weighted outcomes corresponding to the two orderings
     ///   within the tied bracket. PR-E.
     Tiebreak { speeds_tied: bool },
+    /// One Fisher-Yates step of a speed-tie shuffle over `span >= 3` tied
+    /// actions (`RngEvent::Tiebreak`, used `% span`). A 2-way step stays
+    /// `Tiebreak { speeds_tied: true }`. Enumerators expand it to `span`
+    /// equally likely outcomes, so a 3- or 4-way tie yields all `k!` orders.
+    TieShuffle { span: u8 },
+    /// A `RngEvent::Range` draw over `0..den` whose caller reads only
+    /// pass / fail: `Range(pass)` stands for the `num` passing values and
+    /// `Range(fail)` for the other `den - num`. Enumerators expand it to those
+    /// two outcomes instead of `den`. Written by [`Rng::range_is_zero`]
+    /// (`pass: 0`, `num: 1`) and [`Rng::chance_keyed`] (`pass: 1`).
+    RangeGate { pass: u32, fail: u32, num: u32, den: u32 },
 }
 
 /// One recorded draw site, with its full probability space and the
@@ -629,6 +640,17 @@ impl Rng {
         crate::ps_rng::PsRng::from_seed_str(seed).map(Self::Ps)
     }
 
+    /// `OracleKeyed` only: the table holds a pinned roll for the next damage
+    /// draw under the current move context. The draw then needs neither the
+    /// `(lo, hi)` hint nor the recorded segments (both only feed a miss), so
+    /// the caller can skip computing them. `false` for every other variant.
+    pub fn keyed_damage_pinned(&self) -> bool {
+        match self {
+            Rng::OracleKeyed(k) => k.table.get(&k.key(RngDecision::Damage)).is_some_and(|q| !q.is_empty()),
+            _ => false,
+        }
+    }
+
     /// True for the keyed-oracle variant (the conformance harness).
     ///
     /// TEST-ORACLE-ONLY engine branches hang off this predicate (owner-approved,
@@ -658,7 +680,7 @@ impl Rng {
             return self.ps_random_range("shuffle", a, b);
         }
         let span = b.saturating_sub(a).max(1) as u64;
-        a + (self.tiebreak_shuffle() % span) as u32
+        a + (self.tiebreak_shuffle_span(span) % span) as u32
     }
 
     /// Protocol-log only: a recorded PS pick the engine itself never draws
@@ -1048,6 +1070,34 @@ impl Rng {
         }
     }
 
+    /// [`Rng::tiebreak_shuffle`] for one Fisher-Yates step over `span` tied
+    /// actions. The same draw for every variant; a recording / keyed-miss
+    /// log tags a `span >= 3` step [`DrawSpace::TieShuffle`] so the
+    /// enumerator can expand it to `span` outcomes instead of 2.
+    #[cfg_attr(feature = "ps-rng", track_caller)]
+    pub fn tiebreak_shuffle_span(&mut self, span: u64) -> u64 {
+        if span <= 2 {
+            return self.tiebreak_shuffle();
+        }
+        let space = DrawSpace::TieShuffle { span: span.min(u8::MAX as u64) as u8 };
+        match self {
+            Rng::Recording(r) => {
+                let v = r.step();
+                r.push(RngDecision::Tiebreak, space, RngEvent::Tiebreak(v));
+                v
+            }
+            Rng::OracleKeyed(k) => match k.take(RngDecision::Tiebreak) {
+                Some(RngEvent::Tiebreak(v)) => v,
+                _ => {
+                    let v = k.fallback();
+                    k.record_miss(RngDecision::Tiebreak, space, RngEvent::Tiebreak(v));
+                    v
+                }
+            },
+            _ => self.next_u64(),
+        }
+    }
+
     /// Uniform integer in `0..n`. `n == 0` returns 0.
     ///
     /// `n == 1` is a special case: the only possible return is 0, so PS
@@ -1135,6 +1185,37 @@ impl Rng {
         }
     }
 
+    /// `range(n) == 0` for a gate whose caller reads nothing else (stall
+    /// success, full paralysis, a thaw, Focus Band). The same draw as
+    /// [`Rng::range`] for every variant; a recording / keyed-miss log tags it
+    /// [`DrawSpace::RangeGate`] so the enumerator replays pass and fail, not
+    /// all `n` values.
+    #[cfg_attr(feature = "ps-rng", track_caller)]
+    pub fn range_is_zero(&mut self, n: u32) -> bool {
+        if n > 1 {
+            let space = DrawSpace::RangeGate { pass: 0, fail: 1, num: 1, den: n };
+            match self {
+                Rng::Recording(r) => {
+                    let v = (r.step() as u32) % n;
+                    r.push(RngDecision::Range, space, RngEvent::Range(v));
+                    return v == 0;
+                }
+                Rng::OracleKeyed(k) => {
+                    return match k.take(RngDecision::Range) {
+                        Some(RngEvent::Range(v)) if v < n => v == 0,
+                        _ => {
+                            let v = (k.fallback() as u32) % n;
+                            k.record_miss(RngDecision::Range, space, RngEvent::Range(v));
+                            v == 0
+                        }
+                    };
+                }
+                _ => {}
+            }
+        }
+        self.range(n) == 0
+    }
+
     /// PS `randomChance(num, den)` boolean gate recorded under the `Range`
     /// decision — e.g. Fickle Beam's `onBasePower` 3/10 chance to double its
     /// base power. The conformance recorder logs only the boolean RESULT (the
@@ -1168,7 +1249,7 @@ impl Rng {
                     let pass = ((k.fallback() as u32) % den) < num;
                     k.record_miss(
                         RngDecision::Range,
-                        DrawSpace::UniformRange(den),
+                        DrawSpace::RangeGate { pass: 1, fail: 0, num, den },
                         RngEvent::Range(pass as u32),
                     );
                     pass
@@ -1178,7 +1259,7 @@ impl Rng {
                 let pass = ((r.step() as u32) % den) < num;
                 r.push(
                     RngDecision::Range,
-                    DrawSpace::UniformRange(den),
+                    DrawSpace::RangeGate { pass: 1, fail: 0, num, den },
                     RngEvent::Range(pass as u32),
                 );
                 pass

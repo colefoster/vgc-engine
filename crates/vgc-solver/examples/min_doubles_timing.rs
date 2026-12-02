@@ -116,6 +116,8 @@ fn space_tag(s: &DrawSpace) -> String {
         DrawSpace::UniformPercent { .. } => "Pct".into(),
         DrawSpace::UniformRange(n) => format!("Range{n}"),
         DrawSpace::Tiebreak { speeds_tied } => if *speeds_tied { "TieB2".into() } else { "TieB1".into() },
+        DrawSpace::TieShuffle { span } => format!("TieS{span}"),
+        DrawSpace::RangeGate { den, .. } => format!("Gate{den}"),
     }
 }
 

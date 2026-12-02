@@ -1731,19 +1731,26 @@ mod tests {
             "fast (exact_hp=false) path must be deterministic"
         );
 
-        // NON-VACUITY: exact and fast must actually DIFFER on this fixture —
-        // otherwise the exact-vs-reference match above would be trivially true
-        // even if exact_hp did nothing. At depth 2 the fast path's coarse
-        // survivor bucketing (segment/TT merge) propagates a materially
-        // different downstream Nash value than the exact-HP path. Measured
-        // |exact - fast| ≈ 0.36 here; assert a comfortably-nonzero gap.
+        // NON-VACUITY: on this fixture the legacy fast path (engine segments,
+        // classes off) is far from exact: |exact - legacy| ≈ 0.36. That gap
+        // was the segment collapse dropping states, not HP bucketing: with
+        // verified outcome classes the fast path reproduces exact.
+        crate::classes::set_outcome_classes_disabled(true);
+        let legacy = endgame_solve(&b, &cfg_fast, hp_ratio_leaf);
+        crate::classes::set_outcome_classes_disabled(false);
         assert!(
-            (exact.value - fast1.value).abs() > 1e-6,
-            "exact_hp made no difference vs the bucketed path (exact={}, fast={}) — \
+            (exact.value - legacy.value).abs() > 1e-6,
+            "exact_hp made no difference vs the legacy bucketed path (exact={}, legacy={}) — \
              the correctness check would be vacuous; pick a fixture where survivor \
              HP bucketing actually bites",
             exact.value,
+            legacy.value,
+        );
+        assert!(
+            (exact.value - fast1.value).abs() < 1e-9,
+            "classed fast path {} != exact {}",
             fast1.value,
+            exact.value,
         );
     }
 }
