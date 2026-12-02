@@ -3595,6 +3595,12 @@ impl Battle {
             data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF
         );
         let is_assault_vest = active.effective_item_id() == data::item_id::ASSAULTVEST;
+        // Whether `imprisoned` can say yes for any move: a foe holds Imprison.
+        let foe_imprison = {
+            let foe = self.side(side.opposing());
+            (0..self.format().active_count())
+                .any(|s| foe.active_mon(s).is_some_and(|m| m.volatiles.has(crate::pokemon::VolatileKind::Imprison)))
+        };
         // Gorilla Tactics (PS data/abilities.ts:1609) locks the holder into
         // its first selected move exactly like a Choice item, but driven by
         // the ability instead of an item. Reuses the same `locked_move_slot`
@@ -3695,7 +3701,7 @@ impl Battle {
                 continue;
             }
             // Imprison: a foe's imprison onFoeDisableMove (data/moves.ts:9504).
-            if self.imprisoned(side, move_id) {
+            if foe_imprison && self.imprisoned(side, move_id) {
                 continue;
             }
             // Champions: Fake Out / First Impression are disabled once the mon
