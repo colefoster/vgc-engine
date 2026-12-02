@@ -2030,12 +2030,15 @@ mod tests {
     fn enumerate_outcomes_with_3bucket_shrinks_raw_combos() {
         let b = fixture();
         // Aerial Ace: no accuracy roll, but a damage roll fires.
+        // The 16-roll flat path (classes already replay far fewer).
+        crate::classes::set_outcome_classes_disabled(true);
         let default_frontier = enumerate_outcomes(
             &b,
             &[move_choice(2)],
             &[switch_choice(1)],
             11,
         );
+        crate::classes::set_outcome_classes_disabled(false);
         let lossy_frontier = enumerate_outcomes_with(
             &b,
             &[move_choice(2)],
@@ -2463,6 +2466,8 @@ mod tests {
             (thread_engaged(), auto_lossy_engaged_count())
         });
         let engaging = std::thread::spawn(move || {
+            // Classed cells replay far fewer than 25 combos here.
+            crate::classes::set_outcome_classes_disabled(true);
             let (b, p1, p2) = big_tensor_battle_and_choices();
             after_reset.wait();
             let _ = enumerate_outcomes_with(
@@ -2481,6 +2486,8 @@ mod tests {
     #[test]
     fn auto_lossy_engages_above_threshold() {
         let _g = pr_l_test_lock();
+        // Classed cells replay far fewer than 25 combos here.
+        crate::classes::set_outcome_classes_disabled(true);
         let (b, p1, p2) = big_tensor_battle_and_choices();
         reset_thread_engaged();
         let auto = enumerate_outcomes_with(
@@ -2507,6 +2514,7 @@ mod tests {
         // Probabilities still sum to 1.
         let total: f64 = auto.outcomes.iter().map(|o| o.prob).sum();
         assert!((total - 1.0).abs() < 1e-9, "auto-lossy probs sum to {total}");
+        crate::classes::set_outcome_classes_disabled(false);
     }
 
     #[test]

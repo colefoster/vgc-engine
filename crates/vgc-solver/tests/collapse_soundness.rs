@@ -73,7 +73,10 @@ fn assert_tensor_engaged(b: &Battle, p1: &[Choice], p2: &[Choice]) {
     set_ko_split_disabled(false);
     set_joint_collapse_disabled(false);
     let _ = take_joint_collapse_engaged(); // clear stale
+    // The tensor runs only on the legacy flat path.
+    vgc_solver::classes::set_outcome_classes_disabled(true);
     let _ = dist(b, p1, p2);
+    vgc_solver::classes::set_outcome_classes_disabled(false);
     assert!(
         take_joint_collapse_engaged(),
         "expected the mutual-focus defender-joint tensor to ENGAGE on this cell",
@@ -86,7 +89,10 @@ fn assert_tensor_bailed(b: &Battle, p1: &[Choice], p2: &[Choice]) {
     set_ko_split_disabled(false);
     set_joint_collapse_disabled(false);
     let _ = take_joint_collapse_engaged();
+    // The tensor runs only on the legacy flat path.
+    vgc_solver::classes::set_outcome_classes_disabled(true);
     let _ = dist(b, p1, p2);
+    vgc_solver::classes::set_outcome_classes_disabled(false);
     assert!(
         !take_joint_collapse_engaged(),
         "expected the mutual-focus tensor to BAIL (route to full enumeration) on this cell",

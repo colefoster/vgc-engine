@@ -96,41 +96,91 @@ fn bump(f: impl FnOnce(&mut ClassStats)) {
     });
 }
 
-/// One draw site: its raw outcomes (the full enumerator's expansion, in the
-/// same order) and, for a damage roll, the interval partition of the rolls.
-struct Site {
+/// One recorded draw (a `per_site` entry): its key and raw outcomes, in the
+/// full enumerator's order (all 16 rolls for a damage draw).
+struct Atom {
     key: RngKey,
     vals: Vec<(RngEvent, u32, u32)>,
-    /// Interval starts, ascending, `starts[0] == 0`. Every index for a site
-    /// that is not a damage roll (no order to exploit).
+}
+
+impl Atom {
+    fn new(key: RngKey, space: DrawSpace, drawn: RngEvent) -> Self {
+        let vals = match space {
+            DrawSpace::UniformDamage { .. } => (0..16u8).map(|r| (RngEvent::DamageRoll(r), 1, 16)).collect(),
+            _ => expand(space, drawn, LOSSLESS),
+        };
+        Atom { key, vals }
+    }
+    fn w(&self, v: u16) -> f64 {
+        let (_, n, d) = self.vals[v as usize];
+        n as f64 / d as f64
+    }
+    /// Highest-weight value, lowest index on ties.
+    fn modal(&self) -> u16 {
+        (0..self.vals.len() as u16).fold(0, |b, v| if self.w(v) > self.w(b) { v } else { b })
+    }
+}
+
+/// An enumerated dimension: one atom, or one hit's chain of atoms
+/// (accuracy → crit → damage roll) whose values are ordered by the damage
+/// dealt: miss, then the 16 non-crit rolls, then the 16 crit rolls. Each
+/// value assigns every atom of the site (an unused atom gets its modal value,
+/// as the full enumerator's representative would).
+struct Site {
+    /// Atom indices, ascending.
+    atoms: Vec<usize>,
+    /// Per value: one atom value index per `atoms` entry, its probability
+    /// mass (unused atoms summed out), and its prior as one full-enumerator
+    /// combo (every atom's weight; picks the representative).
+    vals: Vec<(Vec<u16>, f64, f64)>,
+    /// Interval starts, ascending, `starts[0] == 0`. For a site with no
+    /// damage order to exploit, every value is its own interval.
     starts: Vec<u16>,
 }
 
 impl Site {
-    fn new(key: RngKey, space: DrawSpace, drawn: RngEvent) -> Self {
-        match space {
-            DrawSpace::UniformDamage { segments, .. } => {
-                let vals = (0..16u8).map(|r| (RngEvent::DamageRoll(r), 1, 16)).collect();
-                // The engine's segments as the initial cut points (free and
-                // usually right); verification fixes them where they are not.
-                let mut starts = vec![0u16];
-                if let Some(seg) = segments {
-                    let mut at = 0u16;
-                    for &(_, n) in seg.as_slice() {
-                        at += n as u16;
-                        if at < 16 {
-                            starts.push(at);
-                        }
-                    }
-                }
-                Site { key, vals, starts }
+    fn single(a: usize, atom: &Atom) -> Self {
+        let n = atom.vals.len() as u16;
+        Site { atoms: vec![a], vals: (0..n).map(|v| (vec![v], atom.w(v), atom.w(v))).collect(), starts: (0..n).collect() }
+    }
+
+    /// A hit chain. `acc` and `crit` are optional; `dmg` is a damage atom.
+    fn chain(acc: Option<usize>, crit: Option<usize>, dmg: usize, atoms: &[Atom]) -> Self {
+        let mut idx: Vec<usize> = acc.into_iter().chain(crit).chain(std::iter::once(dmg)).collect();
+        idx.sort_unstable();
+        let slot = |a: usize| idx.iter().position(|&x| x == a).unwrap();
+        let mut vals = Vec::new();
+        let mut push = |set: &[(usize, u16)]| {
+            let mut v: Vec<u16> = idx.iter().map(|&a| atoms[a].modal()).collect();
+            for &(a, x) in set {
+                v[slot(a)] = x;
             }
-            _ => {
-                let vals = expand(space, drawn, LOSSLESS);
-                let starts = (0..vals.len() as u16).collect();
-                Site { key, vals, starts }
+            // Weight as the product in atom order (as the full enumerator multiplies).
+            let mass = idx.iter().zip(&v).fold(1.0f64, |p, (&a, &x)| if set.iter().any(|s| s.0 == a) { p * atoms[a].w(x) } else { p });
+            let prior = idx.iter().zip(&v).fold(1.0f64, |p, (&a, &x)| p * atoms[a].w(x));
+            vals.push((v, mass, prior));
+        };
+        // Accuracy: value 0 = hit (roll <= threshold), 1 = miss; a 1-value
+        // accuracy site always hits.
+        let hit_miss = acc.filter(|&a| atoms[a].vals.len() == 2);
+        if let Some(a) = hit_miss {
+            push(&[(a, 1)]);
+        }
+        // Crit: value 0 = crit, 1 = no crit (expand order).
+        let crits: Vec<Option<u16>> = match crit {
+            Some(c) if atoms[c].vals.len() == 2 => vec![Some(1), Some(0)],
+            _ => vec![None],
+        };
+        for c in crits {
+            for r in 0..16u16 {
+                let mut set = vec![(dmg, r)];
+                if let Some(a) = acc { set.push((a, 0)); }
+                if let (Some(ci), Some(cv)) = (crit, c) { set.push((ci, cv)); }
+                set.sort_unstable();
+                push(&set);
             }
         }
+        Site { atoms: idx, vals, starts: vec![0] }
     }
 
     fn end(&self, j: usize) -> u16 {
@@ -149,11 +199,6 @@ impl Site {
         e
     }
 
-    fn weight(&self, v: u16) -> f64 {
-        let (_, n, d) = self.vals[v as usize];
-        n as f64 / d as f64
-    }
-
     fn cut(&mut self, at: u16) -> bool {
         match self.starts.binary_search(&at) {
             Ok(_) => false,
@@ -163,15 +208,85 @@ impl Site {
             }
         }
     }
+
+    /// The interval's representative: highest weight, then first in the full
+    /// enumerator's odometer order (last atom most significant).
+    fn modal_in(&self, lo: u16, hi: u16) -> u16 {
+        (lo..=hi).fold(lo, |b, v| {
+            let (wv, wb) = (self.vals[v as usize].2, self.vals[b as usize].2);
+            if wv > wb || (wv == wb && odometer_before(&self.vals[v as usize].0, &self.vals[b as usize].0)) { v } else { b }
+        })
+    }
+}
+
+/// Group the atoms into sites: each damage draw with the crit and accuracy
+/// draws of the same hit (same turn, actor, target and move; the k-th of
+/// each in draw order, when the counts line up), everything else alone.
+fn build_sites(atoms: &[Atom]) -> Vec<Site> {
+    use vgc_engine_core::RngDecision as D;
+    type Base = (u32, vgc_engine_core::SlotRef, vgc_engine_core::SlotRef, u16);
+    let mut by_base: HashMap<Base, [Vec<usize>; 3]> = HashMap::new();
+    for (i, a) in atoms.iter().enumerate() {
+        let k = a.key;
+        let slot = match k.decision {
+            D::Accuracy => 0,
+            D::Crit => 1,
+            D::Damage => 2,
+            _ => continue,
+        };
+        by_base.entry((k.turn, k.actor, k.target, k.move_id)).or_default()[slot].push(i);
+    }
+    let mut taken = vec![false; atoms.len()];
+    let mut sites = Vec::new();
+    for [acc, crit, dmg] in by_base.values() {
+        if dmg.is_empty() {
+            continue;
+        }
+        let with_acc = acc.len() == dmg.len();
+        let with_crit = crit.len() == dmg.len();
+        for (k, &d) in dmg.iter().enumerate() {
+            let a = with_acc.then(|| acc[k]);
+            let c = with_crit.then(|| crit[k]);
+            for x in a.into_iter().chain(c).chain(std::iter::once(d)) {
+                taken[x] = true;
+            }
+            sites.push(Site::chain(a, c, d, atoms));
+        }
+    }
+    for (i, a) in atoms.iter().enumerate() {
+        if !taken[i] {
+            sites.push(Site::single(i, a));
+        }
+    }
+    sites.sort_by_key(|s| s.atoms[0]);
+    sites
 }
 
 /// Replays on the classed path, given the sites a record pass found: the
 /// product of each site's interval endpoints. What the PR-L auto-lossy check
 /// should compare to its threshold when classes are on.
 pub(crate) fn initial_corner_count(log: &[(RngKey, DrawSpace, RngEvent)]) -> u64 {
-    log.iter()
-        .map(|&(k, s, d)| Site::new(k, s, d).endpoints().len() as u64)
-        .fold(1u64, |a, n| a.saturating_mul(n))
+    let atoms: Vec<Atom> = log.iter().map(|&(k, s, d)| Atom::new(k, s, d)).collect();
+    build_sites(&atoms).iter().map(|s| s.endpoints().len() as u64).fold(1u64, |a, n| a.saturating_mul(n))
+}
+
+/// Atom-level value indices of a site-level combo.
+fn atom_combo(atoms: &[Atom], sites: &[Site], combo: &[u16]) -> Vec<u16> {
+    let mut out = vec![0u16; atoms.len()];
+    for (s, &v) in sites.iter().zip(combo) {
+        for (&a, &x) in s.atoms.iter().zip(&s.vals[v as usize].0) {
+            out[a] = x;
+        }
+    }
+    out
+}
+
+fn table(atoms: &[Atom], ac: &[u16]) -> HashMap<RngKey, VecDeque<RngEvent>> {
+    let mut t: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+    for (a, &v) in atoms.iter().zip(ac) {
+        t.entry(a.key).or_default().push_back(a.vals[v as usize].0);
+    }
+    t
 }
 
 struct Replay {
@@ -179,16 +294,12 @@ struct Replay {
     misses: Vec<RecordedDraw>,
 }
 
-fn replay(base: &Battle, p1: &[Choice], p2: &[Choice], seed: u64, sites: &[Site], combo: &[u16]) -> Option<Replay> {
+fn replay(base: &Battle, p1: &[Choice], p2: &[Choice], seed: u64, atoms: &[Atom], sites: &[Site], combo: &[u16]) -> Option<Replay> {
     if budget::tick() {
         return None;
     }
-    let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
-    for (s, &v) in sites.iter().zip(combo) {
-        table.entry(s.key).or_default().push_back(s.vals[v as usize].0);
-    }
     let mut b = base.clone();
-    b.set_rng(Rng::oracle_keyed(table, seed));
+    b.set_rng(Rng::oracle_keyed(table(atoms, &atom_combo(atoms, sites, combo)), seed));
     let _ = b.step(p1, p2);
     let misses = b.rng_mut().take_miss_log().unwrap_or_default();
     bump(|s| s.replays += 1);
@@ -220,9 +331,10 @@ pub(crate) fn enumerate(
     max_combinations: Option<u64>,
 ) -> Result<OutcomeFrontier, u64> {
     bump(|s| s.cells += 1);
-    let mut sites: Vec<Site> = per_site.iter().map(|&(k, s, d)| Site::new(k, s, d)).collect();
+    let mut atoms: Vec<Atom> = per_site.iter().map(|&(k, s, d)| Atom::new(k, s, d)).collect();
     let mut lazy_iterations = 0u32;
     'sites: loop {
+        let mut sites = build_sites(&atoms);
         // combo -> state hash. Kept across refinement rounds: a combo's
         // replay does not depend on the partition.
         let mut memo: HashMap<Vec<u16>, u64> = HashMap::new();
@@ -240,7 +352,7 @@ pub(crate) fn enumerate(
             loop {
                 let combo: Vec<u16> = pos.iter().zip(&eps).map(|(&p, e)| e[p]).collect();
                 if !memo.contains_key(&combo) {
-                    let Some(r) = replay(base, p1, p2, seed, &sites, &combo) else {
+                    let Some(r) = replay(base, p1, p2, seed, &atoms, &sites, &combo) else {
                         return Ok(OutcomeFrontier::aborted());
                     };
                     if !r.misses.is_empty() {
@@ -254,12 +366,11 @@ pub(crate) fn enumerate(
                 }
             }
             // 2. A combo read a site the record pass never saw: extend the
-            //    site list (as the flat path does) and start over.
+            //    atom list (as the flat path does) and start over.
             if !misses.is_empty() && lazy_iterations < MAX_LAZY_ITERATIONS {
-                let site_list: Vec<_> = sites.iter().map(|s| (s.key, Vec::new(), DrawSpace::Crit { num: 0, denom: 1 }, RngEvent::Crit(false))).collect();
-                let new_sites = discover_new_sites(&site_list, &misses, LOSSLESS);
+                let new_sites = discover_new_sites(&[], &misses, LOSSLESS);
                 if !new_sites.is_empty() {
-                    sites.extend(new_sites.into_iter().map(|(k, _, s, d)| Site::new(k, s, d)));
+                    atoms.extend(new_sites.into_iter().map(|(k, _, s, d)| Atom::new(k, s, d)));
                     lazy_iterations += 1;
                     continue 'sites;
                 }
@@ -276,29 +387,41 @@ pub(crate) fn enumerate(
                     let j = sites[i].starts.partition_point(|&s| s <= ctx[i]) - 1;
                     (sites[i].starts[j], sites[i].end(j))
                 };
-                let mut prev: Option<u64> = None;
-                for v in lo..=hi {
-                    let mut combo = ctx.clone();
-                    combo[i] = v;
-                    let h = match memo.get(&combo) {
-                        Some(&h) => h,
-                        None => {
-                            let Some(r) = replay(base, p1, p2, seed, &sites, &combo) else {
-                                return Ok(OutcomeFrontier::aborted());
-                            };
-                            bump(|s| s.probes += 1);
-                            if !r.misses.is_empty() {
-                                misses.push(r.misses);
-                            }
-                            memo.insert(combo, r.hash);
-                            r.hash
+                // Find where the state changes along [lo, hi] in this context
+                // by bisection (equal ends => constant, the same monotone
+                // argument the box check rests on), and cut there.
+                let mut stack = vec![(lo, hi)];
+                while let Some((a, b)) = stack.pop() {
+                    let mut at = |v: u16, memo: &mut HashMap<Vec<u16>, u64>, misses: &mut Vec<Vec<RecordedDraw>>| -> Option<u64> {
+                        let mut combo = ctx.clone();
+                        combo[i] = v;
+                        if let Some(&h) = memo.get(&combo) {
+                            return Some(h);
                         }
+                        let r = replay(base, p1, p2, seed, &atoms, &sites, &combo)?;
+                        bump(|s| s.probes += 1);
+                        if !r.misses.is_empty() {
+                            misses.push(r.misses);
+                        }
+                        memo.insert(combo, r.hash);
+                        Some(r.hash)
                     };
-                    if prev.is_some_and(|p| p != h) && sites[i].cut(v) {
-                        refined = true;
-                        bump(|s| s.refinements += 1);
+                    let (Some(ha), Some(hb)) = (at(a, &mut memo, &mut misses), at(b, &mut memo, &mut misses)) else {
+                        return Ok(OutcomeFrontier::aborted());
+                    };
+                    if ha == hb || b == a {
+                        continue;
                     }
-                    prev = Some(h);
+                    if b == a + 1 {
+                        if sites[i].cut(b) {
+                            refined = true;
+                            bump(|s| s.refinements += 1);
+                        }
+                        continue;
+                    }
+                    let m = a + (b - a) / 2;
+                    stack.push((m, b));
+                    stack.push((a, m));
                 }
             }
             if !misses.is_empty() && lazy_iterations < MAX_LAZY_ITERATIONS {
@@ -312,7 +435,7 @@ pub(crate) fn enumerate(
                 break;
             }
         }
-        return Ok(build_frontier(base, p1, p2, seed, &sites, &memo, raw_combos, unmatched_total, lazy_iterations)
+        return Ok(build_frontier(base, p1, p2, seed, &atoms, &sites, &memo, raw_combos, unmatched_total, lazy_iterations)
             .unwrap_or_else(OutcomeFrontier::aborted));
     }
 }
@@ -365,37 +488,37 @@ fn build_frontier(
     p1: &[Choice],
     p2: &[Choice],
     seed: u64,
+    atoms: &[Atom],
     sites: &[Site],
     memo: &HashMap<Vec<u16>, u64>,
     raw_combos: usize,
     unmatched_total: u32,
     lazy_iterations: u32,
 ) -> Option<OutcomeFrontier> {
-    // hash -> (mass, representative prior, representative combo)
+    // hash -> (mass, representative prior, representative atom combo)
     let mut states: HashMap<u64, (f64, f64, Vec<u16>)> = HashMap::new();
     let mut bi = vec![0usize; sites.len()];
     loop {
         let mut mass = 1.0f64;
         let mut rep: Vec<u16> = Vec::with_capacity(sites.len());
-        let mut rep_prior = 1.0f64;
         for (i, s) in sites.iter().enumerate() {
             let (lo, hi) = (s.starts[bi[i]], s.end(bi[i]));
-            mass *= (lo..=hi).map(|v| s.weight(v)).sum::<f64>();
-            // Highest weight in the interval, lowest index on ties.
-            let best = (lo..=hi).fold(lo, |b, v| if s.weight(v) > s.weight(b) { v } else { b });
-            rep.push(best);
-            rep_prior *= s.weight(best);
+            mass *= (lo..=hi).map(|v| s.vals[v as usize].1).sum::<f64>();
+            rep.push(s.modal_in(lo, hi));
         }
         let h = memo[&rep];
+        let ac = atom_combo(atoms, sites, &rep);
+        // The prior exactly as the full enumerator computes it.
+        let prior = atoms.iter().zip(&ac).fold(1.0f64, |p, (a, &v)| p * a.w(v));
         match states.get_mut(&h) {
             None => {
-                states.insert(h, (mass, rep_prior, rep));
+                states.insert(h, (mass, prior, ac));
             }
             Some(e) => {
                 e.0 += mass;
-                if rep_prior > e.1 || (rep_prior == e.1 && odometer_before(&rep, &e.2)) {
-                    e.1 = rep_prior;
-                    e.2 = rep;
+                if prior > e.1 || (prior == e.1 && odometer_before(&ac, &e.2)) {
+                    e.1 = prior;
+                    e.2 = ac;
                 }
             }
         }
@@ -404,16 +527,12 @@ fn build_frontier(
         }
     }
     let mut outcomes = Vec::with_capacity(states.len());
-    for (h, (prob, _, rep)) in states {
-        let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
-        for (s, &v) in sites.iter().zip(&rep) {
-            table.entry(s.key).or_default().push_back(s.vals[v as usize].0);
-        }
+    for (h, (prob, _, ac)) in states {
         if budget::tick() {
             return None;
         }
         let mut b = base.clone();
-        b.set_rng(Rng::oracle_keyed(table, seed));
+        b.set_rng(Rng::oracle_keyed(table(atoms, &ac), seed));
         let _ = b.step(p1, p2);
         bump(|s| s.replays += 1);
         debug_assert_eq!(b.canonical_hash(), h, "representative left its verified box");
@@ -423,7 +542,7 @@ fn build_frontier(
     Some(OutcomeFrontier { outcomes, raw_combos, unmatched_total, lazy_iterations })
 }
 
-/// `a` comes before `b` in the flat enumerator's odometer (site 0 fastest).
+/// `a` comes before `b` in the flat enumerator's odometer (index 0 fastest).
 fn odometer_before(a: &[u16], b: &[u16]) -> bool {
     a.iter().rev().cmp(b.iter().rev()) == std::cmp::Ordering::Less
 }

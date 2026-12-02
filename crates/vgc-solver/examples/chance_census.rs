@@ -37,7 +37,7 @@ fn read_battle(s: &str) -> Option<Battle> {
 
 fn kind(d: &vgc_engine_core::RecordedDraw) -> String {
     match d.space {
-        DrawSpace::UniformRange(n) => format!("range{n}"),
+        DrawSpace::UniformRange(n) => format!("range{n}:{:?}:{}", d.key.decision, d.key.move_id),
         DrawSpace::UniformDamage { segments: Some(_), .. } => "dmg_seg".into(),
         DrawSpace::UniformDamage { segments: None, .. } => "dmg_unseg".into(),
         DrawSpace::UniformPercent { threshold: None } => "pct_full".into(),
