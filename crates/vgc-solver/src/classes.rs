@@ -10,7 +10,7 @@
 //! turn (Leftovers, weather / burn chip, its own Life Orb recoil, ...): two
 //! rolls in one segment can end the turn in different buckets. In the census
 //! (`examples/chance_census.rs`) that frontier differed from the full cross
-//! product on 89 of 1,298 real-position cells and 20 of 232 generated 2v2
+//! product on 92 of 1,320 real-position cells and 20 of 232 generated 2v2
 //! cells.
 //!
 //! This module enumerates damaging hits by **interval classes that are
