@@ -6554,16 +6554,35 @@ self.trigger_emergency_exits();
                     foe_active[fs] = foe.active[fs];
                 }
             }
+            // The volatiles this loop clears; with none of them present
+            // every removal below is a no-op, so one mask test skips them.
+            const PER_TURN: u64 = {
+                use crate::pokemon::VolatileKind as V;
+                let kinds = [
+                    V::Protect, V::Stall, V::Flinch, V::HelpingHand, V::Redirect, V::DamagedThisTurn,
+                    V::PendingSelfSwitch, V::Endure, V::Roost, V::BeakBlast,
+                ];
+                let mut mask = 0u64;
+                let mut i = 0;
+                while i < kinds.len() {
+                    mask |= 1u64 << (kinds[i] as u8);
+                    i += 1;
+                }
+                mask
+            };
             for m in self.side_mut(s).team.iter_mut() {
                 if m.foe_hit_slot != 0 {
                     m.retain_foe_hits(|idx| foe_active.contains(&idx));
                 }
-                m.set_protected(false);
-                m.clear_used_stall_this_turn();
-                m.set_flinched(false);
-                m.set_helping_handed(false);
-                m.set_redirecting(false, false);
-                m.set_damaged_this_turn(false);
+                let vol = m.volatiles.present & PER_TURN != 0;
+                if vol {
+                    m.set_protected(false);
+                    m.clear_used_stall_this_turn();
+                    m.set_flinched(false);
+                    m.set_helping_handed(false);
+                    m.set_redirecting(false, false);
+                    m.set_damaged_this_turn(false);
+                }
                 m.lost_focus = false;
                 m.last_attacker = (255, 255);
                 m.last_attacker_category = 255;
@@ -6574,16 +6593,18 @@ self.trigger_emergency_exits();
                 m.last_spec_attacker = (255, 255);
                 m.last_spec_damage = 0;
                 m.counter_armed = 0;
-                m.set_pending_self_switch(false);
-                // Endure is a duration-1 volatile (PS `data/moves.ts:4823`
-                // `condition: { duration: 1 }`): it protects only on the
-                // turn it was used, then expires. Cleared at the same
-                // per-turn reset as Protect so it never carries over.
-                m.volatiles.remove(crate::pokemon::VolatileKind::Endure);
-                m.volatiles.remove(crate::pokemon::VolatileKind::Roost);
-                // beakblast's condition also has duration 1 (data/moves.ts beakblast):
-                // a charge whose move never ran (asleep, flinched) ends with the turn.
-                m.volatiles.remove(crate::pokemon::VolatileKind::BeakBlast);
+                if vol {
+                    m.set_pending_self_switch(false);
+                    // Endure is a duration-1 volatile (PS `data/moves.ts:4823`
+                    // `condition: { duration: 1 }`): it protects only on the
+                    // turn it was used, then expires. Cleared at the same
+                    // per-turn reset as Protect so it never carries over.
+                    m.volatiles.remove(crate::pokemon::VolatileKind::Endure);
+                    m.volatiles.remove(crate::pokemon::VolatileKind::Roost);
+                    // beakblast's condition also has duration 1 (data/moves.ts beakblast):
+                    // a charge whose move never ran (asleep, flinched) ends with the turn.
+                    m.volatiles.remove(crate::pokemon::VolatileKind::BeakBlast);
+                }
             }
         }
         // damage_only: the calc's Helping Hand survives the reset above.
@@ -25035,6 +25056,9 @@ self.trigger_emergency_exits();
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n {
                 let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
+                if m.volatiles.present & (1u64 << V::LockOn as u8 | 1u64 << V::Electrify as u8 | 1u64 << V::MagnetRise as u8) == 0 {
+                    continue;
+                }
                 for k in [V::LockOn, V::Electrify] {
                     if let Some(v) = m.volatiles.get(k).copied() {
                         m.volatiles.remove(k);
