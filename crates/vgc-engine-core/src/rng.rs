@@ -109,6 +109,53 @@ pub struct RngKey {
     pub decision: RngDecision,
 }
 
+/// The keyed-oracle table. Hashed with a folded multiply instead of SipHash:
+/// the outcome-frontier enumerator builds one per replayed combo and `step()`
+/// looks every draw up in it, so SipHash was ~6% of a solve. Iteration order
+/// differs from a `std` map's (which was random per process anyway).
+pub type KeyedTable = HashMap<RngKey, VecDeque<RngEvent>, std::hash::BuildHasherDefault<KeyHasher>>;
+
+/// [`KeyedTable`]'s hasher: each integer `RngKey` field is folded in with a
+/// 64x64->128 multiply.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct KeyHasher(u64);
+
+impl std::hash::Hasher for KeyHasher {
+    #[inline]
+    fn write_u64(&mut self, v: u64) {
+        self.0 = crate::hash_ser::fold_mul(self.0 ^ v, crate::hash_ser::K1);
+    }
+    #[inline]
+    fn write_u8(&mut self, v: u8) {
+        self.write_u64(v as u64);
+    }
+    #[inline]
+    fn write_u16(&mut self, v: u16) {
+        self.write_u64(v as u64);
+    }
+    #[inline]
+    fn write_u32(&mut self, v: u32) {
+        self.write_u64(v as u64);
+    }
+    #[inline]
+    fn write_usize(&mut self, v: usize) {
+        self.write_u64(v as u64);
+    }
+    #[inline]
+    fn write_isize(&mut self, v: isize) {
+        self.write_u64(v as u64);
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u64(b as u64);
+        }
+    }
+    #[inline]
+    fn finish(&self) -> u64 {
+        crate::hash_ser::fold_mul(self.0, crate::hash_ser::K2)
+    }
+}
+
 /// Backing state for [`Rng::OracleKeyed`]: a table of pre-recorded
 /// outcomes keyed by [`RngKey`], a live draw context the battle updates
 /// as it resolves moves, a Splitmix fallback for unmatched draws, and a
@@ -116,7 +163,7 @@ pub struct RngKey {
 /// a high count means the keying / draw-site tagging needs attention).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct KeyedState {
-    table: HashMap<RngKey, VecDeque<RngEvent>>,
+    table: KeyedTable,
     ctx_turn: u32,
     ctx_actor: SlotRef,
     ctx_target: SlotRef,
@@ -690,6 +737,12 @@ impl Rng {
     /// damage-bucket flip — before populating it). `fallback_seed` seeds
     /// the Splitmix stream used for any draw that misses the table.
     pub fn oracle_keyed(table: HashMap<RngKey, VecDeque<RngEvent>>, fallback_seed: u64) -> Self {
+        Self::oracle_keyed_table(table.into_iter().collect(), fallback_seed)
+    }
+
+    /// [`Rng::oracle_keyed`] taking the table in its own map type, with no
+    /// conversion: the outcome-frontier enumerator's per-replay constructor.
+    pub fn oracle_keyed_table(table: KeyedTable, fallback_seed: u64) -> Self {
         Self::OracleKeyed(Box::new(KeyedState {
             table,
             ctx_turn: 0,

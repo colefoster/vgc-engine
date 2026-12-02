@@ -40,7 +40,7 @@
 //! was segmented. Compression is opt-in (`SolverConfig::chance_compression`);
 //! the default lossless path is untouched.
 
-use std::collections::{BinaryHeap, HashMap, VecDeque};
+use std::collections::{BinaryHeap, HashMap};
 
 use vgc_engine_core::{Battle, Choice, DamageSegments, DrawSpace, Rng, RngEvent, RngKey, SideRef};
 
@@ -390,7 +390,7 @@ fn best_first_pass(
     let (mut raw, mut covered, mut unmatched) = (0usize, 0.0f64, 0u32);
     let mut misses = Vec::new();
     while let Some(c) = heap.pop() {
-        let mut table: HashMap<RngKey, VecDeque<RngEvent>> = HashMap::new();
+        let mut table = crate::keyed_table(per_site.len());
         for (s, site) in per_site.iter().enumerate() {
             table.entry(site.0).or_default().push_back(site.1[c.idx[s] as usize].0);
         }
@@ -398,7 +398,7 @@ fn best_first_pass(
             break;
         }
         let mut combo = base.clone();
-        combo.set_rng(Rng::oracle_keyed(table, record_seed));
+        combo.set_rng(Rng::oracle_keyed_table(table, record_seed));
         let _ = combo.step(p1, p2);
         unmatched += combo.rng().unmatched_draws().unwrap_or(0);
         let m = combo.rng_mut().take_miss_log().unwrap_or_default();
