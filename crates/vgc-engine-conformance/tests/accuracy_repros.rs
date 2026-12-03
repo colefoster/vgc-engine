@@ -27,7 +27,8 @@ fn quick_claw_and_encore_target_keys_replay_without_fallback() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tools/accuracy/repros/battles")
             .join(format!("{name}.json"));
-        let acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        let mut acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        pre_1_3(&mut acc);
         let rep = replay_keyed(&acc);
         assert!(rep.engine_error.is_none(), "{name}: {:?}", rep.engine_error);
         assert_eq!(rep.matched_turns, 2, "{name}: {:?}", rep.divergence);
@@ -39,12 +40,22 @@ fn quick_claw_and_encore_target_keys_replay_without_fallback() {
     }
 }
 
+/// The captures predate Champions 1.3.0 (Showdown d5a4a8f1e, 2026-12-02), so
+/// they replay on the rules Showdown keeps for Reg M-B: the pre-1.3.0 ones
+/// (Rock Slide 90% / 30% flinch ...; `Battle::champions_mb`).
+fn pre_1_3(acc: &mut AccBattle) {
+    if acc.format.contains("champions") {
+        acc.format = "gen9championsvgc2026regmb".into();
+    }
+}
+
 fn assert_matches_ps(name: &str) {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("../../tools/accuracy/repros/battles")
         .join(format!("{name}.json"));
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let mut acc: AccBattle = serde_json::from_str(&text).expect("battle json");
+    pre_1_3(&mut acc);
     // `ps-battle.js --max-turns` ends the battle with a forced `|tie` before
     // the last recorded turn is played; the engine would still play it.
     if acc.meta.log.trim_end().ends_with("|tie") {
@@ -565,7 +576,8 @@ fn trace_sample_on_a_faint_replacement_is_keyed() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tools/accuracy/repros/battles")
             .join(format!("{name}.json"));
-        let acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        let mut acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        pre_1_3(&mut acc);
         let rep = replay_keyed(&acc);
         assert!(rep.engine_error.is_none(), "{name}: {:?}", rep.engine_error);
         assert!(rep.turns_compared > 0, "{name}");
@@ -586,7 +598,8 @@ fn freeze_thaw_roll_is_keyed_apart_from_the_moves_target_picks() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tools/accuracy/repros/battles")
             .join(format!("{name}.json"));
-        let acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        let mut acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        pre_1_3(&mut acc);
         let rep = replay_keyed(&acc);
         assert!(rep.engine_error.is_none(), "{name}: {:?}", rep.engine_error);
         assert!(rep.turns_compared > 0, "{name}");
@@ -606,7 +619,8 @@ fn a_move_aborted_on_its_release_turn_drops_the_two_turn_charge() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tools/accuracy/repros/battles")
             .join(format!("{name}.json"));
-        let acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        let mut acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        pre_1_3(&mut acc);
         let rep = replay_keyed(&acc);
         assert!(rep.engine_error.is_none(), "{name}: {:?}", rep.engine_error);
         assert!(rep.turns_compared >= 4, "{name}");
@@ -627,7 +641,8 @@ fn a_flinched_frozen_mon_still_rolls_its_thaw() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tools/accuracy/repros/battles")
             .join(format!("{name}.json"));
-        let acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        let mut acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        pre_1_3(&mut acc);
         let rep = replay_keyed(&acc);
         assert!(rep.engine_error.is_none(), "{name}: {:?}", rep.engine_error);
         assert!(rep.turns_compared >= 3, "{name}");
@@ -649,7 +664,8 @@ fn champions_sleep_sample_is_keyed_apart_from_the_last_move() {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("../../tools/accuracy/repros/battles")
             .join(format!("{name}.json"));
-        let acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        let mut acc: AccBattle = serde_json::from_str(&std::fs::read_to_string(&path).expect(name)).expect(name);
+        pre_1_3(&mut acc);
         let rep = replay_keyed(&acc);
         assert!(rep.engine_error.is_none(), "{name}: {:?}", rep.engine_error);
         assert!(rep.turns_compared >= 5, "{name}");
