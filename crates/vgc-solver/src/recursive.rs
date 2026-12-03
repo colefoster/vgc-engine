@@ -1307,7 +1307,7 @@ impl CellCtx<'_> {
     fn with_state<R>(&mut self, f: impl FnOnce(&mut SolverState) -> R) -> R {
         let mut state = SolverState {
             cfg: self.cfg,
-            leaf: &mut *self.leaf,
+            leaf: LeafRef::Scalar(&mut *self.leaf),
             tt: &mut *self.tt,
             nodes: *self.nodes,
             stats: &mut *self.stats,
