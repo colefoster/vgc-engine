@@ -307,7 +307,7 @@ impl Battle {
             .and_then(|l| l.details_species[side as usize].get(idx as usize).copied())
             .unwrap_or(m.species_id);
         let mut s = String::with_capacity(32);
-        s.push_str(data::SPECIES.get(species as usize).map(|x| x.name).unwrap_or(""));
+        s.push_str(crate::battle_protocol::details_species_name(species));
         if m.level != 100 {
             s.push_str(", L");
             s.push_str(&m.level.to_string());
@@ -481,9 +481,6 @@ impl Battle {
         if m.pp.get(i).copied().unwrap_or(0) == 0 {
             return Some(true);
         }
-        if m.effective_item_id() == data::item_id::ASSAULTVEST && md.category == 2 {
-            return Some(true);
-        }
         // Champions Fake Out / First Impression (data/mods/champions/moves.ts:352,
         // :384): `activeMoveActions` survives clearVolatile.
         if self.ps_champions() && m.move_actions > 0 && matches!(mv, data::move_id::FAKEOUT | data::move_id::FIRSTIMPRESSION) {
@@ -515,10 +512,18 @@ impl Battle {
         {
             return Some(true);
         }
+        if mv == data::move_id::LASTRESORT && self.ps_champions() && m.champions_last_resort_disabled() {
+            return Some(true);
+        }
         // A fainted active's volatiles and lastMove were cleared
         // (clearVolatile, sim/pokemon.ts:1508-1549).
         if m.fainted {
             return None;
+        }
+        // assaultvest onDisableMove is an item handler: runEvent('DisableMove')
+        // skips a fainted active (data/items.ts assaultvest).
+        if m.effective_item_id() == data::item_id::ASSAULTVEST && md.category == 2 && mv != data::move_id::MEFIRST {
+            return Some(true);
         }
         if (is_choice || m.effective_ability_id() == data::ability_id::GORILLATACTICS)
             && m.locked_move_slot() != 255

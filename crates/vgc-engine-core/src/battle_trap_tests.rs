@@ -76,9 +76,9 @@ fn block_traps_like_mean_look() {
 
 #[test]
 fn mean_look_fails_on_a_ghost() {
-    // addVolatile: runStatusImmunity('trapped') fails for a Ghost
-    // (data/typechart.ts); the move has no `status`, so no `-immune`, and the
-    // false onHit is runMoveEffects' `-fail`.
+    // Since Showdown 75b873fd9 Mean Look's onTryImmunity runs
+    // runTrappingImmunity: a Ghost target is immune in hitStepTryImmunity,
+    // which prints `-immune` (data/moves.ts meanlook, sim/battle-actions.ts).
     let p2 = r#"[{"species":"gengar","level":50,"ability":"cursedbody","moves":["splash"]},
         {"species":"pikachu","level":50,"ability":"static","moves":["splash"]}]"#;
     let mut b = logged(Format::Singles, TRAPPER, p2, 1);
@@ -86,8 +86,8 @@ fn mean_look_fails_on_a_ghost() {
     assert!(!b.p2.team[0].volatiles.has(VolatileKind::Trapped));
     assert!(can_switch(&b, SideRef::P2, 0));
     let log = log_lines(&b);
-    assert!(log.iter().any(|l| l == "|-fail|p1a: Umbreon"), "{log:?}");
-    assert!(!log.iter().any(|l| l.starts_with("|-immune|")), "{log:?}");
+    assert!(log.iter().any(|l| l == "|-immune|p2a: Gengar"), "{log:?}");
+    assert!(!log.iter().any(|l| l.starts_with("|-fail|")), "{log:?}");
 }
 
 #[test]
@@ -240,13 +240,14 @@ fn jaw_lock_traps_both_user_and_target() {
 }
 
 #[test]
-fn jaw_lock_ghost_immunity_is_per_side() {
-    // runStatusImmunity('trapped') on each addVolatile separately.
+fn jaw_lock_traps_neither_when_either_is_a_ghost() {
+    // Since Showdown 75b873fd9 (data/moves.ts jawlock onHit) Jaw Lock traps
+    // neither side if either one fails runTrappingImmunity.
     let ghost_target = r#"[{"species":"gengar","level":50,"ability":"cursedbody","moves":["splash"],"evs":{"hp":252,"def":252}},
         {"species":"pikachu","level":50,"ability":"static","moves":["splash"]}]"#;
     let mut b = logged(Format::Singles, BITER, ghost_target, 1);
     b.step(&[mv(0, 0, foe())], &[mv(0, 0, None)]);
-    assert!(b.is_trapped(SideRef::P1, 0), "user trapped by the Ghost");
+    assert!(!b.is_trapped(SideRef::P1, 0), "user not trapped");
     assert!(!b.p2.team[0].volatiles.has(VolatileKind::Trapped), "Ghost target not trapped");
 
     let ghost_user = r#"[{"species":"gengar","level":50,"ability":"cursedbody","moves":["jawlock"]},
@@ -254,7 +255,7 @@ fn jaw_lock_ghost_immunity_is_per_side() {
     let mut b = logged(Format::Singles, ghost_user, BITTEN, 1);
     b.step(&[mv(0, 0, foe())], &[mv(0, 0, None)]);
     assert!(!b.p1.team[0].volatiles.has(VolatileKind::Trapped), "Ghost user not trapped");
-    assert!(b.is_trapped(SideRef::P2, 0));
+    assert!(!b.is_trapped(SideRef::P2, 0), "target not trapped");
 }
 
 #[test]

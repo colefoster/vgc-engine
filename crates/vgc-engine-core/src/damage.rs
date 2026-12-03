@@ -1072,7 +1072,7 @@ pub(crate) fn calculate_damage_with_bp(
         data::move_id::HEATCRASH | data::move_id::HEAVYSLAM
             | data::move_id::LOWKICK | data::move_id::GRASSKNOT
             | data::move_id::GYROBALL | data::move_id::ELECTROBALL
-            | data::move_id::FLING | data::move_id::HARDPRESS
+            | data::move_id::FLING | data::move_id::HARDPRESS | data::move_id::CRUSHGRIP
             | data::move_id::FLAIL | data::move_id::REVERSAL | data::move_id::SPITUP
             | data::move_id::RETURN | data::move_id::FRUSTRATION
     ) {
@@ -1141,11 +1141,13 @@ pub(crate) fn calculate_damage_with_bp(
         (aura_wheel_type(attacker), m.base_power as u32)
     } else if move_id == data::move_id::IVYCUDGEL {
         (ivy_cudgel_type(attacker), m.base_power as u32)
-    } else if move_id == data::move_id::HARDPRESS {
-        // PS data/moves.ts hardpress basePowerCallback:
-        // floor(floor((100 * (100 * floor(hp * 4096 / maxhp)) + 2047) / 4096) / 100) || 1.
+    } else if matches!(move_id, data::move_id::HARDPRESS | data::move_id::CRUSHGRIP) {
+        // PS data/moves.ts hardpress / crushgrip basePowerCallback:
+        // floor(floor((P * (100 * floor(hp * 4096 / maxhp)) + 2047) / 4096) / 100) || 1,
+        // P = 100 for Hard Press, 120 for Crush Grip.
+        let p: u64 = if move_id == data::move_id::CRUSHGRIP { 120 } else { 100 };
         let (hp, max) = (defender.current_hp as u64, defender.stats.hp.max(1) as u64);
-        let bp = ((100 * (100 * (hp * 4096 / max)) + 2047) / 4096) / 100;
+        let bp = ((p * (100 * (hp * 4096 / max)) + 2047) / 4096) / 100;
         (m.type_, bp.max(1) as u32)
     } else if matches!(move_id, data::move_id::FLAIL | data::move_id::REVERSAL) {
         // PS data/moves.ts flail / reversal basePowerCallback.
@@ -1890,6 +1892,22 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 6144, 4096);
     }
 
+    // Toxic Boost / Flare Boost — PS `data/abilities.ts` toxicboost / flareboost
+    // `onBasePowerPriority: 19`, `onBasePower`: ×1.5 on a poisoned holder's
+    // physical move / a burned holder's special move. Champions doubles Toxic
+    // Boost (Showdown a3f2e8ad3, data/mods/champions/abilities.ts toxicboost
+    // `chainModify(2)`); Reg M-B inherits that too.
+    let boost_ab = attacker.effective_ability_id();
+    if boost_ab == data::ability_id::TOXICBOOST
+        && m.category == 0
+        && matches!(attacker.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic)
+    {
+        bp_mod = if ctx.champions { chain_modify(bp_mod, 8192, 4096) } else { chain_modify(bp_mod, 6144, 4096) };
+    }
+    if boost_ab == data::ability_id::FLAREBOOST && m.category == 1 && matches!(attacker.status, crate::pokemon::Status::Burn) {
+        bp_mod = chain_modify(bp_mod, 6144, 4096);
+    }
+
     // Tough Claws — PS `data/abilities.ts:toughclaws` `onBasePower`
     // returns `chainModify([5325, 4096])` (≈ ×1.3) when the move makes
     // contact (`move.flags['contact']`). Mega Charizard-X / Aerodactyl-Mega
@@ -2471,9 +2489,24 @@ pub(crate) fn calculate_damage_with_bp(
     // volatile's onModifyAtk / onModifySpA chainModify(1.5) on the holder's
     // Fire moves while it still has the ability. An attack-stat modifier,
     // not a base-power one (the two round differently).
+    // Transistor / Dragon's Maw / Rocky Payload / Steelworker — PS
+    // data/abilities.ts, onModifyAtk / onModifySpA (priority 5) on the holder's
+    // Electric (×5325/4096) / Dragon / Rock / Steel (×1.5) moves. Regieleki and
+    // Regidrago are in Reg M-D.
+    match (attacker.effective_ability_id(), move_type) {
+        (data::ability_id::TRANSISTOR, 3) => a_chain = chain_modify(a_chain, 5325, 4096),
+        (data::ability_id::DRAGONSMAW, 14) | (data::ability_id::ROCKYPAYLOAD, 12) | (data::ability_id::STEELWORKER, 16) => {
+            a_chain = chain_modify(a_chain, 3, 2)
+        }
+        _ => {}
+    }
+
+    // Champions 1.3.0 keeps the boost without the ability (Showdown 412331b93,
+    // data/mods/champions/abilities.ts flashfire: no onEnd, no hasAbility check).
     if move_type == 1
-        && attacker.volatiles.has(crate::pokemon::VolatileKind::FlashFire)
-        && attacker.effective_ability_id() == data::ability_id::FLASHFIRE
+        && attacker.volatiles.get(crate::pokemon::VolatileKind::FlashFire).is_some_and(|v| {
+            v.payload == crate::pokemon::FLASH_FIRE_PERMANENT || attacker.effective_ability_id() == data::ability_id::FLASHFIRE
+        })
     {
         a_chain = chain_modify(a_chain, 3, 2);
     }

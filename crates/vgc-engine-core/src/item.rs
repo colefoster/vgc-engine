@@ -2233,7 +2233,8 @@ pub fn on_residual_late(battle: &mut Battle, side: SideRef, slot: u8) {
             .is_some_and(|m| m.is_alive());
         if still_alive {
             battle.p_status_fx(crate::protocol::StatusFx::Item(item_id));
-            battle.try_set_status(side, slot, crate::pokemon::Status::Burn);
+            // trySetStatus('brn', pokemon): the holder is the source (data/items.ts flameorb).
+            battle.try_set_status_from_src(side, slot, crate::pokemon::Status::Burn, side, slot);
         }
     }
     // Toxic Orb — PS `data/items.ts:toxicorb`
@@ -2253,7 +2254,9 @@ pub fn on_residual_late(battle: &mut Battle, side: SideRef, slot: u8) {
             .is_some_and(|m| m.is_alive());
         if still_alive {
             battle.p_status_fx(crate::protocol::StatusFx::Item(item_id));
-            battle.try_set_status(side, slot, crate::pokemon::Status::Toxic);
+            // trySetStatus('tox', pokemon): the holder is the source, so its
+            // own Corrosion lets a Poison or Steel type be poisoned (data/items.ts toxicorb).
+            battle.try_set_status_from_src(side, slot, crate::pokemon::Status::Toxic, side, slot);
         }
     }
     // (one-shot on ≤50% HP — handled in damage-side hook), focussash
