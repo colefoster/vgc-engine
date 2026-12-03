@@ -57,7 +57,8 @@ jobs:
           mkdir -p .dex
           curl -fsSL https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz | tar xz -C .dex
           cd .dex/package/data
-          if command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
+          # macOS runners now ship a BSD sha256sum that can't read the list from stdin.
+          if [ "$RUNNER_OS" != macOS ] && command -v sha256sum >/dev/null; then sum=sha256sum; else sum="shasum -a 256"; fi
           $sum -c <<'SUMS'
           5df2a9f82d0fa9aac45d3e10658337aaa3479a0ef36f44c88654b474f9f00279  abilities.json
           f2d802b82db287773ae995bc13da3d5fcc0d7d6bdb7cf1126a6183421d868ceb  items.json
