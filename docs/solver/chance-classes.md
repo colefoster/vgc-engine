@@ -309,6 +309,70 @@ The 26 positions both builds solved to the end of the game in the 1 s
 anytime run: a lossless solve to the end finished on 24. After matches it
 (max abs difference 0.0006); before is off by up to 0.25 (mean 0.013).
 
+## Population Bomb: always 10 hits, and group corners (2026-12-03)
+
+Cole: "assume pop bomb hits 10 times since often it will run an accuracy
+increasing item" (Wide Lens or similar). Solver only; `step()` is unchanged.
+
+**The assumption** (`classes::PopBombTen`, per thread). In a cell where
+Population Bomb is used, every accuracy check after the first one hits, and a
+Loaded Dice hit count (`10 - range(7)`) is 10. The first check, and each
+hit's crit and roll, are enumerated as usual (outcome classes). Skill Link
+and Loaded Dice need nothing else: the engine already skips their later
+checks.
+
+- `Served` (default): the served compressed path only. The lossless path
+  stays exact.
+- `Always`: also the lossless path (explicit opt-in). `Never`: nowhere.
+- Reporting: on the served path the probability that a pinned draw would
+  have gone the other way (`1 - q`, the total-variation bound) is added to
+  the cell's reported dropped mass, so `chance_mass_dropped_max` shows it.
+  Every assumed cell is counted in `SolverStats::pop_bomb_ten_cells` (also
+  in the Python stats dict), on either path.
+
+**Group corners** (all paths). The assumption alone does not make Population
+Bomb cells cheap: ten hit chains meant 2^10 corners per box. All hits of one
+move use on one target now form one corner group: more damage on any of them
+moves every hashed field the same way (HP down, KO earlier, fewer hits taken
+after a KO, more Rocky Helmet recoil…), so a box's extremes over the group
+are at its all-low and all-high corners. A group costs 2 corners, not
+2^hits. On a disagreement the group's chains are flipped one at a time to
+find the one to bisect. This changes the lossless path too; the census below
+re-checks it against the full cross product.
+
+**Measured** (colepc WSL, single-thread lanes pinned with `taskset`, other
+agents' jobs light). There are no live Population Bomb users in the real
+position sets (`real387`, `bench_fx600`, `real_s8`), so the set is 176
+generated positions with one (`solver_harness gen 300` for seeds 11-13,
+plus `gen30`): `examples/pop_bomb_census.rs` per cell and
+`endgame_anytime_bench` per solve. Before = main `34ead30b`.
+
+| per cell (1,038 cells using Population Bomb, cap 200k replays) | exact | assumed |
+|---|---|---|
+| lossless: finished | 466 | 476 |
+| of the 572 the exact path does not finish | | 18 finish |
+| both finish (458): replays / time | 4.17 M / 26.9 s | 1.96 M / 12.7 s |
+| both finish: distinct states | 5,613 | 4,563 |
+| served `0.02, 64`: mean reported dropped mass | 0.578 | 0.557 (assumption included) |
+
+| per solve | before (main) | after, assumption off | after, assumption on |
+|---|---|---|---|
+| lossless depth 1, 10 s cap, 60 positions: finished | 6 | 6 | 7 |
+| time on the 6 all finish | 8.2 s | 2.5 s (group corners) | 1.0 s |
+| served anytime 1 s, 176 positions: mean depth | 1.51 | | 1.60 |
+| same: exact to end of game | 4 | | 5 |
+| same: mean reported dropped mass | 0.36 | | 0.31 |
+
+The two lossless paths with the assumption off give the same values as main
+on every position both finish.
+
+**Verdict.** Where a Population Bomb cell finishes, the assumption halves
+its cost, and group corners cut it about 3× more. Most Population Bomb cells
+still do not finish: the target can faint mid-volley, the hit it faints on
+is in the state (`times_attacked`), and the KO boundary is a sum over the
+rolls of up to ten hits, which interval boxes resolve only by splitting
+along it. The served path stays capped, as before.
+
 ## Follow-ups
 
 - Small cells on the served path still cost 30-50% more replays than the
@@ -317,7 +381,10 @@ anytime run: a lossless solve to the end finished on 24. After matches it
 - Thresholded percent sites (accuracy, secondaries) and `UniformRange` picks
   are still enumerated raw. Several 8-way range draws in the real set never
   change the state; an engine annotation like `RangeGate` would remove them.
-- Multi-hit moves with ten hits remain over any reasonable cap.
+- Multi-hit moves that can KO mid-volley remain expensive even with group
+  corners: the KO boundary is a sum over ten rolls, which boxes approximate
+  poorly. A partial-sum (convolution) treatment of one move's hits would fix
+  it.
 
 ## Reproduce
 

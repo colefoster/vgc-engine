@@ -60,7 +60,87 @@ const LOSSLESS: EnumerateOpts = EnumerateOpts { lossy_damage_3bucket: false, aut
 
 thread_local! {
     static DISABLED: Cell<bool> = const { Cell::new(false) };
-    static STATS: Cell<ClassStats> = const { Cell::new(ClassStats { cells: 0, replays: 0, probes: 0, refinements: 0 }) };
+    static STATS: Cell<ClassStats> = const { Cell::new(ClassStats { cells: 0, replays: 0, probes: 0, refinements: 0, pop_bomb_ten: 0 }) };
+    static POP_BOMB_TEN: Cell<PopBombTen> = const { Cell::new(PopBombTen::Served) };
+    static ASSUMED: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Where the enumerator assumes Population Bomb hits all 10 times (Cole,
+/// 2026-12-03: it is usually run with an accuracy item such as Wide Lens).
+/// Under the assumption every Population Bomb accuracy check after the first
+/// hits, and a Loaded Dice hit count is 10; the first check, and each hit's
+/// crit and roll, are enumerated as usual. Only the enumeration changes: the
+/// engine's `step()` is untouched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PopBombTen {
+    /// Served compressed path only (default). The lossless path stays exact.
+    Served,
+    /// Served and lossless paths.
+    Always,
+    /// Nowhere.
+    Never,
+}
+
+/// Set where the Population Bomb assumption applies, for this thread.
+pub fn set_pop_bomb_ten(mode: PopBombTen) {
+    POP_BOMB_TEN.with(|c| c.set(mode));
+}
+
+pub fn pop_bomb_ten() -> PopBombTen {
+    POP_BOMB_TEN.with(|c| c.get())
+}
+
+/// Cells enumerated under the Population Bomb assumption on this thread so
+/// far (a monotone counter: diff two reads).
+pub fn assumed_cells() -> u64 {
+    ASSUMED.with(|c| c.get())
+}
+
+/// Pin Population Bomb's later accuracy checks to a hit and a Loaded Dice
+/// hit count to 10. Returns the true probability of the pinned outcomes (1
+/// when nothing was pinned); `1 - q` bounds the total-variation distance
+/// between the true frontier and the assumed one.
+fn assume_pop_bomb_ten(atoms: &mut [Atom]) -> f64 {
+    use vgc_engine_core::{data::move_id::POPULATIONBOMB, RngDecision as D};
+    let mut seen: Vec<(u32, vgc_engine_core::SlotRef, vgc_engine_core::SlotRef)> = Vec::new();
+    let mut q = 1.0f64;
+    for a in atoms.iter_mut() {
+        let k = a.key;
+        if k.move_id != POPULATIONBOMB {
+            continue;
+        }
+        let pin = match k.decision {
+            // The first check of a use stays; the rest hit (value 0 = roll
+            // within the threshold).
+            D::Accuracy => {
+                let base = (k.turn, k.actor, k.target);
+                if !seen.contains(&base) {
+                    seen.push(base);
+                    false
+                } else {
+                    a.vals.len() == 2
+                }
+            }
+            // Loaded Dice: `10 - range(7)` hits.
+            D::Range => a.vals.len() == 7,
+            _ => false,
+        };
+        if pin {
+            q *= a.w(0);
+            a.vals.truncate(1);
+            a.vals[0].1 = 1;
+            a.vals[0].2 = 1;
+        }
+    }
+    q
+}
+
+fn pop_bomb_ten_applies(served: bool) -> bool {
+    match pop_bomb_ten() {
+        PopBombTen::Always => true,
+        PopBombTen::Served => served,
+        PopBombTen::Never => false,
+    }
 }
 
 /// Turn verified outcome classes off (on by default) for this thread: the
@@ -85,6 +165,8 @@ pub struct ClassStats {
     pub probes: u64,
     /// Intervals split.
     pub refinements: u64,
+    /// Cells where the Population Bomb assumption pinned a draw.
+    pub pop_bomb_ten: u64,
 }
 
 pub fn take_class_stats() -> ClassStats {
@@ -225,18 +307,6 @@ impl Site {
         self.starts.get(j + 1).map_or(self.hi, |s| *s) - 1
     }
 
-    /// Interval endpoints: the values whose combos are replayed.
-    fn endpoints(&self) -> Vec<u16> {
-        let mut e = Vec::with_capacity(self.starts.len() * 2);
-        for j in 0..self.starts.len() {
-            e.push(self.starts[j]);
-            if self.end(j) != self.starts[j] {
-                e.push(self.end(j));
-            }
-        }
-        e
-    }
-
     /// This site restricted to value `v` (one interval `[v, v]`).
     fn pinned(&self, v: u16) -> Self {
         Site { starts: vec![v], hi: v + 1, ..self.clone() }
@@ -310,7 +380,19 @@ fn build_sites(atoms: &[Atom]) -> Vec<Site> {
 /// should compare to its threshold when classes are on.
 pub(crate) fn initial_corner_count(log: &[(RngKey, DrawSpace, RngEvent)]) -> u64 {
     let atoms: Vec<Atom> = log.iter().map(|&(k, s, d)| Atom::new(k, s, d)).collect();
-    build_sites(&atoms).iter().map(|s| s.endpoints().len() as u64).fold(1u64, |a, n| a.saturating_mul(n))
+    let sites = build_sites(&atoms);
+    let groups = site_groups(&atoms, &sites);
+    let mut seen: Vec<usize> = Vec::new();
+    sites.iter().zip(&groups).fold(1u64, |a, (s, &g)| {
+        if !s.chain {
+            a.saturating_mul(s.vals.len() as u64)
+        } else if seen.contains(&g) {
+            a
+        } else {
+            seen.push(g);
+            a.saturating_mul(2)
+        }
+    })
 }
 
 /// Atom-level value indices of a site-level combo.
@@ -376,7 +458,14 @@ pub(crate) fn enumerate(
     bump(|s| s.cells += 1);
     let mut atoms: Vec<Atom> = per_site.iter().map(|&(k, s, d)| Atom::new(k, s, d)).collect();
     let mut lazy_iterations = 0u32;
+    let assume = pop_bomb_ten_applies(false);
+    let mut assumed = false;
     'sites: loop {
+        if assume && assume_pop_bomb_ten(&mut atoms) < 1.0 && !assumed {
+            assumed = true;
+            bump(|s| s.pop_bomb_ten += 1);
+            ASSUMED.with(|c| c.set(c.get() + 1));
+        }
         let sites = build_sites(&atoms);
         // Chains are refined separately in every context: each combination
         // of the other (few-valued) sites' outcomes. A cut one context needs
@@ -422,6 +511,101 @@ pub(crate) fn enumerate(
     }
 }
 
+/// Corner group of each site. All hit chains of one move use on one target
+/// (a multi-hit move's hits) form one group: more damage on any of its hits
+/// pushes every hashed field the same way, so a box's extremes over the group
+/// are at its all-low and all-high corners and the group costs 2 corners, not
+/// 2^hits. Every other site is its own group.
+fn site_groups(atoms: &[Atom], sites: &[Site]) -> Vec<usize> {
+    let mut bases: Vec<(u32, vgc_engine_core::SlotRef, vgc_engine_core::SlotRef, u16)> = Vec::new();
+    sites
+        .iter()
+        .enumerate()
+        .map(|(i, s)| {
+            if !s.chain {
+                return usize::MAX - i;
+            }
+            let k = atoms[s.atoms[0]].key;
+            let base = (k.turn, k.actor, k.target, k.move_id);
+            match bases.iter().position(|b| *b == base) {
+                Some(g) => g,
+                None => {
+                    bases.push(base);
+                    bases.len() - 1
+                }
+            }
+        })
+        .collect()
+}
+
+enum BoxCheck {
+    /// Every group corner reached this state.
+    Uniform(u64),
+    /// Flipping site `.0` alone from combo `.1` changes the state.
+    Edge(usize, Vec<u16>),
+    /// `stop` asked to stop mid-box.
+    Stop,
+    /// The solve budget tripped.
+    Abort,
+}
+
+/// Replay a box's group corners (Gray-code order over the groups); on the
+/// first disagreement, walk the flipped group's sites one at a time to the
+/// single site whose flip changes the state.
+fn check_box(
+    iv: &[(u16, u16)],
+    groups: &[usize],
+    look: &mut dyn FnMut(&[u16]) -> Option<u64>,
+    stop: &mut dyn FnMut() -> bool,
+) -> BoxCheck {
+    let dims: Vec<usize> = (0..iv.len()).filter(|&i| iv[i].0 != iv[i].1).collect();
+    let mut gs: Vec<usize> = Vec::new();
+    for &i in &dims {
+        if !gs.contains(&groups[i]) {
+            gs.push(groups[i]);
+        }
+    }
+    let corner = |mask: u64| -> Vec<u16> {
+        let mut c: Vec<u16> = iv.iter().map(|&(lo, _)| lo).collect();
+        for &i in &dims {
+            let g = gs.iter().position(|&x| x == groups[i]).unwrap();
+            if mask >> g & 1 == 1 {
+                c[i] = iv[i].1;
+            }
+        }
+        c
+    };
+    let Some(mut prev) = look(&corner(0)) else { return BoxCheck::Abort };
+    let mut prev_mask = 0u64;
+    for k in 1..(1u64 << gs.len()) {
+        if stop() {
+            return BoxCheck::Stop;
+        }
+        let mask = k ^ (k >> 1);
+        let Some(h) = look(&corner(mask)) else { return BoxCheck::Abort };
+        if h != prev {
+            let g = (mask ^ prev_mask).trailing_zeros() as usize;
+            let up = mask >> g & 1 == 1;
+            let mut cur = corner(prev_mask);
+            let mut hc = prev;
+            for &i in dims.iter().filter(|&&i| groups[i] == gs[g]) {
+                let mut next = cur.clone();
+                next[i] = if up { iv[i].1 } else { iv[i].0 };
+                let Some(hn) = look(&next) else { return BoxCheck::Abort };
+                if hn != hc {
+                    return BoxCheck::Edge(i, cur);
+                }
+                cur = next;
+                hc = hn;
+            }
+            unreachable!("the group flip changed the state");
+        }
+        prev = h;
+        prev_mask = mask;
+    }
+    BoxCheck::Uniform(prev)
+}
+
 enum Refined {
     Done,
     Aborted,
@@ -447,31 +631,38 @@ fn refine(
     max_combinations: Option<u64>,
     can_extend: bool,
 ) -> Refined {
-    let mut counted = 0u64;
+    let groups = site_groups(atoms, sites);
     loop {
-        let eps: Vec<Vec<u16>> = sites.iter().map(Site::endpoints).collect();
-        let grid = eps.iter().fold(1u64, |a, e| a.saturating_mul(e.len() as u64));
-        // Charge only this context's growth since its last round.
-        *spent = spent.saturating_add(grid.saturating_sub(counted));
-        counted = grid;
-        if max_combinations.is_some_and(|l| *spent > l) {
-            return Refined::Over(*spent);
-        }
-        // 1. Replay every corner of every box.
-        let mut pos = vec![0usize; sites.len()];
+        // 1. Check every box at its group corners; one disagreeing edge per box.
+        let mut cuts: Vec<(usize, Vec<u16>)> = Vec::new();
+        let mut bi = vec![0usize; sites.len()];
         loop {
-            let combo: Vec<u16> = pos.iter().zip(&eps).map(|(&p, e)| e[p]).collect();
-            if !memo.contains_key(&combo) {
-                let Some(r) = replay(base, p1, p2, seed, atoms, sites, &combo) else {
-                    return Refined::Aborted;
-                };
+            let iv: Vec<(u16, u16)> = (0..sites.len()).map(|i| (sites[i].starts[bi[i]], sites[i].end(bi[i]))).collect();
+            let mut over = false;
+            let mut look = |combo: &[u16]| -> Option<u64> {
+                if let Some(&h) = memo.get(combo) {
+                    return Some(h);
+                }
+                *spent += 1;
+                if max_combinations.is_some_and(|l| *spent > l) {
+                    over = true;
+                    return None;
+                }
+                let r = replay(base, p1, p2, seed, atoms, sites, combo)?;
                 if !r.misses.is_empty() {
                     *unmatched_total += r.misses.len() as u32;
                     misses.push(r.misses);
                 }
-                memo.insert(combo, r.hash);
+                memo.insert(combo.to_vec(), r.hash);
+                Some(r.hash)
+            };
+            match check_box(&iv, &groups, &mut look, &mut || false) {
+                BoxCheck::Uniform(_) | BoxCheck::Stop => {}
+                BoxCheck::Edge(i, ctx) => cuts.push((i, ctx)),
+                BoxCheck::Abort if over => return Refined::Over(*spent),
+                BoxCheck::Abort => return Refined::Aborted,
             }
-            if !odometer(&mut pos, |k| eps[k].len()) {
+            if !odometer(&mut bi, |k| sites[k].starts.len()) {
                 break;
             }
         }
@@ -479,8 +670,7 @@ fn refine(
         if can_extend && !misses.is_empty() {
             return Refined::Done;
         }
-        // 3. Verify every box; probe and cut the ones that disagree.
-        let cuts = disagreeing_edges(sites, memo);
+        // 3. Probe and cut the boxes that disagree.
         if cuts.is_empty() {
             return Refined::Done;
         }
@@ -535,45 +725,6 @@ fn refine(
             return Refined::Done;
         }
     }
-}
-
-/// For every box whose corners do not all share one state: a site whose
-/// flip changes the state, and the corner (full combo) to probe it from.
-/// At most one edge per box.
-fn disagreeing_edges(sites: &[Site], memo: &HashMap<Vec<u16>, u64>) -> Vec<(usize, Vec<u16>)> {
-    let mut out = Vec::new();
-    let mut bi = vec![0usize; sites.len()];
-    loop {
-        // Sites whose interval in this box has two endpoints.
-        let dims: Vec<usize> = (0..sites.len()).filter(|&i| sites[i].end(bi[i]) != sites[i].starts[bi[i]]).collect();
-        if !dims.is_empty() {
-            let corner = |mask: u64| -> Vec<u16> {
-                let mut c: Vec<u16> = (0..sites.len()).map(|i| sites[i].starts[bi[i]]).collect();
-                for (d, &i) in dims.iter().enumerate() {
-                    if mask >> d & 1 == 1 {
-                        c[i] = sites[i].end(bi[i]);
-                    }
-                }
-                c
-            };
-            let n = 1u64 << dims.len();
-            let hashes: Vec<u64> = (0..n).map(|m| memo[&corner(m)]).collect();
-            if hashes.iter().any(|&h| h != hashes[0]) {
-                'edge: for m in 0..n {
-                    for (d, &i) in dims.iter().enumerate() {
-                        if hashes[m as usize] != hashes[(m ^ (1 << d)) as usize] {
-                            out.push((i, corner(m)));
-                            break 'edge;
-                        }
-                    }
-                }
-            }
-        }
-        if !odometer(&mut bi, |k| sites[k].starts.len()) {
-            break;
-        }
-    }
-    out
 }
 
 /// hash -> (mass, representative prior, representative atom combo).
@@ -734,7 +885,13 @@ pub(crate) fn enumerate_compressed(
     let mut atoms: Vec<Atom> = log.iter().map(|d| Atom::new(d.key, d.space, d.drawn)).collect();
     let mut replays_total = 1usize;
     let mut lazy = 0u32;
+    let assume = pop_bomb_ten_applies(true);
+    // Probability of the pinned Population Bomb outcomes (1 = none pinned).
+    let mut q = 1.0f64;
     loop {
+        if assume {
+            q *= assume_pop_bomb_ten(&mut atoms);
+        }
         let sites = build_sites(&atoms);
         let pass = compressed_pass(base, p1, p2, seed, &atoms, &sites, cc);
         let Some(pass) = pass else {
@@ -757,7 +914,13 @@ pub(crate) fn enumerate_compressed(
             o.prob /= kept.max(f64::MIN_POSITIVE);
         }
         let f = OutcomeFrontier { outcomes, raw_combos: replays_total, unmatched_total: pass.unmatched, lazy_iterations: lazy };
-        return (f, (1.0 - pass.exact).clamp(0.0, 1.0));
+        if q < 1.0 {
+            bump(|s| s.pop_bomb_ten += 1);
+            ASSUMED.with(|c| c.set(c.get() + 1));
+        }
+        // Reported: the unverified mass plus the probability that some pinned
+        // Population Bomb draw would have gone the other way (TV bound).
+        return (f, ((1.0 - pass.exact) + (1.0 - q)).clamp(0.0, 1.0));
     }
 }
 
@@ -782,6 +945,12 @@ fn pivot(hints: &[u16], a: u16, b: u16) -> u16 {
         .filter(|&m| a < m && m < b)
         .min_by_key(|&m| (m as i32 - mid as i32).abs())
         .unwrap_or(mid)
+}
+
+fn stop_rule(cc: crate::ChanceCompression, exact: f64, covered: f64, replays: usize) -> bool {
+    exact >= 1.0 - cc.mass_eps - 1e-12
+        || (replays >= cc.max_combos && covered >= crate::compress::MIN_MASS)
+        || replays >= cc.max_combos.saturating_mul(HARD_CAP)
 }
 
 /// Hard replay cap per pass, in units of `max_combos` (the legacy
@@ -812,6 +981,7 @@ fn compressed_pass(
     // ones inside it (independent chains share their cut points), and only
     // bisected when none are.
     let mut learned: Vec<Vec<u16>> = vec![Vec::new(); n];
+    let groups = site_groups(atoms, sites);
     let iv0: Vec<(u16, u16)> = sites.iter().map(|s| (0, s.vals.len() as u16 - 1)).collect();
     heap.push(PBox { mass: mass_of(&iv0), iv: iv0, wit: None });
     // Replay a combo (memoized), keeping the best representative per state.
@@ -852,11 +1022,7 @@ fn compressed_pass(
     // verified + witnessed mass reaches MIN_MASS (a witnessed box stands in
     // as the legacy compressor's replayed 3-roll representative did); or at
     // `4 × max_combos`. The mass reported dropped is everything not verified.
-    let done = |pass: &Pass, witnessed: f64| {
-        pass.exact >= 1.0 - cc.mass_eps - 1e-12
-            || (pass.replays >= cc.max_combos && pass.exact + witnessed >= crate::compress::MIN_MASS)
-            || pass.replays >= cc.max_combos.saturating_mul(HARD_CAP)
-    };
+    let done = |pass: &Pass, witnessed: f64| stop_rule(cc, pass.exact, pass.exact + witnessed, pass.replays);
     let push = |heap: &mut BinaryHeap<PBox>, witnessed: &mut f64, bx: PBox| {
         if bx.wit.is_some() {
             *witnessed += bx.mass;
@@ -880,42 +1046,32 @@ fn compressed_pass(
             }
             continue;
         }
-        // Corners in Gray-code order: neighbours differ at one chain, so the
-        // first disagreement names the edge.
-        let dims: Vec<usize> = (0..n).filter(|&i| bx.iv[i].0 != bx.iv[i].1).collect();
-        let corner = |mask: u64| -> Vec<u16> {
-            let mut c: Vec<u16> = bx.iv.iter().map(|&(lo, _)| lo).collect();
-            for (d, &i) in dims.iter().enumerate() {
-                if mask >> d & 1 == 1 {
-                    c[i] = bx.iv[i].1;
-                }
-            }
-            c
+        // Group corners (see `check_box`); the first disagreement names the
+        // edge. Out of replays mid-box: leave it pending, witnessed.
+        let (exact0, cover0, replays0) = (pass.exact, pass.exact + witnessed + bx.mass, pass.replays);
+        let spent = std::cell::Cell::new(0usize);
+        let checked = {
+            let mut lk = |c: &[u16]| {
+                let before = pass.replays;
+                let h = look(c, &mut pass, &mut memo);
+                spent.set(spent.get() + pass.replays - before);
+                h
+            };
+            check_box(&bx.iv, &groups, &mut lk, &mut || stop_rule(cc, exact0, cover0, replays0 + spent.get()))
         };
-        let mut prev_mask = 0u64;
-        let mut prev = look(&corner(0), &mut pass, &mut memo)?;
-        let mut edge: Option<(usize, Vec<u16>)> = None;
-        for g in 1..(1u64 << dims.len()) {
-            if done(&pass, witnessed + bx.mass) {
-                // Out of replays mid-box: leave it pending, witnessed.
-                let wit = Some(corner(0));
+        let (i, ctx) = match checked {
+            BoxCheck::Abort => return None,
+            BoxCheck::Stop => {
+                let wit = Some(bx.iv.iter().map(|&(lo, _)| lo).collect());
                 push(&mut heap, &mut witnessed, PBox { wit, ..bx });
                 break 'boxes;
             }
-            let mask = g ^ (g >> 1);
-            let h = look(&corner(mask), &mut pass, &mut memo)?;
-            if h != prev {
-                let d = (mask ^ prev_mask).trailing_zeros() as usize;
-                edge = Some((dims[d], corner(prev_mask)));
-                break;
+            BoxCheck::Uniform(h) => {
+                pass.exact += bx.mass;
+                pass.states.get_mut(&h).expect("replayed").0 += bx.mass;
+                continue;
             }
-            prev = h;
-            prev_mask = mask;
-        }
-        let Some((i, ctx)) = edge else {
-            pass.exact += bx.mass;
-            pass.states.get_mut(&prev).expect("replayed").0 += bx.mass;
-            continue;
+            BoxCheck::Edge(i, ctx) => (i, ctx),
         };
         let (lo, hi) = bx.iv[i];
         let known: Vec<u16> = learned[i].iter().copied().filter(|&c| c > lo && c <= hi).collect();
