@@ -3274,3 +3274,7 @@ state, requests or log lines only.
 ## 2026-11-04: Showdown sync to 16db150a
 
 See [2026-11-04-showdown-sync.md](2026-11-04-showdown-sync.md) for each fix and its Showdown source, and `tools/protocol/ps-suite/` for the regression scenarios.
+
+## 2026-12-03: Showdown sync to 4d52ec0f and Reg M-D
+
+See [2026-12-03-regmd.md](2026-12-03-regmd.md) for each change and its Showdown source, and `tools/protocol/ps-suite/extra.jsonl` for the regression scenarios.
