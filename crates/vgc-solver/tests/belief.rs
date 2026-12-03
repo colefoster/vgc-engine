@@ -213,3 +213,32 @@ fn leaf_memo_and_batching() {
     // value may move a little, never the structure of the answer.
     assert!((r.value.unwrap() - plain.value.unwrap()).abs() < 0.05);
 }
+
+/// Singles 1v1: our Chandelure (Flamethrower, Hex) against a Heatran whose ability is Flash Fire or Flame
+/// Body. Flamethrower is the stronger hit unless Flash Fire absorbs it. Once the belief holds Flash Fire (revealed:
+/// every world has it), the search must not fire into it. (Tera Steel, so a defensive Tera cannot make Fire
+/// resisted and muddy the comparison.)
+fn heatran(ability: &str) -> Battle {
+    let p1 = TeamBuilder::from_json(r#"[
+        {"species":"chandelure","level":50,"ability":"flamebody","item":"","nature":"modest","evs":{"spa":252,"spe":252,"hp":4},"moves":["flamethrower","hex"]}
+    ]"#).unwrap();
+    let p2 = TeamBuilder::from_json(&format!(r#"[
+        {{"species":"heatran","level":50,"ability":"{ability}","item":"","nature":"calm","teratype":"Steel","evs":{{"hp":252,"spd":252}},"moves":["earthpower","flashcannon"]}}
+    ]"#)).unwrap();
+    Battle::new(BattleConfig { format: Format::Singles, seed: 11 }, p1, p2)
+}
+
+#[test]
+fn revealed_flash_fire_stops_fire_moves() {
+    let ff = heatran("flashfire");
+    let fb = heatran("flamebody");
+    let pick = |worlds: &[(&Battle, f64)]| {
+        let r = belief_solve(worlds, SideRef::P1, &bcfg(1, 1_000_000), &mut batch_leaf(hp_ratio_leaf));
+        assert!(r.converged);
+        move_slot(r.chosen.as_ref().unwrap())
+    };
+    // slot 0 = Flamethrower, slot 1 = Hex
+    assert_eq!(pick(&[(&fb, 1.0)]), 0, "Flame Body: Flamethrower");
+    assert_eq!(pick(&[(&ff, 1.0)]), 1, "revealed Flash Fire: no Fire move");
+    assert_eq!(pick(&[(&ff, 1.0), (&ff, 1.0), (&ff, 1.0), (&ff, 1.0)]), 1, "every world has it");
+}
