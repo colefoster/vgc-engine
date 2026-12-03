@@ -364,7 +364,9 @@ plus `gen30`): `examples/pop_bomb_census.rs` per cell and
 | same: mean reported dropped mass | 0.36 | | 0.31 |
 
 The two lossless paths with the assumption off give the same values as main
-on every position both finish.
+on every position both finish. Re-run of the lossless census with group
+corners: 0 of 1,552 compared cells (1,320 real, 232 generated) differ from
+the full cross product in states, masses or representatives.
 
 **Verdict.** Where a Population Bomb cell finishes, the assumption halves
 its cost, and group corners cut it about 3× more. Most Population Bomb cells
