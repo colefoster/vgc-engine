@@ -9,7 +9,7 @@ each one covers.
 
 -------------------------------------------------------------------------------
 Pokémon Showdown (https://github.com/smogon/pokemon-showdown)
-Used for: data/mods/regmc.json, crates/vgc-engine-core/src/ps_names.json, and
+Used for: data/mods/regmc.json, data/mods/regmd.json, crates/vgc-engine-core/src/ps_names.json, and
 simulator output used as test fixtures.
 
 The MIT License (MIT)

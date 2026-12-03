@@ -114,6 +114,12 @@ const MEGA_FORME_FIXES: &[MegaFix] = &[
     MegaFix { forme: "eelektrossmega", ability: "eelevate", atk: 0 },
     MegaFix { forme: "pyroarmega", ability: "firemane", atk: 0 },
     MegaFix { forme: "scovillainmega", ability: "spicyspray", atk: 0 },
+    // Regulation M-D (Showdown a3f2e8ad3, data/pokedex.ts): Mega Heatran gets
+    // Water Compaction, the three Mega Tatsugiri get Special Order.
+    MegaFix { forme: "heatranmega", ability: "watercompaction", atk: 0 },
+    MegaFix { forme: "tatsugiricurlymega", ability: "specialorder", atk: 0 },
+    MegaFix { forme: "tatsugiridroopymega", ability: "specialorder", atk: 0 },
+    MegaFix { forme: "tatsugiristretchymega", ability: "specialorder", atk: 0 },
 ];
 
 /// One brand-new ability that does NOT exist in the @pkmn / PS dex dump.
@@ -144,6 +150,8 @@ const EXTRA_ABILITIES: &[ExtraAbility] = &[
     ExtraAbility { slug: "firemane", name: "Fire Mane" },
     ExtraAbility { slug: "spicyspray", name: "Spicy Spray" },
     ExtraAbility { slug: "auraguard", name: "Aura Guard" },
+    // Mega Tatsugiri's ability (Showdown a3f2e8ad3, data/abilities.ts specialorder).
+    ExtraAbility { slug: "specialorder", name: "Special Order" },
 ];
 
 /// SCREAMING_SNAKE_CASE-ish Rust identifier for a dex slug, used as the
@@ -485,6 +493,11 @@ fn champions_move_override(slug: &str) -> (Option<u16>, Option<u8>, Option<&'sta
         "syrupbomb" => acc(90),
         "makeitrain" => acc(95),
         "clangoroussoul" => acc(255),
+        // Champions 1.3.0 balance patch (Showdown d5a4a8f1e, data/mods/champions/moves.ts).
+        // Reg M-B keeps the old values (data/mods/championsregmb/moves.ts): see
+        // `champions_mb_row`.
+        "rockslide" => acc(95),
+        "screech" | "metalsound" | "steelwing" | "frostbreath" => acc(100),
         // Both base power and accuracy:
         "geargrind" => (Some(60), Some(90), None),
         // Type change:
@@ -520,6 +533,27 @@ fn champions_tail(slug: &str, tail: &str) -> String {
         t = t.replace("target: 1,", "target: 3,");
     }
     t
+}
+
+/// Reg M-B's row: Showdown keeps that regulation on the pre-1.3.0 balance
+/// (dd7a835cd, `data/mods/championsregmb/moves.ts`): the old accuracies, and
+/// Strength Sap and Wish at 10 PP.
+fn champions_mb_row(slug: &str, row: &str) -> String {
+    let acc = match slug {
+        "rockslide" | "steelwing" | "frostbreath" => Some(90),
+        "screech" | "metalsound" => Some(85),
+        _ => None,
+    };
+    let mut r = row.to_string();
+    if let Some(a) = acc {
+        let i = r.find("accuracy: ").unwrap() + "accuracy: ".len();
+        let j = i + r[i..].find(',').unwrap();
+        r.replace_range(i..j, &a.to_string());
+    }
+    if matches!(slug, "strengthsap" | "wish") {
+        r = r.replace("pp: 5,", "pp: 10,");
+    }
+    r
 }
 
 /// Champions base PP: the mod's per-move overrides
@@ -759,6 +793,7 @@ fn main() {
     // gen 9 values, `MOVES_CHAMPIONS` the Champions rebalances. A battle picks
     // one by its `champions` rule (see `move_table`).
     let mut champions_rows: Vec<String> = Vec::new();
+    let mut champions_mb_rows: Vec<String> = Vec::new();
     writeln!(f, "pub const MOVES: &[MoveDef] = &[").unwrap();
     let mut move_consts: Vec<(String, usize)> = Vec::new();
     // slug → emitted table index, for resolving learnset move ids below.
@@ -826,7 +861,9 @@ fn main() {
         );
         writeln!(f, "{head}type_: {std_ty}, category: {cat}, base_power: {std_bp}, accuracy: {std_acc}, {tail}").unwrap();
         let ch_tail = champions_tail(slug, &tail);
-        champions_rows.push(format!("{head}type_: {ty}, category: {cat}, base_power: {eff_bp}, accuracy: {eff_acc}, {ch_tail}"));
+        let ch_row = format!("{head}type_: {ty}, category: {cat}, base_power: {eff_bp}, accuracy: {eff_acc}, {ch_tail}");
+        champions_mb_rows.push(champions_mb_row(slug, &ch_row));
+        champions_rows.push(ch_row);
     }
     writeln!(f, "];").unwrap();
     writeln!(f).unwrap();
@@ -837,9 +874,20 @@ fn main() {
     }
     writeln!(f, "];").unwrap();
     writeln!(f).unwrap();
+    writeln!(f, "/// `MOVES_CHAMPIONS` before the 1.3.0 balance patch, as Showdown keeps it for Reg M-B").unwrap();
+    writeln!(f, "/// (`data/mods/championsregmb/moves.ts`).").unwrap();
+    writeln!(f, "pub const MOVES_CHAMPIONS_MB: &[MoveDef] = &[").unwrap();
+    for r in &champions_mb_rows {
+        writeln!(f, "{r}").unwrap();
+    }
+    writeln!(f, "];").unwrap();
+    writeln!(f).unwrap();
     writeln!(f, "/// The move table for a battle: Champions values when `champions`, else standard gen 9.").unwrap();
     writeln!(f, "#[inline]").unwrap();
     writeln!(f, "pub fn move_table(champions: bool) -> &'static [MoveDef] {{ if champions {{ MOVES_CHAMPIONS }} else {{ MOVES }} }}").unwrap();
+    writeln!(f, "/// [`move_table`], with Reg M-B's pre-1.3.0 values when `champions_mb`.").unwrap();
+    writeln!(f, "#[inline]").unwrap();
+    writeln!(f, "pub fn move_table_for(champions: bool, champions_mb: bool) -> &'static [MoveDef] {{ if !champions {{ MOVES }} else if champions_mb {{ MOVES_CHAMPIONS_MB }} else {{ MOVES_CHAMPIONS }} }}").unwrap();
     writeln!(f).unwrap();
     emit_id_module(&mut f, "move_id", &move_consts);
 
@@ -1156,7 +1204,13 @@ fn main() {
     for (slug, i) in &items_keep {
         let Some(stone) = &i.mega_stone else { continue };
         let Some(&item_idx) = item_slug_to_idx.get(*slug) else { continue };
-        for (base_name, forme_name) in stone {
+        // Showdown 0f3a6311e (data/items.ts greninjite): Greninja-Bond Mega
+        // Evolves too. The dex dump predates it.
+        let mut stone = stone.clone();
+        if slug.as_str() == "greninjite" {
+            stone.insert("Greninja-Bond".to_string(), "Greninja-Mega".to_string());
+        }
+        for (base_name, forme_name) in &stone {
             let base_slug = slugify(base_name);
             let forme_slug = slugify(forme_name);
             let (Some(&base_idx), Some(&forme_idx)) = (
