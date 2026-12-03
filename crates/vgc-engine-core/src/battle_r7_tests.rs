@@ -811,10 +811,10 @@ fn flinch_chances_match_ps_data() {
         ("iciclecrash", 30),
         ("mountaingale", 30),
         ("skyattack", 30),
-        ("rockslide", 30),
+        ("rockslide", 20),
         ("darkpulse", 20),
     ] {
-        assert_eq!(flinch_chance(slug, true), Some(want), "{slug}");
+        assert_eq!(flinch_chance(slug, true, true), Some(want), "{slug}");
     }
 }
 

@@ -483,6 +483,15 @@ pub fn hits_minimized(move_id: u16) -> bool {
     )
 }
 
+/// `Volatile::payload` of a Flash Fire boost that outlasts the ability:
+/// Champions 1.3.0 (Showdown 412331b93, data/mods/champions/abilities.ts
+/// flashfire drops `onEnd` and the condition's `hasAbility` check).
+pub const FLASH_FIRE_PERMANENT: u32 = 1;
+
+/// `Pokemon::once_boosts` bit for Battle Bond's `bondTriggered` (bits 1 and 2
+/// are Intrepid Sword's `swordBoost` and Dauntless Shield's `shieldBoost`).
+pub const ONCE_BATTLE_BOND: u8 = 4;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Volatile {
     pub kind: VolatileKind,
@@ -611,6 +620,10 @@ impl VolatileSet {
 
 /// Serde default for [`Pokemon::set_species_id`] in snapshots saved before
 /// the field existed.
+fn no_commander() -> u8 {
+    255
+}
+
 fn unknown_set_species() -> u16 {
     u16::MAX
 }
@@ -1134,6 +1147,10 @@ pub struct Pokemon {
     /// boost). Acts as the once-per-pairing guard so the boost is not
     /// re-applied on subsequent switch-in updates. Cleared on switch-out.
     pub commanded: bool,
+    /// The team index of the Tatsugiri that commanded this mon
+    /// (`volatiles['commanded'].source`), which Order Up reads; 255 = none.
+    #[serde(default = "no_commander")]
+    pub commanded_by: u8,
     /// Cud Chew (Farigiraf signature) — the item id of the Berry this mon
     /// ate, scheduled to be re-eaten one more time at the end of the NEXT
     /// turn. `u16::MAX` = nothing pending. PS `data/abilities.ts:732`
@@ -1149,6 +1166,11 @@ pub struct Pokemon {
     /// spent (their effectState.boosts).
     #[serde(default)]
     pub foe_boosts_pending: [i8; 7],
+    /// The order those stats were first collected in (effectState.boosts'
+    /// key order, which the copy prints in): stat index + 1 per nibble,
+    /// lowest nibble first, 0 = end.
+    #[serde(default)]
+    pub foe_boosts_order: u32,
     /// Metronome item: the consecutive-use count and the last move counted
     /// (data/items.ts metronome condition's effectState).
     #[serde(default)]
@@ -1382,9 +1404,11 @@ impl Pokemon {
             unburden_active: false,
             commanding: false,
             commanded: false,
+            commanded_by: 255,
             cud_chew_berry: u16::MAX,
             cud_chew_counter: 0,
             foe_boosts_pending: [0; 7],
+            foe_boosts_order: 0,
             metronome_count: 0,
             metronome_move: u16::MAX,
             supreme_overlord_fallen: u8::MAX,
@@ -1847,6 +1871,14 @@ impl Pokemon {
     pub fn gain_item(&mut self, item: u16) {
         self.item_id = item;
         self.sync_item();
+        // A Choice item's onStart ends the choicelock (data/items.ts choiceband,
+        // choicespecs, choicescarf): one Tricked onto a locked holder frees it.
+        // Gorilla Tactics' lock shares the slot here but not in PS.
+        if matches!(item, data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
+            && self.effective_ability_id() != data::ability_id::GORILLATACTICS
+        {
+            self.set_locked_move_slot(255);
+        }
         if mega_stone_of(item, self.mega_check_species()).is_some() {
             self.mega_stone_gained = true;
         }
@@ -2373,6 +2405,17 @@ impl Pokemon {
 
     /// Disabled move slot (0..=3). 255 if not disabled.
     #[inline]
+    /// Champions disables Last Resort until it could succeed: the user knows
+    /// two or more moves and has used every other one (Showdown 41ba4797f,
+    /// data/mods/champions/moves.ts lastresort onDisableMove).
+    pub fn champions_last_resort_disabled(&self) -> bool {
+        let known = self.moves.iter().filter(|&&id| id != u16::MAX).count();
+        known < 2
+            || (0..4).any(|i| {
+                !matches!(self.moves[i], u16::MAX | data::move_id::LASTRESORT) && self.moves_used & (1 << i) == 0
+            })
+    }
+
     pub fn disabled_move_slot(&self) -> u8 {
         self.volatiles
             .get(VolatileKind::Disable)

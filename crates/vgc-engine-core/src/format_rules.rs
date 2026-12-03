@@ -216,9 +216,20 @@ pub const REG_M_C: FormatRules = FormatRules {
     ..REG_M_B
 };
 
+/// Reg M-D (2026-12-02 to 2027-03-03): M-C plus 24 Pokémon, four Megas and
+/// eight items, from the same kind of pinned overlay
+/// (`scripts/export-regulation.cjs`).
+pub const REG_M_D: FormatRules = FormatRules {
+    id: "regmd",
+    name: "Pokémon Champions Reg M-D (Doubles)",
+    availability_json: Some(include_str!("../../../data/mods/regmd.json")),
+    ..REG_M_C
+};
+
 /// Look up a ruleset by format id. Accepts the common Reg M / Reg B aliases.
 pub fn rules_for(id: &str) -> Option<&'static FormatRules> {
     match id.to_ascii_lowercase().replace(['-', '_', ' '], "").as_str() {
+        "regmd" | "gen9championsvgc2026regmd" | "gen9championsvgc2026regmdbo3" => Some(&REG_M_D),
         "regmc" | "gen9championsvgc2026regmc" => Some(&REG_M_C),
         "regmb" | "regm" | "regb" | "regbm" | "champions" => Some(&REG_M_B),
         _ => None,
@@ -230,7 +241,19 @@ pub fn rules_for(id: &str) -> Option<&'static FormatRules> {
 /// aliases). These battles run under PS's `champions` mod rules and data.
 pub fn is_champions_format(id: &str) -> bool {
     let norm = id.to_ascii_lowercase().replace(['-', '_', ' '], "");
-    norm.contains("champions") || rules_for(&norm).is_some_and(|r| r.id == REG_M_B.id || r.id == REG_M_C.id)
+    norm.contains("champions") || rules_for(&norm).is_some_and(|r| [REG_M_B.id, REG_M_C.id, REG_M_D.id].contains(&r.id))
+}
+
+/// A format Showdown runs on its `championsregmb` mod: Reg M-B and the
+/// formats built on it, which keep the Champions rules from before the 1.3.0
+/// balance patch (Showdown dd7a835cd). The `regmb` aliases count; the bare
+/// `champions` alias and the game types are the current rules.
+pub fn is_champions_mb_format(id: &str) -> bool {
+    if let Some(f) = crate::ps_formats::lookup(id) {
+        return f.mod_id == "championsregmb";
+    }
+    let norm = id.to_ascii_lowercase().replace(['-', '_', ' '], "");
+    norm != "champions" && rules_for(&norm).is_some_and(|r| r.id == REG_M_B.id)
 }
 
 /// A custom game or hackmons format doesn't enforce legal abilities
@@ -1071,6 +1094,37 @@ mod regmc_tests {
         assert!(violations("Qwilfish-Hisui", &REG_M_C).iter().any(|v| v.rule == Rule::BannedSpecies));
         assert!(!violations("Floette-Eternal", &REG_M_C).iter().any(|v| v.rule == Rule::BannedSpecies));
         assert!(violations("Floette", &REG_M_C).iter().any(|v| v.rule == Rule::BannedSpecies));
+    }
+
+    #[test]
+    fn md_adds_its_species_and_keeps_mc() {
+        assert_eq!(rules_for("regmd").map(|r| r.id), Some("regmd"));
+        assert_eq!(rules_for("gen9championsvgc2026regmd").map(|r| r.id), Some("regmd"));
+        for s in ["Regigigas", "Greninja-Bond", "Tatsugiri-Droopy", "Heatran"] {
+            assert!(!violations(s, &REG_M_D).iter().any(|v| v.rule == Rule::BannedSpecies), "{s} in M-D");
+            assert!(violations(s, &REG_M_C).iter().any(|v| v.rule == Rule::BannedSpecies), "{s} not in M-C");
+        }
+        assert!(!violations("Rillaboom", &REG_M_D).iter().any(|v| v.rule == Rule::BannedSpecies));
+        assert!(is_champions_format("regmd"));
+        assert!(!is_champions_mb_format("gen9championsvgc2026regmd"));
+        assert!(!is_champions_mb_format("gen9championsvgc2026regmc"));
+        assert!(is_champions_mb_format("gen9championsvgc2026regmb"));
+        assert!(is_champions_mb_format("regmb"));
+        assert!(is_champions_mb_format("gen9championsbssregmb"));
+        assert!(!is_champions_mb_format("champions"));
+    }
+
+    #[test]
+    fn mb_keeps_the_balance_from_before_1_3_0() {
+        let i = |slug: &str| data::MOVES.iter().position(|m| m.slug == slug).unwrap();
+        let acc = |c: bool, mb: bool, slug: &str| data::move_table_for(c, mb)[i(slug)].accuracy;
+        assert_eq!((acc(true, false, "rockslide"), acc(true, true, "rockslide"), acc(false, false, "rockslide")), (95, 90, 90));
+        for slug in ["screech", "metalsound", "steelwing", "frostbreath"] {
+            assert_eq!(acc(true, false, slug), 100, "{slug}");
+            assert_eq!(acc(true, true, slug), acc(false, false, slug), "{slug}");
+        }
+        let pp = |mb: bool, slug: &str| data::move_table_for(true, mb)[i(slug)].pp;
+        assert_eq!((pp(false, "wish"), pp(true, "wish"), pp(false, "strengthsap"), pp(true, "strengthsap")), (5, 10, 5, 10));
     }
 
     #[test]

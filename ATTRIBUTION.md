@@ -32,10 +32,10 @@ them. Names are used only to identify game mechanics.
 2011-2026 Guangcong Luo and other contributors. It is the engine's correctness oracle, and
 this repository contains data derived from it:
 
-- **`data/mods/regmc.json`**: species, items, moves and learnsets of the Pokémon Champions
-  Reg M-C format, exported from PS's `Dex.mod('champions')` at revision
-  `aa6d5f0856d24679be8f5df167d1b528c2dcbd71` by `scripts/export-regmc.cjs`. The file records
-  its own source and revision.
+- **`data/mods/regmc.json`, `data/mods/regmd.json`**: species, items, moves and learnsets of the
+  Pokémon Champions Reg M-C and Reg M-D formats, exported from PS's Dex for each format at
+  revision `4d52ec0f6f0f716ae2ad96bc83ac2d6ffaa5e23b` by `scripts/export-regulation.cjs`. Each
+  file records its own source and revision.
 - **`crates/vgc-engine-core/src/ps_names.json`**: PS dex display names, base species and
   ability slots, generated from a PS build by `tools/protocol/ps-names.js`. It is compiled
   into `vgc-engine-core` (`ps_teams.rs`).

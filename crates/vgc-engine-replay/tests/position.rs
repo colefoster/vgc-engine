@@ -148,6 +148,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                 // vgc-engine-conformance), at their resting value.
                 for (key, rest) in [
                     ("called_ran", serde_json::json!(false)),
+                    ("champions_mb", serde_json::json!(false)),
                     ("primal_weather_src", serde_json::json!(255)),
                     ("effect_order", serde_json::json!(0)),
                     ("disguise_hit_this_move", serde_json::json!(false)),
@@ -226,6 +227,8 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("counter_armed", serde_json::json!(0)),
                             ("foe_hits", serde_json::json!([0, 0, 0, 0])),
                             ("foe_boosts_pending", serde_json::json!([0, 0, 0, 0, 0, 0, 0])),
+                            ("foe_boosts_order", serde_json::json!(0)),
+                            ("commanded_by", serde_json::json!(255)),
                             ("added_type", serde_json::json!(255)),
                             ("type_unseen", serde_json::json!(false)),
                             ("borrowed_slot", serde_json::json!([65535, 0])),

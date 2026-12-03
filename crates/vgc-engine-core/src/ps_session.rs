@@ -929,6 +929,8 @@ impl<'a> Parser<'a> {
             }
         }
         let move_name = move_idx.map(|i| request.moves[i].name).unwrap_or("");
+        // 'recharge' isn't in the dex, so its name stays the id (sim/side.ts chooseMove).
+        let move_name = if moveid == "recharge" { "recharge" } else { move_name };
         if event == "zmove" {
             return self.err(format!("Can't move: {name} can't use {move_name} as a Z-move"));
         }
@@ -948,12 +950,20 @@ impl<'a> Parser<'a> {
                 return self.err(format!("Can't move: {move_name} needs a target"));
             }
             if !self.valid_target_loc(loc, index, &target_type) {
-                // 'recharge' isn't in the dex, so its name stays the id (sim/side.ts chooseMove).
-                let move_name = if moveid == "recharge" { "recharge" } else { move_name };
                 return self.err(format!("Can't move: Invalid target for {move_name}"));
             }
         } else if loc != 0 {
             return self.err(format!("Can't move: You can't choose a target for {move_name}"));
+        }
+        // No enabled move with PP (every one disabled, Imprison's hidden ones
+        // included): getMoves() is empty and the choice becomes Struggle,
+        // whichever move it named, testfight too (sim/side.ts chooseMove).
+        if request.moves.iter().all(|m| m.really_disabled) {
+            if request.maybe_locked {
+                self.cant_undo = true;
+            }
+            self.acts.push(Act::Move { slot: index as u8, move_slot: crate::choice::STRUGGLE_MOVE_SLOT, loc: 0, mega: false, tera: false, id: "struggle", locked: true });
+            return Ok(());
         }
         let Some(mi) = move_idx else {
             // testfight on a mon whose Fight button is safe.

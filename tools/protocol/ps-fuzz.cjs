@@ -10,6 +10,10 @@
 // from Tera rather than from mechanics Champions never uses.
 // Sets are chosen uniformly over legal species, moves, abilities and items, not by usage, so
 // rare mechanics come up far more often than on the ladder.
+// FUZZ_NEW_VS=<format> (e.g. gen9championsvgc2026regmc) weights the pool toward what FUZZ_FORMAT adds
+// over that format: each team slot is one of the added species with probability FUZZ_NEW_P (default
+// 0.5), each non-stone item is an added item with that probability, and each move slot is one of the
+// species' added moves (moves no species of the older format can learn) with that probability.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -105,23 +109,39 @@ function legalPool() {
 
 const ITEMS = dex.items.all().filter(i => i.exists && !i.isNonstandard && (!CP || inChampions('items', i.name)));
 
-function randomTeam(pool, prng) {
+const NEW_VS = process.env.FUZZ_NEW_VS ? Dex.formats.getRuleTable(Dex.formats.get(process.env.FUZZ_NEW_VS)) : null;
+const NEW_P = parseFloat(process.env.FUZZ_NEW_P || '0.5');
+const isNewSpecies = s => NEW_VS && NEW_VS.isBannedSpecies(dex.species.get(s.name));
+const NEW_ITEMS = NEW_VS ? ITEMS.filter(i => !i.megaStone && NEW_VS.isBanned('item:' + i.id)) : [];
+function newMoves(pool) {
+	if (!NEW_VS) return new Set();
+	const old = new Set();
+	for (const s of pool) if (!isNewSpecies(s)) s.moves.forEach(m => old.add(m));
+	return new Set(pool.flatMap(s => s.moves).filter(m => !old.has(m)));
+}
+
+function randomTeam(pool, prng, focus) {
 	for (;;) {
 		const used = new Set();
 		const items = new Set();
 		const team = [];
 		while (team.length < 6) {
-			const s = prng.sample(pool);
+			const s = focus && focus.species.length && prng.random() < NEW_P ? prng.sample(focus.species) : prng.sample(pool);
 			const dexNum = dex.species.get(s.name).num;
 			if (used.has(dexNum)) continue;
 			used.add(dexNum);
 			const moves = [];
+			const fresh = focus ? s.moves.filter(m => focus.moves.has(m)) : [];
 			while (moves.length < Math.min(4, s.moves.length)) {
-				const m = prng.sample(s.moves);
+				const left = fresh.filter(m => !moves.includes(m));
+				const m = left.length && prng.random() < NEW_P ? prng.sample(left) : prng.sample(s.moves);
 				if (!moves.includes(m)) moves.push(m);
 			}
 			const stones = ITEMS.filter(i => i.megaStone && Object.keys(i.megaStone).includes(s.name) && !items.has(i.name));
-			const held = stones.length && prng.random(2) ? prng.sample(stones) : prng.sample(ITEMS.filter(i => !items.has(i.name) && !i.megaStone));
+			const newItems = focus ? NEW_ITEMS.filter(i => !items.has(i.name)) : [];
+			const held = stones.length && prng.random(2) ? prng.sample(stones) :
+				newItems.length && prng.random() < NEW_P ? prng.sample(newItems) :
+				prng.sample(ITEMS.filter(i => !items.has(i.name) && !i.megaStone));
 			items.add(held.name);
 			const set = { name: s.name, species: s.name, item: held.name, ability: prng.sample(s.abilities), moves, nature: prng.sample(NATURES), evs: evs(prng), ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, level: 50, gender: '' };
 			if (!CHAMPIONS) {
@@ -146,17 +166,38 @@ async function play(p1, p2, seed, aiSeeds) {
 		void chunk;
 		battle = battle || stream.battle;
 	}
-	return battle ? battle.inputLog : null;
+	return battle ? battle.inputLog.map(fixLockedChoice) : null;
+}
+
+// Since Showdown e5d26285a the input log keeps a locked move's choice as sent (`move recharge`,
+// `move solarbeam` on the charge's second turn), with no target. Replayed, that text names a
+// targeted move and fails `needs a target`, so the game would go off-script. Showdown ignores the
+// target of a locked move (sim/side.ts chooseMove), so give such a choice a foe location.
+const CHOOSABLE = new Set(['normal', 'any', 'adjacentFoe']);
+const DOUBLES = Dex.formats.get(FORMAT).gameType === 'doubles';
+function fixLockedChoice(line) {
+	const m = /^(>p[12] )(.*)$/.exec(line);
+	if (!m || !DOUBLES) return line;
+	const parts = m[2].split(', ').map(part => {
+		const p = /^move ([a-z0-9]+)((?: (?:mega|terastallize|zmove|dynamax))?)$/.exec(part);
+		if (!p) return part;
+		const move = dex.moves.get(p[1]);
+		const target = move.exists ? move.target : 'normal';
+		return CHOOSABLE.has(target) ? `move ${p[1]} 1${p[2]}` : part;
+	});
+	return m[1] + parts.join(', ');
 }
 
 (async () => {
 	const [games, seed, out] = [parseInt(process.argv[2], 10), parseInt(process.argv[3], 10), process.argv[4]];
 	const prng = new PRNG([seed, seed + 1, seed + 2, seed + 3]);
 	const pool = legalPool();
+	const focus = NEW_VS ? { species: pool.filter(isNewSpecies), moves: newMoves(pool) } : null;
+	if (focus) console.log(`new: ${focus.species.map(s => s.name).join(', ')}; moves ${[...focus.moves].join(', ')}; items ${NEW_ITEMS.map(i => i.name).join(', ')}`);
 	const seen = { moves: new Set(), abilities: new Set(), items: new Set() };
 	const file = fs.createWriteStream(out);
 	for (let game = 0; game < games; game++) {
-		const [p1, p2] = [randomTeam(pool, prng), randomTeam(pool, prng)];
+		const [p1, p2] = [randomTeam(pool, prng, focus), randomTeam(pool, prng, focus)];
 		for (const set of [...p1, ...p2]) {
 			set.moves.forEach(m => seen.moves.add(m));
 			seen.abilities.add(set.ability);

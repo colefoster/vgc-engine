@@ -74,6 +74,13 @@ for (const format of Dex.formats.all()) {
 	});
 	battle.destroy();
 }
+// Formats Showdown has since dropped (Reg M-B BSS, renamed formats) stay in the table, so ids
+// that callers and stored logs use keep working.
+let kept = 0;
+if (fs.existsSync(OUT)) {
+	const ids = new Set(out.map(f => f.id));
+	for (const f of JSON.parse(fs.readFileSync(OUT, 'utf8'))) if (!ids.has(f.id)) { out.push(f); kept++; }
+}
 out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 fs.writeFileSync(OUT, JSON.stringify(out, null, '\t') + '\n');
-console.error(`${out.length} formats -> ${OUT}`);
+console.error(`${out.length} formats (${kept} kept from the previous table) -> ${OUT}`);

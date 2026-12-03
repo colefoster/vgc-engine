@@ -492,6 +492,22 @@
 		"clean": true
 	},
 	{
+		"id": "gen9championsbssregmd",
+		"name": "[Gen 9 Champions] BSS Reg M-D",
+		"gameType": "singles",
+		"mod": "champions",
+		"rules": [
+			"Species Clause: Limit one of each Pokemon",
+			"Item Clause: Limit 1 of each item"
+		],
+		"teamPreview": true,
+		"pickedTeamSize": 3,
+		"openTeamSheets": false,
+		"debug": false,
+		"supportCancel": true,
+		"clean": true
+	},
+	{
 		"id": "gen9championscustomgame",
 		"name": "[Gen 9 Champions] Custom Game",
 		"gameType": "singles",
@@ -534,6 +550,27 @@
 		"pickedTeamSize": 0,
 		"openTeamSheets": false,
 		"debug": true,
+		"supportCancel": true,
+		"clean": true
+	},
+	{
+		"id": "gen9championsdoublesou",
+		"name": "[Gen 9 Champions] Doubles OU",
+		"gameType": "doubles",
+		"mod": "champions",
+		"rules": [
+			"Endless Battle Clause: Forcing endless battles is banned",
+			"Species Clause: Limit one of each Pokemon",
+			"Item Clause: Limit 1 of each item",
+			"OHKO Clause: OHKO moves are banned",
+			"Evasion Moves Clause: Evasion moves are banned",
+			"Gravity Sleep Clause: The combination of sleep-inducing moves with imperfect accuracy and Gravity or Gigantamax Orbeetle are banned",
+			"Evasion Abilities Clause: Evasion abilities are banned"
+		],
+		"teamPreview": true,
+		"pickedTeamSize": 0,
+		"openTeamSheets": false,
+		"debug": false,
 		"supportCancel": true,
 		"clean": true
 	},
@@ -589,6 +626,31 @@
 			"Evasion Abilities Clause: Evasion abilities are banned",
 			"Evasion Items Clause: Evasion items are banned",
 			"Evasion Moves Clause: Evasion moves are banned"
+		],
+		"teamPreview": true,
+		"pickedTeamSize": 0,
+		"openTeamSheets": false,
+		"debug": false,
+		"supportCancel": true,
+		"clean": true
+	},
+	{
+		"id": "gen9championsnationaldex",
+		"name": "[Gen 9 Champions] National Dex",
+		"gameType": "singles",
+		"mod": "champions",
+		"rules": [
+			"Endless Battle Clause: Forcing endless battles is banned",
+			"Species Clause: Limit one of each Pokemon",
+			"Level Clause Mod: Pokémon levels are not fixed at 50, with stats calculated accordingly.",
+			"Sleep Moves Clause: Sleep-inducing moves are banned",
+			"OHKO Clause: OHKO moves are banned",
+			"Evasion Clause: Evasion abilities, items, and moves are banned",
+			"Evasion Abilities Clause: Evasion abilities are banned",
+			"Evasion Items Clause: Evasion items are banned",
+			"Evasion Moves Clause: Evasion moves are banned",
+			"Z-Move Clause: Z-Moves are banned",
+			"Terastal Clause: You cannot Terastallize"
 		],
 		"teamPreview": true,
 		"pickedTeamSize": 0,
@@ -694,6 +756,38 @@
 	{
 		"id": "gen9championsvgc2026regmcbo3",
 		"name": "[Gen 9 Champions] VGC 2026 Reg M-C (Bo3)",
+		"gameType": "doubles",
+		"mod": "champions",
+		"rules": [
+			"Species Clause: Limit one of each Pokemon",
+			"Item Clause: Limit 1 of each item"
+		],
+		"teamPreview": true,
+		"pickedTeamSize": 4,
+		"openTeamSheets": false,
+		"debug": false,
+		"supportCancel": true,
+		"clean": true
+	},
+	{
+		"id": "gen9championsvgc2026regmd",
+		"name": "[Gen 9 Champions] VGC 2026 Reg M-D",
+		"gameType": "doubles",
+		"mod": "champions",
+		"rules": [
+			"Species Clause: Limit one of each Pokemon",
+			"Item Clause: Limit 1 of each item"
+		],
+		"teamPreview": true,
+		"pickedTeamSize": 4,
+		"openTeamSheets": true,
+		"debug": false,
+		"supportCancel": true,
+		"clean": true
+	},
+	{
+		"id": "gen9championsvgc2026regmdbo3",
+		"name": "[Gen 9 Champions] VGC 2026 Reg M-D (Bo3)",
 		"gameType": "doubles",
 		"mod": "champions",
 		"rules": [
@@ -1002,7 +1096,8 @@
 			"OHKO Clause: OHKO moves are banned",
 			"Sleep Moves Clause: Sleep-inducing moves are banned",
 			"Species Reveal Clause: Reveals a Pokemon's true species in hackmons-based metagames.",
-			"Mega Rayquaza Clause: You cannot mega evolve Rayquaza"
+			"Mega Rayquaza Clause: You cannot mega evolve Rayquaza",
+			"Terastal Clause: You cannot Terastallize"
 		],
 		"teamPreview": true,
 		"pickedTeamSize": 0,
@@ -2084,6 +2179,30 @@
 			"Evasion Abilities Clause: Evasion abilities are banned",
 			"Evasion Items Clause: Evasion items are banned",
 			"Tier Shift Mod: Pokemon get stat buffs depending on their tier, excluding HP."
+		],
+		"teamPreview": true,
+		"pickedTeamSize": 0,
+		"openTeamSheets": false,
+		"debug": false,
+		"supportCancel": true,
+		"clean": true
+	},
+	{
+		"id": "gen9typemons",
+		"name": "[Gen 9] Typemons",
+		"gameType": "singles",
+		"mod": "gen9",
+		"rules": [
+			"HP Percentage Mod: HP is shown in percentages",
+			"Endless Battle Clause: Forcing endless battles is banned",
+			"Species Clause: Limit one of each Pokemon",
+			"OHKO Clause: OHKO moves are banned",
+			"Evasion Moves Clause: Evasion moves are banned",
+			"Evasion Clause: Evasion abilities, items, and moves are banned",
+			"Evasion Abilities Clause: Evasion abilities are banned",
+			"Evasion Items Clause: Evasion items are banned",
+			"Sleep Moves Clause: Sleep-inducing moves are banned",
+			"Terastal Clause: You cannot Terastallize"
 		],
 		"teamPreview": true,
 		"pickedTeamSize": 0,

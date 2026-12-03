@@ -668,7 +668,8 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // Gated on the holder being alive and Spe < +6.
         let adrenaline = battle.side(opp).active_mon(s as usize)
             .map(|m| m.is_alive()
-                && m.item_id == data::item_id::ADRENALINEORB
+                // A suppressed item (Klutz, Magic Room, Embargo) runs no handler.
+                && m.effective_item_id() == data::item_id::ADRENALINEORB
                 && m.boosts[4] < 6)
             .unwrap_or(false);
         // Adrenaline Orb's onAfterBoost runs after the drop (or its
@@ -1104,14 +1105,35 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // <https://bulbapedia.bulbagarden.net/wiki/Costar_(Ability)>.
     if ability_id == data::ability_id::COSTAR && battle.format().active_count() > 1 {
         let partner_slot = if slot == 0 { 1 } else { 0 };
-        let ally_boosts = battle
+        use crate::pokemon::VolatileKind as V;
+        let ally = battle
             .side(side)
             .active_mon(partner_slot as usize)
             .filter(|m| m.is_alive())
-            .map(|m| m.boosts);
-        if let Some(boosts) = ally_boosts {
+            .map(|m| (m.boosts, m.crit_stage_volatile, [V::DragonCheer, V::FocusEnergy, V::LaserFocus].map(|k| m.volatiles.get(k).copied())));
+        if let Some((boosts, crit, crit_vols)) = ally {
+            // costar onStart also swaps in the ally's crit volatiles (Dragon Cheer,
+            // Focus Energy, Laser Focus), each `[silent]`, like Psych Up
+            // (data/abilities.ts costar).
+            let mut had_laser = false;
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.boosts = boosts;
+                m.crit_stage_volatile = crit;
+                had_laser = m.volatiles.has(V::LaserFocus);
+                m.volatiles.remove(V::DragonCheer);
+                m.volatiles.remove(V::FocusEnergy);
+                m.volatiles.remove(V::LaserFocus);
+                for v in crit_vols.into_iter().flatten() {
+                    let _ = m.volatiles.add(v);
+                }
+            }
+            if had_laser {
+                pmon!(battle, "-end", side, slot, "|move: Laser Focus|[silent]");
+            }
+            for (v, name) in crit_vols.iter().zip(["Dragon Cheer", "Focus Energy", "Laser Focus"]) {
+                if v.is_some() {
+                    pmon!(battle, "-start", side, slot, "|move: {name}|[silent]");
+                }
             }
             if battle.plog() {
                 let ally = battle.p_ident(side, partner_slot);
@@ -1134,6 +1156,13 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
             battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
         }
+    }
+
+    // Special Order (Mega Tatsugiri) onStart: +1 Special Attack, every time
+    // (Showdown a3f2e8ad3, data/abilities.ts specialorder).
+    if ability_id == data::ability_id::SPECIALORDER {
+        battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+        battle.apply_boosts(side, slot, &[(2, 1)], side, slot);
     }
 
     // Embody Aspect (Ogerpon Tera forms): on switch-in while
@@ -1490,7 +1519,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // → `onUpdate`; we check the whole side so the trigger is independent of
     // which slot just switched in (the `commanding` / `commanded` guards
     // make it idempotent).
-    battle.commander_update(side);
+    if !battle.defer_commander {
+        battle.commander_update(side);
+    }
 }
 
 /// Defender ability `onSwitchOut` — runs on the leaving mon BEFORE the
@@ -1862,11 +1893,19 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
     // Slow Start counter — decrement at end of turn while > 0.
     // PS keeps a turn counter on the slowstart volatile; we mirror
     // the same lifetime here.
-    if ability_id == data::ability_id::SLOWSTART {
-        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+    // slowstart onResidual (data/abilities.ts): `if (pokemon.activeTurns &&
+    // counter)`, and `-end|Slow Start` when the counter runs out.
+    if ability_id == data::ability_id::SLOWSTART && !switched_in_this_turn {
+        let ended = battle.side_mut(side).active_mon_mut(slot as usize).is_some_and(|m| {
             if m.slow_start_active_turns > 0 {
                 m.slow_start_active_turns -= 1;
+                m.slow_start_active_turns == 0
+            } else {
+                false
             }
+        });
+        if ended {
+            pmon!(battle, "-end", side, slot, "|Slow Start");
         }
     }
 
@@ -2149,6 +2188,37 @@ pub(crate) fn magician_steal(
 /// (PS treats sub-absorbed hits as not reaching the holder, so
 /// Stamina / Rough Skin / Iron Barbs etc. don't fire).
 /// `move.type` as DamagingHit reads it, after ModifyType (Weather Ball, Electrify, -ate).
+/// Color Change — PS data/abilities.ts colorchange `onAfterMoveSecondary`:
+/// after the move's hits, a surviving holder without the move's type becomes
+/// that type (`setType` fails while Terastallized) and prints
+/// `-start|typechange|<type>|[from] ability: Color Change`. Kecleon (Reg M-D).
+pub(crate) fn color_change(battle: &mut Battle, target_side: SideRef, target_slot: u8, attacker_side: SideRef, attacker_slot: u8, move_id: u16) {
+    if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::COLORCHANGE) {
+        let move_type = hit_move_type(battle, attacker_side, attacker_slot, move_id);
+        color_change_to(battle, target_side, target_slot, move_id, move_type);
+    }
+}
+
+/// [`color_change`] for a known move type (a future move's).
+pub(crate) fn color_change_to(battle: &mut Battle, target_side: SideRef, target_slot: u8, move_id: u16, move_type: u8) {
+    let Some(m) = battle.side(target_side).active_mon(target_slot as usize) else { return };
+    if !m.is_alive() || m.effective_ability_id() != data::ability_id::COLORCHANGE || battle.moves()[move_id as usize].category == 2 {
+        return;
+    }
+    if move_type == u8::MAX {
+        return;
+    }
+    let (types, num) = m.effective_types();
+    let has = (0..num as usize).any(|i| types[i] == move_type) || (!m.terastallized && m.added_type == move_type);
+    if has || m.terastallized {
+        return;
+    }
+    if let Some(m) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
+        m.set_type_override(move_type, None);
+    }
+    pmon!(battle, "-start", target_side, target_slot, "|typechange|{}|[from] ability: Color Change", crate::battle_protocol::type_name(move_type));
+}
+
 pub(crate) fn hit_move_type(battle: &Battle, attacker_side: SideRef, attacker_slot: u8, move_id: u16) -> u8 {
     match battle.side(attacker_side).active_mon(attacker_slot as usize) {
         Some(a) => crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
@@ -2192,9 +2262,9 @@ pub(crate) fn damaging_hit_has_handler(target_ability: u16, attacker_ability: u1
     matches!(attacker_ability, a::POISONTOUCH | a::TOXICCHAIN)
         || matches!(
             target_ability,
-            a::COTTONDOWN | a::SANDSPIT | a::WEAKARMOR | a::COLORCHANGE | a::TOXICDEBRIS | a::WINDPOWER
+            a::COTTONDOWN | a::SANDSPIT | a::WEAKARMOR | a::TOXICDEBRIS | a::WINDPOWER
                 | a::ELECTROMORPHOSIS | a::STAMINA | a::BERSERK | a::JUSTIFIED | a::GOOEY | a::TANGLINGHAIR
-                | a::SEEDSOWER | a::THERMALEXCHANGE | a::STEAMENGINE | a::RATTLED | a::ANGERSHELL | a::GULPMISSILE
+                | a::SEEDSOWER | a::THERMALEXCHANGE | a::STEAMENGINE | a::WATERCOMPACTION | a::RATTLED | a::ANGERSHELL | a::GULPMISSILE
                 | a::ROUGHSKIN | a::IRONBARBS | a::STATIC | a::FLAMEBODY | a::POISONPOINT | a::SPICYSPRAY
                 | a::CUTECHARM | a::CURSEDBODY | a::EFFECTSPORE | a::MUMMY | a::LINGERINGAROMA | a::WANDERINGSPIRIT
         )
@@ -2327,50 +2397,6 @@ pub(crate) fn on_damaging_hit_parts(
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
         battle.apply_boosts(target_side, target_slot, &[(1, -1), (4, 2)], target_side, target_slot);
         crate::item::try_consume_white_herb(battle, target_side, target_slot);
-    }
-
-    // Color Change — PS `data/abilities.ts:553` `onAfterMoveSecondary`:
-    //   if (!target.hp) return;
-    //   const type = move.type;
-    //   if (target.isActive && move.effectType === 'Move' &&
-    //       move.category !== 'Status' && type !== '???' &&
-    //       !target.hasType(type)) {
-    //     target.setType(type);  // mono-types the holder to the move type
-    //   }
-    // After taking a damaging hit, the holder's type becomes the move's
-    // type — unless it already has that type. The caller only invokes
-    // this hook for damaging moves that dealt > 0 HP, so the category /
-    // effectType gates are already satisfied; we still gate on the
-    // holder surviving and not already carrying the type. Reset on
-    // switch-out via `clear_type_override`. Kecleon signature.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Color_Change_(Ability)>.
-    if ability_id == data::ability_id::COLORCHANGE && target_alive {
-        let move_type = hit_move_type(battle, attacker_side, attacker_slot, move_id);
-        if move_type != u8::MAX {
-            let already_has = battle
-                .side(target_side)
-                .active_mon(target_slot as usize)
-                .map(|m| {
-                    let (types, num) = m.effective_types();
-                    (0..num as usize).any(|i| types[i] == move_type)
-                })
-                .unwrap_or(true);
-            if !already_has {
-                if let Some(m) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
-                    // PS `setType` fails (no-op) on a Terastallized mon's
-                    // locked typing; effective_types already prefers the
-                    // Tera type, so a Tera mon reports `already_has`-style
-                    // matchups, but to be safe we skip the override while
-                    // Terastallized (Tera typing wins regardless).
-                    if !m.terastallized {
-                        m.set_type_override(move_type, None);
-                    }
-                }
-                if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| !m.terastallized) {
-                    pmon!(battle, "-start", target_side, target_slot, "|typechange|{}|[from] ability: Color Change", crate::battle_protocol::type_name(move_type));
-                }
-            }
-        }
     }
 
     // Toxic Debris — PS `data/abilities.ts:5061` `onDamagingHit`:
@@ -2578,6 +2604,15 @@ pub(crate) fn on_damaging_hit_parts(
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
             // Steam Engine self-boost — PS `boost({spe: 6})` (additive +6).
             battle.apply_boosts(target_side, target_slot, &[(4, 6)], target_side, target_slot);
+        }
+    }
+    // Water Compaction (Mega Heatran in Reg M-D) — PS data/abilities.ts
+    // watercompaction onDamagingHit: `if (move.type === 'Water') this.boost({def: 2})`.
+    // Not breakable (`flags: {}`). Skipped on a KO hit like Steam Engine.
+    if ability_id == data::ability_id::WATERCOMPACTION && target_alive {
+        if hit_move_type(battle, attacker_side, attacker_slot, move_id) == 2 {
+            battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+            battle.apply_boosts(target_side, target_slot, &[(1, 2)], target_side, target_slot);
         }
     }
     // Rattled — PS `data/abilities.ts:rattled`:

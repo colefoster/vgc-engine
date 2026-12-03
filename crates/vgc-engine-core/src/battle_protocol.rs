@@ -314,7 +314,7 @@ impl Battle {
             .and_then(|l| l.details_species[side as usize].get(shown as usize).copied())
             .unwrap_or(d.species_id);
         let mut s = String::with_capacity(32);
-        s.push_str(data::SPECIES.get(species as usize).map(|x| x.name).unwrap_or(""));
+        s.push_str(details_species_name(species));
         if m.level != 100 {
             s.push_str(", L");
             s.push_str(&m.level.to_string());
@@ -1258,8 +1258,17 @@ impl Battle {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         match m.effective_ability_id() {
             // (Not on a faint: PS prints nothing there.)
-            data::ability_id::FLASHFIRE if !fainting && m.volatiles.has(crate::pokemon::VolatileKind::FlashFire) => {
+            // Champions 1.3.0's Flash Fire has no End (`FLASH_FIRE_PERMANENT`).
+            data::ability_id::FLASHFIRE
+                if !fainting
+                    && m.volatiles.get(crate::pokemon::VolatileKind::FlashFire).is_some_and(|v| v.payload != crate::pokemon::FLASH_FIRE_PERMANENT) =>
+            {
                 pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
+            }
+            // slowstart onEnd: `[silent]` while counting, not on a switch-out
+            // (`beingCalledBack`, data/abilities.ts).
+            data::ability_id::SLOWSTART if fainting && m.slow_start_active_turns > 0 => {
+                pmon!(self, "-end", side, slot, "|Slow Start|[silent]");
             }
             // protosynthesis / quarkdrive onEnd: always a silent -end
             // (data/abilities.ts).
@@ -2015,10 +2024,14 @@ impl Battle {
             3 if chosen.is_none_or(|t| t.side == side && t.slot == slot) => return Some((side, slot)),
             _ => {}
         }
+        // Champions getTarget retargets a move aimed at a commanding foe
+        // (data/mods/champions/scripts.ts getTarget / getRandomTarget).
+        let champions = self.champions;
+        let commanding = |b: &Battle, s: SideRef, sl: u8| champions && b.side(s).active_mon(sl as usize).is_some_and(|m| m.commanding);
         if matches!(tcode, 0 | 2 | 3 | 4 | 10) {
             if let Some(t) = chosen {
                 if t.slot < n_active && !(t.side == side && t.slot == slot) {
-                    if alive(self, t.side, t.slot) {
+                    if alive(self, t.side, t.slot) && !(t.side != side && commanding(self, t.side, t.slot)) {
                         return Some((t.side, t.slot));
                     }
                     if t.side == side {
@@ -2040,7 +2053,7 @@ impl Battle {
         let mut live = [0u8; 2];
         let mut n = 0usize;
         for s in 0..n_active.min(2) {
-            if alive(self, foe, s) {
+            if alive(self, foe, s) && !commanding(self, foe, s) {
                 live[n] = s;
                 n += 1;
             }
@@ -2105,6 +2118,28 @@ impl Battle {
                     }
                     display = Some(r[0]);
                 }
+            }
+        }
+        // A spread move whose shown target isn't among getMoveTargets' targets
+        // shows the last of them: the ally after both foes fainted
+        // (sim/pokemon.ts getMoveTargets retargetLastMove).
+        let tcode = self.moves()[move_id as usize].target;
+        if matches!(tcode, 5 | 6) && self.format().active_count() > 1 {
+            let on = |b: &Battle, s: SideRef, sl: u8| b.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive());
+            let mut list = [(side, slot); 3];
+            let mut n = 0;
+            if tcode == 5 && on(self, side, slot ^ 1) {
+                list[n] = (side, slot ^ 1);
+                n += 1;
+            }
+            for s in 0..2u8 {
+                if on(self, side.opposing(), s) {
+                    list[n] = (side.opposing(), s);
+                    n += 1;
+                }
+            }
+            if n > 0 && !display.is_some_and(|d| list[..n].contains(&d)) {
+                display = Some(list[n - 1]);
             }
         }
         // frz onModifyMove: a defrost move thaws its user before `|move|`
@@ -2474,11 +2509,27 @@ impl Battle {
     /// The End lines of `old`, an ability just swapped away.
     pub(crate) fn p_swap_end_lines(&mut self, side: SideRef, slot: u8, old: u16) {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        if old == data::ability_id::FLASHFIRE && m.volatiles.has(crate::pokemon::VolatileKind::FlashFire) {
+        if old == data::ability_id::FLASHFIRE
+            && m.volatiles.get(crate::pokemon::VolatileKind::FlashFire).is_some_and(|v| v.payload != crate::pokemon::FLASH_FIRE_PERMANENT)
+        {
             if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                 m.volatiles.remove(crate::pokemon::VolatileKind::FlashFire);
             }
             pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
+        } else if matches!(old, data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE) {
+            // protosynthesis / quarkdrive onEnd: the booster ends, `-end` always
+            // prints `[silent]` (data/abilities.ts).
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.boosted_stat = 255;
+                m.booster_locked = false;
+            }
+            let name = ability_name(old);
+            pmon!(self, "-end", side, slot, "|{name}|[silent]");
+        } else if old == data::ability_id::SLOWSTART && m.slow_start_active_turns > 0 {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.slow_start_active_turns = 0;
+            }
+            pmon!(self, "-end", side, slot, "|Slow Start|[silent]");
         } else if old == data::ability_id::SUPREMEOVERLORD && m.supreme_overlord_fallen != 0 && m.supreme_overlord_fallen != u8::MAX {
             let n = m.supreme_overlord_fallen;
             pmon!(self, "-end", side, slot, "|fallen{n}|[silent]");
@@ -2952,6 +3003,17 @@ mod tests {
 /// Xerneas, Silvally, Urshifu, Dudunsparce formes unless Species Reveal
 /// Clause), data/mods/champions/rulesets.ts:36-41 (Xerneas, Zacian,
 /// Zamazenta and their formes).
+/// The species name in `pokemon.details`: getUpdatedDetails shows
+/// Greninja-Bond and Rockruff-Dusk as their base species (sim/pokemon.ts).
+pub(crate) fn details_species_name(species: u16) -> &'static str {
+    match data::SPECIES.get(species as usize).map(|x| (x.slug, x.name)) {
+        Some(("greninjabond", _)) => "Greninja",
+        Some(("rockruffdusk", _)) => "Rockruff",
+        Some((_, n)) => n,
+        None => "",
+    }
+}
+
 pub(crate) fn preview_details(details: &str, champions: bool, reveal: bool) -> String {
     // `(Name)(-[a-zA-Z?-]+)?` -> `$1-*` at the start of the details.
     let mask = |d: &str, names: &[&str]| -> Option<String> {

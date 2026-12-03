@@ -144,6 +144,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             picked_team_size: 4,
             exact_hp: false,
         },
+        "regmd" => format_preamble("gen9championsvgc2026regmd", doubles),
         // "[Gen 9] (Doubles) Custom Game" (config/formats.ts:149-156,
         // :230-238): Team Preview with no picked size (`|teampreview`), and
         // a `debug` format's exact HP.

@@ -596,6 +596,8 @@ impl PyBattle {
         };
         inner.decision_phases = decision_phases;
         inner.champions = champions;
+        inner.champions_mb = champions && core::format_rules::is_champions_mb_format(&id);
+        inner.apply_champions_mb_pp();
         inner.ally_targets = ally_targets;
         if !tera_allowed {
             inner.p1.conditions.tera_used = true;
