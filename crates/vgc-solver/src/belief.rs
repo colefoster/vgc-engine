@@ -801,6 +801,7 @@ fn add_stats(a: &mut SolverStats, b: &SolverStats) {
     a.chance_mass_dropped_max = a.chance_mass_dropped_max.max(b.chance_mass_dropped_max);
     a.chance_mass_dropped_sum += b.chance_mass_dropped_sum;
     a.cells_dropped_over_5pct += b.cells_dropped_over_5pct;
+    a.pop_bomb_ten_cells += b.pop_bomb_ten_cells;
     a.class_cells += b.class_cells;
     a.class_fallbacks += b.class_fallbacks;
     a.sampled_cells += b.sampled_cells;

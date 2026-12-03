@@ -44,6 +44,13 @@ fn main() {
     // --lossless: no auto-lossy damage collapse (the default config's
     // `auto_lossy_damage_threshold`), for an exact reference solve.
     let lossless = args.iter().any(|a| a == "--lossless");
+    // --pop-bomb-ten always|never: Population Bomb always-10 assumption
+    // (default: served path only).
+    match get("--pop-bomb-ten").as_deref() {
+        Some("always") => vgc_solver::classes::set_pop_bomb_ten(vgc_solver::classes::PopBombTen::Always),
+        Some("never") => vgc_solver::classes::set_pop_bomb_ten(vgc_solver::classes::PopBombTen::Never),
+        _ => {}
+    }
     let skip: usize = get("--skip").map(|v| v.parse().unwrap()).unwrap_or(0);
     let limit: usize = get("--limit").map(|v| v.parse().unwrap()).unwrap_or(usize::MAX);
     let leaf_arg = get("--leaf").unwrap_or_else(|| "hp".into());
@@ -102,7 +109,7 @@ fn main() {
                 "nodes": st.nodes_visited, "tt_hits": st.tt_hits, "tt_lookups": st.tt_lookups, "cells": st.cells,
                 "outcomes": st.outcomes, "raw_combos": st.raw_combos, "enum_ms": st.enumerate_ns as f64 / 1e6,
                 "leaf_calls": st.leaf_calls, "leaf": leaf_arg, "label": rec["label"], "tt_size": tt.len(), "leaf_ms": leaf_ms, "dropped_max": st.chance_mass_dropped_max,
-                "dropped_mean": st.chance_mass_dropped_sum / (st.cells.max(1) as f64), "cells_drop5": st.cells_dropped_over_5pct,
+                "dropped_mean": st.chance_mass_dropped_sum / (st.cells.max(1) as f64), "cells_drop5": st.cells_dropped_over_5pct, "pop_bomb_ten_cells": st.pop_bomb_ten_cells,
             })
         );
     }

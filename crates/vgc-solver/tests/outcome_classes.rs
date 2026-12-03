@@ -411,3 +411,90 @@ fn compressed_classes_respect_the_replay_cap() {
         last = dropped;
     }
 }
+
+// ---- Population Bomb: always 10 hits (Cole, 2026-12-03) ---------------------
+
+fn pop_bomb_battle() -> Battle {
+    // Wide Lens Maushold's Population Bomb into Amoonguss: at 30% ten hits
+    // always KO it (around the third), fewer may not.
+    const P1: &str = r#"[
+        {"species":"maushold","level":50,"ability":"technician","item":"widelens","nature":"jolly","moves":["populationbomb"],"evs":{"atk":252,"spe":252}},
+        {"species":"amoonguss","level":50,"ability":"regenerator","nature":"calm","moves":["protect"]}
+    ]"#;
+    const P2: &str = r#"[
+        {"species":"amoonguss","level":50,"ability":"regenerator","nature":"bold","moves":["protect"],"evs":{"hp":252,"def":252}},
+        {"species":"amoonguss","level":50,"ability":"regenerator","nature":"calm","moves":["protect"]}
+    ]"#;
+    doubles(P1, P2, &[1.0, 1.0, 0.3, 1.0])
+}
+
+fn pop_bomb_cell() -> ([Choice; 2], [Choice; 2]) {
+    ([mv(0, 0, SideRef::P2, 0), Choice::Pass { actor_slot: 1 }], [Choice::Pass { actor_slot: 0 }, Choice::Pass { actor_slot: 1 }])
+}
+
+/// P(defender untouched, damaged but alive, fainted) over a frontier.
+fn pop_bomb_split(f: &OutcomeFrontier, start_hp: u16) -> (f64, f64, f64) {
+    let (mut full, mut hurt, mut down) = (0.0, 0.0, 0.0);
+    for o in &f.outcomes {
+        let m = &o.battle.p2.team[0];
+        if m.current_hp == 0 {
+            down += o.prob;
+        } else if m.current_hp == start_hp {
+            full += o.prob;
+        } else {
+            hurt += o.prob;
+        }
+    }
+    (full, hurt, down)
+}
+
+/// Under the assumption only "first check missed" and "every hit landed"
+/// remain: no frontier state has the defender hurt but standing. The lossless
+/// default keeps those states.
+#[test]
+fn pop_bomb_always_ten_is_visible_in_the_frontier() {
+    use vgc_solver::classes::{set_pop_bomb_ten, PopBombTen};
+    let b = pop_bomb_battle();
+    let (p1, p2) = pop_bomb_cell();
+    set_pop_bomb_ten(PopBombTen::Always);
+    let assumed = classed(&b, &p1, &p2);
+    set_pop_bomb_ten(PopBombTen::Served);
+    let hp0 = b.p2.team[0].current_hp;
+    let (full, hurt, down) = pop_bomb_split(&assumed, hp0);
+    assert!(hurt == 0.0, "always-10 frontier has a partial volley: {full} / {hurt} / {down}");
+    assert!(full > 0.0 && full < 0.05 && (full + down - 1.0).abs() < 1e-9, "the first check can still miss: {full} / {down}");
+    let exact = classed(&b, &p1, &p2);
+    let (_, hurt, _) = pop_bomb_split(&exact, hp0);
+    assert!(hurt > 0.0, "lossless default lost the partial volleys");
+}
+
+/// A Population Bomb cell that does not fit a replay cap exactly fits it
+/// under the assumption; on the served path the assumption's probability is
+/// reported in the dropped mass and the cell is counted.
+#[test]
+fn pop_bomb_cell_finishes_under_the_assumption() {
+    use vgc_solver::classes::{assumed_cells, set_pop_bomb_ten, PopBombTen};
+    use vgc_solver::{enumerate_outcomes_compressed, ChanceCompression};
+    let b = pop_bomb_battle();
+    let (p1, p2) = pop_bomb_cell();
+    // Measured: ~12k replays exact, ~3.5k assumed.
+    const CAP: u64 = 8_000;
+    assert!(enumerate_outcomes_bounded(&b, &p1, &p2, 0xC0DE, LOSSLESS, Some(CAP)).is_err(), "exact cell already fits");
+    set_pop_bomb_ten(PopBombTen::Always);
+    let fits = enumerate_outcomes_bounded(&b, &p1, &p2, 0xC0DE, LOSSLESS, Some(CAP));
+    set_pop_bomb_ten(PopBombTen::Served);
+    assert!(fits.is_ok(), "assumed cell over {CAP} replays");
+
+    let n0 = assumed_cells();
+    let (f, dropped) = enumerate_outcomes_compressed(&b, &p1, &p2, 0xC0DE, ChanceCompression::default());
+    assert!(assumed_cells() > n0, "served cell not counted");
+    // Every pinned later check hits with probability 0.99 (Wide Lens).
+    assert!(dropped >= 1.0 - 0.99 - 1e-9, "dropped {dropped} hides the assumption");
+    assert_eq!(pop_bomb_split(&f, b.p2.team[0].current_hp).1, 0.0, "served frontier has a partial volley");
+    set_pop_bomb_ten(PopBombTen::Never);
+    let n1 = assumed_cells();
+    let _ = enumerate_outcomes_compressed(&b, &p1, &p2, 0xC0DE, ChanceCompression::default());
+    set_pop_bomb_ten(PopBombTen::Served);
+    assert_eq!(assumed_cells(), n1, "Never still assumed");
+}
+

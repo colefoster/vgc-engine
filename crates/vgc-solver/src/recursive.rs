@@ -398,6 +398,10 @@ pub struct SolverStats {
     pub chance_mass_dropped_sum: f64,
     /// Compressed cells that dropped more than 5% of their prior mass.
     pub cells_dropped_over_5pct: u64,
+    /// Cells enumerated under the Population Bomb always-10-hits assumption
+    /// (`classes::PopBombTen`): on the served path its probability is also
+    /// in the dropped mass; on the lossless path (opt-in) only here.
+    pub pop_bomb_ten_cells: u64,
     /// Outcome-class cells (`outcome_classes`) that used classes for at
     /// least one unsegmented damage draw.
     pub class_cells: u64,
@@ -993,6 +997,7 @@ fn cell_frontier(
     };
     state.stats.cells += 1;
     let t0 = Instant::now();
+    let assumed0 = crate::classes::assumed_cells();
     let frontier = if let Some(n) = state.cfg.chance_samples {
         let f = crate::sampled::enumerate_outcomes_sampled(
             battle, row_joint, col_joint, crate::sampled::node_seed(state.cfg.record_seed, node_hash), n);
@@ -1061,6 +1066,7 @@ fn cell_frontier(
         )
     };
     state.stats.enumerate_ns += t0.elapsed().as_nanos() as u64;
+    state.stats.pop_bomb_ten_cells += crate::classes::assumed_cells() - assumed0;
     state.stats.outcomes += frontier.outcomes.len() as u64;
     state.stats.raw_combos += frontier.raw_combos as u64;
     Some(frontier)
