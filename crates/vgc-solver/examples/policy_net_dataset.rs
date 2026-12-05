@@ -9,6 +9,8 @@
 //!
 //!   find <replay day dirs> -name '*.json' | sort | \
 //!     policy_net_dataset --out data/train [--threads 4]
+//!
+//! `POLDEBUG=1` prints every unconstrained slot with its parsed action.
 use std::collections::{BTreeMap, HashMap};
 use std::io::{BufRead, Write};
 use std::sync::mpsc;

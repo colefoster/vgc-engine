@@ -214,6 +214,7 @@ pub use recursive::{
 pub use worlds::{endgame_solve_worlds, WorldResult, WorldsSolve};
 pub use belief::{bayes_double_oracle, belief_solve, solve_bayes_lp, BayesGame, BayesSolution, BeliefConfig, BeliefSolve, BeliefStats};
 pub use value_net::ValueNet;
+pub use policy_net::{NodePolicy, PolicyNet};
 pub use safe_ko::{solve_safe_ko, SafeKoAction, SafeKoConfig, SafeKoResult};
 pub use budget::StopReason;
 

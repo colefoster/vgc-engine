@@ -294,6 +294,21 @@ pub struct ValueNet {
     bo: f32,
     /// Free-form provenance from the weight file (run name, data window).
     pub meta: String,
+    /// Hex SHA-256 of the weight file's bytes (a policy head names its trunk by it).
+    pub file_sha256: String,
+}
+
+/// The frozen trunk's features for one state ([`ValueNet::trunk_parts`]):
+/// `e` per token (`N_MONS x d`, zero for empty tokens), `sides` = P1's then
+/// P2's `[sum(actives), max(actives), sum(bench)]` (`2 x 3d`), the globals
+/// `g` and their side-swapped copy `gs` (P2's view), as the trunk feeds them.
+#[derive(Debug, Clone, Default)]
+pub struct TrunkParts {
+    pub d: usize,
+    pub e: Vec<f32>,
+    pub sides: Vec<f32>,
+    pub g: Vec<f32>,
+    pub gs: Vec<f32>,
 }
 
 /// Per-caller working memory for [`ValueNet::logit_encoded`].
@@ -316,14 +331,14 @@ fn axpy(out: &mut [f32], a: f32, row: &[f32]) {
 }
 
 #[inline(always)]
-fn add(out: &mut [f32], row: &[f32]) {
+pub(crate) fn add(out: &mut [f32], row: &[f32]) {
     for (o, r) in out.iter_mut().zip(row) {
         *o += r;
     }
 }
 
 #[inline(always)]
-fn relu(v: &mut [f32]) {
+pub(crate) fn relu(v: &mut [f32]) {
     for x in v {
         *x = x.max(0.0);
     }
@@ -332,7 +347,7 @@ fn relu(v: &mut [f32]) {
 /// `out = b + x · W` (W is `x.len() x out.len()`, row-major). Zero inputs are
 /// skipped: most features are sparse.
 #[inline(always)]
-fn matvec(out: &mut [f32], b: &[f32], x: &[f32], w: &[f32]) {
+pub(crate) fn matvec(out: &mut [f32], b: &[f32], x: &[f32], w: &[f32]) {
     let n = out.len();
     out.copy_from_slice(b);
     for (i, &xi) in x.iter().enumerate() {
@@ -419,7 +434,7 @@ impl ValueNet {
             return Err(format!("value net: {} trailing bytes", bytes.len() - off));
         }
         let meta = header.get("meta").map(|m| m.to_string()).unwrap_or_default();
-        Ok(ValueNet { h1, d, h2, h3, tables, remap, w_num, b1, w2, b2, wt1, bt1, wt2, bt2, wo, bo, meta })
+        Ok(ValueNet { h1, d, h2, h3, tables, remap, w_num, b1, w2, b2, wt1, bt1, wt2, bt2, wo, bo, meta, file_sha256: crate::policy_net::sha256_hex(bytes) })
     }
 
     /// Weights in the net (for reports).
@@ -460,6 +475,19 @@ impl ValueNet {
 
     #[inline(always)]
     fn logit_impl(&self, cats: &[i32], nums: &[f32], s: &mut Scratch) -> f32 {
+        self.embed(cats, nums, s);
+        let (xa, xb) = s.x.split_at(6 * self.d + N_GLOBAL);
+        let fa = self.trunk(xa, &mut s.t1, &mut s.t2);
+        let fb = self.trunk(xb, &mut s.t1, &mut s.t2);
+        fa - fb
+    }
+
+    /// Per-token embeddings into `s.e` (tokens with `present = false` are
+    /// left stale) and both orientations of the trunk input into `s.x`:
+    /// `[side p1, side p2, g]` then `[side p2, side p1, swap(g)]`, each side
+    /// `[sum(actives), max(actives), sum(bench)]`.
+    #[inline(always)]
+    fn embed(&self, cats: &[i32], nums: &[f32], s: &mut Scratch) -> [bool; N_MONS] {
         let (h1, d) = (self.h1, self.d);
         let mut present = [false; N_MONS];
         for m in 0..N_MONS {
@@ -523,9 +551,58 @@ impl ValueNet {
         xb[6 * d..6 * d + SIDE_GLOBAL].copy_from_slice(&g[SIDE_GLOBAL..2 * SIDE_GLOBAL]);
         xb[6 * d + SIDE_GLOBAL..6 * d + 2 * SIDE_GLOBAL].copy_from_slice(&g[..SIDE_GLOBAL]);
         xb[6 * d + 2 * SIDE_GLOBAL..].copy_from_slice(&g[2 * SIDE_GLOBAL..]);
-        let fa = self.trunk(xa, &mut s.t1, &mut s.t2);
-        let fb = self.trunk(xb, &mut s.t1, &mut s.t2);
-        fa - fb
+        present
+    }
+
+    /// Embedding width `d` (per-token vector).
+    pub fn d(&self) -> usize {
+        self.d
+    }
+
+    /// The trunk's intermediate features for `b` (what a head on the frozen
+    /// trunk reads), computed exactly as [`Self::logit`] computes them.
+    pub fn trunk_parts(&self, b: &Battle, s: &mut Scratch, out: &mut TrunkParts) {
+        let (mut cats, mut nums) = (std::mem::take(&mut s.cats), std::mem::take(&mut s.nums));
+        encode(b, &mut cats, &mut nums);
+        self.trunk_parts_encoded(&cats, &nums, s, out);
+        s.cats = cats;
+        s.nums = nums;
+    }
+
+    /// [`Self::trunk_parts`] from encoded features.
+    pub fn trunk_parts_encoded(&self, cats: &[i32], nums: &[f32], s: &mut Scratch, out: &mut TrunkParts) {
+        let d = self.d;
+        let present = self.embed_dispatch(cats, nums, s);
+        out.d = d;
+        out.e.resize(N_MONS * d, 0.0);
+        for m in 0..N_MONS {
+            let dst = &mut out.e[m * d..(m + 1) * d];
+            if present[m] { dst.copy_from_slice(&s.e[m * d..(m + 1) * d]) } else { dst.fill(0.0) }
+        }
+        let w = 6 * d + N_GLOBAL;
+        out.sides.clear();
+        out.sides.extend_from_slice(&s.x[..6 * d]);
+        out.g.clear();
+        out.g.extend_from_slice(&s.x[6 * d..w]);
+        out.gs.clear();
+        out.gs.extend_from_slice(&s.x[w + 6 * d..2 * w]);
+    }
+
+    fn embed_dispatch(&self, cats: &[i32], nums: &[f32], s: &mut Scratch) -> [bool; N_MONS] {
+        #[cfg(target_arch = "x86_64")]
+        {
+            if std::is_x86_feature_detected!("avx2") && std::is_x86_feature_detected!("fma") {
+                // SAFETY: the CPU supports AVX2 and FMA (checked just above).
+                return unsafe { self.embed_avx2(cats, nums, s) };
+            }
+        }
+        self.embed(cats, nums, s)
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,fma")]
+    unsafe fn embed_avx2(&self, cats: &[i32], nums: &[f32], s: &mut Scratch) -> [bool; N_MONS] {
+        self.embed(cats, nums, s)
     }
 
     /// P1-perspective logit of P1 winning.
@@ -568,27 +645,27 @@ pub fn batch_leaf(net: std::sync::Arc<ValueNet>) -> crate::BatchLeafEval {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use vgc_engine_core::{BattleConfig, Format, TeamBuilder};
 
-    const P1: &str = r#"[
+    pub(crate) const P1: &str = r#"[
         {"species":"garchomp","level":50,"ability":"roughskin","item":"lifeorb","nature":"adamant","moves":["earthquake","dragonclaw","aerialace","ironhead"]},
         {"species":"pelipper","level":50,"ability":"drizzle","item":"focussash","nature":"modest","moves":["hurricane","weatherball","tailwind","airslash"]},
         {"species":"incineroar","level":50,"ability":"intimidate","item":"sitrusberry","nature":"careful","moves":["fakeout","flareblitz","knockoff","partingshot"]}
     ]"#;
-    const P2: &str = r#"[
+    pub(crate) const P2: &str = r#"[
         {"species":"pikachu","level":50,"ability":"static","item":"focussash","nature":"hardy","moves":["thunderbolt","quickattack","grassknot","feint"]},
         {"species":"fluttermane","level":50,"ability":"protosynthesis","item":"choicespecs","nature":"timid","moves":["moonblast","shadowball","dazzlinggleam","mysticalfire"]}
     ]"#;
 
-    fn battle(a: &str, b: &str) -> Battle {
+    pub(crate) fn battle(a: &str, b: &str) -> Battle {
         let cfg = BattleConfig { format: Format::Doubles, seed: 7 };
         Battle::new(cfg, TeamBuilder::from_json(a).unwrap(), TeamBuilder::from_json(b).unwrap())
     }
 
     /// A weight file with deterministic pseudo-random weights.
-    fn synthetic(h1: usize, d: usize, h2: usize, h3: usize, drop_species: Option<&str>) -> Vec<u8> {
+    pub(crate) fn synthetic(h1: usize, d: usize, h2: usize, h3: usize, drop_species: Option<&str>) -> Vec<u8> {
         let spec = spec_json();
         let mut tables = spec["tables"].clone();
         if let Some(s) = drop_species {
