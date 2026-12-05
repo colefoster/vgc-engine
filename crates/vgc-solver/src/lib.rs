@@ -192,6 +192,7 @@ pub mod worlds;
 pub mod belief;
 pub mod safe_ko;
 pub mod value_net;
+pub mod policy_net;
 #[cfg(feature = "instrumentation")]
 pub mod instrumentation;
 pub use double_oracle::{double_oracle as solve_double_oracle, DoubleOracleSolution, MatrixGame};
