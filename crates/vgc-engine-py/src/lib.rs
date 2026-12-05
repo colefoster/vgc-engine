@@ -2188,6 +2188,13 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
 /// world. Menus use `row_joint_policy`-style joints; entries illegal in a
 /// world are dropped, and a menu with no legal entry means full width.
 ///
+/// `node_k > 0` restricts every interior move node of a depth-2+ search
+/// (never the root, never a faint-replacement node) to each side's top
+/// `node_k` joints: by `policy_net` (a `vgc_engine.PolicyNet`), or picked
+/// uniformly at random with `node_random_seed` (the control). Picks are
+/// memoized per world and node. A depth-1 search ignores it. The dict then
+/// also counts `interior_menu_calls` / `interior_menu_fallbacks`.
+///
 /// Returns (values from `side`'s perspective):
 /// ```text
 /// {"chosen": joint | None, "value_own": float | None,
@@ -2202,7 +2209,7 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
 ///  "chance_mass_dropped_max": float}
 /// ```
 #[pyfunction]
-#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None))]
+#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None, policy_net = None, node_k = 0, node_random_seed = None))]
 #[allow(clippy::too_many_arguments)]
 fn solve_belief<'py>(
     py: Python<'py>,
@@ -2222,6 +2229,9 @@ fn solve_belief<'py>(
     leaf: Option<PyObject>,
     anytime: bool,
     value_net: Option<PyRef<'py, PyValueNet>>,
+    policy_net: Option<PyRef<'py, PyPolicyNet>>,
+    node_k: usize,
+    node_random_seed: Option<u64>,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     if battles.is_empty() {
@@ -2230,6 +2240,13 @@ fn solve_belief<'py>(
     if leaf.is_some() && value_net.is_some() {
         return Err(PyValueError::new_err("pass leaf or value_net, not both"));
     }
+    let node_policy = match (node_k, policy_net.as_deref(), node_random_seed) {
+        (0, _, _) => None,
+        (_, Some(_), Some(_)) => return Err(PyValueError::new_err("pass policy_net or node_random_seed, not both")),
+        (k, Some(p), None) => Some(vgc_solver::NodePolicy::Net { net: std::sync::Arc::clone(&p.inner), k }),
+        (k, None, Some(seed)) => Some(vgc_solver::NodePolicy::Random { seed, k }),
+        (_, None, None) => return Err(PyValueError::new_err("node_k > 0 needs policy_net or node_random_seed")),
+    };
     let net = value_net.as_deref().map(|n| std::sync::Arc::clone(&n.inner));
     let w = weights.unwrap_or_else(|| vec![1.0; battles.len()]);
     if w.len() != battles.len() || w.iter().any(|x| !x.is_finite() || *x < 0.0) {
@@ -2271,6 +2288,7 @@ fn solve_belief<'py>(
         opp_menus,
         anytime,
         memo_leaf: leaf.is_some(),
+        node_policy,
     };
     let owned: Vec<core::Battle> = battles.iter().map(|b| b.inner.clone()).collect();
     let callback_err: std::cell::RefCell<Option<PyErr>> = std::cell::RefCell::new(None);
@@ -2357,6 +2375,8 @@ fn solve_belief<'py>(
     d.set_item("nodes", r.stats.solver.nodes_visited)?;
     d.set_item("raw_combos", r.stats.solver.raw_combos)?;
     d.set_item("chance_mass_dropped_max", r.stats.solver.chance_mass_dropped_max)?;
+    d.set_item("interior_menu_calls", r.stats.interior_menu_calls)?;
+    d.set_item("interior_menu_fallbacks", r.stats.interior_menu_fallbacks)?;
     Ok(d)
 }
 
@@ -2685,6 +2705,59 @@ fn value_net_encode(battles: Vec<PyRef<'_, PyBattle>>, cats: &Bound<'_, PyAny>, 
     Ok(())
 }
 
+/// Policy head on the frozen value-net trunk (`vgc_solver::PolicyNet`),
+/// loaded from a `tools/value-net/pnet.py` export together with the
+/// `ValueNet` it was trained on (the header's trunk hash must match that
+/// file). Pass it to `solve_belief(..., policy_net=net, node_k=k)` to
+/// restrict the interior of a depth-2+ search to each side's top-k joints.
+#[pyclass(name = "PolicyNet", frozen)]
+pub struct PyPolicyNet {
+    inner: std::sync::Arc<vgc_solver::PolicyNet>,
+}
+
+fn side_arg(side: &str) -> PyResult<core::SideRef> {
+    match side {
+        "p1" => Ok(core::SideRef::P1),
+        "p2" => Ok(core::SideRef::P2),
+        s => Err(PyValueError::new_err(format!("side={s:?} (\"p1\" | \"p2\")"))),
+    }
+}
+
+#[pymethods]
+impl PyPolicyNet {
+    #[new]
+    fn new(path: &str, value_net: PyRef<'_, PyValueNet>) -> PyResult<Self> {
+        let n = vgc_solver::PolicyNet::load(std::path::Path::new(path), std::sync::Arc::clone(&value_net.inner)).map_err(PyValueError::new_err)?;
+        Ok(PyPolicyNet { inner: std::sync::Arc::new(n) })
+    }
+
+    /// Logit per joint (slot a score + slot b score) for `side` at `battle`.
+    /// `joints` default to `joint_actions(battle, side)`; a joint not made
+    /// of the slots' legal choices scores `-inf`.
+    #[pyo3(signature = (battle, side = "p1", joints = None))]
+    fn joint_logits(&self, py: Python<'_>, battle: &PyBattle, side: &str, joints: Option<Vec<Vec<LegalChoice>>>) -> PyResult<Vec<f32>> {
+        let s = side_arg(side)?;
+        let js: Vec<Vec<core::Choice>> = match joints {
+            Some(js) => js.iter().map(|j| j.iter().map(choice_from_tuple).collect::<PyResult<Vec<_>>>()).collect::<PyResult<_>>()?,
+            None => vgc_solver::joint_actions(&battle.inner, s),
+        };
+        let b = &battle.inner;
+        Ok(py.allow_threads(|| self.inner.joint_logits(b, s, &js)))
+    }
+
+    /// Indices into `joints` (default `joint_actions`) of the `k` best, best first.
+    #[pyo3(signature = (battle, k, side = "p1", joints = None))]
+    fn top_k(&self, py: Python<'_>, battle: &PyBattle, k: usize, side: &str, joints: Option<Vec<Vec<LegalChoice>>>) -> PyResult<Vec<usize>> {
+        let lg = self.joint_logits(py, battle, side, joints)?;
+        Ok(vgc_solver::policy_net::top_k_of(&lg, k))
+    }
+
+    #[getter]
+    fn meta(&self) -> String {
+        self.inner.meta.clone()
+    }
+}
+
 /// The state-only value net on the CPU (`vgc_solver::ValueNet`), loaded
 /// from a `tools/value-net/export.py` weight file. Pass it to
 /// `solve_endgame_anytime(..., value_net=net)` to use it as the leaf.
@@ -2743,6 +2816,7 @@ fn vgc_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(joint_actions, m)?)?;
     m.add_function(wrap_pyfunction!(solve_safe_ko, m)?)?;
     m.add_class::<PyValueNet>()?;
+    m.add_class::<PyPolicyNet>()?;
     m.add_function(wrap_pyfunction!(value_net_spec, m)?)?;
     m.add_function(wrap_pyfunction!(value_net_encode, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
