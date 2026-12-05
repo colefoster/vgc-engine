@@ -31,7 +31,7 @@ assert POL_DTYPE.itemsize == 904
 
 
 def load_pol(prefix):
-    return np.fromfile(f"{prefix}.pol", dtype=POL_DTYPE)
+    return np.memmap(f"{prefix}.pol", dtype=POL_DTYPE, mode="r")   # ~0.9 KB/record; stays in page cache
 
 
 def unpack_mask(m):
