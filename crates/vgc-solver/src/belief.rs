@@ -41,7 +41,8 @@ use std::collections::HashMap;
 use vgc_engine_core::{Battle, Choice, SideRef};
 
 use crate::budget::{self, BudgetGuard, StopReason};
-use crate::recursive::{joint_actions, CellCtx, SolvedNode, SolverConfig, SolverStats, Truncation};
+use crate::policy_net::NodePolicy;
+use crate::recursive::{apply_node_menu, joint_actions, CellCtx, CellLeaf, NodeLeaf, NodeMenu, NodeMenuFn, SolvedNode, SolverConfig, SolverStats, Truncation};
 
 const EPS: f64 = 1e-9;
 
@@ -451,6 +452,13 @@ pub struct BeliefConfig {
     /// expensive leaf; the plain solver does not, so leave it off to
     /// reproduce plain solves exactly).
     pub memo_leaf: bool,
+    /// Restrict every expanded interior move node (below the root; never
+    /// the root, never a replacement node) to each side's top-k joints
+    /// (memoized per world and canonical hash). With a policy set, the
+    /// interior also scores each depth-limit frontier in one leaf call and
+    /// memoizes interior leaf values by canonical hash, as
+    /// [`crate::BatchedLeaf`] does. `None` = unchanged.
+    pub node_policy: Option<NodePolicy>,
 }
 
 /// Counters for [`BeliefSolve`].
@@ -462,6 +470,10 @@ pub struct BeliefStats {
     pub leaf_states: u64,
     pub leaf_batches: u64,
     pub leaf_memo_hits: u64,
+    /// Interior node-menu calls (one per new node per world) and sides whose
+    /// pick list was unusable (full list kept), summed over worlds.
+    pub interior_menu_calls: u64,
+    pub interior_menu_fallbacks: u64,
     /// Summed over worlds.
     pub solver: SolverStats,
 }
@@ -507,6 +519,67 @@ struct WorldCtx<'a> {
     stats: SolverStats,
     nodes: u64,
     memo: HashMap<u64, f64>,
+    menu: Option<MenuState>,
+}
+
+/// One world's interior node menu.
+struct MenuState {
+    f: NodeMenuFn,
+    memo: HashMap<u64, NodeMenu>,
+    calls: u64,
+    fallbacks: u64,
+}
+
+/// The interior leaf with node menus ([`BeliefConfig::node_policy`]):
+/// terminals in Rust, everything else memoized by canonical hash and
+/// scored a frontier at a time.
+struct InteriorLeaf<'w, 'l> {
+    leaf: &'l BatchLeaf<'l>,
+    memo: &'w mut HashMap<u64, f64>,
+    menu: &'w mut MenuState,
+    counters: &'w mut BeliefStats,
+}
+
+impl NodeLeaf for InteriorLeaf<'_, '_> {
+    fn value(&mut self, b: &Battle) -> f64 {
+        if let Some(v) = winner_value(b) {
+            return v;
+        }
+        let h = b.canonical_hash();
+        if let Some(&v) = self.memo.get(&h) {
+            self.counters.leaf_memo_hits += 1;
+            return v;
+        }
+        self.prefetch(&[(h, b)]);
+        self.memo[&h]
+    }
+
+    fn prefetch(&mut self, states: &[(u64, &Battle)]) {
+        let mut hashes: Vec<u64> = Vec::with_capacity(states.len());
+        let mut todo: Vec<&Battle> = Vec::with_capacity(states.len());
+        for &(h, b) in states {
+            if winner_value(b).is_some() || self.memo.contains_key(&h) || hashes.contains(&h) {
+                continue;
+            }
+            hashes.push(h);
+            todo.push(b);
+        }
+        if todo.is_empty() {
+            return;
+        }
+        let vals = (self.leaf.borrow_mut())(&todo);
+        assert_eq!(vals.len(), todo.len(), "batched leaf returned {} values for {} states", vals.len(), todo.len());
+        self.counters.leaf_states += todo.len() as u64;
+        self.counters.leaf_batches += 1;
+        for (h, v) in hashes.into_iter().zip(vals) {
+            self.memo.insert(h, v);
+        }
+    }
+
+    fn restrict(&mut self, b: &Battle, hash: u64, rows: &mut Vec<Vec<Choice>>, cols: &mut Vec<Vec<Choice>>) {
+        let m = &mut *self.menu;
+        apply_node_menu(&mut m.f, &mut m.memo, &mut m.calls, &mut m.fallbacks, b, hash, rows, cols);
+    }
 }
 
 type BatchLeaf<'l> = RefCell<&'l mut dyn FnMut(&[&Battle]) -> Vec<f64>>;
@@ -540,6 +613,31 @@ impl EngineGame<'_, '_> {
         let depth_below = self.depth_below;
         let wc = &mut self.worlds[w];
         let (row, col) = if self.side == SideRef::P1 { (&self.own[own_i], &wc.opp[opp_j]) } else { (&wc.opp[opp_j], &self.own[own_i]) };
+        // Interior menus only matter below the root's children; at depth 1
+        // the plain path runs, so a depth-1 result is the same with or
+        // without a node policy.
+        if let (true, Some(menu)) = (depth_below > 0, wc.menu.as_mut()) {
+            let mut il = InteriorLeaf { leaf, memo: &mut wc.memo, menu, counters: &mut self.counters };
+            let mut ctx = CellCtx { cfg, leaf: CellLeaf::Hooked(&mut il), tt: &mut wc.tt, stats: &mut wc.stats, nodes: &mut wc.nodes };
+            if ctx.aborted() {
+                return 0.0;
+            }
+            let (v, est) = match ctx.frontier(wc.battle, wc.hash, row, col) {
+                None => (ctx.leaf(wc.battle), true),
+                Some(frontier) => {
+                    let (mut acc, mut est) = (0.0, false);
+                    for o in &frontier.outcomes {
+                        let (v, e) = ctx.solve_child(&o.battle, depth_below);
+                        est |= e;
+                        acc += o.prob * v;
+                    }
+                    (acc, est)
+                }
+            };
+            self.estimated |= est;
+            self.counters.root_cells += 1;
+            return v;
+        }
         let memo_on = self.memo_leaf;
         let memo = &mut wc.memo;
         let memo_hits = &mut self.counters.leaf_memo_hits;
@@ -564,7 +662,7 @@ impl EngineGame<'_, '_> {
             }
             v
         };
-        let mut ctx = CellCtx { cfg, leaf: &mut scalar, tt: &mut wc.tt, stats: &mut wc.stats, nodes: &mut wc.nodes };
+        let mut ctx = CellCtx { cfg, leaf: CellLeaf::Scalar(&mut scalar), tt: &mut wc.tt, stats: &mut wc.stats, nodes: &mut wc.nodes };
         if ctx.aborted() {
             return 0.0;
         }
@@ -718,7 +816,16 @@ pub fn belief_solve(
                 let b = worlds[k].0;
                 let opp = restrict(joint_actions(b, opp_side), cfg.opp_menus.get(k).and_then(|m| m.as_ref()));
                 out.opp_action_counts[k] = opp.len();
-                WorldCtx { battle: b, hash: b.canonical_hash(), opp, tt: HashMap::new(), stats: SolverStats::default(), nodes: 0, memo: HashMap::new() }
+                WorldCtx {
+                    battle: b,
+                    hash: b.canonical_hash(),
+                    opp,
+                    tt: HashMap::new(),
+                    stats: SolverStats::default(),
+                    nodes: 0,
+                    memo: HashMap::new(),
+                    menu: cfg.node_policy.as_ref().map(|p| MenuState { f: p.menu_fn(), memo: HashMap::new(), calls: 0, fallbacks: 0 }),
+                }
             })
             .collect(),
         p: used.iter().map(|&k| weights[k] / pw_sum).collect(),
@@ -764,6 +871,10 @@ pub fn belief_solve(
     let mut stats = std::mem::take(&mut game.counters);
     for wc in &game.worlds {
         add_stats(&mut stats.solver, &wc.stats);
+        if let Some(m) = &wc.menu {
+            stats.interior_menu_calls += m.calls;
+            stats.interior_menu_fallbacks += m.fallbacks;
+        }
     }
     out.stats = stats;
     let Some((sol, depth, exact)) = result else { return out };

@@ -336,32 +336,7 @@ impl BatchedLeaf {
     /// Apply the node menu (if any) to a node's joint action lists.
     fn restrict(&mut self, battle: &Battle, hash: u64, rows: &mut Vec<Vec<Choice>>, cols: &mut Vec<Vec<Choice>>) {
         let Some(menu) = self.menu.as_mut() else { return };
-        let picks = match self.menu_memo.get(&hash) {
-            Some(p) => p.clone(),
-            None => {
-                self.menu_calls += 1;
-                let p = menu(battle, rows, cols);
-                self.menu_memo.insert(hash, p.clone());
-                p
-            }
-        };
-        let mut apply = |acts: &mut Vec<Vec<Choice>>, idx: Option<Vec<usize>>| {
-            let Some(idx) = idx else { return };
-            let mut kept: Vec<Vec<Choice>> = Vec::with_capacity(idx.len());
-            for i in idx {
-                match acts.get(i) {
-                    Some(a) if !kept.contains(a) => kept.push(a.clone()),
-                    Some(_) => {}
-                    None => {
-                        kept.clear();
-                        break;
-                    }
-                }
-            }
-            if kept.is_empty() { self.menu_fallbacks += 1 } else { *acts = kept }
-        };
-        apply(rows, picks.0);
-        apply(cols, picks.1);
+        apply_node_menu(menu, &mut self.menu_memo, &mut self.menu_calls, &mut self.menu_fallbacks, battle, hash, rows, cols);
     }
 
     /// Score every `(canonical_hash, state)` not yet in the memo, in one call.
@@ -402,10 +377,65 @@ impl BatchedLeaf {
     }
 }
 
-/// The leaf a solve runs on: a scalar closure or a [`BatchedLeaf`].
+/// Restrict `rows` / `cols` to the picks `menu` makes for this node
+/// (memoized per `hash`). An empty or out-of-range pick list keeps that
+/// side's full list and counts a fallback.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn apply_node_menu(
+    menu: &mut NodeMenuFn,
+    memo: &mut HashMap<u64, NodeMenu>,
+    calls: &mut u64,
+    fallbacks: &mut u64,
+    battle: &Battle,
+    hash: u64,
+    rows: &mut Vec<Vec<Choice>>,
+    cols: &mut Vec<Vec<Choice>>,
+) {
+    let picks = match memo.get(&hash) {
+        Some(p) => p.clone(),
+        None => {
+            *calls += 1;
+            let p = menu(battle, rows, cols);
+            memo.insert(hash, p.clone());
+            p
+        }
+    };
+    let mut apply = |acts: &mut Vec<Vec<Choice>>, idx: Option<Vec<usize>>| {
+        let Some(idx) = idx else { return };
+        let mut kept: Vec<Vec<Choice>> = Vec::with_capacity(idx.len());
+        for i in idx {
+            match acts.get(i) {
+                Some(a) if !kept.contains(a) => kept.push(a.clone()),
+                Some(_) => {}
+                None => {
+                    kept.clear();
+                    break;
+                }
+            }
+        }
+        if kept.is_empty() { *fallbacks += 1 } else { *acts = kept }
+    };
+    apply(rows, picks.0);
+    apply(cols, picks.1);
+}
+
+/// A leaf with the batched leaf's interior hooks, for solves driven from
+/// another module (the belief search's per-world continuation).
+pub(crate) trait NodeLeaf {
+    /// P1 value of a non-terminal or terminal state.
+    fn value(&mut self, battle: &Battle) -> f64;
+    /// Score a depth-limit frontier in one call (later `value`s read it).
+    fn prefetch(&mut self, states: &[(u64, &Battle)]);
+    /// Restrict an expanded interior move node's joint action lists.
+    fn restrict(&mut self, battle: &Battle, hash: u64, rows: &mut Vec<Vec<Choice>>, cols: &mut Vec<Vec<Choice>>);
+}
+
+/// The leaf a solve runs on: a scalar closure, a [`BatchedLeaf`], or a
+/// [`NodeLeaf`].
 enum LeafRef<'a> {
     Scalar(&'a mut dyn FnMut(&Battle) -> f64),
     Batched(&'a mut BatchedLeaf),
+    Hooked(&'a mut dyn NodeLeaf),
 }
 
 impl LeafRef<'_> {
@@ -413,6 +443,7 @@ impl LeafRef<'_> {
         match self {
             LeafRef::Scalar(f) => LeafRef::Scalar(&mut **f),
             LeafRef::Batched(b) => LeafRef::Batched(&mut **b),
+            LeafRef::Hooked(h) => LeafRef::Hooked(&mut **h),
         }
     }
 
@@ -420,6 +451,7 @@ impl LeafRef<'_> {
         match self {
             LeafRef::Scalar(f) => f(battle),
             LeafRef::Batched(b) => b.value(battle),
+            LeafRef::Hooked(h) => h.value(battle),
         }
     }
 }
@@ -856,8 +888,10 @@ fn solve(battle: &Battle, depth_remaining: u32, state: &mut SolverState) -> Solv
         }
     }
     if menu.is_none() && !battle.needs_replacements() {
-        if let LeafRef::Batched(leaf) = &mut state.leaf {
-            leaf.restrict(battle, node_hash, &mut row_choices, &mut col_choices);
+        match &mut state.leaf {
+            LeafRef::Batched(leaf) => leaf.restrict(battle, node_hash, &mut row_choices, &mut col_choices),
+            LeafRef::Hooked(leaf) => leaf.restrict(battle, node_hash, &mut row_choices, &mut col_choices),
+            LeafRef::Scalar(_) => {}
         }
     }
     if row_choices.is_empty() || col_choices.is_empty() {
@@ -1176,14 +1210,18 @@ impl<'a, 'b> MatrixGame for RecursiveGame<'a, 'b> {
         // memo). Skipped once the budget tripped; the iteration is discarded.
         if self.depth_remaining == 0 && !past_deadline(self.state) {
             let quiesce = self.state.cfg.leaf_after_replacements;
-            if let LeafRef::Batched(leaf) = &mut self.state.leaf {
+            if !matches!(self.state.leaf, LeafRef::Scalar(_)) {
                 let leaves: Vec<(u64, &Battle)> = frontier
                     .outcomes
                     .iter()
                     .filter(|o| !(quiesce && o.battle.needs_replacements()))
                     .map(|o| (o.hash, &o.battle))
                     .collect();
-                leaf.prefetch(&leaves);
+                match &mut self.state.leaf {
+                    LeafRef::Batched(leaf) => leaf.prefetch(&leaves),
+                    LeafRef::Hooked(leaf) => leaf.prefetch(&leaves),
+                    LeafRef::Scalar(_) => {}
+                }
             }
         }
         let mut acc = 0.0;
@@ -1292,12 +1330,20 @@ fn cell_frontier(
     Some(frontier)
 }
 
+/// The leaf of a [`CellCtx`]: a scalar closure (the plain recursive path),
+/// or a [`NodeLeaf`] whose interior nodes get node menus and whose
+/// depth-limit frontiers are scored in one call, as with a [`BatchedLeaf`].
+pub(crate) enum CellLeaf<'a> {
+    Scalar(&'a mut dyn FnMut(&Battle) -> f64),
+    Hooked(&'a mut dyn NodeLeaf),
+}
+
 /// One world's solver context for [`crate::belief`]: the frontier of a root
 /// cell, and its children solved by the recursive solver with this world's
-/// TT, stats and scalar leaf. Same code paths as [`RecursiveGame::payoff`].
+/// TT, stats and leaf. Same code paths as [`RecursiveGame::payoff`].
 pub(crate) struct CellCtx<'a> {
     pub cfg: &'a SolverConfig,
-    pub leaf: &'a mut dyn FnMut(&Battle) -> f64,
+    pub leaf: CellLeaf<'a>,
     pub tt: &'a mut HashMap<u64, SolvedNode>,
     pub stats: &'a mut SolverStats,
     pub nodes: &'a mut u64,
@@ -1307,7 +1353,10 @@ impl CellCtx<'_> {
     fn with_state<R>(&mut self, f: impl FnOnce(&mut SolverState) -> R) -> R {
         let mut state = SolverState {
             cfg: self.cfg,
-            leaf: LeafRef::Scalar(&mut *self.leaf),
+            leaf: match &mut self.leaf {
+                CellLeaf::Scalar(f) => LeafRef::Scalar(&mut **f),
+                CellLeaf::Hooked(h) => LeafRef::Hooked(&mut **h),
+            },
             tt: &mut *self.tt,
             nodes: *self.nodes,
             stats: &mut *self.stats,
@@ -1337,7 +1386,7 @@ impl CellCtx<'_> {
         })
     }
 
-    /// The scalar leaf (chance-limit fallback).
+    /// The leaf (chance-limit fallback).
     pub(crate) fn leaf(&mut self, battle: &Battle) -> f64 {
         self.with_state(|s| leaf_eval(s, battle))
     }
