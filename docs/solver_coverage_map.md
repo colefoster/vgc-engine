@@ -35,6 +35,7 @@ The 2026-10-20 bug was that `max_depth=2, node_budget=10000` ran for more than 6
   - Paths covered: exact, exact_hp, factored, anytime, compressed anytime and single-ply.
   - They assert latency of budget + 150 ms, legal policies that sum to 1, deterministic replay-budget results, and that the GIL is released.
 - On 1031 real positions, the maximum overrun was **0.5 ms** for the served config (1500 ms) and **38 ms** for exact depth 2 (2000 ms).
+- 2026-12-05: cells whose chance sites are mostly speed ties (the README's four Protect-only Rillaboom) spent their time splitting boxes in the compressed enumerator, which replays nothing and so never ticked; they overran by about 0.9 s. The box loop now checks the deadline every 64 boxes. The remaining overrun on that position is freeing the box heap, about 10 ms on an M-series Mac and 50 ms on unraid at a 300 ms budget. Without a deadline that heap grows without bound (1.8 M boxes in 300 ms).
 
 ## Brute-force agreement (generated small endgames)
 

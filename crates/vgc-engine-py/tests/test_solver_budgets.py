@@ -92,3 +92,25 @@ def test_single_ply_solve_endgame_time_budget():
     r = vgc_engine.solve_endgame(b, lambda obs: [0.0] * len(obs), time_budget_ms=50)
     assert time.perf_counter() - t0 < 0.05 + SLACK_S
     assert r["truncated"] and r["truncation_reason"] == "deadline" and r["value"] is None
+
+
+def test_readme_speed_tie_example_respects_time_budget():
+    # The README example: every cell is speed ties only. The compressed
+    # enumerator's box splitting never checked the deadline and overran a
+    # 300 ms budget by ~0.9 s (2026-12-05).
+    import json
+
+    team = json.dumps([{"species": "rillaboom", "moves": ["protect"]}] * 2)
+    b = vgc_engine.Battle.from_teams(team, team, format="gen9doublescustomgame", seed=7)
+    t0 = time.perf_counter()
+    r = vgc_engine.solve_endgame_anytime(b, time_budget_ms=300)
+    el = time.perf_counter() - t0
+    assert el < 0.3 + SLACK_S, el
+    assert r["elapsed_ms"] < 300 + SLACK_S * 1000, r["elapsed_ms"]
+    _assert_well_formed(b, r)
+    t0 = time.perf_counter()
+    w = vgc_engine.solve_endgame_worlds([b, b.clone()], side="p1", time_budget_ms=300)
+    el = time.perf_counter() - t0
+    assert el < 0.3 + SLACK_S, el
+    for world in w["worlds"]:
+        assert world["elapsed_ms"] <= world["budget_ms"] + SLACK_S * 1000, world

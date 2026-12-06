@@ -480,6 +480,10 @@ pub(crate) fn enumerate(
         let mut spent = 0u64;
         let mut fpos = vec![0usize; flat.len()];
         loop {
+            // Contexts whose corners are all memoized replay (and tick) nothing.
+            if budget::check().is_some() {
+                return Ok(OutcomeFrontier::aborted());
+            }
             let mut local: Vec<Site> = sites.clone();
             for (k, &i) in flat.iter().enumerate() {
                 local[i] = sites[i].pinned(fpos[k] as u16);
@@ -580,6 +584,10 @@ fn check_box(
     for k in 1..(1u64 << gs.len()) {
         if stop() {
             return BoxCheck::Stop;
+        }
+        // Memoized corners skip `look`'s tick.
+        if k % 256 == 0 && budget::check().is_some() {
+            return BoxCheck::Abort;
         }
         let mask = k ^ (k >> 1);
         let Some(h) = look(&corner(mask)) else { return BoxCheck::Abort };
@@ -1029,7 +1037,16 @@ fn compressed_pass(
         }
         heap.push(bx);
     };
+    let mut pops = 0u32;
     'boxes: while let Some(bx) = heap.pop() {
+        // Splitting non-chain boxes and re-checking memoized corners replay
+        // nothing, so `look`'s tick never runs; a cell with many non-chain
+        // sites (speed ties) spent ~1 s here past the deadline. Every 64th
+        // pop: reading the clock on each one was ~14% of this loop.
+        pops = pops.wrapping_add(1);
+        if pops % 64 == 0 && budget::check().is_some() {
+            return None;
+        }
         if bx.wit.is_some() {
             witnessed -= bx.mass;
         }
@@ -1127,7 +1144,11 @@ fn compressed_pass(
     }
     // Leftover boxes: a witnessed box keeps its mass on its witness's state
     // (not exact, so reported dropped); the rest is dropped.
-    for bx in heap {
+    for (k, bx) in heap.into_iter().enumerate() {
+        // O(boxes x memo): can be ~10^5 boxes left after a cell stops early.
+        if k % 256 == 0 && budget::check().is_some() {
+            return None;
+        }
         let inside = |c: &Vec<u16>| c.iter().zip(&bx.iv).all(|(&v, &(lo, hi))| lo <= v && v <= hi);
         let h = bx.wit.as_ref().and_then(|w| memo.get(w)).or_else(|| memo.iter().filter(|(c, _)| inside(c)).min_by(|a, b| a.0.cmp(b.0)).map(|(_, h)| h));
         if let Some(h) = h {

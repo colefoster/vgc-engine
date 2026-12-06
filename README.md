@@ -94,7 +94,7 @@ sol["truncated"], sol["truncation_reason"], sol["elapsed_ms"]
 
 # Same budget split across sampled opponent sets (e.g. from position_from_replay).
 w = vgc_engine.solve_endgame_worlds([b, b.clone()], side="p1", time_budget_ms=1500)
-w["chosen"], w["chosen_ev_own"], w["robust"]
+w["chosen"], w["chosen_ev_own"], w["robust"]   # None until some world finishes depth 1
 ```
 
 CLI and Rust tests (with `VGC_DEX_DIR` set):

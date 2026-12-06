@@ -186,3 +186,30 @@ fn single_ply_solve_turn_respects_deadline() {
     assert!(el < budget + SLACK, "{el:?}");
     assert_eq!(r.err(), Some(vgc_solver::StopReason::Deadline));
 }
+
+/// The README example: four Protect-only Rillaboom at full HP. Every cell is
+/// speed ties and nothing else, so the compressed enumerator spends its time
+/// splitting boxes, not replaying. That work never ticked the budget and ran
+/// ~0.9 s past a 300 ms or 1500 ms deadline (2026-12-05).
+#[test]
+fn speed_tie_cell_respects_deadline_compressed() {
+    let team = r#"[{"species":"rillaboom","moves":["protect"]},{"species":"rillaboom","moves":["protect"]}]"#;
+    let b = Battle::new(
+        BattleConfig { format: Format::Doubles, seed: 7 },
+        TeamBuilder::from_json(team).unwrap(),
+        TeamBuilder::from_json(team).unwrap(),
+    );
+    for ms in [50, 300] {
+        let budget = Duration::from_millis(ms);
+        let cfg = SolverConfig {
+            max_depth: 16,
+            node_budget: u64::MAX,
+            chance_compression: Some(ChanceCompression::default()),
+            deadline: Some(Instant::now() + budget),
+            ..SolverConfig::default()
+        };
+        let (r, el) = run(&b, &cfg, true);
+        assert!(el < budget + SLACK, "{ms} ms budget took {el:?}");
+        assert_well_formed(&b, &r);
+    }
+}
