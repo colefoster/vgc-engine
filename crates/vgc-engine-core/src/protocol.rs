@@ -410,6 +410,33 @@ pub struct ProtocolLog {
     /// `>player p1` (one `sendUpdates` per input line,
     /// sim/battle-stream.ts:58-67).
     pub(crate) cuts: Vec<usize>,
+    /// PS `>reseed` sent at a stop the session replays through (team
+    /// preview, a mid-turn switch request): `(sync index, rng)`. When the
+    /// battle reaches that stop, `p_sync_cold` swaps in the new RNG, so
+    /// draws before the stop keep the old stream and draws after it use the
+    /// new one, as in PS (sim/battle.ts:371-374 at 4d52ec0f).
+    pub(crate) reseeds: Vec<(usize, crate::Rng)>,
+}
+
+thread_local! {
+    /// Reseeds for the log the next `p_init` on this thread creates: the
+    /// PS session rebuilds the battle when team preview ends, and a reseed
+    /// sent at preview must reach that rebuilt battle's preview stop.
+    static BUILD_RESEEDS: std::cell::RefCell<Vec<(usize, crate::Rng)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Run `f` (a battle build) with `reseeds` handed to the protocol log it
+/// creates; reseeds the build never takes are dropped.
+pub(crate) fn build_with_reseeds<R>(reseeds: Vec<(usize, crate::Rng)>, f: impl FnOnce() -> R) -> R {
+    BUILD_RESEEDS.with(|r| *r.borrow_mut() = reseeds);
+    let out = f();
+    BUILD_RESEEDS.with(|r| r.borrow_mut().clear());
+    out
+}
+
+/// The reseeds [`build_with_reseeds`] set for this build (once).
+pub(crate) fn take_build_reseeds() -> Vec<(usize, crate::Rng)> {
+    BUILD_RESEEDS.with(|r| std::mem::take(&mut *r.borrow_mut()))
 }
 
 /// One input stop: PS's update/request boundary.
@@ -626,6 +653,7 @@ impl ProtocolLog {
             exact_hp: false,
             sync: Vec::new(),
             cuts: Vec::new(),
+            reseeds: Vec::new(),
         }
     }
 

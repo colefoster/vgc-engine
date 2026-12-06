@@ -83,7 +83,12 @@ pub struct PsSession {
     /// Per side, what the caller says that side knows about opponent mons
     /// beyond its stream (opponent team index, reveal): [`PsSession::observe`].
     reveals: [Vec<(usize, crate::ps_observe::Reveal)>; 2],
+    /// A `>reseed` sent at team preview, for the battle built when preview ends.
+    preview_reseed: Option<crate::Rng>,
 }
+
+/// The line PS's `resetRNG` adds (sim/battle.ts:373 at 4d52ec0f).
+pub const RESEED_MESSAGE: &str = "|message|The battle's RNG was reset.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Answer {
@@ -124,6 +129,7 @@ impl PsSession {
             input_log: Vec::new(),
             ended: false,
             reveals: [Vec::new(), Vec::new()],
+            preview_reseed: None,
         };
         let line = s.stop.line;
         let b = s.take_base();
@@ -414,10 +420,44 @@ impl PsSession {
         self.end_with(lines, winner);
     }
 
-    /// PS `>reseed` (sim/battle.ts:360-363): the battle draws from `rng`
-    /// from here on.
+    /// PS `>reseed` (sim/battle-stream.ts:113-117 -> `resetRNG`,
+    /// sim/battle.ts:371-374 at 4d52ec0f): every draw from this point on
+    /// comes from `rng`, and all four streams get PS's
+    /// `|message|The battle's RNG was reset.` as their own update (the
+    /// write's `sendUpdates`, sim/battle-stream.ts:46).
+    ///
+    /// At team preview the battle built when preview ends takes `rng` at
+    /// its preview stop. At a mid-turn switch request the turn replays from
+    /// its start, so the reseed is recorded at that stop and applied when
+    /// the replay reaches it: the draws the streams already showed stay.
+    /// The committed [`PsSession::battle`] is the turn start there, so its
+    /// RNG changes only once the turn is through.
     pub fn reseed(&mut self, rng: crate::Rng) {
-        self.base.rng = rng;
+        match self.stop.kind {
+            _ if self.ended => self.base.rng = rng,
+            SyncKind::Move | SyncKind::Replace(_) => self.base.rng = rng,
+            SyncKind::TeamPreview => {
+                self.preview_reseed = Some(rng.clone());
+                self.base.rng = rng;
+            }
+            SyncKind::MidTurn(_) => {
+                let (line, kind) = (self.stop.line, self.stop.kind);
+                let at = self
+                    .shown
+                    .as_ref()
+                    .and_then(|b| b.protocol_log())
+                    .and_then(|l| l.sync_points().iter().rposition(|s| s.line == line && s.kind == kind))
+                    .expect("a mid-turn stop is a sync point of the replay shown");
+                if let Some(l) = self.base.protocol.log_mut() {
+                    l.reseeds.retain(|(i, _)| *i != at);
+                    l.reseeds.push((at, rng));
+                }
+            }
+        }
+        self.raw.push(RESEED_MESSAGE.to_string());
+        for st in &mut self.streams {
+            st.push(RESEED_MESSAGE.to_string());
+        }
     }
 
     fn take_base(&mut self) -> Battle {
@@ -439,7 +479,11 @@ impl PsSession {
                     Some(Answer::Team(t)) => t.clone(),
                     _ => Vec::new(),
                 });
-                let mut b = (self.builder)(Some(&picks));
+                // The preview stop is the built battle's first sync point.
+                let mut b = match self.preview_reseed.take() {
+                    Some(rng) => crate::protocol::build_with_reseeds(vec![(0, rng)], || (self.builder)(Some(&picks))),
+                    None => (self.builder)(Some(&picks)),
+                };
                 b.decision_phases = true;
                 b.ally_targets = self.base.ally_targets;
                 let k0 = 1;

@@ -2734,6 +2734,7 @@ impl Battle {
     pub(crate) fn p_init(&mut self, opts: &ProtocolOptions, format_id: &str) {
         self.ps_no_maybe_trap = crate::format_rules::lacks_obtainable_abilities(format_id);
         let mut log = ProtocolLog::new(opts);
+        log.reseeds = crate::protocol::take_build_reseeds();
         log.champions_hp = crate::format_rules::is_champions_format(format_id) || self.champions;
         for side in [SideRef::P1, SideRef::P2] {
             let s = side as usize;
@@ -2825,8 +2826,16 @@ impl Battle {
             SyncKind::MidTurn(f) | SyncKind::Replace(f) => RequestKind::Switch(f),
         };
         let reqs = self.ps_requests(rk);
+        let mut reseed = None;
         if let Some(l) = self.protocol.log_mut() {
             l.add_sync(kind, reqs);
+            let at = l.sync.len() - 1;
+            if let Some(k) = l.reseeds.iter().position(|(i, _)| *i == at) {
+                reseed = Some(l.reseeds.swap_remove(k).1);
+            }
+        }
+        if let Some(rng) = reseed {
+            self.rng = rng;
         }
     }
 
