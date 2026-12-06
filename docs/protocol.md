@@ -127,8 +127,12 @@ A clone copies the PRNG state, so a clone stepped with the same choices
 rolls the same dice as the original. `Battle::reseed(seed)` (Python
 `b.reseed(seed)` or `b.clone(seed=seed)`) gives a battle a fresh stream:
 Splitmix restarts at `seed`, and a `ps_seed` battle stays on PS's PRNG with
-the same backend, like PS's `>reseed`. The construction `seed` and
-`canonical_hash()` stay the same.
+the same backend, like Showdown's `Battle.resetRNG`. The construction `seed`
+and `canonical_hash()` stay the same. On a `ps_session` battle, Python
+`reseed` works at a move request or an end-of-turn switch request and raises
+ValueError at team preview or a mid-turn switch request: the session rebuilds
+or replays that turn from an earlier battle, so the new stream would be lost
+or would reroll draws the streams already showed.
 
 ## Ordering
 

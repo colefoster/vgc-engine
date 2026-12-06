@@ -89,7 +89,6 @@ p1 = [b.legal_choices(0, s)[0] for s in (0, 1)]
 p2 = [b.legal_choices(1, s)[0] for s in (0, 1)]
 
 branch = b.clone()                  # independent copy; same PRNG state, same dice
-rollout = b.clone(seed=1)           # independent copy with its own dice (or b.reseed(1))
 result = branch.step_move(p1, p2)   # "continue" | "p1_win" | "p2_win" | "tie"
 # Raises ValueError for lists that can't be a turn, like two actions for one slot.
 # step_move(p1, p2, strict=True) also requires every action to be legal.

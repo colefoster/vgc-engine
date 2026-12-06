@@ -11,6 +11,7 @@ import random
 import pytest
 import vgc_engine
 
+import test_session
 from test_position import drive, norm, session
 
 P1 = json.dumps([{"species": "garchomp", "level": 50, "moves": ["dragonclaw"]}] * 2)
@@ -85,8 +86,7 @@ def test_ps_session_reseed_drives_the_session():
     outs = []
     for s in (None, 5, 5, 6):
         b = session()
-        # Past team preview: the session rebuilds the battle when preview
-        # ends, so a reseed before that does not stick (as with `>reseed`).
+        # Past team preview, at turn 1's move request.
         drive(b, random.Random(3), rounds=1)
         if s is not None:
             b.reseed(s)
@@ -95,3 +95,34 @@ def test_ps_session_reseed_drives_the_session():
         outs.append(norm(b.player_stream("omniscient")))
     assert outs[1] == outs[2]
     assert len({tuple(o) for o in outs}) == 3
+
+
+def test_ps_session_refuses_team_preview_and_mid_turn_stops():
+    ps_battle()  # skip without ps-rng
+    b = test_session.session()
+    before = b.ps_seed
+    # Team preview: the session rebuilds the battle when preview ends.
+    with pytest.raises(ValueError, match="team preview"):
+        b.reseed(5)
+    assert b.ps_seed == before
+    b.choose("p1", "team 3412")
+    b.choose("p2", "team 1234")
+    # Turn 1: Rillaboom U-turns and the turn stops for p1's switch. The
+    # session replays the turn from its start, so a reseed here would reroll
+    # the U-turn damage the streams already showed.
+    assert b.choose("p1", "move 3 1, move 3") is None
+    assert b.choose("p2", "move 2 2, move 1 2") is None
+    assert json.loads(b.request("p1"))["forceSwitch"] == [True, False]
+    shown = norm(b.player_stream("omniscient"))
+    with pytest.raises(ValueError, match="mid-turn"):
+        b.reseed(5)
+    assert b.choose("p1", "switch 3") is None
+    unreseeded = test_session.session()
+    for side, c in (("p1", "team 3412"), ("p2", "team 1234"), ("p1", "move 3 1, move 3"),
+                    ("p2", "move 2 2, move 1 2"), ("p1", "switch 3")):
+        unreseeded.choose(side, c)
+    after = norm(b.player_stream("omniscient"))
+    assert after[:len(shown)] == shown
+    assert after == norm(unreseeded.player_stream("omniscient"))
+    # Turn 2's move request: allowed.
+    b.reseed(5)
