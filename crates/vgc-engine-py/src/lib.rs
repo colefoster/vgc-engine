@@ -951,8 +951,36 @@ impl PyBattle {
     /// Deep-copy the battle into an independent `Battle`. Mutating the
     /// clone (or the original) never affects the other — for MCTS-style
     /// state branching in mimikyu.
-    fn clone(&self) -> Self {
-        Self { inner: self.inner.clone(), session: None, report: self.report.clone() }
+    ///
+    /// The clone copies the PRNG state too, so stepping it with the same
+    /// choices rolls the same dice as the original. Pass `seed` to give the
+    /// clone its own stream (same as `clone()` then `reseed(seed)`), which is
+    /// what a search that rolls out from the current position wants.
+    #[pyo3(signature = (seed = None))]
+    fn clone(&self, seed: Option<u64>) -> Self {
+        let mut inner = self.inner.clone();
+        if let Some(s) = seed {
+            inner.reseed(s);
+        }
+        Self { inner, session: None, report: self.report.clone() }
+    }
+
+    /// Replace the battle's PRNG with a fresh stream from `seed`. A plain
+    /// Splitmix battle restarts at `seed`; a `ps_seed` battle stays on PS's
+    /// PRNG with the same backend (Sodium: `sodium,<seed as 32 hex digits>`,
+    /// Gen5: the four big-endian 16-bit words of `seed`), like PS's
+    /// `>reseed`. The `seed` property keeps the construction seed, and
+    /// the Rust `canonical_hash` does not change. Same seed on equal states gives
+    /// the same playout. On a `ps_session` battle still at team preview the
+    /// reseed does not stick: the session rebuilds the battle from its
+    /// construction seed when preview ends (the same holds for `>reseed`).
+    fn reseed(&mut self, seed: u64) {
+        self.inner.reseed(seed);
+        if let Some(sess) = self.session.as_mut() {
+            let mut rng = sess.battle().rng().clone();
+            rng.reseed(seed);
+            sess.reseed(rng);
+        }
     }
 
     /// `copy.deepcopy(battle)` support — same as `clone()`. The `_memo`
