@@ -62,8 +62,9 @@ fn same_reseed_reproduces_and_keeps_the_hash() {
 
 #[test]
 fn reseed_keeps_the_rng_family() {
+    // Start elsewhere so a reseed that kept the old state would fail.
     let mut b = battle(1);
-    b.set_rng(Rng::ps_gen5([1, 2, 3, 4]));
+    b.set_rng(Rng::ps_gen5([9, 9, 9, 9]));
     b.reseed(0x0001_0002_0003_0004);
     let mut want = battle(1);
     want.set_rng(Rng::ps_gen5([1, 2, 3, 4]));
@@ -88,7 +89,12 @@ fn reseed_on_a_ps_battle_stays_on_ps() {
         b.reseed(s);
         assert!(b.rng().is_ps());
         let got = b.rng_mut().ps_mut().unwrap().seed_string();
-        assert!(got.starts_with(want), "{got} vs {want}");
+        if want.starts_with("sodium,") {
+            // seed_string prints the full 64-digit key: the 32 given, then zeros.
+            assert_eq!(got, format!("{want:0<71}"));
+        } else {
+            assert_eq!(got, want);
+        }
 
         let mut fresh = battle(1);
         fresh.set_rng(Rng::ps(want).unwrap());

@@ -293,7 +293,8 @@ impl PsRng {
     }
 
     /// Restart the stream from `seed`, like PS `Battle.resetRNG(seed)`
-    /// (sim/battle.ts:360, `this.prng = new PRNG(seed)`). The backend kind
+    /// (sim/battle.ts:371-374 at 4d52ec0f, `this.prng = new PRNG(seed)`;
+    /// PS also logs `|message|The battle's RNG was reset.`). The backend kind
     /// stays: a Sodium stream restarts as `sodium,<seed as 32 hex digits>`,
     /// a Gen5 one as the four big-endian u16s of `seed`. The draw count
     /// restarts at 0; the trace (if on) and its turn label carry over.
