@@ -123,6 +123,13 @@ draws no random numbers and changes no state: a logged and an unlogged
 battle with the same seed and choices stay identical (unit test
 `logging_does_not_change_the_battle_or_its_snapshots`).
 
+A clone copies the PRNG state, so a clone stepped with the same choices
+rolls the same dice as the original. `Battle::reseed(seed)` (Python
+`b.reseed(seed)` or `b.clone(seed=seed)`) gives a battle a fresh stream:
+Splitmix restarts at `seed`, and a `ps_seed` battle stays on PS's PRNG with
+the same backend, like PS's `>reseed`. The construction `seed` and
+`canonical_hash()` stay the same.
+
 ## Ordering
 
 The engine resolves some things in a different order from PS. The log puts

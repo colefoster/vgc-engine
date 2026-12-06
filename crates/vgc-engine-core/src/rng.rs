@@ -640,6 +640,24 @@ impl Rng {
         crate::ps_rng::PsRng::from_seed_str(seed).map(Self::Ps)
     }
 
+    /// Restart the stream from `seed`, keeping the PRNG family:
+    /// - `Ps` stays `Ps` on the same backend ([`crate::ps_rng::PsRng::reseed`]),
+    ///   so PS draw semantics hold for the rest of the battle;
+    /// - `PsGen5` restarts from the four big-endian u16s of `seed`;
+    /// - every other variant (`Splitmix`, and the oracle / recording harness
+    ///   modes, which have no meaning past a reseed) becomes `Splitmix(seed)`.
+    pub fn reseed(&mut self, seed: u64) {
+        match self {
+            #[cfg(feature = "ps-rng")]
+            Rng::Ps(p) => p.reseed(seed),
+            Rng::PsGen5(_) => {
+                let q = [(seed >> 48) as u16, (seed >> 32) as u16, (seed >> 16) as u16, seed as u16];
+                *self = Rng::PsGen5(PsGen5Rng::new(q));
+            }
+            _ => *self = Rng::Splitmix(seed),
+        }
+    }
+
     /// `OracleKeyed` only: the table holds a pinned roll for the next damage
     /// draw under the current move context. The draw then needs neither the
     /// `(lo, hi)` hint nor the recorded segments (both only feed a miss), so

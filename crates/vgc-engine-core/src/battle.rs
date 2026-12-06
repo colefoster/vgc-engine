@@ -1841,6 +1841,18 @@ impl Battle {
         self.restore_rng(rng);
     }
 
+    /// Give the battle a fresh PRNG stream from `seed` (see [`Rng::reseed`]
+    /// for what each RNG kind becomes). `clone()` copies the PRNG state, so a
+    /// clone rolls the same dice as the original; reseed each clone a search
+    /// rolls out from so it does not see the real game's future rolls.
+    ///
+    /// [`Battle::seed`] keeps the construction seed: it is part of
+    /// [`Battle::canonical_hash`], and a reseeded clone must hash like its
+    /// source. Same `seed` on equal states gives the same playout.
+    pub fn reseed(&mut self, seed: u64) {
+        self.rng.reseed(seed);
+    }
+
     /// Battle-end state. `None` if the battle has not ended yet;
     /// `Some(None)` for a draw (both sides simultaneously fully fainted);
     /// `Some(Some(side))` for that side as the winner. Matches the
@@ -62502,3 +62514,7 @@ mod trap_tests;
 #[cfg(test)]
 #[path = "battle_ally_targets_tests.rs"]
 mod ally_targets_tests;
+
+#[cfg(test)]
+#[path = "battle_reseed_tests.rs"]
+mod reseed_tests;

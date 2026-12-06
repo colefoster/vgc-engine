@@ -292,6 +292,24 @@ impl PsRng {
         }
     }
 
+    /// Restart the stream from `seed`, like PS `Battle.resetRNG(seed)`
+    /// (sim/battle.ts:360, `this.prng = new PRNG(seed)`). The backend kind
+    /// stays: a Sodium stream restarts as `sodium,<seed as 32 hex digits>`,
+    /// a Gen5 one as the four big-endian u16s of `seed`. The draw count
+    /// restarts at 0; the trace (if on) and its turn label carry over.
+    pub fn reseed(&mut self, seed: u64) {
+        self.backend = match self.backend {
+            PsBackend::Gen5(_) => PsBackend::Gen5(seed),
+            PsBackend::Sodium(_) => {
+                let mut key = [0u8; 32];
+                key[8..16].copy_from_slice(&seed.to_be_bytes());
+                PsBackend::Sodium(key)
+            }
+        };
+        self.draws = 0;
+        self.window = None;
+    }
+
     /// PS `getSeed()` string for the current state.
     pub fn seed_string(&self) -> String {
         match self.backend {
