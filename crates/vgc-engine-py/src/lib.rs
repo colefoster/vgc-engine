@@ -974,26 +974,20 @@ impl PyBattle {
     /// `Battle.resetRNG`. The `seed` property keeps the construction seed.
     /// Same seed on equal states gives the same playout.
     ///
-    /// A `ps_session` battle can be reseeded only at a turn's move request or
-    /// an end-of-turn switch request. At team preview or a mid-turn switch
-    /// request (U-turn, Eject Button, ...) it raises ValueError: the session
-    /// rebuilds or replays that turn from a battle it built earlier, so the
-    /// new stream would be dropped or would reroll draws the streams already
-    /// showed.
+    /// On a `ps_session` battle this is Showdown's `>reseed`: it works at any
+    /// stop, every draw from that point on uses the new stream, and each
+    /// stream gets `|message|The battle's RNG was reset.`. At team preview the
+    /// battle that starts after preview uses it. At a mid-turn switch request
+    /// (U-turn, Eject Button, ...) the draws already shown stay; the battle
+    /// object is the turn start there, so its PRNG (and `ps_seed`) changes
+    /// once the turn is through.
     fn reseed(&mut self, seed: u64) -> PyResult<()> {
         if let Some(sess) = self.session.as_mut() {
-            use core::protocol::SyncKind;
-            match sess.stop_kind() {
-                SyncKind::TeamPreview | SyncKind::MidTurn(_) => {
-                    return Err(PyValueError::new_err(
-                        "reseed on a ps_session battle needs a move or end-of-turn switch request, not team preview or a mid-turn switch",
-                    ));
-                }
-                SyncKind::Move | SyncKind::Replace(_) => {}
-            }
             let mut rng = sess.battle().rng().clone();
             rng.reseed(seed);
             sess.reseed(rng);
+            self.inner = sess.battle().clone_with_log();
+            return Ok(());
         }
         self.inner.reseed(seed);
         Ok(())
