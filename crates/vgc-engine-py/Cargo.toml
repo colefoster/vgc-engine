@@ -1,6 +1,7 @@
 [package]
 name = "vgc-engine-py"
-version.workspace = true
+# Keep equal to pyproject.toml: it is what vgc_engine.__version__ reports.
+version = "0.8.0"
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true

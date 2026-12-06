@@ -845,7 +845,7 @@ dependencies = [
 
 [[package]]
 name = "vgc-engine-py"
-version = "0.0.1"
+version = "0.8.0"
 dependencies = [
  "bincode",
  "pyo3",
@@ -871,6 +871,7 @@ version = "0.0.1"
 dependencies = [
  "serde_json",
  "vgc-engine-core",
+ "vgc-engine-replay",
 ]
 
 [[package]]
