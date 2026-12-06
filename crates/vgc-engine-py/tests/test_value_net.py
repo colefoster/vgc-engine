@@ -3,8 +3,10 @@ solver leaf (`vgc_solver::value_net`, docs/solver/value-net.md)."""
 import json
 import struct
 
-import numpy as np
 import pytest
+
+# numpy is a test-only dependency (CI installs it); skip rather than abort collection.
+np = pytest.importorskip("numpy")
 
 import vgc_engine
 
