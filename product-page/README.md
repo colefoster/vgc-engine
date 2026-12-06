@@ -30,8 +30,9 @@ The old ash vhost (`deploy.json`, `ship`) is retired.
 
 ## Status source
 
-Status and numbers come from `docs/accuracy/2026-10-11-accuracy-report.md`,
-`docs/releases.md` (0.6.0), `docs/accuracy/2026-11-05-parity-rounds.md`, `docs/solver_coverage_map.md`, `docs/PLAN.md`, `docs/finish-line-2026-10-06.md`
+Status and numbers come from `docs/accuracy/2026-12-01-parity-rounds.md`,
+`docs/accuracy/2026-12-03-regmd.md`, `docs/perf/2026-12-perf-recovery.md`,
+`docs/releases.md` (0.8.0), `docs/solver_coverage_map.md`, `docs/PLAN.md`, `docs/finish-line-2026-10-06.md`
 and `README.md`. Update the evidence section when those change. The
-quickstart's install block was verified from a fresh clone at 0.6.0 on
-macOS arm64 (2026-11-28); re-verify it when the build changes.
+quickstart's install block was verified from a fresh clone at 0.8.0 on
+macOS arm64 (2026-12-05); re-verify it when the build changes.

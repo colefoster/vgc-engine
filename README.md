@@ -39,7 +39,7 @@ cargo build --release -p vgc-engine-cli --bin vgc
 ./target/release/vgc calc chomp rillaboom eq
 ```
 
-Verified from a fresh clone at 0.6.0 on macOS arm64 with Python 3.9 and 3.13 (2026-11-28). On Linux, CI runs `cargo test`, and wheels for x86_64 serving hosts are built natively with `--features ps-rng` (see [`docs/releases.md`](docs/releases.md)). A wheel built without the flag is missing the Showdown-RNG entry points that bots and replay tooling call.
+Verified from a fresh clone at 0.8.0 on macOS arm64 with Python 3.9.6 and 3.13.18 (2026-12-05). On Linux, CI runs `cargo test` and the Python tests on 3.9 and 3.13, and wheels for x86_64 serving hosts are built natively with `--features ps-rng` (see [`docs/releases.md`](docs/releases.md)). A wheel built without the flag is missing the Showdown-RNG entry points that bots and replay tooling call.
 
 ## Status
 
@@ -102,7 +102,7 @@ CLI and Rust tests (with `VGC_DEX_DIR` set):
 ```sh
 ./target/release/vgc survives chomp lando eq
 ./target/release/vgc outspeeds chomp lando
-cargo test --workspace --exclude vgc-engine-py    # what CI runs
+cargo test --workspace --exclude vgc-engine-py    # what CI runs for Rust
 cargo test -p vgc-engine-core --features chance
 ```
 

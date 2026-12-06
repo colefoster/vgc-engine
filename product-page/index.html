@@ -56,7 +56,7 @@
         <a class="btn btn-primary" href="#quickstart">Read the quickstart</a>
         <a class="btn btn-ghost" href="https://github.com/colefoster/vgc-engine">View on GitHub</a>
       </div>
-      <p class="hero-note">Pokémon Showdown is the compatibility oracle. On a sealed sample of 1,300 real Reg M-C ladder battles, 99.8% replay identically to Showdown on its own PRNG, and 99.7% of fresh random legal games replay byte for byte. Good enough for local self-play, not yet a replacement for Showdown as the final evaluator. <a href="#evidence">See the evidence.</a></p>
+      <p class="hero-note">Pokémon Showdown is the compatibility oracle. At 0.7.0, on a sealed sample of 1,300 real Reg M-C ladder battles, 99.8% replayed identically to Showdown on its own PRNG (98.9% with outcomes forced), and 99.7% of fresh random legal games replayed byte for byte. Good enough for local self-play, not yet a replacement for Showdown as the final evaluator. <a href="#evidence">See the evidence.</a></p>
     </div>
 
     <figure class="hero-figure" aria-labelledby="hero-fig-cap">
@@ -358,7 +358,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
       <p class="sr-only" aria-live="polite" id="copy-live"></p>
     </div>
 
-    <p class="fine">Verified on macOS arm64 with Python 3.9 and 3.13 from a fresh clone of <code>main</code> at 0.6.0 (2026-11-28). On Linux, CI runs <code>cargo test</code>, and wheels for x86_64 serving hosts are built natively with <code>--features ps-rng</code>.</p>
+    <p class="fine">Verified on macOS arm64 with Python 3.9.6 and 3.13.18 from a fresh clone of <code>main</code> at 0.8.0 (2026-12-05). On Linux, CI runs <code>cargo test</code> and the Python tests on 3.9 and 3.13, and wheels for x86_64 serving hosts are built natively with <code>--features ps-rng</code>.</p>
 
     <div class="cta-strip">
       <p>Full build notes, the Python API and protocol docs live in the repo.</p>
@@ -389,11 +389,11 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
   <div class="wrap">
     <p class="kicker">06 · Evidence ledger</p>
     <h2 id="ev-title">What has been measured, and what hasn't passed yet.</h2>
-    <p class="section-lede">Every number here comes from a document in the repo, labelled by when it was measured. The headline: <strong>99.8% of a sealed sample of real Reg M-C battles, and 99.7% of fresh random legal games, replay exactly as on Showdown. That is good enough for local self-play. The original phase gates are still formally open, and Showdown stays the final evaluator.</strong></p>
+    <p class="section-lede">Every number here comes from a document in the repo, labelled by when it was measured. The headline: <strong>at 0.7.0, 98.9–99.8% of a sealed sample of real Reg M-C battles, and 99.7% of fresh random legal games, replayed exactly as on Showdown. That is good enough for local self-play. The original phase gates are still formally open, and Showdown stays the final evaluator.</strong></p>
 
     <div class="ledger">
       <div class="ledger-col">
-        <h3><span class="tag tag-current">Current</span> Parity rounds, 2026-12-01</h3>
+        <h3><span class="tag tag-current">Current</span> Parity rounds, 2026-12-01 (0.7.0, Showdown <code>16db150a</code>)</h3>
         <ul class="ledger-list">
           <li><span class="big">99.8%</span><span>of 1,300 real Reg M-C ladder battles (Nov 20-29) in a <strong>sealed</strong> sample replay identically on Showdown's own PRNG. 98.9% with every random outcome forced to match.</span></li>
           <li><span class="big">99.73%</span><span>of fresh batches of uniform random legal Reg M-C games replay byte-identically: logs, both sides' requests and the end record. Up from 97.3% at 0.6.0.</span></li>
@@ -416,7 +416,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
         <p class="ledger-p"><a href="https://github.com/colefoster/vgc-engine/blob/main/docs/accuracy/2026-12-03-regmd.md">Reg M-D report</a></p>
         <h3 class="mt">Release 0.7.0</h3>
         <ul class="ledger-list">
-          <li><span class="big">PRNG order</span><span>fixes from six fuzz rounds, Showdown's own suite and real replays, and Showdown's PRNG draw order. Same-seed results change.</span></li>
+          <li><span class="big">682 fixes</span><span>for Showdown differences found in six fuzz rounds, Showdown's suite and real replays; draws now follow Showdown's PRNG order. Same-seed results change. About 41% more time per step than 0.6.0, mostly recovered since.</span></li>
         </ul>
         <h3 class="mt">Release 0.6.0</h3>
         <ul class="ledger-list">
@@ -492,7 +492,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
       <section class="rm-col rm-next" aria-labelledby="rm-next">
         <h3 id="rm-next">In progress</h3>
         <ul>
-          <li>The remaining 1–2% of divergent battles: added types, batched double switches, contact-ability procs</li>
+          <li>The remaining ~0.3% of fresh random games that differ from Showdown, each from a rare one-off interaction</li>
           <li>Re-measuring accuracy on fresh samples after each engine change</li>
           <li>A build that doesn't need a separate dex download, then published wheels</li>
           <li>Agreeing a representative workload for the performance gate</li>
@@ -518,7 +518,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
     <h2 id="faq-title">Questions worth asking first.</h2>
     <details>
       <summary>Is it accurate enough to replace Showdown?</summary>
-      <p>For local self-play, yes: in the 2026-12-01 report, 99.8% of a sealed sample of real Reg M-C battles replay identically, and 99.7% of fresh random legal games. As the final evaluator, not yet. The remaining errors cluster in rare interactions, and a policy trained only on engine self-play could learn to exploit one. Keep a periodic check against Showdown, and treat Showdown as ground truth.</p>
+      <p>For local self-play, yes: in the 2026-12-01 report (0.7.0), 99.8% of a sealed sample of real Reg M-C battles replayed identically on Showdown's PRNG (98.9% with outcomes forced), and 99.7% of fresh random legal games. As the final evaluator, not yet. The remaining errors cluster in rare interactions, and a policy trained only on engine self-play could learn to exploit one. Keep a periodic check against Showdown, and treat Showdown as ground truth.</p>
     </details>
     <details>
       <summary>Will the endgame solver make my bot win more?</summary>
@@ -526,7 +526,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
     </details>
     <details>
       <summary>How much faster is it?</summary>
-      <p>About 330× Showdown per turn on one thread with fresh random teams per battle (7.1 µs per step against 2.4 ms per turn, same machine), about 500× on fixed teams, and 560-740× in aggregate on 16 cores. The method and machine are in the <a href="https://github.com/colefoster/vgc-engine/blob/main/docs/perf/2026-12-perf-recovery.md">perf report</a>. The Phase 4 gate, a measured speedup inside one consumer rollout path, is still open.</p>
+      <p>About 330× Showdown per turn on one thread with fresh random teams per battle (7.1 µs per step against 2.4 ms per turn, same machine), about 500× on fixed teams, and 560-740× in aggregate on 16 cores. The method and machine are in the <a href="https://github.com/colefoster/vgc-engine/blob/main/docs/perf/2026-12-perf-recovery.md">perf report</a>. The Phase 4 gate, a measured speedup inside one consumer rollout path, is awaiting a decision.</p>
     </details>
     <details>
       <summary>Which generations and formats work?</summary>
