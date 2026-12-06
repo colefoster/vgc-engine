@@ -210,6 +210,7 @@ fn speed_tie_cell_respects_deadline_compressed() {
         };
         let (r, el) = run(&b, &cfg, true);
         assert!(el < budget + SLACK, "{ms} ms budget took {el:?}");
+        assert_eq!(r.truncated, Some(Truncation::Deadline));
         assert_well_formed(&b, &r);
     }
 }

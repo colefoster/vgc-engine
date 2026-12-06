@@ -5,6 +5,7 @@ node_budget=10000)` ran 60 s+ on a real 2v2 (the node budget never bounded
 chance enumeration). Both entry points now honour `time_budget_ms` inside
 enumeration and return a well-formed result with `truncated` set.
 """
+import json
 import threading
 import time
 
@@ -98,19 +99,18 @@ def test_readme_speed_tie_example_respects_time_budget():
     # The README example: every cell is speed ties only. The compressed
     # enumerator's box splitting never checked the deadline and overran a
     # 300 ms budget by ~0.9 s (2026-12-05).
-    import json
-
     team = json.dumps([{"species": "rillaboom", "moves": ["protect"]}] * 2)
     b = vgc_engine.Battle.from_teams(team, team, format="gen9doublescustomgame", seed=7)
     t0 = time.perf_counter()
-    r = vgc_engine.solve_endgame_anytime(b, time_budget_ms=300)
+    r = vgc_engine.solve_endgame_anytime(b, time_budget_ms=100)
     el = time.perf_counter() - t0
-    assert el < 0.3 + SLACK_S, el
-    assert r["elapsed_ms"] < 300 + SLACK_S * 1000, r["elapsed_ms"]
+    assert el < 0.1 + SLACK_S, el
+    assert r["truncated"] and r["truncation_reason"] == "deadline"
     _assert_well_formed(b, r)
     t0 = time.perf_counter()
-    w = vgc_engine.solve_endgame_worlds([b, b.clone()], side="p1", time_budget_ms=300)
+    w = vgc_engine.solve_endgame_worlds([b, b.clone()], side="p1", time_budget_ms=100)
     el = time.perf_counter() - t0
-    assert el < 0.3 + SLACK_S, el
+    assert el < 0.1 + SLACK_S, el
+    assert w["truncated"] and w["truncation_reason"] == "deadline"
     for world in w["worlds"]:
         assert world["elapsed_ms"] <= world["budget_ms"] + SLACK_S * 1000, world

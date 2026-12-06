@@ -1145,7 +1145,7 @@ fn compressed_pass(
     // Leftover boxes: a witnessed box keeps its mass on its witness's state
     // (not exact, so reported dropped); the rest is dropped.
     for (k, bx) in heap.into_iter().enumerate() {
-        // O(boxes x memo): can be ~10^5 boxes left after a cell stops early.
+        // O(boxes x memo): can be millions of boxes left after a cell stops early.
         if k % 256 == 0 && budget::check().is_some() {
             return None;
         }
