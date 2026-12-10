@@ -63,6 +63,10 @@ def main():
     ap.add_argument("--dropout", type=float, default=0.0)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--name", default="")
+    ap.add_argument("--ei", default="", help="comma-separated value_net_ei_dataset prefixes (absolute or under --data)")
+    ap.add_argument("--lam", type=float, default=0.5, help="EI human rows: y = lam*outcome + (1-lam)*search target")
+    ap.add_argument("--child-weight", type=float, default=1.0, help="loss weight of EI child rows (stop 2)")
+    ap.add_argument("--init", type=Path, default=None, help="warm start from a model.pt")
     a = ap.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
     torch.manual_seed(a.seed)
@@ -74,10 +78,23 @@ def main():
     va = load_split(a.data / "val", spec)
     te = load_split(a.data / "test", spec)
     print(f"loaded train {len(tr[2])} val {len(va[2])} test {len(te[2])} in {time.time() - t0:.0f}s", flush=True)
+    y_np = tr[2]["label"].astype(np.float32)
+    w_np = np.ones(len(y_np), np.float32)
+    ei_info = {}
+    if a.ei:
+        from ei import merge_ei
+        tr, y_np, w_np, ei_info = merge_ei(tr, y_np, [Path(p) if Path(p).is_absolute() else a.data / p for p in a.ei.split(",")],
+                                          spec, a.lam, a.child_weight)
+        print("ei:", json.dumps(ei_info), flush=True)
     cats_t = torch.from_numpy(tr[0])
     nums_t = torch.from_numpy(tr[1])
-    y_t = torch.from_numpy(tr[2]["label"].astype(np.float32))
+    y_t = torch.from_numpy(y_np)
+    w_t = torch.from_numpy(w_np)
     model = VNet(spec, a.h1, a.d, a.h2, a.h3, a.dropout).to(dev)
+    if a.init is not None:
+        ck = torch.load(a.init, map_location="cpu")
+        model.load_state_dict(ck["state"])
+        print(f"warm start from {a.init}", flush=True)
     nparam = sum(p.numel() for p in model.parameters())
     opt = torch.optim.AdamW(model.parameters(), lr=a.lr, weight_decay=a.wd)
     n = len(y_t)
@@ -96,7 +113,8 @@ def main():
             c = cats_t[ix].to(dev, non_blocking=True).long()
             x = nums_t[ix].to(dev, non_blocking=True).float()
             y = y_t[ix].to(dev, non_blocking=True)
-            loss = F.binary_cross_entropy_with_logits(model(c, x), y)
+            wb = w_t[ix].to(dev, non_blocking=True)
+            loss = (F.binary_cross_entropy_with_logits(model(c, x), y, reduction="none") * wb).sum() / wb.sum()
             opt.zero_grad(set_to_none=True)
             loss.backward()
             opt.step()
@@ -117,7 +135,7 @@ def main():
     yt = te[2]["label"].astype(np.float32)
     ph = 1 / (1 + np.exp(-k * te[2]["hp"]))
     np.save(a.out / "test_pred.npy", pt)
-    rep = {"name": a.name, "args": {k: str(v) for k, v in vars(a).items()}, "params": nparam, "dims": model.dims, "best_epoch": best[2], "history": hist,
+    rep = {"ei": ei_info, "name": a.name, "args": {k: str(v) for k, v in vars(a).items()}, "params": nparam, "dims": model.dims, "best_epoch": best[2], "history": hist,
            "hp_ratio_k": k, "n_train": int(n), "test": {}}
     for sname, mask in stages(te[2]).items():
         if mask.sum() == 0:
