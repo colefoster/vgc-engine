@@ -2002,6 +2002,12 @@ fn panic_text(e: Box<dyn std::any::Any + Send>) -> String {
 /// `threads`: worker threads for the depth-1 root cells with `value_net` (the
 /// result does not depend on it; ignored for `leaf` and `replay_budget`).
 ///
+/// `opp_prior`: per battle, `[(joint, probability), ...]` (or `None`), a model of
+/// how the opponent plays. It plays the model with probability
+/// `opp_prior_weight` and its equilibrium strategy otherwise; the values are
+/// then that blended game's and `opp_policies` is the equilibrium part.
+/// `opp_prior_worlds` counts the worlds where the model had a legal joint.
+///
 /// Returns (values from `side`'s perspective):
 /// ```text
 /// {"chosen": joint | None, "value_own": float | None,
@@ -2016,7 +2022,7 @@ fn panic_text(e: Box<dyn std::any::Any + Send>) -> String {
 ///  "chance_mass_dropped_max": float}
 /// ```
 #[pyfunction]
-#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None, threads = 1))]
+#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None, threads = 1, opp_prior = None, opp_prior_weight = 0.0))]
 #[allow(clippy::too_many_arguments)]
 fn solve_belief<'py>(
     py: Python<'py>,
@@ -2037,6 +2043,8 @@ fn solve_belief<'py>(
     anytime: bool,
     value_net: Option<PyRef<'py, PyValueNet>>,
     threads: usize,
+    opp_prior: Option<Vec<Option<Vec<(Vec<LegalChoice>, f64)>>>>,
+    opp_prior_weight: f64,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     if battles.is_empty() {
@@ -2071,6 +2079,20 @@ fn solve_belief<'py>(
         }
         None => Vec::new(),
     };
+    if !(0.0..=1.0).contains(&opp_prior_weight) {
+        return Err(PyValueError::new_err("opp_prior_weight must be in [0, 1]"));
+    }
+    let opp_prior: Vec<Vec<(Vec<core::Choice>, f64)>> = match opp_prior {
+        Some(v) => {
+            if v.len() != battles.len() {
+                return Err(PyValueError::new_err("opp_prior: one entry (or None) per battle"));
+            }
+            v.into_iter()
+                .map(|m| m.unwrap_or_default().into_iter().map(|(j, q)| Ok((j.iter().map(choice_from_tuple).collect::<PyResult<_>>()?, q))).collect::<PyResult<_>>())
+                .collect::<PyResult<_>>()?
+        }
+        None => Vec::new(),
+    };
     let cfg = vgc_solver::BeliefConfig {
         solver: vgc_solver::SolverConfig {
             max_depth: max_depth.max(1),
@@ -2086,6 +2108,8 @@ fn solve_belief<'py>(
         opp_menus,
         anytime,
         memo_leaf: leaf.is_some(),
+        opp_prior,
+        opp_prior_weight,
     };
     let owned: Vec<core::Battle> = battles.iter().map(|b| b.inner.clone()).collect();
     let callback_err: std::cell::RefCell<Option<PyErr>> = std::cell::RefCell::new(None);
@@ -2163,6 +2187,7 @@ fn solve_belief<'py>(
     d.set_item("iterations", r.iterations)?;
     d.set_item("own_actions", r.own_actions.len())?;
     d.set_item("opp_actions", r.opp_action_counts.clone())?;
+    d.set_item("opp_prior_worlds", r.opp_prior_worlds)?;
     d.set_item("truncated", r.truncated.is_some())?;
     d.set_item("truncation_reason", r.truncated.map(|t| t.as_str()))?;
     d.set_item("elapsed_ms", t0.elapsed().as_secs_f64() * 1000.0)?;
