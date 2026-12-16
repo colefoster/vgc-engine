@@ -88,3 +88,25 @@ def test_value_net_leaf(tmp_path):
     assert r["converged"] and abs(r["value_own"] - single["value"]) < 1e-6
     with pytest.raises(ValueError, match="leaf or value_net"):
         vgc_engine.solve_belief([b], value_net=net, leaf=lambda obs: [0.0] * len(obs), **kw)
+
+
+def test_threads_do_not_change_the_result(tmp_path):
+    from test_value_net import synthetic_net
+    net = vgc_engine.ValueNet(str(synthetic_net(tmp_path / "n.vnet")))
+    b = vgc_engine.Battle.from_teams(P1, P2, format="doubles", seed=3)
+    kw = dict(weights=[0.6, 0.4], own_menu=vgc_engine.joint_actions(b, "p1")[:6], value_net=net,
+              outcome_classes=True, time_budget_ms=120_000)
+    one, four = (vgc_engine.solve_belief([b, b], threads=n, **kw) for n in (1, 4))
+    assert one["converged"] and one["root_cells"] > 4
+    drop = lambda r: {k: v for k, v in r.items() if k != "elapsed_ms"}  # noqa: E731
+    assert drop(one) == drop(four)
+
+
+def test_threads_keep_the_deadline(tmp_path):
+    from test_value_net import synthetic_net
+    net = vgc_engine.ValueNet(str(synthetic_net(tmp_path / "n.vnet")))
+    b = vgc_engine.Battle.from_teams(P1, P2, format="doubles", seed=3)
+    t0 = time.perf_counter()
+    r = vgc_engine.solve_belief([b] * 4, value_net=net, threads=4, time_budget_ms=100, max_depth=3)
+    assert time.perf_counter() - t0 < 0.1 + 0.15
+    assert r["truncated"]

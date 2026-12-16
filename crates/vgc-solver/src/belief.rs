@@ -37,6 +37,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use vgc_engine_core::{Battle, Choice, SideRef};
 
@@ -269,6 +270,10 @@ pub trait BayesGame {
     fn cols(&self, w: usize) -> usize;
     /// Row player's payoff in world `w` for `(i, j)`; same value on repeats.
     fn payoff(&mut self, w: usize, i: usize, j: usize) -> f64;
+    /// The `(w, i, j)` cells the solve is about to read, none of them read
+    /// before. A game may compute them ahead (in parallel, say) as long as
+    /// `payoff` then returns the same values.
+    fn prefetch(&mut self, _cells: &[(usize, usize, usize)]) {}
     /// Polled between cells and iterations; `true` stops the solve.
     fn should_abort(&mut self) -> bool {
         false
@@ -338,9 +343,13 @@ pub fn bayes_double_oracle<G: BayesGame>(g: &mut G, seed_rows: &[usize], seed_co
         })
         .collect();
     let mut cache: HashMap<(usize, usize, usize), f64> = HashMap::new();
-    let mut cell = |g: &mut G, w: usize, i: usize, j: usize| -> f64 {
+    fn cell<G: BayesGame>(cache: &mut HashMap<(usize, usize, usize), f64>, g: &mut G, w: usize, i: usize, j: usize) -> f64 {
         *cache.entry((w, i, j)).or_insert_with(|| g.payoff(w, i, j))
-    };
+    }
+    fn unread(cache: &HashMap<(usize, usize, usize), f64>, cells: impl Iterator<Item = (usize, usize, usize)>) -> Vec<(usize, usize, usize)> {
+        let mut seen = std::collections::HashSet::new();
+        cells.filter(|c| !cache.contains_key(c) && seen.insert(*c)).collect()
+    }
     let cap = (m + (0..nw).map(|w| g.cols(w)).sum::<usize>()).max(8) as u32;
     let mut best: Option<BayesSolution> = None;
     let stop = |best: Option<BayesSolution>| best.map(|mut b| {
@@ -353,8 +362,11 @@ pub fn bayes_double_oracle<G: BayesGame>(g: &mut G, seed_rows: &[usize], seed_co
             return stop(best);
         }
         iterations += 1;
+        let (rs_, cs_) = (&rs, &cs);
+        let want = unread(&cache, (0..nw).flat_map(|w| rs_.iter().flat_map(move |&i| cs_[w].iter().map(move |&j| (w, i, j)))));
+        g.prefetch(&want);
         let mats: Vec<Vec<Vec<f64>>> = (0..nw)
-            .map(|w| rs.iter().map(|&i| cs[w].iter().map(|&j| cell(g, w, i, j)).collect()).collect())
+            .map(|w| rs.iter().map(|&i| cs[w].iter().map(|&j| cell(&mut cache, g, w, i, j)).collect()).collect())
             .collect();
         if g.should_abort() {
             return stop(best);
@@ -377,12 +389,21 @@ pub fn bayes_double_oracle<G: BayesGame>(g: &mut G, seed_rows: &[usize], seed_co
             col_support: cs.clone(),
         };
         best = Some(sol.clone());
+        // Both best-response passes below read exactly these cells.
+        let sol_ = &sol;
+        let want = unread(
+            &cache,
+            (0..nw)
+                .flat_map(|w| (0..m).flat_map(move |i| sol_.cols[w].iter().map(move |&(j, _)| (w, i, j))))
+                .chain((0..nw).flat_map(|w| (0..g.cols(w)).flat_map(move |j| sol_.row.iter().map(move |&(i, _)| (w, i, j))))),
+        );
+        g.prefetch(&want);
         // Our best response against every world's column strategy.
         let mut row_values = vec![0.0; m];
         for (i, rv) in row_values.iter_mut().enumerate() {
             for w in 0..nw {
                 for &(j, q) in &sol.cols[w] {
-                    *rv += p[w] * q * cell(g, w, i, j);
+                    *rv += p[w] * q * cell(&mut cache, g, w, i, j);
                 }
             }
             if g.should_abort() {
@@ -393,7 +414,7 @@ pub fn bayes_double_oracle<G: BayesGame>(g: &mut G, seed_rows: &[usize], seed_co
         let mut col_min = vec![0.0; nw];
         let mut col_br = vec![0usize; nw];
         for w in 0..nw {
-            let vals: Vec<f64> = (0..g.cols(w)).map(|j| sol.row.iter().map(|&(i, q)| q * cell(g, w, i, j)).sum()).collect();
+            let vals: Vec<f64> = (0..g.cols(w)).map(|j| sol.row.iter().map(|&(i, q)| q * cell(&mut cache, g, w, i, j)).sum()).collect();
             if g.should_abort() {
                 return stop(best);
             }
@@ -452,6 +473,9 @@ pub struct BeliefConfig {
     /// reproduce plain solves exactly).
     pub memo_leaf: bool,
 }
+
+/// Makes one worker's batched leaf; every leaf it makes must score alike.
+pub type LeafFactory<'f> = dyn Fn() -> Box<dyn FnMut(&[&Battle]) -> Vec<f64> + 'f> + Sync + 'f;
 
 /// Counters for [`BeliefSolve`].
 #[derive(Debug, Clone, Default)]
@@ -522,6 +546,10 @@ struct EngineGame<'a, 'l> {
     memo_leaf: bool,
     estimated: bool,
     counters: BeliefStats,
+    /// Worker count and leaf factory for [`BayesGame::prefetch`].
+    workers: Option<(usize, &'a LeafFactory<'a>)>,
+    /// P1 values computed ahead, taken by `payoff`.
+    ahead: HashMap<(usize, usize, usize), f64>,
 }
 
 fn winner_value(b: &Battle) -> Option<f64> {
@@ -634,7 +662,78 @@ impl BayesGame for EngineGame<'_, '_> {
     }
     fn payoff(&mut self, w: usize, i: usize, j: usize) -> f64 {
         let sign = if self.side == SideRef::P1 { 1.0 } else { -1.0 };
-        sign * self.cell_p1(w, i, j)
+        let v = match self.ahead.remove(&(w, i, j)) {
+            Some(v) => v,
+            None => self.cell_p1(w, i, j),
+        };
+        sign * v
+    }
+    fn prefetch(&mut self, cells: &[(usize, usize, usize)]) {
+        let Some((threads, make_leaf)) = self.workers else { return };
+        let n = threads.min(cells.len());
+        if n < 2 || self.depth_below > 0 || self.memo_leaf {
+            return;
+        }
+        let next = AtomicUsize::new(0);
+        let shared: Vec<(&Battle, u64, &Vec<Vec<Choice>>)> = self.worlds.iter().map(|w| (w.battle, w.hash, &w.opp)).collect();
+        let (shared, next, p, own, side, cfg) = (&shared, &next, &self.p, &self.own, self.side, self.cfg);
+        let done = std::thread::scope(|s| {
+            let work = move || {
+                // The budget is thread-local: same deadline, so a worker that
+                // trips it has tripped it for the caller too.
+                let _budget = BudgetGuard::install(cfg.deadline, None);
+                let mut leaf = make_leaf();
+                let leaf: BatchLeaf = RefCell::new(&mut *leaf);
+                let mut g = EngineGame {
+                    worlds: shared
+                        .iter()
+                        .map(|&(battle, hash, opp)| WorldCtx {
+                            battle,
+                            hash,
+                            opp: opp.clone(),
+                            tt: HashMap::new(),
+                            stats: SolverStats::default(),
+                            nodes: 0,
+                            memo: HashMap::new(),
+                        })
+                        .collect(),
+                    p: p.clone(),
+                    own: own.clone(),
+                    side,
+                    depth_below: 0,
+                    cfg,
+                    leaf: &leaf,
+                    memo_leaf: false,
+                    estimated: false,
+                    counters: BeliefStats::default(),
+                    workers: None,
+                    ahead: HashMap::new(),
+                };
+                let mut vals = Vec::new();
+                while budget::check().is_none() {
+                    let Some(&(w, i, j)) = cells.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
+                    let v = g.cell_p1(w, i, j);
+                    if budget::check().is_none() {
+                        vals.push(((w, i, j), v));
+                    }
+                }
+                let stats: Vec<(SolverStats, u64)> = g.worlds.into_iter().map(|w| (w.stats, w.nodes)).collect();
+                (vals, g.estimated, g.counters, stats)
+            };
+            let hs: Vec<_> = (0..n).map(|_| s.spawn(work)).collect();
+            hs.into_iter().map(|h| h.join().unwrap_or_else(|e| std::panic::resume_unwind(e))).collect::<Vec<_>>()
+        });
+        for (vals, estimated, counters, stats) in done {
+            self.ahead.extend(vals);
+            self.estimated |= estimated;
+            self.counters.root_cells += counters.root_cells;
+            self.counters.leaf_states += counters.leaf_states;
+            self.counters.leaf_batches += counters.leaf_batches;
+            for (wc, (st, nodes)) in self.worlds.iter_mut().zip(stats) {
+                add_stats(&mut wc.stats, &st);
+                wc.nodes += nodes;
+            }
+        }
     }
     fn should_abort(&mut self) -> bool {
         budget::check().is_some()
@@ -671,6 +770,33 @@ pub fn belief_solve(
     side: SideRef,
     cfg: &BeliefConfig,
     leaf: &mut dyn FnMut(&[&Battle]) -> Vec<f64>,
+) -> BeliefSolve {
+    solve_inner(worlds, side, cfg, leaf, None)
+}
+
+/// [`belief_solve`] with the depth-1 root cells spread over `threads` workers
+/// (0 or 1 = none), each scoring with its own leaf from `make_leaf`. Cells are
+/// independent there, so the result is the same at any count. One thread is
+/// used with `replay_budget` or `memo_leaf` (one shared running state) and
+/// for deeper plies.
+pub fn belief_solve_threaded<'a>(
+    worlds: &[(&'a Battle, f64)],
+    side: SideRef,
+    cfg: &'a BeliefConfig,
+    threads: usize,
+    make_leaf: &'a LeafFactory<'a>,
+) -> BeliefSolve {
+    let mut leaf = make_leaf();
+    let workers = (threads > 1 && cfg.solver.replay_budget.is_none()).then_some((threads, make_leaf));
+    solve_inner(worlds, side, cfg, &mut *leaf, workers)
+}
+
+fn solve_inner<'a>(
+    worlds: &[(&'a Battle, f64)],
+    side: SideRef,
+    cfg: &'a BeliefConfig,
+    leaf: &mut dyn FnMut(&[&Battle]) -> Vec<f64>,
+    workers: Option<(usize, &'a LeafFactory<'a>)>,
 ) -> BeliefSolve {
     let _budget = BudgetGuard::install(cfg.solver.deadline, cfg.solver.replay_budget);
     let opp_side = if side == SideRef::P1 { SideRef::P2 } else { SideRef::P1 };
@@ -730,6 +856,8 @@ pub fn belief_solve(
         memo_leaf: cfg.memo_leaf,
         estimated: false,
         counters: BeliefStats::default(),
+        workers,
+        ahead: HashMap::new(),
     };
     let max_depth = cfg.solver.max_depth.max(1);
     let depths: Vec<u32> = if cfg.anytime { (1..=max_depth).collect() } else { vec![max_depth] };

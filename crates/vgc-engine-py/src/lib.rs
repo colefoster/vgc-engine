@@ -1966,6 +1966,12 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
     Ok(vgc_solver::joint_actions(&battle.inner, s).iter().map(|j| j.iter().map(choice_to_tuple).collect()).collect())
 }
 
+fn panic_text(e: Box<dyn std::any::Any + Send>) -> String {
+    e.downcast_ref::<&str>().map(|s| s.to_string())
+        .or_else(|| e.downcast_ref::<String>().cloned())
+        .unwrap_or_else(|| "solver panicked".into())
+}
+
 /// **Belief search over hidden opponent sets** (`vgc_solver::belief_solve`).
 ///
 /// `battles` are belief worlds of one position that differ only in the
@@ -1993,6 +1999,9 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
 /// world. Menus use `row_joint_policy`-style joints; entries illegal in a
 /// world are dropped, and a menu with no legal entry means full width.
 ///
+/// `threads`: worker threads for the depth-1 root cells with `value_net` (the
+/// result does not depend on it; ignored for `leaf` and `replay_budget`).
+///
 /// Returns (values from `side`'s perspective):
 /// ```text
 /// {"chosen": joint | None, "value_own": float | None,
@@ -2007,7 +2016,7 @@ fn joint_actions(battle: &PyBattle, side: &str) -> PyResult<Vec<Vec<LegalChoice>
 ///  "chance_mass_dropped_max": float}
 /// ```
 #[pyfunction]
-#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None))]
+#[pyo3(signature = (battles, weights = None, side = "p1", time_budget_ms = 2000, max_depth = 1, compress = true, mass_eps = 0.02, max_combos = 64, outcome_classes = false, chance_samples = None, replay_budget = None, own_menu = None, opp_menus = None, leaf = None, anytime = true, value_net = None, threads = 1))]
 #[allow(clippy::too_many_arguments)]
 fn solve_belief<'py>(
     py: Python<'py>,
@@ -2027,6 +2036,7 @@ fn solve_belief<'py>(
     leaf: Option<PyObject>,
     anytime: bool,
     value_net: Option<PyRef<'py, PyValueNet>>,
+    threads: usize,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     if battles.is_empty() {
@@ -2084,17 +2094,19 @@ fn solve_belief<'py>(
             let worlds: Vec<(&core::Battle, f64)> = owned.iter().zip(w.iter().copied()).collect();
             vgc_solver::belief_solve(&worlds, side_ref, &cfg, leaf_fn)
         }))
-        .map_err(|e| {
-            e.downcast_ref::<&str>().map(|s| s.to_string())
-                .or_else(|| e.downcast_ref::<String>().cloned())
-                .unwrap_or_else(|| "solver panicked".into())
-        })
+        .map_err(panic_text)
     };
     let r = match &leaf {
         None if net.is_some() => py.allow_threads(|| {
             let net = net.as_deref().unwrap();
-            let mut scratch = net.new_scratch();
-            run(&mut |states: &[&core::Battle]| states.iter().map(|b| net.value(b, &mut scratch)).collect())
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let worlds: Vec<(&core::Battle, f64)> = owned.iter().zip(w.iter().copied()).collect();
+                vgc_solver::belief::belief_solve_threaded(&worlds, side_ref, &cfg, threads.min(64), &|| {
+                    let mut scratch = net.new_scratch();
+                    Box::new(move |states: &[&core::Battle]| states.iter().map(|b| net.value(b, &mut scratch)).collect())
+                })
+            }))
+            .map_err(panic_text)
         }),
         None => py.allow_threads(|| run(&mut vgc_solver::belief::batch_leaf(vgc_solver::hp_ratio_leaf))),
         Some(cb) => {
