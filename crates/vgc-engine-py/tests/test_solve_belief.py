@@ -110,3 +110,32 @@ def test_threads_keep_the_deadline(tmp_path):
     r = vgc_engine.solve_belief([b] * 4, value_net=net, threads=4, time_budget_ms=100, max_depth=3)
     assert time.perf_counter() - t0 < 0.1 + 0.15
     assert r["truncated"]
+
+
+def test_opp_prior_blends_a_model_of_the_opponent(tmp_path):
+    from test_value_net import synthetic_net
+    net = vgc_engine.ValueNet(str(synthetic_net(tmp_path / "n.vnet")))
+    b = vgc_engine.Battle.from_teams(P1, P2, format="doubles", seed=3)
+    menu, opp = vgc_engine.joint_actions(b, "p1")[:6], vgc_engine.joint_actions(b, "p2")
+    kw = dict(own_menu=menu, value_net=net, outcome_classes=True, time_budget_ms=120_000)
+    drop = lambda r: {k: v for k, v in r.items() if k != "elapsed_ms"}  # noqa: E731
+    plain = vgc_engine.solve_belief([b, b], **kw)
+    model = [(opp[0], 0.75), (opp[5], 0.25)]
+    off = vgc_engine.solve_belief([b, b], opp_prior=[model, None], opp_prior_weight=0.0, **kw)
+    assert drop(off) == drop(plain) and plain["opp_prior_worlds"] == 0
+
+    # weight 1: the value is the best row against the model's own two columns
+    cols = [dict((str(j), v) for j, v in vgc_engine.solve_belief([b], opp_menus=[[o]], **kw)["action_values"])
+            for o in (opp[0], opp[5])]
+    r = vgc_engine.solve_belief([b], opp_prior=[model], opp_prior_weight=1.0, **kw)
+    best = max(0.75 * cols[0][str(j)] + 0.25 * cols[1][str(j)] for j in menu
+               if str(j) in cols[0] and str(j) in cols[1])
+    assert r["converged"] and r["opp_prior_worlds"] == 1 and r["value_own"] >= best - 1e-6
+    # an opponent held partly to a fixed plan is never better for it
+    half = vgc_engine.solve_belief([b, b], opp_prior=[model, model], opp_prior_weight=0.5, threads=4, **kw)
+    assert plain["value_own"] - 1e-6 <= half["value_own"] <= r["value_own"] + 1e-6
+    # an illegal joint leaves the equilibrium opponent
+    bad = vgc_engine.solve_belief([b], opp_prior=[[([("switch", 0, 5, -1, -1)], 1.0)]], opp_prior_weight=1.0, **kw)
+    assert bad["opp_prior_worlds"] == 0 and abs(bad["value_own"] - plain["value_own"]) < 1e-6
+    with pytest.raises(ValueError, match="one entry"):
+        vgc_engine.solve_belief([b, b], opp_prior=[model], opp_prior_weight=0.5, **kw)

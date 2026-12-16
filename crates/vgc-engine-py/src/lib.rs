@@ -2004,7 +2004,8 @@ fn panic_text(e: Box<dyn std::any::Any + Send>) -> String {
 ///
 /// `opp_prior`: per battle, `[(joint, probability), ...]` (or `None`), a model of
 /// how the opponent plays. It plays the model with probability
-/// `opp_prior_weight` and its equilibrium strategy otherwise; the values are
+/// `opp_prior_weight` and its equilibrium strategy otherwise (as it does for
+/// any probability the model puts on joints not legal there); the values are
 /// then that blended game's and `opp_policies` is the equilibrium part.
 /// `opp_prior_worlds` counts the worlds where the model had a legal joint.
 ///

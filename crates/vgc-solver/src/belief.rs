@@ -476,9 +476,9 @@ pub struct BeliefConfig {
     /// With `opp_prior_weight = a`, the opponent plays this model with
     /// probability `a` and otherwise its equilibrium strategy (a restricted
     /// Nash response, Johanson et al. 2007), so the root value becomes
-    /// `max_x sum_w p_w [a x'M_w q_w + (1 - a) min_y x'M_w y]`. Joints not
-    /// legal in the world are dropped and the rest renormalized; a world left
-    /// with none keeps the plain equilibrium opponent.
+    /// `max_x sum_w p_w [a x'M_w q_w + (1 - a |q_w|) min_y x'M_w y]`. `q_w` is
+    /// not renormalized: probability on joints that are not legal in the world
+    /// (or missing from a `q_w` that sums below 1) goes to the equilibrium part.
     pub opp_prior: Vec<Vec<(Vec<Choice>, f64)>>,
     /// `a` above, clamped to `[0, 1]`; 0 = the plain search.
     pub opp_prior_weight: f64,
@@ -756,17 +756,23 @@ impl BayesGame for EngineGame<'_, '_> {
 
 /// `game` against an opponent that follows `model[w]` with probability `a`
 /// and plays on as before otherwise: the same game with each row's payoff
-/// pulled toward its average against the model, so every solver guarantee
+/// pulled toward its sum against the model, so every solver guarantee
 /// (equilibrium, exploitability, gap) holds for the blended game.
 struct ModelBlend<'g, G> {
     game: &'g mut G,
     a: f64,
     model: &'g [Vec<(usize, f64)>],
+    /// Per world, the model's total probability.
+    mass: Vec<f64>,
     raw: HashMap<(usize, usize, usize), f64>,
-    row_avg: HashMap<(usize, usize), f64>,
+    row_sum: HashMap<(usize, usize), f64>,
 }
 
-impl<G: BayesGame> ModelBlend<'_, G> {
+impl<'g, G: BayesGame> ModelBlend<'g, G> {
+    fn new(game: &'g mut G, a: f64, model: &'g [Vec<(usize, f64)>]) -> Self {
+        let mass = model.iter().map(|m| m.iter().map(|x| x.1).sum()).collect();
+        ModelBlend { game, a, model, mass, raw: HashMap::new(), row_sum: HashMap::new() }
+    }
     fn raw(&mut self, w: usize, i: usize, j: usize) -> f64 {
         let game = &mut *self.game;
         *self.raw.entry((w, i, j)).or_insert_with(|| game.payoff(w, i, j))
@@ -792,15 +798,15 @@ impl<G: BayesGame> BayesGame for ModelBlend<'_, G> {
         if model[w].is_empty() {
             return v;
         }
-        let avg = match self.row_avg.get(&(w, i)) {
+        let sum = match self.row_sum.get(&(w, i)) {
             Some(&x) => x,
             None => {
                 let x = model[w].iter().map(|&(k, q)| q * self.raw(w, i, k)).sum();
-                self.row_avg.insert((w, i), x);
+                self.row_sum.insert((w, i), x);
                 x
             }
         };
-        self.a * avg + (1.0 - self.a) * v
+        self.a * sum + (1.0 - self.a * self.mass[w]) * v
     }
     fn prefetch(&mut self, cells: &[(usize, usize, usize)]) {
         let model = self.model;
@@ -952,7 +958,9 @@ fn solve_inner<'a>(
                 }
             }
             let z: f64 = m.iter().map(|x| x.1).sum();
-            m.iter_mut().for_each(|x| x.1 /= z);
+            if z > 1.0 {
+                m.iter_mut().for_each(|x| x.1 /= z);
+            }
             m
         })
         .collect();
@@ -967,7 +975,7 @@ fn solve_inner<'a>(
         game.depth_below = depth - 1;
         game.estimated = false;
         let sol = if blend {
-            let mut g = ModelBlend { game: &mut game, a, model: &model, raw: HashMap::new(), row_avg: HashMap::new() };
+            let mut g = ModelBlend::new(&mut game, a, &model);
             bayes_double_oracle(&mut g, &seed_rows, &seed_cols)
         } else {
             bayes_double_oracle(&mut game, &seed_rows, &seed_cols)
@@ -1237,7 +1245,7 @@ mod tests {
     }
 
     /// The blended solve equals the plain solve of the explicitly blended
-    /// matrices; at weight 1 the row is the best reply to the model.
+    /// matrices, with the model's missing mass left to the equilibrium part.
     #[test]
     fn model_blend_is_the_blended_matrix_game() {
         let mut x = 7u64;
@@ -1247,23 +1255,20 @@ mod tests {
         };
         for _ in 0..40 {
             let m: Vec<Vec<Vec<f64>>> = (0..2).map(|_| (0..4).map(|_| (0..5).map(|_| 2.0 * rnd() - 1.0).collect()).collect()).collect();
-            let model = vec![vec![(1, 0.7), (3, 0.3)], vec![(0, 1.0)]];
+            let model = vec![vec![(1, 0.7), (3, 0.3)], vec![(0, 0.6)]];
+            let mass = [1.0, 0.6];
             for a in [0.25, 0.5, 1.0] {
                 let avg = |w: usize, i: usize| -> f64 { model[w].iter().map(|&(j, q): &(usize, f64)| q * m[w][i][j]).sum() };
                 let mixed: Vec<Vec<Vec<f64>>> = (0..2)
-                    .map(|w| (0..4).map(|i| (0..5).map(|j| a * avg(w, i) + (1.0 - a) * m[w][i][j]).collect()).collect())
+                    .map(|w| (0..4).map(|i| (0..5).map(|j| a * avg(w, i) + (1.0 - a * mass[w]) * m[w][i][j]).collect()).collect())
                     .collect();
                 let p = vec![0.6, 0.4];
                 let mut d = Dense { p: p.clone(), m: m.clone(), calls: 0 };
-                let mut g = ModelBlend { game: &mut d, a, model: &model, raw: HashMap::new(), row_avg: HashMap::new() };
+                let mut g = ModelBlend::new(&mut d, a, &model);
                 let s = bayes_double_oracle(&mut g, &[0], &[vec![0], vec![0]]).unwrap();
                 assert!(s.converged);
                 assert!((s.value - solve_bayes_lp(&p, &mixed).unwrap().value).abs() < 1e-6);
                 assert!(d.calls <= 40, "each cell is read once");
-                if a == 1.0 {
-                    let best = (0..4).map(|i| p[0] * avg(0, i) + p[1] * avg(1, i)).fold(f64::NEG_INFINITY, f64::max);
-                    assert!((s.value - best).abs() < 1e-6);
-                }
             }
         }
     }
