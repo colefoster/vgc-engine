@@ -134,6 +134,7 @@ fn solve(b: &Battle, ctx: &Ctx, seed: u64, want: usize) -> (f32, u8, u8, Vec<Bat
         opp_menus: Vec::new(),
         anytime: true,
         memo_leaf: false,
+        ..BeliefConfig::default()
     };
     let net = &*ctx.net;
     let mut scratch = net.new_scratch();
