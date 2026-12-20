@@ -542,6 +542,15 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.volatiles.remove(VolatileKind::FlashFire);
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::FlashFire, turns_remaining: 0, payload: 1 });
             }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "DISABLE" && !view[v.line].contains("[from] ability: Cursed Body")) {
+                // Disable binds the move itself, not its slot (data/moves.ts
+                // disable `effectState.move`): the engine keeps its id + 1 above
+                // the slot.
+                if let (Some((id, _)), Some(d)) = (move_def(&v.arg), pm.volatiles.get(VolatileKind::Disable).copied()) {
+                    pm.volatiles.remove(VolatileKind::Disable);
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { payload: (d.payload & 0xFF) | (id as u32 + 1) << 8, ..d });
+                }
+            }
             if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
                 // Payload: layers | Defense gained << 2 | Sp. Def gained << 4.
                 let n: Vec<u32> = v.arg.split(',').map(|x| x.parse().unwrap_or(0)).collect();

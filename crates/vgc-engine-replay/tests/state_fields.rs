@@ -483,3 +483,14 @@ fn no_choice_lock_without_a_working_item() {
     let t: &[&str] = &["|-item|p1a: Golurk|Choice Band", "|-activate|p1a: Golurk|ability: Klutz", "|move|p1a: Golurk|Headlong Rush|p2a: Sableye"];
     assert_eq!(mon(&after(p1, &[t]), SideRef::P1, "Golurk").locked_move_slot(), 255);
 }
+
+/// Disable names its move (data/moves.ts disable `effectState.move`).
+#[test]
+fn disable_keeps_the_move() {
+    let t: &[&str] = &["|move|p1a: Rillaboom|Wood Hammer|p2b: Garchomp", "|move|p2a: Sableye|Disable|p1a: Rillaboom", "|-start|p1a: Rillaboom|Disable|Wood Hammer"];
+    let r = after(P1, &[t]);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    let id = data::MOVES.iter().position(|d| d.slug == "woodhammer").unwrap() as u32;
+    let slot = m.moves.iter().position(|&x| x as u32 == id).unwrap() as u32;
+    assert_eq!(payload(m, VolatileKind::Disable), Some(slot | (id + 1) << 8));
+}
