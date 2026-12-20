@@ -1947,7 +1947,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
     if ability_id == data::ability_id::SPEEDBOOST && !switched_in_this_turn {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
         // Self-boost (+1 Spe) at end of turn.
-        battle.apply_boosts(side, slot, &[(4, 1)], side, slot);
+        battle.apply_boosts_lent(rng, false, side, slot, &[(4, 1)], side, slot);
     }
 
     // Moody — PS `data/abilities.ts:2656` (onResidualOrder 28, sub-order 2):
@@ -2026,7 +2026,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
         }
         if dn > 0 {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
-            battle.apply_boosts(side, slot, &deltas[..dn], side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &deltas[..dn], side, slot);
         }
     }
 
@@ -2347,7 +2347,7 @@ pub(crate) fn on_damaging_hit_parts(
                 battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                 // Cotton Down lowers Spe of every other active; source is
                 // the Cotton Down holder that was hit.
-                battle.apply_boosts(sd, s, &[(4, -1)], target_side, target_slot);
+                battle.apply_boosts_lent(rng, true, sd, s, &[(4, -1)], target_side, target_slot);
             }
         }
     }
@@ -2405,7 +2405,7 @@ pub(crate) fn on_damaging_hit_parts(
         && battle.hit_category(attacker_side, attacker_slot, move_id) == 0
     {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
-        battle.apply_boosts(target_side, target_slot, &[(1, -1), (4, 2)], target_side, target_slot);
+        battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(1, -1), (4, 2)], target_side, target_slot);
         crate::item::try_consume_white_herb(battle, target_side, target_slot);
     }
 
@@ -2483,7 +2483,7 @@ pub(crate) fn on_damaging_hit_parts(
     if ability_id == data::ability_id::STAMINA && target_alive {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
         // Self-boost (+1 Def) on hit.
-        battle.apply_boosts(target_side, target_slot, &[(1, 1)], target_side, target_slot);
+        battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(1, 1)], target_side, target_slot);
     }
     // Anger Point — PS `data/abilities.ts:angerpoint`:
     //   onHit(target, source, move) {
@@ -2528,7 +2528,7 @@ pub(crate) fn on_damaging_hit_parts(
         if move_type == 15 {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
             // Justified self-boost (+1 Atk) on incoming Dark move.
-            battle.apply_boosts(target_side, target_slot, &[(0, 1)], target_side, target_slot);
+            battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(0, 1)], target_side, target_slot);
         }
     }
     // Gooey / Tangling Hair — PS data/abilities.ts:1642 gooey (tanglinghair is
@@ -2555,7 +2555,7 @@ pub(crate) fn on_damaging_hit_parts(
             // Clear Body and co print their block: the effect is an ability, with
             // no `secondaries` (data/abilities.ts clearbody onTryBoost).
             battle.p_drop_blocked(attacker_side, attacker_slot, &[4]);
-            battle.apply_foe_stat_drop(attacker_side, attacker_slot, &[4], -1, target_side, target_slot);
+            battle.with_rng_installed(rng, |b| b.apply_foe_stat_drop(attacker_side, attacker_slot, &[4], -1, target_side, target_slot));
         }
     }
     // Seed Sower — PS data/abilities.ts:4119 seedsower onDamagingHit:
@@ -2597,7 +2597,7 @@ pub(crate) fn on_damaging_hit_parts(
         };
         if move_type == 1 {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::THERMALEXCHANGE));
-            battle.apply_boosts(target_side, target_slot, &[(0, 1)], target_side, target_slot);
+            battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(0, 1)], target_side, target_slot);
         }
     }
     // Steam Engine — PS `data/abilities.ts:steamengine`:
@@ -2613,7 +2613,7 @@ pub(crate) fn on_damaging_hit_parts(
         if move_type == 1 || move_type == 2 {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
             // Steam Engine self-boost — PS `boost({spe: 6})` (additive +6).
-            battle.apply_boosts(target_side, target_slot, &[(4, 6)], target_side, target_slot);
+            battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(4, 6)], target_side, target_slot);
         }
     }
     // Water Compaction (Mega Heatran in Reg M-D) — PS data/abilities.ts
@@ -2622,7 +2622,7 @@ pub(crate) fn on_damaging_hit_parts(
     if ability_id == data::ability_id::WATERCOMPACTION && target_alive {
         if hit_move_type(battle, attacker_side, attacker_slot, move_id) == 2 {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
-            battle.apply_boosts(target_side, target_slot, &[(1, 2)], target_side, target_slot);
+            battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(1, 2)], target_side, target_slot);
         }
     }
     // Rattled — PS `data/abilities.ts:rattled`:
@@ -2641,7 +2641,7 @@ pub(crate) fn on_damaging_hit_parts(
         if matches!(move_type, 11 | 13 | 15) {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
             // Rattled self-boost (+1 Spe) on incoming Bug/Ghost/Dark.
-            battle.apply_boosts(target_side, target_slot, &[(4, 1)], target_side, target_slot);
+            battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(4, 1)], target_side, target_slot);
         }
     }
     // Anger Shell — PS `data/abilities.ts:angershell`:
@@ -2673,7 +2673,9 @@ pub(crate) fn on_damaging_hit_parts(
                 if pre > half && post <= half && dmg > 0 {
                     battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
                     // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
-                    battle.apply_boosts(
+                    battle.apply_boosts_lent(
+                    rng,
+                    true,
                         target_side,
                         target_slot,
                         &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)],
@@ -2729,7 +2731,7 @@ pub(crate) fn on_damaging_hit_parts(
                 } else if !source.is_some_and(|a| blocks_opposing_stat_drop_for(a, 1)) {
                     let before = source.map_or(0, |a| a.boosts[1]);
                     battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
-                    battle.apply_boosts(attacker_side, attacker_slot, &[(1, -1)], target_side, target_slot);
+                    battle.apply_boosts_lent(rng, true, attacker_side, attacker_slot, &[(1, -1)], target_side, target_slot);
                     let after = battle.side(attacker_side).active_mon(attacker_slot as usize).map_or(0, |a| a.boosts[1]);
                     if after < before {
                         react_to_opposing_stat_drop(battle, attacker_side, attacker_slot);

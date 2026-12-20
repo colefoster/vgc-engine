@@ -3147,6 +3147,8 @@ impl Battle {
                 }
             }
             if k == 0 {
+                #[cfg(feature = "ps-rng")]
+                self.ps_after_boost_ties((target_side, target_slot));
                 return;
             }
             &mist_buf[..k]
@@ -3284,6 +3286,8 @@ impl Battle {
                 }
                 self.p_boost_lines(target_side, target_slot, &pos[..k], before, fx);
             }
+            #[cfg(feature = "ps-rng")]
+            self.ps_after_boost_ties((target_side, target_slot));
             self.mirror_to_opportunist(target_side, target_slot, deltas);
             // The bounce is a full boost on the source (`this.boost(boosts,
             // source, target, null, true)`), so its foe-drop reactions run:
@@ -3325,6 +3329,8 @@ impl Battle {
         if let Some(before) = boosts_before.filter(|_| self.plog()) {
             self.p_boost_lines(target_side, target_slot, deltas, before, fx);
         }
+        #[cfg(feature = "ps-rng")]
+        self.ps_after_boost_ties((target_side, target_slot));
         self.mirror_to_opportunist(target_side, target_slot, &capped[..deltas.len().min(7)]);
     }
 
@@ -23794,6 +23800,36 @@ self.trigger_emergency_exits();
         r
     }
 
+    /// [`Self::apply_boosts`] for a hook that holds the battle's `rng`: the
+    /// AfterBoost sort draws from it. `on_hit` marks an onDamagingHit boost,
+    /// which a spread move runs after every target's secondaries.
+    #[inline(always)]
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn apply_boosts_lent(
+        &mut self,
+        rng: &mut Rng,
+        on_hit: bool,
+        side: SideRef,
+        slot: u8,
+        deltas: &[(u8, i8)],
+        source_side: SideRef,
+        source_slot: u8,
+    ) {
+        #[cfg(feature = "ps-rng")]
+        if rng.is_ps() {
+            if let Some(p) = rng.ps_mut().filter(|_| on_hit) {
+                p.window_force_phase(Some(crate::ps_rng::phase::ABILITY));
+            }
+            self.with_rng_installed(rng, |b| b.apply_boosts(side, slot, deltas, source_side, source_slot));
+            if let Some(p) = rng.ps_mut().filter(|_| on_hit) {
+                p.window_force_phase(None);
+            }
+            return;
+        }
+        let _ = (&rng, on_hit);
+        self.apply_boosts(side, slot, deltas, source_side, source_slot);
+    }
+
     #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn try_set_status(&mut self, side: SideRef, slot: u8, status: Status) {
         self.try_set_status_from(side, slot, status, side);
@@ -33988,7 +34024,7 @@ fn apply_self_boost_secondary(
         // boosts only. Clamps to +6 via the standard helper. A maxed stat prints
         // nothing: sim/battle.ts boost, isSecondary.
         battle.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
-        battle.apply_boosts(attacker_side, attacker_slot, boosts, attacker_side, attacker_slot);
+        battle.apply_boosts_lent(rng, false, attacker_side, attacker_slot, boosts, attacker_side, attacker_slot);
         // Mirror Herb — a foe copies the user's stat raise. PS
         // `data/items.ts:mirrorherb.onFoeAfterBoost`.
     }
@@ -34335,7 +34371,7 @@ fn apply_move_secondary(
                 // moveHit's secondaries call boost(..., isSecondary), which
                 // prints nothing for a stat already at -6 (sim/battle.ts:2079).
                 battle.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
-                battle.apply_boosts(target_side, target_slot, &[(idx, delta)], attacker_side, attacker_slot);
+                battle.apply_boosts_lent(rng, false, target_side, target_slot, &[(idx, delta)], attacker_side, attacker_slot);
                 // Defiant / Competitive (onAfterEachBoost), Eject Pack, White
                 // Herb (e.g. Crunch's Def drop, Lumina Crash's SpD drop).
                 // An ally's spread secondary (Bulldoze, Icy Wind) does not
@@ -34414,11 +34450,10 @@ fn apply_move_secondary(
             let blocked = battle.side(target_side).active_mon(target_slot as usize)
                 .is_some_and(|m| crate::ability::blocks_move_stat_drop(m, mold, 1));
             if !blocked {
-                battle.apply_boosts(target_side, target_slot, &[(1, -1)], attacker_side, attacker_slot);
-                crate::item::try_consume_white_herb(battle, target_side, target_slot);
-                let _ = crate::item::try_consume_eject_pack(
-                    battle, target_side, target_slot, true,
-                );
+                let before = battle.side(target_side).active_mon(target_slot as usize).map_or([0; 7], |t| t.boosts);
+                battle.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
+                battle.apply_boosts_lent(rng, false, target_side, target_slot, &[(1, -1)], attacker_side, attacker_slot);
+                battle.after_drop(target_side, target_slot, before, true, attacker_side != target_side);
             }
         }
         // Secondary 2: 30% flinch. PS rolls unconditionally; Inner Focus then

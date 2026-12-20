@@ -541,7 +541,7 @@ fn hp_berries_on_update(
             battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             // Self-boost (+1) on the pinch-berry holder.
-            battle.apply_boosts(side, slot, &[(stat_idx as u8, 1)], side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, 1)], side, slot);
         }
     }
     // Oran Berry — PS data/items.ts:oranberry (line 4392): onUpdate eats
@@ -658,7 +658,7 @@ fn hp_berries_on_update(
         if n > 0 {
             let chosen = cands[rng.range(n as u32) as usize];
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
-            battle.apply_boosts(side, slot, &[(chosen, 2)], side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, 2)], side, slot);
         }
     }
 
@@ -1042,7 +1042,7 @@ pub(crate) fn eat_effect(
     };
     if let Some(stat_idx) = pinch {
         battle.p_boost_fx(crate::protocol::BoostFx::Item(berry_id));
-        battle.apply_boosts(side, slot, &[(stat_idx, 1)], side, slot);
+        battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx, 1)], side, slot);
         return;
     }
     // Lansat Berry — +2 crit stage (Focus Energy).
@@ -1075,7 +1075,7 @@ pub(crate) fn eat_effect(
         }
         if n > 0 {
             let chosen = cands[rng.range(n as u32) as usize];
-            battle.apply_boosts(side, slot, &[(chosen, 2)], side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, 2)], side, slot);
         }
     }
 }

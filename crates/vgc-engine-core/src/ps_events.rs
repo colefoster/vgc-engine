@@ -34,6 +34,7 @@ pub(crate) enum PsEvent {
     TryMove,
     SetStatus,
     BeforeMove,
+    AfterBoost,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -271,7 +272,7 @@ impl Battle {
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // uproar's onAnySetStatus is a prefixed handler (below).
                 E::SetStatus => [(false, 0), (false, 0), (false, 0)],
-                E::BeforeMove => [(false, 0), (false, 0), (false, 0)],
+                E::BeforeMove | E::AfterBoost => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
                     (matches!(m.semi_invuln, 1 | 2), 0),
@@ -403,6 +404,17 @@ impl Battle {
         std::mem::swap(&mut self.rng, rng);
     }
 
+    /// boost()'s closing runEvent('AfterBoost', target) (sim/battle.ts boost),
+    /// which runs whether or not a stage moved: the target's Adrenaline Orb and
+    /// each foe's Mirror Herb tie at equal Speed.
+    #[track_caller]
+    pub(crate) fn ps_after_boost_ties(&mut self, target: (SideRef, u8)) {
+        if !self.rng.is_ps() || !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::AfterBoost, target, None);
+    }
+
     /// eachEvent('Update') then runs runEvent('Update') on each active in
     /// turn (sim/battle.ts eachEvent), which sorts that mon's own onUpdate
     /// handlers (Update takes no prefixed ones). Its Attract, Syrup Bomb and
@@ -489,6 +501,14 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
             X::ANGERSHELL | X::BERSERK | X::GLUTTONY | X::HEATPROOF | X::MAGICGUARD | X::ROCKHEAD => 0,
             X::DISGUISE | X::ICEFACE | X::POISONHEAL => 1,
             X::STURDY => -30,
+            _ => return None,
+        },
+        (E::AfterBoost, P::On) => match id {
+            X::RATTLED => 0,
+            _ => return None,
+        },
+        (E::AfterBoost, P::Foe) => match id {
+            X::OPPORTUNIST => 0,
             _ => return None,
         },
         (E::Damage, P::Any) => match id {
@@ -617,6 +637,14 @@ pub(crate) fn ps_item_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<i64
     use PsPrefix as P;
     use data::item_id as X;
     let p = match (ev, pre) {
+        (E::AfterBoost, P::On) => match id {
+            X::ADRENALINEORB | X::EJECTPACK => 0,
+            _ => return None,
+        },
+        (E::AfterBoost, P::Foe) => match id {
+            X::MIRRORHERB => 0,
+            _ => return None,
+        },
         (E::Damage, P::On) => match id {
             X::FOCUSBAND | X::FOCUSSASH => -40,
             _ => return None,
