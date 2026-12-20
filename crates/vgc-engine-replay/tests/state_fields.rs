@@ -400,3 +400,16 @@ fn the_choice_lock_starts_with_the_item() {
     assert!(locked(&[trick, &[wood]]));
     assert!(!locked(&[&[shown, "|-fieldstart|move: Magic Room|[of] p2a: Sableye", wood]]));
 }
+
+/// Glaive Rush's weakness needs a hit and lasts until the user's next action
+/// (data/moves.ts:6677).
+#[test]
+fn glaive_rush_lasts_until_the_next_action() {
+    let p1 = ["Baxcalibur", "Whimsicott", "Incineroar", "Kingambit"];
+    let mv = "|move|p1a: Baxcalibur|Glaive Rush|p2a: Sableye";
+    let hit: &[&str] = &[mv, "|-damage|p2a: Sableye|20/100", "|-singlemove|p1a: Baxcalibur|Glaive Rush|[silent]"];
+    let weak = |t: &[&[&str]]| mon(&after(p1, t), SideRef::P1, "Baxcalibur").volatiles.has(VolatileKind::GlaiveRush);
+    assert!(weak(&[hit]));
+    assert!(!weak(&[&[mv, "|-miss|p1a: Baxcalibur|p2a: Sableye"]]));
+    assert!(!weak(&[hit, &["|cant|p1a: Baxcalibur|par"]]));
+}

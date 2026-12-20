@@ -957,6 +957,20 @@ impl Tracker {
             if matches!(tag, "move" | "cant" | "turn" | "upkeep" | "switch" | "drag" | "") {
                 self.end_action();
             }
+            // Glaive Rush's weakness ends at the user's next action, whatever
+            // comes of it (onBeforeMove, data/moves.ts:6677), and starts only
+            // if the move hit (its `-singlemove` line).
+            let acts = match tag {
+                "move" => !p.iter().skip(4).any(|x| x.starts_with("[from]") && !x.contains("lockedmove") && !x.contains("ability: Dancer")),
+                "cant" => true,
+                "-damage" => p.last() == Some(&"[from] confusion"),
+                _ => false,
+            };
+            if acts {
+                if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                    self.mons[side][i].vols.retain(|v| v.name != "GLAIVERUSH");
+                }
+            }
             let asleep_acting = if matches!(tag, "move" | "cant" | "turn") { self.asleep_acting.take() } else { None };
             match tag {
                 "player" => {
@@ -1237,10 +1251,6 @@ impl Tracker {
                     if mslug == "minimize" {
                         m.vols.retain(|v| v.name != "MINIMIZE");
                         m.vols.push(Vol { name: "MINIMIZE".into(), line: li, arg: String::new() });
-                    }
-                    if mslug == "glaiverush" {
-                        m.vols.retain(|v| v.name != "GLAIVERUSH");
-                        m.vols.push(Vol { name: "GLAIVERUSH".into(), line: li, arg: String::new() });
                     }
                 }
                 "cant" => {
@@ -1790,6 +1800,11 @@ impl Tracker {
                     }
                     self.from_reveals(&p, subject, tag);
                 }
+                "-singlemove" => {
+                    if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)).filter(|_| p.get(3) == Some(&"Glaive Rush")) {
+                        self.mons[side][i].vols.push(Vol { name: "GLAIVERUSH".into(), line: li, arg: String::new() });
+                    }
+                }
                 "-singleturn" => {
                     if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
                         let lbl = slug(p.get(3).copied().unwrap_or("").trim_start_matches("move: "));
@@ -1860,13 +1875,6 @@ impl Tracker {
                     }
                 }
                 "turn" => {
-                    // Glaive Rush's weakness lasts until the end of the next turn.
-                    let prev = self.turn_lines.last().copied().unwrap_or(0);
-                    for side in 0..2 {
-                        for m in self.mons[side].iter_mut() {
-                            m.vols.retain(|v| !(v.name == "GLAIVERUSH" && v.line < prev));
-                        }
-                    }
                     self.turn_lines.push(li);
                 }
                 _ => {}
