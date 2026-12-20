@@ -123,6 +123,16 @@ function newMoves(pool) {
 }
 
 const LEADS = (process.env.FUZZ_LEADS || '').split(',').filter(Boolean).map(x => x.split(':'));
+// A bad list would otherwise loop forever: every team would be rejected.
+function checkLeads(pool) {
+	const nums = LEADS.map(([name, ability]) => {
+		const s = pool.find(x => x.name === name);
+		if (!s) throw new Error(`FUZZ_LEADS: ${name} is not in ${FORMAT}`);
+		if (ability && !s.abilities.includes(ability)) throw new Error(`FUZZ_LEADS: ${name} has ${s.abilities.join(', ')}`);
+		return dex.species.get(name).num;
+	});
+	if (new Set(nums).size < nums.length) throw new Error('FUZZ_LEADS: one of each species');
+}
 
 function randomTeam(pool, prng, focus) {
 	for (;;) {
@@ -197,6 +207,7 @@ function fixLockedChoice(line) {
 	const [games, seed, out] = [parseInt(process.argv[2], 10), parseInt(process.argv[3], 10), process.argv[4]];
 	const prng = new PRNG([seed, seed + 1, seed + 2, seed + 3]);
 	const pool = legalPool();
+	checkLeads(pool);
 	const focus = NEW_VS ? { species: pool.filter(isNewSpecies), moves: newMoves(pool) } : null;
 	if (focus) console.log(`new: ${focus.species.map(s => s.name).join(', ')}; moves ${[...focus.moves].join(', ')}; items ${NEW_ITEMS.map(i => i.name).join(', ')}`);
 	const seen = { moves: new Set(), abilities: new Set(), items: new Set() };

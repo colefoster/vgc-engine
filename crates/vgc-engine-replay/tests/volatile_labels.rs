@@ -117,3 +117,42 @@ fn slow_start_counts_down_and_ends() {
     let r = rec(&log(leads, &[], &["|-end|p1a: Regigigas|Slow Start"]), 3);
     assert_eq!(p1a(&r).slow_start_active_turns, 0);
 }
+
+/// Volatiles Showdown never ends with a line of its own (they go with the
+/// switch): a producer that writes one by the bare id still ends them.
+#[test]
+fn the_volatiles_showdown_ends_silently_end_by_their_id() {
+    for (start, id, kind) in [
+        ("Aqua Ring", "AQUARING", VolatileKind::AquaRing),
+        ("move: Ingrain", "INGRAIN", VolatileKind::Ingrain),
+        ("move: Focus Energy", "FOCUSENERGY", VolatileKind::FocusEnergy),
+        ("move: Dragon Cheer", "DRAGONCHEER", VolatileKind::DragonCheer),
+        ("move: No Retreat", "NORETREAT", VolatileKind::NoRetreat),
+        ("move: Imprison", "IMPRISON", VolatileKind::Imprison),
+        ("Smack Down", "SMACKDOWN", VolatileKind::SmackdownGrounded),
+        ("Curse", "CURSE", VolatileKind::Curse),
+    ] {
+        let start = format!("|-start|p1a: Rillaboom|{start}");
+        let end = format!("|-end|p1a: Rillaboom|{id}");
+        assert!(p1a(&rec(&log(LEADS, &[MOVE, &start], &[MOVE]), 3)).volatiles.has(kind), "{id} starts");
+        assert!(!p1a(&rec(&log(LEADS, &[MOVE, &start], &[MOVE, &end]), 3)).volatiles.has(kind), "{id} ends");
+    }
+}
+
+#[test]
+fn slow_start_after_a_mid_turn_entry_skips_that_turns_residual() {
+    // data/abilities.ts slowstart onResidual: `if (pokemon.activeTurns && ...)`.
+    let lines = log(
+        LEADS,
+        &[
+            "|switch|p1a: Regigigas|Regigigas, L50|100/100",
+            "|-start|p1a: Regigigas|ability: Slow Start",
+            "|move|p1b: Whimsicott|Tailwind|p1b: Whimsicott",
+        ],
+        &["|move|p1b: Whimsicott|Moonblast|p2b: Garchomp"],
+    );
+    let lines: Vec<String> = lines.into_iter().map(|l| if l == "|poke|p1|Kingambit, L50|" { "|poke|p1|Regigigas, L50|".into() } else { l }).collect();
+    for (turn, left) in [(2, 5), (3, 4)] {
+        assert_eq!(p1a(&rec(&lines, turn)).slow_start_active_turns, left, "turn {turn}");
+    }
+}

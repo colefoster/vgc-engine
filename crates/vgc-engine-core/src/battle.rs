@@ -25981,9 +25981,6 @@ self.trigger_emergency_exits();
                             let heal = (m.stats.hp / 8).max(1);
                             m.current_hp = m.current_hp.saturating_add(heal).min(m.stats.hp);
                         }
-                        // Toxic counter does NOT tick when Poison Heal
-                        // absorbs the damage (PS returns before the
-                        // increment).
                     } else if !mg {
                         m.current_hp = m.current_hp.saturating_sub(dmg);
                         if m.current_hp == 0 {
