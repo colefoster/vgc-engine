@@ -1282,10 +1282,8 @@ per thread, session included).
   [Illusion](#illusion).
 - **Mid-turn switch requests** (U-turn, Eject Button) have no position
   form, as in phase 4.
-- **Not carried.** A few turn-scoped results: `move_last_turn_result`
-  (Stomping Tantrum's boost), the last attacker (Counter, Revenge) and an
-  added third type (`typeadd`). Other unknown volatiles fail with
-  `unsupported: volatile ...`.
+- **Not carried.** The last attacker (Counter, Revenge), which only matters
+  inside a turn. Unknown volatiles fail with `unsupported: volatile ...`.
 - **Priors.** There is no Reg M-D prior yet: M-D replays use the Reg M-C
   default (see [Prior policy](#prior-policy)). Reveal shares understate
   moves. Pass `prior=` for a better file.
