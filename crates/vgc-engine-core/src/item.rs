@@ -1287,6 +1287,23 @@ pub fn on_damaging_hit(
     attacker_slot: u8,
     move_id: u16,
 ) {
+    let held = battle.side(target_side).active_mon(target_slot as usize).map_or(u16::MAX, |m| m.item_id);
+    damaging_hit_item(battle, target_side, target_slot, attacker_side, attacker_slot, move_id);
+    // useItem / eatItem end in runEvent('AfterUseItem') (sim/pokemon.ts): Unburden's
+    // volatile, an ally's Symbiosis. The balloon's pop has run it already.
+    if held != data::item_id::AIRBALLOON {
+        maybe_on_item_consumed(battle, target_side, target_slot, held);
+    }
+}
+
+fn damaging_hit_item(
+    battle: &mut Battle,
+    target_side: SideRef,
+    target_slot: u8,
+    attacker_side: SideRef,
+    attacker_slot: u8,
+    move_id: u16,
+) {
     // Air Balloon pops even when the hit KO'd the holder — PS announces
     // `-enditem ... [silent]` then proceeds. We mirror by consuming
     // regardless of `is_alive`; the rest of the function still gates on
@@ -1328,6 +1345,23 @@ pub fn on_damaging_hit(
             battle.side(attacker_side).active_mon(attacker_slot as usize),
             battle.side(target_side).active_mon(target_slot as usize),
         ) {
+            // disguise onEffectiveness: the hit an intact Disguise takes is neutral
+            // (data/abilities.ts disguise; it is breakable).
+            (a, Some(d)) if !d.disguise_busted
+                && d.effective_ability_id() == data::ability_id::DISGUISE
+                && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+                && !a.is_some_and(|a| matches!(
+                    a.effective_ability_id(),
+                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+                )) => false,
+            // A future move whose source has left the field hits with its own type.
+            (None, Some(d)) => {
+                use crate::damage::TypeEff;
+                matches!(
+                    crate::damage::effectiveness_for_attack(d, move_id, data::MOVES[move_id as usize].type_, d),
+                    TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
+                )
+            }
             (Some(a), Some(d)) => {
                 let move_type = crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
                     weather: battle.effective_weather(),
@@ -1898,6 +1932,10 @@ pub(crate) fn try_consume_eject_button(
     if battle.first_bench_index(target_side).is_none() {
         return false;
     }
+    // ...nor while either half of a Commander pair (data/items.ts ejectbutton).
+    if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.commanding || m.commanded) {
+        return false;
+    }
     // ejectbutton onAfterMoveSecondary: not when already being forced out
     // (`target.forceSwitchFlag`, data/items.ts).
     if battle.force_switch_flags[target_side as usize][(target_slot as usize).min(1)] {
@@ -2041,8 +2079,10 @@ pub(crate) fn try_consume_eject_pack(
 #[inline]
 /// data/items.ts whiteherb onStart from setItem: at once, not after the move.
 pub(crate) fn white_herb_on_start(battle: &mut Battle, side: SideRef, slot: u8) {
-    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
-        try_consume_white_herb_now(battle, side, slot);
+    // singleEvent('Start') skips the ignoringItem check, so a Klutz or Magic Room
+    // holder uses it too (sim/battle.ts singleEvent).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.item_id == data::item_id::WHITEHERB) {
+        use_white_herb(battle, side, slot, data::item_id::WHITEHERB);
     }
 }
 
@@ -2073,25 +2113,29 @@ fn try_consume_white_herb_now(battle: &mut Battle, side: SideRef, slot: u8) {
         Some(m) if m.is_alive() => m.effective_item_id(),
         _ => return,
     };
-    if item_id != data::item_id::WHITEHERB {
-        return;
+    if item_id == data::item_id::WHITEHERB {
+        use_white_herb(battle, side, slot, item_id);
     }
+}
+
+fn use_white_herb(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16) {
+    // Its Use event is suppressed for a holder ignoring its item: the herb goes, the
+    // stages stay (sim/battle.ts singleEvent, data/items.ts whiteherb onUse).
+    let works = battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == item_id);
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-        let mut any_neg = false;
-        for i in 0..m.boosts.len() {
-            if m.boosts[i] < 0 {
-                any_neg = true;
-                m.boosts[i] = 0;
+        if m.boosts.iter().any(|&b| b < 0) {
+            if works {
+                m.boosts.iter_mut().for_each(|b| *b = (*b).max(0));
             }
-        }
-        if any_neg {
             m.consume_item();
         }
     }
     // White Herb's useItem, then its clearNegativeBoost (data/items.ts whiteherb).
     if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == u16::MAX) {
         battle.p_item_line("-enditem", side, slot, item_id, "");
-        pmon!(battle, "-clearnegativeboost", side, slot, "|[silent]");
+        if works {
+            pmon!(battle, "-clearnegativeboost", side, slot, "|[silent]");
+        }
     }
     maybe_on_item_consumed(battle, side, slot, item_id);
 }

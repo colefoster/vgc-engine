@@ -7039,6 +7039,7 @@ self.trigger_emergency_exits();
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
                         m.consume_item();
                     }
+                    crate::ability::on_item_consumed(self, side, slot as u8);
                 }
             }
         }
@@ -19422,21 +19423,11 @@ self.trigger_emergency_exits();
                     || (move_id == data::move_id::ELECTROSHOT
                         && !mega_sol
                         && matches!(self.effective_weather_for(actor_side, actor_slot), crate::weather::Weather::Rain));
-                let power_herb = attacker.item_id == data::item_id::POWERHERB;
                 if weather_skip {
                     self.p_charge_skip(actor_side, actor_slot, move_id, target);
                     // Skip charge — fall through to normal damage. PP
                     // deducts via the standard PP block.
-                } else if power_herb {
-                    // powerherb onChargeMove: useItem, then the skip.
-                    self.p_item_line("-enditem", actor_side, actor_slot, data::item_id::POWERHERB, "");
-                    self.p_charge_skip(actor_side, actor_slot, move_id, target);
-                    // Consume Power Herb, skip charge. PS `useItem` clears
-                    // the item slot and records `lastItem` — Recycle can
-                    // restore it, so route through `consume_item`.
-                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                        a.consume_item();
-                    }
+                } else if self.spend_power_herb(actor_side, actor_slot, move_id, target) {
                 } else {
                     // Charge turn: deduct PP (+ Pressure extra, which PS
                     // applies on turn 1 only), set charging state, return.
@@ -19492,6 +19483,9 @@ self.trigger_emergency_exits();
                     self.gulp_missile_load(actor_side, actor_slot);
                 }
                 pmon!(self, "-prepare", actor_side, actor_slot, "|{}", m.name);
+                if self.spend_power_herb(actor_side, actor_slot, move_id, target) {
+                    return ChargeOutcome::Continue { skip_pp_deduct };
+                }
                 // Turn 1: enter semi-invuln, deduct PP (+ Pressure extra,
                 // applied turn 1 only per PS), no damage.
                 let extra = pressure_extra_pp(self, actor_side, actor_slot, m, target);
@@ -19524,6 +19518,21 @@ self.trigger_emergency_exits();
             }
         }
         ChargeOutcome::Continue { skip_pp_deduct }
+    }
+
+    /// powerherb onChargeMove (data/items.ts): useItem, then the charge turn of any
+    /// two-turn move is skipped, Fly and Dig as much as Solar Beam. Not for a
+    /// holder ignoring its item (Klutz, Magic Room).
+    fn spend_power_herb(&mut self, side: SideRef, slot: u8, move_id: u16, target: Option<Target>) -> bool {
+        let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) else { return false };
+        if a.effective_item_id() != data::item_id::POWERHERB {
+            return false;
+        }
+        a.consume_item();
+        self.p_item_line("-enditem", side, slot, data::item_id::POWERHERB, "");
+        crate::ability::on_item_consumed(self, side, slot);
+        self.p_charge_skip(side, slot, move_id, target);
+        true
     }
 
     /// Standard PP deduction site — runs after `apply_charge_turn` returns
@@ -22166,6 +22175,7 @@ self.trigger_emergency_exits();
         self.p_boost_fx(crate::protocol::BoostFx::Item(data::item_id::THROATSPRAY));
         // Self-boost: +1 SpA. Routed through the choke point (source = self).
         self.apply_boosts(side, slot, &[(2, 1)], side, slot);
+        crate::ability::on_item_consumed(self, side, slot);
     }
 
     /// Powder-move immunity gate. Mirrors PS's powder-move runtime check
@@ -23329,10 +23339,15 @@ self.trigger_emergency_exits();
         // so a holder pushed under 1/4 HP since the commit loses it here, as
         // `consume_fractional_pri_items` does at the commit.
         if frac == -1 && !quick {
-            if let Some(m) = self.side_mut(ts).active_mon_mut(tslot as usize) {
-                if m.item_id == data::item_id::CUSTAPBERRY {
+            let ate = self.side_mut(ts).active_mon_mut(tslot as usize).is_some_and(|m| {
+                let custap = m.item_id == data::item_id::CUSTAPBERRY;
+                if custap {
                     m.consume_item();
                 }
+                custap
+            });
+            if ate {
+                crate::ability::on_item_consumed(self, ts, tslot);
             }
         }
         #[cfg(feature = "ps-rng")]
@@ -29125,7 +29140,10 @@ self.trigger_emergency_exits();
                         self.p_item_line("-enditem", actor_side, actor_slot, my_item, &format!("|[silent]|[from] move: {name}"));
                     }
                 } else if swapped {
-                    // setItem's Start: a terrain seed in its terrain is used at once.
+                    // setItem's Start: a White Herb, or a terrain seed in its terrain, is
+                    // used at once.
+                    crate::item::white_herb_on_start(self, ts, tslot);
+                    crate::item::white_herb_on_start(self, actor_side, actor_slot);
                     crate::item::try_consume_terrain_seed(self, ts, tslot);
                     crate::item::try_consume_terrain_seed(self, actor_side, actor_slot);
                 }

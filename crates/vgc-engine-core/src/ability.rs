@@ -693,6 +693,8 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 pmon!(battle, "-enditem", opp, s, "|Adrenaline Orb");
                 battle.p_boost_fx(crate::protocol::BoostFx::Item(data::item_id::ADRENALINEORB));
                 battle.apply_boosts(opp, s, &[(4, 1)], opp, s);
+                // useItem's AfterUseItem: Unburden, Symbiosis (sim/pokemon.ts).
+                on_item_consumed(battle, opp, s);
             }
         };
         if blocks_intimidate(target_ability) {
