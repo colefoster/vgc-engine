@@ -241,6 +241,19 @@ fn locks_on_a_transformed_mon_hold_the_copied_move() {
     }
 }
 
+/// Both locks predate the copy, on a move Garchomp doesn't show: Disable shuts no
+/// copied move, and an Encore has nothing left to hold.
+#[test]
+fn locks_older_than_the_transform_do_not_move_to_a_copied_move() {
+    let copy = ["|-transform|p1a: Rillaboom|p2b: Garchomp"];
+    let m = rec(&log(LEADS, &[MOVE, "|-start|p1a: Rillaboom|Disable|Wood Hammer"], &copy), 3);
+    let d = p1a(&m);
+    assert!(d.volatiles.has(VolatileKind::Disable));
+    assert_eq!(d.disabled_move_slot(), vgc_engine_core::DISABLE_NO_SLOT);
+    let e = refusal(&log(LEADS, &[MOVE, "|-start|p1a: Rillaboom|ENCORE|Wood Hammer"], &copy), 3);
+    assert!(e.contains("a move Transform replaced"), "{e}");
+}
+
 /// Outrage came from Metronome, and a miss hides the lock: it is not one of the
 /// mon's own moves, whatever the Disable says. Struggle never is.
 #[test]
