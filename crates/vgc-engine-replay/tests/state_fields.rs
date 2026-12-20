@@ -413,3 +413,22 @@ fn glaive_rush_lasts_until_the_next_action() {
     assert!(!weak(&[&[mv, "|-miss|p1a: Baxcalibur|p2a: Sableye"]]));
     assert!(!weak(&[hit, &["|cant|p1a: Baxcalibur|par"]]));
 }
+
+/// Spite and Eerie Spell name the move and the PP taken (data/moves.ts:17660,
+/// 4481), Grudge takes all of it (7913), a Leppa Berry gives 10 back
+/// (data/items.ts:3390).
+#[test]
+fn pp_taken_and_given_back() {
+    let wood = "|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye";
+    let pp = |more: &[&str]| {
+        let t: Vec<&str> = [wood].iter().chain(more).copied().collect();
+        let r = after(P1, &[&t]);
+        let m = mon(&r, SideRef::P1, "Rillaboom");
+        let j = m.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == "woodhammer").unwrap();
+        (m.max_pp(j) - m.pp[j], m.pp[j])
+    };
+    assert_eq!(pp(&[]).0, 1);
+    assert_eq!(pp(&["|-activate|p1a: Rillaboom|move: Spite|Wood Hammer|4"]).0, 5);
+    assert_eq!(pp(&["|-activate|p1a: Rillaboom|move: Grudge|Wood Hammer"]).1, 0);
+    assert_eq!(pp(&["|-enditem|p1a: Rillaboom|Leppa Berry|[eat]", "|-activate|p1a: Rillaboom|item: Leppa Berry|Wood Hammer|[consumed]"]).0, 0);
+}

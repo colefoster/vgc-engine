@@ -1756,6 +1756,20 @@ impl Tracker {
                             let m = &mut self.mons[side][i];
                             (m.stall_count, m.stall_ok) = (0, false);
                         }
+                        // PP taken or given back, each named with its move.
+                        if let Some(mv) = p.get(4) {
+                            let n: u32 = p.get(5).and_then(|x| x.parse().ok()).unwrap_or(0);
+                            let ripen = self.ability_of(side, i) == "Ripen";
+                            match *lbl {
+                                // data/moves.ts:17660, 4481, 6881.
+                                "move: Spite" | "move: Eerie Spell" | "move: G-Max Depletion" => self.change_pp(side, i, mv, |used| used + n),
+                                // data/moves.ts:7913.
+                                "move: Grudge" => self.change_pp(side, i, mv, |_| 99),
+                                // data/items.ts:3390.
+                                "item: Leppa Berry" => self.change_pp(side, i, mv, |used| used.saturating_sub(if ripen { 20 } else { 10 })),
+                                _ => {}
+                            }
+                        }
                         if *lbl == "Skill Swap" {
                             // Also Wandering Spirit's (sim/battle.ts:1349): the
                             // two abilities as they are now; between allies it
@@ -2047,6 +2061,18 @@ impl Tracker {
             if dmg && hit && !lo {
                 self.mons[s][i].hit_without_lo = true;
             }
+        }
+    }
+
+    fn change_pp(&mut self, side: usize, i: usize, mv: &str, f: impl Fn(u32) -> u32) {
+        let m = &mut self.mons[side][i];
+        let used = if m.transformed.is_some() {
+            m.trans_pp.iter_mut().find(|x| slug(&x.0) == slug(mv)).map(|x| &mut x.1)
+        } else {
+            m.moves.iter().position(|x| slug(x) == slug(mv)).map(|k| &mut m.pp_used[k])
+        };
+        if let Some(used) = used {
+            *used = f(*used);
         }
     }
 
