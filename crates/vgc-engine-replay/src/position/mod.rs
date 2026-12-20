@@ -695,6 +695,8 @@ struct Mon {
     ally_switch: (u32, usize),
     /// The berry it last ate itself (Cud Chew eats it again), and the line.
     ate: Option<(String, usize)>,
+    /// Supersweet Syrup ran: once a battle.
+    syrup: bool,
     /// The Tatsugiri that went into this Dondozo's mouth (Commander).
     commander: Option<usize>,
     /// Protean or Libero changed its type while it had this ability (`None`
@@ -1827,6 +1829,9 @@ impl Tracker {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let ab = p.get(3).copied().unwrap_or("").to_string();
                     let from = p.iter().find(|x| x.starts_with("[from]")).copied().unwrap_or("");
+                    if ab == "Supersweet Syrup" {
+                        self.mons[side][i].syrup = true;
+                    }
                     // Intrepid Sword, Dauntless Shield and Battle Bond act once
                     // per battle (data/abilities.ts swordBoost, shieldBoost,
                     // bondTriggered).

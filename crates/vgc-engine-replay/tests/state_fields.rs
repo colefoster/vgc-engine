@@ -724,3 +724,11 @@ fn cud_chew_waits_a_turn() {
     assert_eq!(pending(&[eat]), (Some("sitrusberry"), 1));
     assert_eq!(pending(&[eat, chew]), (None, 0));
 }
+
+/// Supersweet Syrup works once a battle (data/abilities.ts supersweetsyrup).
+#[test]
+fn supersweet_syrup_is_spent() {
+    let p1 = ["Hydrapple", "Whimsicott", "Incineroar", "Rillaboom"];
+    let r = after(p1, &[&["|-ability|p1a: Hydrapple|Supersweet Syrup"]]);
+    assert!(mon(&r, SideRef::P1, "Hydrapple").syrup_triggered);
+}
