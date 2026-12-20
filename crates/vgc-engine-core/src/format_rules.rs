@@ -230,8 +230,8 @@ pub const REG_M_D: FormatRules = FormatRules {
 pub fn rules_for(id: &str) -> Option<&'static FormatRules> {
     match id.to_ascii_lowercase().replace(['-', '_', ' '], "").as_str() {
         "regmd" | "gen9championsvgc2026regmd" | "gen9championsvgc2026regmdbo3" => Some(&REG_M_D),
-        "regmc" | "gen9championsvgc2026regmc" => Some(&REG_M_C),
-        "regmb" | "regm" | "regb" | "regbm" | "champions" => Some(&REG_M_B),
+        "regmc" | "gen9championsvgc2026regmc" | "gen9championsvgc2026regmcbo3" => Some(&REG_M_C),
+        "regmb" | "gen9championsvgc2026regmb" | "gen9championsvgc2026regmbbo3" | "regm" | "regb" | "regbm" | "champions" => Some(&REG_M_B),
         _ => None,
     }
 }
@@ -1084,6 +1084,17 @@ mod regmc_tests {
         let text = format!("{}\nAbility: Pressure\n- Protect", species);
         let team = crate::parse_showdown_export(&text).unwrap();
         verify_team(&team, rules).unwrap_err()
+    }
+    /// Every Champions VGC id Showdown lists, best-of-three included, has rules.
+    #[test]
+    fn showdowns_champions_vgc_ids_have_rules() {
+        for (reg, rules) in [("b", &REG_M_B), ("c", &REG_M_C), ("d", &REG_M_D)] {
+            for bo in ["", "bo3"] {
+                let id = format!("gen9championsvgc2026regm{reg}{bo}");
+                assert!(crate::ps_formats::lookup(&id).is_some(), "{id} is not a Showdown format");
+                assert_eq!(rules_for(&id).map(|r| r.id), Some(rules.id), "{id}");
+            }
+        }
     }
     #[test]
     fn mc_additions_and_form_restrictions_are_distinct_from_mb() {

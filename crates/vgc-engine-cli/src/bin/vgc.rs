@@ -362,7 +362,7 @@ fn load_team(path: &str, champions: bool) -> Result<Vec<vgc_engine_core::Pokemon
     if text.trim_start().starts_with(['[', '{']) {
         vgc_engine_core::TeamBuilder::from_json_in(&text, champions).map_err(|e| format!("parse {path}: {e}"))
     } else {
-        vgc_engine_core::TeamBuilder::from_showdown_text(&text).map_err(|e| format!("parse {path}: {e}"))
+        vgc_engine_core::TeamBuilder::from_showdown_text_in(&text, champions).map_err(|e| format!("parse {path}: {e}"))
     }
 }
 
@@ -875,5 +875,19 @@ fn main() -> ExitCode {
             eprintln!("error: {e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// A Showdown export gets the format's PP, as a JSON team does.
+    #[test]
+    fn an_export_loads_with_the_formats_pp() {
+        let path = std::env::temp_dir().join(format!("vgc-load-team-{}.txt", std::process::id()));
+        std::fs::write(&path, "Garchomp\nLevel: 50\n- Earthquake\n- Protect\n").unwrap();
+        let pp = |champions| super::load_team(path.to_str().unwrap(), champions).unwrap()[0].pp;
+        let (champions, standard) = (pp(true), pp(false));
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!((champions, standard), ([12, 8, 0, 0], [16, 16, 0, 0]));
     }
 }
