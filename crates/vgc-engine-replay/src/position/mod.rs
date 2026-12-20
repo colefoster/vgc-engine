@@ -1583,6 +1583,15 @@ impl Tracker {
                                 m.vols.push(Vol { name, line: li, arg: src });
                                 continue;
                             }
+                            if id == "syrupbomb" {
+                                // The line names no source: the move's user.
+                                if let Some((s2, i2, ..)) = self.action {
+                                    let m = &mut self.mons[side][i];
+                                    m.vols.retain(|v| v.name != "?SYRUPBOMB");
+                                    m.vols.push(Vol { name: "?SYRUPBOMB".into(), line: li, arg: format!("{s2},{i2}") });
+                                    continue;
+                                }
+                            }
                             if id == "uproar" {
                                 // `[upkeep]` only says that it goes on.
                                 let m = &mut self.mons[side][i];

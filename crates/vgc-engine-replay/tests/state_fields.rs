@@ -526,3 +526,15 @@ fn uproar_is_carried() {
     let r = after(P1, &[first, next, &["|move|p1a: Rillaboom|Uproar|p2a: Sableye|[from] lockedmove", "|-end|p1a: Rillaboom|Uproar"]]);
     assert_eq!(mon(&r, SideRef::P1, "Rillaboom").lockin_turns, 0);
 }
+
+/// Syrup Bomb: 4 turns, from the user of the move before it
+/// (data/moves.ts:18777).
+#[test]
+fn syrup_bomb_is_carried() {
+    let p2 = ["Sableye", "Garchomp", "Rotom-Wash", "Primarina"];
+    let t: &[&str] = &["|move|p2b: Garchomp|Syrup Bomb|p1a: Rillaboom", "|-damage|p1a: Rillaboom|70/100", "|-start|p1a: Rillaboom|Syrup Bomb", "|-unboost|p1a: Rillaboom|spe|1"];
+    let r = at(&game(P1, p2, &[t, &["|-unboost|p1a: Rillaboom|spe|1"]]), 3);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert_eq!((left(m, VolatileKind::SyrupBomb), payload(m, VolatileKind::SyrupBomb)), (2, Some(1 << 16 | 1 << 8 | 1)));
+    assert_eq!(m.boosts[4], -2);
+}

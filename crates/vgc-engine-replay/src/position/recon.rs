@@ -536,13 +536,17 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.lockin_turns = 1;
                 pm.lockin_move_slot = slot as u8;
             }
-            if let Some(v) = m.vols.iter().find(|v| v.name == "?OCTOLOCK") {
+            for (name, kind) in [("?OCTOLOCK", VolatileKind::Octolock), ("?SYRUPBOMB", VolatileKind::SyrupBomb)] {
+                let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };
+                // Syrup Bomb lasts 4 turns (data/moves.ts:18779).
+                let gone = view[v.line..].iter().filter(|l| l.as_str() == "|upkeep").count().min(3) as u8;
+                let turns = if kind == VolatileKind::SyrupBomb { 4 - gone } else { 0 };
                 // Payload: the source's side << 16 | slot << 8 | team index.
                 let src = v.arg.split_once(',').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
                 if let Some((ss, si)) = src {
                     let slot = tr.mons[ss][si].active.unwrap_or(0) as u32;
                     let idx = team_orders[ss].iter().position(|&x| x == si).unwrap_or(0) as u32;
-                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Octolock, turns_remaining: 0, payload: ((ss as u32) << 16) | (slot << 8) | idx });
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind, turns_remaining: turns, payload: ((ss as u32) << 16) | (slot << 8) | idx });
                 }
             }
             if v13 && m.vols.iter().any(|v| v.name == "FLASHFIRE") {
