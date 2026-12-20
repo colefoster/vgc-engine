@@ -617,7 +617,9 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
         bm["last_move"] = json!(l);
     }
     let item_now = bm["item"].as_str().unwrap_or("").to_string();
-    if choice_item(&item_now) {
+    // Klutz from the start: the item never worked.
+    let klutz = m.ability_now.is_none() && !m.mega && sp.ability.v.as_deref().is_some_and(|a| slug(a) == "klutz");
+    if choice_item(&item_now) && !klutz {
         if let Some(first) = m.choice_lock.as_ref().filter(|x| in_set(x)) {
             bm["locked_to_move"] = json!(first);
         }

@@ -1689,6 +1689,7 @@ impl Tracker {
                             m.item_orig = Some(it.clone());
                         }
                         m.item_now = Some(None);
+                        m.choice_lock = None;
                         m.item_lost = true;
                         m.item_lost_line = Some(li);
                         let taken = ["Knock Off", "stealeat", "Thief", "Covet", "move: Trick", "Switcheroo", "Bestow", "Corrosive Gas", "Incinerate", "Pickpocket"].iter().any(|x| from.contains(x));

@@ -470,3 +470,16 @@ fn pressure_s_extra_pp() {
     assert_eq!(used(&[charge, &["|move|p1a: Rillaboom|Solar Beam|p2a: Aerodactyl|[from] lockedmove"]], "solarbeam"), 2);
     assert_eq!(used(&[charge, &["|move|p1a: Rillaboom|Solar Beam|p2b: Garchomp|[from] lockedmove"]], "solarbeam"), 1);
 }
+
+/// A Choice item flung away takes the lock with it (data/conditions.ts:333),
+/// and one that Klutz turns off never locks, shown or not.
+#[test]
+fn no_choice_lock_without_a_working_item() {
+    let fling: &[&str] = &["|move|p1a: Rillaboom|Fling|p2a: Sableye", "|-enditem|p1a: Rillaboom|Choice Specs|[from] move: Fling", "|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye", "|-item|p1a: Rillaboom|Choice Band"];
+    let r = after(P1, &[fling]);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert_eq!(data::MOVES[m.moves[m.locked_move_slot() as usize] as usize].slug, "woodhammer");
+    let p1 = ["Golurk", "Whimsicott", "Incineroar", "Kingambit"];
+    let t: &[&str] = &["|-item|p1a: Golurk|Choice Band", "|-activate|p1a: Golurk|ability: Klutz", "|move|p1a: Golurk|Headlong Rush|p2a: Sableye"];
+    assert_eq!(mon(&after(p1, &[t]), SideRef::P1, "Golurk").locked_move_slot(), 255);
+}
