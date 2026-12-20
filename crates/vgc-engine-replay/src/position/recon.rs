@@ -456,6 +456,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             // (sim/battle-actions.ts:146). A knocked-off item is not one.
             pm.consumed_item = m.used_item.as_deref().and_then(|x| data::ITEMS.iter().position(|d| d.slug == slug(x))).map(|x| x as u16).unwrap_or(u16::MAX);
             pm.once_boosts = m.once_boosts;
+            pm.ate_berry = m.ate_berry;
             // A board skips a fainted mon's PP.
             for (j, v) in board_pp[side][k].as_array().into_iter().flatten().enumerate().take(4) {
                 if let Some(x) = v.as_u64() {
@@ -615,6 +616,8 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             if m.vols.iter().any(|v| v.name == "?powertrick") {
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::PowerTrick, turns_remaining: 0, payload: 0 });
             }
+            // Once while it has the ability (data/abilities.ts protean, libero).
+            pm.protean_used = m.protean.as_ref() == Some(&m.ability_now);
             // Last Resort's record: the moves used since it came in.
             pm.moves_used = 0;
             for mv in &m.stint_moves {

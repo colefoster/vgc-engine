@@ -293,8 +293,9 @@ fn argmax_output_is_byte_identical_to_0_4_1() {
     // Recorded at ad420d9 (0.4.1): without `prior_sample_seed` the prior
     // fill is the argmax, unchanged. Re-recorded when the sample's player
     // names were anonymized (names are the only input change), and when a
-    // field the log shows was corrected: `consumed_item` outlasts the stint.
-    assert_eq!(digest(ReconOptions::new), "3694548e08e59ac94707595ec20ef5719fb101bc9159e1d9fa4490645725f908");
+    // field the log shows was corrected: `consumed_item` outlasts the stint,
+    // `ate_berry` is set.
+    assert_eq!(digest(ReconOptions::new), "e5bc8dbe2be61a7dbf32aeba6f38a03d6c16ba8c7ea0f9ef28d9cb9e281e9326");
 }
 
 fn sampled(seed: u64) -> ReconOptions {

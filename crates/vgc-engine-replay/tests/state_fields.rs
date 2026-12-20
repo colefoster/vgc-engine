@@ -648,3 +648,17 @@ fn commander_is_carried() {
     let r = after(p1, &[go, &["|faint|p1a: Dondozo"]]);
     assert!(!mon(&r, SideRef::P1, "Tatsugiri").commanding);
 }
+
+/// Protean works once a stint (data/abilities.ts:3452), and Belch needs a
+/// berry eaten at any time (sim/pokemon.ts:1827).
+#[test]
+fn protean_and_belch_remember() {
+    let p1 = ["Meowscarada", "Whimsicott", "Incineroar", "Rillaboom"];
+    let r = after(p1, &[&["|-start|p1a: Meowscarada|typechange|Grass|[from] ability: Protean", "|-enditem|p1b: Whimsicott|Sitrus Berry|[eat]"]]);
+    assert!(mon(&r, SideRef::P1, "Meowscarada").protean_used);
+    assert!(mon(&r, SideRef::P1, "Whimsicott").ate_berry);
+    assert!(!mon(&r, SideRef::P1, "Meowscarada").ate_berry);
+    let swap: &[&str] = &["|-start|p1a: Meowscarada|typechange|Grass|[from] ability: Protean", "|move|p1a: Meowscarada|Skill Swap|p2a: Sableye", "|-activate|p1a: Meowscarada|Skill Swap|Prankster|Protean|[of] p2a: Sableye", "|-start|p2a: Sableye|typechange|Ghost|[from] ability: Protean"];
+    let r = after(p1, &[swap]);
+    assert!(!mon(&r, SideRef::P1, "Meowscarada").protean_used && mon(&r, SideRef::P2, "Sableye").protean_used);
+}

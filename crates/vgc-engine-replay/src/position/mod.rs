@@ -693,8 +693,9 @@ struct Mon {
     charging: Option<String>,
     /// The Tatsugiri that went into this Dondozo's mouth (Commander).
     commander: Option<usize>,
-    /// Protean or Libero changed its type since it came in.
-    protean: bool,
+    /// Protean or Libero changed its type while it had this ability (`None`
+    /// inside = its own).
+    protean: Option<Option<String>>,
     ate_berry: bool,
     /// Outrage, Petal Dance, Thrash, Raging Fury: its uses in a row that hit,
     /// and whether the one being resolved did.
@@ -954,7 +955,7 @@ impl Tracker {
         m.choice_lock = None;
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
-        (m.commander, m.protean) = (None, false);
+        (m.commander, m.protean) = (None, None);
         m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
@@ -1586,6 +1587,9 @@ impl Tracker {
                             _ => Some(arg.clone()),
                         };
                         self.from_reveals(&p, Some((side, i)), tag);
+                        if arg.contains("[from] ability: Protean") || arg.contains("[from] ability: Libero") || p.get(5).is_some_and(|x| matches!(*x, "[from] ability: Protean" | "[from] ability: Libero")) {
+                            self.mons[side][i].protean = Some(self.mons[side][i].ability_now.clone());
+                        }
                         continue;
                     }
                     if id == "substitute" {
@@ -1762,6 +1766,23 @@ impl Tracker {
                         m.choice_lock = None;
                         m.item_lost = true;
                         m.item_lost_line = Some(li);
+                        if it.ends_with("Berry") {
+                            // `ateBerry` (sim/pokemon.ts:1827), also of one
+                            // stolen (data/moves.ts:1931) or thrown at it (:5764).
+                            let eater = if p.contains(&"[eat]") {
+                                Some((side, i))
+                            } else if from.contains("stealeat") {
+                                p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id))
+                            } else if from.contains("move: Fling") {
+                                self.last_move_slot_target.and_then(|(s, sl)| self.slots[s][sl].map(|x| (s, x)))
+                            } else {
+                                None
+                            };
+                            if let Some((s2, i2)) = eater {
+                                self.mons[s2][i2].ate_berry = true;
+                            }
+                        }
+                        let m = &mut self.mons[side][i];
                         let taken = ["Knock Off", "stealeat", "Thief", "Covet", "move: Trick", "Switcheroo", "Bestow", "Corrosive Gas", "Incinerate", "Pickpocket"].iter().any(|x| from.contains(x));
                         m.item_knocked = taken;
                         // A popped Air Balloon sets no `lastItem` (data/items.ts).
