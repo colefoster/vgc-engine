@@ -588,6 +588,9 @@ fn board_volatile(id: &str) -> Option<&'static str> {
     })
 }
 
+/// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
+const NO_COPY: [&str; 13] = ["ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
+
 #[derive(Debug, Clone)]
 struct Vol {
     /// Board name (TAUNT, ENCORE, ..., PERISH2, PROTOSYNTHESISATK).
@@ -660,6 +663,9 @@ struct Mon {
     sub: bool,
     /// Hits its Substitute took since it went up (its HP is hidden).
     sub_hits: u32,
+    /// The mon that made its doll (Shed Tail, Baton Pass), if another: the
+    /// doll has a quarter of that one's HP.
+    sub_from: Option<(usize, usize)>,
     type_change: Option<String>,
     fallen: Option<u8>,
     /// Displayed HP at or below 50% / 25% while alive (pinch-berry checks).
@@ -1011,6 +1017,7 @@ impl Tracker {
                             None => self.unsupported.push("illusion (unrevealed)".into()),
                         }
                     }
+                    let passer = self.slots[side][slot].filter(|&prev| prev != i).map(|prev| (prev, self.mons[side][prev].clone()));
                     if let Some(prev) = self.slots[side][slot] {
                         if prev != i {
                             self.switch_out(side, prev);
@@ -1058,10 +1065,21 @@ impl Tracker {
                     self.stat_op(li, "reset", (side, i), None, species);
                     let m = &mut self.mons[side][i];
                     // Shed Tail hands its doll to the incoming mon.
-                    if p.iter().any(|x| *x == "[from] Shed Tail") {
-                        m.sub = true;
-                        // The doll's HP is the Shed Tail user's quarter: not this mon's.
-                        m.sub_hits = u32::MAX;
+                    let baton = p.iter().any(|x| *x == "[from] Baton Pass");
+                    if let Some((prev, out)) = passer.filter(|_| baton || p.iter().any(|x| *x == "[from] Shed Tail")) {
+                        // copyVolatileFrom (sim/pokemon.ts:1267).
+                        m.sub = out.sub || !baton;
+                        m.sub_hits = if baton { out.sub_hits } else { 0 };
+                        m.sub_from = Some(out.sub_from.unwrap_or((side, prev)));
+                        if baton {
+                            m.boosts = out.boosts;
+                            m.ability_off = out.ability_off;
+                            m.vols = out.vols.into_iter().filter(|v| !NO_COPY.contains(&v.name.as_str()) && !v.name.starts_with("PROTOSYNTHESIS") && !v.name.starts_with("QUARKDRIVE")).collect();
+                            if m.vols.iter().any(|v| v.name == "?powertrick") {
+                                // Its onCopy swaps the new mon's stats.
+                                self.stat_op(li, "powertrick", (side, i), None, String::new());
+                            }
+                        }
                     }
                     if let Some(hp) = p.get(4) {
                         self.set_hp(side, i, hp, exact_side);
@@ -1490,6 +1508,7 @@ impl Tracker {
                     if id == "substitute" {
                         self.mons[side][i].sub = true;
                         self.mons[side][i].sub_hits = 0;
+                        self.mons[side][i].sub_from = None;
                         continue;
                     }
                     if id == "powertrick" {
@@ -1938,6 +1957,7 @@ impl Tracker {
         r.vols = d.vols.clone();
         r.sub = d.sub;
         r.sub_hits = d.sub_hits;
+        r.sub_from = d.sub_from;
         r.active = d.active;
         r.switch_line = d.switch_line;
         r.turns_active = d.turns_active;

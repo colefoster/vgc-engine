@@ -318,7 +318,12 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 m.ability_now = order.iter().position(|&x| x == n).and_then(|j| picks[side][j].ability.v.clone());
             }
             let m = &m;
-            let (bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions);
+            let (mut bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions);
+            if let Some(j) = m.sub_from.filter(|_| m.sub && bpos < n_active).and_then(|(_, n)| order.iter().position(|&x| x == n)) {
+                let max_hp = |p: &SetPick| species_def(&p.species).map_or(0, |(_, d)| stats_for(d, p.level, &p.nature.v, p.spread.v, p.sp, p.ivs)[0]);
+                let (doll, own) = (max_hp(&picks[side][j]) / 4, max_hp(&picks[side][k]) / 4);
+                bm["substitute_hp_frac"] = json!((doll.max(1) as f64 / own.max(1) as f64).min(4.0));
+            }
             board_pp[side][k] = bm["move_pp"].clone();
             if bpos < n_active {
                 act.push(bm);

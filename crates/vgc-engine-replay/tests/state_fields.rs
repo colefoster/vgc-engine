@@ -353,3 +353,22 @@ fn stored_stats_changed_by_moves() {
     let m = mon(&r, SideRef::P1, "Rillaboom");
     assert!(m.stats.atk == rilla.atk && !m.volatiles.has(VolatileKind::PowerTrick));
 }
+
+// --- Baton Pass and Shed Tail ----------------------------------------------
+
+/// Baton Pass hands on boosts, the doll and the volatiles without `noCopy`
+/// (sim/pokemon.ts:1267); Shed Tail the doll alone, a quarter of its user's HP.
+#[test]
+fn baton_pass_and_shed_tail() {
+    let before: &[&str] = &["|-boost|p1a: Rillaboom|atk|2", "|-start|p1a: Rillaboom|Substitute", "|-start|p1a: Rillaboom|move: Leech Seed|[of] p2a: Sableye", "|-start|p1a: Rillaboom|move: Yawn|[of] p2a: Sableye"];
+    let pass: &[&str] = &["|move|p1a: Rillaboom|Baton Pass|p1a: Rillaboom", "|switch|p1a: Incineroar|Incineroar, L50|100/100|[from] Baton Pass"];
+    let r = after(P1, &[before, pass]);
+    let (m, from) = (mon(&r, SideRef::P1, "Incineroar"), mon(&r, SideRef::P1, "Rillaboom"));
+    assert_eq!((m.boosts[0], from.boosts[0]), (2, 0));
+    assert_eq!(m.substitute_hp(), from.stats.hp / 4);
+    assert!(m.volatiles.has(VolatileKind::LeechSeed) && !m.volatiles.has(VolatileKind::Yawn));
+    let shed: &[&str] = &["|-boost|p1a: Rillaboom|atk|2", "|move|p1a: Rillaboom|Shed Tail|p1a: Rillaboom", "|-start|p1a: Rillaboom|Substitute|[from] move: Shed Tail", "|switch|p1a: Incineroar|Incineroar, L50|100/100|[from] Shed Tail"];
+    let r = after(P1, &[shed]);
+    let m = mon(&r, SideRef::P1, "Incineroar");
+    assert_eq!((m.boosts[0], m.substitute_hp()), (0, from.stats.hp / 4));
+}
