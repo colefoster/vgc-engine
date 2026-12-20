@@ -5766,7 +5766,7 @@ self.trigger_emergency_exits();
                     let charge_draws = |b: &mut Self| {
                         if n_active > 1 {
                             let foe = side.opposing();
-                            let n = (0..n_active).filter(|&s| b.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
+                            let n = (0..n_active).filter(|&s| b.listed_target(foe, s as u8)).count();
                             if n > 0 {
                                 let _ = b.rng.ps_random_range("random_target", 0, n as u32);
                             }
@@ -5819,7 +5819,7 @@ self.trigger_emergency_exits();
                 if mon.must_recharge {
                     if mon.last_used_move_slot == 255 && n_active > 1 {
                         let foe = side.opposing();
-                        let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
+                        let n = (0..n_active).filter(|&s| self.listed_target(foe, s as u8)).count();
                         if n > 0 {
                             let _ = self.rng.ps_random_range("random_target", 0, n as u32);
                         }
@@ -5884,11 +5884,11 @@ self.trigger_emergency_exits();
                     1 | 3 | 8 | 9 | 12 => 0,
                     2 => (0..n_active)
                         .filter(|&s| s != actor_slot as usize)
-                        .filter(|&s| self.side(side).active_mon(s).is_some_and(|m| m.is_alive()))
+                        .filter(|&s| self.listed_target(side, s as u8))
                         .count(),
                     _ => {
                         let foe = side.opposing();
-                        (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count()
+                        (0..n_active).filter(|&s| self.listed_target(foe, s as u8)).count()
                     }
                 };
                 // Singles picks the foe without a draw (sim/battle.ts
@@ -5899,7 +5899,7 @@ self.trigger_emergency_exits();
                     // before runMove's getTarget reads it (sim/battle.ts getTarget).
                     if self.moves()[move_id as usize].target != 2 {
                         let foe = side.opposing();
-                        let alive = (0..n_active.min(2)).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive()));
+                        let alive = (0..n_active.min(2)).filter(|&s| self.listed_target(foe, s as u8));
                         if let Some(slot) = alive.clone().nth(pick).or(alive.last()) {
                             self.ps_scripted_pick[side as usize][(actor_slot as usize).min(1)] = slot as u8;
                             self.ps_original_idx[side as usize][(actor_slot as usize).min(1)] =
@@ -6138,7 +6138,7 @@ self.trigger_emergency_exits();
         // getTarget always falls to getRandomTarget -> randomFoe.
         if user.must_recharge && self.ps_recharge_changed[side as usize] & (1 << slot) == 0 {
             let foe = side.opposing();
-            let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|m| m.is_alive())).count();
+            let n = (0..n_active).filter(|&s| self.listed_target(foe, s as u8)).count();
             if n > 0 && n_active > 1 {
                 let _ = self.rng.ps_random_range("get_target", 0, n as u32);
             }
@@ -6194,6 +6194,11 @@ self.trigger_emergency_exits();
         // fa76963dc, data/mods/champions/scripts.ts getTarget / getRandomTarget).
         let champions = self.champions;
         let commanding_at = |b: &Self, t: Target| champions && b.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.commanding);
+        // getTarget's smartTarget branch: Dragon Darts keeps a living target, ally
+        // or foe, and otherwise picks a random foe (sim/battle.ts getTarget).
+        if move_id == data::move_id::DRAGONDARTS && target.is_some_and(|t| alive_at(self, t) && !commanding_at(self, t)) {
+            return None;
+        }
         if let Some(t) = target {
             if tracks && alive_at(self, t) && !commanding_at(self, t) {
                 return None;
@@ -6210,7 +6215,7 @@ self.trigger_emergency_exits();
                     return None;
                 }
             }
-            if matches!(tcode, 0 | 2 | 4 | 10 | 14) && !own_loc {
+            if matches!(tcode, 0 | 2 | 4 | 10 | 14) && !own_loc && move_id != data::move_id::DRAGONDARTS {
                 if (alive_at(self, t) && !(commanding_at(self, t) && t.side != side)) || t.side == side {
                     return None; // living target, or a fainted ally (no retarget)
                 }
@@ -6223,7 +6228,7 @@ self.trigger_emergency_exits();
         let mut n = 0usize;
         for s in 0..n_active.min(2) {
             if (tcode != 2 || s != slot as usize)
-                && self.side(tside).active_mon(s).is_some_and(|m| m.is_alive() && !(champions && tcode != 2 && m.commanding))
+                && self.listed_target(tside, s as u8)
             {
                 alive[n] = s as u8;
                 n += 1;
@@ -10633,7 +10638,7 @@ self.trigger_emergency_exits();
             if called_curse {
                 let foe = actor_side.opposing();
                 let n_active = self.format().active_count();
-                let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive())).count();
+                let n = (0..n_active).filter(|&s| self.listed_target(foe, s as u8)).count();
                 if n > 0 && n_active > 1 {
                     let _ = self.rng.ps_random_range("get_target", 0, n as u32);
                 }
@@ -11158,8 +11163,8 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() && matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE) && attacker.foe_hit_slot != 0 {
                     let stale = attacker.foe_hit_slot - 1;
-                    if !self.side(foe).active_mon(stale as usize).is_some_and(|d| d.is_alive()) {
-                        let n = (0..self.format().active_count()).filter(|&s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive())).count();
+                    if !self.listed_target(foe, stale) {
+                        let n = (0..self.format().active_count()).filter(|&s| self.listed_target(foe, s as u8)).count();
                         let _ = self.rng.ps_random_range("get_target", 0, n as u32);
                     }
                 }
@@ -11410,7 +11415,7 @@ self.trigger_emergency_exits();
             if self.rng.is_ps() && self.format().active_count() >= 2 {
                 let foe = actor_side.opposing();
                 let n = (0..self.format().active_count())
-                    .filter(|&s| self.side(foe).active_mon(s).is_some_and(|p| p.is_alive()))
+                    .filter(|&s| self.listed_target(foe, s as u8))
                     .count();
                 if n > 0 {
                     let mut pick = 0;
@@ -11419,7 +11424,7 @@ self.trigger_emergency_exits();
                     }
                     // The second pick is the target the `|move|` line names
                     // (sim/battle-actions.ts:442-455).
-                    let alive = (0..self.format().active_count()).filter(|&s| self.side(foe).active_mon(s).is_some_and(|p| p.is_alive()));
+                    let alive = (0..self.format().active_count()).filter(|&s| self.listed_target(foe, s as u8));
                     if let Some(s) = alive.clone().nth(pick).or(alive.last()) {
                         self.p_retarget(foe, s as u8);
                     }
@@ -11435,7 +11440,7 @@ self.trigger_emergency_exits();
         // A fainted ally kept as the target: only a redirect (Follow Me ...)
         // gives the move a target; otherwise it fails (getMoveTargets,
         // sim/pokemon.ts:822-840).
-        let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.side(s).active_mon(sl as usize).is_some_and(|p| p.is_alive());
+        let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.listed_target(s, sl);
         if targets.len() == 1 && !target_alive(self, targets[0]) {
             targets = self.resolve_targets(actor_side, actor_slot, move_id, &attacker, m, targets);
             if targets.len() != 1 || !target_alive(self, targets[0]) {
@@ -14705,7 +14710,7 @@ self.trigger_emergency_exits();
                     }
                     let foe = side.opposing();
                     let n_active = self.format().active_count();
-                    let n = (0..n_active).filter(|&s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive())).count();
+                    let n = (0..n_active).filter(|&s| self.listed_target(foe, s as u8)).count();
                     if n > 0 && n_active > 1 {
                         let _ = self.rng.ps_random_range("random_target", 0, n as u32);
                     }
@@ -22296,13 +22301,20 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// An active getMoveTargets lists: alive and, in Champions, not commanding
+    /// (data/mods/champions/scripts.ts getMoveTargets, Showdown 7aa073fb2).
+    /// Elsewhere a commanding Tatsugiri is listed and then missed.
+    fn listed_target(&self, side: SideRef, slot: u8) -> bool {
+        self.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && !(self.champions && t.commanding))
+    }
+
     /// getMoveTargets for `allAdjacent`: the ally, then the foes (sim/pokemon.ts).
     fn all_adjacent_targets(&self, side: SideRef, slot: u8) -> ([(SideRef, u8); 3], usize) {
         let mut tgts = [(SideRef::P1, 0u8); 3];
         let mut k = 0;
         for ts in [side, side.opposing()] {
             for sl in 0..self.format().active_count() as u8 {
-                if (ts, sl) != (side, slot) && self.side(ts).active_mon(sl as usize).is_some_and(|t| t.is_alive()) {
+                if (ts, sl) != (side, slot) && self.listed_target(ts, sl) {
                     tgts[k] = (ts, sl);
                     k += 1;
                 }
@@ -23458,7 +23470,7 @@ self.trigger_emergency_exits();
         // living adjacent allies; none in Singles or without one (no draw).
         if tcode == 2 {
             let ally = slot ^ 1;
-            if n_active == 1 || !self.side(side).active_mon(ally as usize).is_some_and(|p| p.is_alive()) {
+            if n_active == 1 || !self.listed_target(side, ally) {
                 return None;
             }
             self.rng.set_move_context(self.turn + 1, actor_ref, mid, crate::rng::NO_SLOT);
@@ -23477,7 +23489,7 @@ self.trigger_emergency_exits();
         let mut alive = [0u8; 2];
         let mut n = 0usize;
         for s in 0..n_active.min(2) {
-            if self.side(foe).active_mon(s).is_some_and(|p| p.is_alive()) {
+            if self.listed_target(foe, s as u8) {
                 alive[n] = s as u8;
                 n += 1;
             }
@@ -27228,7 +27240,7 @@ self.trigger_emergency_exits();
         if forced_target.is_none() && matches!(m.target, 0 | 10) && move_id != data::move_id::CURSE {
             if let Some(t) = target.filter(|t| t.side == actor_side && t.slot != actor_slot) {
                 match self.side(t.side).active_mon(t.slot as usize).map(|p| (p.is_alive(), p.commanding)) {
-                    Some((false, _)) => {
+                    Some((false, _)) | Some((true, true)) if !self.listed_target(t.side, t.slot) => {
                         if self.plog() {
                             self.p_retarget(t.side, t.slot);
                             self.p_attr("[notarget]");
@@ -27368,7 +27380,7 @@ self.trigger_emergency_exits();
         // (adjacentAllyOrSelf; hitStepInvulnerabilityEvent has no ally exception).
         if m.target == 3 {
             if let Some(t) = target.filter(|t| t.side == actor_side && t.slot != actor_slot) {
-                if self.side(t.side).active_mon(t.slot as usize).is_some_and(|a| a.is_alive())
+                if self.listed_target(t.side, t.slot)
                     && self.status_target_dodges(actor_side, actor_slot, move_id, m, t.side, t.slot)
                 {
                     self.p_miss(actor_side, actor_slot, t.side, t.slot);
@@ -27400,6 +27412,20 @@ self.trigger_emergency_exits();
                 self.ps_status_failed();
                 return;
             }
+        }
+        // Champions: an `adjacentAlly` move (Helping Hand, Coaching ...) has no target
+        // while the partner is commanding, as with no partner: getRandomTarget is null
+        // (data/mods/champions/scripts.ts, Showdown 7aa073fb2).
+        if m.target == 2 && self.champions && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| t.is_alive() && t.commanding) {
+            if self.plog() {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.retarget_last_move("null");
+                }
+                self.p_attr("[notarget]");
+                pmon!(self, "-fail", actor_side, actor_slot);
+            }
+            self.ps_status_failed();
+            return;
         }
         // An `adjacentAlly` move the same way (hitStepInvulnerabilityEvent spares
         // only Helping Hand): Aromatic Mist on an ally in Fly misses.
@@ -28051,7 +28077,7 @@ self.trigger_emergency_exits();
                 let (tside, tslot) = match target {
                     Some(t)
                         if t.side == actor_side
-                            && self.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive()) =>
+                            && self.listed_target(t.side, t.slot) =>
                     {
                         (t.side, t.slot)
                     }
@@ -32064,8 +32090,8 @@ self.trigger_emergency_exits();
                     if slot >= n {
                         continue;
                     }
-                    if let Some(p) = self.side(actor_side).active_mon(slot as usize).filter(|p| p.is_alive()) {
-                        if slot != actor_slot && p.semi_invuln != 0 {
+                    if let Some(p) = self.side(actor_side).active_mon(slot as usize).filter(|_| self.listed_target(actor_side, slot)) {
+                        if slot != actor_slot && (p.semi_invuln != 0 || p.commanding) {
                             missed = Some(slot);
                             continue;
                         }
@@ -32394,7 +32420,7 @@ self.trigger_emergency_exits();
                     if fd.spread && forced_target.is_none() {
                         let n = self.format().active_count() as u8;
                         for s in 0..n {
-                            if self.side(opp_side).active_mon(s as usize).is_some_and(|t| t.is_alive()) {
+                            if self.listed_target(opp_side, s) {
                                 tgts[ntgt] = (opp_side, s);
                                 ntgt += 1;
                             }
@@ -32562,7 +32588,8 @@ self.trigger_emergency_exits();
                     // Dig or Fly: hitStepInvulnerabilityEvent's `-miss` comes first.
                     let howl_ally_missed = move_id == data::move_id::HOWL
                         && self.format().active_count() >= 2
-                        && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| p.is_alive() && p.semi_invuln != 0);
+                        && self.listed_target(actor_side, actor_slot ^ 1)
+                        && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| p.semi_invuln != 0 || p.commanding);
                     let howl_ally_blocked = howl_ally_blocked && !howl_ally_missed;
                     if howl_ally_missed {
                         // Two targets make it a spreadHit: `-miss` without `[miss]`
@@ -32659,9 +32686,7 @@ self.trigger_emergency_exits();
                             let ally_slot = actor_slot ^ 1;
                             // Preserve the original alive gate; source is the
                             // Howl user (the ally Atk boost shares its source).
-                            let ally_alive = self.side(actor_side)
-                                .active_mon(ally_slot as usize)
-                                .is_some_and(|p| p.is_alive());
+                            let ally_alive = self.listed_target(actor_side, ally_slot);
                             if ally_alive && howl_ally_sub {
                                 // Substitute's null keeps the ally a target, so both
                                 // stay in `[spread]` whatever the user's boost did.
@@ -33305,7 +33330,7 @@ fn enumerate_targets(
             .active_mon(slot as usize)
             .is_some_and(|m| m.is_alive() && !m.commanding)
     };
-    let on_field = |side: SideRef, slot: u8| -> bool { battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) };
+    let on_field = |side: SideRef, slot: u8| -> bool { battle.listed_target(side, slot) };
     match m.target {
         // 0 normal | 4 adjacentFoe | 10 any | 13 randomNormal — single target.
         // 14 scripted (Counter / Mirror Coat / Metal Burst) — the caller has
@@ -33333,11 +33358,13 @@ fn enumerate_targets(
                 // The caller fails it unless a redirect takes the move
                 // (sim/pokemon.ts:822-840).
                 // A commanding partner stays the target too; the hit step
-                // makes the move miss it (sim/battle-actions.ts:625).
+                // makes the move miss it (sim/battle-actions.ts:625). In
+                // Champions it fails like a fainted one.
                 let ally_kept = t.side == actor_side
                     && t.slot != actor_slot
                     && battle.side(t.side).active_mon(t.slot as usize).is_some_and(|m| !m.is_alive() || m.commanding);
-                if ally_kept && matches!(m.target, 0 | 10) {
+                let darts_retarget = m.slug == "dragondarts" && !battle.listed_target(t.side, t.slot);
+                if ally_kept && matches!(m.target, 0 | 10) && !darts_retarget {
                     return TargetBuf::single((t.side, t.slot));
                 }
             }
@@ -33374,8 +33401,8 @@ fn enumerate_targets(
             }
             TargetBuf::new()
         }
-        // Spread moves list a commanding Tatsugiri too (adjacentFoes /
-        // adjacentAllies skip only fainted mons): it misses in the hit loop's
+        // Outside Champions, spread moves list a commanding Tatsugiri too (adjacentFoes
+        // / adjacentAllies skip only fainted mons): it misses in the hit loop's
         // invulnerability step, with `-miss`, and still makes the move a spread
         // hit (sim/pokemon.ts getMoveTargets, sim/battle-actions.ts
         // hitStepInvulnerabilityEvent).
@@ -33450,10 +33477,11 @@ fn pressure_extra_pp(
         return 0;
     }
     let count_all = || (0..active_n).filter(|&s| is_pressure_foe(s)).count() as u8;
+    let count_listed = || (0..active_n).filter(|&s| is_pressure_foe(s) && battle.listed_target(opp, s as u8)).count() as u8;
     // `mustpressure` moves (data/moves.ts) take Pressure from every foe
     // (sim/pokemon.ts getMoveTargets).
     if matches!(m.slug, "imprison" | "snatch" | "spikes" | "stealthrock" | "toxicspikes" | "terablast") {
-        return count_all();
+        return count_listed();
     }
     // Expanding Force from a grounded user in Psychic Terrain is
     // `allAdjacentFoes` (data/moves.ts expandingforce onModifyMove), which
@@ -33462,7 +33490,7 @@ fn pressure_extra_pp(
         && matches!(battle.terrain, crate::terrain::Terrain::Psychic)
         && battle.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_grounded())
     {
-        return count_all();
+        return count_listed();
     }
     match m.target {
         // 0 normal | 4 adjacentFoe | 10 any | 13 randomNormal — single target.
@@ -33481,7 +33509,8 @@ fn pressure_extra_pp(
         }
         // 5 allAdjacent | 6 allAdjacentFoes | 12 all — every opposing
         // Pressure holder (the ally / user targets don't add).
-        5 | 6 | 12 => count_all(),
+        5 | 6 => count_listed(),
+        12 => count_all(),
         // scripted: resolveAction's pick, or the attacker's slot once one hit the
         // user (data/moves.ts counter onRedirectTarget, metalburst onModifyTarget).
         14 => {
