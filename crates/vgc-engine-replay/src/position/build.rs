@@ -12,13 +12,24 @@ pub(super) fn field_elapsed(lines: &[String], start: usize) -> i64 {
     1 + lines[start..].iter().filter(|l| l.as_str() == "|upkeep").count() as i64
 }
 
-/// Volatile age: `|turn|` lines since its start.
+/// Volatile age: the residuals it has been through (`|upkeep`s since its
+/// start; a replacement stop is past the turn's).
 fn vol_age(lines: &[String], start: usize) -> i64 {
-    lines[start..].iter().filter(|l| l.starts_with("|turn|")).count() as i64
+    lines[start..].iter().filter(|l| l.as_str() == "|upkeep").count() as i64
 }
 
-/// The mon moved earlier in the turn its volatile started (PS gives Taunt /
-/// Encore / Disable one more turn then). resume_gate's rule.
+/// Turns left of a mon's Encore or Disable (4 and 5 turns, less the one a
+/// target still to act loses: data/moves.ts encore, disable).
+pub(super) fn lock_turns(view: &[String], v: &Vol, side: usize, m: &Mon) -> u8 {
+    let dur = if v.name == "ENCORE" { 3 } else { 4 };
+    let late = moved_before(view, v.line, side, m.name.as_deref().unwrap_or_default(), &v.name, m.switch_line);
+    (dur + late as i64 - vol_age(view, v.line).max(1)).clamp(1, 5) as u8
+}
+
+/// The mon acted earlier in the turn its volatile started: PS gives Taunt /
+/// Encore / Disable one more turn when `queue.willMove` is false
+/// (data/moves.ts:18994, 4756, 3674). An action is a `|move|` of its own, a
+/// `cant` or a confused hit on itself.
 fn moved_before(lines: &[String], start: usize, side: usize, name: &str, label: &str, switch_line: usize) -> bool {
     let me = |id: &str| parse_ident(id).is_some_and(|(s, _, n)| s == side && n == name);
     if lines[start].contains("[from] ability: Cursed Body") {
@@ -27,10 +38,17 @@ fn moved_before(lines: &[String], start: usize, side: usize, name: &str, label: 
     let t = lines[..start].iter().rposition(|l| l.starts_with("|turn|")).unwrap_or(0);
     let moved = lines[t..start].iter().any(|l| {
         let p: Vec<&str> = l.split('|').collect();
-        p.get(1) == Some(&"move") && p.get(2).is_some_and(|id| me(id))
+        let acted = match p.get(1).copied() {
+            Some("move") => !l.contains("|[from] ability: Dancer"),
+            Some("cant") => !p.get(3).is_some_and(|r| r.starts_with("ability: ") && *r != "ability: Truant"),
+            Some("-damage") => p.last() == Some(&"[from] confusion"),
+            _ => false,
+        };
+        acted && p.get(2).is_some_and(|id| me(id))
     });
     if label == "TAUNT" {
-        let active_turns = lines[switch_line.min(start)..start].iter().any(|l| l.as_str() == "|upkeep");
+        // `target.activeTurns`: the turn started with it out.
+        let active_turns = lines[switch_line.min(start)..start].iter().any(|l| l.starts_with("|turn|"));
         return moved && active_turns;
     }
     moved
@@ -435,7 +453,13 @@ pub(super) fn resolve_set(
         pk(Some(data::TYPE_NAMES[base_def.types[0] as usize].to_string()), Src::Default, None)
     };
 
-    Ok(SetPick { key, species: base_def.name.to_string(), level, gender, nature, spread, sp, ivs, item, ability, moves, tera })
+    // Greninja-Bond shows as Greninja (sim/pokemon.ts getUpdatedDetails); a
+    // sheet names it, and so does its ability, which no other Greninja has.
+    let named_bond = [us.map(|u| &u.species), st.as_ref().map(|(x, _)| &x.species)].into_iter().flatten().any(|x| slug(x) == "greninjabond");
+    let bond = slug(&base) == "greninja" && (named_bond || ability.v.as_deref().is_some_and(|a| slug(a) == "battlebond"));
+    let species = if bond { "Greninja-Bond" } else { base_def.name }.to_string();
+
+    Ok(SetPick { key, species, level, gender, nature, spread, sp, ivs, item, ability, moves, tera })
 }
 
 pub(super) fn request_mon<'a>(r: &'a Value, m: &Mon) -> Option<&'a Value> {
@@ -450,14 +474,23 @@ pub(super) fn request_mon<'a>(r: &'a Value, m: &Mon) -> Option<&'a Value> {
         .or_else(|| list.iter().find(|x| same_family(&det(x), &m.preview)))
 }
 
-fn max_pp(name: &str, champions: bool) -> u8 {
+/// Reg M-B's Wish and Strength Sap have 12 PP, 8 in the current Champions
+/// rules (data/mods/championsregmb/moves.ts).
+pub(super) fn mb_pp(mv: &str) -> bool {
+    matches!(slug(mv).as_str(), "wish" | "strengthsap")
+}
+
+fn max_pp(name: &str, champions: bool, mb: bool) -> u8 {
     let Some((id, _)) = move_def(name) else { return 0 };
+    if mb && mb_pp(name) {
+        return 12;
+    }
     if champions { vgc_engine_core::champions_max_pp(id) } else { vgc_engine_core::boosted_max_pp(id) }
 }
 
 /// The board mon and its set (kcheck field names).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp: &(Value, Src, Option<(u16, u16)>), active: bool, req: Option<&Value>, champions: bool) -> (Value, Value) {
+pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp: &(Value, Src, Option<(u16, u16)>), active: bool, req: Option<&Value>, champions: bool, mb: bool) -> (Value, Value) {
     let set_moves: Vec<String> = sp.moves.iter().map(|x| x.v.clone()).collect();
     let in_set = |x: &str| set_moves.iter().any(|y| slug(y) == slug(x));
     let rm = req.and_then(|r| request_mon(r, m));
@@ -475,7 +508,10 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
     if let Some(t) = &sp.tera.v {
         set["tera"] = json!(t);
     }
-    let shown = species_def(&m.species).map(|x| x.1.name).unwrap_or(sp.species.as_str());
+    let shown = match species_def(&m.species) {
+        Some((_, d)) if !(d.name == "Greninja" && sp.species == "Greninja-Bond") => d.name,
+        _ => sp.species.as_str(),
+    };
     let status = match m.status.as_str() {
         s @ ("brn" | "par" | "slp" | "frz" | "psn" | "tox") => s,
         _ => "",
@@ -539,7 +575,7 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
                 return json!(rp.1);
             }
             let used = m.moves.iter().position(|x| slug(x) == slug(&mv.v)).map(|k| m.pp_used[k]).unwrap_or(0);
-            if used == 0 { Value::Null } else { json!((max_pp(&mv.v, champions) as u32).saturating_sub(used)) }
+            if used == 0 { Value::Null } else { json!((max_pp(&mv.v, champions, mb) as u32).saturating_sub(used)) }
         })
         .collect();
     bm["move_pp"] = json!(pp);
@@ -555,8 +591,9 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
         if v.name.starts_with('?') {
             continue;
         }
-        // Encore needs the encored move in the kit (not Struggle).
-        if v.name == "ENCORE" && !m.last_move.as_deref().is_some_and(in_set) {
+        // A transformed mon's lock is on a copied move: `reconstruct` sets it
+        // once the moves are copied.
+        if m.transformed.is_some() && matches!(v.name.as_str(), "DISABLE" | "ENCORE") {
             continue;
         }
         if let Some(ai) = vgc_engine_core::ps_board::AGE_ORDER.iter().position(|a| *a == v.name) {
@@ -570,12 +607,20 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
             if dur > 0 && moved_before(view, v.line, side, &name, &v.name, m.switch_line) {
                 left.insert(v.name.clone(), json!((dur + 1 - a).max(1)));
             }
+            // Psychic Noise blocks healing for 2 turns, Heal Block for 5
+            // (data/moves.ts:8293).
+            if v.name == "HEALBLOCK" && view[..v.line].iter().rev().find(|l| l.starts_with("|move|")).is_some_and(|l| l.split('|').nth(3) == Some("Psychic Noise")) {
+                left.insert(v.name.clone(), json!((2 - a).max(1)));
+            }
         }
-        if v.name == "DISABLE" && !v.arg.is_empty() && in_set(&v.arg) {
-            bm["disabled_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg));
+        // `reconstruct` refused the position if the log doesn't give the move.
+        match v.name.as_str() {
+            "DISABLE" => bm["disabled_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg)),
+            "ENCORE" => bm["encored_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg)),
+            _ => {}
         }
         if v.name == "STOCKPILE" {
-            bm["stockpile_layers"] = json!(v.arg.parse::<i64>().unwrap_or(1));
+            bm["stockpile_layers"] = json!(v.arg.split(',').next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(1));
         }
         vols.push(v.name.clone());
     }
@@ -593,8 +638,10 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
         bm["last_move"] = json!(l);
     }
     let item_now = bm["item"].as_str().unwrap_or("").to_string();
-    if choice_item(&item_now) {
-        if let Some(first) = m.stint_moves.first().filter(|x| in_set(x)) {
+    // Klutz from the start: the item never worked.
+    let klutz = m.ability_now.is_none() && !m.mega && sp.ability.v.as_deref().is_some_and(|a| slug(a) == "klutz");
+    if choice_item(&item_now) && !klutz {
+        if let Some(first) = m.choice_lock.as_ref().filter(|x| in_set(x)) {
             bm["locked_to_move"] = json!(first);
         }
     }

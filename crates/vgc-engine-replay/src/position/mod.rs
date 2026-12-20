@@ -337,7 +337,7 @@ fn parse_ident(s: &str) -> Option<(usize, Option<usize>, String)> {
     let slot = match pos.as_bytes().get(2) {
         Some(b'a') => Some(0),
         Some(b'b') => Some(1),
-        Some(b'c') => Some(2),
+        Some(b'c') => return None,
         _ => None,
     };
     Some((side, slot, rest.to_string()))
@@ -538,7 +538,13 @@ fn cut_index(lines: &[String], turn: u32, stop: Stop) -> Result<usize, ReconErro
         Stop::Replace => {
             let u = lines[..t].iter().rposition(|l| l == "|upkeep").ok_or_else(|| err("no replacement stop", format!("no end of turn before turn {turn}")))?;
             let has_switch = at_end || lines[u..t].iter().any(|l| l.starts_with("|switch|") || l.starts_with("|drag|"));
-            let fainted = lines[..u].iter().rev().take_while(|l| !l.starts_with("|turn|")).any(|l| l.starts_with("|faint|"));
+            // What the turn still shows after `|upkeep`, up to the blank line
+            // before the replacements: Perish Song's faints (faintMessages
+            // at the end of the residual), a berry eaten in the last Update
+            // (sim/battle.ts runAction).
+            let switch = lines[u..t].iter().position(|l| l.starts_with("|switch|") || l.starts_with("|drag|")).map_or(t, |x| u + x);
+            let u = lines[u..switch].iter().position(|l| l == "|" || l.is_empty()).map_or(u, |x| u + x - 1);
+            let fainted = lines[..=u].iter().rev().take_while(|l| !l.starts_with("|turn|")).any(|l| l.starts_with("|faint|"));
             if !has_switch || !fainted {
                 return Err(err("no replacement stop", format!("no faint replacement before turn {turn}")));
             }
@@ -588,6 +594,15 @@ fn board_volatile(id: &str) -> Option<&'static str> {
     })
 }
 
+/// Moves that lock their user in for two or three turns (`lockedmove`).
+const RAMPAGES: [&str; 4] = ["outrage", "petaldance", "thrash", "ragingfury"];
+
+/// Moves that bind their target (`partiallytrapped`).
+const BINDS: [&str; 10] = ["bind", "clamp", "firespin", "infestation", "magmastorm", "sandtomb", "snaptrap", "thundercage", "whirlpool", "wrap"];
+
+/// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
+const NO_COPY: [&str; 17] = ["?DESTINYBOND", "?LOCKON", "?TRAPPED", "?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
+
 #[derive(Debug, Clone)]
 struct Vol {
     /// Board name (TAUNT, ENCORE, ..., PERISH2, PROTOSYNTHESISATK).
@@ -602,6 +617,9 @@ struct Mon {
     preview: String,
     /// Current forme (details).
     species: String,
+    /// PS `baseSpecies`: the forme it goes back to when it leaves the field
+    /// (empty = not shown yet).
+    base_species: String,
     /// The set's species (before Mega Evolution).
     set_species: String,
     level: u8,
@@ -615,6 +633,8 @@ struct Mon {
     status_line: usize,
     toxic_ticks: u32,
     sleep_cants: u32,
+    /// Actions lost to the current freeze.
+    frozen_cants: u8,
     boosts: [i8; 7],
     active: Option<usize>,
     item_now: Option<Option<String>>,
@@ -623,10 +643,17 @@ struct Mon {
     item_knocked: bool,
     item_lost_line: Option<usize>,
     item_changed: bool,
-    /// PS `lastItem`: the item it used up (ate, consumed) this stint.
+    /// PS `lastItem`: the last item it used up (ate, consumed, flung), until
+    /// Recycle, Harvest or a foe's Pickup takes it.
     used_item: Option<String>,
+    /// The engine's once-per-battle flags (`Pokemon::once_boosts`).
+    once_boosts: u8,
     ability_base: Option<String>,
+    /// Its ability while it is not its own (Skill Swap, Trace, Mummy, ...).
+    /// `@n`: the own ability of mon `n` of its side, which the log never named.
     ability_now: Option<String>,
+    /// Gastro Acid's suppression.
+    ability_off: bool,
     moves: Vec<String>,
     pp_used: Vec<u32>,
     tera: Option<String>,
@@ -636,6 +663,9 @@ struct Mon {
     last_move: Option<String>,
     stint_moves: Vec<String>,
     stint_status_move: bool,
+    /// The move a Choice item would have locked it into: the first it used
+    /// since it came in or last gained an item, while its item worked.
+    choice_lock: Option<String>,
     move_actions: u32,
     turns_active: u32,
     switch_line: usize,
@@ -650,7 +680,11 @@ struct Mon {
     sub: bool,
     /// Hits its Substitute took since it went up (its HP is hidden).
     sub_hits: u32,
+    /// The mon that made its doll (Shed Tail, Baton Pass), if another: the
+    /// doll has a quarter of that one's HP.
+    sub_from: Option<(usize, usize)>,
     type_change: Option<String>,
+    added_type: Option<String>,
     fallen: Option<u8>,
     /// Displayed HP at or below 50% / 25% while alive (pinch-berry checks).
     went_below_half: bool,
@@ -662,6 +696,33 @@ struct Mon {
     hit_without_lo: bool,
     /// A two-turn move charged (`-prepare`) and not yet released.
     charging: Option<String>,
+    /// How its move of this turn and of the last one went (PS
+    /// `moveThisTurnResult`, `moveLastTurnResult`).
+    result: MoveResult,
+    last_result: MoveResult,
+    /// The Metronome item's streak, were it holding one: (move, count).
+    streak: Option<(String, u8)>,
+    /// Ally Switches that worked in a row, and the line of the last.
+    ally_switch: (u32, usize),
+    /// The berry it last ate itself (Cud Chew eats it again), and the line.
+    ate: Option<(String, usize)>,
+    /// Supersweet Syrup ran: once a battle.
+    syrup: bool,
+    /// The Tatsugiri that went into this Dondozo's mouth (Commander).
+    commander: Option<usize>,
+    /// Protean or Libero changed its type while it had this ability (`None`
+    /// inside = its own).
+    protean: Option<Option<String>>,
+    ate_berry: bool,
+    /// Outrage, Petal Dance, Thrash, Raging Fury: its uses in a row that hit,
+    /// and whether the one being resolved did.
+    rampage: u8,
+    rampage_hit: bool,
+    /// The move its last action called, and whether that locked it in.
+    called: Option<String>,
+    called_rampage: bool,
+    /// The foe slots whose Pressure the charging move's unnamed target may have.
+    charge_pressure: Option<Vec<usize>>,
     /// The chosen target of its last move (`side * 2 + slot`), if single-target.
     last_target: Option<u8>,
     /// PP used per move during the current stint, and the line each move
@@ -670,9 +731,6 @@ struct Mon {
     move_line: Vec<usize>,
     /// Its state before the current switch-in (an Illusion reveal restores it).
     pre_switch: Option<Box<Mon>>,
-    /// Stat swaps / splits since it came in (Speed Swap, Power Split, ...):
-    /// (line, kind, the other mon).
-    stat_ops: Vec<(usize, String, Option<(usize, usize)>)>,
     /// Transformed (Transform / Imposter) into this mon this stint, and the
     /// PP its copied moves used since.
     transformed: Option<(usize, usize)>,
@@ -687,6 +745,40 @@ struct Mon {
     /// Some stint showed this mon's name while the Illusion holder was
     /// behind it: it is in the party (brought).
     disguise_target: bool,
+}
+
+/// A change of a mon's stored stats, in log order: `reset` (it came in or
+/// changed forme: `species`' own), `speedswap`, `powersplit`, `guardsplit`,
+/// `powertrick`, `transform`.
+#[derive(Debug, Clone)]
+struct StatOp {
+    line: usize,
+    kind: String,
+    mon: (usize, usize),
+    other: Option<(usize, usize)>,
+    species: String,
+}
+
+/// The engine's `MoveResult` (not exported), by its serialized names.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum MoveResult {
+    #[default]
+    None,
+    Skipped,
+    Failed,
+    Succeeded,
+}
+
+/// What the lines of one move show of its result.
+#[derive(Debug, Clone, Copy, Default)]
+struct Outcome {
+    hit: bool,
+    failed: bool,
+    blocked: bool,
+    charged: bool,
+    /// A stat changed; one could go no further.
+    raised: bool,
+    capped: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -716,20 +808,47 @@ struct Tracker {
     terrain: Option<FieldFx>,
     pseudo: Vec<FieldFx>,
     side_fx: [Vec<FieldFx>; 2],
+    /// The engine's `res_order` and `hazard_order` (side.rs): when each side
+    /// condition started, for the order of their handlers.
+    res_order: [[u8; 6]; 2],
+    hazard_order: [[u8; 4]; 2],
     mega_used: [bool; 2],
     tera_used: [bool; 2],
     turn_lines: Vec<usize>,
     /// The last `|move|` user (side, mon) and its line, for setters.
     last_mover: Option<(usize, usize)>,
+    /// The last mon to act (move, `cant`, confused hit on itself).
+    last_actor: Option<(usize, usize)>,
+    /// The mon whose action is being resolved, and what it did so far.
+    outcome: Option<((usize, usize), Outcome)>,
     /// The move being resolved: (side, mon, damaging, hit a foe, Life Orb shown).
     action: Option<(usize, usize, bool, bool, bool)>,
+    /// The mon whose `cant|slp` may be followed by its Sleep Talk or Snore.
+    asleep_acting: Option<(usize, usize)>,
+    /// Hits a Substitute took from the move being resolved: (side, mon).
+    sub_pending: Vec<(usize, usize)>,
     /// The last `|move|` line's target slot (side, slot).
     last_move_slot_target: Option<(usize, usize)>,
     /// Pending Future Sight / Doom Desire hits: (target side, target slot,
     /// source (side, mon), move, line).
     futures: Vec<(usize, usize, (usize, usize), String, usize)>,
+    /// Wish and Healing Wish on a slot: (side, slot, user, Healing Wish, line).
+    wishes: Vec<(usize, usize, usize, bool, usize)>,
+    /// The last two moves used by anyone, called ones too (Copycat).
+    last_moves: [Option<String>; 2],
+    stat_log: Vec<StatOp>,
     lines: Vec<String>,
     unsupported: Vec<String>,
+}
+
+impl Mon {
+    /// `clearVolatile` (sim/pokemon.ts) sets the base species again: a
+    /// `-formechange` (Stance Change, Forecast, ...) was temporary.
+    fn end_forme(&mut self) {
+        if !self.base_species.is_empty() {
+            self.species = self.base_species.clone();
+        }
+    }
 }
 
 impl Tracker {
@@ -865,8 +984,13 @@ impl Tracker {
     fn switch_out(&mut self, side: usize, i: usize) {
         let m = &mut self.mons[side][i];
         m.active = None;
+        // The engine leaves a fainted mon in the forme it fainted in.
+        if !m.fainted {
+            m.end_forme();
+        }
         m.boosts = [0; 7];
         m.vols.clear();
+        m.unsupported.clear();
         m.sub = false;
         m.must_recharge = false;
         m.type_change = None;
@@ -878,13 +1002,24 @@ impl Tracker {
         m.last_move = None;
         m.stint_moves.clear();
         m.stint_status_move = false;
+        m.choice_lock = None;
         m.charging = None;
+        (m.rampage, m.rampage_hit) = (0, false);
+        (m.commander, m.protean) = (None, None);
+        (m.called, m.called_rampage) = (None, false);
+        m.added_type = None;
+        (m.result, m.last_result, m.streak) = (MoveResult::None, MoveResult::None, None);
+        (m.ally_switch, m.ate) = ((0, 0), None);
+        m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
         m.trans_pp.clear();
         m.disguise = None;
         // Skill Swap / Trace / Mummy changes end on switch-out.
         m.ability_now = None;
+        if !m.fainted {
+            m.ability_off = false;
+        }
     }
 
     fn feed(&mut self, lines: &[String], exact_side: [bool; 2]) {
@@ -892,9 +1027,41 @@ impl Tracker {
         for (li, line) in lines.iter().enumerate() {
             let p: Vec<&str> = line.split('|').collect();
             let tag = p.get(1).copied().unwrap_or("");
+            self.move_result(tag, &p);
+            // A `cant` in the middle of a move is no action of its own: the
+            // subject is an ability's holder (Damp, Armor Tail, Dazzling,
+            // Queenly Majesty) or the user, whose `|move|` line came before
+            // (Shell Trap, Telekinesis under Gravity).
+            let mid_move = tag == "cant" && {
+                let subject = p.get(2).and_then(|id| self.mon_by_ident(id));
+                p.get(3).is_some_and(|r| r.starts_with("ability: ") && *r != "ability: Truant") || subject.is_some() && self.action.map(|a| (a.0, a.1)) == subject
+            };
+            if mid_move {
+                continue;
+            }
             if matches!(tag, "move" | "cant" | "turn" | "upkeep" | "switch" | "drag" | "") {
                 self.end_action();
             }
+            // Glaive Rush's weakness ends at the user's next action, whatever
+            // comes of it (onBeforeMove, data/moves.ts:6677), and starts only
+            // if the move hit (its `-singlemove` line).
+            let acts = match tag {
+                "move" => !p.iter().skip(4).any(|x| x.starts_with("[from]") && !x.contains("lockedmove") && !x.contains("ability: Dancer")),
+                "cant" => true,
+                "-damage" => p.last() == Some(&"[from] confusion"),
+                _ => false,
+            };
+            if acts {
+                if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                    self.last_actor = Some((side, i));
+                    self.mons[side][i].vols.retain(|v| !matches!(v.name.as_str(), "GLAIVERUSH" | "?DESTINYBOND"));
+                    if tag != "move" || !line.contains("lockedmove") {
+                        self.mons[side][i].rampage = 0;
+                    }
+                    (self.mons[side][i].called, self.mons[side][i].called_rampage) = (None, false);
+                }
+            }
+            let asleep_acting = if matches!(tag, "move" | "cant" | "turn") { self.asleep_acting.take() } else { None };
             match tag {
                 "player" => {
                     if let (Some(id), Some(n)) = (p.get(2), p.get(3)) {
@@ -958,6 +1125,7 @@ impl Tracker {
                             None => self.unsupported.push("illusion (unrevealed)".into()),
                         }
                     }
+                    let passer = self.slots[side][slot].filter(|&prev| prev != i).map(|prev| (prev, self.mons[side][prev].clone()));
                     if let Some(prev) = self.slots[side][slot] {
                         if prev != i {
                             self.switch_out(side, prev);
@@ -973,9 +1141,7 @@ impl Tracker {
                     snap.pre_switch = None;
                     let m = &mut self.mons[side][i];
                     m.pre_switch = Some(Box::new(snap));
-                    m.used_item = None;
                     m.stint_pp.clear();
-                    m.stat_ops.clear();
                     m.seen = true;
                     if self.champions {
                         // Champions' clearVolatile resets Rage Fist's count.
@@ -1000,13 +1166,29 @@ impl Tracker {
                                 m.set_species = sp.clone();
                             }
                         }
+                        m.base_species = sp.clone();
                         m.species = sp;
                     }
+                    let species = m.species.clone();
+                    self.stat_op(li, "reset", (side, i), None, species);
+                    let m = &mut self.mons[side][i];
                     // Shed Tail hands its doll to the incoming mon.
-                    if p.iter().any(|x| *x == "[from] Shed Tail") {
-                        m.sub = true;
-                        // The doll's HP is the Shed Tail user's quarter: not this mon's.
-                        m.sub_hits = u32::MAX;
+                    let baton = p.iter().any(|x| *x == "[from] Baton Pass");
+                    if let Some((prev, out)) = passer.filter(|_| baton || p.iter().any(|x| *x == "[from] Shed Tail")) {
+                        // copyVolatileFrom (sim/pokemon.ts:1267).
+                        m.sub = out.sub || !baton;
+                        m.sub_hits = if baton { out.sub_hits } else { 0 };
+                        m.sub_from = Some(out.sub_from.unwrap_or((side, prev)));
+                        if baton {
+                            m.boosts = out.boosts;
+                            m.unsupported = out.unsupported.into_iter().filter(|u| u != "volatile autotomize").collect();
+                            m.ability_off = out.ability_off;
+                            m.vols = out.vols.into_iter().filter(|v| !NO_COPY.contains(&v.name.as_str()) && !v.name.starts_with("PROTOSYNTHESIS") && !v.name.starts_with("QUARKDRIVE")).collect();
+                            for _ in 0..m.vols.iter().filter(|v| matches!(v.name.as_str(), "?powertrick" | "?powershift")).count() {
+                                // Its onCopy swaps the new mon's stats.
+                                self.stat_op(li, "powertrick", (side, i), None, String::new());
+                            }
+                        }
                     }
                     if let Some(hp) = p.get(4) {
                         self.set_hp(side, i, hp, exact_side);
@@ -1027,12 +1209,23 @@ impl Tracker {
                     let Some((side, i)) = self.mon_by_ident(id) else { continue };
                     let (sp, _, _) = parse_details(det);
                     let m = &mut self.mons[side][i];
+                    // `setSpecies` sets the forme's types (sim/pokemon.ts:1414).
+                    m.type_change = None;
                     if let Some((sid, _)) = species_def(&sp) {
                         if mega_of(sid).is_some() {
                             m.mega = true;
                         }
                     }
-                    m.species = sp;
+                    if tag == "detailschange" {
+                        m.base_species = sp.clone();
+                        // A permanent change sets the new forme's ability
+                        // (sim/pokemon.ts:1502), but for Disguise / Ice Face.
+                        if !["mimikyu", "eiscue"].iter().any(|x| slug(&sp).starts_with(x)) {
+                            m.ability_now = None;
+                        }
+                    }
+                    m.species = sp.clone();
+                    self.stat_op(li, "reset", (side, i), None, sp);
                 }
                 "-mega" => {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
@@ -1056,20 +1249,79 @@ impl Tracker {
                     let mv = p.get(3).copied().unwrap_or("");
                     let from = p.iter().skip(4).find(|x| x.starts_with("[from]")).copied();
                     let locked = from.is_some_and(|f| f.contains("lockedmove"));
-                    let called = from.is_some() && !locked;
+                    // Round and the Pledges pull the ally's own action forward,
+                    // shown as called (prioritizeAction, data/moves.ts:15522,
+                    // 5410, 7609, 20553).
+                    let pulled = from.and_then(|f| f.strip_prefix("[from] move: ")).is_some_and(|f| {
+                        let (f, me) = (slug(f), slug(mv));
+                        (f == "round" && me == "round") || (f.ends_with("pledge") && me.ends_with("pledge"))
+                    });
+                    let called = from.is_some() && !locked && !pulled;
+                    self.last_moves = [self.last_moves[1].take(), Some(mv.to_string())];
+                    if slug(mv) == "allyswitch" && lines.get(li + 1).is_some_and(|l| l.starts_with("|-fail|") && !l.contains("move: Ally Switch")) {
+                        self.mons[side][i].ally_switch = (0, 0);
+                    }
+                    let wish = slug(mv);
+                    if matches!(wish.as_str(), "wish" | "healingwish") && !p.contains(&"[still]") && !lines.get(li + 1).is_some_and(|l| l.starts_with("|-fail|")) {
+                        if let Some(slot) = self.mons[side][i].active {
+                            self.wishes.push((side, slot, i, wish == "healingwish", li));
+                        }
+                    }
                     self.last_mover = Some((side, i));
                     if called {
+                        self.mons[side][i].called = Some(slug(mv));
+                        // Still the mon acting (whose hits count on the others).
+                        self.action = Some((side, i, false, false, false));
+                        // Dancer runs its copy as an action of its own
+                        // (runMove, sim/battle-actions.ts:400).
+                        if from.is_some_and(|f| f.contains("ability: Dancer")) {
+                            self.mons[side][i].move_actions += 1;
+                        }
+                        // Sleep Talk, Copycat, ... pay for the called move's
+                        // Pressure (callerMoveForPressure,
+                        // sim/battle-actions.ts:540).
+                        if let Some(caller) = from.and_then(|f| f.strip_prefix("[from] move: ").or_else(|| f.strip_prefix("[from] "))) {
+                            let target = p.get(4).and_then(|t| self.mon_by_ident(t));
+                            let extra = self.pressure_extra(side, &slug(mv), target);
+                            if extra > 0 {
+                                self.change_pp(side, i, caller, |used| used + extra);
+                            }
+                        }
                         continue;
                     }
                     let mslug = slug(mv);
+                    if locked && self.mons[side][i].transformed.is_none() && !self.mons[side][i].moves.iter().any(|x| slug(x) == mslug) {
+                        // The rest of a move another one called (Copycat,
+                        // Sleep Talk): not one of its own.
+                        self.action = Some((side, i, false, false, false));
+                        let m = &mut self.mons[side][i];
+                        m.move_actions += 1;
+                        m.charging = None;
+                        m.charge_pressure = None;
+                        m.last_move = Some(move_name(mv).unwrap_or(mv).to_string());
+                        m.called = Some(mslug);
+                        continue;
+                    }
                     let target_id = p.get(4).and_then(|t| self.mon_by_ident(t));
+                    if locked {
+                        self.settle_charge(side, i, mv, target_id);
+                    }
+                    self.mons[side][i].charge_pressure = None;
                     self.last_move_slot_target = p.get(4).and_then(|t| parse_ident(t)).and_then(|(ts, sl, _)| sl.map(|sl| (ts, sl)));
                     // Pressure: one more PP per Pressure foe targeted.
                     let extra = if locked { 0 } else { self.pressure_extra(side, &mslug, target_id) };
                     let target_enc = target_id.and_then(|(ts, ti)| self.mons[ts][ti].active.map(|sl| (ts * 2 + sl) as u8));
                     let single = move_def(mv).is_some_and(|(_, d)| matches!(d.target, 0 | 2 | 3 | 4 | 10 | 13));
+                    let magic_room = self.pseudo.iter().any(|x| x.name == "Magic Room");
                     let m = &mut self.mons[side][i];
-                    m.move_actions += 1;
+                    let klutz = m.ability_now.as_deref().or(m.ability_base.as_deref()).is_some_and(|a| slug(a) == "klutz");
+                    if m.choice_lock.is_none() && !magic_room && !klutz {
+                        m.choice_lock = Some(move_name(mv).unwrap_or(mv).to_string());
+                    }
+                    // Sleep Talk and Snore show `cant|slp` first: one action.
+                    if asleep_acting != Some((side, i)) {
+                        m.move_actions += 1;
+                    }
                     m.charging = None;
                     m.last_target = if single { target_enc } else { None };
                     if mslug == "struggle" {
@@ -1128,18 +1380,20 @@ impl Tracker {
                         m.vols.retain(|v| v.name != "MINIMIZE");
                         m.vols.push(Vol { name: "MINIMIZE".into(), line: li, arg: String::new() });
                     }
-                    if mslug == "glaiverush" {
-                        m.vols.retain(|v| v.name != "GLAIVERUSH");
-                        m.vols.push(Vol { name: "GLAIVERUSH".into(), line: li, arg: String::new() });
-                    }
                 }
                 "cant" => {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let reason = p.get(3).copied().unwrap_or("");
                     let m = &mut self.mons[side][i];
                     m.move_actions += 1;
+                    // `onMoveAborted` (data/conditions.ts:320).
+                    m.charging = None;
                     match reason {
-                        "slp" => m.sleep_cants += 1,
+                        "slp" => {
+                            m.sleep_cants += 1;
+                            self.asleep_acting = Some((side, i));
+                        }
+                        "frz" => m.frozen_cants += 1,
                         "recharge" => m.must_recharge = false,
                         _ => {}
                     }
@@ -1160,6 +1414,11 @@ impl Tracker {
                     m.vols.clear();
                     m.boosts = [0; 7];
                     m.status.clear();
+                    // clearVolatile at the faint sets the species' own types
+                    // and stats again (sim/battle.ts faintMessages).
+                    m.type_change = None;
+                    let species = m.species.clone();
+                    self.stat_op(li, "reset", (side, i), None, species);
                 }
                 "-damage" | "-heal" | "-sethp" => {
                     let Some(id) = p.get(2) else { continue };
@@ -1168,15 +1427,32 @@ impl Tracker {
                         self.set_hp(side, i, hp, exact_side);
                     }
                     let from = p.iter().skip(4).find(|x| x.starts_with("[from]")).copied();
+                    if from == Some("[from] move: Healing Wish") {
+                        let slot = self.mons[side][i].active;
+                        self.wishes.retain(|w| !(w.3 && w.0 == side && Some(w.1) == slot));
+                    }
                     if tag == "-damage" && from.is_none() {
                         if self.action.is_none_or(|a| (a.0, a.1) != (side, i)) {
-                            self.mons[side][i].times_attacked += 1;
+                            // Every hit of the move counts once one lands on
+                            // the body, the ones its Substitute took too
+                            // (`hit - 1`, sim/battle-actions.ts:1057).
+                            let before = self.sub_pending.iter().filter(|x| **x == (side, i)).count() as u32;
+                            self.sub_pending.retain(|x| *x != (side, i));
+                            self.mons[side][i].times_attacked += 1 + before;
                         }
                         if let Some(a) = self.action.as_mut() {
                             if (a.0, a.1) != (side, i) {
                                 a.3 = true;
+                                self.mons[a.0][a.1].rampage_hit = true;
                             }
                         }
+                    }
+                    if tag == "-damage" && from == Some("[from] confusion") {
+                        // It hit itself: an action with no `|move|` line, and
+                        // a charged move is lost (onMoveAborted).
+                        let m = &mut self.mons[side][i];
+                        m.move_actions += 1;
+                        m.charging = None;
                     }
                     if from.is_some_and(|f| f.contains("item: Life Orb")) {
                         if let Some(a) = self.action.as_mut() {
@@ -1184,9 +1460,6 @@ impl Tracker {
                                 a.4 = true;
                             }
                         }
-                    }
-                    if from.is_some_and(|f| f.ends_with("psn")) && self.mons[side][i].status == "tox" {
-                        self.mons[side][i].toxic_ticks += 1;
                     }
                     self.from_reveals(&p, Some((side, i)), tag);
                 }
@@ -1198,6 +1471,7 @@ impl Tracker {
                     m.status_line = li;
                     m.toxic_ticks = 0;
                     m.sleep_cants = 0;
+                    m.frozen_cants = 0;
                     self.from_reveals(&p, Some((side, i)), tag);
                 }
                 "-curestatus" => {
@@ -1318,6 +1592,19 @@ impl Tracker {
                         _ => continue,
                     };
                     let fx = p.get(3).map(|s| s.trim_start_matches("move: ").to_string()).unwrap_or_default();
+                    let hazard = ["Stealth Rock", "Spikes", "Toxic Spikes", "Sticky Web"].iter().position(|x| *x == fx);
+                    if let Some(k) = hazard {
+                        let o = &mut self.hazard_order[side];
+                        if tag == "-sideend" {
+                            o[k] = 0;
+                        } else if o[k] == 0 {
+                            o[k] = o.iter().max().unwrap_or(&0) + 1;
+                        }
+                    }
+                    if let (Some(k), "-sidestart") = (["Reflect", "Light Screen", "Safeguard", "Mist", "Tailwind", "Aurora Veil"].iter().position(|x| *x == fx), tag) {
+                        let o = &mut self.res_order[side];
+                        o[k] = o.iter().max().unwrap_or(&0).saturating_add(1);
+                    }
                     if tag == "-sidestart" {
                         let setter = self.last_mover;
                         if !matches!(fx.as_str(), "Spikes" | "Toxic Spikes") {
@@ -1342,9 +1629,25 @@ impl Tracker {
                         continue;
                     }
                     if let Some(n) = low.strip_prefix("stockpile") {
+                        // Its boosts that changed a stat are given back at the
+                        // end (data/moves.ts stockpile `def` / `spd`): the
+                        // `-boost` lines right after, 0 at the +6 cap.
+                        let changed = |stat: &str| {
+                            lines[li + 1..].iter().take(3).map(|l| l.split('|').collect::<Vec<_>>()).take_while(|q| q.get(1).is_some_and(|t| matches!(*t, "-boost" | "-unboost"))).any(|q| {
+                                q.get(2) == p.get(2) && q.get(3) == Some(&stat) && q.get(4).is_some_and(|x| *x != "0")
+                            })
+                        };
                         let m = &mut self.mons[side][i];
+                        let mut gained = [0u32; 2];
+                        if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
+                            let mut it = v.arg.split(',').skip(1).map(|x| x.parse().unwrap_or(0));
+                            gained = [it.next().unwrap_or(0), it.next().unwrap_or(0)];
+                        }
+                        gained[0] += changed("def") as u32;
+                        gained[1] += changed("spd") as u32;
                         m.vols.retain(|v| v.name != "STOCKPILE");
-                        m.vols.push(Vol { name: "STOCKPILE".into(), line: li, arg: n.to_string() });
+                        // "layers,def,spd".
+                        m.vols.push(Vol { name: "STOCKPILE".into(), line: li, arg: format!("{n},{},{}", gained[0], gained[1]) });
                         continue;
                     }
                     if let Some(n) = low.strip_prefix("fallen") {
@@ -1359,18 +1662,36 @@ impl Tracker {
                         continue;
                     }
                     let id = volatile_id(label);
+                    if id == "confusion" && arg == "[fatigue]" {
+                        // The lock is over.
+                        (self.mons[side][i].rampage, self.mons[side][i].rampage_hit) = (0, false);
+                        self.mons[side][i].called = None;
+                    }
                     if id == "typechange" {
-                        self.mons[side][i].type_change = Some(arg.clone());
+                        // setType clears it (sim/pokemon.ts setType).
+                        self.mons[side][i].added_type = None;
+                        // Reflect Type names the mon it copies, not the types
+                        // (data/moves.ts:14909).
+                        let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                        self.mons[side][i].type_change = match of {
+                            Some((s2, i2)) if label != arg && arg.starts_with("[from] move: Reflect Type") => Some(self.types_of(s2, i2)),
+                            _ => Some(arg.clone()),
+                        };
                         self.from_reveals(&p, Some((side, i)), tag);
+                        if arg.contains("[from] ability: Protean") || arg.contains("[from] ability: Libero") || p.get(5).is_some_and(|x| matches!(*x, "[from] ability: Protean" | "[from] ability: Libero")) {
+                            self.mons[side][i].protean = Some(self.mons[side][i].ability_now.clone());
+                        }
                         continue;
                     }
                     if id == "substitute" {
                         self.mons[side][i].sub = true;
                         self.mons[side][i].sub_hits = 0;
+                        self.mons[side][i].sub_from = None;
                         continue;
                     }
-                    if id == "powertrick" {
-                        self.mons[side][i].stat_ops.push((li, "powertrick".into(), None));
+                    if id == "powertrick" || id == "powershift" {
+                        self.mons[side][i].vols.push(Vol { name: format!("?{id}"), line: li, arg: String::new() });
+                        self.stat_op(li, "powertrick", (side, i), None, String::new());
                         continue;
                     }
                     let name = match board_volatile(&id) {
@@ -1387,7 +1708,8 @@ impl Tracker {
                                 continue;
                             }
                             if id == "typeadd" {
-                                // The engine keeps two types (battle.rs addType).
+                                // A third type (Trick-or-Treat, Forest's Curse).
+                                self.mons[side][i].added_type = Some(arg);
                                 continue;
                             }
                             if matches!(id.as_str(), "octolock" | "torment" | "slowstart") {
@@ -1396,6 +1718,23 @@ impl Tracker {
                                 let m = &mut self.mons[side][i];
                                 m.vols.retain(|v| v.name != name);
                                 m.vols.push(Vol { name, line: li, arg: src });
+                                continue;
+                            }
+                            if id == "syrupbomb" {
+                                // The line names no source: the move's user.
+                                if let Some((s2, i2, ..)) = self.action {
+                                    let m = &mut self.mons[side][i];
+                                    m.vols.retain(|v| v.name != "?SYRUPBOMB");
+                                    m.vols.push(Vol { name: "?SYRUPBOMB".into(), line: li, arg: format!("{s2},{i2}") });
+                                    continue;
+                                }
+                            }
+                            if id == "uproar" {
+                                // `[upkeep]` only says that it goes on.
+                                let m = &mut self.mons[side][i];
+                                if !m.vols.iter().any(|v| v.name == "?UPROAR") {
+                                    m.vols.push(Vol { name: "?UPROAR".into(), line: li, arg: String::new() });
+                                }
                                 continue;
                             }
                             if id == "dragoncheer" {
@@ -1411,8 +1750,37 @@ impl Tracker {
                             continue;
                         }
                     };
+                    let arg = if matches!(name, "LEECHSEED" | "ATTRACT") {
+                        // Its source: `[of]` for Cute Charm and Destiny Knot,
+                        // else the move's user, whom the line does not name.
+                        let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                        let src = of.or(self.action.map(|a| (a.0, a.1))).filter(|s| *s != (side, i));
+                        src.and_then(|(s2, i2)| self.mons[s2][i2].active.map(|slot| format!("{s2},{slot},{i2}"))).unwrap_or_default()
+                    } else if arg.starts_with('[') {
+                        String::new()
+                    } else {
+                        arg
+                    };
+                    // The move Encore repeats. Showdown's line doesn't name it: it
+                    // is the target's last move (data/moves.ts encore), and
+                    // Showdown's log shows every move. A writer that puts the bare
+                    // id may have missed one, so only a name it gives counts.
+                    let arg = if name == "ENCORE" && arg.is_empty() && label.trim_start_matches("move: ") == "Encore" {
+                        self.mons[side][i].last_move.clone().unwrap_or_default()
+                    } else {
+                        arg
+                    };
                     let m = &mut self.mons[side][i];
                     m.vols.retain(|v| v.name != name);
+                    // The name reveals a move the log missed the use of. Not the
+                    // last move read: that one is outside `moves` only when another
+                    // move called it (a locked Outrage from Metronome).
+                    let missed = |x: &str| slug(x) != "struggle" && !m.moves.iter().any(|y| slug(y) == slug(x)) && m.last_move.as_deref().is_none_or(|l| slug(l) != slug(x));
+                    if matches!(name, "DISABLE" | "ENCORE") && m.transformed.is_none() && m.moves.len() < 4 && move_def(&arg).is_some() && missed(&arg) {
+                        m.moves.push(move_name(&arg).unwrap_or(&arg).to_string());
+                        m.pp_used.push(0);
+                        m.move_line.push(li);
+                    }
                     m.vols.push(Vol { name: name.into(), line: li, arg });
                     if name == "FLASHFIRE" {
                         self.reveal_ability(side, i, "Flash Fire");
@@ -1422,6 +1790,13 @@ impl Tracker {
                 "-end" => {
                     let label = p.get(3).copied().unwrap_or("");
                     let id = volatile_id(label);
+                    if id == "typechange" {
+                        // Mimicry without a terrain (data/abilities.ts:2611).
+                        if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                            self.mons[side][i].type_change = None;
+                        }
+                        continue;
+                    }
                     if matches!(id.as_str(), "futuresight" | "doomdesire") {
                         if let Some((ts, Some(tslot), _)) = p.get(2).and_then(|id| parse_ident(id)) {
                             self.futures.retain(|f| (f.0, f.1) != (ts, tslot));
@@ -1430,11 +1805,20 @@ impl Tracker {
                     }
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let low = label.to_ascii_lowercase();
+                    if id == "powertrick" || id == "powershift" {
+                        // Its second use swaps them back (data/moves.ts powertrick onEnd).
+                        self.stat_op(li, "powertrick", (side, i), None, String::new());
+                    }
                     let m = &mut self.mons[side][i];
+                    if p.iter().any(|x| *x == "[partiallytrapped]") {
+                        m.vols.retain(|v| v.name != "?PARTIALTRAP");
+                        continue;
+                    }
                     if id == "substitute" {
                         m.sub = false;
-                        if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
-                            self.mons[side][i].times_attacked += 1;
+                        if let Some(a) = self.action.filter(|a| (a.0, a.1) != (side, i)) {
+                            self.sub_pending.push((side, i));
+                            self.mons[a.0][a.1].rampage_hit = true;
                         }
                         continue;
                     }
@@ -1461,7 +1845,19 @@ impl Tracker {
                     if from.contains("move: Trick") || from.contains("move: Switcheroo") || from.contains("Thief") || from.contains("Covet") || from.contains("Pickpocket") || from.contains("Magician") || from.contains("Recycle") || from.contains("Harvest") || from.contains("Pickup") || from.contains("Bestow") {
                         let m = &mut self.mons[side][i];
                         m.item_changed = true;
-                        m.item_now = Some(Some(it));
+                        m.choice_lock = None;
+                        m.item_now = Some(Some(it.clone()));
+                        if from.contains("Recycle") || from.contains("Harvest") {
+                            m.used_item = None;
+                        } else if from.contains("Pickup") {
+                            // It takes the `lastItem` of a mon that used its
+                            // item up this turn (data/abilities.ts pickup).
+                            let t = self.turn_lines.last().copied().unwrap_or(0);
+                            let other = self.mons.iter_mut().flatten().find(|m| m.active.is_some() && m.item_lost_line.is_some_and(|l| l > t) && m.used_item.as_deref().is_some_and(|x| slug(x) == slug(&it)));
+                            if let Some(o) = other {
+                                o.used_item = None;
+                            }
+                        }
                     } else {
                         self.reveal_item(side, i, &it);
                     }
@@ -1477,17 +1873,46 @@ impl Tracker {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let it = p.get(3).copied().unwrap_or("").to_string();
                     let from = p.iter().find(|x| x.starts_with("[from]")).copied().unwrap_or("");
+                    // Cud Chew eats the berry it ate last turn again: nothing
+                    // leaves its hands (data/abilities.ts cudchew).
+                    if li > 0 && lines[li - 1].starts_with("|-activate|") && lines[li - 1].contains("|ability: Cud Chew") {
+                        self.mons[side][i].ate = None;
+                        continue;
+                    }
                     {
                         let m = &mut self.mons[side][i];
                         if m.item_orig.is_none() && !m.item_changed && !m.item_lost {
                             m.item_orig = Some(it.clone());
                         }
                         m.item_now = Some(None);
+                        m.choice_lock = None;
                         m.item_lost = true;
                         m.item_lost_line = Some(li);
-                        let taken = ["Knock Off", "stealeat", "Thief", "Covet", "move: Trick", "Switcheroo", "Bestow", "Corrosive Gas", "Incinerate"].iter().any(|x| from.contains(x));
+                        if it.ends_with("Berry") {
+                            // `ateBerry` (sim/pokemon.ts:1827), also of one
+                            // stolen (data/moves.ts:1931) or thrown at it (:5764).
+                            let eater = if p.contains(&"[eat]") {
+                                Some((side, i))
+                            } else if from.contains("stealeat") {
+                                p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id))
+                            } else if from.contains("move: Fling") {
+                                self.last_move_slot_target.and_then(|(s, sl)| self.slots[s][sl].map(|x| (s, x)))
+                            } else {
+                                None
+                            };
+                            if let Some((s2, i2)) = eater {
+                                let m = &mut self.mons[s2][i2];
+                                m.ate_berry = true;
+                                if !from.contains("stealeat") {
+                                    m.ate = Some((it.clone(), li));
+                                }
+                            }
+                        }
+                        let m = &mut self.mons[side][i];
+                        let taken = ["Knock Off", "stealeat", "Thief", "Covet", "move: Trick", "Switcheroo", "Bestow", "Corrosive Gas", "Incinerate", "Pickpocket"].iter().any(|x| from.contains(x));
                         m.item_knocked = taken;
-                        if !taken {
+                        // A popped Air Balloon sets no `lastItem` (data/items.ts).
+                        if !taken && slug(&it) != "airballoon" {
                             m.used_item = Some(it.clone());
                         }
                         if from.contains("move: Trick") || from.contains("Switcheroo") {
@@ -1506,6 +1931,20 @@ impl Tracker {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let ab = p.get(3).copied().unwrap_or("").to_string();
                     let from = p.iter().find(|x| x.starts_with("[from]")).copied().unwrap_or("");
+                    if ab == "Supersweet Syrup" {
+                        self.mons[side][i].syrup = true;
+                    }
+                    // Intrepid Sword, Dauntless Shield and Battle Bond act once
+                    // per battle (data/abilities.ts swordBoost, shieldBoost,
+                    // bondTriggered).
+                    if p.get(4) == Some(&"boost") {
+                        self.mons[side][i].once_boosts |= match slug(&ab).as_str() {
+                            "intrepidsword" => 1,
+                            "dauntlessshield" => 2,
+                            "battlebond" => 4,
+                            _ => 0,
+                        };
+                    }
                     if from.is_empty() {
                         self.reveal_ability(side, i, &ab);
                     } else if let Some(src) = from.strip_prefix("[from] ability: ") {
@@ -1526,6 +1965,12 @@ impl Tracker {
                         self.mons[side][i].ability_now = Some(ab);
                     }
                 }
+                "-endability" => {
+                    // Gastro Acid, Core Enforcer (data/moves.ts:6455).
+                    if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                        self.mons[side][i].ability_off = true;
+                    }
+                }
                 "-activate" | "-fieldactivate" => {
                     let subject = p.get(2).and_then(|id| self.mon_by_ident(id));
                     if let (Some((side, i)), Some(lbl)) = (subject, p.get(3)) {
@@ -1533,21 +1978,100 @@ impl Tracker {
                             let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
                             let kind = slug(lbl.trim_start_matches("move: "));
                             if matches!(kind.as_str(), "speedswap" | "powersplit" | "guardsplit") {
-                                self.mons[side][i].stat_ops.push((li, kind.clone(), of));
-                                if let Some((s2, i2)) = of {
-                                    self.mons[s2][i2].stat_ops.push((li, kind, Some((side, i))));
-                                }
+                                self.stat_op(li, &kind, (side, i), of, String::new());
                             }
                         }
                         if *lbl == "move: Substitute" && p.iter().any(|x| *x == "[damage]") {
                             self.mons[side][i].sub_hits += 1;
-                            if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
-                                self.mons[side][i].times_attacked += 1;
+                            if let Some(a) = self.action.filter(|a| (a.0, a.1) != (side, i)) {
+                                self.sub_pending.push((side, i));
+                                self.mons[a.0][a.1].rampage_hit = true;
                             }
                         }
-                        if let Some(ab) = lbl.strip_prefix("ability: ") {
+                        if *lbl == "move: Feint" || lbl.starts_with("move: ") && p.get(4) == Some(&"[broken]") {
+                            // A broken protection ends the streak
+                            // (sim/battle-actions.ts:841).
+                            let m = &mut self.mons[side][i];
+                            (m.stall_count, m.stall_used, m.stall_ok) = (0, false, false);
+                        }
+                        if *lbl == "move: Lock-On" || *lbl == "move: Mind Reader" {
+                            if let Some((s2, i2)) = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)) {
+                                let slot = self.mons[s2][i2].active.unwrap_or(0);
+                                let m = &mut self.mons[side][i];
+                                m.vols.retain(|v| v.name != "?LOCKON");
+                                m.vols.push(Vol { name: "?LOCKON".into(), line: li, arg: format!("{s2},{slot},{i2}") });
+                            }
+                        }
+                        if *lbl == "move: Gravity" {
+                            // Brought down: no Fly, Bounce or Sky Drop, no
+                            // Magnet Rise (data/moves.ts gravity onFieldStart).
+                            let m = &mut self.mons[side][i];
+                            m.vols.retain(|v| v.name != "MAGNETRISE");
+                            if m.charging.as_deref().is_some_and(|x| matches!(slug(x).as_str(), "fly" | "bounce" | "skydrop")) {
+                                m.charging = None;
+                            }
+                        }
+                        if *lbl == "ability: Commander" {
+                            if let Some((s2, i2)) = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)) {
+                                self.mons[s2][i2].commander = Some(i);
+                            }
+                        }
+                        // Both binding effects name their source, or it is the
+                        // move's user (its target, for the user itself).
+                        let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                        let bind = lbl.strip_prefix("move: ").is_some_and(|mv| BINDS.contains(&slug(mv).as_str()));
+                        if bind || *lbl == "trapped" {
+                            let user = self.action.map(|a| (a.0, a.1));
+                            let src = of.or(if user == Some((side, i)) { self.last_move_slot_target.and_then(|(s, sl)| self.slots[s][sl]).map(|x| (1 - side, x)) } else { user });
+                            let name = if bind { "?PARTIALTRAP" } else { "?TRAPPED" };
+                            if let Some((s2, i2)) = src {
+                                let m = &mut self.mons[side][i];
+                                m.vols.retain(|v| v.name != name);
+                                m.vols.push(Vol { name: name.into(), line: li, arg: format!("{s2},{i2}") });
+                            }
+                        }
+                        // PP taken or given back, each named with its move.
+                        if let Some(mv) = p.get(4) {
+                            let n: u32 = p.get(5).and_then(|x| x.parse().ok()).unwrap_or(0);
+                            let ripen = self.ability_of(side, i) == "Ripen";
+                            match *lbl {
+                                // data/moves.ts:17660, 4481, 6881.
+                                "move: Spite" | "move: Eerie Spell" | "move: G-Max Depletion" => self.change_pp(side, i, mv, |used| used + n),
+                                // data/moves.ts:7913.
+                                "move: Grudge" => self.change_pp(side, i, mv, |_| 99),
+                                // data/items.ts:3390.
+                                "item: Leppa Berry" => self.change_pp(side, i, mv, |used| used.saturating_sub(if ripen { 20 } else { 10 })),
+                                _ => {}
+                            }
+                        }
+                        if *lbl == "Skill Swap" {
+                            // Also Wandering Spirit's (sim/battle.ts:1349): the
+                            // two abilities as they are now; between allies it
+                            // names none.
+                            let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                            if let Some((s2, i2)) = of {
+                                let arg = |k: usize| p.get(k).filter(|x| !x.is_empty() && !x.starts_with('[')).map(|x| x.to_string());
+                                if let (Some(a), Some(b)) = (arg(4), arg(5)) {
+                                    self.reveal_ability(side, i, &b);
+                                    self.reveal_ability(s2, i2, &a);
+                                }
+                                let a = arg(4).unwrap_or_else(|| self.ability_of(s2, i2));
+                                let b = arg(5).unwrap_or_else(|| self.ability_of(side, i));
+                                self.mons[side][i].ability_now = Some(a);
+                                self.mons[s2][i2].ability_now = Some(b);
+                            }
+                        } else if let Some(ab) = lbl.strip_prefix("ability: ") {
                             let ab = ab.to_string();
                             self.reveal_ability(side, i, &ab);
+                            // Mummy and Lingering Aroma name their new holder
+                            // and the ability it lost (sim/pokemon.ts:1954).
+                            if matches!(slug(&ab).as_str(), "mummy" | "lingeringaroma") {
+                                let old = p.iter().find_map(|x| x.strip_prefix("[ability] "));
+                                if let (Some((s2, i2)), Some(old)) = (p.get(4).and_then(|id| self.mon_by_ident(id)), old) {
+                                    self.reveal_ability(s2, i2, old);
+                                    self.mons[s2][i2].ability_now = Some(ab);
+                                }
+                            }
                         } else if let Some(it) = lbl.strip_prefix("item: ") {
                             let it = it.to_string();
                             self.reveal_item(side, i, &it);
@@ -1560,9 +2084,19 @@ impl Tracker {
                     if tag == "-anim" {
                         if let Some((s2, i2)) = subject {
                             self.mons[s2][i2].charging = None;
+                            let target = p.get(4).and_then(|t| self.mon_by_ident(t));
+                            self.settle_charge(s2, i2, p.get(3).copied().unwrap_or(""), target);
                         }
                     }
                     self.from_reveals(&p, subject, tag);
+                }
+                "-singlemove" => {
+                    if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)).filter(|_| p.get(3) == Some(&"Destiny Bond")) {
+                        self.mons[side][i].vols.push(Vol { name: "?DESTINYBOND".into(), line: li, arg: String::new() });
+                    }
+                    if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)).filter(|_| p.get(3) == Some(&"Glaive Rush")) {
+                        self.mons[side][i].vols.push(Vol { name: "GLAIVERUSH".into(), line: li, arg: String::new() });
+                    }
                 }
                 "-singleturn" => {
                     if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
@@ -1575,6 +2109,19 @@ impl Tracker {
                 "-prepare" => {
                     if let Some((s2, i2)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
                         self.mons[s2][i2].charging = p.get(3).map(|x| x.to_string());
+                        let single = p.get(3).and_then(|x| move_def(x)).is_some_and(|(_, d)| matches!(d.target, 0 | 4 | 10 | 13));
+                        let foes: Vec<usize> = (0..self.mons[1 - s2].len()).filter(|&j| !self.mons[1 - s2][j].fainted && self.mons[1 - s2][j].active.is_some()).collect();
+                        let slots: Vec<usize> = foes.iter().filter(|&&j| self.has_pressure(1 - s2, j)).filter_map(|&j| self.mons[1 - s2][j].active).collect();
+                        // Called moves charge their caller, if any.
+                        let own = self.action.is_some_and(|a| (a.0, a.1) == (s2, i2) && a.2);
+                        if single && own && !slots.is_empty() {
+                            if slots.len() == foes.len() {
+                                let mv = p.get(3).copied().unwrap_or("").to_string();
+                                self.change_pp(s2, i2, &mv, |used| used + 1);
+                            } else {
+                                self.mons[s2][i2].charge_pressure = Some(slots);
+                            }
+                        }
                     }
                 }
                 "-mustrecharge" => {
@@ -1589,6 +2136,7 @@ impl Tracker {
                     m.transformed = Some(t);
                     m.trans_pp.clear();
                     m.boosts = boosts;
+                    self.stat_op(li, "transform", (side, i), Some(t), String::new());
                     self.from_reveals(&p, Some((side, i)), tag);
                 }
                 "swap" => {
@@ -1606,21 +2154,38 @@ impl Tracker {
                         self.mons[side][o].active = Some(from);
                     }
                     self.ally_swaps.push(side);
+                    if line.contains("[from] move: Ally Switch") {
+                        let m = &mut self.mons[side][i];
+                        let gone = lines[m.ally_switch.1..li].iter().filter(|l| l.as_str() == "|upkeep").count();
+                        m.ally_switch = (if m.ally_switch.0 > 0 && gone < 2 { m.ally_switch.0 + 1 } else { 1 }, li);
+                    }
                     self.switches.push((side, usize::MAX, 0));
                 }
                 "upkeep" => {
                     for side in 0..2 {
+                        let turn = self.turn_lines.last().copied().unwrap_or(0);
                         for m in self.mons[side].iter_mut().filter(|m| m.active.is_some()) {
                             m.turns_active += 1;
+                            // Each residual raises the toxic stage, shown or
+                            // not (Poison Heal at full HP, Magic Guard;
+                            // data/conditions.ts:155). Toxic Orb comes later in it.
+                            let orb = m.status_line > turn && lines.get(m.status_line).is_some_and(|l| l.contains("item: Toxic Orb"));
+                            if m.status == "tox" && !m.fainted && !orb {
+                                m.toxic_ticks += 1;
+                            }
                         }
                     }
                     // End of turn: a stall move used this turn keeps its
                     // counter (0 when it failed); otherwise the streak ends.
                     for side in 0..2 {
-                        for m in self.mons[side].iter_mut() {
+                        for (i, m) in self.mons[side].iter_mut().enumerate() {
+                            let last = self.last_actor == Some((side, i));
                             if m.stall_used {
                                 m.stall_count = if m.stall_ok { m.stall_count.saturating_add(1).min(6) } else { 0 };
-                                m.stall_used_last = true;
+                                // With no action left the move fails before
+                                // its roll (`queue.willAct`, data/moves.ts
+                                // protect): the engine marks no use then.
+                                m.stall_used_last = m.stall_ok || !last;
                             } else {
                                 m.stall_count = 0;
                                 m.stall_used_last = false;
@@ -1631,13 +2196,6 @@ impl Tracker {
                     }
                 }
                 "turn" => {
-                    // Glaive Rush's weakness lasts until the end of the next turn.
-                    let prev = self.turn_lines.last().copied().unwrap_or(0);
-                    for side in 0..2 {
-                        for m in self.mons[side].iter_mut() {
-                            m.vols.retain(|v| !(v.name == "GLAIVERUSH" && v.line < prev));
-                        }
-                    }
                     self.turn_lines.push(li);
                 }
                 _ => {}
@@ -1666,6 +2224,35 @@ impl Tracker {
         }
     }
 
+    fn stat_op(&mut self, line: usize, kind: &str, mon: (usize, usize), other: Option<(usize, usize)>, species: String) {
+        self.stat_log.push(StatOp { line, kind: kind.into(), mon, other, species });
+    }
+
+    /// `getTypes(true)`: its Tera type, changed types or its forme's.
+    fn types_of(&self, side: usize, i: usize) -> String {
+        let m = &self.mons[side][i];
+        if let Some(t) = m.tera.as_ref().filter(|_| m.terastallized) {
+            return t.clone();
+        }
+        if let Some(t) = &m.type_change {
+            return t.split('/').filter(|t| *t != "???").collect::<Vec<_>>().join("/");
+        }
+        let sp = m.transformed.map_or(&m.species, |(s, j)| &self.mons[s][j].species);
+        species_def(sp).map(|(_, d)| d.types[..d.num_types as usize].iter().filter_map(|&t| data::TYPE_NAMES.get(t as usize).map(|x| x.to_string())).collect::<Vec<_>>().join("/")).unwrap_or_default()
+    }
+
+    /// The ability a mon has now, or `@n` (see [`Mon::ability_now`]).
+    fn ability_of(&self, side: usize, i: usize) -> String {
+        let m = &self.mons[side][i];
+        if let Some(a) = &m.ability_now {
+            return a.clone();
+        }
+        if let Some(st) = species_def(&m.species).and_then(|(id, _)| mega_of(id)) {
+            return data::ABILITIES.get(st.mega_ability_id as usize).map(|a| a.name.to_string()).unwrap_or_default();
+        }
+        m.ability_base.clone().unwrap_or_else(|| format!("@{i}"))
+    }
+
     /// The real mon behind an Illusion (`|replace|` / a request).
     fn illusion_target(&mut self, side: usize, name: &str, details: &str, line: usize) -> usize {
         let sp = parse_details(details).0;
@@ -1683,6 +2270,7 @@ impl Tracker {
         let m = &mut self.mons[side][i];
         m.name = Some(name.to_string());
         m.species = sp.clone();
+        m.base_species = sp.clone();
         m.set_species = sp;
         m.first_seen.get_or_insert(line);
         i
@@ -1712,15 +2300,20 @@ impl Tracker {
         r.hp = d.hp;
         r.fainted = d.fainted;
         r.status = d.status.clone();
+        r.status_line = d.status_line;
+        r.toxic_ticks = d.toxic_ticks;
+        r.sleep_cants = d.sleep_cants;
         r.boosts = d.boosts;
         r.vols = d.vols.clone();
         r.sub = d.sub;
         r.sub_hits = d.sub_hits;
+        r.sub_from = d.sub_from;
         r.active = d.active;
         r.switch_line = d.switch_line;
         r.turns_active = d.turns_active;
         r.move_actions = d.move_actions;
         r.stint_moves = d.stint_moves.clone();
+        r.choice_lock = d.choice_lock.clone();
         r.stint_pp = d.stint_pp.clone();
         r.last_move = d.last_move.clone();
         r.last_target = d.last_target;
@@ -1729,11 +2322,28 @@ impl Tracker {
         r.stall_ok = d.stall_ok;
         r.stall_used_last = d.stall_used_last;
         r.charging = d.charging.clone();
+        r.charge_pressure = d.charge_pressure.clone();
         r.must_recharge = d.must_recharge;
         r.times_attacked = d.times_attacked;
         r.ability_base = Some("Illusion".into());
+        r.ability_now = d.ability_now.clone();
+        r.ability_off = d.ability_off;
+        r.type_change = d.type_change.clone();
         r.disguise = d.name.clone();
         r.first_seen = Some(r.first_seen.unwrap_or(d.switch_line).min(d.switch_line));
+        let own = if r.base_species.is_empty() { r.species.clone() } else { r.base_species.clone() };
+        for op in self.stat_log.iter_mut().filter(|op| op.line >= d.switch_line) {
+            let swap = |m: &mut (usize, usize)| {
+                if *m == (side, fake) {
+                    *m = (side, real);
+                }
+            };
+            if op.mon == (side, fake) && op.kind == "reset" {
+                op.species = own.clone();
+            }
+            swap(&mut op.mon);
+            op.other.iter_mut().for_each(swap);
+        }
         self.mons[side][real] = r;
         // The disguise: back to before that switch-in.
         let mut back = d.pre_switch.clone().map(|b| *b).unwrap_or_default();
@@ -1754,23 +2364,145 @@ impl Tracker {
         }
     }
 
+    /// `moveThisTurnResult` (sim/battle-actions.ts:319, 435, 682): true once
+    /// the move did something to a target, null if it was only blocked or
+    /// charged, else false.
+    fn move_result(&mut self, tag: &str, p: &[&str]) {
+        let who = p.get(2).and_then(|id| self.mon_by_ident(id));
+        if matches!(tag, "move" | "cant" | "upkeep" | "turn" | "switch" | "drag" | "") {
+            // A move another one calls decides the caller's result.
+            let called = tag == "move" && who.is_some() && self.outcome.map(|o| o.0) == who;
+            if let Some(((s, i), o)) = self.outcome.take().filter(|_| !called) {
+                self.mons[s][i].result = match o {
+                    Outcome { hit: true, .. } => MoveResult::Succeeded,
+                    Outcome { failed: true, .. } | Outcome { capped: true, raised: false, .. } => MoveResult::Failed,
+                    Outcome { blocked: true, .. } | Outcome { charged: true, .. } => MoveResult::Skipped,
+                    _ => MoveResult::Succeeded,
+                };
+            }
+        }
+        let lbl = p.get(3).copied().unwrap_or("");
+        match tag {
+            "move" => {
+                let dancer = p.contains(&"[from] ability: Dancer");
+                let Some((s, i)) = who.filter(|_| !dancer) else { return };
+                self.outcome = Some(((s, i), Outcome::default()));
+                let mv = slug(lbl);
+                if !matches!(mv.as_str(), "assist" | "copycat" | "mefirst" | "metronome" | "mirrormove" | "naturepower" | "sleeptalk") {
+                    // data/items.ts metronome onTryMove.
+                    let m = &mut self.mons[s][i];
+                    let release = m.charging.is_some() && p.contains(&"[from] lockedmove");
+                    let same = m.streak.as_ref().filter(|x| x.0 == mv).map(|x| x.1);
+                    let n = match same {
+                        Some(n) if release || m.last_result == MoveResult::Succeeded => n.saturating_add(1),
+                        None if release => 1,
+                        _ => 0,
+                    };
+                    m.streak = Some((mv, n));
+                }
+            }
+            "cant" => {
+                if let Some((s, i)) = who {
+                    self.mons[s][i].result = if lbl == "recharge" { MoveResult::Skipped } else { MoveResult::Failed };
+                }
+            }
+            "-mega" => {
+                if let Some((s, i)) = who {
+                    self.mons[s][i].result = MoveResult::Succeeded;
+                }
+            }
+            "-damage" if p.contains(&"[from] confusion") => {
+                if let Some((s, i)) = who {
+                    self.mons[s][i].result = MoveResult::Failed;
+                }
+            }
+            "upkeep" => {
+                for m in self.mons.iter_mut().flatten() {
+                    m.last_result = std::mem::take(&mut m.result);
+                }
+            }
+            _ => {
+                let Some((user, o)) = self.outcome.as_mut() else { return };
+                let other = who.is_some_and(|w| w != *user);
+                match tag {
+                    "-damage" => o.hit |= other && !p.iter().any(|x| x.starts_with("[from]")),
+                    "-end" => o.hit |= other && lbl == "Substitute",
+                    "-boost" | "-unboost" => {
+                        o.raised |= p.get(4) != Some(&"0");
+                        o.capped |= p.get(4) == Some(&"0");
+                    }
+                    // Lightning Rod, Storm Drain: the move did nothing.
+                    "-ability" => o.failed |= other && p.get(4) == Some(&"boost"),
+                    "-prepare" => o.charged = true,
+                    "-anim" => o.charged = false,
+                    "-fail" | "-miss" | "-immune" | "-notarget" | "-block" => o.failed = true,
+                    "-activate" => {
+                        let l = slug(lbl.trim_start_matches("move: ").trim_start_matches("ability: "));
+                        o.hit |= other && (l == "substitute" && p.contains(&"[damage]") || l == "disguise");
+                        o.blocked |= STALL_MOVES.contains(&l.as_str()) || matches!(l.as_str(), "craftyshield" | "matblock");
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
     fn end_action(&mut self) {
+        // A hit that stops at a Substitute is no attack on the mon: the target
+        // is nulled (sim/battle-actions.ts:1118).
+        self.sub_pending.clear();
         if let Some((s, i, dmg, hit, lo)) = self.action.take() {
+            let m = &mut self.mons[s][i];
+            if dmg && m.last_move.as_deref().is_some_and(|x| RAMPAGES.contains(&slug(x).as_str())) {
+                // A miss, an immunity or a Protect starts no lock and ends a
+                // running one.
+                m.rampage = if m.rampage_hit { m.rampage + 1 } else { 0 };
+            }
+            m.called_rampage |= m.rampage_hit && m.called.as_deref().is_some_and(|x| RAMPAGES.contains(&x));
+            m.rampage_hit = false;
             if dmg && hit && !lo {
                 self.mons[s][i].hit_without_lo = true;
             }
         }
     }
 
+    fn has_pressure(&self, side: usize, i: usize) -> bool {
+        let m = &self.mons[side][i];
+        !m.fainted && m.active.is_some() && !m.ability_off && slug(&self.ability_of(side, i)) == "pressure"
+    }
+
+    /// The charge turn names no target: its Pressure is paid once the release
+    /// (or its `-anim`) does.
+    fn settle_charge(&mut self, side: usize, i: usize, mv: &str, target: Option<(usize, usize)>) {
+        let Some(slots) = self.mons[side][i].charge_pressure.take() else { return };
+        let hit = target.filter(|t| t.0 != side).and_then(|(s, j)| self.mons[s][j].active);
+        if hit.is_some_and(|slot| slots.contains(&slot)) {
+            self.change_pp(side, i, mv, |used| used + 1);
+        }
+    }
+
+    fn change_pp(&mut self, side: usize, i: usize, mv: &str, f: impl Fn(u32) -> u32) {
+        let m = &mut self.mons[side][i];
+        let used = if m.transformed.is_some() {
+            m.trans_pp.iter_mut().find(|x| slug(&x.0) == slug(mv)).map(|x| &mut x.1)
+        } else {
+            m.moves.iter().position(|x| slug(x) == slug(mv)).map(|k| &mut m.pp_used[k])
+        };
+        if let Some(used) = used {
+            *used = f(*used);
+        }
+    }
+
     fn pressure_extra(&self, side: usize, mslug: &str, target: Option<(usize, usize)>) -> u32 {
         let foe = 1 - side;
-        let pressure = |i: usize| {
-            let m = &self.mons[foe][i];
-            !m.fainted && m.active.is_some() && m.ability_now.as_deref().or(m.ability_base.as_deref()).is_some_and(|a| slug(a) == "pressure")
-        };
+        let pressure = |i: usize| self.has_pressure(foe, i);
         let Some((_, d)) = move_def(mslug) else { return 0 };
+        // `mustpressure` (sim/pokemon.ts:872): every foe, whatever the target.
+        if matches!(mslug, "imprison" | "snatch" | "spikes" | "stealthrock" | "terablast" | "toxicspikes") {
+            return (0..self.mons[foe].len()).filter(|&i| pressure(i)).count() as u32;
+        }
         match d.target {
-            0 | 4 | 10 | 13 => match target {
+            0 | 4 | 10 | 13 | 14 => match target {
                 Some((s, i)) if s == foe && pressure(i) => 1,
                 _ => 0,
             },

@@ -42,6 +42,11 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     let champions = fmt.champions();
     let n_active = if fmt.doubles { 2 } else { 1 };
 
+    // Two slots a side at most: a third would be dropped without a word.
+    if let Some(l) = head.iter().find(|l| matches!(l.strip_prefix("|gametype|"), Some(g) if g != "singles" && g != "doubles") || l.starts_with("|switch|p1c") || l.starts_with("|switch|p2c")) {
+        return Err(err("unsupported: gametype", l.clone()));
+    }
+
     // The lines the state is read from: the viewer's channel of a raw log
     // (the omniscient one without a viewer), else the input as is.
     let (view, exact_side) = channel_view(head, kind, opts.viewer);
@@ -91,6 +96,25 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
         for m in &tr.mons[side] {
             if m.active.is_some() && !m.fainted {
                 unsupported.extend(m.unsupported.iter().cloned());
+                // Locked into a move another one called (Copycat, Sleep
+                // Talk): it is not in the mon's set, so the position could
+                // only drop the lock.
+                let own = |mv: &str| m.transformed.is_some() || m.moves.iter().any(|x| slug(x) == slug(mv));
+                if m.charging.as_deref().is_some_and(|mv| !own(mv)) {
+                    unsupported.push("volatile twoturnmove (called)".into());
+                }
+                // The last move is no stand-in for the move a lock names.
+                for v in m.vols.iter().filter(|v| matches!(v.name.as_str(), "DISABLE" | "ENCORE")) {
+                    let id = v.name.to_ascii_lowercase();
+                    if v.arg.is_empty() {
+                        unsupported.push(format!("volatile {id} (the log does not name the move)"));
+                    } else if !own(&v.arg) {
+                        unsupported.push(format!("volatile {id} (a move it is not known to have)"));
+                    }
+                }
+                if m.called_rampage && m.status != "slp" {
+                    unsupported.push("volatile lockedmove (called)".into());
+                }
             }
         }
     }
@@ -281,6 +305,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     }
 
     // The board.
+    let mb = champions && vgc_engine_core::format_rules::is_champions_mb_format(&fid);
     let mut board = json!({});
     let mut sets_out = json!({});
     let mut board_orders: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
@@ -313,9 +338,27 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
         }
         let (mut act, mut ben, mut sact, mut sben) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (bpos, &k) in bidx.iter().enumerate() {
-            let m = &tr.mons[side][order[k]];
-            let (bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions);
+            let mut m = tr.mons[side][order[k]].clone();
+            if let Some(n) = m.ability_now.as_deref().and_then(|a| a.strip_prefix('@')).and_then(|n| n.parse::<usize>().ok()) {
+                m.ability_now = order.iter().position(|&x| x == n).and_then(|j| picks[side][j].ability.v.clone());
+            }
+            let m = &m;
+            let (mut bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions, mb);
+            if let Some(j) = m.sub_from.filter(|_| m.sub && bpos < n_active).and_then(|(_, n)| order.iter().position(|&x| x == n)) {
+                let max_hp = |p: &SetPick| species_def(&p.species).map_or(0, |(_, d)| stats_for(d, p.level, &p.nature.v, p.spread.v, p.sp, p.ivs)[0]);
+                let (doll, own) = (max_hp(&picks[side][j]) / 4, max_hp(&picks[side][k]) / 4);
+                bm["substitute_hp_frac"] = json!((doll.max(1) as f64 / own.max(1) as f64).min(4.0));
+            }
             board_pp[side][k] = bm["move_pp"].clone();
+            if mb {
+                // The board builder knows the current rules only; the real PP
+                // is put in afterwards.
+                for v in bm["move_pp"].as_array_mut().into_iter().flatten() {
+                    if v.as_u64().is_some_and(|x| x > 8) && picks[side][k].moves.iter().any(|x| super::build::mb_pp(&x.v)) {
+                        *v = Value::Null;
+                    }
+                }
+            }
             if bpos < n_active {
                 act.push(bm);
                 sact.push(set);
@@ -393,6 +436,9 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     let mut b = vgc_engine_core::ps_board::position_from_board(&board, &sets_out, &fid, SideRef::P1).map_err(|e| err("board", e))?;
 
     // What a board does not carry.
+    // Reg M-B keeps the older Champions rules (data/mods/championsregmb).
+    b.champions_mb = mb;
+    let v13 = b.champions_v13();
     let receiver = [&b.p1, &b.p2].iter().any(|sd| sd.team.iter().any(|m| matches!(data::ABILITIES.get(m.ability_id as usize).map(|a| a.slug), Some("receiver" | "powerofalchemy"))));
     let foe_alive: [Vec<u8>; 2] = [0, 1].map(|side: usize| {
         let foe = if side == 0 { &b.p2 } else { &b.p1 };
@@ -430,13 +476,34 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
         for (k, &i) in order.iter().enumerate() {
             let m = &tr.mons[side][i];
             let pm = &mut sd.team[k];
-            // PS `lastItem` (Recycle, Belch) lasts the active stint: an item
-            // used up since the mon last came in. A knocked-off item is not one.
+            // PS `lastItem` (Recycle, Harvest) outlasts the active stint
+            // (sim/battle-actions.ts:146). A knocked-off item is not one.
             pm.consumed_item = m.used_item.as_deref().and_then(|x| data::ITEMS.iter().position(|d| d.slug == slug(x))).map(|x| x as u16).unwrap_or(u16::MAX);
+            pm.once_boosts = m.once_boosts;
+            pm.ate_berry = m.ate_berry;
+            pm.syrup_triggered = m.syrup;
+            if let Ok(r) = serde_json::from_value(json!(format!("{:?}", m.last_result))) {
+                pm.move_last_turn_result = r;
+            }
+            if pm.item_id != u16::MAX && data::ITEMS[pm.item_id as usize].slug == "metronome" {
+                if let Some((id, n)) = m.streak.as_ref().and_then(|(mv, n)| Some((move_def(mv)?.0, *n))) {
+                    (pm.metronome_move, pm.metronome_count) = (id, n);
+                }
+            }
             // A board skips a fainted mon's PP.
             for (j, v) in board_pp[side][k].as_array().into_iter().flatten().enumerate().take(4) {
                 if let Some(x) = v.as_u64() {
                     pm.pp[j] = x.min(pm.max_pp(j) as u64) as u8;
+                }
+            }
+            if mb {
+                // Wish and Strength Sap: 12 PP there, 8 in the current rules
+                // (data/mods/championsregmb/moves.ts).
+                for j in 0..4 {
+                    if pm.moves[j] != u16::MAX && super::build::mb_pp(data::MOVES[pm.moves[j] as usize].slug) && pm.max_pp_override[j] == 8 {
+                        pm.max_pp_override[j] = 12;
+                        pm.pp[j] = board_pp[side][k][j].as_u64().unwrap_or(12).min(12) as u8;
+                    }
                 }
             }
             if m.active.is_some() {
@@ -445,10 +512,26 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.turns_active = m.turns_active.min(255) as u8;
                 pm.move_actions = m.move_actions.min(255) as u8;
             }
+            if m.ability_off {
+                pm.ability_suppressed = true;
+                pm.sync_ability();
+            }
             if pm.fainted {
                 continue;
             }
+            if m.ability_off {
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::GastroAcid, turns_remaining: 0, payload: 0 });
+            }
+            if m.status == "tox" && m.toxic_ticks == 0 && m.status_line < m.switch_line {
+                // Badly poisoned before it came in: the stage starts over
+                // (data/conditions.ts:151), which the engine keeps as 0.
+                pm.set_toxic_counter(0);
+            }
             pm.times_attacked = m.times_attacked.min(255) as u8;
+            if champions && pm.status == Status::Freeze && m.frozen_cants > 0 {
+                // The third try thaws (data/mods/champions/conditions.ts:43).
+                pm.set_sleep_turns(3u8.saturating_sub(m.frozen_cants).max(1));
+            }
             if m.active.is_none() {
                 continue;
             }
@@ -477,6 +560,9 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     pm.last_used_move_target = if matches!(single, 0 | 4 | 10 | 13) { foe_alive[side].first().copied().unwrap_or(255) } else { 255 };
                 }
             }
+            if m.vols.iter().any(|v| v.name == "?DESTINYBOND") {
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::DestinyBond, turns_remaining: 0, payload: 0 });
+            }
             if m.vols.iter().any(|v| v.name == "?TORMENT") && !pm.volatiles.has(VolatileKind::Torment) {
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Torment, turns_remaining: 0, payload: 0 });
             }
@@ -490,13 +576,101 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 });
                 pm.slow_start_active_turns = 5u8.saturating_sub(ticks.count().min(5) as u8);
             }
-            if let Some(v) = m.vols.iter().find(|v| v.name == "?OCTOLOCK") {
+            if let Some(v) = m.vols.iter().find(|v| v.name == "?UPROAR") {
+                // Three turns in all, locked into the move (data/moves.ts:20239,
+                // 20259); the engine counts them in the payload.
+                let slot = pm.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == "uproar");
+                let slot = slot.ok_or_else(|| err("unsupported: volatile uproar", "started by another move"))?;
+                let left = 3u32.saturating_sub(view[v.line..].iter().filter(|l| l.as_str() == "|upkeep").count() as u32).max(1);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Uproar, turns_remaining: 0, payload: left });
+                pm.lockin_turns = 1;
+                pm.lockin_move_slot = slot as u8;
+            }
+            let upkeeps = |line: usize| view[line..].iter().filter(|l| l.as_str() == "|upkeep").count();
+            if m.ally_switch.0 > 0 && upkeeps(m.ally_switch.1) < 2 {
+                // Used again at once it works one time in 3, then 9, ...
+                // (data/moves.ts allyswitch, duration 2).
+                let chance = 3u32.saturating_pow(m.ally_switch.0).min(729);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::AllySwitch, turns_remaining: 2 - upkeeps(m.ally_switch.1) as u8, payload: chance });
+            }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "?LOCKON" && upkeeps(v.line) < 2) {
+                // Two turns, on one mon (data/moves.ts lockon). The engine's
+                // payload: side << 1 | slot | team index << 8.
+                let src: Vec<usize> = v.arg.split(',').filter_map(|x| x.parse().ok()).collect();
+                if let &[ss, slot, si] = &src[..] {
+                    if let Some(idx) = team_orders[ss].iter().position(|&x| x == si) {
+                        let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::LockOn, turns_remaining: 2 - upkeeps(v.line) as u8, payload: (ss << 1 | slot | idx << 8) as u32 });
+                    }
+                }
+            }
+            for (name, kind) in [("LEECHSEED", VolatileKind::LeechSeed), ("ATTRACT", VolatileKind::Attract)] {
+                // Who seeded or charmed it: the board builder takes the first foe.
+                let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };
+                let src: Vec<usize> = v.arg.split(',').filter_map(|x| x.parse().ok()).collect();
+                let (&[ss, slot, si], Some(old)) = (&src[..], pm.volatiles.get(kind).copied()) else { continue };
+                let Some(idx) = team_orders[ss].iter().position(|&x| x == si) else { continue };
+                // Leech Seed heals whoever stands in the slot
+                // (data/moves.ts leechseed `getAtSlot(sourceSlot)`).
+                let who = if kind == VolatileKind::LeechSeed { slot } else { idx };
+                pm.volatiles.remove(kind);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { payload: (ss as u32) << 8 | who as u32, ..old });
+            }
+            for (name, kind) in [("?OCTOLOCK", VolatileKind::Octolock), ("?SYRUPBOMB", VolatileKind::SyrupBomb)] {
+                let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };
+                // Syrup Bomb lasts 4 turns (data/moves.ts:18779).
+                let gone = view[v.line..].iter().filter(|l| l.as_str() == "|upkeep").count().min(3) as u8;
+                let turns = if kind == VolatileKind::SyrupBomb { 4 - gone } else { 0 };
                 // Payload: the source's side << 16 | slot << 8 | team index.
                 let src = v.arg.split_once(',').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
                 if let Some((ss, si)) = src {
                     let slot = tr.mons[ss][si].active.unwrap_or(0) as u32;
                     let idx = team_orders[ss].iter().position(|&x| x == si).unwrap_or(0) as u32;
-                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Octolock, turns_remaining: 0, payload: ((ss as u32) << 16) | (slot << 8) | idx });
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind, turns_remaining: turns, payload: ((ss as u32) << 16) | (slot << 8) | idx });
+                }
+            }
+            for v in m.vols.iter().filter(|v| matches!(v.name.as_str(), "?PARTIALTRAP" | "?TRAPPED")) {
+                let src = v.arg.split_once(',').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
+                let Some((ss, si)) = src else { continue };
+                // The trap ends when its source leaves or faints (`trapped` is
+                // linked to it; data/conditions.ts:238 for the other).
+                let source = &tr.mons[ss][si];
+                let Some(slot) = source.active.filter(|_| !source.fainted && source.switch_line < v.line) else { continue };
+                let Some(idx) = team_orders[ss].iter().position(|&x| x == si) else { continue };
+                if v.name == "?TRAPPED" {
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Trapped, turns_remaining: 0, payload: ((ss as u32) << 16) | idx as u32 });
+                } else {
+                    // 5 or 6 residuals, the last without damage
+                    // (data/conditions.ts:225); which one is hidden. The
+                    // engine's payload: turns left | side << 8 | slot << 16 |
+                    // Binding Band << 23 | team index << 24.
+                    let gone = view[v.line..].iter().filter(|l| l.as_str() == "|upkeep").count() as u32;
+                    let band = picks[ss][idx].item.v.as_deref().is_some_and(|x| slug(x) == "bindingband");
+                    let payload = 5u32.saturating_sub(gone).max(1) | (ss as u32) << 8 | (slot as u32) << 16 | (band as u32) << 23 | (idx as u32) << 24;
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::PartialTrap, turns_remaining: 0, payload });
+                }
+            }
+            if v13 && m.vols.iter().any(|v| v.name == "FLASHFIRE") {
+                // Champions 1.3.0's boost has no End: it outlasts the ability
+                // (data/mods/champions/abilities.ts:140; the engine's
+                // FLASH_FIRE_PERMANENT).
+                pm.volatiles.remove(VolatileKind::FlashFire);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::FlashFire, turns_remaining: 0, payload: 1 });
+            }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "DISABLE" && !view[v.line].contains("[from] ability: Cursed Body")) {
+                // Disable binds the move itself, not its slot (data/moves.ts
+                // disable `effectState.move`): the engine keeps its id + 1 above
+                // the slot.
+                if let (Some((id, _)), Some(d)) = (move_def(&v.arg), pm.volatiles.get(VolatileKind::Disable).copied()) {
+                    pm.volatiles.remove(VolatileKind::Disable);
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { payload: (d.payload & 0xFF) | (id as u32 + 1) << 8, ..d });
+                }
+            }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
+                // Payload: layers | Defense gained << 2 | Sp. Def gained << 4.
+                let n: Vec<u32> = v.arg.split(',').map(|x| x.parse().unwrap_or(0)).collect();
+                if let [layers, def, spd] = n[..] {
+                    pm.volatiles.remove(VolatileKind::Stockpile);
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Stockpile, turns_remaining: 0, payload: layers.clamp(1, 3) | def.min(3) << 2 | spd.min(3) << 4 });
                 }
             }
             if let Some(v) = m.vols.iter().find(|v| v.name == "?DRAGONCHEER") {
@@ -508,6 +682,11 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     pm.crit_stage_volatile = pm.crit_stage_volatile.saturating_add(boost);
                 }
             }
+            if m.vols.iter().any(|v| v.name == "?powertrick") {
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::PowerTrick, turns_remaining: 0, payload: 0 });
+            }
+            // Once while it has the ability (data/abilities.ts protean, libero).
+            pm.protean_used = m.protean.as_ref() == Some(&m.ability_now);
             // Last Resort's record: the moves used since it came in.
             pm.moves_used = 0;
             for mv in &m.stint_moves {
@@ -525,7 +704,14 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 let ids: Vec<u8> = tc.split('/').filter_map(|t| data::TYPE_NAMES.iter().position(|x| x.eq_ignore_ascii_case(t.trim())).map(|x| x as u8)).collect();
                 if let Some(&a) = ids.first() {
                     pm.set_type_override(a, ids.get(1).copied());
+                } else if tc.contains("???") {
+                    // Burn Up on a pure Fire mon (data/moves.ts:2114): no type
+                    // (the engine's TYPELESS).
+                    pm.set_type_override(254, None);
                 }
+            }
+            if let Some(t) = m.added_type.as_deref().filter(|_| !pm.terastallized) {
+                pm.added_type = data::TYPE_NAMES.iter().position(|x| x.eq_ignore_ascii_case(t)).map_or(255, |x| x as u8);
             }
             if m.item_lost && m.item_lost_line.is_some_and(|l| l > m.switch_line) && pm.effective_ability_id() == unburden {
                 pm.unburden_active = true;
@@ -560,57 +746,129 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 np.pp[j] = (base as u32).saturating_sub(used) as u8;
             }
             np.last_used_move_slot = m.last_move.as_deref().and_then(|lm| np.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == slug(lm))).map(|x| x as u8).unwrap_or(255);
+            for v in &m.vols {
+                let Some((id, _)) = move_def(&v.arg) else { continue };
+                let slot = np.moves.iter().position(|&x| x == id).map(|x| x as u8);
+                match v.name.as_str() {
+                    // Disabled before it transformed: no copied move is shut.
+                    "DISABLE" => np.set_disable_move(super::build::lock_turns(&view, v, side, m), slot.unwrap_or(vgc_engine_core::DISABLE_NO_SLOT), id),
+                    "ENCORE" => {
+                        let slot = slot.ok_or_else(|| err("unsupported: volatile encore", "a move Transform replaced"))?;
+                        np.set_encore(super::build::lock_turns(&view, v, side, m), slot);
+                    }
+                    _ => {}
+                }
+            }
             *pm = np;
         }
     }
-    // Speed Swap, Power / Guard Split and Power Trick, in log order.
-    let mut ops: Vec<(usize, String, (usize, usize), Option<(usize, usize)>)> = Vec::new();
+    // Commander (data/abilities.ts commander, data/conditions.ts commanded):
+    // the Dondozo keeps its mark, the Tatsugiri is out of play while it lives.
     for side in 0..2 {
-        for (i, m) in tr.mons[side].iter().enumerate() {
-            if m.active.is_some() {
-                for (line, kind, other) in &m.stat_ops {
-                    if !ops.iter().any(|o| o.0 == *line && o.1 == *kind) {
-                        ops.push((*line, kind.clone(), (side, i), *other));
-                    }
-                }
+        for &i in &team_orders[side] {
+            let m = &tr.mons[side][i];
+            let (Some(t), Some(_), false) = (m.commander, m.active, m.fainted) else { continue };
+            let at = |x: usize| team_orders[side].iter().position(|&y| y == x);
+            let (Some(dk), Some(tk)) = (at(i), at(t)) else { continue };
+            let sd = if side == 0 { &mut b.p1 } else { &mut b.p2 };
+            sd.team[dk].commanded = true;
+            sd.team[dk].commanded_by = tk as u8;
+            if tr.mons[side][t].active.is_some() && !tr.mons[side][t].fainted {
+                sd.team[tk].commanding = true;
             }
         }
     }
-    ops.sort_by_key(|o| o.0);
-    for (_, kind, a, other) in ops {
-        let pos = |(s, i): (usize, usize)| team_orders[s].iter().position(|&x| x == i).map(|k| (s, k));
-        let Some((sa, ka)) = pos(a) else { continue };
-        let get = |b: &Battle, s: usize, k: usize| b.side(side_ref(s)).team[k].stats;
-        let mut x = get(&b, sa, ka);
-        let other_k = other.and_then(pos);
-        let mut y = other_k.map(|(s, k)| get(&b, s, k));
-        match (kind.as_str(), y.as_mut()) {
-            ("speedswap", Some(y)) => std::mem::swap(&mut x.spe, &mut y.spe),
-            ("powersplit", Some(y)) => {
-                let (at, sa2) = ((x.atk + y.atk) / 2, (x.spa + y.spa) / 2);
-                (x.atk, y.atk, x.spa, y.spa) = (at, at, sa2, sa2);
+    // Outrage and its kind (`lockedmove`, data/conditions.ts:253): locked in
+    // after the first hit, and after the second if the lock (2 or 3 turns,
+    // hidden) did not end in confusion. One that fell asleep is free.
+    for side in 0..2 {
+        for (k, &i) in team_orders[side].iter().enumerate() {
+            let m = &tr.mons[side][i];
+            let pm = if side == 0 { &mut b.p1.team[k] } else { &mut b.p2.team[k] };
+            if m.active.is_none() || pm.fainted || !matches!(m.rampage, 1 | 2) || m.status == "slp" {
+                continue;
             }
-            ("guardsplit", Some(y)) => {
-                let (d, sd) = ((x.def + y.def) / 2, (x.spd + y.spd) / 2);
-                (x.def, y.def, x.spd, y.spd) = (d, d, sd, sd);
+            let mv = m.last_move.as_deref().map(slug).unwrap_or_default();
+            let slot = pm.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == mv).ok_or_else(|| err("unsupported: volatile lockedmove", mv.clone()))?;
+            pm.lockin_turns = 1;
+            pm.lockin_move_slot = slot as u8;
+            // Turns left of the hidden two or three.
+            pm.lockin_true = if m.rampage == 1 { 2 } else { 1 };
+        }
+    }
+    // Speed Swap, Power / Guard Split and Power Trick, in log order: each works
+    // on the stats both mons had then, which a switch-in or a forme change
+    // computes anew (sim/pokemon.ts:1431).
+    let mut stats: std::collections::HashMap<(usize, usize), [u16; 6]> = std::collections::HashMap::new();
+    let mut changed: HashSet<(usize, usize)> = HashSet::new();
+    for op in &tr.stat_log {
+        if op.kind == "reset" {
+            let (s, i) = op.mon;
+            let Some(k) = team_orders[s].iter().position(|&x| x == i) else { continue };
+            let sp = &picks[s][k];
+            let Some((_, def)) = species_def(&op.species) else { continue };
+            stats.insert(op.mon, stats_for(def, sp.level, &sp.nature.v, sp.spread.v, sp.sp, sp.ivs));
+            changed.remove(&op.mon);
+            continue;
+        }
+        let Some(mut x) = stats.get(&op.mon).copied() else { continue };
+        let mut y = op.other.and_then(|o| stats.get(&o).copied());
+        // [hp, atk, def, spa, spd, spe]
+        match (op.kind.as_str(), y.as_mut()) {
+            ("speedswap", Some(y)) => std::mem::swap(&mut x[5], &mut y[5]),
+            ("powersplit" | "guardsplit", Some(y)) => {
+                for j in if op.kind == "powersplit" { [1, 3] } else { [2, 4] } {
+                    let half = (x[j] + y[j]) / 2;
+                    (x[j], y[j]) = (half, half);
+                }
             }
-            ("powertrick", _) => std::mem::swap(&mut x.atk, &mut x.def),
+            ("transform", Some(y)) => x[1..].copy_from_slice(&y[1..]),
+            ("powertrick", _) => x.swap(1, 2),
             _ => continue,
         }
-        let set = |b: &mut Battle, s: usize, k: usize, st| if s == 0 { b.p1.team[k].stats = st } else { b.p2.team[k].stats = st };
-        set(&mut b, sa, ka, x);
-        if let (Some((s, k)), Some(y)) = (other_k, y) {
-            if tr.mons[s][team_orders[s][k]].active.is_some() {
-                set(&mut b, s, k, y);
-            }
+        stats.insert(op.mon, x);
+        changed.insert(op.mon);
+        if let (Some(o), Some(y), true) = (op.other, y, op.kind != "transform") {
+            stats.insert(o, y);
+            changed.insert(o);
         }
+    }
+    for (s, i) in changed {
+        if tr.mons[s][i].active.is_none() || tr.mons[s][i].fainted {
+            continue;
+        }
+        if let Some(k) = team_orders[s].iter().position(|&x| x == i) {
+            let v = stats[&(s, i)];
+            let st = if s == 0 { &mut b.p1.team[k].stats } else { &mut b.p2.team[k].stats };
+            (st.atk, st.def, st.spa, st.spd, st.spe) = (v[1], v[2], v[3], v[4], v[5]);
+        }
+    }
+    fn on_field(b: &mut vgc_engine_core::Battle) -> Vec<&mut vgc_engine_core::Pokemon> {
+        let (p1, p2) = (&mut b.p1, &mut b.p2);
+        [p1, p2].into_iter().flat_map(|sd| {
+            let active = sd.active;
+            sd.team.iter_mut().enumerate().filter(move |(k, m)| active.iter().any(|&x| x as usize == *k) && !m.fainted).map(|(_, m)| m)
+        }).collect()
     }
     for fx in &tr.pseudo {
         let e = field_elapsed(&view, fx.line).clamp(1, 255) as u8;
         let left = vgc_engine_core::ps_board::remaining(5, e);
         match fx.name.as_str() {
-            "Gravity" => b.gravity_turns = left,
-            "Magic Room" => b.magic_room_turns = left,
+            // The engine marks every mon on the field too (PS reads the
+            // field: sim/pokemon.ts:2196 isGrounded, 888 ignoringItem).
+            "Gravity" => {
+                b.gravity_turns = left;
+                for pm in on_field(&mut b) {
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::GravityGrounded, turns_remaining: 0, payload: 0 });
+                }
+            }
+            "Magic Room" => {
+                b.magic_room_turns = left;
+                for pm in on_field(&mut b) {
+                    pm.item_suppressed = true;
+                    pm.sync_item();
+                }
+            }
             "Wonder Room" => b.wonder_room_turns = left,
             _ => {}
         }
@@ -629,10 +887,54 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     // Future Sight / Doom Desire: the target slot's pending hit (3 end-of-turn
     // ticks from the use). Set through the snapshot form: the field is the
     // engine's own.
-    if !tr.futures.is_empty() {
+    // Cud Chew eats a berry again at the end of the turn after
+    // (data/abilities.ts:737); by now abilities are final.
+    for side in 0..2 {
+        for (k, &i) in team_orders[side].iter().enumerate() {
+            let m = &tr.mons[side][i];
+            let Some((berry, line)) = m.ate.as_ref().filter(|_| m.active.is_some() && !m.fainted) else { continue };
+            let pm = if side == 0 { &mut b.p1.team[k] } else { &mut b.p2.team[k] };
+            if data::ABILITIES[pm.ability_id as usize].slug != "cudchew" || view[*line..].iter().filter(|l| l.as_str() == "|upkeep").count() != 1 {
+                continue;
+            }
+            if let Some(id) = data::ITEMS.iter().position(|d| d.slug == slug(berry)) {
+                pm.cud_chew_berry = id as u16;
+                pm.cud_chew_counter = 1;
+            }
+        }
+    }
+    let last_moves: Vec<u16> = tr.last_moves.iter().map(|x| x.as_deref().and_then(move_def).map_or(u16::MAX, |d| d.0)).collect();
+    let wishes: Vec<_> = tr.wishes.iter().map(|w| (w, view[w.4..].iter().filter(|l| l.as_str() == "|upkeep").count())).filter(|(w, gone)| w.3 || *gone < 2).collect();
+    if !tr.futures.is_empty() || !wishes.is_empty() || last_moves[1] != u16::MAX {
         let mut v = serde_json::to_value(&b).map_err(|e| err("board", e.to_string()))?;
+        for (s, key) in ["p1", "p2"].into_iter().enumerate() {
+            // Only an engine built with `ps-rng` has `res_order`.
+            let c = &mut v[key]["conditions"];
+            if c.get("res_order").is_some() {
+                c["res_order"] = json!(tr.res_order[s]);
+            }
+            c["hazard_order"] = json!(tr.hazard_order[s]);
+        }
+        // Copycat's move (`battle.lastMove`, sim/battle.ts:384).
+        (v["last_move_before"], v["last_move_any"]) = (json!(last_moves[0]), json!(last_moves[1]));
+        for ((side, slot, i, healing, _), gone) in wishes {
+            let Some(k) = team_orders[*side].iter().position(|x| x == i) else { continue };
+            if *healing {
+                // Waits for a mon that needs it (data/moves.ts healingwish).
+                v["healing_wish"][*side][*slot] = json!(true);
+            } else {
+                // Half the user's HP at the end of the next turn
+                // (data/moves.ts wish).
+                v["wish_pending"][*side][*slot] = json!({"turns": 2 - gone, "heal": b.side(side_ref(*side)).team[k].stats.hp / 2});
+            }
+        }
         for (ts, tslot, (ss, si), mv, line) in &tr.futures {
-            let turns = 3 - (field_elapsed(&view, *line) - 1).clamp(0, 2);
+            let turns = 3 - (field_elapsed(&view, *line) - 1).max(0);
+            if turns < 1 {
+                // Its target had fainted: it ended with a `-hint` alone
+                // (data/conditions.ts:404).
+                continue;
+            }
             let src = team_orders[*ss].iter().position(|x| x == si).unwrap_or(0);
             let id = data::MOVES.iter().position(|d| d.slug == slug(mv)).unwrap_or(0);
             v["future_pending"][*ts][*tslot] = json!({"turns": turns, "source_side": ss, "source_team_idx": src, "move_id": id});

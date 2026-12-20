@@ -99,7 +99,7 @@ pub use format_rules::{
 };
 pub use order::{action_order, effective_speed, ScheduledAction};
 pub use pokemon::{
-    compute_stats, nature_by_id, nature_by_slug, nature_id, nature_id_by_slug, FinalStats,
+    DISABLE_NO_SLOT, compute_stats, nature_by_id, nature_by_slug, nature_id, nature_id_by_slug, FinalStats,
     Nature, Pokemon, Stat, StatSpread, Status, Volatile, VolatileKind, VolatileSet,
 };
 pub use rng::{
