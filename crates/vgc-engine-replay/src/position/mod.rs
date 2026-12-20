@@ -729,6 +729,8 @@ struct Tracker {
     last_mover: Option<(usize, usize)>,
     /// The move being resolved: (side, mon, damaging, hit a foe, Life Orb shown).
     action: Option<(usize, usize, bool, bool, bool)>,
+    /// The mon whose `cant|slp` may be followed by its Sleep Talk or Snore.
+    asleep_acting: Option<(usize, usize)>,
     /// Hits a Substitute took from the move being resolved: (side, mon).
     sub_pending: Vec<(usize, usize)>,
     /// The last `|move|` line's target slot (side, slot).
@@ -914,9 +916,21 @@ impl Tracker {
         for (li, line) in lines.iter().enumerate() {
             let p: Vec<&str> = line.split('|').collect();
             let tag = p.get(1).copied().unwrap_or("");
+            // A `cant` in the middle of a move is no action of its own: the
+            // subject is an ability's holder (Damp, Armor Tail, Dazzling,
+            // Queenly Majesty) or the user, whose `|move|` line came before
+            // (Shell Trap, Telekinesis under Gravity).
+            let mid_move = tag == "cant" && {
+                let subject = p.get(2).and_then(|id| self.mon_by_ident(id));
+                p.get(3).is_some_and(|r| r.starts_with("ability: ") && *r != "ability: Truant") || subject.is_some() && self.action.map(|a| (a.0, a.1)) == subject
+            };
+            if mid_move {
+                continue;
+            }
             if matches!(tag, "move" | "cant" | "turn" | "upkeep" | "switch" | "drag" | "") {
                 self.end_action();
             }
+            let asleep_acting = if matches!(tag, "move" | "cant" | "turn") { self.asleep_acting.take() } else { None };
             match tag {
                 "player" => {
                     if let (Some(id), Some(n)) = (p.get(2), p.get(3)) {
@@ -1086,6 +1100,11 @@ impl Tracker {
                     if called {
                         // Still the mon acting (whose hits count on the others).
                         self.action = Some((side, i, false, false, false));
+                        // Dancer runs its copy as an action of its own
+                        // (runMove, sim/battle-actions.ts:400).
+                        if from.is_some_and(|f| f.contains("ability: Dancer")) {
+                            self.mons[side][i].move_actions += 1;
+                        }
                         continue;
                     }
                     let mslug = slug(mv);
@@ -1096,7 +1115,10 @@ impl Tracker {
                     let target_enc = target_id.and_then(|(ts, ti)| self.mons[ts][ti].active.map(|sl| (ts * 2 + sl) as u8));
                     let single = move_def(mv).is_some_and(|(_, d)| matches!(d.target, 0 | 2 | 3 | 4 | 10 | 13));
                     let m = &mut self.mons[side][i];
-                    m.move_actions += 1;
+                    // Sleep Talk and Snore show `cant|slp` first: one action.
+                    if asleep_acting != Some((side, i)) {
+                        m.move_actions += 1;
+                    }
                     m.charging = None;
                     m.last_target = if single { target_enc } else { None };
                     if mslug == "struggle" {
@@ -1165,8 +1187,13 @@ impl Tracker {
                     let reason = p.get(3).copied().unwrap_or("");
                     let m = &mut self.mons[side][i];
                     m.move_actions += 1;
+                    // `onMoveAborted` (data/conditions.ts:320).
+                    m.charging = None;
                     match reason {
-                        "slp" => m.sleep_cants += 1,
+                        "slp" => {
+                            m.sleep_cants += 1;
+                            self.asleep_acting = Some((side, i));
+                        }
                         "recharge" => m.must_recharge = false,
                         _ => {}
                     }
@@ -1209,6 +1236,13 @@ impl Tracker {
                                 a.3 = true;
                             }
                         }
+                    }
+                    if tag == "-damage" && from == Some("[from] confusion") {
+                        // It hit itself: an action with no `|move|` line, and
+                        // a charged move is lost (onMoveAborted).
+                        let m = &mut self.mons[side][i];
+                        m.move_actions += 1;
+                        m.charging = None;
                     }
                     if from.is_some_and(|f| f.contains("item: Life Orb")) {
                         if let Some(a) = self.action.as_mut() {

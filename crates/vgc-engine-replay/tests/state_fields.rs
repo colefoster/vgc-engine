@@ -130,3 +130,28 @@ fn the_last_used_item_outlasts_the_stint() {
     let pickup = [eat[0], "|-item|p2a: Sableye|Sitrus Berry|[from] ability: Pickup"];
     assert_eq!(name(&after(P1, &[&pickup])), "");
 }
+
+/// `activeMoveActions` counts every runMove (sim/battle-actions.ts:274): a
+/// confused mon's hit on itself has no `|move|` line, Dancer's copy is one,
+/// and an ability holder's `cant` (data/abilities.ts:225, 815) is none.
+#[test]
+fn move_actions_are_the_moves_it_tried() {
+    let of = |t: &[&str]| mon(&after(P1, &[t]), SideRef::P1, "Rillaboom").move_actions;
+    assert_eq!(of(&["|-activate|p1a: Rillaboom|confusion", "|-damage|p1a: Rillaboom|80/100|[from] confusion"]), 1);
+    assert_eq!(of(&["|-activate|p1a: Rillaboom|ability: Dancer", "|move|p1a: Rillaboom|Quiver Dance|p1a: Rillaboom|[from] ability: Dancer"]), 1);
+    assert_eq!(of(&["|move|p2a: Sableye|Fake Out|p1a: Rillaboom", "|cant|p1a: Rillaboom|ability: Queenly Majesty|Fake Out|[of] p2a: Sableye"]), 0);
+    // Sleep Talk: `cant|slp`, then the move (data/conditions.ts:76).
+    assert_eq!(of(&["|cant|p1a: Rillaboom|slp", "|move|p1a: Rillaboom|Sleep Talk|p1a: Rillaboom", "|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye|[from] move: Sleep Talk"]), 1);
+    assert_eq!(of(&["|cant|p1a: Rillaboom|par"]), 1);
+}
+
+/// A charged move is lost when its user cannot move (`onMoveAborted`,
+/// data/conditions.ts:320).
+#[test]
+fn a_mon_that_could_not_move_is_not_charging() {
+    let charge: &[&str] = &["|move|p1a: Rillaboom|Solar Beam||[still]", "|-prepare|p1a: Rillaboom|Solar Beam"];
+    let charging = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Rillaboom").charging_turns;
+    assert_eq!(charging(&[charge]), 1);
+    assert_eq!(charging(&[charge, &["|cant|p1a: Rillaboom|par"]]), 0);
+    assert_eq!(charging(&[charge, &["|-activate|p1a: Rillaboom|confusion", "|-damage|p1a: Rillaboom|80/100|[from] confusion"]]), 0);
+}
