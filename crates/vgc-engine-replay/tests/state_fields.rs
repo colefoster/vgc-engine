@@ -732,3 +732,12 @@ fn supersweet_syrup_is_spent() {
     let r = after(p1, &[&["|-ability|p1a: Hydrapple|Supersweet Syrup"]]);
     assert!(mon(&r, SideRef::P1, "Hydrapple").syrup_triggered);
 }
+
+/// Copycat uses the last move of the turn before (sim/battle.ts:394).
+#[test]
+fn the_last_move_is_known() {
+    let r = after(P1, &[&["|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye", "|move|p2a: Sableye|Night Shade|p1a: Rillaboom"]]);
+    let v = serde_json::to_value(&r.battle).unwrap();
+    let name = |k: &str| data::MOVES[v[k].as_u64().unwrap() as usize].slug;
+    assert_eq!((name("last_move_before"), name("last_move_any")), ("woodhammer", "nightshade"));
+}

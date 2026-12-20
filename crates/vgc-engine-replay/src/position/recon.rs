@@ -848,9 +848,12 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             }
         }
     }
+    let last_moves: Vec<u16> = tr.last_moves.iter().map(|x| x.as_deref().and_then(move_def).map_or(u16::MAX, |d| d.0)).collect();
     let wishes: Vec<_> = tr.wishes.iter().map(|w| (w, view[w.4..].iter().filter(|l| l.as_str() == "|upkeep").count())).filter(|(w, gone)| w.3 || *gone < 2).collect();
-    if !tr.futures.is_empty() || !wishes.is_empty() {
+    if !tr.futures.is_empty() || !wishes.is_empty() || last_moves[1] != u16::MAX {
         let mut v = serde_json::to_value(&b).map_err(|e| err("board", e.to_string()))?;
+        // Copycat's move (`battle.lastMove`, sim/battle.ts:384).
+        (v["last_move_before"], v["last_move_any"]) = (json!(last_moves[0]), json!(last_moves[1]));
         for ((side, slot, i, healing, _), gone) in wishes {
             let Some(k) = team_orders[*side].iter().position(|x| x == i) else { continue };
             if *healing {

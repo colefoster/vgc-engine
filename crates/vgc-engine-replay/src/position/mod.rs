@@ -792,6 +792,8 @@ struct Tracker {
     futures: Vec<(usize, usize, (usize, usize), String, usize)>,
     /// Wish and Healing Wish on a slot: (side, slot, user, Healing Wish, line).
     wishes: Vec<(usize, usize, usize, bool, usize)>,
+    /// The last two moves used by anyone, called ones too (Copycat).
+    last_moves: [Option<String>; 2],
     stat_log: Vec<StatOp>,
     lines: Vec<String>,
     unsupported: Vec<String>,
@@ -1208,6 +1210,7 @@ impl Tracker {
                         (f == "round" && me == "round") || (f.ends_with("pledge") && me.ends_with("pledge"))
                     });
                     let called = from.is_some() && !locked && !pulled;
+                    self.last_moves = [self.last_moves[1].take(), Some(mv.to_string())];
                     if slug(mv) == "allyswitch" && lines.get(li + 1).is_some_and(|l| l.starts_with("|-fail|") && !l.contains("move: Ally Switch")) {
                         self.mons[side][i].ally_switch = (0, 0);
                     }
