@@ -42,6 +42,11 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     let champions = fmt.champions();
     let n_active = if fmt.doubles { 2 } else { 1 };
 
+    // Two slots a side at most: a third would be dropped without a word.
+    if let Some(l) = head.iter().find(|l| matches!(l.strip_prefix("|gametype|"), Some(g) if g != "singles" && g != "doubles") || l.starts_with("|switch|p1c") || l.starts_with("|switch|p2c")) {
+        return Err(err("unsupported: gametype", l.clone()));
+    }
+
     // The lines the state is read from: the viewer's channel of a raw log
     // (the omniscient one without a viewer), else the input as is.
     let (view, exact_side) = channel_view(head, kind, opts.viewer);
@@ -741,6 +746,19 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 np.pp[j] = (base as u32).saturating_sub(used) as u8;
             }
             np.last_used_move_slot = m.last_move.as_deref().and_then(|lm| np.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == slug(lm))).map(|x| x as u8).unwrap_or(255);
+            for v in &m.vols {
+                let Some((id, _)) = move_def(&v.arg) else { continue };
+                let slot = np.moves.iter().position(|&x| x == id).map(|x| x as u8);
+                match v.name.as_str() {
+                    // Disabled before it transformed: no copied move is shut.
+                    "DISABLE" => np.set_disable_move(super::build::lock_turns(&view, v, side, m), slot.unwrap_or(vgc_engine_core::DISABLE_NO_SLOT), id),
+                    "ENCORE" => {
+                        let slot = slot.ok_or_else(|| err("unsupported: volatile encore", "a move Transform replaced"))?;
+                        np.set_encore(super::build::lock_turns(&view, v, side, m), slot);
+                    }
+                    _ => {}
+                }
+            }
             *pm = np;
         }
     }

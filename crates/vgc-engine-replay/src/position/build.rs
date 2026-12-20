@@ -18,9 +18,17 @@ fn vol_age(lines: &[String], start: usize) -> i64 {
     lines[start..].iter().filter(|l| l.as_str() == "|upkeep").count() as i64
 }
 
+/// Turns left of a mon's Encore or Disable (4 and 5 turns, less the one a
+/// target still to act loses: data/moves.ts encore, disable).
+pub(super) fn lock_turns(view: &[String], v: &Vol, side: usize, m: &Mon) -> u8 {
+    let dur = if v.name == "ENCORE" { 3 } else { 4 };
+    let late = moved_before(view, v.line, side, m.name.as_deref().unwrap_or_default(), &v.name, m.switch_line);
+    (dur + late as i64 - vol_age(view, v.line).max(1)).clamp(1, 5) as u8
+}
+
 /// The mon acted earlier in the turn its volatile started: PS gives Taunt /
 /// Encore / Disable one more turn when `queue.willMove` is false
-/// (data/moves.ts:18994, 4756, 3680). An action is a `|move|` of its own, a
+/// (data/moves.ts:18994, 4756, 3674). An action is a `|move|` of its own, a
 /// `cant` or a confused hit on itself.
 fn moved_before(lines: &[String], start: usize, side: usize, name: &str, label: &str, switch_line: usize) -> bool {
     let me = |id: &str| parse_ident(id).is_some_and(|(s, _, n)| s == side && n == name);
@@ -581,6 +589,11 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
     let name = m.name.clone().unwrap_or_default();
     for v in &m.vols {
         if v.name.starts_with('?') {
+            continue;
+        }
+        // A transformed mon's lock is on a copied move: `reconstruct` sets it
+        // once the moves are copied.
+        if m.transformed.is_some() && matches!(v.name.as_str(), "DISABLE" | "ENCORE") {
             continue;
         }
         if let Some(ai) = vgc_engine_core::ps_board::AGE_ORDER.iter().position(|a| *a == v.name) {

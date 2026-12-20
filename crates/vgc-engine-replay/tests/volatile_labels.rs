@@ -220,3 +220,82 @@ fn a_named_lock_reveals_a_move_the_log_never_showed() {
         assert_eq!(held(&r, kind), "Wood Hammer", "{label}");
     }
 }
+
+/// Ditto has copied Garchomp: both locks are on a copied move.
+#[test]
+fn locks_on_a_transformed_mon_hold_the_copied_move() {
+    let leads = ["Ditto", "Whimsicott"];
+    for (start, kind) in [("Disable|Earthquake", VolatileKind::Disable), ("Encore", VolatileKind::Encore)] {
+        let start = format!("|-start|p1a: Ditto|{start}");
+        let turn1 = ["|-transform|p1a: Ditto|p2b: Garchomp|[from] ability: Imposter", "|move|p2b: Garchomp|Earthquake|p1a: Ditto", "|move|p1a: Ditto|Earthquake|p2b: Garchomp", &start];
+        let lines = log(leads, &turn1, &["|move|p1a: Ditto|Earthquake|p2b: Garchomp"]);
+        let r = rec(&lines, 2);
+        assert_eq!(held(&r, kind), "Earthquake", "{start}");
+        // The target had moved: Encore has 3 turns left after this one, Disable 4.
+        let left = |r: &Reconstruction| match kind {
+            VolatileKind::Encore => p1a(r).volatiles.get(kind).unwrap().payload >> 8,
+            _ => p1a(r).volatiles.get(kind).unwrap().turns_remaining as u32,
+        };
+        let full = if kind == VolatileKind::Encore { 3 } else { 4 };
+        assert_eq!((left(&r), left(&rec(&lines, 3))), (full, full - 1), "{start}");
+    }
+}
+
+/// Outrage came from Metronome, and a miss hides the lock: it is not one of the
+/// mon's own moves, whatever the Disable says. Struggle never is.
+#[test]
+fn a_lock_does_not_reveal_a_called_move_or_struggle() {
+    let called = [
+        "|move|p1a: Rillaboom|Metronome|p1a: Rillaboom",
+        "|move|p1a: Rillaboom|Outrage|p2b: Garchomp|[from] move: Metronome",
+        "|-damage|p2b: Garchomp|60/100",
+    ];
+    let then = ["|move|p1a: Rillaboom|Outrage|p2b: Garchomp|[from] lockedmove|[miss]", "|-miss|p1a: Rillaboom|p2b: Garchomp", "|-start|p1a: Rillaboom|Disable|Outrage"];
+    let e = refusal(&log(LEADS, &called, &then), 3);
+    assert!(e.contains("not known to have"), "{e}");
+    for start in ["Disable|Struggle", "ENCORE|Struggle"] {
+        let start = format!("|-start|p1a: Rillaboom|{start}");
+        assert!(refusal(&log(LEADS, &[MOVE, &start], &[]), 2).contains("not known to have"), "{start}");
+    }
+}
+
+/// No fifth move: four are known and the named one is not among them.
+#[test]
+fn a_lock_on_a_fifth_move_is_refused() {
+    let used: Vec<String> = ["Wood Hammer", "Fake Out", "Grassy Glide", "U-turn"].iter().map(|m| format!("|move|p1a: Rillaboom|{m}|p2b: Garchomp")).collect();
+    let mut t: Vec<&str> = used.iter().map(String::as_str).collect();
+    t.push("|-start|p1a: Rillaboom|Disable|High Horsepower");
+    assert!(refusal(&log(LEADS, &t, &[]), 2).contains("not known to have"));
+}
+
+#[test]
+fn encore_ends_by_its_end_line_and_by_leaving() {
+    let start = [MOVE, "|-start|p1a: Rillaboom|Encore"];
+    let baton = ["|move|p1a: Rillaboom|Baton Pass|p1a: Rillaboom", "|switch|p1a: Incineroar|Incineroar, L50|100/100|[from] Baton Pass"];
+    for t2 in [&[MOVE, "|-end|p1a: Rillaboom|Encore"][..], &["|switch|p1a: Incineroar|Incineroar, L50|100/100"], &baton] {
+        assert!(!p1a(&rec(&log(LEADS, &start, t2), 3)).volatiles.has(VolatileKind::Encore), "{t2:?}");
+    }
+}
+
+#[test]
+fn three_slots_a_side_are_refused() {
+    for l in ["|gametype|triples", "|switch|p1c: Rillaboom|Rillaboom, L50|100/100"] {
+        let mut lines = log(LEADS, &[MOVE], &[]);
+        let at = lines.iter().position(|x| x == "|start").unwrap() + 1;
+        lines.insert(at, l.into());
+        assert!(refusal(&lines, 2).contains("unsupported: gametype"), "{l}");
+    }
+}
+
+/// data/moves.ts counter targets `scripted`: Pressure sees its target.
+#[test]
+fn counter_into_pressure_costs_two_pp() {
+    let t = ["|-ability|p2b: Garchomp|Pressure", "|move|p1a: Rillaboom|Counter|p2b: Garchomp"];
+    let used = |t: &[&str]| {
+        let r = rec(&log(LEADS, t, &[]), 2);
+        let m = p1a(&r);
+        let k = m.moves.iter().position(|&x| x != u16::MAX && vgc_engine_core::data::MOVES[x as usize].name == "Counter").unwrap();
+        m.pp[k]
+    };
+    assert_eq!(used(&t[1..]) - used(&t), 1);
+}

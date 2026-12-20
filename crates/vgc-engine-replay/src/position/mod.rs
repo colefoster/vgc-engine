@@ -337,7 +337,7 @@ fn parse_ident(s: &str) -> Option<(usize, Option<usize>, String)> {
     let slot = match pos.as_bytes().get(2) {
         Some(b'a') => Some(0),
         Some(b'b') => Some(1),
-        Some(b'c') => Some(2),
+        Some(b'c') => return None,
         _ => None,
     };
     Some((side, slot, rest.to_string()))
@@ -1772,9 +1772,11 @@ impl Tracker {
                     };
                     let m = &mut self.mons[side][i];
                     m.vols.retain(|v| v.name != name);
-                    // Both lock a move the target has, so the name reveals it even
-                    // when the log misses the line that used it.
-                    if matches!(name, "DISABLE" | "ENCORE") && m.transformed.is_none() && m.moves.len() < 4 && move_def(&arg).is_some() && !m.moves.iter().any(|x| slug(x) == slug(&arg)) {
+                    // The name reveals a move the log missed the use of. Not the
+                    // last move read: that one is outside `moves` only when another
+                    // move called it (a locked Outrage from Metronome).
+                    let missed = |x: &str| slug(x) != "struggle" && !m.moves.iter().any(|y| slug(y) == slug(x)) && m.last_move.as_deref().is_none_or(|l| slug(l) != slug(x));
+                    if matches!(name, "DISABLE" | "ENCORE") && m.transformed.is_none() && m.moves.len() < 4 && move_def(&arg).is_some() && missed(&arg) {
                         m.moves.push(move_name(&arg).unwrap_or(&arg).to_string());
                         m.pp_used.push(0);
                         m.move_line.push(li);
@@ -2500,7 +2502,7 @@ impl Tracker {
             return (0..self.mons[foe].len()).filter(|&i| pressure(i)).count() as u32;
         }
         match d.target {
-            0 | 4 | 10 | 13 => match target {
+            0 | 4 | 10 | 13 | 14 => match target {
                 Some((s, i)) if s == foe && pressure(i) => 1,
                 _ => 0,
             },
