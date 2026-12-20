@@ -662,3 +662,14 @@ fn protean_and_belch_remember() {
     let r = after(p1, &[swap]);
     assert!(!mon(&r, SideRef::P1, "Meowscarada").protean_used && mon(&r, SideRef::P2, "Sableye").protean_used);
 }
+
+/// Leech Seed heals the seeder's slot (data/moves.ts leechseed), Attract ends
+/// with its source: neither `-start` line names it.
+#[test]
+fn leech_seed_and_attract_know_their_source() {
+    let p2 = ["Sableye", "Garchomp", "Rotom-Wash", "Primarina"];
+    let t: &[&str] = &["|move|p2b: Garchomp|Leech Seed|p1a: Rillaboom", "|-start|p1a: Rillaboom|move: Leech Seed", "|move|p2b: Garchomp|Attract|p1a: Rillaboom", "|-start|p1a: Rillaboom|Attract"];
+    let r = at(&game(P1, p2, &[t]), 2);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert_eq!((payload(m, VolatileKind::LeechSeed), payload(m, VolatileKind::Attract)), (Some(1 << 8 | 1), Some(1 << 8 | 1)));
+}

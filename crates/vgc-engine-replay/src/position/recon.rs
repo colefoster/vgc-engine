@@ -546,6 +546,18 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.lockin_turns = 1;
                 pm.lockin_move_slot = slot as u8;
             }
+            for (name, kind) in [("LEECHSEED", VolatileKind::LeechSeed), ("ATTRACT", VolatileKind::Attract)] {
+                // Who seeded or charmed it: the board builder takes the first foe.
+                let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };
+                let src: Vec<usize> = v.arg.split(',').filter_map(|x| x.parse().ok()).collect();
+                let (&[ss, slot, si], Some(old)) = (&src[..], pm.volatiles.get(kind).copied()) else { continue };
+                let Some(idx) = team_orders[ss].iter().position(|&x| x == si) else { continue };
+                // Leech Seed heals whoever stands in the slot
+                // (data/moves.ts leechseed `getAtSlot(sourceSlot)`).
+                let who = if kind == VolatileKind::LeechSeed { slot } else { idx };
+                pm.volatiles.remove(kind);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { payload: (ss as u32) << 8 | who as u32, ..old });
+            }
             for (name, kind) in [("?OCTOLOCK", VolatileKind::Octolock), ("?SYRUPBOMB", VolatileKind::SyrupBomb)] {
                 let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };
                 // Syrup Bomb lasts 4 turns (data/moves.ts:18779).

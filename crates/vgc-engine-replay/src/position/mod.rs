@@ -1658,6 +1658,15 @@ impl Tracker {
                             continue;
                         }
                     };
+                    let arg = if matches!(name, "LEECHSEED" | "ATTRACT") {
+                        // Its source: `[of]` for Cute Charm and Destiny Knot,
+                        // else the move's user, whom the line does not name.
+                        let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                        let src = of.or(self.action.map(|a| (a.0, a.1))).filter(|s| *s != (side, i));
+                        src.and_then(|(s2, i2)| self.mons[s2][i2].active.map(|slot| format!("{s2},{slot},{i2}"))).unwrap_or_default()
+                    } else {
+                        arg
+                    };
                     let m = &mut self.mons[side][i];
                     m.vols.retain(|v| v.name != name);
                     m.vols.push(Vol { name: name.into(), line: li, arg });
