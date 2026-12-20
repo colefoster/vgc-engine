@@ -691,6 +691,12 @@ struct Mon {
     hit_without_lo: bool,
     /// A two-turn move charged (`-prepare`) and not yet released.
     charging: Option<String>,
+    /// How its move of this turn and of the last one went (PS
+    /// `moveThisTurnResult`, `moveLastTurnResult`).
+    result: MoveResult,
+    last_result: MoveResult,
+    /// The Metronome item's streak, were it holding one: (move, count).
+    streak: Option<(String, u8)>,
     /// Ally Switches that worked in a row, and the line of the last.
     ally_switch: (u32, usize),
     /// The berry it last ate itself (Cud Chew eats it again), and the line.
@@ -745,6 +751,28 @@ struct StatOp {
     species: String,
 }
 
+/// The engine's `MoveResult` (not exported), by its serialized names.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum MoveResult {
+    #[default]
+    None,
+    Skipped,
+    Failed,
+    Succeeded,
+}
+
+/// What the lines of one move show of its result.
+#[derive(Debug, Clone, Copy, Default)]
+struct Outcome {
+    hit: bool,
+    failed: bool,
+    blocked: bool,
+    charged: bool,
+    /// A stat changed; one could go no further.
+    raised: bool,
+    capped: bool,
+}
+
 #[derive(Debug, Clone, Default)]
 struct FieldFx {
     name: String,
@@ -779,6 +807,8 @@ struct Tracker {
     last_mover: Option<(usize, usize)>,
     /// The last mon to act (move, `cant`, confused hit on itself).
     last_actor: Option<(usize, usize)>,
+    /// The mon whose action is being resolved, and what it did so far.
+    outcome: Option<((usize, usize), Outcome)>,
     /// The move being resolved: (side, mon, damaging, hit a foe, Life Orb shown).
     action: Option<(usize, usize, bool, bool, bool)>,
     /// The mon whose `cant|slp` may be followed by its Sleep Talk or Snore.
@@ -964,6 +994,7 @@ impl Tracker {
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
         (m.commander, m.protean) = (None, None);
+        (m.result, m.last_result, m.streak) = (MoveResult::None, MoveResult::None, None);
         (m.ally_switch, m.ate) = ((0, 0), None);
         m.charge_pressure = None;
         m.last_target = None;
@@ -982,6 +1013,7 @@ impl Tracker {
         for (li, line) in lines.iter().enumerate() {
             let p: Vec<&str> = line.split('|').collect();
             let tag = p.get(1).copied().unwrap_or("");
+            self.move_result(tag, &p);
             // A `cant` in the middle of a move is no action of its own: the
             // subject is an ability's holder (Damp, Armor Tail, Dazzling,
             // Queenly Majesty) or the user, whose `|move|` line came before
@@ -2249,6 +2281,89 @@ impl Tracker {
         for l in self.leads[side].iter_mut() {
             if *l == Some(fake) && self.mons[side][fake].first_seen.is_none() {
                 *l = Some(real);
+            }
+        }
+    }
+
+    /// `moveThisTurnResult` (sim/battle-actions.ts:319, 435, 682): true once
+    /// the move did something to a target, null if it was only blocked or
+    /// charged, else false.
+    fn move_result(&mut self, tag: &str, p: &[&str]) {
+        let who = p.get(2).and_then(|id| self.mon_by_ident(id));
+        if matches!(tag, "move" | "cant" | "upkeep" | "turn" | "switch" | "drag" | "") {
+            // A move another one calls decides the caller's result.
+            let called = tag == "move" && who.is_some() && self.outcome.map(|o| o.0) == who;
+            if let Some(((s, i), o)) = self.outcome.take().filter(|_| !called) {
+                self.mons[s][i].result = match o {
+                    Outcome { hit: true, .. } => MoveResult::Succeeded,
+                    Outcome { failed: true, .. } | Outcome { capped: true, raised: false, .. } => MoveResult::Failed,
+                    Outcome { blocked: true, .. } | Outcome { charged: true, .. } => MoveResult::Skipped,
+                    _ => MoveResult::Succeeded,
+                };
+            }
+        }
+        let lbl = p.get(3).copied().unwrap_or("");
+        match tag {
+            "move" => {
+                let dancer = p.contains(&"[from] ability: Dancer");
+                let Some((s, i)) = who.filter(|_| !dancer) else { return };
+                self.outcome = Some(((s, i), Outcome::default()));
+                let mv = slug(lbl);
+                if !matches!(mv.as_str(), "assist" | "copycat" | "mefirst" | "metronome" | "mirrormove" | "naturepower" | "sleeptalk") {
+                    // data/items.ts metronome onTryMove.
+                    let m = &mut self.mons[s][i];
+                    let release = m.charging.is_some() && p.contains(&"[from] lockedmove");
+                    let same = m.streak.as_ref().filter(|x| x.0 == mv).map(|x| x.1);
+                    let n = match same {
+                        Some(n) if release || m.last_result == MoveResult::Succeeded => n.saturating_add(1),
+                        None if release => 1,
+                        _ => 0,
+                    };
+                    m.streak = Some((mv, n));
+                }
+            }
+            "cant" => {
+                if let Some((s, i)) = who {
+                    self.mons[s][i].result = if lbl == "recharge" { MoveResult::Skipped } else { MoveResult::Failed };
+                }
+            }
+            "-mega" => {
+                if let Some((s, i)) = who {
+                    self.mons[s][i].result = MoveResult::Succeeded;
+                }
+            }
+            "-damage" if p.contains(&"[from] confusion") => {
+                if let Some((s, i)) = who {
+                    self.mons[s][i].result = MoveResult::Failed;
+                }
+            }
+            "upkeep" => {
+                for m in self.mons.iter_mut().flatten() {
+                    m.last_result = std::mem::take(&mut m.result);
+                }
+            }
+            _ => {
+                let Some((user, o)) = self.outcome.as_mut() else { return };
+                let other = who.is_some_and(|w| w != *user);
+                match tag {
+                    "-damage" => o.hit |= other && !p.iter().any(|x| x.starts_with("[from]")),
+                    "-end" => o.hit |= other && lbl == "Substitute",
+                    "-boost" | "-unboost" => {
+                        o.raised |= p.get(4) != Some(&"0");
+                        o.capped |= p.get(4) == Some(&"0");
+                    }
+                    // Lightning Rod, Storm Drain: the move did nothing.
+                    "-ability" => o.failed |= other && p.get(4) == Some(&"boost"),
+                    "-prepare" => o.charged = true,
+                    "-anim" => o.charged = false,
+                    "-fail" | "-miss" | "-immune" | "-notarget" | "-block" => o.failed = true,
+                    "-activate" => {
+                        let l = slug(lbl.trim_start_matches("move: ").trim_start_matches("ability: "));
+                        o.hit |= other && (l == "substitute" && p.contains(&"[damage]") || l == "disguise");
+                        o.blocked |= STALL_MOVES.contains(&l.as_str()) || matches!(l.as_str(), "craftyshield" | "matblock");
+                    }
+                    _ => {}
+                }
             }
         }
     }

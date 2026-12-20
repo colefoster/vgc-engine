@@ -458,6 +458,14 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             pm.once_boosts = m.once_boosts;
             pm.ate_berry = m.ate_berry;
             pm.syrup_triggered = m.syrup;
+            if let Ok(r) = serde_json::from_value(json!(format!("{:?}", m.last_result))) {
+                pm.move_last_turn_result = r;
+            }
+            if pm.item_id != u16::MAX && data::ITEMS[pm.item_id as usize].slug == "metronome" {
+                if let Some((id, n)) = m.streak.as_ref().and_then(|(mv, n)| Some((move_def(mv)?.0, *n))) {
+                    (pm.metronome_move, pm.metronome_count) = (id, n);
+                }
+            }
             // A board skips a fainted mon's PP.
             for (j, v) in board_pp[side][k].as_array().into_iter().flatten().enumerate().take(4) {
                 if let Some(x) = v.as_u64() {

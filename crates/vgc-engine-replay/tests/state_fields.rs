@@ -741,3 +741,26 @@ fn the_last_move_is_known() {
     let name = |k: &str| data::MOVES[v[k].as_u64().unwrap() as usize].slug;
     assert_eq!((name("last_move_before"), name("last_move_any")), ("woodhammer", "nightshade"));
 }
+
+/// Stomping Tantrum doubles after a move that failed (`moveLastTurnResult`,
+/// data/moves.ts:18238), not after a blocked one; the Metronome item counts
+/// uses that worked (data/items.ts metronome).
+#[test]
+fn how_the_last_move_went() {
+    let wood = "|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye";
+    let hit: &[&str] = &[wood, "|-damage|p2a: Sableye|60/100"];
+    for (turn, want) in [
+        (hit, "Succeeded"),
+        (&[wood, "|-miss|p1a: Rillaboom|p2a: Sableye"][..], "Failed"),
+        (&[wood, "|-immune|p2a: Sableye"][..], "Failed"),
+        (&["|cant|p1a: Rillaboom|flinch"][..], "Failed"),
+        (&[wood, "|-activate|p2a: Sableye|move: Protect"][..], "Skipped"),
+        (&["|move|p1a: Rillaboom|Swords Dance|p1a: Rillaboom", "|-boost|p1a: Rillaboom|atk|0"][..], "Failed"),
+        (&[][..], "None"),
+    ] {
+        assert_eq!(format!("{:?}", mon(&after(P1, &[turn]), SideRef::P1, "Rillaboom").move_last_turn_result), want, "{turn:?}");
+    }
+    let item = "|-item|p1a: Rillaboom|Metronome|[from] ability: Frisk|[of] p2a: Sableye";
+    let r = after(P1, &[&[item, wood, "|-damage|p2a: Sableye|80/100"], hit, hit]);
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").metronome_count, 2);
+}
