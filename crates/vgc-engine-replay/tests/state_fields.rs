@@ -259,3 +259,45 @@ fn reg_m_b_keeps_its_own_rules() {
     let j = w.moves.iter().position(|&m| m != u16::MAX && data::MOVES[m as usize].slug == "wish").unwrap();
     assert_eq!((w.pp[j], w.max_pp(j)), (11, 12));
 }
+
+// --- Abilities -------------------------------------------------------------
+
+fn ability(m: &Pokemon) -> &'static str {
+    data::ABILITIES.get(m.effective_ability_id() as usize).map_or("", |a| a.slug)
+}
+
+/// Skill Swap (and Wandering Spirit) name both new abilities, or none between
+/// allies (sim/battle.ts:1349); Mummy and Lingering Aroma name their new holder
+/// (sim/pokemon.ts:1954).
+#[test]
+fn abilities_that_changed_hands() {
+    let r = after(P1, &[&["|move|p2a: Sableye|Skill Swap|p1a: Rillaboom", "|-activate|p2a: Sableye|Skill Swap|Grassy Surge|Prankster|[of] p1a: Rillaboom"]]);
+    assert_eq!(ability(mon(&r, SideRef::P2, "Sableye")), "grassysurge");
+    assert_eq!(ability(mon(&r, SideRef::P1, "Rillaboom")), "prankster");
+    let r = after(P1, &[&["|-ability|p2a: Sableye|Prankster", "|move|p2a: Sableye|Skill Swap|p2b: Garchomp", "|-activate|p2a: Sableye|Skill Swap|||[of] p2b: Garchomp"]]);
+    assert_eq!(ability(mon(&r, SideRef::P2, "Garchomp")), "prankster");
+    assert_ne!(ability(mon(&r, SideRef::P2, "Sableye")), "prankster");
+    let p1 = ["Cofagrigus", "Whimsicott", "Incineroar", "Kingambit"];
+    let r = after(p1, &[&["|move|p2a: Sableye|Knock Off|p1a: Cofagrigus", "|-activate|p1a: Cofagrigus|ability: Mummy|p2a: Sableye|[ability] Prankster"]]);
+    assert_eq!(ability(mon(&r, SideRef::P2, "Sableye")), "mummy");
+}
+
+/// Mega Evolution sets the Mega's ability over a swapped one
+/// (sim/pokemon.ts:1502).
+#[test]
+fn mega_evolution_replaces_a_swapped_ability() {
+    let p1 = ["Lopunny", "Whimsicott", "Incineroar", "Kingambit"];
+    let r = after(p1, &[&["|-ability|p1a: Lopunny|Adaptability|Klutz|[from] move: Doodle"], &["|detailschange|p1a: Lopunny|Lopunny-Mega, L50", "|-mega|p1a: Lopunny|Lopunny|Lopunnite"]]);
+    assert_eq!(ability(mon(&r, SideRef::P1, "Lopunny")), "scrappy");
+}
+
+/// Gastro Acid suppresses the ability until the mon leaves (data/moves.ts:6452).
+#[test]
+fn gastro_acid_suppresses_the_ability() {
+    let t1: &[&str] = &["|move|p2a: Sableye|Gastro Acid|p1a: Rillaboom", "|-endability|p1a: Rillaboom"];
+    let r = after(P1, &[t1]);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert!(m.ability_suppressed && m.volatiles.has(VolatileKind::GastroAcid) && ability(m).is_empty());
+    let r = after(P1, &[t1, &["|switch|p1a: Incineroar|Incineroar, L50|100/100"]]);
+    assert!(!mon(&r, SideRef::P1, "Rillaboom").ability_suppressed);
+}

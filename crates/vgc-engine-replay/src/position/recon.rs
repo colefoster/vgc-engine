@@ -313,7 +313,11 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
         }
         let (mut act, mut ben, mut sact, mut sben) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
         for (bpos, &k) in bidx.iter().enumerate() {
-            let m = &tr.mons[side][order[k]];
+            let mut m = tr.mons[side][order[k]].clone();
+            if let Some(n) = m.ability_now.as_deref().and_then(|a| a.strip_prefix('@')).and_then(|n| n.parse::<usize>().ok()) {
+                m.ability_now = order.iter().position(|&x| x == n).and_then(|j| picks[side][j].ability.v.clone());
+            }
+            let m = &m;
             let (bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions);
             board_pp[side][k] = bm["move_pp"].clone();
             if bpos < n_active {
@@ -460,8 +464,15 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.turns_active = m.turns_active.min(255) as u8;
                 pm.move_actions = m.move_actions.min(255) as u8;
             }
+            if m.ability_off {
+                pm.ability_suppressed = true;
+                pm.sync_ability();
+            }
             if pm.fainted {
                 continue;
+            }
+            if m.ability_off {
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::GastroAcid, turns_remaining: 0, payload: 0 });
             }
             pm.times_attacked = m.times_attacked.min(255) as u8;
             if m.active.is_none() {

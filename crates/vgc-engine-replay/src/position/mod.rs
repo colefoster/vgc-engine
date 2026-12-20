@@ -632,7 +632,11 @@ struct Mon {
     /// The engine's once-per-battle flags (`Pokemon::once_boosts`).
     once_boosts: u8,
     ability_base: Option<String>,
+    /// Its ability while it is not its own (Skill Swap, Trace, Mummy, ...).
+    /// `@n`: the own ability of mon `n` of its side, which the log never named.
     ability_now: Option<String>,
+    /// Gastro Acid's suppression.
+    ability_off: bool,
     moves: Vec<String>,
     pp_used: Vec<u32>,
     tera: Option<String>,
@@ -909,6 +913,9 @@ impl Tracker {
         m.disguise = None;
         // Skill Swap / Trace / Mummy changes end on switch-out.
         m.ability_now = None;
+        if !m.fainted {
+            m.ability_off = false;
+        }
     }
 
     fn feed(&mut self, lines: &[String], exact_side: [bool; 2]) {
@@ -1070,6 +1077,11 @@ impl Tracker {
                     }
                     if tag == "detailschange" {
                         m.base_species = sp.clone();
+                        // A permanent change sets the new forme's ability
+                        // (sim/pokemon.ts:1502), but for Disguise / Ice Face.
+                        if !["mimikyu", "eiscue"].iter().any(|x| slug(&sp).starts_with(x)) {
+                            m.ability_now = None;
+                        }
                     }
                     m.species = sp;
                 }
@@ -1644,6 +1656,12 @@ impl Tracker {
                         self.mons[side][i].ability_now = Some(ab);
                     }
                 }
+                "-endability" => {
+                    // Gastro Acid, Core Enforcer (data/moves.ts:6455).
+                    if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                        self.mons[side][i].ability_off = true;
+                    }
+                }
                 "-activate" | "-fieldactivate" => {
                     let subject = p.get(2).and_then(|id| self.mon_by_ident(id));
                     if let (Some((side, i)), Some(lbl)) = (subject, p.get(3)) {
@@ -1663,9 +1681,34 @@ impl Tracker {
                                 self.sub_pending.push((side, i));
                             }
                         }
-                        if let Some(ab) = lbl.strip_prefix("ability: ") {
+                        if *lbl == "Skill Swap" {
+                            // Also Wandering Spirit's (sim/battle.ts:1349): the
+                            // two abilities as they are now; between allies it
+                            // names none.
+                            let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                            if let Some((s2, i2)) = of {
+                                let arg = |k: usize| p.get(k).filter(|x| !x.is_empty() && !x.starts_with('[')).map(|x| x.to_string());
+                                if let (Some(a), Some(b)) = (arg(4), arg(5)) {
+                                    self.reveal_ability(side, i, &b);
+                                    self.reveal_ability(s2, i2, &a);
+                                }
+                                let a = arg(4).unwrap_or_else(|| self.ability_of(s2, i2));
+                                let b = arg(5).unwrap_or_else(|| self.ability_of(side, i));
+                                self.mons[side][i].ability_now = Some(a);
+                                self.mons[s2][i2].ability_now = Some(b);
+                            }
+                        } else if let Some(ab) = lbl.strip_prefix("ability: ") {
                             let ab = ab.to_string();
                             self.reveal_ability(side, i, &ab);
+                            // Mummy and Lingering Aroma name their new holder
+                            // and the ability it lost (sim/pokemon.ts:1954).
+                            if matches!(slug(&ab).as_str(), "mummy" | "lingeringaroma") {
+                                let old = p.iter().find_map(|x| x.strip_prefix("[ability] "));
+                                if let (Some((s2, i2)), Some(old)) = (p.get(4).and_then(|id| self.mon_by_ident(id)), old) {
+                                    self.reveal_ability(s2, i2, old);
+                                    self.mons[s2][i2].ability_now = Some(ab);
+                                }
+                            }
                         } else if let Some(it) = lbl.strip_prefix("item: ") {
                             let it = it.to_string();
                             self.reveal_item(side, i, &it);
@@ -1784,6 +1827,18 @@ impl Tracker {
         }
     }
 
+    /// The ability a mon has now, or `@n` (see [`Mon::ability_now`]).
+    fn ability_of(&self, side: usize, i: usize) -> String {
+        let m = &self.mons[side][i];
+        if let Some(a) = &m.ability_now {
+            return a.clone();
+        }
+        if let Some(st) = species_def(&m.species).and_then(|(id, _)| mega_of(id)) {
+            return data::ABILITIES.get(st.mega_ability_id as usize).map(|a| a.name.to_string()).unwrap_or_default();
+        }
+        m.ability_base.clone().unwrap_or_else(|| format!("@{i}"))
+    }
+
     /// The real mon behind an Illusion (`|replace|` / a request).
     fn illusion_target(&mut self, side: usize, name: &str, details: &str, line: usize) -> usize {
         let sp = parse_details(details).0;
@@ -1851,6 +1906,8 @@ impl Tracker {
         r.must_recharge = d.must_recharge;
         r.times_attacked = d.times_attacked;
         r.ability_base = Some("Illusion".into());
+        r.ability_now = d.ability_now.clone();
+        r.ability_off = d.ability_off;
         r.disguise = d.name.clone();
         r.first_seen = Some(r.first_seen.unwrap_or(d.switch_line).min(d.switch_line));
         self.mons[side][real] = r;
