@@ -599,7 +599,7 @@ const RAMPAGES: [&str; 4] = ["outrage", "petaldance", "thrash", "ragingfury"];
 const BINDS: [&str; 10] = ["bind", "clamp", "firespin", "infestation", "magmastorm", "sandtomb", "snaptrap", "thundercage", "whirlpool", "wrap"];
 
 /// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
-const NO_COPY: [&str; 15] = ["?TRAPPED", "?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
+const NO_COPY: [&str; 16] = ["?LOCKON", "?TRAPPED", "?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
 
 #[derive(Debug, Clone)]
 struct Vol {
@@ -1879,6 +1879,14 @@ impl Tracker {
                             // (sim/battle-actions.ts:841).
                             let m = &mut self.mons[side][i];
                             (m.stall_count, m.stall_used, m.stall_ok) = (0, false, false);
+                        }
+                        if *lbl == "move: Lock-On" || *lbl == "move: Mind Reader" {
+                            if let Some((s2, i2)) = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)) {
+                                let slot = self.mons[s2][i2].active.unwrap_or(0);
+                                let m = &mut self.mons[side][i];
+                                m.vols.retain(|v| v.name != "?LOCKON");
+                                m.vols.push(Vol { name: "?LOCKON".into(), line: li, arg: format!("{s2},{slot},{i2}") });
+                            }
                         }
                         if *lbl == "ability: Commander" {
                             if let Some((s2, i2)) = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)) {

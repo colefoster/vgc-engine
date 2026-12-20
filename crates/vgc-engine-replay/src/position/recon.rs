@@ -553,6 +553,16 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 let chance = 3u32.saturating_pow(m.ally_switch.0).min(729);
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::AllySwitch, turns_remaining: 2 - upkeeps(m.ally_switch.1) as u8, payload: chance });
             }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "?LOCKON" && upkeeps(v.line) < 2) {
+                // Two turns, on one mon (data/moves.ts lockon). The engine's
+                // payload: side << 1 | slot | team index << 8.
+                let src: Vec<usize> = v.arg.split(',').filter_map(|x| x.parse().ok()).collect();
+                if let &[ss, slot, si] = &src[..] {
+                    if let Some(idx) = team_orders[ss].iter().position(|&x| x == si) {
+                        let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::LockOn, turns_remaining: 2 - upkeeps(v.line) as u8, payload: (ss << 1 | slot | idx << 8) as u32 });
+                    }
+                }
+            }
             for (name, kind) in [("LEECHSEED", VolatileKind::LeechSeed), ("ATTRACT", VolatileKind::Attract)] {
                 // Who seeded or charmed it: the board builder takes the first foe.
                 let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };

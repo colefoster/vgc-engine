@@ -699,3 +699,13 @@ fn ally_switch_in_a_row() {
     assert_eq!(chance(&[swap, fail]), None);
     assert_eq!(chance(&[swap, &[]]), None);
 }
+
+/// Lock-On holds for the next turn, on one mon (data/moves.ts lockon).
+#[test]
+fn lock_on_is_carried() {
+    let p2 = ["Sableye", "Garchomp", "Rotom-Wash", "Primarina"];
+    let t: &[&str] = &["|move|p1a: Rillaboom|Lock-On|p2b: Garchomp", "|-activate|p1a: Rillaboom|move: Lock-On|[of] p2b: Garchomp"];
+    let lock = |n: u32, t: &[&[&str]]| payload(mon(&at(&game(P1, p2, t), n), SideRef::P1, "Rillaboom"), VolatileKind::LockOn);
+    assert_eq!(lock(2, &[t]), Some(1 << 1 | 1 | 1 << 8));
+    assert_eq!(lock(3, &[t, &[]]), None);
+}
