@@ -837,3 +837,18 @@ fn a_called_lock_is_refused() {
     let r = after(P1, &[charge, release]);
     assert!(!mon(&r, SideRef::P1, "Rillaboom").moves.iter().any(|&m| m != u16::MAX && data::MOVES[m as usize].slug == "skyattack"));
 }
+
+/// States the engine has no rules for are refused, not dropped, and only
+/// while they last.
+#[test]
+fn states_without_rules_are_refused() {
+    for v in ["Laser Focus", "Embargo", "Telekinesis", "Autotomize"] {
+        let start = format!("|-start|p1a: Rillaboom|{v}");
+        let t: &[&str] = &[&start];
+        let e = reconstruct(&game(P1, P2, &[t]), &ReconOptions::new(2), &Prior::embedded()).err().expect("refused").to_string();
+        assert!(e.contains("unsupported: volatile"), "{e}");
+        let back: &[&str] = &["|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+        let again: &[&str] = &["|switch|p1a: Rillaboom|Rillaboom, L50|100/100"];
+        assert!(!mon(&after(P1, &[t, back, again]), SideRef::P1, "Rillaboom").fainted);
+    }
+}
