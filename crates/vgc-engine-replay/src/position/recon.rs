@@ -480,6 +480,16 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             if m.vols.iter().any(|v| v.name == "?TORMENT") && !pm.volatiles.has(VolatileKind::Torment) {
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Torment, turns_remaining: 0, payload: 0 });
             }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "?SLOWSTART") {
+                // data/abilities.ts slowstart: 5, less one at each residual
+                // but that of the turn it came in (`pokemon.activeTurns`).
+                let mut on_field = false;
+                let ticks = view[v.line..].iter().filter(|l| {
+                    on_field |= l.starts_with("|turn|");
+                    on_field && l.as_str() == "|upkeep"
+                });
+                pm.slow_start_active_turns = 5u8.saturating_sub(ticks.count().min(5) as u8);
+            }
             if let Some(v) = m.vols.iter().find(|v| v.name == "?OCTOLOCK") {
                 // Payload: the source's side << 16 | slot << 8 | team index.
                 let src = v.arg.split_once(',').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));

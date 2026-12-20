@@ -1,0 +1,119 @@
+//! The volatiles a replay line can name, by every label Showdown writes for
+//! them and by the bare id (`ENCORE`) some producers of Showdown-style logs
+//! write instead.
+
+use vgc_engine_core::{Pokemon, SideRef, VolatileKind};
+use vgc_engine_replay::position::{reconstruct, ReconOptions, Reconstruction};
+use vgc_engine_replay::prior::Prior;
+
+/// A doubles game up to the decision of turn 3: each side's leads are out,
+/// `turn1` and `turn2` are the lines of those turns before their upkeep.
+fn log(p1: [&str; 2], turn1: &[&str], turn2: &[&str]) -> Vec<String> {
+    let mut l: Vec<String> = ["|gametype|doubles", "|player|p1|A", "|player|p2|B", "|gen|9", "|tier|[Gen 9 Champions] VGC 2026 Reg M-D", "|clearpoke"].map(String::from).to_vec();
+    let p1 = [p1[0], p1[1], "Incineroar", "Kingambit"];
+    let p2 = ["Sableye", "Garchomp", "Rotom-Wash", "Primarina"];
+    for (s, team) in [("p1", p1), ("p2", p2)] {
+        l.extend(team.iter().map(|m| format!("|poke|{s}|{m}, L50|")));
+    }
+    l.extend(["|teampreview|4", "|teamsize|p1|4", "|teamsize|p2|4", "|start"].map(String::from));
+    for (s, team) in [("p1", p1), ("p2", p2)] {
+        for (slot, m) in ["a", "b"].iter().zip(team) {
+            l.push(format!("|switch|{s}{slot}: {m}|{m}, L50|100/100"));
+            if m == "Regigigas" {
+                l.push(format!("|-start|{s}{slot}: {m}|ability: Slow Start"));
+            }
+        }
+    }
+    l.push("|turn|1".into());
+    for (n, lines) in [(2, turn1), (3, turn2)] {
+        l.extend(lines.iter().map(|x| x.to_string()));
+        l.extend(["|".to_string(), "|upkeep".to_string(), format!("|turn|{n}")]);
+    }
+    l
+}
+
+fn rec(lines: &[String], turn: u32) -> Reconstruction {
+    reconstruct(lines, &ReconOptions::new(turn), &Prior::embedded()).unwrap_or_else(|e| panic!("turn {turn}: {e}"))
+}
+
+fn p1a(r: &Reconstruction) -> &Pokemon {
+    let sd = r.battle.side(SideRef::P1);
+    &sd.team[sd.active[0] as usize]
+}
+
+const LEADS: [&str; 2] = ["Rillaboom", "Whimsicott"];
+const MOVE: &str = "|move|p1a: Rillaboom|Wood Hammer|p2b: Garchomp";
+
+/// Showdown's `-start` label, its `-end` labels (data/moves.ts,
+/// data/abilities.ts, data/items.ts at fffbaec2), the bare id, the volatile.
+const LABELS: &[(&str, &[&str], &str, VolatileKind)] = &[
+    ("move: Taunt", &["move: Taunt"], "TAUNT", VolatileKind::Taunt),
+    ("Encore", &["Encore"], "ENCORE", VolatileKind::Encore),
+    ("Disable|Wood Hammer", &["Disable"], "DISABLE|Wood Hammer", VolatileKind::Disable),
+    ("move: Yawn", &["move: Yawn"], "YAWN", VolatileKind::Yawn),
+    ("Throat Chop", &["Throat Chop"], "THROATCHOP", VolatileKind::ThroatChop),
+    ("move: Heal Block", &["move: Heal Block"], "HEALBLOCK", VolatileKind::HealBlock),
+    ("Magnet Rise", &["Magnet Rise"], "MAGNETRISE", VolatileKind::MagnetRise),
+    ("confusion", &["confusion"], "CONFUSION", VolatileKind::Confusion),
+    // Rapid Spin and Mortal Spin end it as `Leech Seed`.
+    ("move: Leech Seed", &["Leech Seed|[from] move: Rapid Spin|[of] p1a: Rillaboom"], "LEECHSEED", VolatileKind::LeechSeed),
+    ("Salt Cure", &["Salt Cure"], "SALTCURE", VolatileKind::SaltCure),
+    // Mental Herb and Oblivious end it as `move: Attract`.
+    ("Attract", &["Attract|[silent]", "move: Attract|[from] item: Mental Herb"], "ATTRACT", VolatileKind::Attract),
+    ("Torment", &["Torment"], "TORMENT", VolatileKind::Torment),
+    ("move: Imprison", &[], "IMPRISON", VolatileKind::Imprison),
+    ("move: Focus Energy", &[], "FOCUSENERGY", VolatileKind::FocusEnergy),
+    ("Smack Down", &[], "SMACKDOWN", VolatileKind::SmackdownGrounded),
+];
+
+#[test]
+fn every_showdown_label_and_the_bare_id_start_the_volatile() {
+    for (ps, _, id, kind) in LABELS {
+        let of = |label: &str| {
+            let start = format!("|-start|p1a: Rillaboom|{label}");
+            rec(&log(LEADS, &[MOVE, &start], &[MOVE]), 2)
+        };
+        let (a, b) = (of(ps), of(id));
+        assert!(p1a(&a).volatiles.has(*kind), "{ps}");
+        // Same position, counters included.
+        assert_eq!(a.battle_json(), b.battle_json(), "{id}");
+    }
+}
+
+#[test]
+fn every_showdown_end_label_and_the_bare_id_end_the_volatile() {
+    for (ps, ends, id, kind) in LABELS {
+        for end in ends.iter().copied().chain((!ends.is_empty()).then(|| id.split('|').next().unwrap())) {
+            let (start, end) = (format!("|-start|p1a: Rillaboom|{ps}"), format!("|-end|p1a: Rillaboom|{end}"));
+            let r = rec(&log(LEADS, &[MOVE, &start], &[MOVE, &end]), 3);
+            assert!(!p1a(&r).volatiles.has(*kind), "{ps} ended by {end}");
+        }
+    }
+}
+
+#[test]
+fn a_substitute_by_its_bare_id() {
+    let at = |start: &str, end: &[&str]| {
+        let mut t2 = vec![MOVE];
+        t2.extend(end);
+        rec(&log(LEADS, &["|move|p1a: Rillaboom|Substitute|p1a: Rillaboom", start], &t2), 3)
+    };
+    let a = at("|-start|p1a: Rillaboom|Substitute", &[]);
+    let b = at("|-start|p1a: Rillaboom|SUBSTITUTE", &[]);
+    assert!(p1a(&a).substitute_hp() > 0);
+    assert_eq!(a.battle_json(), b.battle_json());
+    assert_eq!(p1a(&at("|-start|p1a: Rillaboom|SUBSTITUTE", &["|-end|p1a: Rillaboom|SUBSTITUTE"])).substitute_hp(), 0);
+}
+
+#[test]
+fn slow_start_counts_down_and_ends() {
+    let leads = ["Regigigas", "Whimsicott"];
+    let lines = log(leads, &[], &[]);
+    // data/abilities.ts slowstart: 5 turns, one ticked at each residual.
+    for (turn, left) in [(1, 5), (2, 4), (3, 3)] {
+        assert_eq!(p1a(&rec(&lines, turn)).slow_start_active_turns, left, "turn {turn}");
+    }
+    // `-end|...|Slow Start` drops the `ability: ` its start has.
+    let r = rec(&log(leads, &[], &["|-end|p1a: Regigigas|Slow Start"]), 3);
+    assert_eq!(p1a(&r).slow_start_active_turns, 0);
+}

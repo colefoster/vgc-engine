@@ -551,6 +551,43 @@ fn cut_index(lines: &[String], turn: u32, stop: Stop) -> Result<usize, ReconErro
 // The log tracker
 // ---------------------------------------------------------------------------
 
+/// The volatile a `-start` / `-end` label names, as its id. Showdown's labels
+/// for one effect differ (`move: Leech Seed` starts, `Leech Seed` ends it;
+/// `Attract` starts, `move: Attract` ends it), and some writers of
+/// Showdown-style logs put the bare id (`LEECHSEED`).
+fn volatile_id(label: &str) -> String {
+    slug(label.strip_prefix("move: ").or_else(|| label.strip_prefix("ability: ")).unwrap_or(label))
+}
+
+/// The board name of a volatile the board carries, by [`volatile_id`].
+fn board_volatile(id: &str) -> Option<&'static str> {
+    Some(match id {
+        "taunt" => "TAUNT",
+        "encore" => "ENCORE",
+        "disable" => "DISABLE",
+        "yawn" => "YAWN",
+        "throatchop" => "THROATCHOP",
+        "healblock" => "HEALBLOCK",
+        "magnetrise" => "MAGNETRISE",
+        "confusion" => "CONFUSION",
+        "leechseed" => "LEECHSEED",
+        "aquaring" => "AQUARING",
+        "ingrain" => "INGRAIN",
+        "focusenergy" => "FOCUSENERGY",
+        "charge" => "CHARGE",
+        "saltcure" => "SALTCURE",
+        "smackdown" => "SMACKDOWN",
+        "tarshot" => "TARSHOT",
+        "noretreat" => "NORETREAT",
+        "flashfire" => "FLASHFIRE",
+        "imprison" => "IMPRISON",
+        "attract" => "ATTRACT",
+        "curse" => "CURSE",
+        "minimize" => "MINIMIZE",
+        _ => return None,
+    })
+}
+
 #[derive(Debug, Clone)]
 struct Vol {
     /// Board name (TAUNT, ENCORE, ..., PERISH2, PROTOSYNTHESISATK).
@@ -1321,47 +1358,27 @@ impl Tracker {
                         m.vols.push(Vol { name: format!("{base}{}", st.to_ascii_uppercase()), line: li, arg: String::new() });
                         continue;
                     }
-                    if label == "typechange" {
+                    let id = volatile_id(label);
+                    if id == "typechange" {
                         self.mons[side][i].type_change = Some(arg.clone());
                         self.from_reveals(&p, Some((side, i)), tag);
                         continue;
                     }
-                    if label == "Substitute" {
+                    if id == "substitute" {
                         self.mons[side][i].sub = true;
                         self.mons[side][i].sub_hits = 0;
                         continue;
                     }
-                    if label == "Power Trick" {
+                    if id == "powertrick" {
                         self.mons[side][i].stat_ops.push((li, "powertrick".into(), None));
                         continue;
                     }
-                    let name = match label {
-                        "move: Taunt" => "TAUNT",
-                        "Encore" => "ENCORE",
-                        "Disable" => "DISABLE",
-                        "move: Yawn" => "YAWN",
-                        "Throat Chop" => "THROATCHOP",
-                        "move: Heal Block" => "HEALBLOCK",
-                        "Magnet Rise" => "MAGNETRISE",
-                        "confusion" => "CONFUSION",
-                        "move: Leech Seed" => "LEECHSEED",
-                        "Aqua Ring" | "move: Aqua Ring" => "AQUARING",
-                        "move: Ingrain" => "INGRAIN",
-                        "move: Focus Energy" => "FOCUSENERGY",
-                        "Charge" => "CHARGE",
-                        "Salt Cure" => "SALTCURE",
-                        "Smack Down" => "SMACKDOWN",
-                        "Tar Shot" => "TARSHOT",
-                        "move: No Retreat" => "NORETREAT",
-                        "ability: Flash Fire" => "FLASHFIRE",
-                        "move: Imprison" => "IMPRISON",
-                        "Attract" => "ATTRACT",
-                        "Curse" => "CURSE",
-                        "Minimize" => "MINIMIZE",
-                        _ => {
+                    let name = match board_volatile(&id) {
+                        Some(n) => n,
+                        None => {
                             // Not a board volatile: a turn-scoped effect, or one
                             // the reconstruction does not carry.
-                            if matches!(label, "move: Future Sight" | "move: Doom Desire") {
+                            if matches!(id.as_str(), "futuresight" | "doomdesire") {
                                 // A slot condition on the target's slot (the line names the user).
                                 if let Some((ts, tslot)) = self.last_move_slot_target {
                                     self.futures.retain(|f| (f.0, f.1) != (ts, tslot));
@@ -1369,28 +1386,28 @@ impl Tracker {
                                 }
                                 continue;
                             }
-                            if label == "typeadd" {
+                            if id == "typeadd" {
                                 // The engine keeps two types (battle.rs addType).
                                 continue;
                             }
-                            if matches!(label, "move: Octolock" | "move: Torment" | "Torment") {
-                                let name = if label.ends_with("Octolock") { "?OCTOLOCK" } else { "?TORMENT" };
+                            if matches!(id.as_str(), "octolock" | "torment" | "slowstart") {
+                                let name = format!("?{}", id.to_ascii_uppercase());
                                 let src = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)).map(|(a, b)| format!("{a},{b}")).unwrap_or_default();
                                 let m = &mut self.mons[side][i];
                                 m.vols.retain(|v| v.name != name);
-                                m.vols.push(Vol { name: name.into(), line: li, arg: src });
+                                m.vols.push(Vol { name, line: li, arg: src });
                                 continue;
                             }
-                            if label == "move: Dragon Cheer" {
+                            if id == "dragoncheer" {
                                 let m = &mut self.mons[side][i];
                                 m.vols.retain(|v| v.name != "?DRAGONCHEER");
                                 m.vols.push(Vol { name: "?DRAGONCHEER".into(), line: li, arg });
                                 continue;
                             }
                             if !label.is_empty() {
-                                self.mons[side][i].unsupported.push(format!("volatile {label}"));
+                                self.mons[side][i].unsupported.push(format!("volatile {id}"));
                             }
-                            self.mons[side][i].vols.push(Vol { name: format!("?{label}"), line: li, arg });
+                            self.mons[side][i].vols.push(Vol { name: format!("?{id}"), line: li, arg });
                             continue;
                         }
                     };
@@ -1404,7 +1421,8 @@ impl Tracker {
                 }
                 "-end" => {
                     let label = p.get(3).copied().unwrap_or("");
-                    if matches!(label, "move: Future Sight" | "move: Doom Desire" | "Future Sight" | "Doom Desire") {
+                    let id = volatile_id(label);
+                    if matches!(id.as_str(), "futuresight" | "doomdesire") {
                         if let Some((ts, Some(tslot), _)) = p.get(2).and_then(|id| parse_ident(id)) {
                             self.futures.retain(|f| (f.0, f.1) != (ts, tslot));
                         }
@@ -1413,7 +1431,7 @@ impl Tracker {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let low = label.to_ascii_lowercase();
                     let m = &mut self.mons[side][i];
-                    if label == "Substitute" {
+                    if id == "substitute" {
                         m.sub = false;
                         if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
                             self.mons[side][i].times_attacked += 1;
@@ -1428,37 +1446,11 @@ impl Tracker {
                         m.vols.retain(|v| v.name != "STOCKPILE");
                         continue;
                     }
-                    let name = match label {
-                        "move: Taunt" => "TAUNT",
-                        "Encore" => "ENCORE",
-                        "Disable" => "DISABLE",
-                        "move: Yawn" => "YAWN",
-                        "Throat Chop" => "THROATCHOP",
-                        "move: Heal Block" => "HEALBLOCK",
-                        "Magnet Rise" => "MAGNETRISE",
-                        "confusion" => "CONFUSION",
-                        "move: Leech Seed" => "LEECHSEED",
-                        "Charge" => "CHARGE",
-                        "Salt Cure" => "SALTCURE",
-                        "Smack Down" => "SMACKDOWN",
-                        "Tar Shot" => "TARSHOT",
-                        "Attract" => "ATTRACT",
-                        "move: Imprison" => "IMPRISON",
-                        "ability: Flash Fire" => "FLASHFIRE",
-                        "Octolock" | "move: Octolock" => {
-                            m.vols.retain(|v| v.name != "?OCTOLOCK");
-                            continue;
-                        }
-                        "Torment" | "move: Torment" => {
-                            m.vols.retain(|v| v.name != "?TORMENT");
-                            continue;
-                        }
-                        other => {
-                            let q = format!("?{other}");
-                            m.vols.retain(|v| v.name != q);
-                            m.unsupported.retain(|u| *u != format!("volatile {other}"));
-                            continue;
-                        }
+                    let Some(name) = board_volatile(&id) else {
+                        let (carried, q) = (format!("?{}", id.to_ascii_uppercase()), format!("?{id}"));
+                        m.vols.retain(|v| v.name != carried && v.name != q);
+                        m.unsupported.retain(|u| *u != format!("volatile {id}"));
+                        continue;
                     };
                     m.vols.retain(|v| v.name != name);
                 }
