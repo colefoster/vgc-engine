@@ -5,16 +5,19 @@ The engine's reference moves from Showdown `4d52ec0f` (2026-12-03) to
 
 ## Results
 
-Three batches of 9,000 random Regulation M-D games each. A game counts as identical when the engine's output
+Four batches of 9,000 random Regulation M-D games each. A game counts as identical when the engine's output
 matches Showdown's line by line.
 
 | Batch | Games | Before | After | Used to find fixes? |
 |---|---|---|---|---|
-| 3 | 9,000 | not measured | **8,989 (99.88%)** | no |
+| 4 | 9,000 | not measured | **8,987 (99.86%)** | only for one regression |
+| 3 | 9,000 | 8,989 (99.88%) | not replayed in full | yes, for the last round |
 | 1 | 9,000 | 8,955 (99.50%) | 8,996 (99.96%) | yes, for the last round |
 | 2 | 9,000 | 8,981 (99.79%) | 8,997 (99.97%) | yes, for the last round |
 
-Batch 3 is the fair figure: 11 of its 9,000 games still differ (0.12%). Batches 1 and 2 stood at 8,988 and 8,986
+Batch 4 is the fair figure: it was first played after the last round of fixes, and 13 of its 9,000 games differed
+(0.14%). One of those was a bug that round had added, fixed since. Batch 3 gave 8,989 when it was unseen; 10 of its 11
+misses match now, but the rate on new games has not moved. Batches 1 and 2 were not replayed after the last round. Batches 1 and 2 stood at 8,988 and 8,986
 before their remaining differences were read and most of them fixed.
 
 Real ladder replays were not measured again. The latest figures for those are in
@@ -42,6 +45,11 @@ Found by playing random M-D games against Showdown:
 - The sort that closes a stat boost draws from the PRNG as Showdown's does.
 - Every used item reaches the after-use handlers, so Weakness Policy or Power Herb can set off Unburden and
   Symbiosis. Power Herb skips the charge turn of any two-turn move.
+- Trace copies from a replacement as it comes in, and two Traces copy in Speed order.
+- Choice items stop the second turn of a two-turn move that Copycat called. Conversion 2 reads a called move that
+  got as far as being used. A bounced move breaks the Metronome item's streak.
+- A move left without foes can still be drawn to the user's own partner (Storm Drain). Base power that Misty Terrain
+  rounds to 0 does no damage.
 - Ability fixes for Storm Drain with Liquid Voice, Magic Bounce, Poison Heal with Toxic, Defiant and
   Competitive with Triple Arrows, Unaware against a Substitute, and two Queenly Majesty-type holders.
 
