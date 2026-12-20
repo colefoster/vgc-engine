@@ -1289,7 +1289,11 @@ impl Battle {
             }
             // slowstart onEnd: `[silent]` while counting, not on a switch-out
             // (`beingCalledBack`, data/abilities.ts).
-            data::ability_id::SLOWSTART if fainting && m.slow_start_active_turns > 0 => {
+            // Gastro Acid stops the count, not the state: the faint still ends it.
+            id if fainting
+                && m.slow_start_active_turns > 0
+                && (id == data::ability_id::SLOWSTART || (m.ability_suppressed && crate::ability::current_ability(m) == data::ability_id::SLOWSTART)) =>
+            {
                 pmon!(self, "-end", side, slot, "|Slow Start|[silent]");
             }
             // protosynthesis / quarkdrive onEnd: always a silent -end

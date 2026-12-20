@@ -6117,6 +6117,10 @@ self.trigger_emergency_exits();
                             .is_some_and(|&id| matches!(id, data::move_id::COUNTER | data::move_id::MIRRORCOAT))
                 });
                 if counter {
+                    // beforeTurnCallback's addVolatile runs TryAddVolatile first: Own
+                    // Tempo and a partner's Sweet Veil tie there (data/moves.ts
+                    // mirrorcoat, sim/pokemon.ts addVolatile).
+                    self.ps_try_add_volatile_ties((side, actor_slot), (side, actor_slot));
                     self.ps_active_ties(false, "shuffle");
                     self.ps_update_volatile_ties();
                     // beforeTurnCallback adds the duration-1 counter /
@@ -7313,13 +7317,45 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// The Metronome item's volatile onTryMove (data/items.ts metronome) for a move
+    /// `side`/`slot` uses; `releasing` says `twoturnmove` is up. Returns the streak.
+    fn metronome_item_try_move(&mut self, side: SideRef, slot: u8, move_id: u16, releasing: bool) -> u8 {
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            // hasItem is false under Magic Room or Embargo, and the volatile goes for
+            // good: it only comes back with the item's Start on a switch-in. u16::MAX - 1
+            // marks that.
+            if a.effective_item_id() != data::item_id::METRONOME {
+                a.metronome_count = 0;
+                a.metronome_move = if a.item_id == data::item_id::METRONOME { u16::MAX - 1 } else { u16::MAX };
+            } else if a.metronome_move == u16::MAX - 1 {
+                a.metronome_count = 0;
+            } else if !matches!(
+                move_id,
+                data::move_id::ASSIST | data::move_id::COPYCAT | data::move_id::MEFIRST | data::move_id::METRONOME
+                    | data::move_id::MIRRORMOVE | data::move_id::NATUREPOWER | data::move_id::SLEEPTALK
+            ) {
+                let succeeded = a.move_last_turn_result == crate::pokemon::MoveResult::Succeeded;
+                a.metronome_count = if a.metronome_move == move_id && succeeded {
+                    a.metronome_count.saturating_add(1)
+                } else if releasing {
+                    if a.metronome_move != move_id { 1 } else { a.metronome_count.saturating_add(1) }
+                } else {
+                    0
+                };
+                a.metronome_move = move_id;
+            }
+            return a.metronome_count;
+        }
+        0
+    }
+
     /// Every active Trace holder's onUpdate (data/abilities.ts trace), but
-    /// `unstarted`'s.
-    fn trace_updates(&mut self, unstarted: (SideRef, u8)) {
+    /// those of `unstarted`.
+    fn trace_updates(&mut self, unstarted: &[(u16, SideRef, u8)]) {
         let n = self.format().active_count() as u8;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n {
-                if (side, slot) != unstarted && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                if !unstarted.iter().any(|u| (u.1, u.2) == (side, slot)) && self.side(side).active_mon(slot as usize).is_some_and(|m| {
                     m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
                 }) {
                     crate::ability::trace_update(self, side, slot);
@@ -8223,7 +8259,7 @@ self.trigger_emergency_exits();
                 // The switch action's Update: a seeking Trace finds the newcomer
                 // (data/abilities.ts trace onUpdate); the newcomer's own Trace
                 // hasn't started seeking yet.
-                self.trace_updates((side, actor_slot));
+                self.trace_updates(&[(0, side, actor_slot)]);
                 // Switch-in `onStart` fires immediately as this mon enters
                 // (PS order: hazards — already in do_switch — then ability
                 // then item onStart). Forme changes remain a per-species TBD.
@@ -8389,8 +8425,14 @@ self.trigger_emergency_exits();
             }
             self.ps_active_ties(false, "shuffle");
             self.ps_update_volatile_ties();
+            self.trace_updates(&entered[..n]);
             speed_order = self.ps_run_switch_order();
             self.ps_entry_ko = 0;
+        }
+        // That Update also has a Trace already in, still seeking, copy from a
+        // replacement (data/abilities.ts trace onUpdate).
+        if speed_order.1 == 0 {
+            self.trace_updates(&entered[..n]);
         }
         // That last instaswitch's Update runs before any runSwitch, so HP
         // berries eat while the entering Unnerve holders have not started.
@@ -8750,6 +8792,7 @@ self.trigger_emergency_exits();
             incoming.set_substitute_hp(0); // Sub doesn't survive switch-out.
             incoming.last_used_move_slot = 255;
             incoming.last_move_id = u16::MAX;
+            incoming.last_called_move = u16::MAX;
             incoming.last_used_move_target = 255;
             incoming.clear_encore();
             incoming.boosted_stat = 255;
@@ -11050,31 +11093,9 @@ self.trigger_emergency_exits();
         }
         // Metronome's volatile onTryMove (data/items.ts metronome): `skip_pp_deduct`
         // is a two-turn move's release, when `twoturnmove` is still up.
+        attacker.metronome_count = self.metronome_item_try_move(actor_side, actor_slot, move_id, skip_pp_deduct);
         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-            // hasItem is false under Magic Room or Embargo, and the volatile goes for
-            // good: it only comes back with the item's Start on a switch-in. u16::MAX - 1
-            // marks that.
-            if a.effective_item_id() != data::item_id::METRONOME {
-                a.metronome_count = 0;
-                a.metronome_move = if a.item_id == data::item_id::METRONOME { u16::MAX - 1 } else { u16::MAX };
-            } else if a.metronome_move == u16::MAX - 1 {
-                a.metronome_count = 0;
-            } else if !matches!(
-                move_id,
-                data::move_id::ASSIST | data::move_id::COPYCAT | data::move_id::MEFIRST | data::move_id::METRONOME
-                    | data::move_id::MIRRORMOVE | data::move_id::NATUREPOWER | data::move_id::SLEEPTALK
-            ) {
-                let succeeded = a.move_last_turn_result == crate::pokemon::MoveResult::Succeeded;
-                a.metronome_count = if a.metronome_move == move_id && succeeded {
-                    a.metronome_count.saturating_add(1)
-                } else if skip_pp_deduct {
-                    if a.metronome_move != move_id { 1 } else { a.metronome_count.saturating_add(1) }
-                } else {
-                    0
-                };
-                a.metronome_move = move_id;
-            }
-            attacker.metronome_count = a.metronome_count;
+            a.last_called_move = if called { move_id } else { u16::MAX };
         }
 
         // useMoveInner's runEvent('TryMove', user): Damp's onAnyTryMove and the
@@ -11522,6 +11543,12 @@ self.trigger_emergency_exits();
         // gives the move a target; otherwise it fails (getMoveTargets,
         // sim/pokemon.ts:822-840).
         let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.listed_target(s, sl);
+        // With every foe down getRandomTarget still names the first foe slot, so the
+        // user's own partner can draw the move in: Storm Drain, Lightning Rod
+        // (data/mods/champions/scripts.ts getRandomTarget, sim/battle.ts).
+        if targets.is_empty() && self.format().active_count() > 1 && matches!(m.target, 0 | 10 | 13) && move_id != data::move_id::DRAGONDARTS {
+            targets = TargetBuf::single((actor_side.opposing(), 0));
+        }
         if targets.len() == 1 && !target_alive(self, targets[0]) {
             targets = self.resolve_targets(actor_side, actor_slot, move_id, &attacker, m, targets);
             if targets.len() != 1 || !target_alive(self, targets[0]) {
@@ -12055,6 +12082,8 @@ self.trigger_emergency_exits();
         // before any other target's getSpreadDamage (data/moves.ts substitute,
         // sim/battle-actions.ts spreadMoveHit): those targets are resolved first,
         // so they take a Stellar move's first boost and heal its drain first.
+        // The accuracy step ran in this order, though (`sub_hit_unaware`).
+        let accuracy_order = targets.clone();
         if damaging && targets.len() > 1 && darts_phase == [0; 4] && !is_sound_move_def(m) && !mr_ctx.attacker_bypasssub {
             let subbed = |b: &Self, (s, sl): (SideRef, u8)| b.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive() && d.substitute_hp() > 0);
             let first_plain = targets.iter().position(|&t| !subbed(self, t));
@@ -14022,8 +14051,8 @@ self.trigger_emergency_exits();
                 let stats = crate::ps_events::ps_damage_stat_events(&attacker, move_id, inputs.ssa_physical);
                 self.ps_damage_stat_ties((actor_side, actor_slot), (tside, tslot), stats);
             }
-            let stray = if is_spread && ti + 1 < targets.len() && defender.substitute_hp() > 0 && !attacker_bypasssub && !m.is_sound {
-                self.sub_hit_unaware(&attacker, &defender, (move_id, berry_move_type, m), attacker_breaks_mold, &targets[ti + 1..])
+            let stray = if is_spread && accuracy_order.last() != Some(&(tside, tslot)) && defender.substitute_hp() > 0 && !attacker_bypasssub && !m.is_sound {
+                self.sub_hit_unaware(&attacker, &defender, (move_id, berry_move_type, m), attacker_breaks_mold, after_target(&accuracy_order, (tside, tslot)))
             } else {
                 None
             };
@@ -16090,6 +16119,13 @@ self.trigger_emergency_exits();
                     self.ps_status_missed = false;
                 }
                 self.ps_status_sub_null = false;
+                // The bounced copy's TryMove reaches the holder's own Metronome
+                // volatile too, so it breaks the streak (data/items.ts metronome).
+                let charging = self.side(b_side).active_mon(b_slot as usize).is_some_and(|a| a.charging_turns > 0);
+                let _ = self.metronome_item_try_move(b_side, b_slot, move_id, charging);
+                if let Some(a) = self.side_mut(b_side).active_mon_mut(b_slot as usize) {
+                    a.last_called_move = move_id;
+                }
                 // onTryHit's `this.actions.useMove(newMove, target, {target:
                 // source})`: the holder's own `|move|` line (data/abilities.ts
                 // magicbounce; sim/battle-actions.ts useMoveInner).
@@ -16966,7 +17002,7 @@ self.trigger_emergency_exits();
     /// getSpreadDamage sets that per target, so a spread move still has the last
     /// target of the accuracy step there (sim/battle-actions.ts hitStepAccuracy):
     /// that one's Unaware counts, not the Substitute's owner's. `later` are the
-    /// targets after this one.
+    /// targets after this one in that step.
     #[inline(never)]
     fn sub_hit_unaware(
         &self,
@@ -19261,6 +19297,19 @@ self.trigger_emergency_exits();
             );
             return (dmg, Some(ctx));
         }
+        // A base power the BasePower event rounds to 0 (a nearly fainted Dragon
+        // Energy into Misty Terrain) does 0 damage and draws no roll
+        // (sim/battle-actions.ts getDamage).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps()
+            && matches!(move_id, data::move_id::ERUPTION | data::move_id::WATERSPOUT | data::move_id::DRAGONENERGY)
+            && attacker.current_hp as u32 * 75 < attacker.stats.hp as u32
+        {
+            let ctx = crate::damage::ctx_from_inputs(inputs);
+            if crate::damage::calculate_damage_with_bp(attacker, defender, move_id, ctx, bp_override) == 0 {
+                return (0, Some(ctx));
+            }
+        }
         // Single DamageContext template (`roll: 0` placeholder),
         // built once and reused for both the pre-roll range and
         // the rolled `calculate_damage`. Previously this site had
@@ -20919,7 +20968,15 @@ self.trigger_emergency_exits();
         // other than the locked one, picked while Magic Room hid the item, fails
         // once the item is back; no PP is lost (data/conditions.ts choicelock).
         if let Some(a) = self.side(actor_side).active_mon(actor_slot as usize) {
-            let other = if dancing { own_move(a, a.locked_move_slot()) != move_id } else { a.locked_move_slot() != move_slot };
+            // A called move's second turn borrows slot 3, but the lock names the
+            // calling move: Copycat's Solar Beam never fires from a Choice Band
+            // holder (data/conditions.ts choicelock, twoturnmove).
+            let borrowed = move_slot == 3 && a.borrowed_slot.0 != u16::MAX;
+            let other = if dancing {
+                own_move(a, a.locked_move_slot()) != move_id
+            } else {
+                a.locked_move_slot() != move_slot || (borrowed && a.borrowed_slot.0 != move_id)
+            };
             if a.locked_move_slot() != 255
                 && other
                 && move_id != data::move_id::STRUGGLE
@@ -30513,7 +30570,11 @@ self.trigger_emergency_exits();
                 // and that the user doesn't have. Fails with no last move, no such
                 // type, or a Terastallized user. `accuracy: true`, `bypasssub`.
                 let Some((ts, tslot)) = opp_target else { return };
-                let last = self.side(ts).active_mon(tslot as usize).filter(|t| t.is_alive()).map_or(u16::MAX, |t| t.last_move_id);
+                // lastMoveUsed (sim/battle-actions.ts useMoveInner) names a called or
+                // bounced move too, unlike lastMove.
+                let last = self.side(ts).active_mon(tslot as usize).filter(|t| t.is_alive()).map_or(u16::MAX, |t| {
+                    if t.last_called_move != u16::MAX { t.last_called_move } else { t.last_move_id }
+                });
                 let Some(u) = self.side(actor_side).active_mon(actor_slot as usize) else { return };
                 const ALPHA: [u8; 18] = [11, 15, 14, 3, 17, 6, 1, 9, 13, 4, 8, 5, 0, 7, 10, 12, 16, 2];
                 let mut pool = [0u8; 18];
@@ -31391,7 +31452,13 @@ self.trigger_emergency_exits();
                         // ...then the ability's End (data/abilities.ts flashfire,
                         // supremeoverlord onEnd).
                         let old = self.side(opp).active_mon(slot as usize).map_or(u16::MAX, current_ability);
+                        // Slow Start's count stays in its state: a faint ends it
+                        // again (data/abilities.ts slowstart onEnd).
+                        let count = self.side(opp).active_mon(slot as usize).map_or(0, |t| t.slow_start_active_turns);
                         self.p_swap_end_lines(opp, slot, old);
+                        if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
+                            t.slow_start_active_turns = count;
+                        }
                         // illusion onEnd: `replace`, then `-end|..|Illusion`.
                         if old == data::ability_id::ILLUSION {
                             self.p_illusion_break(opp, slot);
@@ -33608,6 +33675,11 @@ impl TargetBuf {
         b.push(t);
         b
     }
+}
+
+/// The targets after `t` in `order`.
+fn after_target(order: &[(SideRef, u8)], t: (SideRef, u8)) -> &[(SideRef, u8)] {
+    order.iter().position(|&o| o == t).map_or(&[], |i| &order[i + 1..])
 }
 
 impl core::ops::Deref for TargetBuf {

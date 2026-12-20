@@ -2231,6 +2231,10 @@ pub(crate) fn calculate_damage_with_bp(
     // Apply the accumulated `onBasePower` chain once, with pokeRound — the
     // single point where every base-power modifier above lands on `bp`.
     bp = apply_modifier(bp, bp_mod);
+    // `if (!basePower) return 0` (sim/battle-actions.ts getDamage): halved from 1.
+    if bp == 0 {
+        return 0;
+    }
 
     // Terastallization's 60 BP floor, after the BasePower event: a move of
     // the Terastallized user's type (a Stellar user: a type not yet

@@ -105,7 +105,7 @@ fn trace_pick(battle: &mut Battle, side: SideRef, slot: u8, n: usize) -> usize {
 /// The mon's current ability, suppression aside (PS `pokemon.ability`): a
 /// mid-battle setAbility lives in `ability_override` and is dropped on
 /// switch-out, restoring the base (sim/pokemon.ts clearVolatile).
-fn current_ability(m: &crate::pokemon::Pokemon) -> u16 {
+pub(crate) fn current_ability(m: &crate::pokemon::Pokemon) -> u16 {
     if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id }
 }
 
