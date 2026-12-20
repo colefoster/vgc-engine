@@ -479,6 +479,11 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             if m.ability_off {
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::GastroAcid, turns_remaining: 0, payload: 0 });
             }
+            if m.status == "tox" && m.toxic_ticks == 0 && m.status_line < m.switch_line {
+                // Badly poisoned before it came in: the stage starts over
+                // (data/conditions.ts:151), which the engine keeps as 0.
+                pm.set_toxic_counter(0);
+            }
             pm.times_attacked = m.times_attacked.min(255) as u8;
             if m.active.is_none() {
                 continue;
@@ -536,11 +541,6 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 // FLASH_FIRE_PERMANENT).
                 pm.volatiles.remove(VolatileKind::FlashFire);
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::FlashFire, turns_remaining: 0, payload: 1 });
-            }
-            if m.status == "tox" && m.toxic_ticks == 0 && m.status_line < m.switch_line {
-                // Badly poisoned before it came in: the stage starts over
-                // (data/conditions.ts:151), which the engine keeps as 0.
-                pm.set_toxic_counter(0);
             }
             if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
                 // Payload: layers | Defense gained << 2 | Sp. Def gained << 4.

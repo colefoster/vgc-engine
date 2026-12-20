@@ -232,7 +232,7 @@ fn the_toxic_stage_starts_over_on_a_switch_in() {
     let tick = "|-damage|p1a: Rillaboom|88/100 tox|[from] psn";
     let heal = "|-heal|p1a: Rillaboom|100/100 tox|[from] ability: Poison Heal";
     assert_eq!(stage(&[tox]), 2);
-    assert_eq!(stage(&[tox, out, &[back]]), 0);
+    assert_eq!(stage(&[tox, out, &["|", "|upkeep", back]]), 0);
     assert_eq!(stage(&[tox, out, &[back, tick]]), 2);
     assert_eq!(stage(&[tox, &[heal]]), 3);
 }
@@ -431,4 +431,15 @@ fn pp_taken_and_given_back() {
     assert_eq!(pp(&["|-activate|p1a: Rillaboom|move: Spite|Wood Hammer|4"]).0, 5);
     assert_eq!(pp(&["|-activate|p1a: Rillaboom|move: Grudge|Wood Hammer"]).1, 0);
     assert_eq!(pp(&["|-enditem|p1a: Rillaboom|Leppa Berry|[eat]", "|-activate|p1a: Rillaboom|item: Leppa Berry|Wood Hammer|[consumed]"]).0, 0);
+}
+
+/// The toxic stage rises at every residual, also one that shows nothing
+/// (Poison Heal at full HP, Magic Guard; data/conditions.ts:155), but not at
+/// the one whose Toxic Orb set the status.
+#[test]
+fn the_toxic_stage_rises_unseen() {
+    let stage = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Rillaboom").toxic_counter();
+    let orb: &[&str] = &["|-status|p1a: Rillaboom|tox|[from] item: Toxic Orb"];
+    assert_eq!(stage(&[orb]), 1);
+    assert_eq!(stage(&[orb, &[], &[]]), 3);
 }

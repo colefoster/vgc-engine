@@ -1325,10 +1325,6 @@ impl Tracker {
                             }
                         }
                     }
-                    // Poison Heal's tick counts up too (data/conditions.ts:155).
-                    if from.is_some_and(|f| f.ends_with("psn") || f == "[from] ability: Poison Heal") && self.mons[side][i].status == "tox" {
-                        self.mons[side][i].toxic_ticks += 1;
-                    }
                     self.from_reveals(&p, Some((side, i)), tag);
                 }
                 "-status" => {
@@ -1869,8 +1865,16 @@ impl Tracker {
                 }
                 "upkeep" => {
                     for side in 0..2 {
+                        let turn = self.turn_lines.last().copied().unwrap_or(0);
                         for m in self.mons[side].iter_mut().filter(|m| m.active.is_some()) {
                             m.turns_active += 1;
+                            // Each residual raises the toxic stage, shown or
+                            // not (Poison Heal at full HP, Magic Guard;
+                            // data/conditions.ts:155). Toxic Orb comes later in it.
+                            let orb = m.status_line > turn && lines.get(m.status_line).is_some_and(|l| l.contains("item: Toxic Orb"));
+                            if m.status == "tox" && !m.fainted && !orb {
+                                m.toxic_ticks += 1;
+                            }
                         }
                     }
                     // End of turn: a stall move used this turn keeps its
@@ -1998,6 +2002,9 @@ impl Tracker {
         r.hp = d.hp;
         r.fainted = d.fainted;
         r.status = d.status.clone();
+        r.status_line = d.status_line;
+        r.toxic_ticks = d.toxic_ticks;
+        r.sleep_cants = d.sleep_cants;
         r.boosts = d.boosts;
         r.vols = d.vols.clone();
         r.sub = d.sub;
