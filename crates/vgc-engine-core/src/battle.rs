@@ -2960,12 +2960,13 @@ impl Battle {
             m.stats.hp = hp;
             // PS copies every boost stage from the target onto the transformer.
             m.boosts = boosts;
-            // choicelock names its move: the next DisableMove drops a lock on one the
-            // copy doesn't have (data/conditions.ts choicelock onDisableMove).
+            // choicelock names its move. A lock on one the copy doesn't have waits, like
+            // Struggle's, for the next DisableMove to drop it (data/conditions.ts
+            // choicelock onDisableMove).
             let lock = m.locked_move_slot() as usize;
             if lock < 4 {
                 let kept = moves.iter().position(|&x| x != u16::MAX && x == m.moves[lock]);
-                m.set_locked_move_slot(kept.map_or(255, |k| k as u8));
+                m.set_locked_move_slot(kept.map_or(crate::choice::STRUGGLE_MOVE_SLOT, |k| k as u8));
             }
             // moveSlots: the target's moves at min(5, pp) PP
             // (sim/pokemon.ts:1305-1326).
@@ -18506,8 +18507,12 @@ self.trigger_emergency_exits();
 
         // Throat Spray's onAfterMoveSecondarySelf runs only for a move that hit
         // something: useMoveInner returns first when trySpreadMoveHit failed
-        // (sim/battle-actions.ts useMoveInner, data/items.ts throatspray).
-        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.move_this_turn_result == crate::pokemon::MoveResult::Succeeded) {
+        // (sim/battle-actions.ts useMoveInner, data/items.ts throatspray). Sheer Force
+        // skips the event for a move it boosts (useMoveInner suppressingSecondaries).
+        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
+            a.move_this_turn_result == crate::pokemon::MoveResult::Succeeded
+                && !(crate::damage::attacker_has_sheer_force(a) && crate::damage::move_is_sheer_force_boosted(m))
+        }) {
             self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
         }
 
@@ -21294,7 +21299,7 @@ self.trigger_emergency_exits();
         // A Substitute's onTryPrimaryHit applies its recoil inside the hit
         // (data/moves.ts substitute), so the loop's resolveFaints takes a user it
         // downs before the closing Update.
-        if user_recoiled && (m.recoil_num > 0 || move_id == data::move_id::CHLOROBLAST) && self.after_secondary_pending.iter().flatten().any(|p| p.2) {
+        if user_recoiled && self.after_secondary_pending.iter().flatten().any(|p| p.2) {
             self.ps_note_hit_ko(actor_side, actor_slot);
         }
 
@@ -22269,12 +22274,12 @@ self.trigger_emergency_exits();
     }
 
     /// Throat Spray — PS `data/items.ts:throatspray`
-    ///   onAfterMove(source, target, move) {
-    ///     if (move.flags['sound'] && source.useItem()) {
-    ///       this.boost({spa: 1}, source);
-    ///     }
-    ///   }
-    /// Fires once per move use (not per target). The boost ignores Clear
+    ///   onAfterMoveSecondarySelf(target, source, move) {
+    ///     if (move.flags['sound']) target.useItem();
+    ///   },
+    ///   boosts: { spa: 1 }
+    /// Fires once per move use (not per target). Callers check that the move hit
+    /// something and that Sheer Force didn't skip the event. The boost ignores Clear
     /// Body etc. (self-boost, not opposing). If the user is at SpA +6 the
     /// item is STILL consumed in PS — `useItem()` runs before the boost
     /// no-op. We mirror that. Bulbapedia:
