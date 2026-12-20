@@ -653,6 +653,24 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             *pm = np;
         }
     }
+    // Outrage and its kind (`lockedmove`, data/conditions.ts:253): locked in
+    // after the first hit, and after the second if the lock (2 or 3 turns,
+    // hidden) did not end in confusion. One that fell asleep is free.
+    for side in 0..2 {
+        for (k, &i) in team_orders[side].iter().enumerate() {
+            let m = &tr.mons[side][i];
+            let pm = if side == 0 { &mut b.p1.team[k] } else { &mut b.p2.team[k] };
+            if m.active.is_none() || pm.fainted || !matches!(m.rampage, 1 | 2) || m.status == "slp" {
+                continue;
+            }
+            let mv = m.last_move.as_deref().map(slug).unwrap_or_default();
+            let slot = pm.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == mv).ok_or_else(|| err("unsupported: volatile lockedmove", mv.clone()))?;
+            pm.lockin_turns = 1;
+            pm.lockin_move_slot = slot as u8;
+            // Turns left of the hidden two or three.
+            pm.lockin_true = if m.rampage == 1 { 2 } else { 1 };
+        }
+    }
     // Speed Swap, Power / Guard Split and Power Trick, in log order: each works
     // on the stats both mons had then, which a switch-in or a forme change
     // computes anew (sim/pokemon.ts:1431).

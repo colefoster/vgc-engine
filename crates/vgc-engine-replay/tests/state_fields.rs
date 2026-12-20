@@ -567,3 +567,24 @@ fn a_reg_m_b_request_s_wish_pp() {
     };
     assert_eq!((wish(12), wish(11), wish(5)), (12, 11, 5));
 }
+
+/// Outrage and its kind lock the user in for two or three turns
+/// (data/conditions.ts:253), if they hit.
+#[test]
+fn outrage_locks_the_user_in() {
+    let p1 = ["Garchomp", "Whimsicott", "Incineroar", "Urshifu-Rapid-Strike"];
+    let hit: &[&str] = &["|move|p1a: Garchomp|Outrage|p2a: Sableye", "|-damage|p2a: Sableye|60/100"];
+    let again: &[&str] = &["|move|p1a: Garchomp|Outrage|p2a: Sableye|[from] lockedmove", "|-damage|p2a: Sableye|30/100"];
+    let tired: &[&str] = &["|move|p1a: Garchomp|Outrage|p2a: Sableye|[from] lockedmove", "|-damage|p2a: Sableye|30/100", "|-start|p1a: Garchomp|confusion|[fatigue]"];
+    let miss: &[&str] = &["|move|p1a: Garchomp|Outrage|p2a: Sableye|[miss]", "|-miss|p1a: Garchomp|p2a: Sableye"];
+    let lock = |t: &[&[&str]]| {
+        let r = after(p1, t);
+        let m = mon(&r, SideRef::P1, "Garchomp");
+        (m.lockin_turns, (m.lockin_move_slot != 255).then(|| data::MOVES[m.moves[m.lockin_move_slot as usize] as usize].slug))
+    };
+    assert_eq!(lock(&[hit]), (1, Some("outrage")));
+    assert_eq!(lock(&[hit, again]), (1, Some("outrage")));
+    assert_eq!(lock(&[hit, tired]), (0, None));
+    assert_eq!(lock(&[miss]), (0, None));
+    assert_eq!(lock(&[hit, &["|cant|p1a: Garchomp|flinch"]]), (0, None));
+}

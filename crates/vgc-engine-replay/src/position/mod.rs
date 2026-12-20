@@ -592,6 +592,9 @@ fn board_volatile(id: &str) -> Option<&'static str> {
     })
 }
 
+/// Moves that lock their user in for two or three turns (`lockedmove`).
+const RAMPAGES: [&str; 4] = ["outrage", "petaldance", "thrash", "ragingfury"];
+
 /// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
 const NO_COPY: [&str; 14] = ["?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
 
@@ -685,6 +688,10 @@ struct Mon {
     hit_without_lo: bool,
     /// A two-turn move charged (`-prepare`) and not yet released.
     charging: Option<String>,
+    /// Outrage, Petal Dance, Thrash, Raging Fury: its uses in a row that hit,
+    /// and whether the one being resolved did.
+    rampage: u8,
+    rampage_hit: bool,
     /// The foe slots whose Pressure the charging move's unnamed target may have.
     charge_pressure: Option<Vec<usize>>,
     /// The chosen target of its last move (`side * 2 + slot`), if single-target.
@@ -936,6 +943,7 @@ impl Tracker {
         m.stint_status_move = false;
         m.choice_lock = None;
         m.charging = None;
+        (m.rampage, m.rampage_hit) = (0, false);
         m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
@@ -980,6 +988,9 @@ impl Tracker {
                 if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
                     self.last_actor = Some((side, i));
                     self.mons[side][i].vols.retain(|v| v.name != "GLAIVERUSH");
+                    if tag != "move" || !line.contains("lockedmove") {
+                        self.mons[side][i].rampage = 0;
+                    }
                 }
             }
             let asleep_acting = if matches!(tag, "move" | "cant" | "turn") { self.asleep_acting.take() } else { None };
@@ -1336,6 +1347,7 @@ impl Tracker {
                         if let Some(a) = self.action.as_mut() {
                             if (a.0, a.1) != (side, i) {
                                 a.3 = true;
+                                self.mons[a.0][a.1].rampage_hit = true;
                             }
                         }
                     }
@@ -1540,6 +1552,10 @@ impl Tracker {
                         continue;
                     }
                     let id = volatile_id(label);
+                    if id == "confusion" && arg == "[fatigue]" {
+                        // The lock is over.
+                        (self.mons[side][i].rampage, self.mons[side][i].rampage_hit) = (0, false);
+                    }
                     if id == "typechange" {
                         // Reflect Type names the mon it copies, not the types
                         // (data/moves.ts:14909).
@@ -1650,8 +1666,9 @@ impl Tracker {
                     let m = &mut self.mons[side][i];
                     if id == "substitute" {
                         m.sub = false;
-                        if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
+                        if let Some(a) = self.action.filter(|a| (a.0, a.1) != (side, i)) {
                             self.sub_pending.push((side, i));
+                            self.mons[a.0][a.1].rampage_hit = true;
                         }
                         continue;
                     }
@@ -1791,8 +1808,9 @@ impl Tracker {
                         }
                         if *lbl == "move: Substitute" && p.iter().any(|x| *x == "[damage]") {
                             self.mons[side][i].sub_hits += 1;
-                            if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
+                            if let Some(a) = self.action.filter(|a| (a.0, a.1) != (side, i)) {
                                 self.sub_pending.push((side, i));
+                                self.mons[a.0][a.1].rampage_hit = true;
                             }
                         }
                         if *lbl == "move: Feint" || lbl.starts_with("move: ") && p.get(4) == Some(&"[broken]") {
@@ -2132,6 +2150,13 @@ impl Tracker {
         // is nulled (sim/battle-actions.ts:1118).
         self.sub_pending.clear();
         if let Some((s, i, dmg, hit, lo)) = self.action.take() {
+            let m = &mut self.mons[s][i];
+            if dmg && m.last_move.as_deref().is_some_and(|x| RAMPAGES.contains(&slug(x).as_str())) {
+                // A miss, an immunity or a Protect starts no lock and ends a
+                // running one.
+                m.rampage = if m.rampage_hit { m.rampage + 1 } else { 0 };
+            }
+            m.rampage_hit = false;
             if dmg && hit && !lo {
                 self.mons[s][i].hit_without_lo = true;
             }
