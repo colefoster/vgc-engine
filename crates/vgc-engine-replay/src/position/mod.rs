@@ -1305,6 +1305,11 @@ impl Tracker {
                     m.vols.clear();
                     m.boosts = [0; 7];
                     m.status.clear();
+                    // clearVolatile at the faint sets the species' own types
+                    // and stats again (sim/battle.ts faintMessages).
+                    m.type_change = None;
+                    let species = m.species.clone();
+                    self.stat_op(li, "reset", (side, i), None, species);
                 }
                 "-damage" | "-heal" | "-sethp" => {
                     let Some(id) = p.get(2) else { continue };

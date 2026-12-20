@@ -668,7 +668,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
         }
     }
     for (s, i) in changed {
-        if tr.mons[s][i].active.is_none() {
+        if tr.mons[s][i].active.is_none() || tr.mons[s][i].fainted {
             continue;
         }
         if let Some(k) = team_orders[s].iter().position(|&x| x == i) {

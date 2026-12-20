@@ -494,3 +494,17 @@ fn disable_keeps_the_move() {
     let slot = m.moves.iter().position(|&x| x as u32 == id).unwrap() as u32;
     assert_eq!(payload(m, VolatileKind::Disable), Some(slot | (id + 1) << 8));
 }
+
+/// A fainted mon has its own stats again (clearVolatile in sim/battle.ts
+/// faintMessages); the partner keeps the split.
+#[test]
+fn fainting_ends_a_stat_split() {
+    let plain = after(P1, &[&[]]);
+    let rilla = mon(&plain, SideRef::P1, "Rillaboom").stats.atk;
+    let die: &[&str] = &["|-activate|p2a: Sableye|move: Power Split|[of] p1a: Rillaboom", "|-damage|p1a: Rillaboom|0 fnt", "|faint|p1a: Rillaboom", "|", "|upkeep", "|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+    let mut o = ReconOptions::new(2);
+    o.stop = Stop::Replace;
+    let r = reconstruct(&game(P1, P2, &[die]), &o, &Prior::embedded()).unwrap();
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").stats.atk, rilla);
+    assert_ne!(mon(&r, SideRef::P2, "Sableye").stats.atk, mon(&plain, SideRef::P2, "Sableye").stats.atk);
+}
