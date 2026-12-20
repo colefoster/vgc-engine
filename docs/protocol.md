@@ -28,15 +28,25 @@ nothing for it, and only runs a null check at each hook (see
 ### Rust
 
 ```rust
-use vgc_engine_core::{Battle, BattleConfig, ProtocolMode, ProtocolOptions, ProtocolView, Rng};
+use vgc_engine_core::{Battle, BattleConfig, Format, ProtocolMode, ProtocolOptions, ProtocolView, Rng, SideRef, TeamBuilder};
 
+// true: Champions PP, to match the Champions format below
+let p1 = TeamBuilder::from_json_in(r#"[
+    {"species": "Garchomp", "moves": ["Earthquake", "Protect"]},
+    {"species": "Rillaboom", "moves": ["Wood Hammer", "Protect"]}
+]"#, true).unwrap();
+let p2 = p1.clone();
+let cfg = BattleConfig { format: Format::Doubles, seed: 7 };
 let opts = ProtocolOptions {
     player_names: ["Alice".into(), "Bob".into()],
     ..ProtocolOptions::new(ProtocolMode::Ps)
 };
 // format_id picks the preamble (|tier|, |rule|, team preview);
-// team_picks are the team-preview choices (0-based, in pick order).
-let mut b = Battle::with_protocol(cfg, Rng::new(seed), p1, p2, &opts, "gen9championsvgc2026regmc", Some(&picks));
+// picks are each side's team-preview choices (0-based, in pick order).
+let picks = [vec![0, 1], vec![0, 1]];
+let mut b = Battle::with_protocol(cfg, Rng::new(7), p1, p2, &opts, "gen9championsvgc2026regmc", Some(&picks));
+let first = |b: &Battle, side| [0, 1].map(|slot| b.legal_choices(side, slot)[0]);
+let (c1, c2) = (first(&b, SideRef::P1), first(&b, SideRef::P2));
 b.step(&c1, &c2);
 let ps_log: &[String] = b.protocol_log().unwrap().raw_lines(); // PS battle.log, |split| pairs included
 let p1_view: Vec<String> = b.protocol_view(ProtocolView::P1).unwrap();
@@ -70,7 +80,9 @@ Teams are JSON or Showdown exports. `--protocol` is `ps` or `compact`;
 ```python
 b = vgc_engine.Battle.from_teams(p1_json, p2_json, format="regmc",
                                  protocol="ps", player_names=("Alice", "Bob"))
-b.step(...)
+p1 = [b.legal_choices(0, slot)[0] for slot in (0, 1)]
+p2 = [b.legal_choices(1, slot)[0] for slot in (0, 1)]
+b.step_move(p1, p2)
 lines = b.protocol_log(view="p1")   # list[str]; None without protocol=
 ```
 
@@ -495,7 +507,7 @@ PS_DIR=tools/protocol/ps-shim PS_REAL_DIR=/path/to/pokemon-showdown \
 
 ```python
 import json, vgc_engine
-s = vgc_engine.BattleStream()                     # protocol="ps" | "compact", replay=, spectate=
+s = vgc_engine.BattleStream()                     # protocol="ps" | "compact", replay=, spectate=, keep_alive=, timestamp=
 s.write('>start {"formatid":"gen9championsvgc2026regmc","seed":"sodium,0123456789abcdef0123456789abcdef"}')
 s.write('>player p1 ' + json.dumps({"name": "Alice", "team": packed_a}))
 s.write('>player p2 ' + json.dumps({"name": "Bob", "team": packed_b}))
@@ -612,7 +624,8 @@ b.request("p1"); b.choose("p1", "move 1 1, move 2"); b.player_stream("p1"); b.ob
 
 ```
 Battle.from_position(battle_json, ps_seed=None, prefix=None, reveals=None,
-                     switch_in_effects=False, protocol="ps", format=None, player_names=None)
+                     switch_in_effects=False, protocol="ps", format=None, player_names=None,
+                     ally_targets=False)
 vgc_engine.position_from_board(board, sets=None, format="gen9championsvgc2026regmc",
                                side_of_own="p1") -> str   # Battle JSON
 ```
@@ -796,6 +809,9 @@ log. Set `turns_on_field` explicitly when Fake Out matters.
 ### Rust
 
 ```rust
+use vgc_engine_core::{ps_board, ps_position::{self, Prefix}, ps_session::PsSession, Battle, ProtocolMode, ProtocolOptions, SideRef};
+
+// p1_lines, p2_lines: Vec<String>; snapshot: a to_json() string; board, sets: serde_json::Value
 let raw = ps_position::prefix_raw_lines(&Prefix::PerSide([p1_lines, p2_lines]))?;
 let mut b: Battle = serde_json::from_str(&snapshot)?;
 b.attach_position_log(&ProtocolOptions::new(ProtocolMode::Ps), "gen9championsvgc2026regmc", raw, false)?;
@@ -892,7 +908,7 @@ b.request("p1"); b.choose("p1", "move 1 1, move 2"); b.player_stream("p1")
 vgc_engine.position_from_replay(log, turn=None, prior=None, ps_seed=None, viewer=None,
                                 stop=None, sets=None, request=None, lookahead=False,
                                 format=None, protocol="ps", player_names=None,
-                                prior_sample_seed=None) -> Battle
+                                prior_sample_seed=None, ally_targets=False) -> Battle
 Battle.reconstruction_report() -> dict | None
 ```
 
@@ -1267,9 +1283,9 @@ per thread, session included).
 - **Mid-turn switch requests** (U-turn, Eject Button) have no position
   form, as in phase 4.
 - **Not carried.** A few turn-scoped results: `move_last_turn_result`
-  (Stomping Tantrum's boost), the last attacker (Counter, Revenge) and the
-  third type (`typeadd`, which the engine does not model either). Other
-  unknown volatiles fail with `unsupported: volatile ...`.
-- **Priors.** The embedded prior is Reg M-B usage, with Reg M-C reveals as
-  the fallback; no Reg M-C chaos stats were local. Reveal shares
-  understate moves. Pass `prior=` for a better file.
+  (Stomping Tantrum's boost), the last attacker (Counter, Revenge) and an
+  added third type (`typeadd`). Other unknown volatiles fail with
+  `unsupported: volatile ...`.
+- **Priors.** There is no Reg M-D prior yet: M-D replays use the Reg M-C
+  default (see [Prior policy](#prior-policy)). Reveal shares understate
+  moves. Pass `prior=` for a better file.
