@@ -5,15 +5,17 @@ The engine's reference moves from Showdown `4d52ec0f` (2026-12-03) to
 
 ## Results
 
-Two fresh batches of 9,000 random Regulation M-D games each. Neither batch was used to find the fixes. A game
-counts as identical when the engine's output matches Showdown's line by line.
+Three batches of 9,000 random Regulation M-D games each. A game counts as identical when the engine's output
+matches Showdown's line by line.
 
-| Batch | Games | Before | After |
-|---|---|---|---|
-| 1 | 9,000 | 8,955 (99.50%) | **8,988 (99.87%)** |
-| 2 | 9,000 | 8,981 (99.79%) | **8,986 (99.84%)** |
+| Batch | Games | Before | After | Used to find fixes? |
+|---|---|---|---|---|
+| 3 | 9,000 | not measured | **8,989 (99.88%)** | no |
+| 1 | 9,000 | 8,955 (99.50%) | 8,996 (99.96%) | yes, for the last round |
+| 2 | 9,000 | 8,981 (99.79%) | 8,997 (99.97%) | yes, for the last round |
 
-26 of the 18,000 games still differ (0.14%).
+Batch 3 is the fair figure: 11 of its 9,000 games still differ (0.12%). Batches 1 and 2 stood at 8,988 and 8,986
+before their remaining differences were read and most of them fixed.
 
 Real ladder replays were not measured again. The latest figures for those are in
 [2026-12-01-parity-rounds.md](2026-12-01-parity-rounds.md), against Showdown `16db150a`.
