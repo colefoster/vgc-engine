@@ -14,6 +14,8 @@
 // over that format: each team slot is one of the added species with probability FUZZ_NEW_P (default
 // 0.5), each non-stone item is an added item with that probability, and each move slot is one of the
 // species' added moves (moves no species of the older format can learn) with that probability.
+// FUZZ_LEADS=Dondozo,Tatsugiri:Commander puts those species (with that ability) first in every team, so
+// they lead; the rest of the team and all sets stay random.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -120,13 +122,16 @@ function newMoves(pool) {
 	return new Set(pool.flatMap(s => s.moves).filter(m => !old.has(m)));
 }
 
+const LEADS = (process.env.FUZZ_LEADS || '').split(',').filter(Boolean).map(x => x.split(':'));
+
 function randomTeam(pool, prng, focus) {
 	for (;;) {
 		const used = new Set();
 		const items = new Set();
 		const team = [];
 		while (team.length < 6) {
-			const s = focus && focus.species.length && prng.random() < NEW_P ? prng.sample(focus.species) : prng.sample(pool);
+			const lead = LEADS[team.length];
+			const s = lead ? pool.find(x => x.name === lead[0]) : focus && focus.species.length && prng.random() < NEW_P ? prng.sample(focus.species) : prng.sample(pool);
 			const dexNum = dex.species.get(s.name).num;
 			if (used.has(dexNum)) continue;
 			used.add(dexNum);
@@ -143,7 +148,7 @@ function randomTeam(pool, prng, focus) {
 				newItems.length && prng.random() < NEW_P ? prng.sample(newItems) :
 				prng.sample(ITEMS.filter(i => !items.has(i.name) && !i.megaStone));
 			items.add(held.name);
-			const set = { name: s.name, species: s.name, item: held.name, ability: prng.sample(s.abilities), moves, nature: prng.sample(NATURES), evs: evs(prng), ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, level: 50, gender: '' };
+			const set = { name: s.name, species: s.name, item: held.name, ability: (lead && lead[1]) || prng.sample(s.abilities), moves, nature: prng.sample(NATURES), evs: evs(prng), ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, level: 50, gender: '' };
 			if (!CHAMPIONS) {
 				const species = dex.species.get(s.name);
 				set.teraType = species.requiredTeraType || prng.sample(TERA_TYPES);

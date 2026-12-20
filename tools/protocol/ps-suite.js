@@ -6,7 +6,8 @@
 //      CORPUS_OUT=/tmp/raw.jsonl npx mocha --no-config --exit --ui bdd \
 //        --require <repo>/tools/protocol/ps-suite-capture.cjs test/main.js 'test/sim/**/*.js'
 // 2. Build. Keeps gen 9 doubles and Champions battles that Showdown itself reproduces from the
-//    input log, and whose moves, abilities and items exist in Reg M-C:
+//    input log, and whose moves, abilities and items exist in Reg M-C or that are already in
+//    the gate (Showdown retires abilities from the Champions data as regulations change):
 //      PS_DIST=<ps>/dist/sim VGC_BIN=<vgc> node tools/protocol/ps-suite.js /tmp/raw.jsonl
 //    A scenario the engine doesn't match yet goes to known-gaps.jsonl instead of the gate.
 'use strict';
@@ -144,6 +145,8 @@ function reproduces(scenario, capturedLog) {
 (async () => {
 	const rows = fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(Boolean).map(JSON.parse);
 	const seen = new Set();
+	const gate = path.join(OUT, 'scenarios.jsonl');
+	const kept = new Set(fs.existsSync(gate) ? fs.readFileSync(gate, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).game) : []);
 	const scenarios = [];
 	const skipped = {};
 	const skip = why => { skipped[why] = (skipped[why] || 0) + 1; };
@@ -151,7 +154,7 @@ function reproduces(scenario, capturedLog) {
 		const s = fromCapture(row);
 		if (!s) { skip('format'); continue; }
 		if (seen.has(s.game)) { skip('duplicate'); continue; }
-		if (!inReg(s.input_log)) { skip('outside Reg M-C'); continue; }
+		if (!kept.has(s.game) && !inReg(s.input_log)) { skip('outside Reg M-C'); continue; }
 		seen.add(s.game);
 		let ok = false;
 		try { ok = reproduces(s, row.log); } catch {}
