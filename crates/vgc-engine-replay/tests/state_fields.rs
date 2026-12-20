@@ -171,3 +171,37 @@ fn an_ally_s_pulled_round_is_its_own_move() {
     let r = after(P1, &[&["|move|p1a: Rillaboom|Metronome|p1a: Rillaboom", "|move|p1a: Rillaboom|Round|p2a: Sableye|[from] move: Metronome"]]);
     assert_eq!(mon(&r, SideRef::P1, "Rillaboom").last_used_move_slot, 0);
 }
+
+fn left(m: &Pokemon, kind: VolatileKind) -> u8 {
+    m.volatiles.get(kind).map_or(0, |v| v.turns_remaining)
+}
+
+/// Psychic Noise's Heal Block lasts 2 turns (data/moves.ts:8293), Heal Block's 5.
+#[test]
+fn psychic_noise_blocks_healing_for_two_turns() {
+    let of = |mv: &str| left(mon(&after(P1, &[&[&format!("|move|p2a: Sableye|{mv}|p1a: Rillaboom"), "|-start|p1a: Rillaboom|move: Heal Block"]]), SideRef::P1, "Rillaboom"), VolatileKind::HealBlock);
+    assert_eq!(of("Psychic Noise"), 1);
+    assert_eq!(of("Heal Block"), 4);
+}
+
+/// A replacement stop is past the turn's residual, which counted the volatile
+/// down; Taunt lasts a turn longer on a mon that has had its action, even one
+/// that could not move or, as a lead, on turn 1 (data/moves.ts:18994).
+#[test]
+fn volatile_counters_at_a_replacement_and_after_an_action() {
+    let taunt = ["|move|p2a: Sableye|Taunt|p1a: Rillaboom", "|-start|p1a: Rillaboom|move: Taunt"];
+    let die = ["|-damage|p1b: Whimsicott|0 fnt", "|faint|p1b: Whimsicott", "|", "|upkeep", "|switch|p1b: Incineroar|Incineroar, L50|100/100"];
+    let t1: Vec<&str> = taunt.iter().chain(&die).copied().collect();
+    let l = game(P1, P2, &[&t1]);
+    let mut o = ReconOptions::new(2);
+    o.stop = Stop::Replace;
+    let r = reconstruct(&l, &o, &Prior::embedded()).unwrap();
+    assert_eq!(left(mon(&r, SideRef::P1, "Rillaboom"), VolatileKind::Taunt), 2);
+    let t = |before: &[&str]| {
+        let t1: Vec<&str> = before.iter().chain(&taunt).copied().collect();
+        left(mon(&after(P1, &[&t1]), SideRef::P1, "Rillaboom"), VolatileKind::Taunt)
+    };
+    assert_eq!(t(&[]), 2);
+    assert_eq!(t(&["|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye"]), 3);
+    assert_eq!(t(&["|cant|p1a: Rillaboom|par"]), 3);
+}

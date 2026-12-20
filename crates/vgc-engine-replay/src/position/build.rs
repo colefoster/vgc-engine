@@ -12,13 +12,16 @@ pub(super) fn field_elapsed(lines: &[String], start: usize) -> i64 {
     1 + lines[start..].iter().filter(|l| l.as_str() == "|upkeep").count() as i64
 }
 
-/// Volatile age: `|turn|` lines since its start.
+/// Volatile age: the residuals it has been through (`|upkeep`s since its
+/// start; a replacement stop is past the turn's).
 fn vol_age(lines: &[String], start: usize) -> i64 {
-    lines[start..].iter().filter(|l| l.starts_with("|turn|")).count() as i64
+    lines[start..].iter().filter(|l| l.as_str() == "|upkeep").count() as i64
 }
 
-/// The mon moved earlier in the turn its volatile started (PS gives Taunt /
-/// Encore / Disable one more turn then). resume_gate's rule.
+/// The mon acted earlier in the turn its volatile started: PS gives Taunt /
+/// Encore / Disable one more turn when `queue.willMove` is false
+/// (data/moves.ts:18994, 4756, 3680). An action is a `|move|` of its own, a
+/// `cant` or a confused hit on itself.
 fn moved_before(lines: &[String], start: usize, side: usize, name: &str, label: &str, switch_line: usize) -> bool {
     let me = |id: &str| parse_ident(id).is_some_and(|(s, _, n)| s == side && n == name);
     if lines[start].contains("[from] ability: Cursed Body") {
@@ -27,10 +30,17 @@ fn moved_before(lines: &[String], start: usize, side: usize, name: &str, label: 
     let t = lines[..start].iter().rposition(|l| l.starts_with("|turn|")).unwrap_or(0);
     let moved = lines[t..start].iter().any(|l| {
         let p: Vec<&str> = l.split('|').collect();
-        p.get(1) == Some(&"move") && p.get(2).is_some_and(|id| me(id))
+        let acted = match p.get(1).copied() {
+            Some("move") => !l.contains("|[from] ability: Dancer"),
+            Some("cant") => !p.get(3).is_some_and(|r| r.starts_with("ability: ") && *r != "ability: Truant"),
+            Some("-damage") => p.last() == Some(&"[from] confusion"),
+            _ => false,
+        };
+        acted && p.get(2).is_some_and(|id| me(id))
     });
     if label == "TAUNT" {
-        let active_turns = lines[switch_line.min(start)..start].iter().any(|l| l.as_str() == "|upkeep");
+        // `target.activeTurns`: the turn started with it out.
+        let active_turns = lines[switch_line.min(start)..start].iter().any(|l| l.starts_with("|turn|"));
         return moved && active_turns;
     }
     moved
@@ -578,6 +588,11 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
             };
             if dur > 0 && moved_before(view, v.line, side, &name, &v.name, m.switch_line) {
                 left.insert(v.name.clone(), json!((dur + 1 - a).max(1)));
+            }
+            // Psychic Noise blocks healing for 2 turns, Heal Block for 5
+            // (data/moves.ts:8293).
+            if v.name == "HEALBLOCK" && view[..v.line].iter().rev().find(|l| l.starts_with("|move|")).is_some_and(|l| l.split('|').nth(3) == Some("Psychic Noise")) {
+                left.insert(v.name.clone(), json!((2 - a).max(1)));
             }
         }
         if v.name == "DISABLE" && !v.arg.is_empty() && in_set(&v.arg) {
