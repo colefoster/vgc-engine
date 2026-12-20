@@ -649,6 +649,9 @@ struct Mon {
     last_move: Option<String>,
     stint_moves: Vec<String>,
     stint_status_move: bool,
+    /// The move a Choice item would have locked it into: the first it used
+    /// since it came in or last gained an item, while its item worked.
+    choice_lock: Option<String>,
     move_actions: u32,
     turns_active: u32,
     switch_line: usize,
@@ -922,6 +925,7 @@ impl Tracker {
         m.last_move = None;
         m.stint_moves.clear();
         m.stint_status_move = false;
+        m.choice_lock = None;
         m.charging = None;
         m.last_target = None;
         m.transformed = None;
@@ -1166,7 +1170,12 @@ impl Tracker {
                     let extra = if locked { 0 } else { self.pressure_extra(side, &mslug, target_id) };
                     let target_enc = target_id.and_then(|(ts, ti)| self.mons[ts][ti].active.map(|sl| (ts * 2 + sl) as u8));
                     let single = move_def(mv).is_some_and(|(_, d)| matches!(d.target, 0 | 2 | 3 | 4 | 10 | 13));
+                    let magic_room = self.pseudo.iter().any(|x| x.name == "Magic Room");
                     let m = &mut self.mons[side][i];
+                    let klutz = m.ability_now.as_deref().or(m.ability_base.as_deref()).is_some_and(|a| slug(a) == "klutz");
+                    if m.choice_lock.is_none() && !magic_room && !klutz {
+                        m.choice_lock = Some(move_name(mv).unwrap_or(mv).to_string());
+                    }
                     // Sleep Talk and Snore show `cant|slp` first: one action.
                     if asleep_acting != Some((side, i)) {
                         m.move_actions += 1;
@@ -1615,6 +1624,7 @@ impl Tracker {
                     if from.contains("move: Trick") || from.contains("move: Switcheroo") || from.contains("Thief") || from.contains("Covet") || from.contains("Pickpocket") || from.contains("Magician") || from.contains("Recycle") || from.contains("Harvest") || from.contains("Pickup") || from.contains("Bestow") {
                         let m = &mut self.mons[side][i];
                         m.item_changed = true;
+                        m.choice_lock = None;
                         m.item_now = Some(Some(it.clone()));
                         if from.contains("Recycle") || from.contains("Harvest") {
                             m.used_item = None;
@@ -1971,6 +1981,7 @@ impl Tracker {
         r.turns_active = d.turns_active;
         r.move_actions = d.move_actions;
         r.stint_moves = d.stint_moves.clone();
+        r.choice_lock = d.choice_lock.clone();
         r.stint_pp = d.stint_pp.clone();
         r.last_move = d.last_move.clone();
         r.last_target = d.last_target;

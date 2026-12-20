@@ -618,7 +618,7 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
     }
     let item_now = bm["item"].as_str().unwrap_or("").to_string();
     if choice_item(&item_now) {
-        if let Some(first) = m.stint_moves.first().filter(|x| in_set(x)) {
+        if let Some(first) = m.choice_lock.as_ref().filter(|x| in_set(x)) {
             bm["locked_to_move"] = json!(first);
         }
     }

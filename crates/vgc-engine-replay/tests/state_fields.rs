@@ -386,3 +386,17 @@ fn the_protect_streak_ends_on_a_failure_or_feint() {
     assert_eq!(stall(&[feint]), None);
     assert_eq!(stall(&[feint, ok]), Some(1 << 8 | 1));
 }
+
+/// A Choice item locks into the first move used while it works: one gained
+/// later starts free (data/items.ts:977), and Magic Room turns it off.
+#[test]
+fn the_choice_lock_starts_with_the_item() {
+    let locked = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Rillaboom").locked_move_slot() != 255;
+    let shown = "|-item|p1a: Rillaboom|Choice Band";
+    let wood = "|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye";
+    assert!(locked(&[&[shown, wood]]));
+    let trick: &[&str] = &[wood, "|move|p2a: Sableye|Trick|p1a: Rillaboom", "|-item|p1a: Rillaboom|Choice Band|[from] move: Trick"];
+    assert!(!locked(&[trick]));
+    assert!(locked(&[trick, &[wood]]));
+    assert!(!locked(&[&[shown, "|-fieldstart|move: Magic Room|[of] p2a: Sableye", wood]]));
+}
