@@ -764,3 +764,13 @@ fn how_the_last_move_went() {
     let r = after(P1, &[&[item, wood, "|-damage|p2a: Sableye|80/100"], hit, hit]);
     assert_eq!(mon(&r, SideRef::P1, "Rillaboom").metronome_count, 2);
 }
+
+/// In Champions the third try to move thaws a frozen mon
+/// (data/mods/champions/conditions.ts:43).
+#[test]
+fn a_freeze_counts_down() {
+    let frz: &[&str] = &["|move|p2a: Sableye|Ice Punch|p1a: Rillaboom", "|-damage|p1a: Rillaboom|60/100", "|-status|p1a: Rillaboom|frz"];
+    let cant: &[&str] = &["|cant|p1a: Rillaboom|frz"];
+    let left = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Rillaboom").sleep_turns();
+    assert_eq!((left(&[frz]), left(&[frz, cant]), left(&[frz, cant, cant])), (0, 2, 1));
+}

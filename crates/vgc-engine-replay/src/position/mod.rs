@@ -631,6 +631,8 @@ struct Mon {
     status_line: usize,
     toxic_ticks: u32,
     sleep_cants: u32,
+    /// Actions lost to the current freeze.
+    frozen_cants: u8,
     boosts: [i8; 7],
     active: Option<usize>,
     item_now: Option<Option<String>>,
@@ -1365,6 +1367,7 @@ impl Tracker {
                             m.sleep_cants += 1;
                             self.asleep_acting = Some((side, i));
                         }
+                        "frz" => m.frozen_cants += 1,
                         "recharge" => m.must_recharge = false,
                         _ => {}
                     }
@@ -1442,6 +1445,7 @@ impl Tracker {
                     m.status_line = li;
                     m.toxic_ticks = 0;
                     m.sleep_cants = 0;
+                    m.frozen_cants = 0;
                     self.from_reveals(&p, Some((side, i)), tag);
                 }
                 "-curestatus" => {

@@ -504,6 +504,10 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.set_toxic_counter(0);
             }
             pm.times_attacked = m.times_attacked.min(255) as u8;
+            if champions && pm.status == Status::Freeze && m.frozen_cants > 0 {
+                // The third try thaws (data/mods/champions/conditions.ts:43).
+                pm.set_sleep_turns(3u8.saturating_sub(m.frozen_cants).max(1));
+            }
             if m.active.is_none() {
                 continue;
             }
