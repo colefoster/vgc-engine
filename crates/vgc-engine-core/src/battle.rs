@@ -23085,13 +23085,11 @@ self.trigger_emergency_exits();
         let s = self.side(side);
         let idx = s.active[slot as usize] as usize;
         let Some(m) = s.team.get(idx) else { return };
-        // A suppressed Illusion (Neutralizing Gas) runs no BeforeSwitchIn
-        // handler: the disguise from its last switch-in stays.
-        if m.effective_ability_id() != data::ability_id::ILLUSION {
-            return;
-        }
+        // clearVolatile dropped the last stint's disguise (sim/pokemon.ts, Showdown
+        // 20923d437); a mon without Illusion, or with a suppressed one
+        // (Neutralizing Gas), runs no BeforeSwitchIn handler to pick another.
         let mut disguise = 255;
-        {
+        if m.effective_ability_id() == data::ability_id::ILLUSION && !crate::ability::gas_suppresses(self, m) {
             let n = s.team.len().min(6);
             let alive = |t: u8| s.team.get(t as usize).is_some_and(|t| !t.fainted && t.current_hp > 0);
             if let Some(i) = (slot as usize + 1..n).rev().find(|&i| alive(s.ps_order[i])) {

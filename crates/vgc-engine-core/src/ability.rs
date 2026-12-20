@@ -537,6 +537,16 @@ fn neutralizing_gas_holder(m: &crate::pokemon::Pokemon) -> bool {
         && m.transform_base.is_none()
 }
 
+/// Whether `m`, entering the field, has its (suppressible) ability stopped by an
+/// active Neutralizing Gas, before the switch-in recompute marks it
+/// (sim/pokemon.ts ignoringAbility).
+pub(crate) fn gas_suppresses(battle: &Battle, m: &crate::pokemon::Pokemon) -> bool {
+    !has_ability_shield(m)
+        && [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..battle.format().active_count()).any(|slot| battle.side(s).active_mon(slot).is_some_and(neutralizing_gas_holder))
+        })
+}
+
 /// [`recompute_neutralizing_gas`] with `ending`'s gas already gone (its
 /// `abilityState.ending`, set by the ability's End).
 fn recompute_neutralizing_gas_without(battle: &mut Battle, ending: Option<(SideRef, u8)>) {
