@@ -34,11 +34,14 @@ this repository contains data derived from it:
 
 - **`data/mods/regmc.json`, `data/mods/regmd.json`**: species, items, moves and learnsets of the
   Pokémon Champions Reg M-C and Reg M-D formats, exported from PS's Dex for each format at
-  revision `4d52ec0f6f0f716ae2ad96bc83ac2d6ffaa5e23b` by `scripts/export-regulation.cjs`. Each
+  revision `fffbaec21d70695badea6bdf6b6c2d2747c56954` by `scripts/export-regulation.cjs`. Each
   file records its own source and revision.
 - **`crates/vgc-engine-core/src/ps_names.json`**: PS dex display names, base species and
   ability slots, generated from a PS build by `tools/protocol/ps-names.js`. It is compiled
   into `vgc-engine-core` (`ps_teams.rs`).
+- **`crates/vgc-engine-core/src/ps_formats.json`**: PS format names, rules and preview settings,
+  generated from a PS build by `tools/protocol/ps-formats.js`. It is compiled into
+  `vgc-engine-core` (`ps_formats.rs`).
 - **Simulator output used as fixtures**, produced by running PS under a fixed seed with the
   drivers in `tools/` (`ps-golden-driver`, `ps-rng-dump`, `accuracy`, `distribution-test`):
   - `crates/vgc-engine-golden/goldens/*.ps.json`: PS protocol logs and RNG draws
