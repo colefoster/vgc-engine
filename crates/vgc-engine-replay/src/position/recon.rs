@@ -739,12 +739,32 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             (st.atk, st.def, st.spa, st.spd, st.spe) = (v[1], v[2], v[3], v[4], v[5]);
         }
     }
+    fn on_field(b: &mut vgc_engine_core::Battle) -> Vec<&mut vgc_engine_core::Pokemon> {
+        let (p1, p2) = (&mut b.p1, &mut b.p2);
+        [p1, p2].into_iter().flat_map(|sd| {
+            let active = sd.active;
+            sd.team.iter_mut().enumerate().filter(move |(k, m)| active.iter().any(|&x| x as usize == *k) && !m.fainted).map(|(_, m)| m)
+        }).collect()
+    }
     for fx in &tr.pseudo {
         let e = field_elapsed(&view, fx.line).clamp(1, 255) as u8;
         let left = vgc_engine_core::ps_board::remaining(5, e);
         match fx.name.as_str() {
-            "Gravity" => b.gravity_turns = left,
-            "Magic Room" => b.magic_room_turns = left,
+            // The engine marks every mon on the field too (PS reads the
+            // field: sim/pokemon.ts:2196 isGrounded, 888 ignoringItem).
+            "Gravity" => {
+                b.gravity_turns = left;
+                for pm in on_field(&mut b) {
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::GravityGrounded, turns_remaining: 0, payload: 0 });
+                }
+            }
+            "Magic Room" => {
+                b.magic_room_turns = left;
+                for pm in on_field(&mut b) {
+                    pm.item_suppressed = true;
+                    pm.sync_item();
+                }
+            }
             "Wonder Room" => b.wonder_room_turns = left,
             _ => {}
         }

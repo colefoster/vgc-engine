@@ -606,3 +606,14 @@ fn trapped_mons_stay_trapped() {
     let r = after(P1, &[look, &["|faint|p2a: Sableye"]]);
     assert_eq!(payload(mon(&r, SideRef::P1, "Rillaboom"), VolatileKind::Trapped), None);
 }
+
+/// Gravity grounds and Magic Room takes the item of every mon on the field.
+#[test]
+fn gravity_and_magic_room_reach_the_mons() {
+    let r = after(P1, &[&["|-fieldstart|move: Gravity", "|-fieldstart|move: Magic Room|[of] p1a: Rillaboom"]]);
+    for m in ["Rillaboom", "Whimsicott"] {
+        let m = mon(&r, SideRef::P1, m);
+        assert!(m.volatiles.has(VolatileKind::GravityGrounded) && m.item_suppressed);
+    }
+    assert!(!mon(&r, SideRef::P1, "Incineroar").item_suppressed);
+}
