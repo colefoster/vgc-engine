@@ -13944,8 +13944,14 @@ self.trigger_emergency_exits();
                 let stats = crate::ps_events::ps_damage_stat_events(&attacker, move_id, inputs.ssa_physical);
                 self.ps_damage_stat_ties((actor_side, actor_slot), (tside, tslot), stats);
             }
+            let stray = if is_spread && ti + 1 < targets.len() && defender.substitute_hp() > 0 && !attacker_bypasssub && !m.is_sound {
+                self.sub_hit_unaware(&attacker, &defender, (move_id, berry_move_type, m), attacker_breaks_mold, &targets[ti + 1..])
+            } else {
+                None
+            };
+            let (roll_attacker, roll_defender) = stray.as_ref().map_or((&attacker, &defender), |(a, d)| (a, d));
             let (mut dmg, beat_up_ctx_opt) =
-                self.roll_initial_damage(&attacker, &defender, move_id, fixed_damage, inputs, fickle_override, ko_split_hp);
+                self.roll_initial_damage(roll_attacker, roll_defender, move_id, fixed_damage, inputs, fickle_override, ko_split_hp);
             #[cfg(feature = "ps-rng")]
             if fixed_damage.is_none() {
                 self.ps_modify_damage_ties(actor_side, actor_slot, tside, tslot);
@@ -15493,6 +15499,14 @@ self.trigger_emergency_exits();
         // Toxic Boost and Flare Boost are base-power modifiers (damage.rs).
     }
 
+    /// lockon onSourceInvulnerability (data/moves.ts): the user's Lock-On is on
+    /// this target, which no Fly or Dig hides from it.
+    fn locked_on(&self, us: SideRef, usl: u8, ts: SideRef, tslot: u8) -> bool {
+        self.side(us).active_mon(usl as usize)
+            .and_then(|u| u.volatiles.get(crate::pokemon::VolatileKind::LockOn))
+            .is_some_and(|v| self.lock_on_target_is(v.payload, ts, tslot))
+    }
+
     /// hitStepInvulnerabilityEvent for a single-target Status move: a target in
     /// Dig, Fly ... dodges it, unless either side has No Guard, a Poison type
     /// uses Toxic, or the move is Helping Hand (sim/battle-actions.ts:683-704).
@@ -15513,9 +15527,91 @@ self.trigger_emergency_exits();
             return true;
         }
         !toxic_sure
+            && !self.locked_on(actor_side, actor_slot, ts, tslot)
             && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.semi_invuln != 0)
             && !no_guard(ts, tslot)
             && !no_guard(actor_side, actor_slot)
+    }
+
+    /// The onTryHit of an ability that absorbs a move's type, for a Status move
+    /// (data/abilities.ts sapsipper, stormdrain, voltabsorb, ...). TryHit comes
+    /// after ModifyType: Liquid Voice's Sing is Water, a Galvanize Growl Electric
+    /// (sim/battle-actions.ts useMoveInner).
+    fn status_type_absorbed(&mut self, actor_side: SideRef, actor_slot: u8, move_id: u16, m: &data::MoveDef, tside: SideRef, tslot: u8) -> bool {
+        let move_type = self.side(actor_side).active_mon(actor_slot as usize).map_or(m.type_, |a| {
+            crate::damage::move_type_in_ctx(a, move_id, &DamageContext { champions: self.champions, ..DamageContext::default() })
+        });
+        let t_ability = self.side(tside).active_mon(tslot as usize).filter(|t| t.is_alive()).map(|t| t.effective_ability_id());
+        match t_ability {
+            Some(data::ability_id::SAPSIPPER) if move_type == 4 => {
+                self.p_absorb_boost_fx(tside, tslot, data::ability_id::SAPSIPPER, 0, 1);
+                self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
+                true
+            }
+            // Lightning Rod / Storm Drain onTryHit absorb any
+            // Electric / Water move, Status included, for +1 SpA
+            // (data/abilities.ts lightningrod / stormdrain).
+            Some(data::ability_id::LIGHTNINGROD) if move_type == 3 => {
+                self.p_absorb_boost_fx(tside, tslot, data::ability_id::LIGHTNINGROD, 2, 1);
+                self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
+                true
+            }
+            Some(data::ability_id::STORMDRAIN) if move_type == 2 => {
+                self.p_absorb_boost_fx(tside, tslot, data::ability_id::STORMDRAIN, 2, 1);
+                self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
+                true
+            }
+            // onTryHit of the healing and boosting absorbers on a
+            // Status move: Thunder Wave, Soak, Sand Attack,
+            // Will-O-Wisp (data/abilities.ts voltabsorb ...).
+            Some(ab @ (data::ability_id::VOLTABSORB | data::ability_id::WATERABSORB | data::ability_id::DRYSKIN | data::ability_id::EARTHEATER))
+                if move_type == match ab {
+                    data::ability_id::VOLTABSORB => 3,
+                    data::ability_id::EARTHEATER => 8,
+                    _ => 2,
+                } =>
+            {
+                let before = self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp);
+                if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    if !d.volatiles.has(crate::pokemon::VolatileKind::HealBlock) {
+                        let quarter = (d.stats.hp as u32 / 4).max(1) as u16;
+                        d.current_hp = (d.current_hp + quarter).min(d.stats.hp);
+                    }
+                }
+                self.p_absorb_heal(tside, tslot, ab, before, actor_side, actor_slot);
+                true
+            }
+            Some(data::ability_id::MOTORDRIVE) if move_type == 3 => {
+                self.p_absorb_boost_fx(tside, tslot, data::ability_id::MOTORDRIVE, 4, 1);
+                self.apply_boosts(tside, tslot, &[(4, 1)], tside, tslot);
+                true
+            }
+            Some(data::ability_id::WELLBAKEDBODY) if move_type == 1 => {
+                self.p_absorb_boost_fx(tside, tslot, data::ability_id::WELLBAKEDBODY, 1, 2);
+                self.apply_boosts(tside, tslot, &[(1, 2)], tside, tslot);
+                true
+            }
+            // Flash Fire onTryHit absorbs a Fire Status move
+            // (Will-O-Wisp) and starts the flashfire boost
+            // (data/abilities.ts flashfire).
+            Some(data::ability_id::FLASHFIRE) if move_type == 1 => {
+                let permanent_ff = self.champions_v13();
+                if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.volatiles.has(crate::pokemon::VolatileKind::FlashFire)) {
+                    pmon!(self, "-immune", tside, tslot, "|[from] ability: Flash Fire");
+                } else {
+                    pmon!(self, "-start", tside, tslot, "|ability: Flash Fire");
+                }
+                if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    d.volatiles.add(crate::pokemon::Volatile {
+                        kind: crate::pokemon::VolatileKind::FlashFire,
+                        turns_remaining: 0,
+                        payload: crate::pokemon::FLASH_FIRE_PERMANENT * permanent_ff as u32,
+                    });
+                }
+                true
+            }
+            _ => false,
+        }
     }
 
     /// The target's ability TryHit handlers for a Status move (Good as Gold, the
@@ -15565,74 +15661,10 @@ self.trigger_emergency_exits();
         let protected = m.blocked_by_protect
             && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.protect_stops(m));
         if !is_self && !protected {
+            if self.status_type_absorbed(actor_side, actor_slot, move_id, m, tside, tslot) {
+                return true;
+            }
             match t_ability {
-                Some(data::ability_id::SAPSIPPER) if m.type_ == 4 => {
-                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::SAPSIPPER, 0, 1);
-                    self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
-                    return true;
-                }
-                // Lightning Rod / Storm Drain onTryHit absorb any
-                // Electric / Water move, Status included, for +1 SpA
-                // (data/abilities.ts lightningrod / stormdrain).
-                Some(data::ability_id::LIGHTNINGROD) if m.type_ == 3 => {
-                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::LIGHTNINGROD, 2, 1);
-                    self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
-                    return true;
-                }
-                Some(data::ability_id::STORMDRAIN) if m.type_ == 2 => {
-                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::STORMDRAIN, 2, 1);
-                    self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
-                    return true;
-                }
-                // onTryHit of the healing and boosting absorbers on a
-                // Status move: Thunder Wave, Soak, Sand Attack,
-                // Will-O-Wisp (data/abilities.ts voltabsorb ...).
-                Some(ab @ (data::ability_id::VOLTABSORB | data::ability_id::WATERABSORB | data::ability_id::DRYSKIN | data::ability_id::EARTHEATER))
-                    if m.type_ == match ab {
-                        data::ability_id::VOLTABSORB => 3,
-                        data::ability_id::EARTHEATER => 8,
-                        _ => 2,
-                    } =>
-                {
-                    let before = self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp);
-                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-                        if !d.volatiles.has(crate::pokemon::VolatileKind::HealBlock) {
-                            let quarter = (d.stats.hp as u32 / 4).max(1) as u16;
-                            d.current_hp = (d.current_hp + quarter).min(d.stats.hp);
-                        }
-                    }
-                    self.p_absorb_heal(tside, tslot, ab, before, actor_side, actor_slot);
-                    return true;
-                }
-                Some(data::ability_id::MOTORDRIVE) if m.type_ == 3 => {
-                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::MOTORDRIVE, 4, 1);
-                    self.apply_boosts(tside, tslot, &[(4, 1)], tside, tslot);
-                    return true;
-                }
-                Some(data::ability_id::WELLBAKEDBODY) if m.type_ == 1 => {
-                    self.p_absorb_boost_fx(tside, tslot, data::ability_id::WELLBAKEDBODY, 1, 2);
-                    self.apply_boosts(tside, tslot, &[(1, 2)], tside, tslot);
-                    return true;
-                }
-                // Flash Fire onTryHit absorbs a Fire Status move
-                // (Will-O-Wisp) and starts the flashfire boost
-                // (data/abilities.ts flashfire).
-                Some(data::ability_id::FLASHFIRE) if m.type_ == 1 => {
-                    let permanent_ff = self.champions_v13();
-                    if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.volatiles.has(crate::pokemon::VolatileKind::FlashFire)) {
-                        pmon!(self, "-immune", tside, tslot, "|[from] ability: Flash Fire");
-                    } else {
-                        pmon!(self, "-start", tside, tslot, "|ability: Flash Fire");
-                    }
-                    if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-                        d.volatiles.add(crate::pokemon::Volatile {
-                            kind: crate::pokemon::VolatileKind::FlashFire,
-                            turns_remaining: 0,
-                            payload: crate::pokemon::FLASH_FIRE_PERMANENT * permanent_ff as u32,
-                        });
-                    }
-                    return true;
-                }
                 Some(data::ability_id::SOUNDPROOF) if m.is_sound => {
                     pmon!(self, "-immune", tside, tslot, "|[from] ability: Soundproof");
                     return true;
@@ -16839,6 +16871,41 @@ self.trigger_emergency_exits();
         if fell_stinger && !self.p1.is_defeated() && !self.p2.is_defeated() && self.side(side).active_mon(slot as usize).is_some_and(|a| a.is_alive()) {
             self.apply_boosts(side, slot, &[(0, 3)], side, slot);
         }
+    }
+
+    /// Unaware reads `battle.activeTarget` (data/abilities.ts unaware
+    /// onAnyModifyBoost). A Substitute takes its hit in TryPrimaryHit, before
+    /// getSpreadDamage sets that per target, so a spread move still has the last
+    /// target of the accuracy step there (sim/battle-actions.ts hitStepAccuracy):
+    /// that one's Unaware counts, not the Substitute's owner's. `later` are the
+    /// targets after this one.
+    #[inline(never)]
+    fn sub_hit_unaware(
+        &self,
+        attacker: &Pokemon,
+        defender: &Pokemon,
+        (move_id, move_type, m): (u16, u8, &data::MoveDef),
+        breaks_mold: bool,
+        later: &[(SideRef, u8)],
+    ) -> Option<(Pokemon, Pokemon)> {
+        let last = later.iter().rev().filter_map(|&(s, sl)| self.side(s).active_mon(sl as usize)).find(|t| {
+            t.is_alive()
+                && !(m.blocked_by_protect && t.protect_stops(m))
+                && t.semi_invuln == 0
+                && crate::damage::effectiveness_for_attack(attacker, move_id, move_type, t) != crate::damage::TypeEff::Immune
+        })?;
+        let mut pair = (attacker.clone(), defender.clone());
+        // Unaware does nothing else, so a blank ability can stand in for it.
+        for mon in [&mut pair.0, &mut pair.1] {
+            if mon.effective_ability_id() == data::ability_id::UNAWARE {
+                mon.ability_override = data::ability_id::RUNAWAY;
+                mon.sync_ability();
+            }
+        }
+        if last.effective_ability_id() == data::ability_id::UNAWARE && !breaks_mold {
+            pair.0.boosts[..3].fill(0);
+        }
+        Some(pair)
     }
 
     fn apply_single_hit(&mut self, ctx: &mut PerTargetContext, hit_idx: u32) {
@@ -18706,9 +18773,9 @@ self.trigger_emergency_exits();
                 crate::damage::aura_wheel_type(attacker)
             } else if move_id == data::move_id::IVYCUDGEL {
                 crate::damage::ivy_cudgel_type(attacker)
-            } else if m.type_ == 0 || move_id == data::move_id::WEATHERBALL {
+            } else if m.type_ == 0 || m.is_sound || move_id == data::move_id::WEATHERBALL {
                 // ModifyType runs before getMoveTargets' RedirectTarget too:
-                // Weather Ball in rain, Galvanize (sim/battle-actions.ts useMoveInner).
+                // Weather Ball in rain, Galvanize, Liquid Voice (sim/battle-actions.ts useMoveInner).
                 crate::damage::move_type_in_ctx(attacker, move_id, &crate::damage::DamageContext {
                     weather: self.effective_weather(),
                     terrain: self.terrain,
@@ -19736,11 +19803,15 @@ self.trigger_emergency_exits();
             return None;
         }
         let n = self.format().active_count() as u8;
-        (0..n).find(|&slot| {
-            self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
-                mon.is_alive() && matches!(mon.effective_ability_id(), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
+        // Two holders: runEvent reaches the faster one's handler first, and it ends
+        // the event (sim/battle.ts runEvent, speedSort).
+        (0..n)
+            .filter(|&slot| {
+                self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
+                    mon.is_alive() && matches!(mon.effective_ability_id(), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
+                })
             })
-        })
+            .min_by_key(|&slot| std::cmp::Reverse(self.p_res_speed(opp, slot)))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -21177,6 +21248,13 @@ self.trigger_emergency_exits();
             user_recoiled = true;
         }
 
+        // A Substitute's onTryPrimaryHit applies its recoil inside the hit
+        // (data/moves.ts substitute), so the loop's resolveFaints takes a user it
+        // downs before the closing Update.
+        if user_recoiled && self.after_secondary_pending.iter().flatten().any(|p| p.2) {
+            self.ps_note_hit_ko(actor_side, actor_slot);
+        }
+
         // The hit loop's closing eachEvent('Update') comes right after
         // applyRecoilDamage and before afterMoveSecondaryEvent and the
         // targets' EmergencyExit (data/mods/champions/scripts.ts:562-583):
@@ -21212,13 +21290,14 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        for i in target_order.into_iter().map(usize::from) {
+        for (rank, i) in target_order.into_iter().map(usize::from).enumerate() {
             if let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i].take() {
                 hit_targets[n_hit_targets] = (ts, tsl);
                 n_hit_targets += 1;
                 // After the loop's faints and `-hitcount`, so no hit index of its own.
                 self.p_set_hit(255);
-                self.p_tag(crate::protocol::step::AFTER_SECONDARY, ts, tsl);
+                // The handlers run in their holders' Speed order, not the targets'.
+                self.p_tag_rank(crate::protocol::step::AFTER_SECONDARY, rank as u8);
                 // A multi-hit move's Berserk check, once, on the move's total
                 // damage and the HP its Berries left (data/abilities.ts berserk
                 // onAfterMoveSecondary).
@@ -22384,7 +22463,7 @@ self.trigger_emergency_exits();
         for (i, &(ts, tsl)) in tgts.iter().enumerate() {
             let Some(t) = self.side(ts).active_mon(tsl as usize) else { hit[i] = false; continue };
             hit[i] = true;
-            if t.commanding || (t.semi_invuln != 0 && !user_noguard && t.effective_ability_id() != data::ability_id::NOGUARD) {
+            if t.commanding || (t.semi_invuln != 0 && !user_noguard && !self.locked_on(us, usl, ts, tsl) && t.effective_ability_id() != data::ability_id::NOGUARD) {
                 hit[i] = false;
                 self.p_miss(us, usl, ts, tsl);
             }
@@ -22399,6 +22478,10 @@ self.trigger_emergency_exits();
                 }
                 let Some(t) = self.side(ts).active_mon(tsl as usize) else { continue };
                 let ab = t.effective_ability_id();
+                let grass = {
+                    let (types, n) = t.effective_types();
+                    types[..n as usize].contains(&4) || t.added_type == 4
+                };
                 let class = if m.blocked_by_protect && (self.side(ts).conditions.wide_guard_this_turn || t.protect_stops(m)) {
                     0
                 } else if matches!(ab, data::ability_id::MAGICBOUNCE | data::ability_id::OVERCOAT) {
@@ -22444,14 +22527,9 @@ self.trigger_emergency_exits();
                 } else if ab == data::ability_id::SOUNDPROOF && m.is_sound {
                     hit[i] = false;
                     pmon!(self, "-immune", ts, tsl, "|[from] ability: Soundproof");
-                } else if ab == data::ability_id::SAPSIPPER && m.type_ == 4 {
+                } else if (ts, tsl) != (us, usl) && self.status_type_absorbed(us, usl, move_id, m, ts, tsl) {
                     hit[i] = false;
-                    self.p_absorb_boost_fx(ts, tsl, data::ability_id::SAPSIPPER, 0, 1);
-                    self.apply_boosts(ts, tsl, &[(0, 1)], ts, tsl);
-                } else if ab == data::ability_id::OVERCOAT && m.is_powder && (ts, tsl) != (us, usl) && {
-                    let (types, n) = t.effective_types();
-                    !(types[..n as usize].contains(&4) || t.added_type == 4)
-                } {
+                } else if ab == data::ability_id::OVERCOAT && m.is_powder && (ts, tsl) != (us, usl) && !grass {
                     // overcoat onTryHit: a powder move's TryHit, with its own line
                     // (data/abilities.ts overcoat).
                     hit[i] = false;
@@ -22690,10 +22768,21 @@ self.trigger_emergency_exits();
                     None
                 }
             }
-            // foeSide hazards: first eligible foe active reflects.
+            // foeSide hazards: TryHitSide runs on `foes(true)[0]`, so onAllyTryHitSide
+            // asks whether the foe in slot 0 is semi-invulnerable, not the holder, and
+            // the fastest holder reflects (sim/pokemon.ts getMoveTargets,
+            // sim/battle-actions.ts tryMoveHit, data/abilities.ts magicbounce).
             11 => {
+                if self.side(opp).active_mon(0).is_some_and(|t| t.is_alive() && t.semi_invuln != 0) {
+                    return None;
+                }
                 let n = self.format().active_count() as u8;
-                (0..n).find(|&slot| eligible(slot)).map(|slot| (opp, slot))
+                (0..n)
+                    .filter(|&slot| self.side(opp).active_mon(slot as usize).is_some_and(|t| {
+                        t.is_alive() && t.effective_ability_id() == data::ability_id::MAGICBOUNCE
+                    }))
+                    .min_by_key(|&slot| std::cmp::Reverse(self.p_res_speed(opp, slot)))
+                    .map(|slot| (opp, slot))
             }
             _ => None,
         }
@@ -23776,6 +23865,8 @@ self.trigger_emergency_exits();
                     if !blocked {
                         buf[k] = (idx, d);
                         k += 1;
+                    } else {
+                        self.p_drop_blocked(atk_side, atk_slot, &[idx]);
                     }
                 }
                 if k > 0 {
@@ -25845,8 +25936,9 @@ self.trigger_emergency_exits();
                         //     }
                         //   }
                         // Replaces poison/toxic chip with a 1/8 heal.
-                        // Toxic counter does NOT tick (PS returns false
-                        // before the counter increment). Breloom / Gliscor.
+                        // The toxic stage still ticks: tox onResidual raises it
+                        // before this.damage (data/conditions.ts tox), so a holder
+                        // that loses the ability takes the grown damage.
                         // Bulbapedia:
                         // <https://bulbapedia.bulbagarden.net/wiki/Poison_Heal_(Ability)>.
                         let poison_heal = m.effective_ability_id() == data::ability_id::POISONHEAL
@@ -25892,16 +25984,12 @@ self.trigger_emergency_exits();
                         if m.current_hp == 0 {
                             m.fainted = true;
                         }
-                        if matches!(m.status, Status::Toxic) {
-                            // A switch-in clears the counter volatile (PS
-                            // stage = 0); this residual dealt stage 1, so the
-                            // next one is 2, not 0 + 1.
-                            let next = m.toxic_counter().max(1).saturating_add(1).min(15);
-                            m.set_toxic_counter(next);
-                        }
-                    } else if matches!(m.status, Status::Toxic) {
-                        // Magic Guard blocks damage but the toxic counter
-                        // still ticks (PS does the same).
+                    }
+                    if matches!(m.status, Status::Toxic) {
+                        // Poison Heal and Magic Guard stop the damage, not the stage.
+                        // A switch-in clears the counter volatile (PS
+                        // stage = 0); this residual dealt stage 1, so the
+                        // next one is 2, not 0 + 1.
                         let next = m.toxic_counter().max(1).saturating_add(1).min(15);
                         m.set_toxic_counter(next);
                     }
