@@ -802,3 +802,10 @@ fn destiny_bond_is_carried() {
     let has = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Whimsicott").volatiles.has(VolatileKind::DestinyBond);
     assert!(has(&[t]) && !has(&[t, &["|cant|p1b: Whimsicott|flinch"]]));
 }
+
+/// Side conditions act in the order they went up (sim/battle.ts effectOrder).
+#[test]
+fn side_conditions_keep_their_order() {
+    let r = after(P1, &[&["|move|p1a: Rillaboom|Spikes|p2a: Sableye", "|-sidestart|p2: B|Spikes", "|-sidestart|p2: B|move: Stealth Rock", "|-sidestart|p2: B|Spikes"]]);
+    assert_eq!(r.battle.p2.conditions.hazard_order, [2, 1, 0, 0]);
+}

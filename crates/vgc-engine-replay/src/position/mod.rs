@@ -803,6 +803,10 @@ struct Tracker {
     terrain: Option<FieldFx>,
     pseudo: Vec<FieldFx>,
     side_fx: [Vec<FieldFx>; 2],
+    /// The engine's `res_order` and `hazard_order` (side.rs): when each side
+    /// condition started, for the order of their handlers.
+    res_order: [[u8; 6]; 2],
+    hazard_order: [[u8; 4]; 2],
     mega_used: [bool; 2],
     tera_used: [bool; 2],
     turn_lines: Vec<usize>,
@@ -1568,6 +1572,19 @@ impl Tracker {
                         _ => continue,
                     };
                     let fx = p.get(3).map(|s| s.trim_start_matches("move: ").to_string()).unwrap_or_default();
+                    let hazard = ["Stealth Rock", "Spikes", "Toxic Spikes", "Sticky Web"].iter().position(|x| *x == fx);
+                    if let Some(k) = hazard {
+                        let o = &mut self.hazard_order[side];
+                        if tag == "-sideend" {
+                            o[k] = 0;
+                        } else if o[k] == 0 {
+                            o[k] = o.iter().max().unwrap_or(&0) + 1;
+                        }
+                    }
+                    if let (Some(k), "-sidestart") = (["Reflect", "Light Screen", "Safeguard", "Mist", "Tailwind", "Aurora Veil"].iter().position(|x| *x == fx), tag) {
+                        let o = &mut self.res_order[side];
+                        o[k] = o.iter().max().unwrap_or(&0).saturating_add(1);
+                    }
                     if tag == "-sidestart" {
                         let setter = self.last_mover;
                         if !matches!(fx.as_str(), "Spikes" | "Toxic Spikes") {

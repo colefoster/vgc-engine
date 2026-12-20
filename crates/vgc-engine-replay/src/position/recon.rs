@@ -870,6 +870,14 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     let wishes: Vec<_> = tr.wishes.iter().map(|w| (w, view[w.4..].iter().filter(|l| l.as_str() == "|upkeep").count())).filter(|(w, gone)| w.3 || *gone < 2).collect();
     if !tr.futures.is_empty() || !wishes.is_empty() || last_moves[1] != u16::MAX {
         let mut v = serde_json::to_value(&b).map_err(|e| err("board", e.to_string()))?;
+        for (s, key) in ["p1", "p2"].into_iter().enumerate() {
+            // Only an engine built with `ps-rng` has `res_order`.
+            let c = &mut v[key]["conditions"];
+            if c.get("res_order").is_some() {
+                c["res_order"] = json!(tr.res_order[s]);
+            }
+            c["hazard_order"] = json!(tr.hazard_order[s]);
+        }
         // Copycat's move (`battle.lastMove`, sim/battle.ts:384).
         (v["last_move_before"], v["last_move_any"]) = (json!(last_moves[0]), json!(last_moves[1]));
         for ((side, slot, i, healing, _), gone) in wishes {
