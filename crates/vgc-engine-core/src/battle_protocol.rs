@@ -2034,7 +2034,8 @@ impl Battle {
                     if alive(self, t.side, t.slot) && !((t.side != side || tcode == 3) && commanding(self, t.side, t.slot)) {
                         return Some((t.side, t.slot));
                     }
-                    if t.side == side {
+                    // Dragon Darts picks a foe instead (getTarget's smartTarget branch).
+                    if t.side == side && move_id != data::move_id::DRAGONDARTS {
                         // sim/battle.ts getTarget: adjacentAllyOrSelf falls back to
                         // the user when the ally fainted.
                         return Some(if tcode == 3 { (side, slot) } else { (t.side, t.slot) });
@@ -2125,7 +2126,7 @@ impl Battle {
         // (sim/pokemon.ts getMoveTargets retargetLastMove).
         let tcode = self.moves()[move_id as usize].target;
         if matches!(tcode, 5 | 6) && self.format().active_count() > 1 {
-            let on = |b: &Battle, s: SideRef, sl: u8| b.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive());
+            let on = |b: &Battle, s: SideRef, sl: u8| b.listed_target(s, sl);
             let mut list = [(side, slot); 3];
             let mut n = 0;
             if tcode == 5 && on(self, side, slot ^ 1) {
@@ -2171,7 +2172,7 @@ impl Battle {
             && self.format().active_count() > 1
         {
             let foe = side.opposing();
-            let live: Vec<u8> = (0..2u8).filter(|&s| self.side(foe).active_mon(s as usize).is_some_and(|m| m.is_alive())).collect();
+            let live: Vec<u8> = (0..2u8).filter(|&s| self.listed_target(foe, s)).collect();
             if !live.is_empty() {
                 let actor = (match side { SideRef::P1 => 0u8, SideRef::P2 => 2 }) + slot;
                 let key = crate::rng::RngKey { turn: self.turn + 1, actor, target: crate::rng::NO_SLOT, move_id, decision: crate::rng::RngDecision::Range };

@@ -539,11 +539,16 @@ fn neutralizing_gas_holder(m: &crate::pokemon::Pokemon) -> bool {
 
 /// Whether `m`, entering the field, has its (suppressible) ability stopped by an
 /// active Neutralizing Gas, before the switch-in recompute marks it
-/// (sim/pokemon.ts ignoringAbility).
-pub(crate) fn gas_suppresses(battle: &Battle, m: &crate::pokemon::Pokemon) -> bool {
+/// (sim/pokemon.ts ignoringAbility). `lead` is the slot a lead takes at the start
+/// of the battle: Showdown places the leads one by one (sim/battle.ts runAction
+/// 'start'), so only those before it are on the field.
+pub(crate) fn gas_suppresses(battle: &Battle, m: &crate::pokemon::Pokemon, lead: Option<(SideRef, u8)>) -> bool {
     !has_ability_shield(m)
         && [SideRef::P1, SideRef::P2].into_iter().any(|s| {
-            (0..battle.format().active_count()).any(|slot| battle.side(s).active_mon(slot).is_some_and(neutralizing_gas_holder))
+            (0..battle.format().active_count() as u8)
+                .take_while(|&slot| lead != Some((s, slot)))
+                .filter(|_| lead.is_none_or(|(ls, _)| s as u8 <= ls as u8))
+                .any(|slot| battle.side(s).active_mon(slot as usize).is_some_and(neutralizing_gas_holder))
         })
 }
 

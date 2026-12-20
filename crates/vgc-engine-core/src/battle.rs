@@ -1558,7 +1558,7 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some() {
-                    self.illusion_before_switch_in(side, slot);
+                    self.illusion_before_switch_in(side, slot, true);
                 }
             }
         }
@@ -1683,6 +1683,14 @@ impl Battle {
                 }
             }
         }
+    }
+
+    /// A lone switch-in's ability handler, ahead of [`crate::item::on_switch_in`],
+    /// which re-checks the side's Commander pair at its own priority.
+    fn ability_switch_in(&mut self, side: SideRef, slot: u8) {
+        let defer = std::mem::replace(&mut self.defer_commander, true);
+        crate::ability::on_switch_in(self, side, slot);
+        self.defer_commander = defer;
     }
 
     /// A switch-in batch's SwitchIn handler. A positive-priority ability runs
@@ -8168,7 +8176,7 @@ self.trigger_emergency_exits();
                 // Switch-in `onStart` fires immediately as this mon enters
                 // (PS order: hazards — already in do_switch — then ability
                 // then item onStart). Forme changes remain a per-species TBD.
-                crate::ability::on_switch_in(self, side, actor_slot);
+                self.ability_switch_in(side, actor_slot);
                 crate::item::on_switch_in(self, side, actor_slot);
                 // A switched-out source ends Attract at this Update (data/conditions.ts attract onUpdate).
                 self.attract_update();
@@ -8406,6 +8414,7 @@ self.trigger_emergency_exits();
             -(self.side(e.1).active_mon(e.2 as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
         });
         self.defer_white_herb = true;
+        self.defer_commander = true;
         if self.plog() {
             let mut order = [(SideRef::P1, 0u8); 4];
             for (o, &(_, s, sl)) in order.iter_mut().zip(&entered[..n]) {
@@ -8439,6 +8448,10 @@ self.trigger_emergency_exits();
             crate::item::on_switch_in(self, side, slot);
         }
         self.defer_white_herb = false;
+        // Commander's onAnySwitchIn, priority -2 (data/abilities.ts commander).
+        self.defer_commander = false;
+        self.commander_update(SideRef::P1);
+        self.commander_update(SideRef::P2);
         for &(side, slot) in &speed_order.0[..speed_order.1] {
             crate::item::try_consume_white_herb(self, side, slot);
         }
@@ -8822,7 +8835,7 @@ self.trigger_emergency_exits();
         } else {
             return false;
         }
-        self.illusion_before_switch_in(side, actor_slot);
+        self.illusion_before_switch_in(side, actor_slot, false);
         // switchIn's `|switch|` / `|drag|` (sim/battle-actions.ts:145-149).
         self.p_switch_in(side, actor_slot);
         // switchIn queues the runSwitch with insertChoice, which caches the
@@ -9781,7 +9794,7 @@ self.trigger_emergency_exits();
                 self.ps_active_ties(true, "shuffle");
             }
             for &slot in &switched_slots[..n_switched] {
-                crate::ability::on_switch_in(self, side, slot);
+                self.ability_switch_in(side, slot);
                 crate::item::on_switch_in(self, side, slot);
             }
             #[cfg(feature = "ps-rng")]
@@ -9819,7 +9832,7 @@ self.trigger_emergency_exits();
                 }
             }
             for &(side, slot) in &entered[..n_entered] {
-                crate::ability::on_switch_in(self, side, slot);
+                self.ability_switch_in(side, slot);
             }
             for &(side, slot) in &entered[..n_entered] {
                 crate::item::on_switch_in(self, side, slot);
@@ -11083,8 +11096,7 @@ self.trigger_emergency_exits();
             // getRandomTarget), so the future hit pends on THAT slot. A
             // `normal` move may be aimed at the ally too (validTargetLoc).
             let tslot = match ps_pick.or(target) {
-                Some(Target { side, slot }) if side == opp
-                    && self.side(opp).active_mon(slot as usize).is_some_and(|p| p.is_alive()) => slot,
+                Some(Target { side, slot }) if side == opp && self.listed_target(opp, slot) => slot,
                 Some(Target { side, slot }) if side == actor_side && slot != actor_slot
                     && self.side(side).active_mon(slot as usize).is_some_and(|p| p.is_alive()) =>
                 {
@@ -11094,11 +11106,7 @@ self.trigger_emergency_exits();
                 _ => {
                     let n = self.format().active_count() as u8;
                     (0..n)
-                        .find(|&s| {
-                            self.side(opp)
-                                .active_mon(s as usize)
-                                .is_some_and(|p| p.is_alive())
-                        })
+                        .find(|&s| self.listed_target(opp, s))
                         .unwrap_or(0)
                 }
             };
@@ -11184,15 +11192,12 @@ self.trigger_emergency_exits();
             }
             let scr_side = if src_side_byte == 0 { SideRef::P1 } else { SideRef::P2 };
             let scr_slot = src_slot;
-            let attacker_present = self
-                .side(scr_side)
-                .active_mon(scr_slot as usize)
-                .is_some_and(|m| m.is_alive());
+            let attacker_present = self.listed_target(scr_side, scr_slot);
             // Metal Burst / Comeuppance name the slot in onModifyTarget; a fainted
             // occupant makes getMoveTargets pick another foe, and the damage stands
             // (data/moves.ts metalburst, sim/pokemon.ts getMoveTargets).
             let retarget = (!attacker_present && matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE))
-                .then(|| (0..self.format().active_count() as u8).find(|&s| self.side(scr_side).active_mon(s as usize).is_some_and(|m| m.is_alive())))
+                .then(|| (0..self.format().active_count() as u8).find(|&s| self.listed_target(scr_side, s)))
                 .flatten();
             // getMoveTargets then runs RedirectTarget: a foe's Follow Me or Rage
             // Powder takes the move (sim/pokemon.ts getMoveTargets).
@@ -22402,7 +22407,7 @@ self.trigger_emergency_exits();
     /// An active getMoveTargets lists: alive and, in Champions, not commanding
     /// (data/mods/champions/scripts.ts getMoveTargets, Showdown 7aa073fb2).
     /// Elsewhere a commanding Tatsugiri is listed and then missed.
-    fn listed_target(&self, side: SideRef, slot: u8) -> bool {
+    pub(crate) fn listed_target(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && !(self.champions && t.commanding))
     }
 
@@ -23036,7 +23041,7 @@ self.trigger_emergency_exits();
             // Its faint cancelled the slot's queued action (sim/battle.ts
             // faintMessages, queue.cancelAction).
             self.replaced_mid_turn[side as usize][sl.min(1)] = true;
-            crate::ability::on_switch_in(self, side, sl as u8);
+            self.ability_switch_in(side, sl as u8);
             crate::item::on_switch_in(self, side, sl as u8);
         }
     }
@@ -23201,7 +23206,7 @@ self.trigger_emergency_exits();
     /// holder shows the last unfainted mon to its right in `side.pokemon`,
     /// none if it is Terastallized and that mon is an Ogerpon / Terapagos
     /// (data/abilities.ts illusion; sim/battle-actions.ts switchIn).
-    pub(crate) fn illusion_before_switch_in(&mut self, side: SideRef, slot: u8) {
+    pub(crate) fn illusion_before_switch_in(&mut self, side: SideRef, slot: u8, lead: bool) {
         let s = self.side(side);
         let idx = s.active[slot as usize] as usize;
         let Some(m) = s.team.get(idx) else { return };
@@ -23209,7 +23214,7 @@ self.trigger_emergency_exits();
         // 20923d437); a mon without Illusion, or with a suppressed one
         // (Neutralizing Gas), runs no BeforeSwitchIn handler to pick another.
         let mut disguise = 255;
-        if m.effective_ability_id() == data::ability_id::ILLUSION && !crate::ability::gas_suppresses(self, m) {
+        if m.effective_ability_id() == data::ability_id::ILLUSION && !crate::ability::gas_suppresses(self, m, lead.then_some((side, slot))) {
             let n = s.team.len().min(6);
             let alive = |t: u8| s.team.get(t as usize).is_some_and(|t| !t.fainted && t.current_hp > 0);
             if let Some(i) = (slot as usize + 1..n).rev().find(|&i| alive(s.ps_order[i])) {
@@ -23231,7 +23236,7 @@ self.trigger_emergency_exits();
             return false;
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
-        crate::ability::on_switch_in(self, side, slot);
+        self.ability_switch_in(side, slot);
         crate::item::on_switch_in(self, side, slot);
         true
     }
@@ -23696,7 +23701,7 @@ self.trigger_emergency_exits();
         // Shields Down and the item's onStart (-1), then White Herb's
         // onAnySwitchIn (-2) for every holder (data/items.ts whiteherb, grassyseed).
         let defer = std::mem::replace(&mut self.defer_white_herb, true);
-        crate::ability::on_switch_in(self, side, slot);
+        self.ability_switch_in(side, slot);
         self.defer_white_herb = defer;
         self.shields_down_update(side, slot);
         self.defer_white_herb = true;
@@ -27556,11 +27561,13 @@ self.trigger_emergency_exits();
             }
         }
         // Champions: an `adjacentAlly` move (Helping Hand, Coaching ...) has no target
-        // while the partner is commanding, as with no partner: getRandomTarget is null
-        // (data/mods/champions/scripts.ts, Showdown 7aa073fb2).
+        // while the partner is commanding, as with no partner (data/mods/champions/scripts.ts, Showdown 7aa073fb2).
         if m.target == 2 && self.champions && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| t.is_alive() && t.commanding) {
             if self.plog() {
-                if let Some(l) = self.protocol.log_mut() {
+                // A chosen location names the ally (getTarget keeps it).
+                if target.is_some() {
+                    self.p_retarget(actor_side, actor_slot ^ 1);
+                } else if let Some(l) = self.protocol.log_mut() {
                     l.retarget_last_move("null");
                 }
                 self.p_attr("[notarget]");
@@ -27574,7 +27581,7 @@ self.trigger_emergency_exits();
         if m.target == 2 && move_id != data::move_id::HELPINGHAND {
             let ally = actor_slot ^ 1;
             if self.side(actor_side).active_mon(ally as usize).is_some_and(|t| {
-                t.is_alive() && t.semi_invuln != 0 && t.effective_ability_id() != data::ability_id::NOGUARD
+                t.is_alive() && (t.commanding || t.semi_invuln != 0 && t.effective_ability_id() != data::ability_id::NOGUARD)
             }) && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| u.effective_ability_id() != data::ability_id::NOGUARD)
             {
                 self.p_miss(actor_side, actor_slot, actor_side, ally);
@@ -28158,7 +28165,7 @@ self.trigger_emergency_exits();
                 let ally_slot = actor_slot ^ 1;
                 // hitStepInvulnerabilityEvent: an ally in Dig or Fly isn't hit,
                 // unless either has No Guard (data/abilities.ts noguard).
-                if self.side(actor_side).active_mon(ally_slot as usize).is_some_and(|a| a.is_alive() && a.semi_invuln != 0)
+                if self.side(actor_side).active_mon(ally_slot as usize).is_some_and(|a| a.is_alive() && (a.semi_invuln != 0 || a.commanding))
                     && self.status_target_dodges(actor_side, actor_slot, move_id, m, actor_side, ally_slot)
                 {
                     self.p_miss(actor_side, actor_slot, actor_side, ally_slot);
@@ -32296,12 +32303,12 @@ self.trigger_emergency_exits();
                     if missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) {
                         continue;
                     }
-                    if self.side(actor_side).active_mon(slot as usize).is_some_and(|p| p.is_alive()) {
+                    if self.listed_target(actor_side, slot) {
                         self.ps_accuracy_ties(actor_side, actor_slot, actor_side, slot);
                     }
                 }
                 for slot in [actor_slot, actor_slot ^ 1] {
-                    if slot >= n || missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) {
+                    if slot >= n || missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) || !self.listed_target(actor_side, slot) {
                         continue;
                     }
                     if let Some(p) = self.side_mut(actor_side).active_mon_mut(slot as usize) {
@@ -33672,10 +33679,10 @@ fn pressure_extra_pp(
                 // fainted occupant makes getMoveTargets take another foe
                 // (data/moves.ts metalburst, sim/pokemon.ts getLastDamagedBy).
                 let stale = (a.foe_hit_slot - 1) as usize;
-                if battle.side(opp).active_mon(stale).is_some_and(|d| d.is_alive()) {
+                if battle.listed_target(opp, stale as u8) {
                     stale
                 } else {
-                    (0..active_n).find(|&s| battle.side(opp).active_mon(s).is_some_and(|d| d.is_alive())).unwrap_or(usize::MAX)
+                    (0..active_n).find(|&s| battle.listed_target(opp, s as u8)).unwrap_or(usize::MAX)
                 }
             } else if let Some(t) = chosen.filter(|t| t.side == opp) {
                 t.slot as usize
