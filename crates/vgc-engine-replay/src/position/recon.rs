@@ -393,6 +393,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     let mut b = vgc_engine_core::ps_board::position_from_board(&board, &sets_out, &fid, SideRef::P1).map_err(|e| err("board", e))?;
 
     // What a board does not carry.
+    let v13 = b.champions_v13();
     let receiver = [&b.p1, &b.p2].iter().any(|sd| sd.team.iter().any(|m| matches!(data::ABILITIES.get(m.ability_id as usize).map(|a| a.slug), Some("receiver" | "powerofalchemy"))));
     let foe_alive: [Vec<u8>; 2] = [0, 1].map(|side: usize| {
         let foe = if side == 0 { &b.p2 } else { &b.p1 };
@@ -499,6 +500,18 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     let idx = team_orders[ss].iter().position(|&x| x == si).unwrap_or(0) as u32;
                     let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Octolock, turns_remaining: 0, payload: ((ss as u32) << 16) | (slot << 8) | idx });
                 }
+            }
+            if v13 && m.vols.iter().any(|v| v.name == "FLASHFIRE") {
+                // Champions 1.3.0's boost has no End: it outlasts the ability
+                // (data/mods/champions/abilities.ts:140; the engine's
+                // FLASH_FIRE_PERMANENT).
+                pm.volatiles.remove(VolatileKind::FlashFire);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::FlashFire, turns_remaining: 0, payload: 1 });
+            }
+            if m.status == "tox" && m.toxic_ticks == 0 && m.status_line < m.switch_line {
+                // Badly poisoned before it came in: the stage starts over
+                // (data/conditions.ts:151), which the engine keeps as 0.
+                pm.set_toxic_counter(0);
             }
             if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
                 // Payload: layers | Defense gained << 2 | Sp. Def gained << 4.

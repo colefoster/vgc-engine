@@ -1258,7 +1258,8 @@ impl Tracker {
                             }
                         }
                     }
-                    if from.is_some_and(|f| f.ends_with("psn")) && self.mons[side][i].status == "tox" {
+                    // Poison Heal's tick counts up too (data/conditions.ts:155).
+                    if from.is_some_and(|f| f.ends_with("psn") || f == "[from] ability: Poison Heal") && self.mons[side][i].status == "tox" {
                         self.mons[side][i].toxic_ticks += 1;
                     }
                     self.from_reveals(&p, Some((side, i)), tag);

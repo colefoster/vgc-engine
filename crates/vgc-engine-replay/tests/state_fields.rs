@@ -220,3 +220,27 @@ fn stockpile_remembers_the_boosts_it_gave() {
     assert_eq!(of(&[one]), Some(1 | 1 << 2 | 1 << 4));
     assert_eq!(of(&[one, two]), Some(2 | 1 << 2 | 2 << 4));
 }
+
+/// Badly poisoned, a mon that comes in starts at stage 0, which each residual
+/// raises, Poison Heal's too (data/conditions.ts:151-158).
+#[test]
+fn the_toxic_stage_starts_over_on_a_switch_in() {
+    let stage = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Rillaboom").toxic_counter();
+    let tox: &[&str] = &["|move|p2a: Sableye|Toxic|p1a: Rillaboom", "|-status|p1a: Rillaboom|tox", "|-damage|p1a: Rillaboom|94/100 tox|[from] psn"];
+    let out: &[&str] = &["|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+    let back = "|switch|p1a: Rillaboom|Rillaboom, L50|94/100 tox";
+    let tick = "|-damage|p1a: Rillaboom|88/100 tox|[from] psn";
+    let heal = "|-heal|p1a: Rillaboom|100/100 tox|[from] ability: Poison Heal";
+    assert_eq!(stage(&[tox]), 2);
+    assert_eq!(stage(&[tox, out, &[back]]), 0);
+    assert_eq!(stage(&[tox, out, &[back, tick]]), 2);
+    assert_eq!(stage(&[tox, &[heal]]), 3);
+}
+
+/// Champions' Flash Fire boost has no End (data/mods/champions/abilities.ts:140).
+#[test]
+fn flash_fire_s_boost_is_permanent_in_champions() {
+    let p1 = ["Houndoom", "Whimsicott", "Incineroar", "Kingambit"];
+    let r = after(p1, &[&["|move|p2b: Garchomp|Fire Blast|p1a: Houndoom", "|-start|p1a: Houndoom|ability: Flash Fire"]]);
+    assert_eq!(payload(mon(&r, SideRef::P1, "Houndoom"), VolatileKind::FlashFire), Some(1));
+}
