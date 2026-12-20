@@ -681,6 +681,8 @@ struct Mon {
     hit_without_lo: bool,
     /// A two-turn move charged (`-prepare`) and not yet released.
     charging: Option<String>,
+    /// The foe slots whose Pressure the charging move's unnamed target may have.
+    charge_pressure: Option<Vec<usize>>,
     /// The chosen target of its last move (`side * 2 + slot`), if single-target.
     last_target: Option<u8>,
     /// PP used per move during the current stint, and the line each move
@@ -929,6 +931,7 @@ impl Tracker {
         m.stint_status_move = false;
         m.choice_lock = None;
         m.charging = None;
+        m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
         m.trans_pp.clear();
@@ -1178,10 +1181,24 @@ impl Tracker {
                         if from.is_some_and(|f| f.contains("ability: Dancer")) {
                             self.mons[side][i].move_actions += 1;
                         }
+                        // Sleep Talk, Copycat, ... pay for the called move's
+                        // Pressure (callerMoveForPressure,
+                        // sim/battle-actions.ts:540).
+                        if let Some(caller) = from.and_then(|f| f.strip_prefix("[from] move: ").or_else(|| f.strip_prefix("[from] "))) {
+                            let target = p.get(4).and_then(|t| self.mon_by_ident(t));
+                            let extra = self.pressure_extra(side, &slug(mv), target);
+                            if extra > 0 {
+                                self.change_pp(side, i, caller, |used| used + extra);
+                            }
+                        }
                         continue;
                     }
                     let mslug = slug(mv);
                     let target_id = p.get(4).and_then(|t| self.mon_by_ident(t));
+                    if locked {
+                        self.settle_charge(side, i, mv, target_id);
+                    }
+                    self.mons[side][i].charge_pressure = None;
                     self.last_move_slot_target = p.get(4).and_then(|t| parse_ident(t)).and_then(|(ts, sl, _)| sl.map(|sl| (ts, sl)));
                     // Pressure: one more PP per Pressure foe targeted.
                     let extra = if locked { 0 } else { self.pressure_extra(side, &mslug, target_id) };
@@ -1809,6 +1826,8 @@ impl Tracker {
                     if tag == "-anim" {
                         if let Some((s2, i2)) = subject {
                             self.mons[s2][i2].charging = None;
+                            let target = p.get(4).and_then(|t| self.mon_by_ident(t));
+                            self.settle_charge(s2, i2, p.get(3).copied().unwrap_or(""), target);
                         }
                     }
                     self.from_reveals(&p, subject, tag);
@@ -1829,6 +1848,19 @@ impl Tracker {
                 "-prepare" => {
                     if let Some((s2, i2)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
                         self.mons[s2][i2].charging = p.get(3).map(|x| x.to_string());
+                        let single = p.get(3).and_then(|x| move_def(x)).is_some_and(|(_, d)| matches!(d.target, 0 | 4 | 10 | 13));
+                        let foes: Vec<usize> = (0..self.mons[1 - s2].len()).filter(|&j| !self.mons[1 - s2][j].fainted && self.mons[1 - s2][j].active.is_some()).collect();
+                        let slots: Vec<usize> = foes.iter().filter(|&&j| self.has_pressure(1 - s2, j)).filter_map(|&j| self.mons[1 - s2][j].active).collect();
+                        // Called moves charge their caller, if any.
+                        let own = self.action.is_some_and(|a| (a.0, a.1) == (s2, i2) && a.2);
+                        if single && own && !slots.is_empty() {
+                            if slots.len() == foes.len() {
+                                let mv = p.get(3).copied().unwrap_or("").to_string();
+                                self.change_pp(s2, i2, &mv, |used| used + 1);
+                            } else {
+                                self.mons[s2][i2].charge_pressure = Some(slots);
+                            }
+                        }
                     }
                 }
                 "-mustrecharge" => {
@@ -2024,6 +2056,7 @@ impl Tracker {
         r.stall_ok = d.stall_ok;
         r.stall_used_last = d.stall_used_last;
         r.charging = d.charging.clone();
+        r.charge_pressure = d.charge_pressure.clone();
         r.must_recharge = d.must_recharge;
         r.times_attacked = d.times_attacked;
         r.ability_base = Some("Illusion".into());
@@ -2076,6 +2109,21 @@ impl Tracker {
         }
     }
 
+    fn has_pressure(&self, side: usize, i: usize) -> bool {
+        let m = &self.mons[side][i];
+        !m.fainted && m.active.is_some() && !m.ability_off && slug(&self.ability_of(side, i)) == "pressure"
+    }
+
+    /// The charge turn names no target: its Pressure is paid once the release
+    /// (or its `-anim`) does.
+    fn settle_charge(&mut self, side: usize, i: usize, mv: &str, target: Option<(usize, usize)>) {
+        let Some(slots) = self.mons[side][i].charge_pressure.take() else { return };
+        let hit = target.filter(|t| t.0 != side).and_then(|(s, j)| self.mons[s][j].active);
+        if hit.is_some_and(|slot| slots.contains(&slot)) {
+            self.change_pp(side, i, mv, |used| used + 1);
+        }
+    }
+
     fn change_pp(&mut self, side: usize, i: usize, mv: &str, f: impl Fn(u32) -> u32) {
         let m = &mut self.mons[side][i];
         let used = if m.transformed.is_some() {
@@ -2090,11 +2138,12 @@ impl Tracker {
 
     fn pressure_extra(&self, side: usize, mslug: &str, target: Option<(usize, usize)>) -> u32 {
         let foe = 1 - side;
-        let pressure = |i: usize| {
-            let m = &self.mons[foe][i];
-            !m.fainted && m.active.is_some() && m.ability_now.as_deref().or(m.ability_base.as_deref()).is_some_and(|a| slug(a) == "pressure")
-        };
+        let pressure = |i: usize| self.has_pressure(foe, i);
         let Some((_, d)) = move_def(mslug) else { return 0 };
+        // `mustpressure` (sim/pokemon.ts:872): every foe, whatever the target.
+        if matches!(mslug, "imprison" | "snatch" | "spikes" | "stealthrock" | "terablast" | "toxicspikes") {
+            return (0..self.mons[foe].len()).filter(|&i| pressure(i)).count() as u32;
+        }
         match d.target {
             0 | 4 | 10 | 13 => match target {
                 Some((s, i)) if s == foe && pressure(i) => 1,

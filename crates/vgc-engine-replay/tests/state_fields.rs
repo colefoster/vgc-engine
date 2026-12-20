@@ -443,3 +443,30 @@ fn the_toxic_stage_rises_unseen() {
     assert_eq!(stage(&[orb]), 1);
     assert_eq!(stage(&[orb, &[], &[]]), 3);
 }
+
+/// Pressure takes one more PP (sim/battle-actions.ts:543): not once its
+/// holder Mega Evolved into another ability, always from Spikes
+/// (`mustpressure`), from the caller of a called move, and for a charged move
+/// when the release shows whom it aims at.
+#[test]
+fn pressure_s_extra_pp() {
+    let p2 = ["Aerodactyl", "Garchomp", "Rotom-Wash", "Primarina"];
+    let used = |t: &[&[&str]], mv: &str| {
+        let t0: Vec<&str> = ["|-ability|p2a: Aerodactyl|Pressure"].iter().chain(t[0]).copied().collect();
+        let t: Vec<&[&str]> = [&t0[..]].into_iter().chain(t[1..].iter().copied()).collect();
+        let r = at(&game(P1, p2, &t), t.len() as u32 + 1);
+        let m = mon(&r, SideRef::P1, "Rillaboom");
+        let j = m.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == mv).unwrap();
+        m.max_pp(j) - m.pp[j]
+    };
+    let mega: &[&str] = &["|detailschange|p2a: Aerodactyl|Aerodactyl-Mega, L50", "|-mega|p2a: Aerodactyl|Aerodactyl|Aerodactylite"];
+    let wood: &[&str] = &["|move|p1a: Rillaboom|Wood Hammer|p2a: Aerodactyl"];
+    assert_eq!(used(&[wood], "woodhammer"), 2);
+    assert_eq!(used(&[mega, wood], "woodhammer"), 1);
+    assert_eq!(used(&[&["|move|p1a: Rillaboom|Spikes|p2b: Garchomp"]], "spikes"), 2);
+    assert_eq!(used(&[&["|move|p1a: Rillaboom|Sleep Talk|p1a: Rillaboom", "|move|p1a: Rillaboom|Wood Hammer|p2a: Aerodactyl|[from] move: Sleep Talk"]], "sleeptalk"), 2);
+    let charge: &[&str] = &["|move|p1a: Rillaboom|Solar Beam||[still]", "|-prepare|p1a: Rillaboom|Solar Beam"];
+    assert_eq!(used(&[charge], "solarbeam"), 1);
+    assert_eq!(used(&[charge, &["|move|p1a: Rillaboom|Solar Beam|p2a: Aerodactyl|[from] lockedmove"]], "solarbeam"), 2);
+    assert_eq!(used(&[charge, &["|move|p1a: Rillaboom|Solar Beam|p2b: Garchomp|[from] lockedmove"]], "solarbeam"), 1);
+}
