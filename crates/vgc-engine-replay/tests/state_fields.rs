@@ -820,3 +820,20 @@ fn a_replacement_after_a_late_berry() {
     let m = mon(&r, SideRef::P1, "Whimsicott");
     assert_eq!(data::ITEMS[m.consumed_item as usize].slug, "sitrusberry");
 }
+
+/// Locked into a move Copycat called: not in the set, so no position can hold
+/// it. It is refused, and the move does not join the set.
+#[test]
+fn a_called_lock_is_refused() {
+    let call = |mv: &str| ["|move|p1a: Rillaboom|Copycat|p1a: Rillaboom".to_string(), format!("|move|p1a: Rillaboom|{mv}|p2a: Sableye|[from] move: Copycat")];
+    let (sky, rage) = (call("Sky Attack"), call("Outrage"));
+    let charge: &[&str] = &[&sky[0], &sky[1], "|-prepare|p1a: Rillaboom|Sky Attack"];
+    let outrage: &[&str] = &[&rage[0], &rage[1], "|-damage|p2a: Sableye|60/100"];
+    for (t, want) in [(charge, "twoturnmove"), (outrage, "lockedmove")] {
+        let e = reconstruct(&game(P1, P2, &[t]), &ReconOptions::new(2), &Prior::embedded()).err().expect("refused").to_string();
+        assert!(e.contains("unsupported") && e.contains(want), "{e}");
+    }
+    let release: &[&str] = &["|move|p1a: Rillaboom|Sky Attack|p2a: Sableye|[from] lockedmove", "|-damage|p2a: Sableye|60/100"];
+    let r = after(P1, &[charge, release]);
+    assert!(!mon(&r, SideRef::P1, "Rillaboom").moves.iter().any(|&m| m != u16::MAX && data::MOVES[m as usize].slug == "skyattack"));
+}

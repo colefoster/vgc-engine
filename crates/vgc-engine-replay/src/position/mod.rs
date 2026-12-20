@@ -718,6 +718,9 @@ struct Mon {
     /// and whether the one being resolved did.
     rampage: u8,
     rampage_hit: bool,
+    /// The move its last action called, and whether that locked it in.
+    called: Option<String>,
+    called_rampage: bool,
     /// The foe slots whose Pressure the charging move's unnamed target may have.
     charge_pressure: Option<Vec<usize>>,
     /// The chosen target of its last move (`side * 2 + slot`), if single-target.
@@ -1003,6 +1006,7 @@ impl Tracker {
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
         (m.commander, m.protean) = (None, None);
+        (m.called, m.called_rampage) = (None, false);
         m.added_type = None;
         (m.result, m.last_result, m.streak) = (MoveResult::None, MoveResult::None, None);
         (m.ally_switch, m.ate) = ((0, 0), None);
@@ -1054,6 +1058,7 @@ impl Tracker {
                     if tag != "move" || !line.contains("lockedmove") {
                         self.mons[side][i].rampage = 0;
                     }
+                    (self.mons[side][i].called, self.mons[side][i].called_rampage) = (None, false);
                 }
             }
             let asleep_acting = if matches!(tag, "move" | "cant" | "turn") { self.asleep_acting.take() } else { None };
@@ -1264,6 +1269,7 @@ impl Tracker {
                     }
                     self.last_mover = Some((side, i));
                     if called {
+                        self.mons[side][i].called = Some(slug(mv));
                         // Still the mon acting (whose hits count on the others).
                         self.action = Some((side, i, false, false, false));
                         // Dancer runs its copy as an action of its own
@@ -1284,6 +1290,18 @@ impl Tracker {
                         continue;
                     }
                     let mslug = slug(mv);
+                    if locked && self.mons[side][i].transformed.is_none() && !self.mons[side][i].moves.iter().any(|x| slug(x) == mslug) {
+                        // The rest of a move another one called (Copycat,
+                        // Sleep Talk): not one of its own.
+                        self.action = Some((side, i, false, false, false));
+                        let m = &mut self.mons[side][i];
+                        m.move_actions += 1;
+                        m.charging = None;
+                        m.charge_pressure = None;
+                        m.last_move = Some(move_name(mv).unwrap_or(mv).to_string());
+                        m.called = Some(mslug);
+                        continue;
+                    }
                     let target_id = p.get(4).and_then(|t| self.mon_by_ident(t));
                     if locked {
                         self.settle_charge(side, i, mv, target_id);
@@ -1647,6 +1665,7 @@ impl Tracker {
                     if id == "confusion" && arg == "[fatigue]" {
                         // The lock is over.
                         (self.mons[side][i].rampage, self.mons[side][i].rampage_hit) = (0, false);
+                        self.mons[side][i].called = None;
                     }
                     if id == "typechange" {
                         // setType clears it (sim/pokemon.ts setType).
@@ -2419,6 +2438,7 @@ impl Tracker {
                 // running one.
                 m.rampage = if m.rampage_hit { m.rampage + 1 } else { 0 };
             }
+            m.called_rampage |= m.rampage_hit && m.called.as_deref().is_some_and(|x| RAMPAGES.contains(&x));
             m.rampage_hit = false;
             if dmg && hit && !lo {
                 self.mons[s][i].hit_without_lo = true;

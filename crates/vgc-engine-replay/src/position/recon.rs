@@ -91,6 +91,16 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
         for m in &tr.mons[side] {
             if m.active.is_some() && !m.fainted {
                 unsupported.extend(m.unsupported.iter().cloned());
+                // Locked into a move another one called (Copycat, Sleep
+                // Talk): it is not in the mon's set, so the position could
+                // only drop the lock.
+                let own = |mv: &str| m.transformed.is_some() || m.moves.iter().any(|x| slug(x) == slug(mv));
+                if m.charging.as_deref().is_some_and(|mv| !own(mv)) {
+                    unsupported.push("volatile twoturnmove (called)".into());
+                }
+                if m.called_rampage && m.status != "slp" {
+                    unsupported.push("volatile lockedmove (called)".into());
+                }
             }
         }
     }
