@@ -435,7 +435,13 @@ pub(super) fn resolve_set(
         pk(Some(data::TYPE_NAMES[base_def.types[0] as usize].to_string()), Src::Default, None)
     };
 
-    Ok(SetPick { key, species: base_def.name.to_string(), level, gender, nature, spread, sp, ivs, item, ability, moves, tera })
+    // Greninja-Bond shows as Greninja (sim/pokemon.ts getUpdatedDetails); a
+    // sheet names it, and so does its ability, which no other Greninja has.
+    let named_bond = [us.map(|u| &u.species), st.as_ref().map(|(x, _)| &x.species)].into_iter().flatten().any(|x| slug(x) == "greninjabond");
+    let bond = slug(&base) == "greninja" && (named_bond || ability.v.as_deref().is_some_and(|a| slug(a) == "battlebond"));
+    let species = if bond { "Greninja-Bond" } else { base_def.name }.to_string();
+
+    Ok(SetPick { key, species, level, gender, nature, spread, sp, ivs, item, ability, moves, tera })
 }
 
 pub(super) fn request_mon<'a>(r: &'a Value, m: &Mon) -> Option<&'a Value> {
@@ -475,7 +481,10 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
     if let Some(t) = &sp.tera.v {
         set["tera"] = json!(t);
     }
-    let shown = species_def(&m.species).map(|x| x.1.name).unwrap_or(sp.species.as_str());
+    let shown = match species_def(&m.species) {
+        Some((_, d)) if !(d.name == "Greninja" && sp.species == "Greninja-Bond") => d.name,
+        _ => sp.species.as_str(),
+    };
     let status = match m.status.as_str() {
         s @ ("brn" | "par" | "slp" | "frz" | "psn" | "tox") => s,
         _ => "",

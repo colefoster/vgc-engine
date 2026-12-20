@@ -433,6 +433,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             // PS `lastItem` (Recycle, Belch) lasts the active stint: an item
             // used up since the mon last came in. A knocked-off item is not one.
             pm.consumed_item = m.used_item.as_deref().and_then(|x| data::ITEMS.iter().position(|d| d.slug == slug(x))).map(|x| x as u16).unwrap_or(u16::MAX);
+            pm.once_boosts = m.once_boosts;
             // A board skips a fainted mon's PP.
             for (j, v) in board_pp[side][k].as_array().into_iter().flatten().enumerate().take(4) {
                 if let Some(x) = v.as_u64() {

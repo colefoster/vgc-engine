@@ -625,6 +625,8 @@ struct Mon {
     item_changed: bool,
     /// PS `lastItem`: the item it used up (ate, consumed) this stint.
     used_item: Option<String>,
+    /// The engine's once-per-battle flags (`Pokemon::once_boosts`).
+    once_boosts: u8,
     ability_base: Option<String>,
     ability_now: Option<String>,
     moves: Vec<String>,
@@ -1506,6 +1508,17 @@ impl Tracker {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let ab = p.get(3).copied().unwrap_or("").to_string();
                     let from = p.iter().find(|x| x.starts_with("[from]")).copied().unwrap_or("");
+                    // Intrepid Sword, Dauntless Shield and Battle Bond act once
+                    // per battle (data/abilities.ts swordBoost, shieldBoost,
+                    // bondTriggered).
+                    if p.get(4) == Some(&"boost") {
+                        self.mons[side][i].once_boosts |= match slug(&ab).as_str() {
+                            "intrepidsword" => 1,
+                            "dauntlessshield" => 2,
+                            "battlebond" => 4,
+                            _ => 0,
+                        };
+                    }
                     if from.is_empty() {
                         self.reveal_ability(side, i, &ab);
                     } else if let Some(src) = from.strip_prefix("[from] ability: ") {

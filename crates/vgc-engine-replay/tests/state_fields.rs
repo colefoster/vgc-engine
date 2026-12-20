@@ -1,0 +1,76 @@
+//! State a log shows but that is easy to read wrongly: each test is a short
+//! Showdown-style log and the state Showdown has at its end. Showdown lines
+//! are cited at fffbaec2.
+
+use vgc_engine_core::data;
+use vgc_engine_core::{Pokemon, SideRef, VolatileKind};
+use vgc_engine_replay::position::{reconstruct, ReconOptions, Reconstruction, Stop};
+use vgc_engine_replay::prior::Prior;
+
+const P1: [&str; 4] = ["Rillaboom", "Whimsicott", "Incineroar", "Kingambit"];
+const P2: [&str; 4] = ["Sableye", "Garchomp", "Rotom-Wash", "Primarina"];
+
+/// A doubles game with the leads out: `turns[n]` is turn n+1 before its
+/// upkeep, and the log ends at the decision of the turn after the last.
+fn game(p1: [&str; 4], p2: [&str; 4], turns: &[&[&str]]) -> Vec<String> {
+    let mut l: Vec<String> = ["|gametype|doubles", "|player|p1|A", "|player|p2|B", "|gen|9", "|tier|[Gen 9 Champions] VGC 2026 Reg M-D", "|clearpoke"].map(String::from).to_vec();
+    for (s, team) in [("p1", p1), ("p2", p2)] {
+        l.extend(team.iter().map(|m| format!("|poke|{s}|{m}, L50|")));
+    }
+    l.extend(["|teampreview|4", "|teamsize|p1|4", "|teamsize|p2|4", "|start"].map(String::from));
+    for (s, team) in [("p1", p1), ("p2", p2)] {
+        for (slot, m) in ["a", "b"].iter().zip(team) {
+            l.push(format!("|switch|{s}{slot}: {m}|{m}, L50|100/100"));
+        }
+    }
+    l.push("|turn|1".into());
+    for (n, lines) in turns.iter().enumerate() {
+        l.extend(lines.iter().map(|x| x.to_string()));
+        if !lines.contains(&"|upkeep") {
+            l.extend(["|".to_string(), "|upkeep".to_string()]);
+        }
+        l.push(format!("|turn|{}", n + 2));
+    }
+    l
+}
+
+fn at(lines: &[String], turn: u32) -> Reconstruction {
+    reconstruct(lines, &ReconOptions::new(turn), &Prior::embedded()).unwrap_or_else(|e| panic!("turn {turn}: {e}"))
+}
+
+/// The position after every turn of `turns`.
+fn after(p1: [&str; 4], turns: &[&[&str]]) -> Reconstruction {
+    at(&game(p1, P2, turns), turns.len() as u32 + 1)
+}
+
+/// The mon of side `s` whose species is `name` or a forme of it.
+fn mon<'a>(r: &'a Reconstruction, s: SideRef, name: &str) -> &'a Pokemon {
+    r.battle.side(s).team.iter().find(|m| data::SPECIES[m.species_id as usize].name.starts_with(name)).unwrap_or_else(|| panic!("no {name}"))
+}
+
+fn species(m: &Pokemon) -> &'static str {
+    data::SPECIES[m.species_id as usize].name
+}
+
+/// Battle Bond boosts once per battle (data/abilities.ts:364 `bondTriggered`).
+#[test]
+fn battle_bond_is_spent_for_the_battle() {
+    let p1 = ["Greninja", "Whimsicott", "Incineroar", "Kingambit"];
+    let t1: &[&str] = &["|move|p1a: Greninja|Surf|p2a: Sableye", "|-ability|p1a: Greninja|Battle Bond|boost", "|-boost|p1a: Greninja|atk|1", "|-activate|p1a: Greninja|ability: Battle Bond"];
+    let back: &[&str] = &["|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+    assert_eq!(mon(&after(p1, &[t1, back]), SideRef::P1, "Greninja").once_boosts, 4);
+    assert_eq!(mon(&after(p1, &[&[]]), SideRef::P1, "Greninja").once_boosts, 0);
+}
+
+// --- Species and forme -----------------------------------------------------
+
+/// The details text hides it (sim/pokemon.ts:559), the ability names it: only
+/// Greninja-Bond has Battle Bond (data/pokedex.ts:12176).
+#[test]
+fn a_greninja_with_battle_bond_is_greninja_bond() {
+    let p1 = ["Greninja", "Whimsicott", "Incineroar", "Kingambit"];
+    let shown = after(p1, &[&["|move|p1a: Greninja|Surf|p2a: Sableye", "|-activate|p1a: Greninja|ability: Battle Bond"]]);
+    assert_eq!(species(mon(&shown, SideRef::P1, "Greninja")), "Greninja-Bond");
+    let other = after(p1, &[&["|-ability|p1a: Greninja|Torrent"]]);
+    assert_eq!(species(mon(&other, SideRef::P1, "Greninja")), "Greninja");
+}
