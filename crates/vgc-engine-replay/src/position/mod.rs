@@ -538,10 +538,12 @@ fn cut_index(lines: &[String], turn: u32, stop: Stop) -> Result<usize, ReconErro
         Stop::Replace => {
             let u = lines[..t].iter().rposition(|l| l == "|upkeep").ok_or_else(|| err("no replacement stop", format!("no end of turn before turn {turn}")))?;
             let has_switch = at_end || lines[u..t].iter().any(|l| l.starts_with("|switch|") || l.starts_with("|drag|"));
-            // Perish Song's faints come after `|upkeep` (faintMessages at the
-            // end of the residual, sim/battle.ts).
+            // What the turn still shows after `|upkeep`, up to the blank line
+            // before the replacements: Perish Song's faints (faintMessages
+            // at the end of the residual), a berry eaten in the last Update
+            // (sim/battle.ts runAction).
             let switch = lines[u..t].iter().position(|l| l.starts_with("|switch|") || l.starts_with("|drag|")).map_or(t, |x| u + x);
-            let u = lines[u..switch].iter().rposition(|l| l.starts_with("|faint|")).map_or(u, |x| u + x);
+            let u = lines[u..switch].iter().position(|l| l == "|" || l.is_empty()).map_or(u, |x| u + x - 1);
             let fainted = lines[..=u].iter().rev().take_while(|l| !l.starts_with("|turn|")).any(|l| l.starts_with("|faint|"));
             if !has_switch || !fainted {
                 return Err(err("no replacement stop", format!("no faint replacement before turn {turn}")));

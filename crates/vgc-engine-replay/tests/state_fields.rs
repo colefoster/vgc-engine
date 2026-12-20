@@ -809,3 +809,14 @@ fn side_conditions_keep_their_order() {
     let r = after(P1, &[&["|move|p1a: Rillaboom|Spikes|p2a: Sableye", "|-sidestart|p2: B|Spikes", "|-sidestart|p2: B|move: Stealth Rock", "|-sidestart|p2: B|Spikes"]]);
     assert_eq!(r.battle.p2.conditions.hazard_order, [2, 1, 0, 0]);
 }
+
+/// So is a berry eaten in the turn's last Update (sim/battle.ts runAction).
+#[test]
+fn a_replacement_after_a_late_berry() {
+    let t: &[&str] = &["|faint|p1a: Rillaboom", "|", "|upkeep", "|-enditem|p1b: Whimsicott|Sitrus Berry|[eat]", "|", "|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+    let mut o = ReconOptions::new(2);
+    o.stop = Stop::Replace;
+    let r = reconstruct(&game(P1, P2, &[t]), &o, &Prior::embedded()).unwrap();
+    let m = mon(&r, SideRef::P1, "Whimsicott");
+    assert_eq!(data::ITEMS[m.consumed_item as usize].slug, "sitrusberry");
+}
