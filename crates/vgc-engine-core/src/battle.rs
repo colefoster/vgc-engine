@@ -7350,16 +7350,14 @@ self.trigger_emergency_exits();
     }
 
     /// Every active Trace holder's onUpdate (data/abilities.ts trace), but
-    /// those of `unstarted`.
+    /// those of `unstarted`, in eachEvent's Speed order.
     fn trace_updates(&mut self, unstarted: &[(u16, SideRef, u8)]) {
-        let n = self.format().active_count() as u8;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                if !unstarted.iter().any(|u| (u.1, u.2) == (side, slot)) && self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                    m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
-                }) {
-                    crate::ability::trace_update(self, side, slot);
-                }
+        let (order, k) = self.update_event_order();
+        for &(side, slot) in &order[..k] {
+            if !unstarted.iter().any(|u| (u.1, u.2) == (side, slot)) && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
+            }) {
+                crate::ability::trace_update(self, side, slot);
             }
         }
     }

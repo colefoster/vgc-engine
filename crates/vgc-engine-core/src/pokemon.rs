@@ -1811,6 +1811,8 @@ impl Pokemon {
     #[inline]
     pub fn note_move_used(&mut self, slot: u8) {
         self.last_used_move_slot = slot;
+        // Also for an own move that fails at once (Sucker Punch).
+        self.last_called_move = u16::MAX;
         self.last_move_id = if slot == crate::choice::STRUGGLE_MOVE_SLOT {
             data::move_id::STRUGGLE
         } else {
