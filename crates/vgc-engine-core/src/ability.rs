@@ -1822,6 +1822,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 battle.p_damage(foe, fs, &format!("|[from] ability: Bad Dreams|[of] {of}"));
+            } else {
+                battle.ps_focusband_fx(foe, fs);
             }
         }
         return;
@@ -2082,6 +2084,8 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 battle.p_damage(side, slot, &format!("|[from] ability: Solar Power|[of] {of}"));
+            } else {
+                battle.ps_focusband_fx(side, slot);
             }
         }
     }
@@ -2127,6 +2131,8 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
                     if battle.plog() {
                         let of = battle.p_ident(side, slot);
                         battle.p_damage(side, slot, &format!("|[from] ability: Dry Skin|[of] {of}"));
+                    } else {
+                        battle.ps_focusband_fx(side, slot);
                     }
                 }
             }
@@ -2717,8 +2723,9 @@ pub(crate) fn on_damaging_hit_parts(
         let source_live = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive());
         if loaded && source_live {
             battle.ps_damage_event_with(rng, (attacker_side, attacker_slot));
+            let guarded = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(has_magic_guard);
             if let Some(a) = battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize) {
-                if !has_magic_guard(a) {
+                if !guarded {
                     let dmg = (a.stats.hp / 4).max(1);
                     a.current_hp = a.current_hp.saturating_sub(dmg);
                     if a.current_hp == 0 {
@@ -2726,14 +2733,21 @@ pub(crate) fn on_damaging_hit_parts(
                     }
                 }
             }
-            if battle.plog() {
-                let of = battle.p_ident(target_side, target_slot);
-                battle.p_damage(attacker_side, attacker_slot, &format!("|[from] ability: Gulp Missile|[of] {of}"));
+            if guarded {
+                // magicguard onDamage names the ability it stopped (data/abilities.ts).
+                pmon!(battle, "-activate", target_side, target_slot, "|ability: Gulp Missile");
+            } else {
+                // The battle's rng is lent to this call.
+                battle.ps_focusband_fx_with(rng, attacker_side, attacker_slot);
+                if battle.plog() {
+                    let of = battle.p_ident(target_side, target_slot);
+                    battle.p_damage(attacker_side, attacker_slot, &format!("|[from] ability: Gulp Missile|[of] {of}"));
+                }
             }
             let source = battle.side(attacker_side).active_mon(attacker_slot as usize);
             if source.is_some_and(|a| a.is_alive()) {
                 if gorging {
-                    battle.p_status_fx(crate::protocol::StatusFx::Ability(ability_id, target_side as u8, target_slot));
+                    // trySetStatus gets the move as its effect: a plain line.
                     // The holder is the status source (trySetStatus('par',
                     // target)), so the attacker's Synchronize reflects onto it.
                     battle.try_set_status_from_src(
@@ -2755,6 +2769,8 @@ pub(crate) fn on_damaging_hit_parts(
                 }
             }
             battle.gulp_missile_set_forme(target_side, target_slot, data::species_id::CRAMORANT);
+            // formeChange('cramorant', move) (data/abilities.ts gulpmissile).
+            pmon!(battle, "-formechange", target_side, target_slot, "|Cramorant|");
         }
     }
 
@@ -2798,13 +2814,7 @@ pub(crate) fn on_damaging_hit_parts(
                 // Focus Band's onDamage rolls on this damage event too
                 // (data/items.ts focusband). `p_damage` draws it for other
                 // sources, but the battle's rng is lent to this call.
-                #[cfg(feature = "ps-rng")]
-                if rng.is_ps()
-                    && battle.side(attacker_side).active_mon(attacker_slot as usize)
-                        .is_some_and(|a| a.effective_item_id() == data::item_id::FOCUSBAND)
-                {
-                    let _ = rng.ps_random_range("focusband", 0, 10);
-                }
+                battle.ps_focusband_fx_with(rng, attacker_side, attacker_slot);
                 // roughskin / ironbarbs onDamagingHit: damage(..., source=target).
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);

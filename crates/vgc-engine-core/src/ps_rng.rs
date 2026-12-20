@@ -371,6 +371,9 @@ impl PsRng {
                     "crit" | "damage" => phase::DAMAGE * 8 + rank,
                     // spreadDamage's Damage sort, ahead of that target's Focus Band roll.
                     "focusband" | "damage_sort" => phase::DAMAGE * 8 + 4 + rank,
+                    // The user's own band, under Rocky Helmet or Aftermath: the
+                    // DamagingHit step, after every target's secondaries.
+                    "focusband_fx" => prev.max(phase::ABILITY * 8),
                     "selfdrop" => phase::SELF_DROP * 8,
                     // hitStepAccuracy's Accuracy event sort comes just before that
                     // target's roll (sim/battle-actions.ts hitStepAccuracy).

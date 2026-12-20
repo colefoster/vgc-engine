@@ -1244,6 +1244,8 @@ pub fn on_attacker_contact_hit(
                 battle.p_sub(2);
                 battle.p_damage(attacker_side, attacker_slot, &format!("|[from] item: Rocky Helmet|[of] {of}"));
                 battle.p_sub(3);
+            } else {
+                battle.ps_focusband_fx(attacker_side, attacker_slot);
             }
         }
     }
