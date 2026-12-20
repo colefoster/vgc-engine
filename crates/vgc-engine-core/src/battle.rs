@@ -9846,6 +9846,9 @@ self.trigger_emergency_exits();
                 self.ps_active_ties(true, "shuffle");
             }
             for &slot in &switched_slots[..n_switched] {
+                // The move action's Update comes before runSwitch: a Heal Block Baton
+                // Pass handed on sets off Mental Herb (sim/battle.ts runAction,
+                // data/items.ts mentalherb).
                 crate::item::try_consume_mental_herb(self, side, slot);
                 self.ability_switch_in(side, slot);
                 crate::item::on_switch_in(self, side, slot);
@@ -15536,7 +15539,7 @@ self.trigger_emergency_exits();
                 let id = self.protocol.log().map(|l| l.active_move).filter(|&m| m != u16::MAX).map(|m| data::MOVES[m as usize].slug).unwrap_or("");
                 self.p_damage(actor_side, actor_slot, &format!("|[from] {id}"));
             } else {
-                self.ps_focusband_fx(actor_side, actor_slot);
+                self.note_fx_damage(actor_side, actor_slot);
             }
         }
     }
@@ -16685,12 +16688,6 @@ self.trigger_emergency_exits();
         ctx: &PerTargetContext,
         hit_sub: bool,
     ) {
-        // `self: { volatileStatus: 'mustrecharge' }`, added by the first hit's selfDrops
-        // (sim/battle-actions.ts selfDrops). The state is set once the move is over.
-        #[cfg(feature = "ps-rng")]
-        if self.ps_loop_hits == 0 && is_recharge_move(ctx.move_id) {
-            self.ps_try_add_volatile_ties((ctx.actor_side, ctx.actor_slot), (ctx.actor_side, ctx.actor_slot));
-        }
         // Glaive Rush's `self: { volatileStatus: 'glaiverush' }` lands with
         // any hit, a Substitute's included (selfDrops skips only missed
         // targets). PS data/moves.ts glaiverush.
@@ -17360,6 +17357,12 @@ self.trigger_emergency_exits();
         if matches!(ctx.move_id, data::move_id::OUTRAGE | data::move_id::PETALDANCE | data::move_id::THRASH | data::move_id::RAGINGFURY) {
             self.locked_move_self_drop(ctx.actor_side, ctx.actor_slot, ctx.move_id);
         }
+        // `self: { volatileStatus: 'mustrecharge' }`, added by the first hit's selfDrops
+        // (sim/battle-actions.ts selfDrops). The state is set once the move is over.
+        #[cfg(feature = "ps-rng")]
+        if self.ps_loop_hits == 0 && is_recharge_move(ctx.move_id) {
+            self.ps_try_add_volatile_ties((ctx.actor_side, ctx.actor_slot), (ctx.actor_side, ctx.actor_slot));
+        }
         let decision = crate::secondary::should_run_secondary_block(self, &ctx.attacker, m, alive_post, hit_sub);
         self.p_tag(crate::protocol::step::SECONDARY, ctx.tside, ctx.tslot);
         if decision != crate::secondary::SecondaryProcDecision::Skip {
@@ -17741,7 +17744,7 @@ self.trigger_emergency_exits();
                     self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Aftermath|[of] {of}"));
                     self.p_sub(3);
                 } else {
-                    self.ps_focusband_fx(actor_side, actor_slot);
+                    self.note_fx_damage(actor_side, actor_slot);
                 }
             }
         }
@@ -17777,7 +17780,7 @@ self.trigger_emergency_exits();
                     self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Innards Out|[of] {of}"));
                     self.p_sub(3);
                 } else {
-                    self.ps_focusband_fx(actor_side, actor_slot);
+                    self.note_fx_damage(actor_side, actor_slot);
                 }
             }
         }
@@ -20318,6 +20321,8 @@ self.trigger_emergency_exits();
             self.p_move_cancel();
             pmon!(self, "cant", actor_side, actor_slot, "|Focus Punch|Focus Punch");
             // beforeMoveCallback runs before deductPP (sim/battle-actions.ts runMove).
+            // No AfterMove either.
+            self.after_move_user = None;
             return MoveIdentityOutcome::Abort;
         }
 
@@ -20366,6 +20371,8 @@ self.trigger_emergency_exits();
             // gravity onBeforeMove (data/moves.ts gravity condition).
             self.p_move_cancel();
             pmon!(self, "cant", actor_side, actor_slot, "|move: Gravity|{}", m.name);
+            // No AfterMove either.
+            self.after_move_user = None;
             return MoveIdentityOutcome::Abort;
         }
 
@@ -21325,7 +21332,7 @@ self.trigger_emergency_exits();
                     let from = if move_id == data::move_id::CHLOROBLAST { "Recoil" } else { m.slug };
                     self.p_damage(actor_side, actor_slot, &format!("|[from] {from}"));
                 } else {
-                    self.ps_focusband_fx(actor_side, actor_slot);
+                    self.note_fx_damage(actor_side, actor_slot);
                 }
             }
         }
@@ -22581,9 +22588,9 @@ self.trigger_emergency_exits();
             }
         }
         // runEvent('TryHit', targets) sorts every target's handlers by priority
-        // first (sim/battle.ts compareLeftToRightOrder): Wide Guard / Protect (3),
-        // then Magic Bounce / Overcoat (1), then the rest, each across the targets.
-        for pass in 0..3u8 {
+        // first (sim/battle.ts compareLeftToRightOrder): Psychic Terrain / Wide Guard (4),
+        // Protect (3), Magic Bounce / Overcoat (1), then the rest, each across the targets.
+        for pass in 0..4u8 {
             for (i, &(ts, tsl)) in tgts.iter().enumerate() {
                 if !hit[i] {
                     continue;
@@ -22595,14 +22602,14 @@ self.trigger_emergency_exits();
                     types[..n as usize].contains(&4) || t.added_type == 4
                 };
                 let terrain_stops = terrain_stops && ts != us && t.semi_invuln == 0 && t.is_grounded();
-                let class = if terrain_stops {
+                let class = if terrain_stops || (m.blocked_by_protect && self.side(ts).conditions.wide_guard_this_turn) {
                     0
-                } else if m.blocked_by_protect && (self.side(ts).conditions.wide_guard_this_turn || t.protect_stops(m)) {
-                    0
-                } else if matches!(ab, data::ability_id::MAGICBOUNCE | data::ability_id::OVERCOAT) {
+                } else if m.blocked_by_protect && t.protect_stops(m) {
                     1
-                } else {
+                } else if matches!(ab, data::ability_id::MAGICBOUNCE | data::ability_id::OVERCOAT) {
                     2
+                } else {
+                    3
                 };
                 if class != pass {
                     continue;
@@ -23351,7 +23358,6 @@ self.trigger_emergency_exits();
             return false;
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
-        crate::item::try_consume_mental_herb(self, side, slot);
         self.ability_switch_in(side, slot);
         crate::item::on_switch_in(self, side, slot);
         true
@@ -23813,9 +23819,6 @@ self.trigger_emergency_exits();
             }
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
-        // The move action's Update comes before runSwitch: a Heal Block passed on
-        // sets off Mental Herb (sim/battle.ts runAction, data/items.ts mentalherb).
-        crate::item::try_consume_mental_herb(self, side, slot);
         // runSwitch's SwitchIn handlers by priority: the ability (Intimidate),
         // Shields Down and the item's onStart (-1), then White Herb's
         // onAnySwitchIn (-2) for every holder (data/items.ts whiteherb, grassyseed).
@@ -23957,7 +23960,7 @@ self.trigger_emergency_exits();
                     let of = self.p_ident(def_side, def_slot);
                     self.p_damage(atk_side, atk_slot, &format!("|[from] Spiky Shield|[of] {of}"));
                 } else {
-                    self.ps_focusband_fx(atk_side, atk_slot);
+                    self.note_fx_damage(atk_side, atk_slot);
                 }
             }
             protect_variant::BANEFUL => {
@@ -25975,9 +25978,9 @@ self.trigger_emergency_exits();
                         self.p_hp("-heal", source_side, source_slot, "|[silent]");
                     }
                 } else {
-                    self.ps_focusband_fx(target_side, target_slot);
+                    self.note_fx_damage(target_side, target_slot);
                     if ooze && !ooze_guarded {
-                        self.ps_focusband_fx(source_side, source_slot);
+                        self.note_fx_damage(source_side, source_slot);
                     }
                 }
                 self.res_faint_events();
@@ -26134,7 +26137,7 @@ self.trigger_emergency_exits();
                 let now = self.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
                 if !self.plog() {
                     if !poison_heal && now != hp_before_dot {
-                        self.ps_focusband_fx(side, slot);
+                        self.note_fx_damage(side, slot);
                     }
                 } else {
                     if poison_heal {
@@ -26327,7 +26330,7 @@ self.trigger_emergency_exits();
                     let mv = self.p_trap_move(side, slot);
                     self.p_damage(side, slot, &format!("|[from] move: {}|[partiallytrapped]", crate::battle_protocol::move_name(mv)));
                 } else if !magic_guard {
-                    self.ps_focusband_fx(side, slot);
+                    self.note_fx_damage(side, slot);
                 }
             }
             self.res_faint_events();
@@ -31999,7 +32002,7 @@ self.trigger_emergency_exits();
                         let of = self.p_ident(opp, ts);
                         self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Liquid Ooze|[of] {of}"));
                     } else {
-                        self.ps_focusband_fx(actor_side, actor_slot);
+                        self.note_fx_damage(actor_side, actor_slot);
                     }
                 } else if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
@@ -47765,6 +47768,8 @@ mod tests {
         assert!(lost >= (luc_full / 6).max(1),
                 "Rocky Helmet should chip >= 1/6 max HP ({} lost, expected >= {})",
                 lost, luc_full / 6);
+        // Assurance reads this (sim/battle.ts spreadDamage): no log needed.
+        assert!(!b.plog() && b.p1.team[0].hurt_this_turn);
     }
 
     #[test]

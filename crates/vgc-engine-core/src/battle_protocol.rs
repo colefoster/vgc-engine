@@ -472,35 +472,43 @@ impl Battle {
     /// `faintQueue`, sim/battle.ts:2108-2142).
     #[inline(always)]
     pub(crate) fn p_damage(&mut self, side: SideRef, slot: u8, suffix: &str) {
-        // spreadDamage's hurtThisTurn: every damage line, whatever its source.
-        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-            m.hurt_this_turn = m.current_hp > 0;
-        }
-        if !suffix.is_empty() {
-            self.ps_focusband_fx(side, slot);
+        if suffix.is_empty() {
+            self.note_hurt(side, slot);
+        } else {
+            self.note_fx_damage(side, slot);
         }
         if self.plog() {
             self.p_damage_cold(side, slot, suffix);
         }
     }
 
-    /// Focus Band's onDamage rolls on every damage event, and only then checks for a
-    /// lethal move hit (data/items.ts focusband). Move hits roll in
-    /// item::on_before_damage. A caller that builds its `-damage` suffix only while
-    /// logging calls this otherwise, so the stream doesn't depend on the log.
+    /// spreadDamage's hurtThisTurn, set by any damage (sim/battle.ts spreadDamage).
     #[inline(always)]
-    pub(crate) fn ps_focusband_fx(&mut self, _side: SideRef, _slot: u8) {
+    fn note_hurt(&mut self, side: SideRef, slot: u8) {
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.hurt_this_turn = m.current_hp > 0;
+        }
+    }
+
+    /// What damage from anything but a move hit does besides the HP: hurtThisTurn,
+    /// then Focus Band's onDamage, which rolls on every damage event and only then
+    /// checks for a lethal move hit (data/items.ts focusband). Move hits roll in
+    /// item::on_before_damage. A caller that builds its `-damage` suffix only while
+    /// logging calls this otherwise, so nothing depends on the log.
+    #[inline(always)]
+    pub(crate) fn note_fx_damage(&mut self, side: SideRef, slot: u8) {
+        self.note_hurt(side, slot);
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() && self.side(_side).active_mon(_slot as usize).is_some_and(|m| m.effective_item_id() == vgc_engine_data::item_id::FOCUSBAND) {
+        if self.rng.is_ps() && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == vgc_engine_data::item_id::FOCUSBAND) {
             let _ = self.rng.ps_random_range("focusband_fx", 0, 10);
         }
     }
 
-    /// [`Battle::ps_focusband_fx`] on an rng the caller has moved out of the battle.
+    /// [`Battle::note_fx_damage`] on an rng the caller has moved out of the battle.
     #[inline(always)]
-    pub(crate) fn ps_focusband_fx_with(&mut self, rng: &mut crate::rng::Rng, side: SideRef, slot: u8) {
+    pub(crate) fn note_fx_damage_with(&mut self, rng: &mut crate::rng::Rng, side: SideRef, slot: u8) {
         std::mem::swap(&mut self.rng, rng);
-        self.ps_focusband_fx(side, slot);
+        self.note_fx_damage(side, slot);
         std::mem::swap(&mut self.rng, rng);
     }
 

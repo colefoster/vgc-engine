@@ -1819,11 +1819,11 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                     m.fainted = true;
                 }
             }
+            // The battle's rng is lent to this call.
+            battle.note_fx_damage_with(rng, foe, fs);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 battle.p_damage(foe, fs, &format!("|[from] ability: Bad Dreams|[of] {of}"));
-            } else {
-                battle.ps_focusband_fx(foe, fs);
             }
         }
         return;
@@ -2085,7 +2085,7 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
                 let of = battle.p_ident(side, slot);
                 battle.p_damage(side, slot, &format!("|[from] ability: Solar Power|[of] {of}"));
             } else {
-                battle.ps_focusband_fx(side, slot);
+                battle.note_fx_damage(side, slot);
             }
         }
     }
@@ -2132,7 +2132,7 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
                         let of = battle.p_ident(side, slot);
                         battle.p_damage(side, slot, &format!("|[from] ability: Dry Skin|[of] {of}"));
                     } else {
-                        battle.ps_focusband_fx(side, slot);
+                        battle.note_fx_damage(side, slot);
                     }
                 }
             }
@@ -2738,7 +2738,7 @@ pub(crate) fn on_damaging_hit_parts(
                 pmon!(battle, "-activate", target_side, target_slot, "|ability: Gulp Missile");
             } else {
                 // The battle's rng is lent to this call.
-                battle.ps_focusband_fx_with(rng, attacker_side, attacker_slot);
+                battle.note_fx_damage_with(rng, attacker_side, attacker_slot);
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);
                     battle.p_damage(attacker_side, attacker_slot, &format!("|[from] ability: Gulp Missile|[of] {of}"));
@@ -2814,7 +2814,7 @@ pub(crate) fn on_damaging_hit_parts(
                 // Focus Band's onDamage rolls on this damage event too
                 // (data/items.ts focusband). `p_damage` draws it for other
                 // sources, but the battle's rng is lent to this call.
-                battle.ps_focusband_fx_with(rng, attacker_side, attacker_slot);
+                battle.note_fx_damage_with(rng, attacker_side, attacker_slot);
                 // roughskin / ironbarbs onDamagingHit: damage(..., source=target).
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);
