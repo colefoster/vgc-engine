@@ -3783,6 +3783,7 @@ impl Battle {
                 // Choice / Gorilla Tactics lock: only the locked slot is usable.
                 if move_locks & crate::pokemon::MOVE_LOCK_CHOICE != 0
                     && is_move_locker
+                    && active.locked_move_slot() != crate::choice::STRUGGLE_MOVE_SLOT
                     && active.locked_move_slot() as usize != i
                 {
                     continue;
@@ -6684,9 +6685,12 @@ self.trigger_emergency_exits();
                         m.item_id,
                         data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF
                     );
-                    if m.locked_move_slot() != 255
-                        && !choice_item
-                        && m.effective_ability_id() != data::ability_id::GORILLATACTICS
+                    // A lock made by Struggle ends at the next DisableMove too: the
+                    // holder doesn't have that move (data/conditions.ts choicelock).
+                    if m.locked_move_slot() == crate::choice::STRUGGLE_MOVE_SLOT
+                        || m.locked_move_slot() != 255
+                            && !choice_item
+                            && m.effective_ability_id() != data::ability_id::GORILLATACTICS
                     {
                         m.set_locked_move_slot(255);
                     }
@@ -19555,17 +19559,16 @@ self.trigger_emergency_exits();
                     mon.effective_item_id(),
                     data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF
                 ) || mon.effective_ability_id() == data::ability_id::GORILLATACTICS;
-                if choice_item && mon.locked_move_slot() == 255 {
-                    mon.set_locked_move_slot(move_slot);
+                if choice_item {
+                    mon.lock_choice(move_slot);
                 }
             }
         }
         // Choice items AND Gorilla Tactics lock the holder into its first
         // selected move. PS sets Gorilla Tactics' `choiceLock` in
         // `onModifyMove` (data/abilities.ts:1624) the first time a move is
-        // used; we reuse the Choice-item `locked_move_slot` state. Struggle
-        // and Z/Max moves are exempt in PS, but neither is modelled as a
-        // selectable slot here, so the slot-based lock is equivalent.
+        // used; we reuse the Choice-item `locked_move_slot` state, and
+        // `lock_choice` exempts Struggle from Gorilla Tactics' lock.
         // effective_item_id: the item's onModifyMove doesn't run under Magic Room,
         // so nothing locks.
         let is_choice = matches!(
@@ -19587,8 +19590,8 @@ self.trigger_emergency_exits();
         if !skip_pp_deduct {
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 mon.spend_pp(move_slot, 1 + pressure_extra);
-                if is_choice && mon.locked_move_slot() == 255 {
-                    mon.set_locked_move_slot(move_slot);
+                if is_choice {
+                    mon.lock_choice(move_slot);
                 }
                 // Track the most recent move used — Encore reads this when
                 // it lands on a target. PS sim/pokemon.ts updates lastMove
@@ -20377,44 +20380,12 @@ self.trigger_emergency_exits();
         if self.force_move_gate_ok {
             return PreMoveOutcome::Proceed;
         }
-        // choicelock onBeforeMove, priority 12: a move other than the locked one, picked
-        // while Magic Room hid the item, fails once the item is back; no PP is lost
-        // (data/conditions.ts choicelock).
         // A Dancer's copy sits in the lent slot 3: the conditions name their
         // move by id (choicelock / disable `effectState.move`).
         let (dancing, saved3) = (self.dancing, self.called_saved3.0);
         let own_move = move |a: &Pokemon, s: u8| -> u16 {
             if dancing && s == 3 { saved3 } else { a.moves.get(s as usize).copied().unwrap_or(u16::MAX) }
         };
-        if let Some(a) = self.side(actor_side).active_mon(actor_slot as usize) {
-            let other = if dancing { own_move(a, a.locked_move_slot()) != move_id } else { a.locked_move_slot() != move_slot };
-            if a.locked_move_slot() != 255
-                && other
-                && move_id != data::move_id::STRUGGLE
-                && matches!(a.effective_item_id(), data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
-            {
-                if dancing {
-                    // choicelock's addMove names no target and no source effect.
-                    let called = std::mem::replace(&mut self.called_from, u16::MAX);
-                    self.dancing = false;
-                    self.p_move_announce(actor_side, actor_slot, move_id, attacker, None);
-                    self.dancing = true;
-                    self.called_from = called;
-                } else {
-                    // Not lockedmove's or a calling move's `[from]` either: a
-                    // locked Outrage meets the old lock once Magic Room ends.
-                    let mut unlocked = attacker.clone();
-                    unlocked.lockin_turns = 0;
-                    unlocked.charging_turns = 0;
-                    let called = std::mem::replace(&mut self.called_from, u16::MAX);
-                    self.p_move_announce(actor_side, actor_slot, move_id, &unlocked, target);
-                    self.called_from = called;
-                }
-                self.p_attr("[still]");
-                pmon!(self, "-fail", actor_side, actor_slot);
-                return PreMoveOutcome::Abort;
-            }
-        }
         // chillyreception's onBeforeMove (priority 100) prints `-prepare`
         // ahead of every other BeforeMove handler (data/moves.ts:2410-2416).
         if move_id == data::move_id::CHILLYRECEPTION {
@@ -20738,7 +20709,39 @@ self.trigger_emergency_exits();
                 return PreMoveOutcome::Abort;
             }
         }
-        // choicelock onBeforeMove (priority 0): a holder whose Choice item is
+        // choicelock onBeforeMove (no priority, so after the status gates): a move
+        // other than the locked one, picked while Magic Room hid the item, fails
+        // once the item is back; no PP is lost (data/conditions.ts choicelock).
+        if let Some(a) = self.side(actor_side).active_mon(actor_slot as usize) {
+            let other = if dancing { own_move(a, a.locked_move_slot()) != move_id } else { a.locked_move_slot() != move_slot };
+            if a.locked_move_slot() != 255
+                && other
+                && move_id != data::move_id::STRUGGLE
+                && matches!(a.effective_item_id(), data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
+            {
+                if dancing {
+                    // choicelock's addMove names no target and no source effect.
+                    let called = std::mem::replace(&mut self.called_from, u16::MAX);
+                    self.dancing = false;
+                    self.p_move_announce(actor_side, actor_slot, move_id, attacker, None);
+                    self.dancing = true;
+                    self.called_from = called;
+                } else {
+                    // Not lockedmove's or a calling move's `[from]` either: a
+                    // locked Outrage meets the old lock once Magic Room ends.
+                    let mut unlocked = attacker.clone();
+                    unlocked.lockin_turns = 0;
+                    unlocked.charging_turns = 0;
+                    let called = std::mem::replace(&mut self.called_from, u16::MAX);
+                    self.p_move_announce(actor_side, actor_slot, move_id, &unlocked, target);
+                    self.called_from = called;
+                }
+                self.p_attr("[still]");
+                pmon!(self, "-fail", actor_side, actor_slot);
+                return PreMoveOutcome::Abort;
+            }
+        }
+        // choicelock onBeforeMove: a holder whose Choice item is
         // gone (Trick, Knock Off) drops the lock as it moves, so the next
         // DisableMove has no choicelock handler (data/conditions.ts choicelock).
         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {

@@ -2193,7 +2193,8 @@ impl Pokemon {
     /// onModifyMove (sim/battle-actions.ts useMoveInner, data/items.ts choicescarf).
     pub(crate) fn lock_choice(&mut self, move_slot: u8) {
         let choice = matches!(self.effective_item_id(), data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
-            || self.effective_ability_id() == data::ability_id::GORILLATACTICS;
+            // gorillatactics onModifyMove skips Struggle (data/abilities.ts).
+            || self.effective_ability_id() == data::ability_id::GORILLATACTICS && move_slot != crate::choice::STRUGGLE_MOVE_SLOT;
         if choice && self.locked_move_slot() == 255 {
             self.set_locked_move_slot(move_slot);
         }

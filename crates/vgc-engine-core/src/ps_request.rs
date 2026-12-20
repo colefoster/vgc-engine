@@ -526,7 +526,7 @@ impl Battle {
             return Some(true);
         }
         if (is_choice || m.effective_ability_id() == data::ability_id::GORILLATACTICS)
-            && m.locked_move_slot() != 255
+            && !matches!(m.locked_move_slot(), 255 | crate::choice::STRUGGLE_MOVE_SLOT)
             && m.locked_move_slot() as usize != i
         {
             return Some(true);
