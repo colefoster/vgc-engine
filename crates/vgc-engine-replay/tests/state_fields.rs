@@ -617,3 +617,21 @@ fn gravity_and_magic_room_reach_the_mons() {
     }
     assert!(!mon(&r, SideRef::P1, "Incineroar").item_suppressed);
 }
+
+/// A Wish lands at the end of the next turn; a Healing Wish waits for the
+/// slot's next mon (data/moves.ts wish, healingwish).
+#[test]
+fn a_pending_wish_is_carried() {
+    let state = |t: &[&[&str]]| serde_json::to_value(&after(P1, t).battle).unwrap();
+    let wish: &[&str] = &["|move|p1b: Whimsicott|Wish|p1b: Whimsicott"];
+    let v = state(&[wish]);
+    assert_eq!(v["wish_pending"][0][1]["turns"], 1);
+    assert!(v["wish_pending"][0][1]["heal"].as_u64().unwrap() > 60);
+    assert!(state(&[wish, &[]])["wish_pending"][0][1].is_null());
+    assert!(state(&[&["|move|p1b: Whimsicott|Wish|p1b: Whimsicott", "|-fail|p1b: Whimsicott"]])["wish_pending"][0][1].is_null());
+    let hw: &[&str] = &["|move|p1b: Whimsicott|Healing Wish|p1b: Whimsicott", "|faint|p1b: Whimsicott", "|upkeep", "|", "|switch|p1b: Incineroar|Incineroar, L50|100/100"];
+    let mut o = ReconOptions::new(2);
+    o.stop = Stop::Replace;
+    let r = reconstruct(&game(P1, P2, &[hw]), &o, &Prior::embedded()).unwrap();
+    assert_eq!(serde_json::to_value(&r.battle).unwrap()["healing_wish"][0][1], true);
+}

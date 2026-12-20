@@ -778,6 +778,8 @@ struct Tracker {
     /// Pending Future Sight / Doom Desire hits: (target side, target slot,
     /// source (side, mon), move, line).
     futures: Vec<(usize, usize, (usize, usize), String, usize)>,
+    /// Wish and Healing Wish on a slot: (side, slot, user, Healing Wish, line).
+    wishes: Vec<(usize, usize, usize, bool, usize)>,
     stat_log: Vec<StatOp>,
     lines: Vec<String>,
     unsupported: Vec<String>,
@@ -1192,6 +1194,12 @@ impl Tracker {
                         (f == "round" && me == "round") || (f.ends_with("pledge") && me.ends_with("pledge"))
                     });
                     let called = from.is_some() && !locked && !pulled;
+                    let wish = slug(mv);
+                    if matches!(wish.as_str(), "wish" | "healingwish") && !p.contains(&"[still]") && !lines.get(li + 1).is_some_and(|l| l.starts_with("|-fail|")) {
+                        if let Some(slot) = self.mons[side][i].active {
+                            self.wishes.push((side, slot, i, wish == "healingwish", li));
+                        }
+                    }
                     self.last_mover = Some((side, i));
                     if called {
                         // Still the mon acting (whose hits count on the others).
@@ -1338,6 +1346,10 @@ impl Tracker {
                         self.set_hp(side, i, hp, exact_side);
                     }
                     let from = p.iter().skip(4).find(|x| x.starts_with("[from]")).copied();
+                    if from == Some("[from] move: Healing Wish") {
+                        let slot = self.mons[side][i].active;
+                        self.wishes.retain(|w| !(w.3 && w.0 == side && Some(w.1) == slot));
+                    }
                     if tag == "-damage" && from.is_none() {
                         if self.action.is_none_or(|a| (a.0, a.1) != (side, i)) {
                             // Every hit of the move counts once one lands on

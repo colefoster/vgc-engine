@@ -783,8 +783,20 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     // Future Sight / Doom Desire: the target slot's pending hit (3 end-of-turn
     // ticks from the use). Set through the snapshot form: the field is the
     // engine's own.
-    if !tr.futures.is_empty() {
+    let wishes: Vec<_> = tr.wishes.iter().map(|w| (w, view[w.4..].iter().filter(|l| l.as_str() == "|upkeep").count())).filter(|(w, gone)| w.3 || *gone < 2).collect();
+    if !tr.futures.is_empty() || !wishes.is_empty() {
         let mut v = serde_json::to_value(&b).map_err(|e| err("board", e.to_string()))?;
+        for ((side, slot, i, healing, _), gone) in wishes {
+            let Some(k) = team_orders[*side].iter().position(|x| x == i) else { continue };
+            if *healing {
+                // Waits for a mon that needs it (data/moves.ts healingwish).
+                v["healing_wish"][*side][*slot] = json!(true);
+            } else {
+                // Half the user's HP at the end of the next turn
+                // (data/moves.ts wish).
+                v["wish_pending"][*side][*slot] = json!({"turns": 2 - gone, "heal": b.side(side_ref(*side)).team[k].stats.hp / 2});
+            }
+        }
         for (ts, tslot, (ss, si), mv, line) in &tr.futures {
             let turns = 3 - (field_elapsed(&view, *line) - 1).clamp(0, 2);
             let src = team_orders[*ss].iter().position(|x| x == si).unwrap_or(0);
