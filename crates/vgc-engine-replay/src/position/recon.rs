@@ -558,6 +558,27 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind, turns_remaining: turns, payload: ((ss as u32) << 16) | (slot << 8) | idx });
                 }
             }
+            for v in m.vols.iter().filter(|v| matches!(v.name.as_str(), "?PARTIALTRAP" | "?TRAPPED")) {
+                let src = v.arg.split_once(',').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
+                let Some((ss, si)) = src else { continue };
+                // The trap ends when its source leaves or faints (`trapped` is
+                // linked to it; data/conditions.ts:238 for the other).
+                let source = &tr.mons[ss][si];
+                let Some(slot) = source.active.filter(|_| !source.fainted && source.switch_line < v.line) else { continue };
+                let Some(idx) = team_orders[ss].iter().position(|&x| x == si) else { continue };
+                if v.name == "?TRAPPED" {
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Trapped, turns_remaining: 0, payload: ((ss as u32) << 16) | idx as u32 });
+                } else {
+                    // 5 or 6 residuals, the last without damage
+                    // (data/conditions.ts:225); which one is hidden. The
+                    // engine's payload: turns left | side << 8 | slot << 16 |
+                    // Binding Band << 23 | team index << 24.
+                    let gone = view[v.line..].iter().filter(|l| l.as_str() == "|upkeep").count() as u32;
+                    let band = picks[ss][idx].item.v.as_deref().is_some_and(|x| slug(x) == "bindingband");
+                    let payload = 5u32.saturating_sub(gone).max(1) | (ss as u32) << 8 | (slot as u32) << 16 | (band as u32) << 23 | (idx as u32) << 24;
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::PartialTrap, turns_remaining: 0, payload });
+                }
+            }
             if v13 && m.vols.iter().any(|v| v.name == "FLASHFIRE") {
                 // Champions 1.3.0's boost has no End: it outlasts the ability
                 // (data/mods/champions/abilities.ts:140; the engine's

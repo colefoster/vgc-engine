@@ -588,3 +588,21 @@ fn outrage_locks_the_user_in() {
     assert_eq!(lock(&[miss]), (0, None));
     assert_eq!(lock(&[hit, &["|cant|p1a: Garchomp|flinch"]]), (0, None));
 }
+
+// --- Traps -----------------------------------------------------------------
+
+/// A binding move (data/conditions.ts:222) and Mean Look's `trapped`
+/// (data/conditions.ts:208) hold their target while their user is there.
+#[test]
+fn trapped_mons_stay_trapped() {
+    let bind: &[&str] = &["|move|p2a: Sableye|Fire Spin|p1a: Rillaboom", "|-damage|p1a: Rillaboom|90/100", "|-activate|p1a: Rillaboom|move: Fire Spin|[of] p2a: Sableye"];
+    let r = after(P1, &[bind]);
+    assert_eq!(payload(mon(&r, SideRef::P1, "Rillaboom"), VolatileKind::PartialTrap), Some(4 | 1 << 8));
+    let r = after(P1, &[bind, &["|-end|p1a: Rillaboom|Fire Spin|[partiallytrapped]"]]);
+    assert_eq!(payload(mon(&r, SideRef::P1, "Rillaboom"), VolatileKind::PartialTrap), None);
+    let look: &[&str] = &["|move|p2a: Sableye|Mean Look|p1a: Rillaboom", "|-activate|p1a: Rillaboom|trapped"];
+    let r = after(P1, &[look]);
+    assert_eq!(payload(mon(&r, SideRef::P1, "Rillaboom"), VolatileKind::Trapped), Some(1 << 16));
+    let r = after(P1, &[look, &["|faint|p2a: Sableye"]]);
+    assert_eq!(payload(mon(&r, SideRef::P1, "Rillaboom"), VolatileKind::Trapped), None);
+}

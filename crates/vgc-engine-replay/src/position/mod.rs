@@ -595,8 +595,11 @@ fn board_volatile(id: &str) -> Option<&'static str> {
 /// Moves that lock their user in for two or three turns (`lockedmove`).
 const RAMPAGES: [&str; 4] = ["outrage", "petaldance", "thrash", "ragingfury"];
 
+/// Moves that bind their target (`partiallytrapped`).
+const BINDS: [&str; 10] = ["bind", "clamp", "firespin", "infestation", "magmastorm", "sandtomb", "snaptrap", "thundercage", "whirlpool", "wrap"];
+
 /// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
-const NO_COPY: [&str; 14] = ["?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
+const NO_COPY: [&str; 15] = ["?TRAPPED", "?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
 
 #[derive(Debug, Clone)]
 struct Vol {
@@ -1664,6 +1667,10 @@ impl Tracker {
                         self.stat_op(li, "powertrick", (side, i), None, String::new());
                     }
                     let m = &mut self.mons[side][i];
+                    if p.iter().any(|x| *x == "[partiallytrapped]") {
+                        m.vols.retain(|v| v.name != "?PARTIALTRAP");
+                        continue;
+                    }
                     if id == "substitute" {
                         m.sub = false;
                         if let Some(a) = self.action.filter(|a| (a.0, a.1) != (side, i)) {
@@ -1818,6 +1825,20 @@ impl Tracker {
                             // (sim/battle-actions.ts:841).
                             let m = &mut self.mons[side][i];
                             (m.stall_count, m.stall_used, m.stall_ok) = (0, false, false);
+                        }
+                        // Both binding effects name their source, or it is the
+                        // move's user (its target, for the user itself).
+                        let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                        let bind = lbl.strip_prefix("move: ").is_some_and(|mv| BINDS.contains(&slug(mv).as_str()));
+                        if bind || *lbl == "trapped" {
+                            let user = self.action.map(|a| (a.0, a.1));
+                            let src = of.or(if user == Some((side, i)) { self.last_move_slot_target.and_then(|(s, sl)| self.slots[s][sl]).map(|x| (1 - side, x)) } else { user });
+                            let name = if bind { "?PARTIALTRAP" } else { "?TRAPPED" };
+                            if let Some((s2, i2)) = src {
+                                let m = &mut self.mons[side][i];
+                                m.vols.retain(|v| v.name != name);
+                                m.vols.push(Vol { name: name.into(), line: li, arg: format!("{s2},{i2}") });
+                            }
                         }
                         // PP taken or given back, each named with its move.
                         if let Some(mv) = p.get(4) {
