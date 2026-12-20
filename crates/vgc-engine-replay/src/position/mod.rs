@@ -691,6 +691,8 @@ struct Mon {
     hit_without_lo: bool,
     /// A two-turn move charged (`-prepare`) and not yet released.
     charging: Option<String>,
+    /// Ally Switches that worked in a row, and the line of the last.
+    ally_switch: (u32, usize),
     /// The Tatsugiri that went into this Dondozo's mouth (Commander).
     commander: Option<usize>,
     /// Protean or Libero changed its type while it had this ability (`None`
@@ -956,6 +958,7 @@ impl Tracker {
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
         (m.commander, m.protean) = (None, None);
+        m.ally_switch = (0, 0);
         m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
@@ -1201,6 +1204,9 @@ impl Tracker {
                         (f == "round" && me == "round") || (f.ends_with("pledge") && me.ends_with("pledge"))
                     });
                     let called = from.is_some() && !locked && !pulled;
+                    if slug(mv) == "allyswitch" && lines.get(li + 1).is_some_and(|l| l.starts_with("|-fail|") && !l.contains("move: Ally Switch")) {
+                        self.mons[side][i].ally_switch = (0, 0);
+                    }
                     let wish = slug(mv);
                     if matches!(wish.as_str(), "wish" | "healingwish") && !p.contains(&"[still]") && !lines.get(li + 1).is_some_and(|l| l.starts_with("|-fail|")) {
                         if let Some(slot) = self.mons[side][i].active {
@@ -2014,6 +2020,11 @@ impl Tracker {
                         self.mons[side][o].active = Some(from);
                     }
                     self.ally_swaps.push(side);
+                    if line.contains("[from] move: Ally Switch") {
+                        let m = &mut self.mons[side][i];
+                        let gone = lines[m.ally_switch.1..li].iter().filter(|l| l.as_str() == "|upkeep").count();
+                        m.ally_switch = (if m.ally_switch.0 > 0 && gone < 2 { m.ally_switch.0 + 1 } else { 1 }, li);
+                    }
                     self.switches.push((side, usize::MAX, 0));
                 }
                 "upkeep" => {

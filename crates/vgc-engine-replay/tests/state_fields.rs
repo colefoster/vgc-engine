@@ -684,3 +684,18 @@ fn a_future_sight_is_over_after_three_turns() {
     assert_eq!(state(3, &[t, &[]])["turns"], 1);
     assert!(state(4, &[t, &[], &["|-hint|Future Sight did not hit because the target is fainted."]]).is_null());
 }
+
+// --- What the next turn depends on -----------------------------------------
+
+/// Ally Switch again at once works one time in 3 (data/moves.ts allyswitch).
+#[test]
+fn ally_switch_in_a_row() {
+    let swap: &[&str] = &["|move|p1b: Whimsicott|Ally Switch|p1b: Whimsicott", "|swap|p1b: Whimsicott|0|[from] move: Ally Switch"];
+    let back: &[&str] = &["|move|p1a: Whimsicott|Ally Switch|p1a: Whimsicott", "|swap|p1a: Whimsicott|1|[from] move: Ally Switch"];
+    let fail: &[&str] = &["|move|p1a: Whimsicott|Ally Switch||[still]", "|-fail|p1a: Whimsicott"];
+    let chance = |t: &[&[&str]]| payload(mon(&after(P1, t), SideRef::P1, "Whimsicott"), VolatileKind::AllySwitch);
+    assert_eq!(chance(&[swap]), Some(3));
+    assert_eq!(chance(&[swap, back]), Some(9));
+    assert_eq!(chance(&[swap, fail]), None);
+    assert_eq!(chance(&[swap, &[]]), None);
+}

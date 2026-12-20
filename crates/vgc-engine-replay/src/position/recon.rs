@@ -546,6 +546,13 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 pm.lockin_turns = 1;
                 pm.lockin_move_slot = slot as u8;
             }
+            let upkeeps = |line: usize| view[line..].iter().filter(|l| l.as_str() == "|upkeep").count();
+            if m.ally_switch.0 > 0 && upkeeps(m.ally_switch.1) < 2 {
+                // Used again at once it works one time in 3, then 9, ...
+                // (data/moves.ts allyswitch, duration 2).
+                let chance = 3u32.saturating_pow(m.ally_switch.0).min(729);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::AllySwitch, turns_remaining: 2 - upkeeps(m.ally_switch.1) as u8, payload: chance });
+            }
             for (name, kind) in [("LEECHSEED", VolatileKind::LeechSeed), ("ATTRACT", VolatileKind::Attract)] {
                 // Who seeded or charmed it: the board builder takes the first foe.
                 let Some(v) = m.vols.iter().find(|v| v.name == name) else { continue };
