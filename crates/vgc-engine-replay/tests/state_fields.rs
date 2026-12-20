@@ -345,6 +345,8 @@ fn stored_stats_changed_by_moves() {
     let r = after(P1, &[split, &["|switch|p1a: Incineroar|Incineroar, L50|100/100"]]);
     assert_eq!(mon(&r, SideRef::P1, "Rillaboom").stats.atk, rilla.atk);
     assert_eq!(mon(&r, SideRef::P2, "Sableye").stats.atk, (rilla.atk + sab.atk) / 2);
+    let shift = after(P1, &[&["|-start|p1a: Rillaboom|Power Shift"]]);
+    assert_eq!(mon(&shift, SideRef::P1, "Rillaboom").stats.atk, rilla.def);
     let (on, off) = ("|-start|p1a: Rillaboom|Power Trick", "|-end|p1a: Rillaboom|Power Trick");
     let r = after(P1, &[&[on]]);
     let m = mon(&r, SideRef::P1, "Rillaboom");

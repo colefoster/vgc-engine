@@ -1101,7 +1101,7 @@ impl Tracker {
                             m.unsupported = out.unsupported.into_iter().filter(|u| u != "volatile autotomize").collect();
                             m.ability_off = out.ability_off;
                             m.vols = out.vols.into_iter().filter(|v| !NO_COPY.contains(&v.name.as_str()) && !v.name.starts_with("PROTOSYNTHESIS") && !v.name.starts_with("QUARKDRIVE")).collect();
-                            if m.vols.iter().any(|v| v.name == "?powertrick") {
+                            for _ in 0..m.vols.iter().filter(|v| matches!(v.name.as_str(), "?powertrick" | "?powershift")).count() {
                                 // Its onCopy swaps the new mon's stats.
                                 self.stat_op(li, "powertrick", (side, i), None, String::new());
                             }
@@ -1553,8 +1553,8 @@ impl Tracker {
                         self.mons[side][i].sub_from = None;
                         continue;
                     }
-                    if id == "powertrick" {
-                        self.mons[side][i].vols.push(Vol { name: "?powertrick".into(), line: li, arg: String::new() });
+                    if id == "powertrick" || id == "powershift" {
+                        self.mons[side][i].vols.push(Vol { name: format!("?{id}"), line: li, arg: String::new() });
                         self.stat_op(li, "powertrick", (side, i), None, String::new());
                         continue;
                     }
@@ -1639,7 +1639,7 @@ impl Tracker {
                     }
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let low = label.to_ascii_lowercase();
-                    if id == "powertrick" {
+                    if id == "powertrick" || id == "powershift" {
                         // Its second use swaps them back (data/moves.ts powertrick onEnd).
                         self.stat_op(li, "powertrick", (side, i), None, String::new());
                     }
