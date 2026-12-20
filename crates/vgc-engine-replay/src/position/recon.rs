@@ -393,7 +393,10 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     let mut b = vgc_engine_core::ps_board::position_from_board(&board, &sets_out, &fid, SideRef::P1).map_err(|e| err("board", e))?;
 
     // What a board does not carry.
+    // Reg M-B keeps the older Champions rules (data/mods/championsregmb).
+    b.champions_mb = vgc_engine_core::format_rules::is_champions_mb_format(&fid);
     let v13 = b.champions_v13();
+    let mb = champions && b.champions_mb;
     let receiver = [&b.p1, &b.p2].iter().any(|sd| sd.team.iter().any(|m| matches!(data::ABILITIES.get(m.ability_id as usize).map(|a| a.slug), Some("receiver" | "powerofalchemy"))));
     let foe_alive: [Vec<u8>; 2] = [0, 1].map(|side: usize| {
         let foe = if side == 0 { &b.p2 } else { &b.p1 };
@@ -439,6 +442,16 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             for (j, v) in board_pp[side][k].as_array().into_iter().flatten().enumerate().take(4) {
                 if let Some(x) = v.as_u64() {
                     pm.pp[j] = x.min(pm.max_pp(j) as u64) as u8;
+                }
+            }
+            if mb {
+                // Wish and Strength Sap: 12 PP there, 8 in the current rules
+                // (data/mods/championsregmb/moves.ts).
+                for j in 0..4 {
+                    if pm.moves[j] != u16::MAX && matches!(data::MOVES[pm.moves[j] as usize].slug, "wish" | "strengthsap") && pm.max_pp_override[j] == 8 {
+                        pm.max_pp_override[j] = 12;
+                        pm.pp[j] += 4;
+                    }
                 }
             }
             if m.active.is_some() {

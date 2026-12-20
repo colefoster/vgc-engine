@@ -244,3 +244,18 @@ fn flash_fire_s_boost_is_permanent_in_champions() {
     let r = after(p1, &[&["|move|p2b: Garchomp|Fire Blast|p1a: Houndoom", "|-start|p1a: Houndoom|ability: Flash Fire"]]);
     assert_eq!(payload(mon(&r, SideRef::P1, "Houndoom"), VolatileKind::FlashFire), Some(1));
 }
+
+/// Reg M-B has rules of its own: Flash Fire's boost ends with the ability, and
+/// Wish has 12 PP (data/mods/championsregmb).
+#[test]
+fn reg_m_b_keeps_its_own_rules() {
+    let p1 = ["Houndoom", "Whimsicott", "Incineroar", "Kingambit"];
+    let wish = "|move|p1b: Whimsicott|Wish|p1b: Whimsicott";
+    let l: Vec<String> = game(p1, P2, &[&["|move|p2b: Garchomp|Fire Blast|p1a: Houndoom", "|-start|p1a: Houndoom|ability: Flash Fire", wish]]).iter().map(|x| x.replace("Reg M-D", "Reg M-B")).collect();
+    let r = at(&l, 2);
+    assert!(r.battle.champions_mb);
+    assert_eq!(payload(mon(&r, SideRef::P1, "Houndoom"), VolatileKind::FlashFire), Some(0));
+    let w = mon(&r, SideRef::P1, "Whimsicott");
+    let j = w.moves.iter().position(|&m| m != u16::MAX && data::MOVES[m as usize].slug == "wish").unwrap();
+    assert_eq!((w.pp[j], w.max_pp(j)), (11, 12));
+}
