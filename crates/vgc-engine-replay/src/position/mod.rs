@@ -1730,6 +1730,12 @@ impl Tracker {
                                 self.sub_pending.push((side, i));
                             }
                         }
+                        if *lbl == "move: Feint" || lbl.starts_with("move: ") && p.get(4) == Some(&"[broken]") {
+                            // A broken protection ends the streak
+                            // (sim/battle-actions.ts:841).
+                            let m = &mut self.mons[side][i];
+                            (m.stall_count, m.stall_ok) = (0, false);
+                        }
                         if *lbl == "Skill Swap" {
                             // Also Wandering Spirit's (sim/battle.ts:1349): the
                             // two abilities as they are now; between allies it
@@ -1831,7 +1837,9 @@ impl Tracker {
                         for m in self.mons[side].iter_mut() {
                             if m.stall_used {
                                 m.stall_count = if m.stall_ok { m.stall_count.saturating_add(1).min(6) } else { 0 };
-                                m.stall_used_last = true;
+                                // A failed one has dropped the volatile
+                                // (data/conditions.ts:457).
+                                m.stall_used_last = m.stall_ok;
                             } else {
                                 m.stall_count = 0;
                                 m.stall_used_last = false;

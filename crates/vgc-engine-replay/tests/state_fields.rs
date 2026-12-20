@@ -372,3 +372,17 @@ fn baton_pass_and_shed_tail() {
     let m = mon(&r, SideRef::P1, "Incineroar");
     assert_eq!((m.boosts[0], m.substitute_hp()), (0, from.stats.hp / 4));
 }
+
+/// The Protect streak ends when one fails (data/conditions.ts:457) or Feint
+/// breaks it (sim/battle-actions.ts:841).
+#[test]
+fn the_protect_streak_ends_on_a_failure_or_feint() {
+    let ok: &[&str] = &["|move|p1a: Rillaboom|Protect|p1a: Rillaboom", "|-singleturn|p1a: Rillaboom|Protect"];
+    let fail: &[&str] = &["|move|p1a: Rillaboom|Protect||[still]", "|-fail|p1a: Rillaboom"];
+    let feint: &[&str] = &["|move|p1a: Rillaboom|Protect|p1a: Rillaboom", "|-singleturn|p1a: Rillaboom|Protect", "|move|p2b: Garchomp|Feint|p1a: Rillaboom", "|-activate|p1a: Rillaboom|move: Feint"];
+    let stall = |t: &[&[&str]]| payload(mon(&after(P1, t), SideRef::P1, "Rillaboom"), VolatileKind::Stall);
+    assert_eq!(stall(&[ok]), Some(1 << 8 | 1));
+    assert_eq!(stall(&[ok, fail]), None);
+    assert_eq!(stall(&[feint]), None);
+    assert_eq!(stall(&[feint, ok]), Some(1 << 8 | 1));
+}
