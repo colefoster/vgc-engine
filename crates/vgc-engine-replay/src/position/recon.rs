@@ -98,6 +98,15 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 if m.charging.as_deref().is_some_and(|mv| !own(mv)) {
                     unsupported.push("volatile twoturnmove (called)".into());
                 }
+                // The last move is no stand-in for the move a lock names.
+                for v in m.vols.iter().filter(|v| matches!(v.name.as_str(), "DISABLE" | "ENCORE")) {
+                    let id = v.name.to_ascii_lowercase();
+                    if v.arg.is_empty() {
+                        unsupported.push(format!("volatile {id} (the log does not name the move)"));
+                    } else if !own(&v.arg) {
+                        unsupported.push(format!("volatile {id} (a move it is not known to have)"));
+                    }
+                }
                 if m.called_rampage && m.status != "slp" {
                     unsupported.push("volatile lockedmove (called)".into());
                 }

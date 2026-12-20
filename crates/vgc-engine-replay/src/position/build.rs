@@ -583,10 +583,6 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
         if v.name.starts_with('?') {
             continue;
         }
-        // Encore needs the encored move in the kit (not Struggle).
-        if v.name == "ENCORE" && !m.last_move.as_deref().is_some_and(in_set) {
-            continue;
-        }
         if let Some(ai) = vgc_engine_core::ps_board::AGE_ORDER.iter().position(|a| *a == v.name) {
             let a = vol_age(view, v.line).max(1);
             ages[ai] = a;
@@ -604,8 +600,11 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
                 left.insert(v.name.clone(), json!((2 - a).max(1)));
             }
         }
-        if v.name == "DISABLE" && !v.arg.is_empty() && in_set(&v.arg) {
-            bm["disabled_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg));
+        // `reconstruct` refused the position if the log doesn't give the move.
+        match v.name.as_str() {
+            "DISABLE" => bm["disabled_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg)),
+            "ENCORE" => bm["encored_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg)),
+            _ => {}
         }
         if v.name == "STOCKPILE" {
             bm["stockpile_layers"] = json!(v.arg.split(',').next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(1));

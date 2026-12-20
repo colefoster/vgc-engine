@@ -48,7 +48,7 @@ const MOVE: &str = "|move|p1a: Rillaboom|Wood Hammer|p2b: Garchomp";
 /// data/abilities.ts, data/items.ts at fffbaec2), the bare id, the volatile.
 const LABELS: &[(&str, &[&str], &str, VolatileKind)] = &[
     ("move: Taunt", &["move: Taunt"], "TAUNT", VolatileKind::Taunt),
-    ("Encore", &["Encore"], "ENCORE", VolatileKind::Encore),
+    ("Encore", &["Encore"], "ENCORE|Wood Hammer", VolatileKind::Encore),
     ("Disable|Wood Hammer", &["Disable"], "DISABLE|Wood Hammer", VolatileKind::Disable),
     ("move: Yawn", &["move: Yawn"], "YAWN", VolatileKind::Yawn),
     ("Throat Chop", &["Throat Chop"], "THROATCHOP", VolatileKind::ThroatChop),
@@ -154,5 +154,69 @@ fn slow_start_after_a_mid_turn_entry_skips_that_turns_residual() {
     let lines: Vec<String> = lines.into_iter().map(|l| if l == "|poke|p1|Kingambit, L50|" { "|poke|p1|Regigigas, L50|".into() } else { l }).collect();
     for (turn, left) in [(2, 5), (3, 4)] {
         assert_eq!(p1a(&rec(&lines, turn)).slow_start_active_turns, left, "turn {turn}");
+    }
+}
+
+fn refusal(lines: &[String], turn: u32) -> String {
+    reconstruct(lines, &ReconOptions::new(turn), &Prior::embedded()).err().unwrap_or_else(|| panic!("turn {turn} was rebuilt")).to_string()
+}
+
+/// The slot a Disable or Encore holds, as the move's name.
+fn held(r: &Reconstruction, kind: VolatileKind) -> &'static str {
+    let m = p1a(r);
+    let slot = m.volatiles.get(kind).unwrap().payload & 0xFF;
+    vgc_engine_core::data::MOVES[m.moves[slot as usize] as usize].name
+}
+
+/// Rillaboom used Fake Out after Wood Hammer was disabled.
+#[test]
+fn disable_holds_the_move_it_names_not_the_last_one() {
+    let later = "|move|p1a: Rillaboom|Fake Out|p2b: Garchomp";
+    for label in ["Disable|Wood Hammer", "DISABLE|Wood Hammer", "Disable|Wood Hammer|[from] ability: Cursed Body|[of] p2b: Garchomp"] {
+        let start = format!("|-start|p1a: Rillaboom|{label}");
+        assert_eq!(held(&rec(&log(LEADS, &[MOVE, &start], &[later]), 3), VolatileKind::Disable), "Wood Hammer", "{label}");
+    }
+}
+
+#[test]
+fn a_disable_that_names_no_move_is_refused_until_it_ends() {
+    for label in ["DISABLE", "Disable", "Disable|[from] ability: Cursed Body|[of] p2b: Garchomp"] {
+        let start = format!("|-start|p1a: Rillaboom|{label}");
+        let e = refusal(&log(LEADS, &[MOVE, &start], &[MOVE]), 3);
+        assert!(e.contains("unsupported: volatile disable"), "{label}: {e}");
+        rec(&log(LEADS, &[MOVE, &start], &[MOVE, "|-end|p1a: Rillaboom|Disable"]), 3);
+        rec(&log(LEADS, &[MOVE, &start], &["|switch|p1a: Incineroar|Incineroar, L50|100/100"]), 3);
+    }
+}
+
+#[test]
+fn encore_holds_the_last_move_of_a_showdown_log() {
+    for label in ["Encore", "move: Encore", "ENCORE|Wood Hammer"] {
+        let start = format!("|-start|p1a: Rillaboom|{label}");
+        assert_eq!(held(&rec(&log(LEADS, &[MOVE, &start], &[]), 2), VolatileKind::Encore), "Wood Hammer", "{label}");
+    }
+    // A name wins over the last move read.
+    let read = "|move|p1a: Rillaboom|Protect|p1a: Rillaboom";
+    let lines = log(LEADS, &[read, "|-start|p1a: Rillaboom|ENCORE|Wood Hammer"], &[MOVE]);
+    assert_eq!(held(&rec(&lines, 3), VolatileKind::Encore), "Wood Hammer");
+}
+
+#[test]
+fn an_encore_whose_move_the_log_does_not_give_is_refused() {
+    // No move read at all, and a bare id, whose writer may have missed one.
+    for (moves, label) in [(None, "Encore"), (None, "ENCORE"), (Some(MOVE), "ENCORE")] {
+        let start = format!("|-start|p1a: Rillaboom|{label}");
+        let turn1: Vec<&str> = moves.into_iter().chain([start.as_str()]).collect();
+        let e = refusal(&log(LEADS, &turn1, &[]), 2);
+        assert!(e.contains("unsupported: volatile encore"), "{label}: {e}");
+    }
+}
+
+#[test]
+fn a_named_lock_reveals_a_move_the_log_never_showed() {
+    for (label, kind) in [("Disable|Wood Hammer", VolatileKind::Disable), ("ENCORE|Wood Hammer", VolatileKind::Encore)] {
+        let start = format!("|-start|p1a: Rillaboom|{label}");
+        let r = rec(&log(LEADS, &["|move|p1a: Rillaboom|Fake Out|p2b: Garchomp", &start], &[]), 2);
+        assert_eq!(held(&r, kind), "Wood Hammer", "{label}");
     }
 }

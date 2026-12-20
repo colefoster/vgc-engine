@@ -1756,11 +1756,29 @@ impl Tracker {
                         let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
                         let src = of.or(self.action.map(|a| (a.0, a.1))).filter(|s| *s != (side, i));
                         src.and_then(|(s2, i2)| self.mons[s2][i2].active.map(|slot| format!("{s2},{slot},{i2}"))).unwrap_or_default()
+                    } else if arg.starts_with('[') {
+                        String::new()
+                    } else {
+                        arg
+                    };
+                    // The move Encore repeats. Showdown's line doesn't name it: it
+                    // is the target's last move (data/moves.ts encore), and
+                    // Showdown's log shows every move. A writer that puts the bare
+                    // id may have missed one, so only a name it gives counts.
+                    let arg = if name == "ENCORE" && arg.is_empty() && label.trim_start_matches("move: ") == "Encore" {
+                        self.mons[side][i].last_move.clone().unwrap_or_default()
                     } else {
                         arg
                     };
                     let m = &mut self.mons[side][i];
                     m.vols.retain(|v| v.name != name);
+                    // Both lock a move the target has, so the name reveals it even
+                    // when the log misses the line that used it.
+                    if matches!(name, "DISABLE" | "ENCORE") && m.transformed.is_none() && m.moves.len() < 4 && move_def(&arg).is_some() && !m.moves.iter().any(|x| slug(x) == slug(&arg)) {
+                        m.moves.push(move_name(&arg).unwrap_or(&arg).to_string());
+                        m.pp_used.push(0);
+                        m.move_line.push(li);
+                    }
                     m.vols.push(Vol { name: name.into(), line: li, arg });
                     if name == "FLASHFIRE" {
                         self.reveal_ability(side, i, "Flash Fire");

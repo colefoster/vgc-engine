@@ -461,9 +461,13 @@ fn apply_mon(b: &Built, m: &mut Pokemon, active: bool, foe: SideRef) -> Result<(
             VolatileKind::ThroatChop => m.set_throat_chop(left),
             VolatileKind::HealBlock => m.set_heal_block(left),
             VolatileKind::Encore => {
-                let mv = if !locked.is_empty() { locked } else { last };
+                let mv = match s(bm, "encored_move") {
+                    "" if !locked.is_empty() => locked,
+                    "" => last,
+                    e => e,
+                };
                 if mv.is_empty() {
-                    return Err(format!("{w}: ENCORE needs locked_to_move or last_move (the encored move)"));
+                    return Err(format!("{w}: ENCORE needs encored_move, locked_to_move or last_move"));
                 }
                 let slot = move_slot(m, mv, w, "the encored move")?;
                 m.set_encore(left, slot);
