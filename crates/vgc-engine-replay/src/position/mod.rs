@@ -728,6 +728,8 @@ struct Tracker {
     last_mover: Option<(usize, usize)>,
     /// The move being resolved: (side, mon, damaging, hit a foe, Life Orb shown).
     action: Option<(usize, usize, bool, bool, bool)>,
+    /// Hits a Substitute took from the move being resolved: (side, mon).
+    sub_pending: Vec<(usize, usize)>,
     /// The last `|move|` line's target slot (side, slot).
     last_move_slot_target: Option<(usize, usize)>,
     /// Pending Future Sight / Doom Desire hits: (target side, target slot,
@@ -1082,6 +1084,8 @@ impl Tracker {
                     let called = from.is_some() && !locked;
                     self.last_mover = Some((side, i));
                     if called {
+                        // Still the mon acting (whose hits count on the others).
+                        self.action = Some((side, i, false, false, false));
                         continue;
                     }
                     let mslug = slug(mv);
@@ -1193,7 +1197,12 @@ impl Tracker {
                     let from = p.iter().skip(4).find(|x| x.starts_with("[from]")).copied();
                     if tag == "-damage" && from.is_none() {
                         if self.action.is_none_or(|a| (a.0, a.1) != (side, i)) {
-                            self.mons[side][i].times_attacked += 1;
+                            // Every hit of the move counts once one lands on
+                            // the body, the ones its Substitute took too
+                            // (`hit - 1`, sim/battle-actions.ts:1057).
+                            let before = self.sub_pending.iter().filter(|x| **x == (side, i)).count() as u32;
+                            self.sub_pending.retain(|x| *x != (side, i));
+                            self.mons[side][i].times_attacked += 1 + before;
                         }
                         if let Some(a) = self.action.as_mut() {
                             if (a.0, a.1) != (side, i) {
@@ -1457,7 +1466,7 @@ impl Tracker {
                     if id == "substitute" {
                         m.sub = false;
                         if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
-                            self.mons[side][i].times_attacked += 1;
+                            self.sub_pending.push((side, i));
                         }
                         continue;
                     }
@@ -1576,7 +1585,7 @@ impl Tracker {
                         if *lbl == "move: Substitute" && p.iter().any(|x| *x == "[damage]") {
                             self.mons[side][i].sub_hits += 1;
                             if self.action.is_some_and(|a| (a.0, a.1) != (side, i)) {
-                                self.mons[side][i].times_attacked += 1;
+                                self.sub_pending.push((side, i));
                             }
                         }
                         if let Some(ab) = lbl.strip_prefix("ability: ") {
@@ -1790,6 +1799,9 @@ impl Tracker {
     }
 
     fn end_action(&mut self) {
+        // A hit that stops at a Substitute is no attack on the mon: the target
+        // is nulled (sim/battle-actions.ts:1118).
+        self.sub_pending.clear();
         if let Some((s, i, dmg, hit, lo)) = self.action.take() {
             if dmg && hit && !lo {
                 self.mons[s][i].hit_without_lo = true;

@@ -89,3 +89,21 @@ fn a_temporary_forme_ends_on_switch_out() {
     assert_eq!(species(m), "Aegislash");
     assert!(m.stats.def > m.stats.atk, "the Shield forme's stats");
 }
+
+// --- Counters ----------------------------------------------------------------
+
+/// Rage Fist's `timesAttacked` counts a move's hits once one lands on the
+/// body: a hit a Substitute takes nulls the target (sim/battle-actions.ts:1057,
+/// 1118; data/mods/champions/scripts.ts:738).
+#[test]
+fn hits_on_a_substitute_are_not_attacks_on_the_mon() {
+    let sub = "|-start|p1a: Rillaboom|Substitute";
+    let hit = "|-activate|p1a: Rillaboom|move: Substitute|[damage]";
+    let mv = "|move|p2b: Garchomp|Scale Shot|p1a: Rillaboom";
+    let count = |t: &[&str]| mon(&after(P1, &[&["|move|p1a: Rillaboom|Substitute|p1a: Rillaboom", sub, "|-damage|p1a: Rillaboom|75/100"], t]), SideRef::P1, "Rillaboom").times_attacked;
+    assert_eq!(count(&[mv, hit]), 0);
+    assert_eq!(count(&[mv, "|-end|p1a: Rillaboom|Substitute"]), 0);
+    assert_eq!(count(&[mv, hit, "|-end|p1a: Rillaboom|Substitute", "|-damage|p1a: Rillaboom|60/100", "|-damage|p1a: Rillaboom|50/100", "|-hitcount|p1a: Rillaboom|4"]), 4);
+    // A later move starts over.
+    assert_eq!(count(&[mv, "|-end|p1a: Rillaboom|Substitute", "|move|p2a: Sableye|Foul Play|p1a: Rillaboom", "|-damage|p1a: Rillaboom|60/100"]), 1);
+}
