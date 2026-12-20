@@ -454,10 +454,6 @@ pub enum VolatileKind {
     Uproar,
 }
 
-fn is_no_move(id: &u16) -> bool {
-    *id == u16::MAX
-}
-
 fn no_metronome_move() -> u16 {
     u16::MAX
 }
@@ -939,7 +935,7 @@ pub struct Pokemon {
     /// The last move used when another move called it (Sleep Talk) or Magic Bounce
     /// sent it back: PS `lastMoveUsed`, which Conversion 2 reads. `u16::MAX` = the
     /// last move was the mon's own (`last_move_id`).
-    #[serde(default = "no_metronome_move", skip_serializing_if = "is_no_move")]
+    #[serde(default = "no_metronome_move")]
     pub last_called_move: u16,
     /// Paradox booster stat index (0=atk, 1=def, 2=spa, 3=spd, 4=spe;
     /// 255 = no boost active). Set when Protosynthesis or Quark Drive

@@ -220,6 +220,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("lost_focus", serde_json::json!(false)),
                             ("metronome_count", serde_json::json!(0)),
                             ("metronome_move", serde_json::json!(65535)),
+                            ("last_called_move", serde_json::json!(65535)),
                             ("ate_berry", serde_json::json!(false)),
                             ("ssa_contact", serde_json::json!(false)),
                             ("ripen_weaken", serde_json::json!(false)),
