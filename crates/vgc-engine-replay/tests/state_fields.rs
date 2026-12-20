@@ -540,3 +540,15 @@ fn syrup_bomb_is_carried() {
     assert_eq!((left(m, VolatileKind::SyrupBomb), payload(m, VolatileKind::SyrupBomb)), (2, Some(1 << 16 | 1 << 8 | 1)));
     assert_eq!(m.boosts[4], -2);
 }
+
+/// Perish Song's faints are shown after the turn's `|upkeep`: the replacement
+/// stop comes after them.
+#[test]
+fn a_replacement_after_perish_song() {
+    let t: &[&str] = &["|-start|p1a: Rillaboom|perish0", "|upkeep", "|faint|p1a: Rillaboom", "|", "|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+    let mut o = ReconOptions::new(2);
+    o.stop = Stop::Replace;
+    let r = reconstruct(&game(P1, P2, &[t]), &o, &Prior::embedded()).unwrap();
+    assert!(mon(&r, SideRef::P1, "Rillaboom").fainted);
+    assert_eq!(r.battle.p1.active[0], 0);
+}
