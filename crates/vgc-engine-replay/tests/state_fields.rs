@@ -673,3 +673,14 @@ fn leech_seed_and_attract_know_their_source() {
     let m = mon(&r, SideRef::P1, "Rillaboom");
     assert_eq!((payload(m, VolatileKind::LeechSeed), payload(m, VolatileKind::Attract)), (Some(1 << 8 | 1), Some(1 << 8 | 1)));
 }
+
+/// A Future Sight whose target fainted ends without an `-end` line
+/// (data/conditions.ts futuremove onEnd).
+#[test]
+fn a_future_sight_is_over_after_three_turns() {
+    let p2 = ["Sableye", "Garchomp", "Rotom-Wash", "Primarina"];
+    let t: &[&str] = &["|move|p2b: Garchomp|Future Sight|p1a: Rillaboom", "|-start|p2b: Garchomp|move: Future Sight"];
+    let state = |n: u32, t: &[&[&str]]| serde_json::to_value(&at(&game(P1, p2, t), n).battle).unwrap()["future_pending"][0][0].clone();
+    assert_eq!(state(3, &[t, &[]])["turns"], 1);
+    assert!(state(4, &[t, &[], &["|-hint|Future Sight did not hit because the target is fainted."]]).is_null());
+}

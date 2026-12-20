@@ -829,7 +829,12 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             }
         }
         for (ts, tslot, (ss, si), mv, line) in &tr.futures {
-            let turns = 3 - (field_elapsed(&view, *line) - 1).clamp(0, 2);
+            let turns = 3 - (field_elapsed(&view, *line) - 1).max(0);
+            if turns < 1 {
+                // Its target had fainted: it ended with a `-hint` alone
+                // (data/conditions.ts:404).
+                continue;
+            }
             let src = team_orders[*ss].iter().position(|x| x == si).unwrap_or(0);
             let id = data::MOVES.iter().position(|d| d.slug == slug(mv)).unwrap_or(0);
             v["future_pending"][*ts][*tslot] = json!({"turns": turns, "source_side": ss, "source_team_idx": src, "move_id": id});
