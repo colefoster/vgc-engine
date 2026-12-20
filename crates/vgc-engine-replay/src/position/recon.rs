@@ -831,6 +831,22 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     // Future Sight / Doom Desire: the target slot's pending hit (3 end-of-turn
     // ticks from the use). Set through the snapshot form: the field is the
     // engine's own.
+    // Cud Chew eats a berry again at the end of the turn after
+    // (data/abilities.ts:737); by now abilities are final.
+    for side in 0..2 {
+        for (k, &i) in team_orders[side].iter().enumerate() {
+            let m = &tr.mons[side][i];
+            let Some((berry, line)) = m.ate.as_ref().filter(|_| m.active.is_some() && !m.fainted) else { continue };
+            let pm = if side == 0 { &mut b.p1.team[k] } else { &mut b.p2.team[k] };
+            if data::ABILITIES[pm.ability_id as usize].slug != "cudchew" || view[*line..].iter().filter(|l| l.as_str() == "|upkeep").count() != 1 {
+                continue;
+            }
+            if let Some(id) = data::ITEMS.iter().position(|d| d.slug == slug(berry)) {
+                pm.cud_chew_berry = id as u16;
+                pm.cud_chew_counter = 1;
+            }
+        }
+    }
     let wishes: Vec<_> = tr.wishes.iter().map(|w| (w, view[w.4..].iter().filter(|l| l.as_str() == "|upkeep").count())).filter(|(w, gone)| w.3 || *gone < 2).collect();
     if !tr.futures.is_empty() || !wishes.is_empty() {
         let mut v = serde_json::to_value(&b).map_err(|e| err("board", e.to_string()))?;

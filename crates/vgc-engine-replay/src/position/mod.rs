@@ -693,6 +693,8 @@ struct Mon {
     charging: Option<String>,
     /// Ally Switches that worked in a row, and the line of the last.
     ally_switch: (u32, usize),
+    /// The berry it last ate itself (Cud Chew eats it again), and the line.
+    ate: Option<(String, usize)>,
     /// The Tatsugiri that went into this Dondozo's mouth (Commander).
     commander: Option<usize>,
     /// Protean or Libero changed its type while it had this ability (`None`
@@ -958,7 +960,7 @@ impl Tracker {
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
         (m.commander, m.protean) = (None, None);
-        m.ally_switch = (0, 0);
+        (m.ally_switch, m.ate) = ((0, 0), None);
         m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
@@ -1770,6 +1772,7 @@ impl Tracker {
                     // Cud Chew eats the berry it ate last turn again: nothing
                     // leaves its hands (data/abilities.ts cudchew).
                     if li > 0 && lines[li - 1].starts_with("|-activate|") && lines[li - 1].contains("|ability: Cud Chew") {
+                        self.mons[side][i].ate = None;
                         continue;
                     }
                     {
@@ -1794,7 +1797,11 @@ impl Tracker {
                                 None
                             };
                             if let Some((s2, i2)) = eater {
-                                self.mons[s2][i2].ate_berry = true;
+                                let m = &mut self.mons[s2][i2];
+                                m.ate_berry = true;
+                                if !from.contains("stealeat") {
+                                    m.ate = Some((it.clone(), li));
+                                }
                             }
                         }
                         let m = &mut self.mons[side][i];

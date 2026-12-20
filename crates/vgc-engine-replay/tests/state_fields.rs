@@ -709,3 +709,18 @@ fn lock_on_is_carried() {
     assert_eq!(lock(2, &[t]), Some(1 << 1 | 1 | 1 << 8));
     assert_eq!(lock(3, &[t, &[]]), None);
 }
+
+/// Cud Chew eats the berry again a turn later (data/abilities.ts cudchew).
+#[test]
+fn cud_chew_waits_a_turn() {
+    let p1 = ["Farigiraf", "Whimsicott", "Incineroar", "Rillaboom"];
+    let eat: &[&str] = &["|-ability|p1a: Farigiraf|Cud Chew", "|-enditem|p1a: Farigiraf|Sitrus Berry|[eat]"];
+    let chew: &[&str] = &["|-activate|p1a: Farigiraf|ability: Cud Chew", "|-enditem|p1a: Farigiraf|Sitrus Berry|[eat]"];
+    let pending = |t: &[&[&str]]| {
+        let r = after(p1, t);
+        let m = mon(&r, SideRef::P1, "Farigiraf");
+        (data::ITEMS.get(m.cud_chew_berry as usize).map(|i| i.slug), m.cud_chew_counter)
+    };
+    assert_eq!(pending(&[eat]), (Some("sitrusberry"), 1));
+    assert_eq!(pending(&[eat, chew]), (None, 0));
+}
