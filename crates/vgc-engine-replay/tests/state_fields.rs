@@ -155,3 +155,19 @@ fn a_mon_that_could_not_move_is_not_charging() {
     assert_eq!(charging(&[charge, &["|cant|p1a: Rillaboom|par"]]), 0);
     assert_eq!(charging(&[charge, &["|-activate|p1a: Rillaboom|confusion", "|-damage|p1a: Rillaboom|80/100|[from] confusion"]]), 0);
 }
+
+/// Round and the Pledges pull the ally's own action forward: its line says
+/// `[from] move: Round`, but it is its move and costs PP (prioritizeAction,
+/// data/moves.ts:15522, 5410).
+#[test]
+fn an_ally_s_pulled_round_is_its_own_move() {
+    let r = after(P1, &[&["|move|p1b: Whimsicott|Round|p2a: Sableye", "|move|p1a: Rillaboom|Round|p2a: Sableye|[from] move: Round"]]);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert_eq!(m.move_actions, 1);
+    let k = m.last_used_move_slot as usize;
+    assert_eq!(data::MOVES[m.moves[k] as usize].name, "Round");
+    assert_eq!(m.pp[k], m.max_pp(k) - 1);
+    // Called by another move it is not.
+    let r = after(P1, &[&["|move|p1a: Rillaboom|Metronome|p1a: Rillaboom", "|move|p1a: Rillaboom|Round|p2a: Sableye|[from] move: Metronome"]]);
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").last_used_move_slot, 0);
+}

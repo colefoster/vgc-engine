@@ -1095,7 +1095,14 @@ impl Tracker {
                     let mv = p.get(3).copied().unwrap_or("");
                     let from = p.iter().skip(4).find(|x| x.starts_with("[from]")).copied();
                     let locked = from.is_some_and(|f| f.contains("lockedmove"));
-                    let called = from.is_some() && !locked;
+                    // Round and the Pledges pull the ally's own action forward,
+                    // shown as called (prioritizeAction, data/moves.ts:15522,
+                    // 5410, 7609, 20553).
+                    let pulled = from.and_then(|f| f.strip_prefix("[from] move: ")).is_some_and(|f| {
+                        let (f, me) = (slug(f), slug(mv));
+                        (f == "round" && me == "round") || (f.ends_with("pledge") && me.ends_with("pledge"))
+                    });
+                    let called = from.is_some() && !locked && !pulled;
                     self.last_mover = Some((side, i));
                     if called {
                         // Still the mon acting (whose hits count on the others).
