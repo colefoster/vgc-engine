@@ -4,15 +4,17 @@ Drives a [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) `Battle
 
 ## Setup
 
-Once per machine — PS source needs to be installed and compiled:
+You need a built Pokémon Showdown checkout, once per machine:
 
 ```bash
-cd /tmp/pokemon-showdown-research   # or wherever you cloned it
-npm install --omit=optional
-npm run build                       # produces dist/sim/...
+git clone https://github.com/smogon/pokemon-showdown /path/to/pokemon-showdown
+git -C /path/to/pokemon-showdown checkout fffbaec21d70695badea6bdf6b6c2d2747c56954
+npm install --prefix /path/to/pokemon-showdown --omit=optional
+node /path/to/pokemon-showdown/build   # produces dist/sim
+export PS_DIST=/path/to/pokemon-showdown/dist/sim
 ```
 
-The dumper finds the dist via the `PS_DIST` env var, defaulting to `/tmp/pokemon-showdown-research/dist/sim`.
+Without `PS_DIST` the dumper looks in `/tmp/pokemon-showdown-research/dist/sim`.
 
 ## Usage
 
@@ -60,4 +62,4 @@ Variant mapping in `vgc-engine-replay::load_rng_dump`:
 
 ## Why this exists
 
-See `docs/PLAN.md` "Oracle RNG" and the memory note `oracle-rng-plan`. The corpus harness compares vgc-engine against the original PS replay; the engine's Splitmix stream is independent of PS's, so on any battle of meaningful length the two streams diverge from chance alone. Fixing this is the load-bearing lever for moving the corpus number past the 14–15% floor.
+The corpus harness compares vgc-engine against the original PS replay; the engine's Splitmix stream is independent of PS's, so on any battle of meaningful length the two streams diverge from chance alone. Fixing this is the load-bearing lever for moving the corpus number past the 14–15% floor.

@@ -23,6 +23,8 @@ Spec-oracle catches bugs in PS that we'd accidentally match.
 ## Usage
 
 ```bash
+npm install --prefix tools/calc-oracle     # @smogon/calc, once
+
 node tools/calc-oracle/oracle.js \
     tools/calc-oracle/scenario-cc-lifeorb.json > /tmp/calc.json
 

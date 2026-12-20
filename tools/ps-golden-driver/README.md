@@ -16,12 +16,20 @@ PS did.
 
 ## Usage
 
+The driver needs a built Pokemon Showdown checkout. Point `PS_DIST` at its
+`dist/sim` (the default is `/tmp/pokemon-showdown-research/dist/sim`). The
+driver has no npm dependencies of its own.
+
 ```bash
-cd tools/ps-golden-driver
-npm install                                   # links pokemon-showdown from /tmp
-node driver.js path/to/input.json > out.ps.json
+git clone https://github.com/smogon/pokemon-showdown /path/to/pokemon-showdown
+git -C /path/to/pokemon-showdown checkout fffbaec21d70695badea6bdf6b6c2d2747c56954
+npm install --prefix /path/to/pokemon-showdown --omit=optional
+node /path/to/pokemon-showdown/build
+export PS_DIST=/path/to/pokemon-showdown/dist/sim
+
+node tools/ps-golden-driver/driver.js path/to/input.json > out.ps.json
 # or:
-node driver.js < input.json > out.ps.json
+node tools/ps-golden-driver/driver.js < input.json > out.ps.json
 ```
 
 ## Input schema
