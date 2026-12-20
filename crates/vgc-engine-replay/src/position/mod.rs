@@ -749,6 +749,8 @@ struct Tracker {
     turn_lines: Vec<usize>,
     /// The last `|move|` user (side, mon) and its line, for setters.
     last_mover: Option<(usize, usize)>,
+    /// The last mon to act (move, `cant`, confused hit on itself).
+    last_actor: Option<(usize, usize)>,
     /// The move being resolved: (side, mon, damaging, hit a foe, Life Orb shown).
     action: Option<(usize, usize, bool, bool, bool)>,
     /// The mon whose `cant|slp` may be followed by its Sleep Talk or Snore.
@@ -968,6 +970,7 @@ impl Tracker {
             };
             if acts {
                 if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                    self.last_actor = Some((side, i));
                     self.mons[side][i].vols.retain(|v| v.name != "GLAIVERUSH");
                 }
             }
@@ -1754,7 +1757,7 @@ impl Tracker {
                             // A broken protection ends the streak
                             // (sim/battle-actions.ts:841).
                             let m = &mut self.mons[side][i];
-                            (m.stall_count, m.stall_ok) = (0, false);
+                            (m.stall_count, m.stall_used, m.stall_ok) = (0, false, false);
                         }
                         // PP taken or given back, each named with its move.
                         if let Some(mv) = p.get(4) {
@@ -1873,12 +1876,14 @@ impl Tracker {
                     // End of turn: a stall move used this turn keeps its
                     // counter (0 when it failed); otherwise the streak ends.
                     for side in 0..2 {
-                        for m in self.mons[side].iter_mut() {
+                        for (i, m) in self.mons[side].iter_mut().enumerate() {
+                            let last = self.last_actor == Some((side, i));
                             if m.stall_used {
                                 m.stall_count = if m.stall_ok { m.stall_count.saturating_add(1).min(6) } else { 0 };
-                                // A failed one has dropped the volatile
-                                // (data/conditions.ts:457).
-                                m.stall_used_last = m.stall_ok;
+                                // With no action left the move fails before
+                                // its roll (`queue.willAct`, data/moves.ts
+                                // protect): the engine marks no use then.
+                                m.stall_used_last = m.stall_ok || !last;
                             } else {
                                 m.stall_count = 0;
                                 m.stall_used_last = false;
