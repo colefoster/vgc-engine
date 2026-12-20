@@ -107,3 +107,26 @@ fn hits_on_a_substitute_are_not_attacks_on_the_mon() {
     // A later move starts over.
     assert_eq!(count(&[mv, "|-end|p1a: Rillaboom|Substitute", "|move|p2a: Sableye|Foul Play|p1a: Rillaboom", "|-damage|p1a: Rillaboom|60/100"]), 1);
 }
+
+/// `lastItem` stays when the mon leaves the field (only gen 4 and earlier pass
+/// it on, sim/battle-actions.ts:146), is not set by a popped Air Balloon
+/// (data/items.ts:197), and Recycle takes it (data/moves.ts:14838).
+#[test]
+fn the_last_used_item_outlasts_the_stint() {
+    let name = |r: &Reconstruction| match mon(r, SideRef::P1, "Rillaboom").consumed_item {
+        u16::MAX => "",
+        x => data::ITEMS[x as usize].name,
+    };
+    let eat: &[&str] = &["|-enditem|p1a: Rillaboom|Sitrus Berry|[eat]", "|-heal|p1a: Rillaboom|70/100|[from] item: Sitrus Berry"];
+    let out: &[&str] = &["|switch|p1a: Incineroar|Incineroar, L50|100/100"];
+    let back: &[&str] = &["|switch|p1a: Rillaboom|Rillaboom, L50|70/100"];
+    assert_eq!(name(&after(P1, &[eat, out])), "Sitrus Berry");
+    assert_eq!(name(&after(P1, &[eat, out, back])), "Sitrus Berry");
+    let recycle: &[&str] = &["|move|p1a: Rillaboom|Recycle|p1a: Rillaboom", "|-item|p1a: Rillaboom|Sitrus Berry|[from] move: Recycle"];
+    assert_eq!(name(&after(P1, &[eat, recycle])), "");
+    assert_eq!(name(&after(P1, &[&["|-enditem|p1a: Rillaboom|Air Balloon"]])), "");
+    assert_eq!(name(&after(P1, &[&["|-enditem|p1a: Rillaboom|Iron Ball|[from] move: Fling"]])), "Iron Ball");
+    // Pickup takes the berry a foe ate this turn (data/abilities.ts:3268).
+    let pickup = [eat[0], "|-item|p2a: Sableye|Sitrus Berry|[from] ability: Pickup"];
+    assert_eq!(name(&after(P1, &[&pickup])), "");
+}

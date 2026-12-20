@@ -626,7 +626,8 @@ struct Mon {
     item_knocked: bool,
     item_lost_line: Option<usize>,
     item_changed: bool,
-    /// PS `lastItem`: the item it used up (ate, consumed) this stint.
+    /// PS `lastItem`: the last item it used up (ate, consumed, flung), until
+    /// Recycle, Harvest or a foe's Pickup takes it.
     used_item: Option<String>,
     /// The engine's once-per-battle flags (`Pokemon::once_boosts`).
     once_boosts: u8,
@@ -994,7 +995,6 @@ impl Tracker {
                     snap.pre_switch = None;
                     let m = &mut self.mons[side][i];
                     m.pre_switch = Some(Box::new(snap));
-                    m.used_item = None;
                     m.stint_pp.clear();
                     m.stat_ops.clear();
                     m.seen = true;
@@ -1493,7 +1493,18 @@ impl Tracker {
                     if from.contains("move: Trick") || from.contains("move: Switcheroo") || from.contains("Thief") || from.contains("Covet") || from.contains("Pickpocket") || from.contains("Magician") || from.contains("Recycle") || from.contains("Harvest") || from.contains("Pickup") || from.contains("Bestow") {
                         let m = &mut self.mons[side][i];
                         m.item_changed = true;
-                        m.item_now = Some(Some(it));
+                        m.item_now = Some(Some(it.clone()));
+                        if from.contains("Recycle") || from.contains("Harvest") {
+                            m.used_item = None;
+                        } else if from.contains("Pickup") {
+                            // It takes the `lastItem` of a mon that used its
+                            // item up this turn (data/abilities.ts pickup).
+                            let t = self.turn_lines.last().copied().unwrap_or(0);
+                            let other = self.mons.iter_mut().flatten().find(|m| m.active.is_some() && m.item_lost_line.is_some_and(|l| l > t) && m.used_item.as_deref().is_some_and(|x| slug(x) == slug(&it)));
+                            if let Some(o) = other {
+                                o.used_item = None;
+                            }
+                        }
                     } else {
                         self.reveal_item(side, i, &it);
                     }
@@ -1509,6 +1520,11 @@ impl Tracker {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let it = p.get(3).copied().unwrap_or("").to_string();
                     let from = p.iter().find(|x| x.starts_with("[from]")).copied().unwrap_or("");
+                    // Cud Chew eats the berry it ate last turn again: nothing
+                    // leaves its hands (data/abilities.ts cudchew).
+                    if li > 0 && lines[li - 1].starts_with("|-activate|") && lines[li - 1].contains("|ability: Cud Chew") {
+                        continue;
+                    }
                     {
                         let m = &mut self.mons[side][i];
                         if m.item_orig.is_none() && !m.item_changed && !m.item_lost {
@@ -1517,9 +1533,10 @@ impl Tracker {
                         m.item_now = Some(None);
                         m.item_lost = true;
                         m.item_lost_line = Some(li);
-                        let taken = ["Knock Off", "stealeat", "Thief", "Covet", "move: Trick", "Switcheroo", "Bestow", "Corrosive Gas", "Incinerate"].iter().any(|x| from.contains(x));
+                        let taken = ["Knock Off", "stealeat", "Thief", "Covet", "move: Trick", "Switcheroo", "Bestow", "Corrosive Gas", "Incinerate", "Pickpocket"].iter().any(|x| from.contains(x));
                         m.item_knocked = taken;
-                        if !taken {
+                        // A popped Air Balloon sets no `lastItem` (data/items.ts).
+                        if !taken && slug(&it) != "airballoon" {
                             m.used_item = Some(it.clone());
                         }
                         if from.contains("move: Trick") || from.contains("Switcheroo") {
