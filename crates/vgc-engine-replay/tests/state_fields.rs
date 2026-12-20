@@ -794,3 +794,11 @@ fn gravity_ends_a_fly() {
     let g: &[&str] = &["|move|p1a: Rillaboom|Fly||[still]", "|-prepare|p1a: Rillaboom|Fly", "|-fieldstart|move: Gravity", "|-activate|p1a: Rillaboom|move: Gravity"];
     assert_eq!(mon(&after(P1, &[g]), SideRef::P1, "Rillaboom").charging_turns, 0);
 }
+
+/// Destiny Bond lasts until the user's next action (data/moves.ts:3498).
+#[test]
+fn destiny_bond_is_carried() {
+    let t: &[&str] = &["|move|p1b: Whimsicott|Destiny Bond|p1b: Whimsicott", "|-singlemove|p1b: Whimsicott|Destiny Bond"];
+    let has = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Whimsicott").volatiles.has(VolatileKind::DestinyBond);
+    assert!(has(&[t]) && !has(&[t, &["|cant|p1b: Whimsicott|flinch"]]));
+}

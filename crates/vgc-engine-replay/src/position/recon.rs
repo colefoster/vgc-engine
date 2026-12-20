@@ -536,6 +536,9 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     pm.last_used_move_target = if matches!(single, 0 | 4 | 10 | 13) { foe_alive[side].first().copied().unwrap_or(255) } else { 255 };
                 }
             }
+            if m.vols.iter().any(|v| v.name == "?DESTINYBOND") {
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::DestinyBond, turns_remaining: 0, payload: 0 });
+            }
             if m.vols.iter().any(|v| v.name == "?TORMENT") && !pm.volatiles.has(VolatileKind::Torment) {
                 let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Torment, turns_remaining: 0, payload: 0 });
             }

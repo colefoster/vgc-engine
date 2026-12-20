@@ -599,7 +599,7 @@ const RAMPAGES: [&str; 4] = ["outrage", "petaldance", "thrash", "ragingfury"];
 const BINDS: [&str; 10] = ["bind", "clamp", "firespin", "infestation", "magmastorm", "sandtomb", "snaptrap", "thundercage", "whirlpool", "wrap"];
 
 /// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
-const NO_COPY: [&str; 16] = ["?LOCKON", "?TRAPPED", "?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
+const NO_COPY: [&str; 17] = ["?DESTINYBOND", "?LOCKON", "?TRAPPED", "?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
 
 #[derive(Debug, Clone)]
 struct Vol {
@@ -1044,7 +1044,7 @@ impl Tracker {
             if acts {
                 if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
                     self.last_actor = Some((side, i));
-                    self.mons[side][i].vols.retain(|v| v.name != "GLAIVERUSH");
+                    self.mons[side][i].vols.retain(|v| !matches!(v.name.as_str(), "GLAIVERUSH" | "?DESTINYBOND"));
                     if tag != "move" || !line.contains("lockedmove") {
                         self.mons[side][i].rampage = 0;
                     }
@@ -2033,6 +2033,9 @@ impl Tracker {
                     self.from_reveals(&p, subject, tag);
                 }
                 "-singlemove" => {
+                    if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)).filter(|_| p.get(3) == Some(&"Destiny Bond")) {
+                        self.mons[side][i].vols.push(Vol { name: "?DESTINYBOND".into(), line: li, arg: String::new() });
+                    }
                     if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)).filter(|_| p.get(3) == Some(&"Glaive Rush")) {
                         self.mons[side][i].vols.push(Vol { name: "GLAIVERUSH".into(), line: li, arg: String::new() });
                     }
