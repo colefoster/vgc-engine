@@ -205,3 +205,18 @@ fn volatile_counters_at_a_replacement_and_after_an_action() {
     assert_eq!(t(&["|move|p1a: Rillaboom|Wood Hammer|p2a: Sableye"]), 3);
     assert_eq!(t(&["|cant|p1a: Rillaboom|par"]), 3);
 }
+
+fn payload(m: &Pokemon, kind: VolatileKind) -> Option<u32> {
+    m.volatiles.get(kind).map(|v| v.payload)
+}
+
+/// Spit Up and Swallow take back only the boosts Stockpile gave: none past +6
+/// (data/moves.ts:17986).
+#[test]
+fn stockpile_remembers_the_boosts_it_gave() {
+    let one: &[&str] = &["|move|p1a: Rillaboom|Stockpile|p1a: Rillaboom", "|-start|p1a: Rillaboom|stockpile1", "|-boost|p1a: Rillaboom|def|1", "|-boost|p1a: Rillaboom|spd|1"];
+    let two: &[&str] = &["|move|p1a: Rillaboom|Stockpile|p1a: Rillaboom", "|-start|p1a: Rillaboom|stockpile2", "|-boost|p1a: Rillaboom|def|0", "|-boost|p1a: Rillaboom|spd|1"];
+    let of = |t: &[&[&str]]| payload(mon(&after(P1, t), SideRef::P1, "Rillaboom"), VolatileKind::Stockpile);
+    assert_eq!(of(&[one]), Some(1 | 1 << 2 | 1 << 4));
+    assert_eq!(of(&[one, two]), Some(2 | 1 << 2 | 2 << 4));
+}

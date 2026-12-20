@@ -1415,9 +1415,25 @@ impl Tracker {
                         continue;
                     }
                     if let Some(n) = low.strip_prefix("stockpile") {
+                        // Its boosts that changed a stat are given back at the
+                        // end (data/moves.ts stockpile `def` / `spd`): the
+                        // `-boost` lines right after, 0 at the +6 cap.
+                        let changed = |stat: &str| {
+                            lines[li + 1..].iter().take(3).map(|l| l.split('|').collect::<Vec<_>>()).take_while(|q| q.get(1).is_some_and(|t| matches!(*t, "-boost" | "-unboost"))).any(|q| {
+                                q.get(2) == p.get(2) && q.get(3) == Some(&stat) && q.get(4).is_some_and(|x| *x != "0")
+                            })
+                        };
                         let m = &mut self.mons[side][i];
+                        let mut gained = [0u32; 2];
+                        if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
+                            let mut it = v.arg.split(',').skip(1).map(|x| x.parse().unwrap_or(0));
+                            gained = [it.next().unwrap_or(0), it.next().unwrap_or(0)];
+                        }
+                        gained[0] += changed("def") as u32;
+                        gained[1] += changed("spd") as u32;
                         m.vols.retain(|v| v.name != "STOCKPILE");
-                        m.vols.push(Vol { name: "STOCKPILE".into(), line: li, arg: n.to_string() });
+                        // "layers,def,spd".
+                        m.vols.push(Vol { name: "STOCKPILE".into(), line: li, arg: format!("{n},{},{}", gained[0], gained[1]) });
                         continue;
                     }
                     if let Some(n) = low.strip_prefix("fallen") {

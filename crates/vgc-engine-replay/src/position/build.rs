@@ -599,7 +599,7 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
             bm["disabled_move"] = json!(move_name(&v.arg).unwrap_or(&v.arg));
         }
         if v.name == "STOCKPILE" {
-            bm["stockpile_layers"] = json!(v.arg.parse::<i64>().unwrap_or(1));
+            bm["stockpile_layers"] = json!(v.arg.split(',').next().and_then(|x| x.parse::<i64>().ok()).unwrap_or(1));
         }
         vols.push(v.name.clone());
     }

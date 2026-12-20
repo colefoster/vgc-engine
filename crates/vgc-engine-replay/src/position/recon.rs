@@ -500,6 +500,14 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Octolock, turns_remaining: 0, payload: ((ss as u32) << 16) | (slot << 8) | idx });
                 }
             }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "STOCKPILE") {
+                // Payload: layers | Defense gained << 2 | Sp. Def gained << 4.
+                let n: Vec<u32> = v.arg.split(',').map(|x| x.parse().unwrap_or(0)).collect();
+                if let [layers, def, spd] = n[..] {
+                    pm.volatiles.remove(VolatileKind::Stockpile);
+                    let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Stockpile, turns_remaining: 0, payload: layers.clamp(1, 3) | def.min(3) << 2 | spd.min(3) << 4 });
+                }
+            }
             if let Some(v) = m.vols.iter().find(|v| v.name == "?DRAGONCHEER") {
                 let _ = v;
                 let (types, nt) = pm.effective_types();
