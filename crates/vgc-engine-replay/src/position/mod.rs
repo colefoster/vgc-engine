@@ -680,9 +680,6 @@ struct Mon {
     move_line: Vec<usize>,
     /// Its state before the current switch-in (an Illusion reveal restores it).
     pre_switch: Option<Box<Mon>>,
-    /// Stat swaps / splits since it came in (Speed Swap, Power Split, ...):
-    /// (line, kind, the other mon).
-    stat_ops: Vec<(usize, String, Option<(usize, usize)>)>,
     /// Transformed (Transform / Imposter) into this mon this stint, and the
     /// PP its copied moves used since.
     transformed: Option<(usize, usize)>,
@@ -697,6 +694,18 @@ struct Mon {
     /// Some stint showed this mon's name while the Illusion holder was
     /// behind it: it is in the party (brought).
     disguise_target: bool,
+}
+
+/// A change of a mon's stored stats, in log order: `reset` (it came in or
+/// changed forme: `species`' own), `speedswap`, `powersplit`, `guardsplit`,
+/// `powertrick`, `transform`.
+#[derive(Debug, Clone)]
+struct StatOp {
+    line: usize,
+    kind: String,
+    mon: (usize, usize),
+    other: Option<(usize, usize)>,
+    species: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -742,6 +751,7 @@ struct Tracker {
     /// Pending Future Sight / Doom Desire hits: (target side, target slot,
     /// source (side, mon), move, line).
     futures: Vec<(usize, usize, (usize, usize), String, usize)>,
+    stat_log: Vec<StatOp>,
     lines: Vec<String>,
     unsupported: Vec<String>,
 }
@@ -1017,7 +1027,6 @@ impl Tracker {
                     let m = &mut self.mons[side][i];
                     m.pre_switch = Some(Box::new(snap));
                     m.stint_pp.clear();
-                    m.stat_ops.clear();
                     m.seen = true;
                     if self.champions {
                         // Champions' clearVolatile resets Rage Fist's count.
@@ -1045,6 +1054,9 @@ impl Tracker {
                         m.base_species = sp.clone();
                         m.species = sp;
                     }
+                    let species = m.species.clone();
+                    self.stat_op(li, "reset", (side, i), None, species);
+                    let m = &mut self.mons[side][i];
                     // Shed Tail hands its doll to the incoming mon.
                     if p.iter().any(|x| *x == "[from] Shed Tail") {
                         m.sub = true;
@@ -1070,7 +1082,7 @@ impl Tracker {
                     let Some((side, i)) = self.mon_by_ident(id) else { continue };
                     let (sp, _, _) = parse_details(det);
                     let m = &mut self.mons[side][i];
-                    // `setSpecies` sets the forme's types (sim/pokemon.ts:1425).
+                    // `setSpecies` sets the forme's types (sim/pokemon.ts:1414).
                     m.type_change = None;
                     if let Some((sid, _)) = species_def(&sp) {
                         if mega_of(sid).is_some() {
@@ -1085,7 +1097,8 @@ impl Tracker {
                             m.ability_now = None;
                         }
                     }
-                    m.species = sp;
+                    m.species = sp.clone();
+                    self.stat_op(li, "reset", (side, i), None, sp);
                 }
                 "-mega" => {
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
@@ -1480,7 +1493,8 @@ impl Tracker {
                         continue;
                     }
                     if id == "powertrick" {
-                        self.mons[side][i].stat_ops.push((li, "powertrick".into(), None));
+                        self.mons[side][i].vols.push(Vol { name: "?powertrick".into(), line: li, arg: String::new() });
+                        self.stat_op(li, "powertrick", (side, i), None, String::new());
                         continue;
                     }
                     let name = match board_volatile(&id) {
@@ -1547,6 +1561,10 @@ impl Tracker {
                     }
                     let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) else { continue };
                     let low = label.to_ascii_lowercase();
+                    if id == "powertrick" {
+                        // Its second use swaps them back (data/moves.ts powertrick onEnd).
+                        self.stat_op(li, "powertrick", (side, i), None, String::new());
+                    }
                     let m = &mut self.mons[side][i];
                     if id == "substitute" {
                         m.sub = false;
@@ -1684,10 +1702,7 @@ impl Tracker {
                             let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
                             let kind = slug(lbl.trim_start_matches("move: "));
                             if matches!(kind.as_str(), "speedswap" | "powersplit" | "guardsplit") {
-                                self.mons[side][i].stat_ops.push((li, kind.clone(), of));
-                                if let Some((s2, i2)) = of {
-                                    self.mons[s2][i2].stat_ops.push((li, kind, Some((side, i))));
-                                }
+                                self.stat_op(li, &kind, (side, i), of, String::new());
                             }
                         }
                         if *lbl == "move: Substitute" && p.iter().any(|x| *x == "[damage]") {
@@ -1765,6 +1780,7 @@ impl Tracker {
                     m.transformed = Some(t);
                     m.trans_pp.clear();
                     m.boosts = boosts;
+                    self.stat_op(li, "transform", (side, i), Some(t), String::new());
                     self.from_reveals(&p, Some((side, i)), tag);
                 }
                 "swap" => {
@@ -1840,6 +1856,10 @@ impl Tracker {
                 t.disguise_target = true;
             }
         }
+    }
+
+    fn stat_op(&mut self, line: usize, kind: &str, mon: (usize, usize), other: Option<(usize, usize)>, species: String) {
+        self.stat_log.push(StatOp { line, kind: kind.into(), mon, other, species });
     }
 
     /// `getTypes(true)`: its Tera type, changed types or its forme's.
@@ -1939,6 +1959,19 @@ impl Tracker {
         r.type_change = d.type_change.clone();
         r.disguise = d.name.clone();
         r.first_seen = Some(r.first_seen.unwrap_or(d.switch_line).min(d.switch_line));
+        let own = if r.base_species.is_empty() { r.species.clone() } else { r.base_species.clone() };
+        for op in self.stat_log.iter_mut().filter(|op| op.line >= d.switch_line) {
+            let swap = |m: &mut (usize, usize)| {
+                if *m == (side, fake) {
+                    *m = (side, real);
+                }
+            };
+            if op.mon == (side, fake) && op.kind == "reset" {
+                op.species = own.clone();
+            }
+            swap(&mut op.mon);
+            op.other.iter_mut().for_each(swap);
+        }
         self.mons[side][real] = r;
         // The disguise: back to before that switch-in.
         let mut back = d.pre_switch.clone().map(|b| *b).unwrap_or_default();

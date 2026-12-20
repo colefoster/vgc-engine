@@ -311,7 +311,7 @@ fn types(m: &Pokemon) -> Vec<&'static str> {
 
 /// Reflect Type's line names the mon copied, not its types
 /// (data/moves.ts:14909); Burn Up leaves a pure Fire mon `???` (2114); Mega
-/// Evolution sets the Mega's types (sim/pokemon.ts:1425).
+/// Evolution sets the Mega's types (sim/pokemon.ts:1414).
 #[test]
 fn changed_types() {
     let reflect = "|-start|p1a: Rillaboom|typechange|[from] move: Reflect Type|[of] p2b: Garchomp";
@@ -326,4 +326,30 @@ fn changed_types() {
     let p1 = ["Lopunny", "Whimsicott", "Incineroar", "Kingambit"];
     let r = after(p1, &[&["|-start|p1a: Lopunny|typechange|Water"], &["|detailschange|p1a: Lopunny|Lopunny-Mega, L50", "|-mega|p1a: Lopunny|Lopunny|Lopunnite"]]);
     assert_eq!(types(mon(&r, SideRef::P1, "Lopunny")), ["Normal", "Fighting"]);
+}
+
+// --- Stored stats ----------------------------------------------------------
+
+/// Power Split, Guard Split and Speed Swap work on the stats the two have at
+/// that moment, keep them when the partner leaves, and end at the mon's own
+/// switch or forme change (sim/pokemon.ts:1431); Power Trick's second use
+/// swaps Attack and Defense back.
+#[test]
+fn stored_stats_changed_by_moves() {
+    let plain = after(P1, &[&[]]);
+    let (rilla, sab) = (mon(&plain, SideRef::P1, "Rillaboom").stats, mon(&plain, SideRef::P2, "Sableye").stats);
+    let split: &[&str] = &["|move|p2a: Sableye|Power Split|p1a: Rillaboom", "|-activate|p2a: Sableye|move: Power Split|[of] p1a: Rillaboom"];
+    let gone: &[&str] = &["|switch|p2a: Rotom|Rotom-Wash, L50|100/100"];
+    let r = after(P1, &[split, gone]);
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").stats.atk, (rilla.atk + sab.atk) / 2);
+    let r = after(P1, &[split, &["|switch|p1a: Incineroar|Incineroar, L50|100/100"]]);
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").stats.atk, rilla.atk);
+    assert_eq!(mon(&r, SideRef::P2, "Sableye").stats.atk, (rilla.atk + sab.atk) / 2);
+    let (on, off) = ("|-start|p1a: Rillaboom|Power Trick", "|-end|p1a: Rillaboom|Power Trick");
+    let r = after(P1, &[&[on]]);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert!(m.stats.atk == rilla.def && m.stats.def == rilla.atk && m.volatiles.has(VolatileKind::PowerTrick));
+    let r = after(P1, &[&[on], &[off]]);
+    let m = mon(&r, SideRef::P1, "Rillaboom");
+    assert!(m.stats.atk == rilla.atk && !m.volatiles.has(VolatileKind::PowerTrick));
 }

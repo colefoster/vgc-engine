@@ -554,6 +554,9 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     pm.crit_stage_volatile = pm.crit_stage_volatile.saturating_add(boost);
                 }
             }
+            if m.vols.iter().any(|v| v.name == "?powertrick") {
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::PowerTrick, turns_remaining: 0, payload: 0 });
+            }
             // Last Resort's record: the moves used since it came in.
             pm.moves_used = 0;
             for mv in &m.stint_moves {
@@ -613,46 +616,51 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             *pm = np;
         }
     }
-    // Speed Swap, Power / Guard Split and Power Trick, in log order.
-    let mut ops: Vec<(usize, String, (usize, usize), Option<(usize, usize)>)> = Vec::new();
-    for side in 0..2 {
-        for (i, m) in tr.mons[side].iter().enumerate() {
-            if m.active.is_some() {
-                for (line, kind, other) in &m.stat_ops {
-                    if !ops.iter().any(|o| o.0 == *line && o.1 == *kind) {
-                        ops.push((*line, kind.clone(), (side, i), *other));
-                    }
+    // Speed Swap, Power / Guard Split and Power Trick, in log order: each works
+    // on the stats both mons had then, which a switch-in or a forme change
+    // computes anew (sim/pokemon.ts:1431).
+    let mut stats: std::collections::HashMap<(usize, usize), [u16; 6]> = std::collections::HashMap::new();
+    let mut changed: HashSet<(usize, usize)> = HashSet::new();
+    for op in &tr.stat_log {
+        if op.kind == "reset" {
+            let (s, i) = op.mon;
+            let Some(k) = team_orders[s].iter().position(|&x| x == i) else { continue };
+            let sp = &picks[s][k];
+            let Some((_, def)) = species_def(&op.species) else { continue };
+            stats.insert(op.mon, stats_for(def, sp.level, &sp.nature.v, sp.spread.v, sp.sp, sp.ivs));
+            changed.remove(&op.mon);
+            continue;
+        }
+        let Some(mut x) = stats.get(&op.mon).copied() else { continue };
+        let mut y = op.other.and_then(|o| stats.get(&o).copied());
+        // [hp, atk, def, spa, spd, spe]
+        match (op.kind.as_str(), y.as_mut()) {
+            ("speedswap", Some(y)) => std::mem::swap(&mut x[5], &mut y[5]),
+            ("powersplit" | "guardsplit", Some(y)) => {
+                for j in if op.kind == "powersplit" { [1, 3] } else { [2, 4] } {
+                    let half = (x[j] + y[j]) / 2;
+                    (x[j], y[j]) = (half, half);
                 }
             }
-        }
-    }
-    ops.sort_by_key(|o| o.0);
-    for (_, kind, a, other) in ops {
-        let pos = |(s, i): (usize, usize)| team_orders[s].iter().position(|&x| x == i).map(|k| (s, k));
-        let Some((sa, ka)) = pos(a) else { continue };
-        let get = |b: &Battle, s: usize, k: usize| b.side(side_ref(s)).team[k].stats;
-        let mut x = get(&b, sa, ka);
-        let other_k = other.and_then(pos);
-        let mut y = other_k.map(|(s, k)| get(&b, s, k));
-        match (kind.as_str(), y.as_mut()) {
-            ("speedswap", Some(y)) => std::mem::swap(&mut x.spe, &mut y.spe),
-            ("powersplit", Some(y)) => {
-                let (at, sa2) = ((x.atk + y.atk) / 2, (x.spa + y.spa) / 2);
-                (x.atk, y.atk, x.spa, y.spa) = (at, at, sa2, sa2);
-            }
-            ("guardsplit", Some(y)) => {
-                let (d, sd) = ((x.def + y.def) / 2, (x.spd + y.spd) / 2);
-                (x.def, y.def, x.spd, y.spd) = (d, d, sd, sd);
-            }
-            ("powertrick", _) => std::mem::swap(&mut x.atk, &mut x.def),
+            ("transform", Some(y)) => x[1..].copy_from_slice(&y[1..]),
+            ("powertrick", _) => x.swap(1, 2),
             _ => continue,
         }
-        let set = |b: &mut Battle, s: usize, k: usize, st| if s == 0 { b.p1.team[k].stats = st } else { b.p2.team[k].stats = st };
-        set(&mut b, sa, ka, x);
-        if let (Some((s, k)), Some(y)) = (other_k, y) {
-            if tr.mons[s][team_orders[s][k]].active.is_some() {
-                set(&mut b, s, k, y);
-            }
+        stats.insert(op.mon, x);
+        changed.insert(op.mon);
+        if let (Some(o), Some(y), true) = (op.other, y, op.kind != "transform") {
+            stats.insert(o, y);
+            changed.insert(o);
+        }
+    }
+    for (s, i) in changed {
+        if tr.mons[s][i].active.is_none() {
+            continue;
+        }
+        if let Some(k) = team_orders[s].iter().position(|&x| x == i) {
+            let v = stats[&(s, i)];
+            let st = if s == 0 { &mut b.p1.team[k].stats } else { &mut b.p2.team[k].stats };
+            (st.atk, st.def, st.spa, st.spd, st.spe) = (v[1], v[2], v[3], v[4], v[5]);
         }
     }
     for fx in &tr.pseudo {
