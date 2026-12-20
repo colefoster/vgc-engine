@@ -466,14 +466,23 @@ pub(super) fn request_mon<'a>(r: &'a Value, m: &Mon) -> Option<&'a Value> {
         .or_else(|| list.iter().find(|x| same_family(&det(x), &m.preview)))
 }
 
-fn max_pp(name: &str, champions: bool) -> u8 {
+/// Reg M-B's Wish and Strength Sap have 12 PP, 8 in the current Champions
+/// rules (data/mods/championsregmb/moves.ts).
+pub(super) fn mb_pp(mv: &str) -> bool {
+    matches!(slug(mv).as_str(), "wish" | "strengthsap")
+}
+
+fn max_pp(name: &str, champions: bool, mb: bool) -> u8 {
     let Some((id, _)) = move_def(name) else { return 0 };
+    if mb && mb_pp(name) {
+        return 12;
+    }
     if champions { vgc_engine_core::champions_max_pp(id) } else { vgc_engine_core::boosted_max_pp(id) }
 }
 
 /// The board mon and its set (kcheck field names).
 #[allow(clippy::too_many_arguments)]
-pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp: &(Value, Src, Option<(u16, u16)>), active: bool, req: Option<&Value>, champions: bool) -> (Value, Value) {
+pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp: &(Value, Src, Option<(u16, u16)>), active: bool, req: Option<&Value>, champions: bool, mb: bool) -> (Value, Value) {
     let set_moves: Vec<String> = sp.moves.iter().map(|x| x.v.clone()).collect();
     let in_set = |x: &str| set_moves.iter().any(|y| slug(y) == slug(x));
     let rm = req.and_then(|r| request_mon(r, m));
@@ -558,7 +567,7 @@ pub(super) fn board_mon(view: &[String], side: usize, m: &Mon, sp: &SetPick, hp:
                 return json!(rp.1);
             }
             let used = m.moves.iter().position(|x| slug(x) == slug(&mv.v)).map(|k| m.pp_used[k]).unwrap_or(0);
-            if used == 0 { Value::Null } else { json!((max_pp(&mv.v, champions) as u32).saturating_sub(used)) }
+            if used == 0 { Value::Null } else { json!((max_pp(&mv.v, champions, mb) as u32).saturating_sub(used)) }
         })
         .collect();
     bm["move_pp"] = json!(pp);

@@ -281,6 +281,7 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
     }
 
     // The board.
+    let mb = champions && vgc_engine_core::format_rules::is_champions_mb_format(&fid);
     let mut board = json!({});
     let mut sets_out = json!({});
     let mut board_orders: [Vec<usize>; 2] = [Vec::new(), Vec::new()];
@@ -318,13 +319,22 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 m.ability_now = order.iter().position(|&x| x == n).and_then(|j| picks[side][j].ability.v.clone());
             }
             let m = &m;
-            let (mut bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions);
+            let (mut bm, set) = board_mon(&view, side, m, &picks[side][k], &hps[side][k], bpos < n_active, req, champions, mb);
             if let Some(j) = m.sub_from.filter(|_| m.sub && bpos < n_active).and_then(|(_, n)| order.iter().position(|&x| x == n)) {
                 let max_hp = |p: &SetPick| species_def(&p.species).map_or(0, |(_, d)| stats_for(d, p.level, &p.nature.v, p.spread.v, p.sp, p.ivs)[0]);
                 let (doll, own) = (max_hp(&picks[side][j]) / 4, max_hp(&picks[side][k]) / 4);
                 bm["substitute_hp_frac"] = json!((doll.max(1) as f64 / own.max(1) as f64).min(4.0));
             }
             board_pp[side][k] = bm["move_pp"].clone();
+            if mb {
+                // The board builder knows the current rules only; the real PP
+                // is put in afterwards.
+                for v in bm["move_pp"].as_array_mut().into_iter().flatten() {
+                    if v.as_u64().is_some_and(|x| x > 8) && picks[side][k].moves.iter().any(|x| super::build::mb_pp(&x.v)) {
+                        *v = Value::Null;
+                    }
+                }
+            }
             if bpos < n_active {
                 act.push(bm);
                 sact.push(set);
@@ -403,9 +413,8 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
 
     // What a board does not carry.
     // Reg M-B keeps the older Champions rules (data/mods/championsregmb).
-    b.champions_mb = vgc_engine_core::format_rules::is_champions_mb_format(&fid);
+    b.champions_mb = mb;
     let v13 = b.champions_v13();
-    let mb = champions && b.champions_mb;
     let receiver = [&b.p1, &b.p2].iter().any(|sd| sd.team.iter().any(|m| matches!(data::ABILITIES.get(m.ability_id as usize).map(|a| a.slug), Some("receiver" | "powerofalchemy"))));
     let foe_alive: [Vec<u8>; 2] = [0, 1].map(|side: usize| {
         let foe = if side == 0 { &b.p2 } else { &b.p1 };
@@ -457,9 +466,9 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 // Wish and Strength Sap: 12 PP there, 8 in the current rules
                 // (data/mods/championsregmb/moves.ts).
                 for j in 0..4 {
-                    if pm.moves[j] != u16::MAX && matches!(data::MOVES[pm.moves[j] as usize].slug, "wish" | "strengthsap") && pm.max_pp_override[j] == 8 {
+                    if pm.moves[j] != u16::MAX && super::build::mb_pp(data::MOVES[pm.moves[j] as usize].slug) && pm.max_pp_override[j] == 8 {
                         pm.max_pp_override[j] = 12;
-                        pm.pp[j] += 4;
+                        pm.pp[j] = board_pp[side][k][j].as_u64().unwrap_or(12).min(12) as u8;
                     }
                 }
             }

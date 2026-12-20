@@ -552,3 +552,18 @@ fn a_replacement_after_perish_song() {
     assert!(mon(&r, SideRef::P1, "Rillaboom").fainted);
     assert_eq!(r.battle.p1.active[0], 0);
 }
+
+/// A Reg M-B request's 12 PP for Wish is not over the limit.
+#[test]
+fn a_reg_m_b_request_s_wish_pp() {
+    let l: Vec<String> = game(P1, P2, &[&["|move|p1b: Whimsicott|Wish|p1b: Whimsicott"]]).iter().map(|x| x.replace("Reg M-D", "Reg M-B")).collect();
+    let wish = |pp: u8| {
+        let mut o = ReconOptions::new(2);
+        let mons: Vec<_> = P1.iter().enumerate().map(|(i, m)| serde_json::json!({"ident": format!("p1: {m}"), "details": format!("{m}, L50"), "condition": "150/150", "active": i < 2})).collect();
+        o.requests[0] = Some(serde_json::json!({"active": [{"moves": []}, {"moves": [{"move": "Wish", "id": "wish", "pp": pp, "maxpp": 12}]}], "side": {"id": "p1", "pokemon": mons}}));
+        let r = reconstruct(&l, &o, &Prior::embedded()).unwrap();
+        let w = mon(&r, SideRef::P1, "Whimsicott").clone();
+        w.pp[w.moves.iter().position(|&m| m != u16::MAX && data::MOVES[m as usize].slug == "wish").unwrap()]
+    };
+    assert_eq!((wish(12), wish(11), wish(5)), (12, 11, 5));
+}
