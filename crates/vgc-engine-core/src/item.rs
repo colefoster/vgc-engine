@@ -1614,10 +1614,16 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Commander's onAnySwitchIn and White Herb's, both priority -2, after the
     // priority -1 seeds and Room Service (data/abilities.ts commander: having an
     // onAnySwitchIn, its onStart is no SwitchIn handler, sim/battle.ts getCallback).
-    if !battle.defer_commander {
-        battle.commander_update(side);
+    if battle.defer_commander {
+        try_consume_white_herb(battle, side, slot);
+    } else {
+        let mut order = [(side, 0), (side, 1)];
+        let n = battle.format().active_count().min(2);
+        if n == 2 && battle.p_res_speed(side, 1) > battle.p_res_speed(side, 0) {
+            order.swap(0, 1);
+        }
+        battle.commanders_and_white_herbs(&order[..n]);
     }
-    try_consume_white_herb(battle, side, slot);
     // onAnySwitchInPriority -3 (data/abilities.ts opportunist, data/items.ts mirrorherb);
     // a batched switch-in runs it after every White Herb (-2).
     if !battle.defer_white_herb_batch() {
@@ -2065,10 +2071,16 @@ pub(crate) fn try_consume_eject_pack(
         return false;
     }
     let (alive, item_id) = match battle.side(side).active_mon(slot as usize) {
-        Some(m) => (m.is_alive(), m.item_id),
+        // Klutz, Embargo and Magic Room leave it unused.
+        Some(m) => (m.is_alive(), m.effective_item_id()),
         None => return false,
     };
     if !alive || item_id != data::item_id::EJECTPACK {
+        return false;
+    }
+    // onUseItem: nor while either half of a Commander pair, which forms at priority
+    // -2 of the SwitchIn event, before Eject Pack's -4 (data/items.ts ejectpack).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.commanding || m.commanded) || battle.commander_pair_due(side) {
         return false;
     }
     if battle.first_bench_index(side).is_none() {

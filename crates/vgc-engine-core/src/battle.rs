@@ -1608,11 +1608,7 @@ impl Battle {
         // its onStart isn't a SwitchIn handler since it has onAnySwitchIn,
         // sim/battle.ts getCallback).
         self.defer_commander = false;
-        self.commander_update(SideRef::P1);
-        self.commander_update(SideRef::P2);
-        for &(side, slot) in &speed_order[..k] {
-            crate::item::try_consume_white_herb(self, side, slot);
-        }
+        self.commanders_and_white_herbs(&speed_order[..k]);
         self.flush_foe_boost_copies();
     }
 
@@ -1683,6 +1679,34 @@ impl Battle {
                 }
             }
         }
+    }
+
+    /// The SwitchIn handlers at priority -2, in their holders' Speed order:
+    /// Commander's and White Herb's onAnySwitchIn (data/abilities.ts commander,
+    /// data/items.ts whiteherb). A Dondozo slower than its Tatsugiri keeps a drop
+    /// out of Commander's boosts only until its own herb runs.
+    pub(crate) fn commanders_and_white_herbs(&mut self, order: &[(SideRef, u8)]) {
+        for &(side, slot) in order {
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::COMMANDER) {
+                self.commander_update(side);
+            }
+            crate::item::try_consume_white_herb(self, side, slot);
+        }
+        // Releases a pair with no Commander holder left in `order`.
+        self.commander_update(SideRef::P1);
+        self.commander_update(SideRef::P2);
+    }
+
+    /// A Commander pair on `side` that the running switch-in batch has still to
+    /// form (`defer_commander`).
+    pub(crate) fn commander_pair_due(&self, side: SideRef) -> bool {
+        if !self.defer_commander || self.format().active_count() < 2 {
+            return false;
+        }
+        let num = |m: &Pokemon| data::SPECIES[m.transform_base.as_ref().map_or(m.species_id, |t| t.species_id) as usize].num;
+        let (Some(a), Some(b)) = (self.side(side).active_mon(0), self.side(side).active_mon(1)) else { return false };
+        a.is_alive() && b.is_alive()
+            && [(a, b), (b, a)].into_iter().any(|(t, d)| t.effective_ability_id() == data::ability_id::COMMANDER && num(t) == 978 && num(d) == 977)
     }
 
     /// A lone switch-in's ability handler, ahead of [`crate::item::on_switch_in`],
@@ -2936,6 +2960,13 @@ impl Battle {
             m.stats.hp = hp;
             // PS copies every boost stage from the target onto the transformer.
             m.boosts = boosts;
+            // choicelock names its move: the next DisableMove drops a lock on one the
+            // copy doesn't have (data/conditions.ts choicelock onDisableMove).
+            let lock = m.locked_move_slot() as usize;
+            if lock < 4 {
+                let kept = moves.iter().position(|&x| x != u16::MAX && x == m.moves[lock]);
+                m.set_locked_move_slot(kept.map_or(255, |k| k as u8));
+            }
             // moveSlots: the target's moves at min(5, pp) PP
             // (sim/pokemon.ts:1305-1326).
             m.moves = moves;
@@ -8450,11 +8481,7 @@ self.trigger_emergency_exits();
         self.defer_white_herb = false;
         // Commander's onAnySwitchIn, priority -2 (data/abilities.ts commander).
         self.defer_commander = false;
-        self.commander_update(SideRef::P1);
-        self.commander_update(SideRef::P2);
-        for &(side, slot) in &speed_order.0[..speed_order.1] {
-            crate::item::try_consume_white_herb(self, side, slot);
-        }
+        self.commanders_and_white_herbs(&speed_order.0[..speed_order.1]);
         // Opportunist / Mirror Herb's onAnySwitchIn (priority -3).
         self.flush_foe_boost_copies();
         // runSwitch's own eachEvent('Update').
@@ -8802,8 +8829,13 @@ self.trigger_emergency_exits();
                 incoming.crit_stage_volatile = crit;
                 incoming.ability_suppressed = suppressed;
                 incoming.sync_ability();
+                if vols.has(V::PowerTrick) {
+                    // powertrick onCopy swaps the recipient's own two stats (data/moves.ts).
+                    let st = &mut incoming.stats;
+                    std::mem::swap(&mut st.atk, &mut st.def);
+                }
                 for v in &vols.items[..vols.len as usize] {
-                    if matches!(v.kind, V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
+                    if matches!(v.kind, V::PowerTrick | V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
                         | V::LeechSeed | V::Curse | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise
                         | V::Telekinesis | V::GastroAcid | V::FocusEnergy | V::LaserFocus | V::Charge
                         | V::Tarshot | V::DragonCheer | V::Stall | V::Flinch | V::HelpingHand | V::NoRetreat | V::Electrify)
@@ -11384,6 +11416,10 @@ self.trigger_emergency_exits();
             match self.side_mut(actor_side).team.get_mut(user_idx as usize) {
                 Some(u) => u.move_this_turn_result = mtr,
                 None => self.set_move_result(actor_side, actor_slot, mtr),
+            }
+            // Throat Spray: only once the move did something, as for an attack.
+            if r == crate::pokemon::MoveResult::Succeeded {
+                self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
             }
             // A status move that did nothing: runMoveEffects' `-fail` and
             // `[still]` (sim/battle-actions.ts:1303-1309), unless a more
@@ -15553,6 +15589,12 @@ self.trigger_emergency_exits();
                 self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
                 true
             }
+            // Whirlwind (data/abilities.ts windrider onTryHit: any wind move).
+            Some(data::ability_id::WINDRIDER) if m.is_wind => {
+                self.p_absorb_boost_fx(tside, tslot, data::ability_id::WINDRIDER, 0, 1);
+                self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
+                true
+            }
             // Lightning Rod / Storm Drain onTryHit absorb any
             // Electric / Water move, Status included, for +1 SpA
             // (data/abilities.ts lightningrod / stormdrain).
@@ -16100,8 +16142,6 @@ self.trigger_emergency_exits();
             }
             self.status_emergency_exit(actor_side, actor_slot, m, target);
         }
-        // Throat Spray on user — sound-flag status moves only.
-        self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
     }
 
     /// The hit loop's EmergencyExit for a status move's target: its damage is 0,
@@ -18464,14 +18504,12 @@ self.trigger_emergency_exits();
         // to (mirrors PS's "applied to the hit target").
         // (Partial trapping: `apply_partial_trap`, inside the hit.)
 
-        // Throat Spray: sound damaging moves (Hyper Voice, Boomburst,
-        // Overdrive...) trigger +1 SpA on the user after the hit. PS
-        // gates on the move actually being USED (not on damage > 0), so
-        // a fully-Protected sound move would still trigger; we
-        // approximate by firing whenever resolve_move_with_pending
-        // reaches this point (move chose a target, accuracy may have
-        // missed; PS still fires on miss because onAfterMove runs).
-        self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
+        // Throat Spray's onAfterMoveSecondarySelf runs only for a move that hit
+        // something: useMoveInner returns first when trySpreadMoveHit failed
+        // (sim/battle-actions.ts useMoveInner, data/items.ts throatspray).
+        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.move_this_turn_result == crate::pokemon::MoveResult::Succeeded) {
+            self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
+        }
 
         // Charge consume — PS data/conditions.ts:charge `onAfterMove`
         // removes the volatile once the holder fires an Electric move
@@ -18778,7 +18816,7 @@ self.trigger_emergency_exits();
                 crate::damage::aura_wheel_type(attacker)
             } else if move_id == data::move_id::IVYCUDGEL {
                 crate::damage::ivy_cudgel_type(attacker)
-            } else if m.type_ == 0 || m.is_sound || move_id == data::move_id::WEATHERBALL {
+            } else if m.type_ == 0 || m.is_sound || move_id == data::move_id::WEATHERBALL || attacker.volatiles.has(crate::pokemon::VolatileKind::Electrify) {
                 // ModifyType runs before getMoveTargets' RedirectTarget too:
                 // Weather Ball in rain, Galvanize, Liquid Voice (sim/battle-actions.ts useMoveInner).
                 crate::damage::move_type_in_ctx(attacker, move_id, &crate::damage::DamageContext {
@@ -21256,7 +21294,7 @@ self.trigger_emergency_exits();
         // A Substitute's onTryPrimaryHit applies its recoil inside the hit
         // (data/moves.ts substitute), so the loop's resolveFaints takes a user it
         // downs before the closing Update.
-        if user_recoiled && self.after_secondary_pending.iter().flatten().any(|p| p.2) {
+        if user_recoiled && (m.recoil_num > 0 || move_id == data::move_id::CHLOROBLAST) && self.after_secondary_pending.iter().flatten().any(|p| p.2) {
             self.ps_note_hit_ko(actor_side, actor_slot);
         }
 
@@ -22246,7 +22284,7 @@ self.trigger_emergency_exits();
             return;
         }
         let holder_item = match self.side(side).active_mon(slot as usize) {
-            Some(m) if m.is_alive() => m.item_id,
+            Some(m) if m.is_alive() => m.effective_item_id(),
             _ => return,
         };
         if holder_item != data::item_id::THROATSPRAY {
@@ -22718,19 +22756,19 @@ self.trigger_emergency_exits();
     /// `None` if the move resolves normally.
     ///
     /// Eligibility per PS onTryHit guards: holder is alive, not
-    /// semi-invulnerable, and is the mon the move would target. The
+    /// semi-invulnerable, and is the mon the move would target, and the
+    /// caster has no Mold Breaker (the ability is `breakable`). The
     /// `target === source` and `move.hasBounced` guards can't fire here —
     /// the caster and bouncer are on opposite sides, and a bounced copy is
     /// re-dispatched via `resolve_status_move_inner` (which has no bounce
-    /// hook). Magic Bounce is famously NOT bypassed by Mold Breaker, so the
-    /// attacker's mold-breaking ability is irrelevant here.
+    /// hook).
     ///
     ///   * Single-target opposing moves (codes 0 / 4 / 10) bounce only when
     ///     the specific resolved target slot holds Magic Bounce.
     ///   * Side-targeted reflectable moves (foeSide hazards, code 11 —
     ///     Stealth Rock / Toxic Spikes / Spikes) bounce when ANY alive foe
-    ///     active holds Magic Bounce (first such slot in PS speed/slot
-    ///     order; we pick the lowest slot).
+    ///     active holds Magic Bounce; the one with the highest Speed stat
+    ///     reflects.
     fn find_magic_bounce_target(
         &self,
         actor_side: SideRef,
@@ -22774,9 +22812,11 @@ self.trigger_emergency_exits();
                 }
             }
             // foeSide hazards: TryHitSide runs on `foes(true)[0]`, so onAllyTryHitSide
-            // asks whether the foe in slot 0 is semi-invulnerable, not the holder, and
-            // the fastest holder reflects (sim/pokemon.ts getMoveTargets,
-            // sim/battle-actions.ts tryMoveHit, data/abilities.ts magicbounce).
+            // asks whether the foe in slot 0 is semi-invulnerable, not the holder. The
+            // holder with the highest Speed stat reflects, whatever its stages, item or
+            // Trick Room: resolvePriority reads getStat('spe', true, true) for this one
+            // handler (sim/pokemon.ts getMoveTargets, sim/battle.ts resolvePriority,
+            // data/abilities.ts magicbounce).
             11 => {
                 if self.side(opp).active_mon(0).is_some_and(|t| t.is_alive() && t.semi_invuln != 0) {
                     return None;
@@ -22786,7 +22826,7 @@ self.trigger_emergency_exits();
                     .filter(|&slot| self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         t.is_alive() && t.effective_ability_id() == data::ability_id::MAGICBOUNCE
                     }))
-                    .min_by_key(|&slot| std::cmp::Reverse(self.p_res_speed(opp, slot)))
+                    .min_by_key(|&slot| std::cmp::Reverse(self.side(opp).active_mon(slot as usize).map_or(0, |t| t.stats.spe)))
                     .map(|slot| (opp, slot))
             }
             _ => None,
@@ -24517,9 +24557,13 @@ self.trigger_emergency_exits();
         }
         // hitStepInvulnerabilityEvent: a target in Fly or Phantom Force dodges, and
         // `[miss]` lands on the last move line (sim/battle-actions.ts).
-        if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.semi_invuln != 0 && d.effective_ability_id() != data::ability_id::NOGUARD)
-            && src_mon.effective_ability_id() != data::ability_id::NOGUARD
-        {
+        // A commanding Tatsugiri dodges whoever has No Guard.
+        if self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            d.commanding
+                || d.semi_invuln != 0
+                    && d.effective_ability_id() != data::ability_id::NOGUARD
+                    && src_mon.effective_ability_id() != data::ability_id::NOGUARD
+        }) {
             self.p_future_miss(src_side, src_idx as u8, tside, tslot);
             return;
         }
@@ -24770,6 +24814,11 @@ self.trigger_emergency_exits();
                 // The hit loop's two Updates are drawn by the residual caller,
                 // which sees the Substitute's HP change (`eot_future_sight_delivery`).
                 return;
+            }
+            // A hit the Substitute didn't take counts for Rage Fist
+            // (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+            if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                d.times_attacked = d.times_attacked.saturating_add(1);
             }
             // disguise onDamage takes any Move effect (data/abilities.ts disguise): the 0 still
             // prints and the bust waits for the Update.
@@ -27578,9 +27627,11 @@ self.trigger_emergency_exits();
         if m.target == 2 && move_id != data::move_id::HELPINGHAND {
             let ally = actor_slot ^ 1;
             if self.side(actor_side).active_mon(ally as usize).is_some_and(|t| {
-                t.is_alive() && (t.commanding || t.semi_invuln != 0 && t.effective_ability_id() != data::ability_id::NOGUARD)
-            }) && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| u.effective_ability_id() != data::ability_id::NOGUARD)
-            {
+                let no_guard = |m: &Pokemon| m.effective_ability_id() == data::ability_id::NOGUARD;
+                t.is_alive()
+                    && (t.commanding
+                        || t.semi_invuln != 0 && !no_guard(t) && !self.side(actor_side).active_mon(actor_slot as usize).is_some_and(no_guard))
+            }) {
                 self.p_miss(actor_side, actor_slot, actor_side, ally);
                 return;
             }

@@ -413,6 +413,7 @@ fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, slot: u8) {
         m.consume_item(); // useItem() — consumed (Recycle-recoverable).
     }
     pmon!(battle, "-enditem", side, slot, "|Booster Energy");
+    on_item_consumed(battle, side, slot);
     battle.p_paradox_start(side, slot, ability_id, new_idx, true);
 }
 
@@ -687,6 +688,11 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 && m.effective_item_id() == data::item_id::ADRENALINEORB
                 && m.boosts[4] < 6)
             .unwrap_or(false);
+        // A drop no ability or item deleted, on an Attack it can't move (-6, +6 with
+        // Contrary), leaves `boost.atk` at 0: the orb stays (data/items.ts adrenalineorb).
+        let floored = battle.side(opp).active_mon(s as usize).is_some_and(|m| {
+            m.boosts[0] == if m.effective_ability_id() == data::ability_id::CONTRARY { 6 } else { -6 }
+        });
         // Adrenaline Orb's onAfterBoost runs after the drop (or its
         // veto) and the AfterEachBoost reactions (sim/battle.ts:2076-2083);
         // its Spe boost touches nothing the drop reads.
@@ -734,7 +740,9 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // Defiant / Competitive, Eject Pack; White Herb waits for the
         // Update after the whole ability (data/items.ts whiteherb onUpdate).
         battle.after_drop_no_herb(opp, s, before, true, true);
-        adrenaline_orb(battle);
+        if !floored {
+            adrenaline_orb(battle);
+        }
         // Rattled — PS `data/abilities.ts:rattled` onAfterBoost grants +1 Spe
         // on an Intimidate target (stacks with the drop).
         if target_ability == data::ability_id::RATTLED {
