@@ -691,6 +691,11 @@ struct Mon {
     hit_without_lo: bool,
     /// A two-turn move charged (`-prepare`) and not yet released.
     charging: Option<String>,
+    /// The Tatsugiri that went into this Dondozo's mouth (Commander).
+    commander: Option<usize>,
+    /// Protean or Libero changed its type since it came in.
+    protean: bool,
+    ate_berry: bool,
     /// Outrage, Petal Dance, Thrash, Raging Fury: its uses in a row that hit,
     /// and whether the one being resolved did.
     rampage: u8,
@@ -949,6 +954,7 @@ impl Tracker {
         m.choice_lock = None;
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
+        (m.commander, m.protean) = (None, false);
         m.charge_pressure = None;
         m.last_target = None;
         m.transformed = None;
@@ -1837,6 +1843,11 @@ impl Tracker {
                             // (sim/battle-actions.ts:841).
                             let m = &mut self.mons[side][i];
                             (m.stall_count, m.stall_used, m.stall_ok) = (0, false, false);
+                        }
+                        if *lbl == "ability: Commander" {
+                            if let Some((s2, i2)) = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)) {
+                                self.mons[s2][i2].commander = Some(i);
+                            }
                         }
                         // Both binding effects name their source, or it is the
                         // move's user (its target, for the user itself).

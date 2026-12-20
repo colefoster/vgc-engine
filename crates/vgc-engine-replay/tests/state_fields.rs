@@ -635,3 +635,16 @@ fn a_pending_wish_is_carried() {
     let r = reconstruct(&game(P1, P2, &[hw]), &o, &Prior::embedded()).unwrap();
     assert_eq!(serde_json::to_value(&r.battle).unwrap()["healing_wish"][0][1], true);
 }
+
+/// A Tatsugiri in a Dondozo's mouth does not act (data/abilities.ts commander).
+#[test]
+fn commander_is_carried() {
+    let p1 = ["Dondozo", "Tatsugiri", "Incineroar", "Rillaboom"];
+    let go: &[&str] = &["|-activate|p1b: Tatsugiri|ability: Commander|[of] p1a: Dondozo"];
+    let r = after(p1, &[go]);
+    assert!(mon(&r, SideRef::P1, "Tatsugiri").commanding);
+    let d = mon(&r, SideRef::P1, "Dondozo");
+    assert!(d.commanded && d.commanded_by == 1);
+    let r = after(p1, &[go, &["|faint|p1a: Dondozo"]]);
+    assert!(!mon(&r, SideRef::P1, "Tatsugiri").commanding);
+}

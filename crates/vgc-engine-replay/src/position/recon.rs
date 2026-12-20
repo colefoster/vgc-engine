@@ -674,6 +674,22 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
             *pm = np;
         }
     }
+    // Commander (data/abilities.ts commander, data/conditions.ts commanded):
+    // the Dondozo keeps its mark, the Tatsugiri is out of play while it lives.
+    for side in 0..2 {
+        for &i in &team_orders[side] {
+            let m = &tr.mons[side][i];
+            let (Some(t), Some(_), false) = (m.commander, m.active, m.fainted) else { continue };
+            let at = |x: usize| team_orders[side].iter().position(|&y| y == x);
+            let (Some(dk), Some(tk)) = (at(i), at(t)) else { continue };
+            let sd = if side == 0 { &mut b.p1 } else { &mut b.p2 };
+            sd.team[dk].commanded = true;
+            sd.team[dk].commanded_by = tk as u8;
+            if tr.mons[side][t].active.is_some() && !tr.mons[side][t].fainted {
+                sd.team[tk].commanding = true;
+            }
+        }
+    }
     // Outrage and its kind (`lockedmove`, data/conditions.ts:253): locked in
     // after the first hit, and after the second if the lock (2 or 3 turns,
     // hidden) did not end in confusion. One that fell asleep is free.
