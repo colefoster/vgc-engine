@@ -785,3 +785,12 @@ fn an_added_type_is_carried() {
     let r = after(P1, &[&[add, "|-start|p1a: Rillaboom|typechange|Water"]]);
     assert_eq!(mon(&r, SideRef::P1, "Rillaboom").added_type, 255);
 }
+
+/// Gravity brings a flying mon down (data/moves.ts gravity onFieldStart).
+#[test]
+fn gravity_ends_a_fly() {
+    let t: &[&str] = &["|move|p1a: Rillaboom|Fly||[still]", "|-prepare|p1a: Rillaboom|Fly"];
+    assert_eq!(mon(&after(P1, &[t]), SideRef::P1, "Rillaboom").charging_turns, 1);
+    let g: &[&str] = &["|move|p1a: Rillaboom|Fly||[still]", "|-prepare|p1a: Rillaboom|Fly", "|-fieldstart|move: Gravity", "|-activate|p1a: Rillaboom|move: Gravity"];
+    assert_eq!(mon(&after(P1, &[g]), SideRef::P1, "Rillaboom").charging_turns, 0);
+}

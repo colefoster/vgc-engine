@@ -1944,6 +1944,15 @@ impl Tracker {
                                 m.vols.push(Vol { name: "?LOCKON".into(), line: li, arg: format!("{s2},{slot},{i2}") });
                             }
                         }
+                        if *lbl == "move: Gravity" {
+                            // Brought down: no Fly, Bounce or Sky Drop, no
+                            // Magnet Rise (data/moves.ts gravity onFieldStart).
+                            let m = &mut self.mons[side][i];
+                            m.vols.retain(|v| v.name != "MAGNETRISE");
+                            if m.charging.as_deref().is_some_and(|x| matches!(slug(x).as_str(), "fly" | "bounce" | "skydrop")) {
+                                m.charging = None;
+                            }
+                        }
                         if *lbl == "ability: Commander" {
                             if let Some((s2, i2)) = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id)) {
                                 self.mons[s2][i2].commander = Some(i);
