@@ -571,6 +571,10 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 let ids: Vec<u8> = tc.split('/').filter_map(|t| data::TYPE_NAMES.iter().position(|x| x.eq_ignore_ascii_case(t.trim())).map(|x| x as u8)).collect();
                 if let Some(&a) = ids.first() {
                     pm.set_type_override(a, ids.get(1).copied());
+                } else if tc.contains("???") {
+                    // Burn Up on a pure Fire mon (data/moves.ts:2114): no type
+                    // (the engine's TYPELESS).
+                    pm.set_type_override(254, None);
                 }
             }
             if m.item_lost && m.item_lost_line.is_some_and(|l| l > m.switch_line) && pm.effective_ability_id() == unburden {

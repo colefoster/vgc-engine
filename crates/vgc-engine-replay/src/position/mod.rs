@@ -1070,6 +1070,8 @@ impl Tracker {
                     let Some((side, i)) = self.mon_by_ident(id) else { continue };
                     let (sp, _, _) = parse_details(det);
                     let m = &mut self.mons[side][i];
+                    // `setSpecies` sets the forme's types (sim/pokemon.ts:1425).
+                    m.type_change = None;
                     if let Some((sid, _)) = species_def(&sp) {
                         if mega_of(sid).is_some() {
                             m.mega = true;
@@ -1462,7 +1464,13 @@ impl Tracker {
                     }
                     let id = volatile_id(label);
                     if id == "typechange" {
-                        self.mons[side][i].type_change = Some(arg.clone());
+                        // Reflect Type names the mon it copies, not the types
+                        // (data/moves.ts:14909).
+                        let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
+                        self.mons[side][i].type_change = match of {
+                            Some((s2, i2)) if label != arg && arg.starts_with("[from] move: Reflect Type") => Some(self.types_of(s2, i2)),
+                            _ => Some(arg.clone()),
+                        };
                         self.from_reveals(&p, Some((side, i)), tag);
                         continue;
                     }
@@ -1524,6 +1532,13 @@ impl Tracker {
                 "-end" => {
                     let label = p.get(3).copied().unwrap_or("");
                     let id = volatile_id(label);
+                    if id == "typechange" {
+                        // Mimicry without a terrain (data/abilities.ts:2611).
+                        if let Some((side, i)) = p.get(2).and_then(|id| self.mon_by_ident(id)) {
+                            self.mons[side][i].type_change = None;
+                        }
+                        continue;
+                    }
                     if matches!(id.as_str(), "futuresight" | "doomdesire") {
                         if let Some((ts, Some(tslot), _)) = p.get(2).and_then(|id| parse_ident(id)) {
                             self.futures.retain(|f| (f.0, f.1) != (ts, tslot));
@@ -1827,6 +1842,19 @@ impl Tracker {
         }
     }
 
+    /// `getTypes(true)`: its Tera type, changed types or its forme's.
+    fn types_of(&self, side: usize, i: usize) -> String {
+        let m = &self.mons[side][i];
+        if let Some(t) = m.tera.as_ref().filter(|_| m.terastallized) {
+            return t.clone();
+        }
+        if let Some(t) = &m.type_change {
+            return t.split('/').filter(|t| *t != "???").collect::<Vec<_>>().join("/");
+        }
+        let sp = m.transformed.map_or(&m.species, |(s, j)| &self.mons[s][j].species);
+        species_def(sp).map(|(_, d)| d.types[..d.num_types as usize].iter().filter_map(|&t| data::TYPE_NAMES.get(t as usize).map(|x| x.to_string())).collect::<Vec<_>>().join("/")).unwrap_or_default()
+    }
+
     /// The ability a mon has now, or `@n` (see [`Mon::ability_now`]).
     fn ability_of(&self, side: usize, i: usize) -> String {
         let m = &self.mons[side][i];
@@ -1908,6 +1936,7 @@ impl Tracker {
         r.ability_base = Some("Illusion".into());
         r.ability_now = d.ability_now.clone();
         r.ability_off = d.ability_off;
+        r.type_change = d.type_change.clone();
         r.disguise = d.name.clone();
         r.first_seen = Some(r.first_seen.unwrap_or(d.switch_line).min(d.switch_line));
         self.mons[side][real] = r;

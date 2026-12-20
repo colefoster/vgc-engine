@@ -301,3 +301,29 @@ fn gastro_acid_suppresses_the_ability() {
     let r = after(P1, &[t1, &["|switch|p1a: Incineroar|Incineroar, L50|100/100"]]);
     assert!(!mon(&r, SideRef::P1, "Rillaboom").ability_suppressed);
 }
+
+// --- Types -----------------------------------------------------------------
+
+fn types(m: &Pokemon) -> Vec<&'static str> {
+    let (t, n) = m.effective_types();
+    t[..n as usize].iter().map(|&x| data::TYPE_NAMES[x as usize]).collect()
+}
+
+/// Reflect Type's line names the mon copied, not its types
+/// (data/moves.ts:14909); Burn Up leaves a pure Fire mon `???` (2114); Mega
+/// Evolution sets the Mega's types (sim/pokemon.ts:1425).
+#[test]
+fn changed_types() {
+    let reflect = "|-start|p1a: Rillaboom|typechange|[from] move: Reflect Type|[of] p2b: Garchomp";
+    let r = after(P1, &[&["|move|p1a: Rillaboom|Reflect Type|p2b: Garchomp", reflect]]);
+    assert_eq!(types(mon(&r, SideRef::P1, "Rillaboom")), ["Dragon", "Ground"]);
+    let soaked = "|-start|p2b: Garchomp|typechange|Water";
+    let r = after(P1, &[&[soaked, reflect]]);
+    assert_eq!(types(mon(&r, SideRef::P1, "Rillaboom")), ["Water"]);
+    let p1 = ["Typhlosion", "Whimsicott", "Lopunny", "Kingambit"];
+    let r = after(p1, &[&["|-start|p1a: Typhlosion|typechange|???|[from] move: Burn Up"]]);
+    assert!(types(mon(&r, SideRef::P1, "Typhlosion")).is_empty());
+    let p1 = ["Lopunny", "Whimsicott", "Incineroar", "Kingambit"];
+    let r = after(p1, &[&["|-start|p1a: Lopunny|typechange|Water"], &["|detailschange|p1a: Lopunny|Lopunny-Mega, L50", "|-mega|p1a: Lopunny|Lopunny|Lopunnite"]]);
+    assert_eq!(types(mon(&r, SideRef::P1, "Lopunny")), ["Normal", "Fighting"]);
+}
