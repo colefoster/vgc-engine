@@ -2381,9 +2381,11 @@ pub(crate) fn calculate_damage_with_bp(
     }
     let eff_atk_stage = atk_policy.project(atk_stage);
     let eff_def_stage = def_policy.project(def_stage);
-    let a = apply_boost(atk_stat, eff_atk_stage).max(1);
-    let d = apply_boost(def_stat, eff_def_stage).max(1);
-    // Every Modify* handler chains into one Q12 modifier, applied once to the
+    let mut a = apply_boost(atk_stat, eff_atk_stage).max(1);
+    let mut d = apply_boost(def_stat, eff_def_stage).max(1);
+    // Hustle, sandstorm and snow return `this.modify(stat, 1.5)`, so they round the
+    // staged stat itself (data/abilities.ts hustle, data/conditions.ts). Every other
+    // Modify* handler chains into one Q12 modifier, applied once to the
     // boosted stat at the end (sim/battle-actions.ts getDamage: calculateStat,
     // then runEvent). Not per handler, and not before the boost: both round
     // differently.
@@ -2409,7 +2411,7 @@ pub(crate) fn calculate_damage_with_bp(
                 _ => false,
             };
         if weather_buff {
-            d_chain = chain_modify(d_chain, 3, 2);
+            d = modify(d, 3, 2);
         }
     }
 
@@ -2473,8 +2475,8 @@ pub(crate) fn calculate_damage_with_bp(
 
     // Hustle — PS `data/abilities.ts:hustle`:
     //   onModifyAtkPriority: 5,
-    //   onModifyAtk(atk) { return this.chainModify(1.5); }
-    // ×1.5 Atk (physical reads only — `onModifyAtk`). The companion effect —
+    //   onModifyAtk(atk) { return this.modify(atk, 1.5); }
+    // ×1.5 Atk (physical reads only — `onModifyAtk`), not chained. The companion effect —
     // a ×0.8 accuracy penalty on the holder's physical moves
     // (`onSourceModifyAccuracy`) — lives in battle.rs's accuracy path. NOT in
     // PS's breakable list — Mold Breaker does NOT bypass an own offensive
@@ -2482,7 +2484,7 @@ pub(crate) fn calculate_damage_with_bp(
     // Flapple-line signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Hustle_(Ability)>.
     if physical && attacker.effective_ability_id() == data::ability_id::HUSTLE {
-        a_chain = chain_modify(a_chain, 3, 2);
+        a = modify(a, 3, 2);
     }
 
     // Flash Fire — PS data/abilities.ts:1359-1371: the `flashfire`
