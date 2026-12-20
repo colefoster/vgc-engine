@@ -774,3 +774,14 @@ fn a_freeze_counts_down() {
     let left = |t: &[&[&str]]| mon(&after(P1, t), SideRef::P1, "Rillaboom").sleep_turns();
     assert_eq!((left(&[frz]), left(&[frz, cant]), left(&[frz, cant, cant])), (0, 2, 1));
 }
+
+/// Trick-or-Treat adds a type (data/moves.ts trickortreat), which a type
+/// change removes (sim/pokemon.ts setType).
+#[test]
+fn an_added_type_is_carried() {
+    let add = "|-start|p1a: Rillaboom|typeadd|Ghost|[from] move: Trick-or-Treat";
+    let r = after(P1, &[&[add]]);
+    assert_eq!(data::TYPE_NAMES[mon(&r, SideRef::P1, "Rillaboom").added_type as usize], "Ghost");
+    let r = after(P1, &[&[add, "|-start|p1a: Rillaboom|typechange|Water"]]);
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").added_type, 255);
+}

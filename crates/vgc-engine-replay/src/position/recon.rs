@@ -683,6 +683,9 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                     pm.set_type_override(254, None);
                 }
             }
+            if let Some(t) = m.added_type.as_deref().filter(|_| !pm.terastallized) {
+                pm.added_type = data::TYPE_NAMES.iter().position(|x| x.eq_ignore_ascii_case(t)).map_or(255, |x| x as u8);
+            }
             if m.item_lost && m.item_lost_line.is_some_and(|l| l > m.switch_line) && pm.effective_ability_id() == unburden {
                 pm.unburden_active = true;
             }

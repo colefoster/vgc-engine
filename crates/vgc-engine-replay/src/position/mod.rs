@@ -682,6 +682,7 @@ struct Mon {
     /// doll has a quarter of that one's HP.
     sub_from: Option<(usize, usize)>,
     type_change: Option<String>,
+    added_type: Option<String>,
     fallen: Option<u8>,
     /// Displayed HP at or below 50% / 25% while alive (pinch-berry checks).
     went_below_half: bool,
@@ -996,6 +997,7 @@ impl Tracker {
         m.charging = None;
         (m.rampage, m.rampage_hit) = (0, false);
         (m.commander, m.protean) = (None, None);
+        m.added_type = None;
         (m.result, m.last_result, m.streak) = (MoveResult::None, MoveResult::None, None);
         (m.ally_switch, m.ate) = ((0, 0), None);
         m.charge_pressure = None;
@@ -1628,6 +1630,8 @@ impl Tracker {
                         (self.mons[side][i].rampage, self.mons[side][i].rampage_hit) = (0, false);
                     }
                     if id == "typechange" {
+                        // setType clears it (sim/pokemon.ts setType).
+                        self.mons[side][i].added_type = None;
                         // Reflect Type names the mon it copies, not the types
                         // (data/moves.ts:14909).
                         let of = p.iter().find_map(|x| x.strip_prefix("[of] ")).and_then(|id| self.mon_by_ident(id));
@@ -1666,7 +1670,8 @@ impl Tracker {
                                 continue;
                             }
                             if id == "typeadd" {
-                                // The engine keeps two types (battle.rs addType).
+                                // A third type (Trick-or-Treat, Forest's Curse).
+                                self.mons[side][i].added_type = Some(arg);
                                 continue;
                             }
                             if matches!(id.as_str(), "octolock" | "torment" | "slowstart") {
