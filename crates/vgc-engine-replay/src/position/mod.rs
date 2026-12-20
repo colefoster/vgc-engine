@@ -602,6 +602,9 @@ struct Mon {
     preview: String,
     /// Current forme (details).
     species: String,
+    /// PS `baseSpecies`: the forme it goes back to when it leaves the field
+    /// (empty = not shown yet).
+    base_species: String,
     /// The set's species (before Mega Evolution).
     set_species: String,
     level: u8,
@@ -732,6 +735,16 @@ struct Tracker {
     futures: Vec<(usize, usize, (usize, usize), String, usize)>,
     lines: Vec<String>,
     unsupported: Vec<String>,
+}
+
+impl Mon {
+    /// `clearVolatile` (sim/pokemon.ts) sets the base species again: a
+    /// `-formechange` (Stance Change, Forecast, ...) was temporary.
+    fn end_forme(&mut self) {
+        if !self.base_species.is_empty() {
+            self.species = self.base_species.clone();
+        }
+    }
 }
 
 impl Tracker {
@@ -867,6 +880,10 @@ impl Tracker {
     fn switch_out(&mut self, side: usize, i: usize) {
         let m = &mut self.mons[side][i];
         m.active = None;
+        // The engine leaves a fainted mon in the forme it fainted in.
+        if !m.fainted {
+            m.end_forme();
+        }
         m.boosts = [0; 7];
         m.vols.clear();
         m.sub = false;
@@ -1002,6 +1019,7 @@ impl Tracker {
                                 m.set_species = sp.clone();
                             }
                         }
+                        m.base_species = sp.clone();
                         m.species = sp;
                     }
                     // Shed Tail hands its doll to the incoming mon.
@@ -1033,6 +1051,9 @@ impl Tracker {
                         if mega_of(sid).is_some() {
                             m.mega = true;
                         }
+                    }
+                    if tag == "detailschange" {
+                        m.base_species = sp.clone();
                     }
                     m.species = sp;
                 }
@@ -1696,6 +1717,7 @@ impl Tracker {
         let m = &mut self.mons[side][i];
         m.name = Some(name.to_string());
         m.species = sp.clone();
+        m.base_species = sp.clone();
         m.set_species = sp;
         m.first_seen.get_or_insert(line);
         i

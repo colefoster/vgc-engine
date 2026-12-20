@@ -74,3 +74,18 @@ fn a_greninja_with_battle_bond_is_greninja_bond() {
     let other = after(p1, &[&["|-ability|p1a: Greninja|Torrent"]]);
     assert_eq!(species(mon(&other, SideRef::P1, "Greninja")), "Greninja");
 }
+
+/// `-formechange` is temporary: leaving the field sets the base species
+/// again (clearVolatile, sim/pokemon.ts:1582 and
+/// data/mods/champions/scripts.ts:349).
+#[test]
+fn a_temporary_forme_ends_on_switch_out() {
+    let p1 = ["Aegislash", "Whimsicott", "Incineroar", "Kingambit"];
+    let blade = "|-formechange|p1a: Aegislash|Aegislash-Blade||[from] ability: Stance Change";
+    let t1: &[&str] = &[blade, "|move|p1a: Aegislash|Shadow Ball|p2a: Sableye"];
+    assert_eq!(species(mon(&after(p1, &[t1]), SideRef::P1, "Aegislash")), "Aegislash-Blade");
+    let out = after(p1, &[t1, &["|switch|p1a: Incineroar|Incineroar, L50|100/100"]]);
+    let m = mon(&out, SideRef::P1, "Aegislash");
+    assert_eq!(species(m), "Aegislash");
+    assert!(m.stats.def > m.stats.atk, "the Shield forme's stats");
+}
