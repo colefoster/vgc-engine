@@ -16544,15 +16544,13 @@ self.trigger_emergency_exits();
             d.disguise_busted = true;
             d.current_hp = d.current_hp.saturating_sub(chip);
         }
+        self.note_hurt(tside, tslot);
         // disguise onUpdate: formeChange(..., isPermanent) then
         // damage(..., species) (data/abilities.ts:1002-1007).
         if let Some(busted_id) = busted_id.filter(|_| self.plog()) {
             self.p_permanent_forme(tside, tslot, busted_id);
             let name = data::SPECIES[busted_id as usize].name;
             self.p_direct_damage(tside, tslot, &format!("|[from] pokemon: {name}"));
-            if let Some(m) = self.side_mut(tside).active_mon_mut(tslot as usize) {
-                m.hurt_this_turn = m.current_hp > 0;
-            }
         }
         let _ = self.check_target_fainted(tside, tslot);
     }
@@ -42846,6 +42844,7 @@ mod tests {
         );
         assert!(b.p2.team[0].disguise_busted, "disguise busted after first hit");
         assert_eq!(b.p2.team[0].species_id, busted_id, "forme-changed to Mimikyu-Busted");
+        assert!(!b.plog() && b.p2.team[0].hurt_this_turn, "the chip counts for Assurance without a log");
 
         // Turn 2: a second Aerial Ace now lands for real (busted disguise no
         // longer blocks) — HP drops below the post-chip total.

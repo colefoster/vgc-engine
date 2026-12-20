@@ -484,7 +484,7 @@ impl Battle {
 
     /// spreadDamage's hurtThisTurn, set by any damage (sim/battle.ts spreadDamage).
     #[inline(always)]
-    fn note_hurt(&mut self, side: SideRef, slot: u8) {
+    pub(crate) fn note_hurt(&mut self, side: SideRef, slot: u8) {
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.hurt_this_turn = m.current_hp > 0;
         }
