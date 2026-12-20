@@ -8,7 +8,7 @@ Read this before opening a PR or starting a coding session.
 2. **Differential test before merge.** Every mechanic PR must add at least one **synthetic golden** test case (in `crates/vgc-engine-golden/goldens/`) that exercises it. The replay-corpus scorer is now a secondary signal — it's dominated by EV-spread recon noise (~14% mean agreement, not improving with mechanic fixes). Goldens are deterministic, full-info, and fail loud on mechanic divergence. See `crates/vgc-engine-golden/README.md` for the workflow.
 
    Any PR that touches `crates/vgc-engine-core/src/{battle,damage,ability,item,pokemon}.rs` must run `cargo test --workspace --exclude vgc-engine-py` — both golden gates (`corpus_loads_and_runs` and the strict `corpus_zero_divergences`) are default-on. CI (`.github/workflows/ci.yml`) runs the same command on every PR and push to `main`, so it enforces full HP-level PS parity on the golden corpus. CI does not run `cargo fmt` or `cargo clippy` yet: the tree has outstanding formatting diffs and clippy warnings.
-3. **Cite the source.** In the commit message, cite the PS file:line and the Bulbapedia URL you used. Disagreements between sources go in `docs/known_divergences.md` with the resolution.
+3. **Cite the source.** In the commit message, cite the PS file:line and the Bulbapedia URL you used. Disagreements between sources go in `docs/accuracy/fix-log.md` with the resolution.
 4. **No allocations in the hot loop.** Check with `cargo clippy -- -D clippy::needless_collect -D clippy::box_default` (not yet run in CI, and there is no runtime allocation tracker test yet). Heap work belongs in `Battle::new` and `build.rs`, not `step`.
 5. **No `unsafe` without a `// SAFETY:` block** explaining the invariant. Reviewer's job to verify.
 6. **Match PS where PS disagrees with the cartridge.** mimikyu's corpus is PS replays; cartridge-faithful behavior is a non-goal except behind a feature flag.
@@ -18,7 +18,7 @@ Read this before opening a PR or starting a coding session.
 1. Look it up in PS (`grep -r "id: 'movename'" data/`).
 2. Look it up in pkmn/engine if it exists in gen 1/2.
 3. Look it up on Bulbapedia for the human-readable explanation.
-4. Note any disagreements in `docs/known_divergences.md`.
+4. Note any disagreements in `docs/accuracy/fix-log.md`.
 5. Implement against the PS spec.
 6. Add a unit test (deterministic, in-isolation).
 7. Add a replay-differential test case (pull a real corpus battle that uses this mechanic).
@@ -36,7 +36,7 @@ After Phase 4 (gen 9 doubles) ships, backfill gens follow:
 ## What NOT to do
 
 - Don't fork pkmn/engine; we already considered it (see mimikyu's session log 2026-06-15). Use it as a reference, not a base.
-- Don't add a mod by writing Rust code. Mods are data overlays loaded at `Battle::new`.
+- Don't add a mod by writing Rust code. Mods are data overlays that `build.rs` compiles into the tables.
 - Don't add per-gen crates. Generations share a crate and dispatch internally.
 - Don't optimize before Phase 4. Correctness gate first, perf gate after.
 - Don't trust your memory on a mechanic's RNG outcomes — read PS source. (Bulbapedia is often slightly wrong on probabilities.)
