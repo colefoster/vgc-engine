@@ -499,7 +499,7 @@ impl PyBattle {
     /// `format` is `"doubles"`, `"singles"` or a PS format id. Champions
     /// rules and move data (PS `data/mods/champions`: paralysis 1/8, Iron
     /// Head 20% flinch, the base-power rebalances, ...) follow the format:
-    /// any `gen9champions*` id (or `regmb` / `regmc`) is Champions, any other
+    /// any `gen9champions*` id (or `regmb` / `regmc` / `regmd`) is Champions, any other
     /// PS id (`gen9vgc2025regh`, `gen9doublescustomgame`) is standard gen 9.
     /// The bare `"doubles"` / `"singles"` keep the engine's target format,
     /// Champions. `champions=True/False` overrides the format either way.
@@ -1427,10 +1427,13 @@ fn joint_policy_to_py<'py>(py: Python<'py>, policy: &[(Vec<core::Choice>, f64)])
 ///   "col_policy": [ [choice_tuple, prob], ... ],   # P2 mixed strategy
 ///   "iterations": int,
 ///   "row_support_size": int,
-///   "col_support_size": int
+///   "col_support_size": int,
+///   "truncated": bool
 /// }
 /// ```
-/// where `choice_tuple` is the same `(kind, actor_slot, arg,
+/// When `time_budget_ms` or `replay_budget` runs out, `truncated` is `True`,
+/// `value` is `None`, the policies are empty, `truncation_reason` says why
+/// and the other keys are absent. Here `choice_tuple` is the same `(kind, actor_slot, arg,
 /// target_side, target_slot)` shape `legal_choices` returns. Returns
 /// `None` if either side has no legal choices (terminal state).
 ///
@@ -1547,12 +1550,24 @@ fn provenance_slug(p: vgc_solver::Provenance) -> &'static str {
 ///     out on the `max_depth` / `node_budget` budget and was leaf-estimated
 ///     via `hp_ratio_leaf`. **NOT an exact value** — the position was too
 ///     large to solve within budget.
+///   - `"timeout"`: the budget ran out before any depth completed.
+///   - `"chance_limit"` / `"action_limit"`: `max_chance_combinations` or
+///     `max_actions` cut the search. Not exact.
+///   - `"error"`: the engine panicked; `value` is `None` and `error` has
+///     the message.
+///
+/// `time_budget_ms` defaults to 60,000; pass `None` for no deadline.
 ///
 /// Returns a dict:
 /// ```text
 /// {
 ///   "value": float,          # Nash value, P1 perspective, [-1, 1]
-///   "provenance": str,       # terminal | exact | depth_limit | node_limit
+///   "provenance": str,       # see above
+///   "depth_completed": int,
+///   "nodes_visited": int,
+///   "truncated": bool, "truncation_reason": str | None, "elapsed_ms": float,
+///   "row_joint_policy": [ ([choice_tuple, ...], prob), ... ],  # P1, all slots
+///   "col_joint_policy": [ ([choice_tuple, ...], prob), ... ],  # P2, all slots
 ///   "depth_remaining": int,  # plies of budget left at the root solve
 ///   "row_policy": [ [choice_tuple, prob], ... ],   # P1 slot-0 mixed strategy
 ///   "col_policy": [ [choice_tuple, prob], ... ],   # P2 slot-0 mixed strategy
