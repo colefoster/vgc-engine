@@ -508,3 +508,21 @@ fn fainting_ends_a_stat_split() {
     assert_eq!(mon(&r, SideRef::P1, "Rillaboom").stats.atk, rilla);
     assert_ne!(mon(&r, SideRef::P2, "Sableye").stats.atk, mon(&plain, SideRef::P2, "Sableye").stats.atk);
 }
+
+// --- Moves that lock the user in -------------------------------------------
+
+/// Uproar lasts three turns and locks the user into it (data/moves.ts:20239,
+/// 20259).
+#[test]
+fn uproar_is_carried() {
+    let first: &[&str] = &["|move|p1a: Rillaboom|Uproar|p2a: Sableye", "|-damage|p2a: Sableye|60/100", "|-start|p1a: Rillaboom|Uproar", "|-start|p1a: Rillaboom|Uproar|[upkeep]"];
+    let next: &[&str] = &["|move|p1a: Rillaboom|Uproar|p2a: Sableye|[from] lockedmove", "|-damage|p2a: Sableye|30/100", "|-start|p1a: Rillaboom|Uproar|[upkeep]"];
+    for (t, left) in [(&[first][..], 2), (&[first, next][..], 1)] {
+        let r = after(P1, t);
+        let m = mon(&r, SideRef::P1, "Rillaboom");
+        assert_eq!(payload(m, VolatileKind::Uproar), Some(left));
+        assert!(m.lockin_turns == 1 && data::MOVES[m.moves[m.lockin_move_slot as usize] as usize].slug == "uproar");
+    }
+    let r = after(P1, &[first, next, &["|move|p1a: Rillaboom|Uproar|p2a: Sableye|[from] lockedmove", "|-end|p1a: Rillaboom|Uproar"]]);
+    assert_eq!(mon(&r, SideRef::P1, "Rillaboom").lockin_turns, 0);
+}

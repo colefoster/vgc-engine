@@ -589,7 +589,7 @@ fn board_volatile(id: &str) -> Option<&'static str> {
 }
 
 /// Volatiles Baton Pass leaves behind (PS `noCopy`), by tracker name.
-const NO_COPY: [&str; 13] = ["ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
+const NO_COPY: [&str; 14] = ["?SYRUPBOMB", "ATTRACT", "DISABLE", "ENCORE", "FLASHFIRE", "GLAIVERUSH", "IMPRISON", "MINIMIZE", "SALTCURE", "SMACKDOWN", "STOCKPILE", "YAWN", "?TORMENT", "?SLOWSTART"];
 
 #[derive(Debug, Clone)]
 struct Vol {
@@ -918,6 +918,7 @@ impl Tracker {
         }
         m.boosts = [0; 7];
         m.vols.clear();
+        m.unsupported.clear();
         m.sub = false;
         m.must_recharge = false;
         m.type_change = None;
@@ -1097,6 +1098,7 @@ impl Tracker {
                         m.sub_from = Some(out.sub_from.unwrap_or((side, prev)));
                         if baton {
                             m.boosts = out.boosts;
+                            m.unsupported = out.unsupported.into_iter().filter(|u| u != "volatile autotomize").collect();
                             m.ability_off = out.ability_off;
                             m.vols = out.vols.into_iter().filter(|v| !NO_COPY.contains(&v.name.as_str()) && !v.name.starts_with("PROTOSYNTHESIS") && !v.name.starts_with("QUARKDRIVE")).collect();
                             if m.vols.iter().any(|v| v.name == "?powertrick") {
@@ -1579,6 +1581,14 @@ impl Tracker {
                                 let m = &mut self.mons[side][i];
                                 m.vols.retain(|v| v.name != name);
                                 m.vols.push(Vol { name, line: li, arg: src });
+                                continue;
+                            }
+                            if id == "uproar" {
+                                // `[upkeep]` only says that it goes on.
+                                let m = &mut self.mons[side][i];
+                                if !m.vols.iter().any(|v| v.name == "?UPROAR") {
+                                    m.vols.push(Vol { name: "?UPROAR".into(), line: li, arg: String::new() });
+                                }
                                 continue;
                             }
                             if id == "dragoncheer" {

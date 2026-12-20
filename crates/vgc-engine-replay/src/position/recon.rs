@@ -526,6 +526,16 @@ pub fn reconstruct(lines: &[String], opts: &ReconOptions, prior: &Prior) -> Resu
                 });
                 pm.slow_start_active_turns = 5u8.saturating_sub(ticks.count().min(5) as u8);
             }
+            if let Some(v) = m.vols.iter().find(|v| v.name == "?UPROAR") {
+                // Three turns in all, locked into the move (data/moves.ts:20239,
+                // 20259); the engine counts them in the payload.
+                let slot = pm.moves.iter().position(|&x| x != u16::MAX && data::MOVES[x as usize].slug == "uproar");
+                let slot = slot.ok_or_else(|| err("unsupported: volatile uproar", "started by another move"))?;
+                let left = 3u32.saturating_sub(view[v.line..].iter().filter(|l| l.as_str() == "|upkeep").count() as u32).max(1);
+                let _ = pm.volatiles.add(vgc_engine_core::Volatile { kind: VolatileKind::Uproar, turns_remaining: 0, payload: left });
+                pm.lockin_turns = 1;
+                pm.lockin_move_slot = slot as u8;
+            }
             if let Some(v) = m.vols.iter().find(|v| v.name == "?OCTOLOCK") {
                 // Payload: the source's side << 16 | slot << 8 | team index.
                 let src = v.arg.split_once(',').and_then(|(a, b)| Some((a.parse::<usize>().ok()?, b.parse::<usize>().ok()?)));
