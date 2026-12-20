@@ -14025,6 +14025,9 @@ self.trigger_emergency_exits();
                         | data::move_id::SKYATTACK | data::move_id::SKYDROP | data::move_id::SOLARBEAM
                         | data::move_id::SOLARBLADE | data::move_id::DOOMDESIRE | data::move_id::FUTURESIGHT
                         | data::move_id::BEATUP
+                        // `move.ohko` (Showdown 4c213dbe1)
+                        | data::move_id::FISSURE | data::move_id::GUILLOTINE
+                        | data::move_id::HORNDRILL | data::move_id::SHEERCOLD
                 )
             {
                 hits = 2;
