@@ -1401,9 +1401,12 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     if let Some((stat_idx, expected_id)) = embody_stat {
         let do_boost = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
-            m.is_alive() && m.terastallized && m.species_id == expected_id
+            m.is_alive() && m.terastallized && m.species_id == expected_id && !m.embodied
         });
         if do_boost {
+            if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                m.embodied = true;
+            }
             // Self-boost (+1). `.min(6)` historically; identical to the
             // clamp here since a freshly-switched-in stage is never < -7.
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
