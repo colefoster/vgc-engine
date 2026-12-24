@@ -33112,8 +33112,10 @@ self.trigger_emergency_exits();
                     if max <= 1 { return; }
                     let cost = ((max * cost_num) / cost_den).max(1) as u16;
                     if a.current_hp <= cost { return; }
-                    if move_id == data::move_id::BELLYDRUM && a.boosts[0] >= 6 { return; }
-                    a.current_hp -= cost;
+                    if move_id == data::move_id::BELLYDRUM {
+                        if a.boosts[0] >= 6 { return; }
+                        a.current_hp -= cost;
+                    }
                 }
                 // Belly Drum: directDamage then `-setboost` (onHit). Fillet Away /
                 // Clangorous Soul boost in onTryHit before onHit's directDamage
@@ -33133,7 +33135,17 @@ self.trigger_emergency_exits();
                     }
                     self.apply_boosts(actor_side, actor_slot, boosts, actor_side, actor_slot);
                 } else {
+                    let stages = |b: &Self| b.side(actor_side).active_mon(actor_slot as usize).map(|a| a.boosts);
+                    let before = stages(self);
                     self.apply_boosts(actor_side, actor_slot, boosts, actor_side, actor_slot);
+                    // onTryHit's null when no stat moved: no HP is paid.
+                    if stages(self) == before {
+                        self.ps_status_failed();
+                        return;
+                    }
+                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                        a.current_hp -= ((a.stats.hp as u32 * cost_num) / cost_den).max(1) as u16;
+                    }
                     self.p_direct_damage(actor_side, actor_slot, "");
                 }
                 // The self-inflicted HP cost can drop the user past a berry's
