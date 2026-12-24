@@ -12570,7 +12570,9 @@ self.trigger_emergency_exits();
             match m.target {
                 4 | 6 | 13 => !foe_up,
                 5 => !foe_up && !ally_up,
-                0 | 10 => !foe_up && !(target.is_some_and(|t| t.side == actor_side) && ally_up),
+                // A fallen partner stays the target (sim/pokemon.ts getMoveTargets).
+                0 | 10 if m.category != 2 && target.is_some_and(|t| t.side == actor_side && t.slot != actor_slot) => !ally_up,
+                0 | 10 => !foe_up,
                 _ => false,
             }
         };
