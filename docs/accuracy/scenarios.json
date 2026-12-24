@@ -1,0 +1,7 @@
+{
+ "champions": {"engine":"041da0b27e42384955fcabda201c6628bc44dd9b","file":"caba5cf59bb7","ran":1131,"date":"2026-12-24","failing":""},
+ "champions-regmb": {"engine":"041da0b27e42384955fcabda201c6628bc44dd9b","file":"8c2975e27d0e","ran":978,"date":"2026-12-24","failing":""},
+ "gen1": {"engine":"8621bb3e0909ffc00fd1b00079374fd38cf61dc8","file":"00f85d44ba6b","ran":178,"date":"2026-12-24","failing":""},
+ "gen2": {"engine":"8621bb3e0909ffc00fd1b00079374fd38cf61dc8","file":"9f9b284762de","ran":343,"date":"2026-12-24","failing":""},
+ "gen9": {"engine":"041da0b27e42384955fcabda201c6628bc44dd9b","file":"4598c2b9718e","ran":1421,"date":"2026-12-24","failing":"ability:angershell.onTryEatItem ability:opportunist.onAnyAfterTerastallization ability:steadfast item:destinyknot.onAttract move:mortalspin.onAfterSubDamage"}
+}
