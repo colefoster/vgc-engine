@@ -4393,7 +4393,7 @@ self.trigger_emergency_exits();
                     }
                     self.run_pending_disguise_bust();
                     #[cfg(feature = "ps-rng")]
-                    self.ps_run_instructed(&mut order, idx, &pending_kind);
+                    self.ps_run_instructed(&mut order, idx, &mut pending_kind, p1, p2);
                     idx += 1;
                     cursor.phase = StepPhase::ActionLoop {
                         p1, p2, order, idx, pending_kind,
@@ -6715,7 +6715,7 @@ self.trigger_emergency_exits();
     /// run as PS's next action with its own runAction tail (faintMessages,
     /// Update, re-sort).
     #[cfg(feature = "ps-rng")]
-    fn ps_run_instructed(&mut self, order: &mut ActionOrder, idx: usize, pending_kind: &[[u8; 2]; 2]) {
+    fn ps_run_instructed(&mut self, order: &mut ActionOrder, idx: usize, pending_kind: &mut [[u8; 2]; 2], p1: &[Choice], p2: &[Choice]) {
         let unheld = std::mem::replace(&mut self.ps_instruct_unheld, u16::MAX);
         let Some(action) = self.ps_instruct_pending.take() else { return };
         if self.p1.is_defeated() || self.p2.is_defeated() {
@@ -6745,6 +6745,8 @@ self.trigger_emergency_exits();
         let saved_orig = self.instructed_track_orig(action);
         // The window draws the hit loop's Updates in their step, ahead of
         // afterMoveSecondaryEvent (an Eject Button tie).
+        self.ps_move_used = false;
+        self.ps_hit_dead = 0;
         let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, true);
         if !windowed {
             self.ps_inline_hit_updates = true;
@@ -6765,13 +6767,16 @@ self.trigger_emergency_exits();
             let event = crate::rng::RngEvent::DamageRoll(self.rng.damage_roll());
             self.apply_pending_yield(pending, event);
         }
-        // An instructed Round's onTry moves the next queued Round up, the
-        // instructed mon's own included (data/moves.ts round, instruct).
-        self.apply_round_on_try(order, idx);
         self.track_orig[action.side as usize][(action.actor_slot as usize).min(1)] = saved_orig;
+        // An instructed move reorders the queue like any other: Round's onTry (the
+        // instructed mon's own Round included), After You, Quash, Encore, Ally Switch.
+        self.finalize_move_resolution(order, idx, pending_kind);
         if self.ps_loop_hits > 0 && !windowed {
             self.ps_hit_loop_faint_ends();
             self.ps_active_ties(false, "shuffle");
+        }
+        if self.ps_move_used {
+            self.ps_after_move_ties(action.side, action.actor_slot);
         }
         // runMove's closing faintMessages / checkWin (sim/battle-actions.ts:347-348).
         self.p_move_end_win_check();
@@ -6788,6 +6793,10 @@ self.trigger_emergency_exits();
         self.run_pending_drags(order.get(idx).copied());
         self.trigger_emergency_exits();
         self.ps_post_action_update();
+        // An Eject Button or a pivot switches before the next action.
+        if self.decision_phases {
+            self.apply_self_switches(p1, p2);
+        }
         self.after_move_action(order, idx);
         self.run_pending_disguise_bust();
     }
