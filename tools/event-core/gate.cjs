@@ -30,7 +30,7 @@ process.argv.pop();
 const arg = process.argv.slice(2);
 const val = (k, d) => (arg.includes(k) ? arg[arg.indexOf(k) + 1] : d);
 const DIR = path.resolve(val('--out', path.join(__dirname, '../../crates/vgc-engine-event/tests/gate')));
-const ROWS = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}singles`, ...(g > 2 ? [`gen${g}doubles`] : [])]);
+const ROWS = [...[1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}singles`, ...(g > 2 ? [`gen${g}doubles`] : [])]), 'champnd', 'champnddraft'];
 const [TRIES, KEEP] = [+val('--tries', 24), +val('--keep', 4)];
 
 const text = messages => messages.join('\n\n').replace(/^\|t:\|\d+$/gm, '|t:|').replace(/\n+$/, '');
@@ -66,7 +66,7 @@ async function recorded(key) {
 async function game(key) {
 	const [row, kind, n] = key.split('|');
 	const r = loadRow(row);
-	const pool = pools.get(row) || prepare(r, kind === 'gate' && r.gen > 2 ? filter(row).pool : loadPool(r));
+	const pool = pools.get(row) || prepare(r, kind === 'gate' && r.gen > 2 && row.startsWith('gen') ? filter(row).pool : loadPool(r));
 	pools.set(row, pool);
 	const g = playGame(r, pool, key, gameOptions(r, pool, { part: +n % 2 ? 'mechanics' : 'uniform' }));
 	return g.crash ? null : g;
