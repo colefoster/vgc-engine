@@ -2,6 +2,7 @@
 //! only to describe an error; `choose` parses a player's text.
 
 use crate::battle::Battle;
+use crate::dex::Tg;
 use crate::ids::{cn, it, mv};
 use crate::state::*;
 use crate::val::*;
@@ -107,8 +108,8 @@ impl Battle {
     }
 
     /// `chooseMove`. `pick` maps the current request to (its move index, the id given); `None` chooses
-    /// automatically.
-    pub fn choose_move(&mut self, s: u8, pick: Option<&dyn Fn(&MoveReq) -> Option<(usize, Extra)>>, loc: i8, extra: Extra) -> Result<(), Refused> {
+    /// automatically. The third part of `pick`'s answer: the move was named, not numbered.
+    pub fn choose_move(&mut self, s: u8, pick: Option<&dyn Fn(&MoveReq) -> Option<(usize, Extra, bool)>>, loc: i8, extra: Extra) -> Result<(), Refused> {
         let si = s as usize;
         if self.sides[si].req != Req::Move {
             return no(format!("Can't move: You need a {} response", self.req_name(s)));
@@ -122,7 +123,7 @@ impl Battle {
         let auto = pick.is_none();
         // `moves`: also what the request must not call disabled.
         let all = self.get_moves(p, None, false);
-        let (slot, extra) = match pick {
+        let (slot, extra, named) = match pick {
             // The caller words the error.
             Some(f) => match f(&r) {
                 Some(x) => x,
@@ -130,7 +131,7 @@ impl Battle {
             },
             None => {
                 let shut = |i: usize, id: u16| all.list().get(i).is_some_and(|x| x.id == id && x.disabled);
-                (r.list().iter().enumerate().position(|(i, m)| !m.disabled && !shut(i, m.id)).unwrap_or(0), extra)
+                (r.list().iter().enumerate().position(|(i, m)| !m.disabled && !shut(i, m.id)).unwrap_or(0), extra, false)
             }
         };
         let m = r.moves[slot];
@@ -147,11 +148,13 @@ impl Battle {
         if extra == Extra::Dynamax && max == 0 {
             return cant(self, &format!("use {} as a Max Move", self.name(Eff::mv(m.id))));
         }
-        // A locked move's request entry has no target type.
-        let choosable = match (max, zmove) {
-            (0, 0) => !r.locked && m.tg.choosable(),
-            (0, id) | (id, _) => self.md(id).tg.choosable(),
+        // A locked move's request entry has no target type; Showdown takes `normal` for it when the move was named.
+        let tg = match (max, zmove) {
+            (0, 0) if r.locked => named.then_some(Tg::Normal),
+            (0, 0) => Some(m.tg),
+            (0, id) | (id, _) => Some(self.md(id).tg),
         };
+        let choosable = tg.is_some_and(Tg::choosable);
         let mut loc = loc;
         if auto {
             loc = 0;
@@ -159,7 +162,7 @@ impl Battle {
             if loc == 0 && self.per_half >= 2 {
                 return no(format!("Can't move: {} needs a target", self.name(Eff::mv(m.id))));
             }
-            if !self.valid_target_loc(loc, p, m.tg) {
+            if !tg.is_some_and(|t| self.valid_target_loc(loc, p, t)) {
                 return no(format!("Can't move: Invalid target for {}", self.name(Eff::mv(m.id))));
             }
         } else if loc != 0 {
@@ -488,22 +491,22 @@ impl Battle {
             id = "hiddenpower".into();
         }
         let find = |r: &MoveReq| match number {
-            Some(n) => n.checked_sub(1).filter(|&i| i < r.n as usize).map(|i| (i, extra)),
+            Some(n) => n.checked_sub(1).filter(|&i| i < r.n as usize).map(|i| (i, extra, false)),
             None => {
                 let named = |x: u16| mv::NAMES[x as usize] == id;
                 if let Some(i) = r.list().iter().position(|m| if m.id == 0 { id == "recharge" } else { named(m.id) }) {
-                    return Some((i, extra));
+                    return Some((i, extra, true));
                 }
                 // The Max Move's or Z-Move's own name chooses it too.
                 if r.has_max && matches!(extra, Extra::None | Extra::Dynamax) {
                     if let Some(i) = (0..r.n as usize).find(|&i| named(r.max[i].0)) {
-                        return Some((i, Extra::Dynamax));
+                        return Some((i, Extra::Dynamax, true));
                     }
                 }
                 if r.can_z && matches!(extra, Extra::None | Extra::Z) {
                     let own = |x: u16| x != 0 && if dex.moves[x as usize].is(crate::dex::mp::IS_Z) { named(x) } else { id.strip_prefix('z') == Some(mv::NAMES[x as usize]) };
                     if let Some(i) = (0..r.n as usize).find(|&i| own(r.z[i])) {
-                        return Some((i, Extra::Z));
+                        return Some((i, Extra::Z, true));
                     }
                 }
                 None
