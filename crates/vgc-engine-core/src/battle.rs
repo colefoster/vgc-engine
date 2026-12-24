@@ -5643,7 +5643,7 @@ self.trigger_emergency_exits();
                 self.trace_at_zero_hp(side, slot);
             }
         }
-        self.ps_update_volatile_ties();
+        self.ps_update_volatile_ties_with(true);
         (order, n)
     }
 

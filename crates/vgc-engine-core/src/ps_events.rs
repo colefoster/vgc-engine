@@ -456,6 +456,11 @@ impl Battle {
     /// with the ones this Update's own handlers already ended
     /// ([`Battle::ps_update_gone`]).
     pub(crate) fn ps_update_volatile_ties(&mut self) {
+        self.ps_update_volatile_ties_with(false);
+    }
+
+    /// `downed`: a mon the hit just took to 0 HP is not `fainted` yet and runs them too.
+    pub(crate) fn ps_update_volatile_ties_with(&mut self, downed: bool) {
         if !self.rng.is_ps() {
             return;
         }
@@ -470,7 +475,8 @@ impl Battle {
         let gone = std::mem::take(&mut self.ps_update_gone);
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) {
-                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0) else { continue };
+                let pending = downed && self.ps_action_live & (1 << (side as usize * 2 + slot)) != 0;
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || pending) else { continue };
                 let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32
                     + gone[side as usize * 2 + slot] as u32;
                 for i in 0..n.saturating_sub(1) {
