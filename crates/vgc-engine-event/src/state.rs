@@ -112,7 +112,7 @@ impl<const N: usize> Set<N> {
 /// Room for the volatiles of all Pokemon together. Showdown has no limit, and one Pokemon can have 17 in a legal game
 /// (tests/gate/limits.txt). For gens 1-8: at most 29 kinds last until something ends them, so 116 on four active Pokemon.
 /// The timed ones take a move each to keep up: four moves a turn hold up at most 26, and items, abilities and extra moves
-/// add at most 4 a Pokemon.
+/// add at most 4 a Pokemon. National Dex has more kinds, but it is singles only: two active Pokemon, so 80 each.
 pub const VOLS: usize = 160;
 /// The volatiles of every Pokemon, each one's together and in insertion order, with no gaps.
 #[derive(Clone, Copy, Debug)]
@@ -718,7 +718,8 @@ impl ActiveMove {
 }
 pub const ACTIVE_MOVES: usize = 8;
 
-pub type SideConds = Set<16>;
+/// Every kind there is: 5, 9, 14, 17, 18 and 22 in gens 3-8, 18 in National Dex. A legal game had 17 (tests/gate/limits.txt).
+pub type SideConds = Set<24>;
 pub type SlotConds = Set<5>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]

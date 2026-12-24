@@ -19,7 +19,7 @@ function fnv(messages) {
 }
 const mon = (species, moves, o = {}) => ({
 	name: species, species, item: '', ability: 'No Ability', level: 100, nature: 'Serious', gender: '', moves,
-	evs: { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 }, ...o, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31, ...o.ivs },
+	...o, evs: o.evs || { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 }, ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31, ...o.ivs },
 });
 const smeargle = (gender, moves, o) => mon('Smeargle', moves, { ability: 'Technician', gender, ...o });
 
@@ -47,9 +47,44 @@ const GAMES = [{
 		['move focusenergy, move encore -1', 'move attract 2, move yawn 1'],
 		['move focusenergy, move taunt -1', 'move attract 2, move yawn 1'],
 	],
+}, {
+	// Court Change hands over the first G-Max effect, so that both Dynamaxes hit one side. Turns count for the timed ones.
+	name: '17 conditions on one side', rows: ['gen8doubles'], want: 17,
+	most: b => Object.keys(b.p1.sideConditions).length,
+	p1: [
+		mon('Copperajah', ['Heavy Slam', 'Protect'], { ability: 'Sheer Force', gigantamax: true }),
+		mon('Cinderace', ['Court Change', 'Fire Pledge', 'Protect'], { ability: 'Blaze', item: 'Eject Button' }),
+		mon('Aurorus', ['Aurora Veil', 'Reflect', 'Light Screen', 'Mist'], { ability: 'Snow Warning', item: 'Light Clay', level: 39, evs: { hp: 1 } }),
+		mon('Swampert', ['Water Pledge', 'Wide Guard', 'Avalanche', 'Protect'], { ability: 'Torrent', item: 'Heavy-Duty Boots' }),
+		mon('Scyther', ['Quick Guard', 'Tailwind', 'Safeguard'], { ability: 'Technician', item: 'Heavy-Duty Boots' }),
+	],
+	p2: [
+		mon('Shuckle', ['Stealth Rock', 'Sticky Web', 'Protect'], { ability: 'Sturdy' }),
+		mon('Qwilfish', ['Spikes', 'Toxic Spikes', 'Protect'], { ability: 'Swift Swim' }),
+		mon('Coalossal', ['High Horsepower', 'Rock Slide', 'Protect'], { ability: 'Steam Engine', level: 70, nature: 'Brave', evs: { hp: 1, atk: 252 }, ivs: { spe: 0 }, gigantamax: true }),
+		mon('Venusaur', ['Grass Pledge', 'Synthesis', 'Protect'], { ability: 'Overgrow' }),
+		mon('Blastoise', ['Water Pledge', 'Protect'], { ability: 'Torrent', item: 'Eject Button' }),
+		mon('Charizard', ['Fire Pledge', 'Protect'], { ability: 'Blaze' }),
+	],
+	turns: [
+		['team 12345', 'team 123456'],
+		['move heavyslam 1 dynamax, move protect', 'move protect, move spikes'],
+		['switch Aurorus, move courtchange', 'move protect, move protect'],
+		['move auroraveil, switch Swampert', 'move stealthrock, move spikes'],
+		['move reflect, move protect', 'move stickyweb, move toxicspikes'],
+		['move lightscreen, move protect', 'switch Coalossal, move spikes'],
+		['move mist, move protect', 'move highhorsepower 1, switch Venusaur'],
+		['switch Cinderace, pass', null],
+		['move firepledge 2, move waterpledge 2', 'move rockslide 1 dynamax, move synthesis'],
+		['switch Scyther, pass', null],
+		['move tailwind, move protect', 'switch Blastoise, move protect'],
+		['move safeguard, move avalanche 1', 'move waterpledge 1, move grasspledge 1'],
+		[null, 'switch Charizard, pass'],
+		['move quickguard, move wideguard', 'move firepledge 1, move grasspledge 1'],
+	],
 }];
 
-/** `game` with one seed: the writes, Showdown's answers, and the most of what the game is about at any moment. */
+/** `game` with one seed (`null` in a turn: that side has nothing to choose): the writes, Showdown's answers, and the most of what the game is about at any moment. */
 function play(row, game, n) {
 	const out = { writes: [], hashes: [], most: 0 };
 	const s = new BattleStream({ keepAlive: true });
@@ -71,7 +106,7 @@ function play(row, game, n) {
 	for (const turn of game.turns) {
 		for (const [i, c] of turn.entries()) {
 			const side = s.battle.sides[i];
-			if (s.battle.ended || !side.activeRequest || side.activeRequest.wait || side.isChoiceDone()) continue;
+			if (!c || s.battle.ended || !side.activeRequest || side.activeRequest.wait || side.isChoiceDone()) continue;
 			for (const choice of [c, 'default']) {
 				write(`>p${i + 1} ${choice}`);
 				if (!side.choice.error) break;
