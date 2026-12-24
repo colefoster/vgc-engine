@@ -483,6 +483,10 @@ pub struct Battle {
     /// move.totalDamage doesn't count.
     #[serde(default)]
     pub(crate) move_sub_absorbed: u16,
+    /// The part of the current move's damage whose recoil a Substitute already took
+    /// ([`Battle::sub_hit_recoil`]).
+    #[serde(default)]
+    sub_recoil_done: u16,
     /// The format doesn't enforce legal abilities, so requests don't hint at a
     /// foe's possible trapping abilities (sim/battle.ts getRequests).
     #[serde(skip)]
@@ -1400,6 +1404,7 @@ impl Battle {
             eject_cancel_self_switch: false,
             ps_damaged_by: [0; 4],
             move_sub_absorbed: 0,
+            sub_recoil_done: 0,
             ps_no_maybe_trap: false,
             ally_targets: false,
             defer_white_herb: false,
@@ -13033,6 +13038,7 @@ self.trigger_emergency_exits();
         // move knocks out still boosts the later targets.
         let aura_at_start = scan_aura_field(self);
         self.move_sub_absorbed = 0;
+        self.sub_recoil_done = 0;
         // PS runs a damaging move's hit steps across all targets, step by
         // step (sim/battle-actions.ts:550-620, data/mods/champions/scripts.ts
         // spreadMoveHit); the engine resolves target by target. Buffer the
@@ -18564,11 +18570,17 @@ self.trigger_emergency_exits();
             let cat = if ctx.move_def.category == 0 { "Physical" } else { "Special" };
             self.p_push(format!("|-hint|{cat} Shell Side Arm"));
         }
+        let recoils = hit_sub
+            && (ctx.move_def.recoil_num > 0
+                || matches!(ctx.move_id, data::move_id::STRUGGLE | data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST));
+        let per_hit = recoils && self.multihit_now && sub_absorbed > 0;
+        if per_hit {
+            self.sub_hit_recoil(ctx, sub_absorbed);
+        }
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it,
         // after the Substitute's drain heal (data/moves.ts substitute onTryPrimaryHit).
         if hit_sub && ctx.move_def.drain_num == 0 {
-            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0
-                || matches!(ctx.move_id, data::move_id::STRUGGLE | data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST));
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, recoils && !per_hit);
         }
         // timesAttacked += hit - 1, only for a target still in targetsCopy after the last
         // hit: a Substitute's hit nulls it, so a hit that stops at the doll doesn't count
@@ -19720,6 +19732,43 @@ self.trigger_emergency_exits();
         if let Some((of, name)) = lines {
             pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
             pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
+        }
+    }
+
+    /// Parental Bond: a Substitute's onTryPrimaryHit runs applyRecoilDamage at each hit
+    /// it takes, on that hit's damage (data/moves.ts substitute). A single hit's recoil
+    /// is left to the end of the move, where nothing comes between.
+    /// <https://bulbapedia.bulbagarden.net/wiki/Parental_Bond_(Ability)>
+    #[inline(never)]
+    fn sub_hit_recoil(&mut self, ctx: &PerTargetContext, absorbed: u16) {
+        self.sub_recoil_done = self.sub_recoil_done.saturating_add(absorbed);
+        let (side, slot) = (ctx.actor_side, ctx.actor_slot as u8);
+        let struggle = ctx.move_id == data::move_id::STRUGGLE;
+        #[cfg(feature = "ps-rng")]
+        if !struggle {
+            self.ps_damage_event((side, slot));
+        }
+        let m = &ctx.move_def;
+        let Some(a) = self.side_mut(side).active_mon_mut(slot as usize).filter(|a| a.is_alive()) else { return };
+        let (magic_guard, rock_head) = (crate::ability::has_magic_guard(a), crate::ability::has_rock_head(a));
+        let recoil = if struggle {
+            (a.stats.hp + 2) / 4
+        } else if magic_guard || (rock_head && m.recoil_num > 0) {
+            return;
+        } else if m.recoil_num > 0 {
+            let den = m.recoil_den.max(1) as u32;
+            ((absorbed as u32 * m.recoil_num as u32 + den / 2) / den) as u16
+        } else {
+            a.stats.hp.div_ceil(2)
+        };
+        a.current_hp = a.current_hp.saturating_sub(recoil.max(1));
+        a.fainted = a.current_hp == 0;
+        if struggle {
+            self.p_direct_damage(side, slot, "|[from] recoil");
+        } else if m.recoil_num > 0 || ctx.move_id == data::move_id::CHLOROBLAST {
+            self.p_damage(side, slot, "|[from] Recoil");
+        } else if self.plog() {
+            self.p_damage(side, slot, &format!("|[from] {}", m.slug));
         }
     }
 
@@ -22777,8 +22826,9 @@ self.trigger_emergency_exits();
             }
         }
 
-        let mut user_recoiled = false;
-        if m.recoil_num > 0 && any_damage_dealt > 0 {
+        let mut user_recoiled = self.sub_recoil_done > 0;
+        let recoil_dealt = any_damage_dealt.saturating_sub(self.sub_recoil_done);
+        if m.recoil_num > 0 && recoil_dealt > 0 {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
             self.ps_damage_event((actor_side, actor_slot));
@@ -22789,7 +22839,7 @@ self.trigger_emergency_exits();
                 user_recoiled = true;
                 let num = m.recoil_num as u32;
                 let den = m.recoil_den.max(1) as u32;
-                let recoil = ((any_damage_dealt as u32 * num + den / 2) / den).max(1) as u16;
+                let recoil = ((recoil_dealt as u32 * num + den / 2) / den).max(1) as u16;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = a.current_hp.saturating_sub(recoil);
                     if a.current_hp == 0 {
@@ -22817,7 +22867,7 @@ self.trigger_emergency_exits();
         let connected = self.side(actor_side).active_mon(actor_slot as usize)
             .is_some_and(|a| a.move_this_turn_result == crate::pokemon::MoveResult::Succeeded);
         let max_hp_recoil = if connected {
-            any_damage_dealt > 0
+            recoil_dealt > 0
         } else {
             move_id != data::move_id::CHLOROBLAST
         };
@@ -22860,6 +22910,7 @@ self.trigger_emergency_exits();
         // A hit that does 0 damage recoils too (sim/battle-actions.ts, PS 4148c1187).
         if move_id == data::move_id::STRUGGLE
             && move_hit
+            && (recoil_dealt > 0 || self.sub_recoil_done == 0)
         {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
