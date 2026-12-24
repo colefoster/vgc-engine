@@ -12235,8 +12235,10 @@ self.trigger_emergency_exits();
             // `normal` move may be aimed at the ally too (validTargetLoc).
             let tslot = match ps_pick.or(target) {
                 Some(Target { side, slot }) if side == opp && self.listed_target(opp, slot) => slot,
+                // A fainted partner's slot too: getMoveTargets keeps a fallen target for a
+                // future move (sim/pokemon.ts).
                 Some(Target { side, slot }) if side == actor_side && slot != actor_slot
-                    && self.side(side).active_mon(slot as usize).is_some_and(|p| p.is_alive()) =>
+                    && self.side(side).active_mon(slot as usize).is_some() =>
                 {
                     opp = actor_side;
                     slot
@@ -26601,7 +26603,20 @@ self.trigger_emergency_exits();
     }
 
     fn resolve_future_hit_inner(&mut self, tside: SideRef, tslot: u8, entry: FutureEffect) {
-        // futuremove onEnd (data/conditions.ts:394-403).
+        // futuremove onEnd (data/conditions.ts): nothing happens to a source that has
+        // moved into the slot it aimed at (its partner's, after a drag or Ally Switch).
+        let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
+        let src_idx = entry.source_team_idx as usize;
+        if src_side == tside
+            && self.side(tside).active[tslot as usize] as usize == src_idx
+            && self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive())
+        {
+            if self.plog() {
+                let name = crate::battle_protocol::move_name(entry.move_id);
+                self.p_push(format!("|-hint|{name} did not hit because the target is the user."));
+            }
+            return;
+        }
         if self.plog() && self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive()) {
             pmon!(self, "-end", tside, tslot, "|move: {}", crate::battle_protocol::move_name(entry.move_id));
         }
@@ -26618,17 +26633,8 @@ self.trigger_emergency_exits();
             }
             return;
         }
-        let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
-        let src_idx = entry.source_team_idx as usize;
         // Source must still exist on the team.
         if self.side(src_side).team.get(src_idx).is_none() {
-            return;
-        }
-        // PS fails the hit if `target === data.source`. Cross-side future
-        // moves can never share a Pokémon, but guard for completeness.
-        if src_side == tside
-            && self.side(src_side).active[tslot as usize] as usize == src_idx
-        {
             return;
         }
         // A source off the field (fainted or benched) has no boosts, and its
