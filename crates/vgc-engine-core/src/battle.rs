@@ -1674,6 +1674,18 @@ impl Battle {
         }
     }
 
+    /// Shields Down's onSwitchInPriority -1 comes before the batch's first -2
+    /// ability (Costar, Protosynthesis ...; data/abilities.ts).
+    fn shields_down_before(&mut self, due: &mut bool, batch: &[(SideRef, u8)], i: usize) {
+        let (s, sl) = batch[i];
+        if *due && self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) < -1) {
+            *due = false;
+            for &(side, slot) in batch {
+                self.shields_down_update(side, slot);
+            }
+        }
+    }
+
     /// The leads' runSwitch batches all four switch-ins: their SwitchIn
     /// handlers run in Speed order, abilities (priority 0) before the
     /// items' negative-priority handlers (sim/battle-actions.ts:172-184;
@@ -1696,7 +1708,9 @@ impl Battle {
         }
         self.tera_shifted = 0;
         self.p_pre_announce(&leads[..k]);
+        let mut shields_due = true;
         for i in 0..k {
+            self.shields_down_before(&mut shields_due, &leads[..k], i);
             self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
             let (side, slot) = leads[i];
             self.batch_switch_in_one(side, slot);
@@ -1704,8 +1718,10 @@ impl Battle {
         self.batch_balloons_end(&speed_order[..k]);
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
-        for &(side, slot) in &leads[..k] {
-            self.shields_down_update(side, slot);
+        if shields_due {
+            for &(side, slot) in &leads[..k] {
+                self.shields_down_update(side, slot);
+            }
         }
         // The items' onStart (priority -1 seeds, Room Service), then White Herb's
         // onAnySwitchIn at -2 (data/items.ts).
@@ -9232,7 +9248,9 @@ self.trigger_emergency_exits();
         for (o, &(_, s, sl)) in by_prio.iter_mut().zip(&entered[..n]) {
             *o = (s, sl);
         }
+        let mut shields_due = true;
         for i in 0..n {
+            self.shields_down_before(&mut shields_due, &by_prio[..n], i);
             // The batch's priority-0 SwitchIn handlers run in Speed order: a faster
             // replacement's Air Balloon (its own ability at -1 / -2, or already run
             // at a positive priority) is announced before this one's ability.
@@ -9248,8 +9266,10 @@ self.trigger_emergency_exits();
         self.batch_balloons_end(&item_order[..n]);
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
-        for &(_, side, slot) in &entered[..n] {
-            self.shields_down_update(side, slot);
+        if shields_due {
+            for &(_, side, slot) in &entered[..n] {
+                self.shields_down_update(side, slot);
+            }
         }
         // The items' onStart (priority -1 seeds, Room Service), then White Herb's
         // onAnySwitchIn at -2, which fires for a holder already in as well
