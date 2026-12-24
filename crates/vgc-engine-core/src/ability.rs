@@ -2876,6 +2876,10 @@ pub(crate) fn on_damaging_hit_parts(
                     }
                 }
             }
+            if !gorging {
+                // The ability is the effect, no move secondary: a veto prints its line.
+                battle.p_drop_blocked(attacker_side, attacker_slot, &[1]);
+            }
             battle.gulp_missile_set_forme(target_side, target_slot, data::species_id::CRAMORANT);
             // formeChange('cramorant', move) (data/abilities.ts gulpmissile).
             pmon!(battle, "-formechange", target_side, target_slot, "|Cramorant|");
