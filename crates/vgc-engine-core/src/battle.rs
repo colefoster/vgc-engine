@@ -15993,6 +15993,9 @@ self.trigger_emergency_exits();
                     1 => pmon!(self, "cant", side, slot, "|move: Gravity|{name}"),
                     _ => pmon!(self, "cant", side, slot, "|move: Heal Block|{name}"),
                 }
+                // The caller's onHit returns nothing whatever useMove gave, so it hit
+                // (data/moves.ts copycat, sleeptalk).
+                self.called_ran = true;
                 return;
             }
         }
