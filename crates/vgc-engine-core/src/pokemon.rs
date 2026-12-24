@@ -1613,10 +1613,17 @@ impl Pokemon {
     /// to know "is this mon currently Tera-active" read `terastallized`
     /// directly.
     pub fn effective_types(&self) -> ([u8; 2], u8) {
-        let s = self.species();
         if self.terastallized && self.tera_type != 255 {
             ([self.tera_type, 0], 1)
-        } else if self.type_override[0] == TYPELESS {
+        } else {
+            self.types_without_tera()
+        }
+    }
+
+    /// PS `getTypes(true, true)`: the typing under a Terastallization.
+    pub(crate) fn types_without_tera(&self) -> ([u8; 2], u8) {
+        let s = self.species();
+        if self.type_override[0] == TYPELESS {
             // Burn Up on a pure Fire mon: PS '???', no type at all.
             ([0, 0], 0)
         } else {

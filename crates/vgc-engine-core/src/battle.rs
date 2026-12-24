@@ -3319,7 +3319,14 @@ impl Battle {
         {
             use crate::pokemon::VolatileKind as V;
             let copied = self.side(target_side).active_mon(target_slot as usize).map(|t| {
-                (t.crit_stage_volatile, [V::DragonCheer, V::FocusEnergy, V::LaserFocus].map(|k| t.volatiles.get(k).copied()), t.terastallized || t.type_unseen)
+                (t.crit_stage_volatile, [V::DragonCheer, V::FocusEnergy, V::LaserFocus].map(|k| t.volatiles.get(k).copied()), if t.terastallized {
+                    // A Terastallized mon keeps its Tera Type as apparentType, unless it came back
+                    // from the bench (clearVolatile's setSpecies). One type, the Tera Type: no change.
+                    let (types, n) = t.types_without_tera();
+                    t.apparent_tera && (t.tera_type == 255 || n != 1 || types[0] != t.tera_type)
+                } else {
+                    t.type_unseen
+                })
             });
             if let Some((crit, crit_vols, unseen)) = copied {
                 let mut had_laser = false;
@@ -9732,6 +9739,9 @@ self.trigger_emergency_exits();
             incoming.move_actions = 0;
             incoming.added_type = 255;
             incoming.type_unseen = false;
+            // Baton Pass's copyVolatileFrom runs clearVolatile on the newcomer too: its
+            // apparentType is its species' again (sim/pokemon.ts copyVolatileFrom, setSpecies).
+            incoming.apparent_tera &= !copy_volatiles;
             incoming.release_borrowed_slot();
             incoming.foe_hit_slot = 0;
             incoming.foe_hits = [0; 4];
