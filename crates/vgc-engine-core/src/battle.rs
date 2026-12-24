@@ -17837,10 +17837,26 @@ self.trigger_emergency_exits();
                 }
                 ctx.defender.ability_override = d.ability_override;
                 ctx.defender.sync_ability();
+                // Parental Bond's second Knock Off finds no item, and its second Super
+                // Fang halves what the first left (data/moves.ts knockoff, superfang).
+                if ctx.move_id == data::move_id::KNOCKOFF && d.item_id == u16::MAX {
+                    ctx.defender.item_id = u16::MAX;
+                    ctx.defender.sync_item();
+                } else if ctx.move_id == data::move_id::ASSURANCE && !d.hurt_this_turn {
+                    // The first hit went into a Substitute: the second isn't doubled.
+                    ctx.defender.hurt_this_turn = true;
+                } else if matches!(ctx.move_id, data::move_id::SUPERFANG | data::move_id::RUINATION) {
+                    ctx.per_hit_inv.base_hit_dmg = (d.current_hp / 2).max(1);
+                    ctx.per_hit_inv.fixed_dmg_snapshot = Some(ctx.per_hit_inv.base_hit_dmg);
+                }
             }
             if let Some(a) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize) {
-                ctx.attacker.ability_override = a.ability_override;
-                ctx.attacker.sync_ability();
+                // Immunity was settled before the hit loop: a Scrappy user Mummy has just
+                // changed still hits a Ghost (sim/battle-actions.ts hitStepTypeImmunity).
+                if !matches!(ctx.attacker.effective_ability_id(), data::ability_id::SCRAPPY | data::ability_id::MINDSEYE) {
+                    ctx.attacker.ability_override = a.ability_override;
+                    ctx.attacker.sync_ability();
+                }
             }
         }
         // A resist berry's onSourceModifyDamage runs in every hit's getDamage:
