@@ -379,7 +379,7 @@ pub(crate) fn fractional_key(battle: &Battle, side: SideRef, actor_slot: u8, mid
     }
     if m.item_id == data::item_id::CUSTAPBERRY
         && m.current_hp > 0
-        && m.current_hp * 4 <= m.stats.hp
+        && crate::item::in_a_pinch(m)
         && crate::item::can_eat_berry(battle, side, m.item_id)
     {
         -1

@@ -813,6 +813,19 @@ impl ProtocolLog {
         }
     }
 
+    pub(crate) fn line_count(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// [`Self::push_before_turn_start`] for the lines written since `from`.
+    pub(crate) fn move_before_turn_start(&mut self, from: usize) {
+        if self.window.is_none() && self.pending_move.is_none() && from >= 2 && self.lines.len() > from
+            && self.lines[from - 2] == "|" && self.lines[from - 1].starts_with("|t:|")
+        {
+            self.lines[from - 2..].rotate_left(2);
+        }
+    }
+
     /// Release the lines held for (side, slot) (or all with `None`).
     pub(crate) fn release_held(&mut self, who: Option<(u8, u8)>) {
         if self.held.is_empty() {

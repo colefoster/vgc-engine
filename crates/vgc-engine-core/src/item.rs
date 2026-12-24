@@ -1467,6 +1467,40 @@ pub(crate) fn kee_or_maranga_berry(
     maybe_on_item_consumed(battle, side, slot, item_id);
 }
 
+/// `pokemon.hp <= pokemon.maxhp / 4`, or half with Gluttony: when the pinch
+/// berries are eaten (data/items.ts custapberry, liechiberry, ...).
+pub(crate) fn in_a_pinch(m: &crate::pokemon::Pokemon) -> bool {
+    m.current_hp * 4 <= m.stats.hp
+        || (m.current_hp * 2 <= m.stats.hp && m.effective_ability_id() == data::ability_id::GLUTTONY)
+}
+
+/// Custap Berry's onFractionalPriority, run as the holder's move is queued: eaten
+/// in a pinch, which gives +0.1 priority. A Status move under Mycelium Might
+/// doesn't eat it (data/items.ts custapberry; sim/battle-queue.ts:249).
+/// <https://bulbapedia.bulbagarden.net/wiki/Custap_Berry>.
+#[inline(never)]
+pub(crate) fn eat_custap(battle: &mut Battle, side: SideRef, slot: u8, move_id: u16) -> bool {
+    let item_id = data::item_id::CUSTAPBERRY;
+    let status = move_id != u16::MAX && data::MOVES[move_id as usize].category == 2;
+    if !battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+        m.is_alive()
+            && m.effective_item_id() == item_id
+            && in_a_pinch(m)
+            && !(status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
+    }) || !can_eat_berry(battle, side, item_id)
+    {
+        return false;
+    }
+    battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
+    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        m.consume_item();
+    }
+    after_berry_eaten(battle, side, slot, item_id);
+    maybe_on_item_consumed(battle, side, slot, item_id);
+    pmon!(battle, "-activate", side, slot, "|item: Custap Berry|[consumed]");
+    true
+}
+
 fn damaging_hit_item(
     battle: &mut Battle,
     target_side: SideRef,

@@ -6220,7 +6220,7 @@ self.trigger_emergency_exits();
                         let quick = self.quick_frac.is_some_and(|q| q[side as usize][slot.min(1)]);
                         let frac = if quick
                             || (m.item_id == data::item_id::CUSTAPBERRY
-                                && m.current_hp * 4 <= m.stats.hp
+                                && crate::item::in_a_pinch(m)
                                 && crate::item::can_eat_berry(self, side, m.item_id))
                         {
                             1
@@ -6529,7 +6529,7 @@ self.trigger_emergency_exits();
                         let quick = self.quick_frac.is_some_and(|q| q[side as usize][slot.min(1)]);
                         let frac = if quick
                             || (m.item_id == data::item_id::CUSTAPBERRY
-                                && m.current_hp * 4 <= m.stats.hp
+                                && crate::item::in_a_pinch(m)
                                 && crate::item::can_eat_berry(self, side, m.item_id))
                         {
                             1
@@ -7245,35 +7245,6 @@ self.trigger_emergency_exits();
             let _ = crate::order::resort_from(self, &mut order, start, &keys, Some(&mut rng));
         }
         self.restore_rng(rng);
-        // Consume Custap Berry for any holder whose `onFractionalPriority`
-        // fired this turn. PS `data/items.ts:custapberry` consumes the
-        // item in the same evaluation that bumps priority (see PS
-        // `eatItem` chain inside `onFractionalPriority`). We mirror by
-        // walking active mons and consuming the berry on those at ≤25%
-        // HP that hold it; the order vec already used the bumped
-        // priority, so this is just the bookkeeping pass. Lagging Tail /
-        // Full Incense are NOT consumed.
-        for side in [SideRef::P1, SideRef::P2] {
-            let n = self.format().active_count();
-            for slot in 0..n {
-                let (cur, max, item_id) = match self.side(side).active_mon(slot) {
-                    Some(m) if m.is_alive() => (m.current_hp, m.stats.hp, m.item_id),
-                    _ => continue,
-                };
-                if item_id == data::item_id::CUSTAPBERRY
-                    && cur > 0
-                    && cur * 4 <= max
-                    // Opposing Unnerve suppresses the Custap eat (and thus
-                    // its priority bump applied during order-sort).
-                    && crate::item::can_eat_berry(self, side, item_id)
-                {
-                    if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
-                        m.consume_item();
-                    }
-                    crate::ability::on_item_consumed(self, side, slot as u8);
-                }
-            }
-        }
         // Typed `ActionQueue` view of every queued action on this turn,
         // indexed [side][slot]. Sucker Punch / Quick Guard read
         // `kind`; Me First reads `move_id` to copy BP; Pursuit /
@@ -22471,7 +22442,7 @@ self.trigger_emergency_exits();
         };
         let mut rng = self.lend_rng();
         let src = crate::order::quick_fractional_source(self, side, actor_slot, move_id, &mut rng);
-        let fired = src != 0;
+        let mut fired = src != 0;
         self.restore_rng(rng);
         // quickdraw / quickclaw onFractionalPriority's `-activate`, for the
         // one that fired.
@@ -22480,6 +22451,13 @@ self.trigger_emergency_exits();
             let id = self.p_ident(side, actor_slot);
             if let Some(l) = self.protocol.log_mut() {
                 l.push_before_turn_start(format!("|-activate|{id}|{what}"));
+            }
+        }
+        if !fired && self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.item_id == data::item_id::CUSTAPBERRY) {
+            let from = self.protocol.log().map_or(0, |l| l.line_count());
+            fired = crate::item::eat_custap(self, side, actor_slot, move_id);
+            if let Some(l) = self.protocol.log_mut() {
+                l.move_before_turn_start(from);
             }
         }
         if let Some(q) = self.quick_frac.as_mut() {
@@ -24050,26 +24028,15 @@ self.trigger_emergency_exits();
             pmon!(self, "-activate", ts, tslot, "|{what}");
         }
         let (si, sl) = (ts as usize, (tslot as usize).min(1));
+        // Custap Berry is eaten in this same run (data/items.ts custapberry), so a
+        // holder pushed into a pinch since the commit loses it here.
+        let quick = quick
+            || (self.side(ts).active_mon(tslot as usize).is_some_and(|m| m.item_id == data::item_id::CUSTAPBERRY)
+                && crate::item::eat_custap(self, ts, tslot, mid));
         if let Some(q) = self.quick_frac.as_mut() {
             q[si][sl] = quick;
         }
-        let frac = crate::order::fractional_key(self, ts, tslot, mid, quick);
-        self.turn_keys.frac[si][sl] = frac;
-        // Custap Berry is eaten in this same run (data/items.ts:1243-1256),
-        // so a holder pushed under 1/4 HP since the commit loses it here, as
-        // `consume_fractional_pri_items` does at the commit.
-        if frac == -1 && !quick {
-            let ate = self.side_mut(ts).active_mon_mut(tslot as usize).is_some_and(|m| {
-                let custap = m.item_id == data::item_id::CUSTAPBERRY;
-                if custap {
-                    m.consume_item();
-                }
-                custap
-            });
-            if ate {
-                crate::ability::on_item_consumed(self, ts, tslot);
-            }
-        }
+        self.turn_keys.frac[si][sl] = crate::order::fractional_key(self, ts, tslot, mid, quick);
         #[cfg(feature = "ps-rng")]
         if self.side(ts).active_mon(tslot as usize).is_some_and(|m| m.must_recharge) {
             self.ps_recharge_changed[ts as usize] |= 1 << tslot;
