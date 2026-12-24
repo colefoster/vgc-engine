@@ -371,20 +371,23 @@ pub(crate) fn quick_fractional_source(battle: &Battle, side: SideRef, actor_slot
 pub(crate) fn fractional_key(battle: &Battle, side: SideRef, actor_slot: u8, mid: u16, quick: bool) -> i8 {
     let Some(m) = battle.side(side).active_mon(actor_slot as usize) else { return 0 };
     let status = mid == u16::MAX || data::MOVES[mid as usize].category == 2;
-    if status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT {
+    // The 'recharge' pseudo-move has no category (sim/pokemon.ts getLockedMove).
+    if status && !m.must_recharge && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT {
         return 1;
     }
     if quick {
         return -1;
     }
-    if m.item_id == data::item_id::CUSTAPBERRY
+    // Klutz, Embargo and Magic Room stop the items (sim/pokemon.ts ignoringItem).
+    let item = m.effective_item_id();
+    if item == data::item_id::CUSTAPBERRY
         && m.current_hp > 0
         && crate::item::in_a_pinch(m)
-        && crate::item::can_eat_berry(battle, side, m.item_id)
+        && crate::item::can_eat_berry(battle, side, item)
     {
         -1
-    } else if m.item_id == data::item_id::LAGGINGTAIL
-        || m.item_id == data::item_id::FULLINCENSE
+    } else if item == data::item_id::LAGGINGTAIL
+        || item == data::item_id::FULLINCENSE
         || m.effective_ability_id() == data::ability_id::STALL
         || battle.mega_keeps_stall[side as usize][(actor_slot as usize).min(1)]
     {

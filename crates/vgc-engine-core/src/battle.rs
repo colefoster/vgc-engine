@@ -6315,16 +6315,17 @@ self.trigger_emergency_exits();
                         // laggingtail, fullincense; data/abilities.ts
                         // myceliummight), in tenths.
                         let quick = self.quick_frac.is_some_and(|q| q[side as usize][slot.min(1)]);
+                        let item = m.effective_item_id();
                         let frac = if quick
-                            || (m.item_id == data::item_id::CUSTAPBERRY
+                            || (item == data::item_id::CUSTAPBERRY
                                 && crate::item::in_a_pinch(m)
-                                && crate::item::can_eat_berry(self, side, m.item_id))
+                                && crate::item::can_eat_berry(self, side, item))
                         {
                             1
-                        } else if m.item_id == data::item_id::LAGGINGTAIL
-                            || m.item_id == data::item_id::FULLINCENSE
+                        } else if item == data::item_id::LAGGINGTAIL
+                            || item == data::item_id::FULLINCENSE
                             || m.effective_ability_id() == data::ability_id::STALL
-                            || (status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
+                            || (status && !m.must_recharge && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
                         {
                             -1
                         } else {
@@ -6624,16 +6625,17 @@ self.trigger_emergency_exits();
                             .get(move_slot as usize)
                             .is_some_and(|&id| id != u16::MAX && self.moves()[id as usize].category == 2);
                         let quick = self.quick_frac.is_some_and(|q| q[side as usize][slot.min(1)]);
+                        let item = m.effective_item_id();
                         let frac = if quick
-                            || (m.item_id == data::item_id::CUSTAPBERRY
+                            || (item == data::item_id::CUSTAPBERRY
                                 && crate::item::in_a_pinch(m)
-                                && crate::item::can_eat_berry(self, side, m.item_id))
+                                && crate::item::can_eat_berry(self, side, item))
                         {
                             1
-                        } else if m.item_id == data::item_id::LAGGINGTAIL
-                            || m.item_id == data::item_id::FULLINCENSE
+                        } else if item == data::item_id::LAGGINGTAIL
+                            || item == data::item_id::FULLINCENSE
                             || m.effective_ability_id() == data::ability_id::STALL
-                            || (status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
+                            || (status && !m.must_recharge && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
                         {
                             -1
                         } else {
