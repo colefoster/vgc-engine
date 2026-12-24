@@ -134,4 +134,25 @@ for (const g of [4, 5, 6, 7]) {
 		[start(1), ['move gravity, move aircutter', 'move hypnosis 2, move softboiled'], ['move pound 1, move sleeptalk', 'move psychocut 1, move seismictoss 2'], ['move pound 1, move sleeptalk', 'move psychocut 1, move seismictoss 2'], ['move pound 1, move sleeptalk', 'move psychocut 1, move seismictoss 2']], ['|move: Gravity|High Jump Kick']);
 }
 
+// Handlers that random games seldom call.
+for (const [mv, z] of [['Parting Shot', 'Darkinium Z'], ['Memento', 'Darkinium Z']]) {
+	game(7, `Z-${mv} heals the next one in`, [mon('Silvally', 'Intimidate', [mv, 'Protect'], { item: z, evs: FAST }), mon('Snorlax', 'Thick Fat', ['Body Slam']), mon('Blissey', 'Natural Cure', ['Soft-Boiled'])], [mon('Machamp', 'No Guard', ['Dynamic Punch', 'Bulk Up'])],
+		[start(), ['switch 2', 'move dynamicpunch'], ['switch 2', 'move bulkup'], ['move 1 zmove', 'move bulkup'], ['switch 2', 'default'], ['default', 'move bulkup']], ['[zeffect]']);
+}
+for (const g of [7, 8]) {
+	for (const mv of ['Rollout', 'Ice Ball']) {
+		game(g, `${mv} into a Disguise`, [mon('Mimikyu', 'Disguise', ['Recover', 'Swords Dance'])], [mon('Miltank', 'Thick Fat', [mv, 'Defense Curl'])], [start(), ['move 2', 'move defensecurl'], ...times(5, ['move 1', 'move 1'])], ['ability: Disguise']);
+	}
+}
+for (const g of [5, 6, 7, 8]) {
+	game(g, 'Unnerve, a Berry and Unburden', [mon('Hitmonlee', 'Unburden', ['Roost', 'Swords Dance'], { item: 'Sitrus Berry', level: 60 }), mon('Snorlax', 'Suction Cups', ['Rest', 'Curse'], { item: 'Chesto Berry' })], [mon('Mewtwo', 'Unnerve', ['Psychic', 'Seismic Toss']), mon('Skarmory', 'Keen Eye', ['Roar', 'Toxic', 'Thief'])],
+		[start(), ['move swordsdance', 'move seismictoss'], ['move swordsdance', 'switch 2'], ['move swordsdance', 'move toxic'], ['switch 2', 'move roar'], ['move curse', 'move roar'], ['move curse', 'move toxic'], ['move rest', 'switch 2'], ['move rest', 'switch 2'], ['move curse', 'move thief']], ['ability: Suction Cups', 'Sitrus Berry|[eat]']);
+	game(g, 'Heavy Metal, Light Metal and Steadfast', [mon('Aggron', 'Heavy Metal', ['Heavy Slam', 'Low Kick', 'Rock Slide']), mon('Lucario', 'Steadfast', ['Low Kick', 'Grass Knot'])], [mon('Metagross', 'Light Metal', ['Grass Knot', 'Heavy Slam', 'Iron Head'], { evs: { hp: 252, atk: 0, def: 0, spa: 0, spd: 0, spe: 252 } })],
+		[start(), ['move heavyslam', 'move grassknot'], ['move lowkick', 'move heavyslam'], ['switch 2', 'move grassknot'], ...times(4, ['move grassknot', 'move ironhead'])], ['|-boost|p1a: Lucario|spe|1']);
+}
+game(8, 'Ripen and Cheek Pouch', [mon('Appletun', 'Ripen', ['Stuff Cheeks', 'Recycle'], { item: 'Liechi Berry' }), mon('Greedent', 'Cheek Pouch', ['Belly Drum', 'Bug Bite', 'Recycle'], { item: 'Sitrus Berry' })], [mon('Tyranitar', 'Unnerve', ['Rock Slide', 'Taunt']), mon('Snorlax', 'Ripen', ['Fling', 'Rest', 'Body Slam'], { item: 'Occa Berry' })],
+	[start(), ['move stuffcheeks', 'move rockslide'], ['move stuffcheeks', 'switch 2'], ['move recycle', 'move bodyslam'], ['move stuffcheeks', 'move bodyslam'], ['switch 2', 'move rest'], ['move bellydrum', 'move rest'], ['move bugbite', 'move rest'], ['move recycle', 'move fling']], ['ability: Ripen', 'ability: Cheek Pouch']);
+game(8, 'As One and a Berry', [mon('Calyrex-Ice', 'As One (Glastrier)', ['Glacial Lance', 'Trick Room'])], [mon('Blissey', 'Natural Cure', ['Seismic Toss', 'Soft-Boiled'], { item: 'Oran Berry' }), mon('Snorlax', 'Thick Fat', ['Rest'], { level: 30, item: 'Sitrus Berry' })], [start(), ['move glaciallance', 'move seismictoss'], ['move glaciallance', 'switch 2'], ['move trickroom', 'default'], ['move glaciallance', 'move seismictoss']], ['As One', 'Chilling Neigh']);
+game(6, 'Sweet Veil until Worry Seed', [mon('Slurpuff', 'Sweet Veil', ['Rest', 'Tackle'])], [mon('Parasect', 'Effect Spore', ['Spore', 'Worry Seed'])], [start(), ['move tackle', 'move spore'], ['move tackle', 'move spore'], ['move rest', 'move worryseed'], ['move tackle', 'move spore']], ['ability: Sweet Veil']);
+
 module.exports = cases;
