@@ -26878,7 +26878,7 @@ self.trigger_emergency_exits();
         self.eot_yawn();
         // Their handlers (order <= 22, or field and side) run before Perish Song's KO.
         self.p_residual_timer_ends();
-        self.eot_perish_song(perish_order);
+        let queued = self.eot_perish_song(perish_order);
         // A count that ran out only queues its faint (sim/battle.ts:515-521): the
         // handlers up to the next faintMessages still run, and the log drops what
         // follows that one (`p_res_close`).
@@ -26888,7 +26888,7 @@ self.trigger_emergency_exits();
         }
         // The terrain's handler (onFieldResidualOrder 27) ends it by duration
         // before the order-28 handlers.
-        self.eot_terrain_end();
+        self.eot_terrain_end(queued);
         // Silent durations and Magnet Rise's end.
         self.eot_uproar();
         // Magic Room's own residual (order 27) has already ended it for the
@@ -28805,7 +28805,10 @@ self.trigger_emergency_exits();
     /// pre-F3 inline version; the section's own PS-citation comments
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
-    fn eot_perish_song(&mut self, order: ([(SideRef, u8); 4], usize)) {
+    ///
+    /// Returns the mons whose count ran out with no resolveFaints since: at 0 HP but
+    /// not yet `fainted` (bit `side * 2 + slot`).
+    fn eot_perish_song(&mut self, order: ([(SideRef, u8); 4], usize)) -> u8 {
         // 24. Perish Song. PS `data/moves.ts:perishsong` condition,
         //     `onResidualOrder: 24` — fires after the status/Salt-Cure
         //     chip (order 13) but before the late item (28) and ability
@@ -28818,6 +28821,7 @@ self.trigger_emergency_exits();
         //     `volatiles.clear()`. Bulbapedia:
         //     <https://bulbapedia.bulbagarden.net/wiki/Perish_Song_(move)>.
         let (order, n) = order;
+        let mut queued = 0u8;
         for &(side, slot) in &order[..n] {
             let had = self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
             if !had {
@@ -28841,9 +28845,11 @@ self.trigger_emergency_exits();
             // faintMessages, and a battle that ends there leaves the slower
             // holders' counts alone (:560-566).
             if !fainted && self.eot_decided() {
-                return;
+                return 0;
             }
+            queued = if fainted { queued | 1 << (side as u8 * 2 + slot.min(1)) } else { 0 };
         }
+        queued
     }
 
     /// A terrain whose duration runs out this turn ends at its own residual
@@ -28851,14 +28857,24 @@ self.trigger_emergency_exits();
     /// clearTerrain's eachEvent('TerrainChange') (sim/field.ts) runs there, so
     /// the later handlers see no terrain. One set during this residual had no
     /// handler and keeps its count.
-    fn eot_terrain_end(&mut self) {
+    ///
+    /// `queued`: mons Perish Song just took, which that eachEvent still sorts
+    /// (sim/battle.ts getAllActive).
+    #[cfg_attr(not(feature = "ps-rng"), allow(unused_variables))]
+    fn eot_terrain_end(&mut self, queued: u8) {
         if self.terrain_turns != 1 || self.terrain_set_in_residual || self.terrain == crate::terrain::Terrain::None {
             return;
         }
         self.p_res(27, 7, None);
         self.terrain_turns = 0;
         self.terrain = crate::terrain::Terrain::None;
-        self.sync_weather_terrain_cache();
+        #[cfg(feature = "ps-rng")]
+        let saved = std::mem::replace(&mut self.ps_action_live, queued);
+        self.sync_weather_terrain_cache_with(queued != 0);
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_action_live = saved;
+        }
         // eachEvent('TerrainChange') goes by Speed (sim/battle.ts eachEvent).
         let (order, k) = self.actives_by_speed();
         for &(s, slot) in &order[..k] {
