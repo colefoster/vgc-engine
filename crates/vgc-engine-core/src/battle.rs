@@ -23794,7 +23794,7 @@ self.trigger_emergency_exits();
         let (types, n) = t.effective_types();
         let types = &types[..n as usize];
         match move_id {
-            data::move_id::THUNDERWAVE => types.contains(&8),
+            data::move_id::THUNDERWAVE => types.contains(&8) && !t.negates_type_immunity(),
             // getTypes includes Forest's Curse's added Grass (sim/pokemon.ts).
             data::move_id::LEECHSEED => types.contains(&4) || (!t.terastallized && t.added_type == 4),
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
@@ -31264,7 +31264,8 @@ self.trigger_emergency_exits();
                 let ground = opp_target.is_some_and(|(ts, tslot)| {
                     self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                         let (types, n) = t.effective_types();
-                        types[..n as usize].contains(&8)
+                        // ringtarget onNegateImmunity (data/items.ts).
+                        types[..n as usize].contains(&8) && !t.negates_type_immunity()
                     })
                 });
                 if ground {
