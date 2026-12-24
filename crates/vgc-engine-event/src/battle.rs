@@ -1,6 +1,7 @@
 //! `sim/battle.ts`: the event system, damage and healing, fainting and the turn loop.
 
 use crate::dex::{Args, Call, Dex, EffData, Et, FormatData, Hd, MoveData, SelfSwitch, Tg, pre};
+use crate::formes::Power;
 use crate::ids::{ab, cn, ev, it, mv};
 use crate::log::Log;
 use crate::prng::Prng;
@@ -196,7 +197,9 @@ pub struct Battle {
     pub quick_claw_roll: bool,
     pub last_damage: i32,
     /// The queued move's priority and `pranksterBoosted`, for the `run_move` that starts it.
-    pub queued: Option<(i8, bool)>,
+    pub queued: Option<Queued>,
+    /// `options.zMove` / `maxMove` for the next `use_move_inner`, which takes it.
+    pub power: crate::formes::Power,
     pub log: Option<Box<Log>>,
 }
 
@@ -932,10 +935,6 @@ impl Battle {
         self.event = pv;
         if r == Val::U { relay_out } else { r }
     }
-    /// `runMegaEvo`, `runDynamax`.
-    pub fn run_forme(&mut self, a: Action) {
-        self.stop(if a.ch == Ch::Dynamax { "not ported: engine.Dynamax" } else { "not ported: engine.Mega Evolution" });
-    }
     /// `singleEvent('Hit')` of a move whose `onHit` a handler replaced.
     pub fn hit_call(&mut self, h: &'static Hd, eff: Eff, target: P, source: P, fx: Fx) -> Val {
         self.single_call(h, self.dex.eff(eff), ev::HIT, pre::ON, eff, StRef::default(), target, source, fx, Val::U)
@@ -1232,7 +1231,8 @@ impl Battle {
         {
             return if d.flag(crate::ids::mf::FUTUREMOVE) { p } else { NONE };
         }
-        if tg != Tg::RandomNormal && self.valid_target_loc(loc, p, tg) {
+        // 'recharge' is no move, so it has no target type and aims anew each time it is asked.
+        if id != mv::NONE && tg != Tg::RandomNormal && self.valid_target_loc(loc, p, tg) {
             let t = self.at_loc(p, loc);
             if t != NONE && self.p(t).fainted && self.is_ally(t, p) {
                 return if tg == Tg::AdjacentAllyOrSelf && self.gen_ != 5 { p } else { t };
@@ -1293,6 +1293,11 @@ impl Battle {
         if p != NONE { p } else if is_poke(self.event.source) { self.event.source } else { NONE }
     }
 
+    /// What `boost`, `damage` and the like fill in from `this.event`: target, source and effect.
+    pub fn event_defaults(&self, target: P, source: P, fx: Fx) -> (P, P, Fx) {
+        (self.or_event_target(target), self.or_event_source(source), if fx.is_none() { self.effect } else { fx })
+    }
+
     /// `this.boost(boosts, target, source, effect, isSecondary, isSelf)`; `Fx::NONE` is `this.effect`.
     pub fn base_boost(&mut self, boost: Boosts, target: P, source: P, fx: Fx, secondary: bool, is_self: bool) -> Val {
         let target = self.or_event_target(target);
@@ -1328,6 +1333,11 @@ impl Battle {
                     e if e == Eff::mv(mv::BELLYDRUM) || e == Eff::ab(ab::ANGERPOINT) => {
                         add!(self, "|-setboost|{}|atk|{}|[from] {}", self.nm(target), self.p(target).boosts[ATK], self.fullname(e));
                     }
+                    e if e == Eff::cn(cn::BELLYDRUM2) => {
+                        add!(self, "|{msg}|{}|{stat}|{by}|[silent]", self.nm(target));
+                        self.hint("In Gen 2, Belly Drum boosts by 2 when it fails.", false, NONE);
+                    }
+                    e if e == Eff::cn(cn::ZPOWER) => add!(self, "|{msg}|{}|{stat}|{by}|[zeffect]", self.nm(target)),
                     e => match et {
                         Et::Move => add!(self, "|{msg}|{}|{stat}|{by}", self.nm(target)),
                         Et::Item => add!(self, "|{msg}|{}|{stat}|{by}|[from] item: {}", self.nm(target), self.name(e)),
@@ -1398,6 +1408,10 @@ impl Battle {
             if d != 0.0 {
                 d = clamp(d, 1.0, f64::MAX);
             }
+            let recovers = [cn::RECOIL, cn::DRAIN, cn::LEECHSEED].iter().any(|&c| fx.e == Eff::cn(c));
+            if self.gen_ == 1 && !recovers && et != Et::Status {
+                self.last_damage = d as i32;
+            }
             let dealt = self.damage_hp(t, d, source, fx);
             *v = Val::N(dealt as f64);
             if dealt != 0 {
@@ -1428,6 +1442,9 @@ impl Battle {
                 if let Some((a, b)) = self.md(fx.e.id()).drain {
                     let x = dealt as f64 * a as f64 / b as f64;
                     let x = if self.gen_ <= 4 { clamp(x, 1.0, f64::MAX) } else { (x + 0.5).floor() };
+                    if self.gen_ == 1 {
+                        self.last_damage = x as i32;
+                    }
                     self.heal(x, source, t, Fx::of(Eff::cn(cn::DRAIN)));
                 }
             }
@@ -1436,6 +1453,12 @@ impl Battle {
             for (v, &t) in dmg.iter().zip(targets) {
                 if v.truthy() && is_poke(t) && self.p(t).hp == 0 {
                     self.resolve_faints(true, false, true);
+                    if self.gen_ <= 2 {
+                        self.faint(t, NONE, Fx::NONE);
+                        if self.gen_ == 1 {
+                            self.queue.n = 0;
+                        }
+                    }
                 }
             }
         }
@@ -1457,7 +1480,27 @@ impl Battle {
         if target == NONE || self.p(target).hp == 0 || d == 0.0 {
             return 0;
         }
-        let d = self.damage_hp(target, clamp(d, 1.0, f64::MAX), source, fx);
+        let d = clamp(d, 1.0, f64::MAX);
+        if self.gen_ == 1 && [Eff::cn(cn::CONFUSION), Eff::mv(mv::JUMPKICK), Eff::mv(mv::HIGHJUMPKICK)].contains(&fx.e) {
+            self.last_damage = d as i32;
+            if self.has_vol(target, cn::SUBSTITUTE) {
+                let foe = self.sides[self.p(target).side as usize ^ 1].active[0];
+                let Some(s) = self.vol_mut(foe, cn::SUBSTITUTE) else {
+                    self.hint("In Gen 1, if a Pokemon with a Substitute hurts itself due to confusion or Jump Kick/Hi Jump Kick recoil and the target does not have a Substitute there is no damage dealt.", false, NONE);
+                    return 0;
+                };
+                s.d[0] -= d as i16;
+                if s.d[0] <= 0 {
+                    self.remove_volatile(foe, cn::SUBSTITUTE);
+                    self.pm(foe).sub_fainted = true;
+                } else {
+                    add!(self, "|-activate|{}|Substitute|[damage]", self.nm(foe));
+                }
+                self.hint("In Gen 1, if a Pokemon with a Substitute hurts itself due to confusion or Jump Kick/Hi Jump Kick recoil and the target has a Substitute, the target's Substitute takes the damage.", false, NONE);
+                return d as i32;
+            }
+        }
+        let d = self.damage_hp(target, d, source, fx);
         let tail = match fx.e {
             e if e == Eff::cn(cn::STRUGGLERECOIL) => "|[from] recoil",
             e if e == Eff::cn(cn::CONFUSION) => "|[from] confusion",
@@ -1489,6 +1532,8 @@ impl Battle {
                 Some(format!("|[from] drain|[of] {}", self.nm(source)))
             } else if e == Eff::cn(cn::WISH) || e == Eff::mv(mv::WISH) {
                 None
+            } else if e == Eff::cn(cn::ZPOWER) {
+                Some("|[zeffect]".into())
             } else if et == Et::Move {
                 Some(String::new())
             } else if source != NONE && source != target {
@@ -1564,6 +1609,7 @@ impl Battle {
             if gen_ <= 4 && !f.event_done {
                 self.run_event(ev::FAINT, p, f.source, f.fx, Val::U);
             }
+            let shown = self.p(p).illusion == NONE;
             add!(self, "|faint|{}", self.nm(p));
             let side = self.p(p).side as usize;
             let s = &mut self.sides[side];
@@ -1575,11 +1621,24 @@ impl Battle {
                 self.run_event(ev::FAINT, p, f.source, f.fx, Val::U);
             }
             self.end_ability_and_item(p);
+            let back = self.p(p).forme_regression;
+            if back && !self.p(p).transformed {
+                let k = self.pm(p);
+                k.base_species = k.set_species;
+                k.base_ability = k.set_ability;
+            }
             self.clear_volatile(p, false);
             let k = self.pm(p);
             k.fainted = true;
             k.is_active = false;
             k.is_started = false;
+            if back {
+                if shown {
+                    add!(self, "|detailschange|{}|{}|[silent]", self.nm(p), self.details(p));
+                }
+                self.update_max_hp(p);
+                self.pm(p).forme_regression = false;
+            }
             self.touch();
             self.sides[side].fainted_this_turn = p;
             if self.n_faint >= left {
@@ -1702,6 +1761,12 @@ impl Battle {
         self.turn += 1;
         self.switch_requests = 0;
         self.last_successful_move = 0;
+        if self.gen_ == 1 {
+            self.end_partial_trapping();
+        }
+        if self.gen_ >= 8 {
+            self.end_dynamax();
+        }
         let mut trapped_by = [true; SIDES];
         let mut stale_by = [0u8; SIDES];
         for s in 0..SIDES {
@@ -1778,10 +1843,28 @@ impl Battle {
         }
         self.make_request(Req::Move);
     }
+    fn end_dynamax(&mut self) {
+        let mut l = Mons::EMPTY;
+        for p in self.all_active(false) {
+            if self.vol(p, cn::DYNAMAX).is_some_and(|s| s.d[0] <= 0) {
+                l.push(p);
+            }
+        }
+        if l.n > 1 {
+            self.update_speed();
+            let mut k = l.v.map(|p| (p, if p == NONE { 0.0 } else { self.p(p).speed }));
+            self.speed_sort(&mut k[..l.n], |a, b| (b.1 - a.1) as f64);
+            l.v = k.map(|x| x.0);
+        }
+        for p in l {
+            self.remove_volatile(p, cn::DYNAMAX);
+        }
+    }
     /// The abilities a foe's species could have (`onFoeMaybeTrapPokemon`).
     fn foe_maybe_trap(&mut self, p: P) {
         for f in self.foes(p, false) {
-            let sp = &self.dex.species[self.p(f).species as usize];
+            let ill = self.p(f).illusion;
+            let sp = self.species(if ill != NONE { ill } else { f });
             for (i, &a) in sp.abilities.iter().enumerate() {
                 if a == 0 || a == self.p(f).ability || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {
                     continue;
@@ -1798,6 +1881,11 @@ impl Battle {
     }
     /// `maybeTriggerEndlessBattleClause` (gens 2 and later).
     fn endless_battle(&mut self, trapped: [bool; SIDES], stale: [u8; SIDES]) -> bool {
+        if self.gen_ == 1 && self.no_progress() {
+            add!(self, "|-message|This battle cannot progress. Endless Battle Clause activated!");
+            self.win(NONE);
+            return true;
+        }
         let t = self.turn;
         if t <= 100 {
             return false;
@@ -1867,7 +1955,14 @@ impl Battle {
                 if !self.p(p).is_active || self.p(p).fainted {
                     return false;
                 }
-                self.queued = Some((a.prio, a.prankster));
+                let power = if a.zmove != 0 {
+                    Power::Z
+                } else if a.max_move != 0 {
+                    Power::Max
+                } else {
+                    Power::None
+                };
+                self.queued = Some(Queued { prio: a.prio, prankster: a.prankster, power });
                 self.run_move(a.mv, p, a.target_loc, Fx::NONE, false, a.original_target);
             }
             Ch::BeforeTurnMove => {
@@ -1880,7 +1975,11 @@ impl Battle {
                 }
                 self.callback(Eff::mv(a.mv), ev::BEFORE_TURN_CALLBACK, p, t, Fx::NONE);
             }
-            Ch::MegaEvo | Ch::Dynamax => self.run_forme(a),
+            Ch::MegaEvo => self.run_mega_evo(p),
+            Ch::Dynamax => {
+                self.add_volatile(p, cn::DYNAMAX, NONE, Fx::NONE);
+                self.sides[self.p(p).side as usize].dynamax_used = true;
+            }
             Ch::PriorityCharge => {
                 if !self.p(p).is_active || self.p(p).fainted {
                     return false;
@@ -1961,6 +2060,15 @@ impl Battle {
         let batch_done = gen_ == 4 && a.ch == Ch::Instaswitch && next.is_some_and(|n| n != Ch::Instaswitch) && last == Some(Ch::RunSwitch);
         if next.is_none() || after_switch || after_moves || batch_done {
             self.check_fainted();
+        } else if a.ch == Ch::MegaEvo && gen_ == 7 {
+            self.each_event(ev::UPDATE, Fx::NONE, Val::U);
+            // The Mega's own Speed decides when it moves.
+            if let Some(i) = self.queue.list().iter().position(|x| x.pokemon == p && x.ch == Ch::Move) {
+                let mut x = self.queue.remove(i);
+                x.mega = Mega::Done;
+                self.insert_action(x, true);
+            }
+            return false;
         }
         if gen_ >= 5 && a.ch != Ch::Start && next != Some(Ch::Instaswitch) {
             self.each_event(ev::UPDATE, Fx::NONE, Val::U);
@@ -2006,7 +2114,7 @@ impl Battle {
         if gen_ < 5 && a.ch != Ch::Start && !is_switch {
             self.each_event(ev::UPDATE, Fx::NONE, Val::U);
         }
-        if gen_ >= 8 && matches!(self.queue.list().first().map(|x| x.ch), Some(Ch::Move)) {
+        if gen_ >= 8 && matches!(self.queue.list().first().map(|x| x.ch), Some(Ch::Move | Ch::Dynamax)) {
             self.update_speed();
             for i in 0..self.queue.n as usize {
                 let mut x = self.queue.v[i];
@@ -2070,8 +2178,11 @@ impl Battle {
             }
         }
         for s in 0..SIDES {
-            let c = self.sides[s].choice;
-            for x in &c.acts[..c.n as usize] {
+            let mut c = self.sides[s].choice;
+            for x in &mut c.acts[..c.n as usize] {
+                if self.gen_ == 1 {
+                    self.commit_gen1(s, x);
+                }
                 if x.a.ch != Ch::Pass {
                     self.add_choice(x.a);
                 }
@@ -2094,6 +2205,9 @@ impl Battle {
     /// `start()`, after both teams are in.
     pub fn start(&mut self) {
         (self.dex.scripts.init)(self);
+        for s in &mut self.sides {
+            (s.last_selected_move, s.last_enemy_selected_move) = (mv::NOMOVE, mv::NOMOVE);
+        }
         self.started = true;
         add!(self, "|gen|{}", self.gen_);
         add!(self, "|tier|{}", self.format.name);

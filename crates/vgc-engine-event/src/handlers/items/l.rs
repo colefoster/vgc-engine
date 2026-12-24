@@ -9,7 +9,9 @@ pub fn lifeorb_modify_damage(b: &mut Battle, _: &Args) -> Val {
 //= 7c1032c8 item:lifeorb.onAfterMoveSecondarySelf
 pub fn lifeorb_after_move_secondary_self(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
-    if p != a.source && b.mc(a) != Cat::Status && !b.m(a.fx.m).is(mp::OHKO) {
+    // Future Sight passes the item for the move: it has no category and no `ohko`.
+    let fits = a.fx.m == NOMV || (b.mc(a) != Cat::Status && !b.m(a.fx.m).is(mp::OHKO));
+    if p != a.source && !a.fx.is_none() && fits {
         b.damage(b.base_maxhp(p) / 10.0, p, p, Fx::of(Eff::it(it::LIFEORB)));
     }
     Val::U
@@ -56,4 +58,9 @@ pub fn lifeorb_after_move_secondary_self_g4(b: &mut Battle, a: &Args) -> Val {
         b.remove_volatile(p, cn::LIFEORB);
     }
     Val::U
+}
+
+//= f7d8dc8b item:luckypunch.onModifyCritRatio
+pub fn luckypunch_modify_crit_ratio_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == crate::ids::sp::CHANSEY { Val::N(3.0) } else { Val::U }
 }

@@ -122,6 +122,8 @@ pub struct MoveSlot {
     pub disabled: u8,
     pub used: bool,
     pub virtual_: bool,
+    /// Mimic of gens 2-4 leaves out the slot's `target`.
+    pub no_target: bool,
     pub disabled_source: Eff,
 }
 
@@ -209,6 +211,9 @@ pub struct Pokemon {
     pub vols: u8,
     pub switch_flag: u16,
     pub last_move: u16,
+    /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
+    pub last_move_base: u16,
+    pub last_move_z: bool,
     pub last_move_used: u16,
     pub last_move_target_loc: i8,
     pub move_this_turn: u16,
@@ -254,6 +259,20 @@ pub struct Pokemon {
     pub stats_raised: bool,
     pub stats_lowered: bool,
     pub known_type: bool,
+    /// The set's species and ability, which a forme change that ends with fainting goes back to.
+    pub set_species: u16,
+    pub set_ability: u16,
+    pub forme_regression: bool,
+    /// `canMegaEvo`: the forme, or 0.
+    pub can_mega: u16,
+    pub can_ultra: bool,
+    /// `gigantamax`, `canGigantamax` (the G-Max Move, or 0) and `dynamaxLevel`.
+    pub gigantamax: bool,
+    pub gmax: u16,
+    pub dynamax_level: u8,
+    /// `illusion`: the Pokemon it looks like, or `NONE`.
+    pub illusion: P,
+    pub bond_triggered: bool,
 }
 impl Pokemon {
     pub fn slots(&self) -> &[MoveSlot] {
@@ -271,6 +290,16 @@ impl Pokemon {
     /// `getMoveData`.
     pub fn slot(&self, id: u16) -> Option<&MoveSlot> {
         self.slots().iter().find(|s| s.id == id)
+    }
+    /// Mimic replaces one slot; Showdown's list still holds the base slots themselves in the other places, so PP spent
+    /// there is spent on the base moves. Call it after changing slot `i`.
+    pub fn share_slot(&mut self, i: usize) {
+        if let Some((s, n)) = &self.own_slots {
+            if i < *n as usize && !s[i].virtual_ {
+                self.base_slots[i].pp = s[i].pp;
+                self.base_slots[i].used = s[i].used;
+            }
+        }
     }
     pub fn has_move(&self, id: u16) -> bool {
         id != 0 && self.slot(id).is_some()
@@ -318,6 +347,26 @@ pub struct Action {
     pub prankster: bool,
     pub fractional: f32,
     pub speed: f32,
+    pub mega: Mega,
+    /// `zmove`, `maxMove`: move ids, or 0.
+    pub zmove: u16,
+    pub max_move: u16,
+}
+/// `action.mega`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Mega {
+    #[default]
+    No,
+    Yes,
+    /// The Pokemon has Mega Evolved and its move is back in the queue (gen 7).
+    Done,
+}
+/// What `run_move` takes over from a queued move: its priority and `pranksterBoosted`, and how it is powered up.
+#[derive(Clone, Copy, Debug)]
+pub struct Queued {
+    pub prio: i8,
+    pub prankster: bool,
+    pub power: crate::formes::Power,
 }
 impl Action {
     pub fn new(ch: Ch, pokemon: P) -> Action {
@@ -336,6 +385,9 @@ impl Action {
             prankster: false,
             fractional: 0.0,
             speed: 0.0,
+            mega: Mega::No,
+            zmove: 0,
+            max_move: 0,
         }
     }
 }
@@ -453,9 +505,13 @@ pub struct ActiveMove {
     pub crash_damage: bool,
     /// Gen 2 Tri Attack's `statusRoll`.
     pub status_roll: u16,
+    /// The hit of Future Sight or Doom Desire two turns later: the move without its functions (`moveData`).
+    pub delayed: bool,
     /// `isZOrMaxPowered` and `baseMove`.
     pub z_or_max: bool,
     pub base_move: u16,
+    /// `damage` given on the move object itself (Bide, Future Sight).
+    pub damage: Option<i32>,
     pub hit: u8,
     pub last_hit: bool,
     pub total_damage: i32,
@@ -503,8 +559,10 @@ impl ActiveMove {
             magnitude: 0,
             crash_damage: false,
             status_roll: 0,
+            delayed: false,
             z_or_max: false,
             base_move: 0,
+            damage: None,
             hit: 0,
             last_hit: false,
             total_damage: 0,
@@ -552,8 +610,10 @@ pub struct ReqMove {
     pub maxpp: u8,
     pub disabled: bool,
     /// Not in a new request: only a refused choice adds it.
-    pub disabled_source: Option<Eff>,
-    pub tg: Tg,
+    /// Refused as disabled: the request then has an empty `disabledSource`.
+    pub refused: bool,
+    /// None: `target: undefined`.
+    pub tg: Option<Tg>,
 }
 /// `getMoveRequestData`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -564,9 +624,21 @@ pub struct MoveReq {
     pub locked: bool,
     pub struggle: bool,
     pub trapped: bool,
+    /// Learned from a refused switch, so the last key of the request.
+    pub late_trapped: bool,
     pub maybe_trapped: bool,
     pub maybe_disabled: bool,
     pub maybe_locked: bool,
+    /// `Some(false)` after a refused choice took it back.
+    pub can_mega: Option<bool>,
+    pub can_ultra: Option<bool>,
+    /// `canZMove`: per move, the Z-Move or 0.
+    pub can_z: bool,
+    pub z: [u16; 4],
+    pub can_dynamax: Option<bool>,
+    /// `maxMoves`: per move, the Max Move and whether it is disabled.
+    pub has_max: bool,
+    pub max: [(u16, bool); 4],
 }
 impl MoveReq {
     pub fn list(&self) -> &[ReqMove] {
@@ -579,7 +651,27 @@ impl MoveReq {
 pub struct Chosen {
     pub a: Action,
     /// The move id the player sent, when a lock replaced it.
-    pub original: Option<(u16, i8)>,
+    pub original: Option<(u16, i8, Extra)>,
+    /// Gen 1: the move slot, unless a lock chose.
+    pub slot: Option<u8>,
+}
+/// The word after a move choice.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Extra {
+    #[default]
+    None,
+    Mega,
+    MegaX,
+    MegaY,
+    Ultra,
+    Z,
+    Dynamax,
+    Tera,
+}
+impl Extra {
+    pub fn word(self) -> &'static str {
+        ["", "mega", "megax", "megay", "ultra", "zmove", "dynamax", "terastallize"][self as usize]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -592,17 +684,25 @@ pub struct Choice {
     pub forced_passes: u8,
     /// Bit per party slot.
     pub switch_ins: u8,
+    pub mega: bool,
+    pub ultra: bool,
+    pub zmove: bool,
+    pub dynamax: bool,
 }
 impl Default for Choice {
     fn default() -> Self {
         Choice {
-            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None }; 6],
+            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None, slot: None }; 6],
             n: 0,
             cant_undo: false,
             error: false,
             forced_switches: 0,
             forced_passes: 0,
             switch_ins: 0,
+            mega: false,
+            ultra: false,
+            zmove: false,
+            dynamax: false,
         }
     }
 }
@@ -615,9 +715,13 @@ pub struct Side {
     pub active: [P; 2],
     pub pokemon_left: u8,
     pub total_fainted: u8,
-    /// Gen 1.
+    /// Gen 1 (sim/side.ts:205): the move and slot last selected, the same move as the opponent's game sees it, the last
+    /// move used, and that one as the opponent's game sees it.
     pub last_selected_move: u16,
     pub last_selected_slot: u8,
+    pub last_enemy_selected_move: u16,
+    pub last_move: u16,
+    pub last_enemy_move: u16,
     pub fainted_this_turn: P,
     pub fainted_last_turn: P,
     pub conds: SideConds,
@@ -627,6 +731,9 @@ pub struct Side {
     pub wait: bool,
     pub move_req: [MoveReq; 2],
     pub choice: Choice,
+    pub mega_used: bool,
+    pub z_move_used: bool,
+    pub dynamax_used: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

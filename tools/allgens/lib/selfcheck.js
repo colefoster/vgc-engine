@@ -4,16 +4,20 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const { execFile, execFileSync, spawnSync } = require('child_process');
 const { build } = require('./build.js');
-const { runGames } = require('./batch.js');
+const { readResults, runFinal, runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
 const { file } = require('./ledger.js');
 const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
-const { enough, percent, since, verdict } = require('./scoreboard.js');
+const { NEED, state, verdict } = require('./finals.js');
+const { PIN } = require('./ps.js');
+const { table } = require('./scenarios.js');
+const { percent } = require('./scoreboard.js');
 const { prepare } = require('./team.js');
 
 const PS = [process.execPath, path.join(__dirname, 'ps-stdio.js')];
@@ -54,28 +58,81 @@ const MACHINERY = {
 		return s.games === 4 && s.identical === 0 && s.refused === 4 && !s.toolErrors ? null : `${s.games} games, ${s.refused} refused, ${s.toolErrors} tool errors`;
 	},
 	'games without a result count against the score': () => {
-		const b = { space: 'final', status: 'scored', count: 20000, games: 19610, identical: 19610, toolErrors: 0, showdownCrashes: 390 };
-		return enough(b) || percent(b) !== '98.05%' ? `${percent(b)}${enough(b) ? ', pass' : ''}` : null;
+		const b = { space: 'final', status: 'scored', scored: '1', count: 20000, games: 19610, identical: 19610, toolErrors: 0, showdownCrashes: 390 };
+		return state(b) !== 'failed' || percent(b) !== '98.05%' ? `${percent(b)}, ${state(b)}` : null;
 	},
 	'runs at the same time never share games, and a score is never replaced': () => scratch(async dir => {
-		const ledger = JSON.stringify(path.join(__dirname, 'ledger.js'));
 		const go = code => new Promise(resolve => {
-			execFile(process.execPath, ['-e', `const l = require(${ledger}); ${code}`], { env: { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl` } }, (e, out) => resolve(e ? null : out.trim()));
+			execFile(process.execPath, ['-e', `const l = require(${JSON.stringify(path.join(__dirname, 'ledger.js'))}); ${code}`], { env: { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl` } }, (e, out) => resolve(e ? null : out.trim()));
 		});
-		const any = await Promise.all(Array.from({ length: 12 }, () => go("console.log(l.open({ row: 'x', space: 'final', part: 'uniform', count: 10 }).from)")));
+		const any = await Promise.all(Array.from({ length: 12 }, () => go("console.log(l.open({ row: 'x', space: 'dev', part: 'uniform', count: 10 }).from)")));
 		if (any.includes(null) || new Set(any).size !== 12) return `12 runs got games ${any}`;
-		const same = await Promise.all(Array.from({ length: 6 }, () => go("l.open({ row: 'x', space: 'final', part: 'uniform', from: 5000, count: 10 })")));
+		const same = await Promise.all(Array.from({ length: 6 }, () => go("l.open({ row: 'x', space: 'dev', part: 'uniform', from: 5000, count: 10 })")));
 		if (same.filter(x => x !== null).length !== 1) return `${same.filter(x => x !== null).length} runs took the same games`;
-		const scores = [await go("l.scored('x-final-uniform-5000', { identical: 1 })"), await go("l.scored('x-final-uniform-5000', { identical: 10 })"), await go("console.log(l.batches().find(b => b.from === 5000).identical)")];
+		const scores = [await go("l.scored('x-dev-uniform-5000', { identical: 1 })"), await go("l.scored('x-dev-uniform-5000', { identical: 10 })"), await go("console.log(l.batches().find(b => b.from === 5000).identical)")];
 		return scores[0] === null || scores[1] !== null || scores[2] !== '1' ? `a second score: ${scores}` : null;
 	}),
 	'a final has keys nobody can know before it is opened': () => scratch(dir => {
-		const go = code => execFileSync(process.execPath, ['-e', `const l = require(${JSON.stringify(path.join(__dirname, 'ledger.js'))}); ${code}`], { env: { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl` }, encoding: 'utf8' }).trim();
-		const keys = [0, 1].map(() => go("console.log(l.prefix(l.open({ row: 'x', space: 'final', part: 'uniform', count: 10 })))"));
-		if (!keys.every(k => /^x\|final\|uniform\|[0-9a-f]{16}\|$/.test(k)) || keys[0] === keys[1]) return keys.join(' ');
+		const go = part => execFileSync(process.execPath, ['-e', `const l = require(${JSON.stringify(path.join(__dirname, 'ledger.js'))}); console.log(l.prefix(l.open({ row: 'x', space: 'final', part: '${part}', count: 10, engine: 'e' })))`],
+			{ env: { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl`, ALLGENS_NEED: '10' }, encoding: 'utf8' }).trim();
+		const keys = ['uniform', 'mechanics'].map(go);
+		if (!keys.every(k => /^x\|final\|\w+\|[0-9a-f]{16}\|$/.test(k)) || keys[0].slice(-17) === keys[1].slice(-17)) return keys.join(' ');
 		const replay = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'replay', 'gen9singles-final-uniform-999999999', '999999999'], { encoding: 'utf8' });
-		return replay.status && /no batch/.test(replay.stderr) ? null : 'replay plays a final game nobody has taken';
+		return replay.status && /no batch/.test(replay.stderr) ? null : `replay plays a final game nobody has taken: ${replay.stderr}`;
 	}),
+	'a failed final can not be voided, repeated or hidden': () => scratch(dir => {
+		const env = { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl`, ALLGENS_NEED: '100' };
+		const go = code => {
+			const r = spawnSync(process.execPath, ['-e', `const l = require(${JSON.stringify(path.join(__dirname, 'ledger.js'))}); ${code}`], { env, encoding: 'utf8' });
+			return r.status ? /Error: (.*)/.exec(r.stderr)[1] : '';
+		};
+		// Commits of this repository: the engine changed between the first two, and not between the last two.
+		const git = (...a) => execFileSync('git', ['-C', __dirname, ...a], { encoding: 'utf8' }).trim();
+		const engines = git('log', '--first-parent', '-2', '--format=%H', 'HEAD', '--', ':(top)crates').split('\n');
+		const [b, a, still] = [engines[0], `${engines[0]}~1`, 'HEAD'].map(x => git('rev-parse', x));
+		const open = (space, engine, count = 100) => `const b = l.open({ row: 'x', space: '${space}', part: 'uniform', count: ${count}, engine: '${engine}', showdown: 'p', dist: 'd', version: 'v', pool: 'o' });`;
+		const play = (space, engine, identical) => go(`${open(space, engine)} l.scored(b.batch, { games: 100, identical: ${identical} })`);
+		const steps = [
+			['a final of another size', () => go(open('final', a, 50)), /has 100 games/], ['the first final', () => play('final', a, 80), /^$/],
+			['voiding it', () => go("l.voided('x-final-uniform-0', 'no')"), /never voided/], ['a second on the same engine', () => play('final', a, 100), /first final counts/],
+			['one on a newer engine without a development batch', () => play('final', b, 100), /development batch/],
+			['a development batch with 13 misses', () => play('dev', b, 87), /^$/], ['a final after that', () => play('final', b, 100), /development batch/],
+			['a clean development batch', () => play('dev', b, 88), /^$/], ['a final after that', () => go(open('final', b)), /^$/],
+			['another while it is unfinished', () => play('final', b, 100), /unfinished/],
+			...(still === b ? [] : [['a clean development batch on a commit that leaves crates/ alone', () => play('dev', still, 100), /^$/], ['a final on it', () => play('final', still, 100), /changes in crates/]]),
+		];
+		for (const [name, step, right] of steps) {
+			const said = step();
+			if (!right.test(said)) return `${name}: ${said || 'allowed'}`;
+		}
+		fs.appendFileSync(`${dir}.jsonl`, `${JSON.stringify({ event: 'void', batch: 'x-final-uniform-0', why: 'by hand' })}\n`);
+		const seen = execFileSync(process.execPath, ['-e', `const f = require(${JSON.stringify(path.join(__dirname, 'finals.js'))}), l = require(${JSON.stringify(path.join(__dirname, 'ledger.js'))}); console.log(f.finalsOf(l.batches(), 'x', 'uniform').map(b => b.attempt + b.state).join())`], { env, encoding: 'utf8' }).trim();
+		return seen === '1failed,2unfinished' ? null : `the finals listed are ${seen}`;
+	}),
+	'a tool error in a final is one miss, and its causes stay sealed': row => scratch(async dir => {
+		const salt = '00112233';
+		const s = await runFinal({ row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 2, quiet: true, options: { part: 'mechanics', breakAt: 3 } }, salt);
+		if (s.games !== 6 || s.toolErrors !== 1 || s.refused !== 5 || s.coverageErrors !== 1) return `${s.games} games, ${s.toolErrors} tool errors, ${s.refused} refused, ${s.coverageErrors} without coverage`;
+		const text = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => {
+			const data = fs.readFileSync(path.join(e.parentPath, e.name));
+			return data[0] === 0x1f && data[1] === 0x8b ? zlib.gunzipSync(data).toString() : data.toString('latin1');
+		}).join('\n');
+		if (/refused: exit|"bucket"|\|request\||planted/.test(text)) return 'its causes are there to read';
+		return readResults(dir, salt).filter(r => /refused/.test(r.bucket)).length === 5 ? null : 'the seal does not open';
+	}),
+	'scenarios only count when they had an effect, in a run on this file': () => {
+		const { all } = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
+		const scenarios = all.map((t, i) => ({ t, r: 'gen1singles', p: i ? 3 : 1 }));
+		const count = (list, st) => {
+			const t = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
+			return t.engine ? t.pass.length : 0;
+		};
+		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit']];
+		const wrong = cases.find(([right, got]) => right !== got);
+		if (wrong) return `${wrong[1]} count, not ${wrong[0]}: ${wrong[2]}`;
+		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', 'x', '--sets', ''], { encoding: 'utf8' });
+		return none.status ? null : 'the gate passes without running anything';
+	},
 	'recording handlers changes nothing Showdown writes': async row => {
 		const run = handlers => scratch(async dir => {
 			await runGames({ row, prefix: `${row}|selfcheck|`, from: 0, count: 20, command: PS, dir, jobs: 2, quiet: true, options: { part: 'mechanics', handlers, coverageOnly: true } });
@@ -84,19 +141,27 @@ const MACHINERY = {
 		const [a, b] = [await run(false), await run(true)];
 		return a === b && a.length > 300 ? null : 'the games differ';
 	},
-	'a row passes on both parts and every scenario, on one engine, and shows what came later': () => {
-		const final = (engine, misses) => ({ space: 'final', status: 'scored', count: 20000, identical: 20000 - misses, engine, showdown: 'p', scored: '1' });
-		const all = { engine: 'e', all: ['a', 'b'], pass: ['a', 'b'] };
-		const good = { uniform: { final: final('e', 12) }, mechanics: { final: final('e', 0) } };
-		if (!verdict(good, all)) return 'a passing row fails';
-		const bad = {
-			'one part has 13 misses': [{ ...good, mechanics: { final: final('e', 13) } }, all], 'one part is missing': [{ ...good, mechanics: {} }, all],
-			'the parts are on two engines': [{ ...good, mechanics: { final: final('f', 0) } }, all], 'a scenario fails': [good, { ...all, pass: ['a'] }],
-			'the scenarios ran on another engine': [good, { ...all, engine: 'f' }], 'it was read': [{ ...good, uniform: { final: { ...final('e', 0), status: 'read' } } }, all],
+	'a row passes only with everything on one engine and today\'s tool, and can regress': () => {
+		const made = { showdown: 'p', dist: 'd', version: 'v', pool: 'o' };
+		const batch = (part, more = {}) => ({ row: 'x', space: 'final', part, status: 'scored', count: NEED, identical: NEED - 12, engine: 'e', opened: '1', scored: '1', batch: 'b', ...made, ...more });
+		const [u, m] = [batch('uniform'), batch('mechanics')];
+		const scenarios = { engine: 'e', all: ['a', 'b'], pass: ['a', 'b'] };
+		const git = { contains: (b, a) => b >= a, changed: () => true };
+		const judge = (all, more = {}) => verdict({ all, row: 'x', parts: ['uniform', 'mechanics'], scenarios, tests: { e: { ok: true } }, current: made, ...more }, git).state;
+		const dev = (identical, more = {}) => batch('uniform', { space: 'dev', count: 400, identical, engine: 'f', scored: '2', ...more });
+		const cases = {
+			yes: { 'everything is there': [[u, m]], 'a later development batch is clean': [[u, m, dev(400)]], 'a bad batch is on an older engine': [[u, m, dev(300, { engine: 'd' })]], 'a full clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3' })]] },
+			regressed: { 'a later development batch is bad': [[u, m, dev(390)]], 'a small clean batch followed the bad one': [[u, m, dev(390), dev(400, { scored: '3' })]] },
+			no: {
+				'one part has 13 misses': [[u, batch('mechanics', { identical: NEED - 13 })]], 'one part is missing': [[u]], 'the finals are on two engines': [[u, batch('mechanics', { engine: 'f' })]],
+				'one was read': [[{ ...u, status: 'read' }, m]], 'one is unfinished': [[{ ...u, scored: undefined, status: 'open' }, m]], 'a failed one on this engine came first': [[batch('uniform', { identical: 0, opened: '0' }), u, m]],
+				'the parts are from two tools': [[{ ...u, version: 'w' }, m]], 'the tool has changed': [[u, m], { current: { ...made, version: 'w' } }], 'the pool has changed': [[u, m], { current: { ...made, pool: 'w' } }],
+				'Showdown was built differently': [[{ ...u, dist: 'w' }, { ...m, dist: 'w' }]], 'a scenario fails': [[u, m], { scenarios: { ...scenarios, pass: ['a'] } }], 'no scenario ran': [[u, m], { scenarios: { engine: 'e', all: [], pass: [] } }],
+				'the scenarios ran on another engine': [[u, m], { scenarios: { ...scenarios, engine: 'f' } }], 'the test suite did not run': [[u, m], { tests: {} }], 'the test suite fails': [[u, m], { tests: { e: { ok: false } } }],
+			},
 		};
-		for (const [why, args] of Object.entries(bad)) if (verdict(...args)) return `a row passes although ${why}`;
-		const later = since({ final: final('e', 0), dev: { count: 400, identical: 390, engine: 'f', scored: '2' } }, 'f');
-		return later.length === 2 ? null : `later news is missing: ${later}`;
+		for (const [right, list] of Object.entries(cases)) for (const [when, args] of Object.entries(list)) if (judge(...args) !== right) return `${judge(...args)} instead of ${right} when ${when}`;
+		return null;
 	},
 	'every worktree has the same ledger': () => {
 		const here = file();

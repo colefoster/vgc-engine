@@ -210,3 +210,287 @@ pub fn stealthrock_entry_hazard(b: &mut Battle, a: &Args) -> Val {
 pub fn skillswap_hit(b: &mut Battle, a: &Args) -> Val {
     b.skill_swap(a.source, a.target)
 }
+
+//= b3d6a326 move:splash.onTry
+pub fn splash_try(b: &mut Battle, a: &Args) -> Val {
+    if b.field.pseudo.get(cn::GRAVITY).is_some() {
+        add!(b, "|cant|{}|move: Gravity|{}", b.nm(a.target), b.name(a.fx.e));
+        return Val::Null;
+    }
+    Val::U
+}
+//= d8db0fea move:splash.onTryHit
+//= 00791807 move:sketch.onHit
+pub fn splash_try_hit(b: &mut Battle, _: &Args) -> Val {
+    add!(b, "|-nothing");
+    Val::U
+}
+//= 384d9b3e move:superfang.damageCallback
+pub fn superfang_damage(b: &mut Battle, a: &Args) -> Val {
+    Val::N(clamp(b.undynamaxed_hp(a.source) as f64 / 2.0, 1.0, f64::MAX))
+}
+//= bd3bfd35 move:skullbash.onTryMove
+pub fn skullbash_try_move(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.end_charge(p, mv::SKULLBASH) {
+        return Val::U;
+    }
+    add!(b, "|-prepare|{}|{}", b.nm(p), b.name(a.fx.e));
+    b.boost(Boosts::of(&[(DEF, 1)]), p, p, a.fx, false, false);
+    charge(b, a)
+}
+//= 66d9be5d move:solarbeam.onTryMove
+pub fn solarbeam_try_move(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let id = b.m(a.fx.m).id;
+    if b.end_charge(p, id) {
+        return Val::U;
+    }
+    add!(b, "|-prepare|{}|{}", b.nm(p), b.name(a.fx.e));
+    if weather_on(b, p, cn::SUNNYDAY) || weather_on(b, p, cn::DESOLATELAND) {
+        b.attr_last_move("[still]");
+        if b.log.is_some() {
+            let line = format!("|-anim|{}|{}|{}", b.nm(p), b.name(a.fx.e), b.nm(a.source));
+            b.add_move(line);
+        }
+        return Val::U;
+    }
+    charge(b, a)
+}
+//= 84be6361 move:spite.onHit
+pub fn spite_hit_g3(b: &mut Battle, a: &Args) -> Val {
+    let n = b.prng.range(2, 6) as u8;
+    let id = b.p(a.target).last_move;
+    if id != 0 && b.deduct_pp(a.target, id, n) != 0 {
+        add!(b, "|-activate|{}|move: Spite|{}|{n}", b.nm(a.target), mv::NAMES[id as usize]);
+        return Val::U;
+    }
+    Val::F
+}
+//= 25d33f0f move:sleeptalk.onHit
+pub fn sleeptalk_hit_g2(b: &mut Battle, a: &Args) -> Val {
+    let mut l = [0u16; 4];
+    let mut n = 0;
+    for s in b.p(a.target).slots() {
+        if s.id != 0 && !b.md(s.id).flag(mf::NOSLEEPTALK | mf::CHARGE) {
+            l[n] = s.id;
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return Val::F;
+    }
+    let id = l[b.prng.random(n as u32) as usize];
+    b.use_move_id(id, a.target, None, Fx::NONE);
+    Val::U
+}
+//= 6c38268b move:swagger.onTryHit
+pub fn swagger_try_hit_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).boosts[ATK] >= 6 || b.get_stat(a.target, ATK, false, true) == 999.0 {
+        add!(b, "|-miss|{}", b.nm(a.source));
+        return Val::Null;
+    }
+    Val::U
+}
+//= c85b9f86 condition:safeguard.durationCallback
+pub fn safeguard_duration(b: &mut Battle, a: &Args) -> Val {
+    if is_poke(a.source) && b.has_ability(a.source, ab::PERSISTENT) {
+        add!(b, "|-activate|{}|ability: Persistent|[move] Safeguard", b.nm(a.source));
+        return Val::N(7.0);
+    }
+    Val::N(5.0)
+}
+//= 9ff2c334 condition:safeguard.onSetStatus
+/// `onSetStatus(status, target, source, effect)`
+pub fn safeguard_set_status(b: &mut Battle, a: &Args) -> Val {
+    let (t, p, e) = (a.target, a.source, a.fx.e);
+    if a.fx.is_none() || p == NONE || e.slug() == "yawn" {
+        return Val::U;
+    }
+    let is_move = b.is_move(a.fx);
+    if is_move && a.fx.m != NOMV && b.m(a.fx.m).infiltrates && !b.is_ally(t, p) {
+        return Val::U;
+    }
+    if t == p {
+        return Val::U;
+    }
+    if e == Eff::ab(ab::SYNCHRONIZE) || (is_move && !has_secondaries(b, a)) {
+        add!(b, "|-activate|{}|move: Safeguard", b.nm(t));
+    }
+    Val::Null
+}
+//= d73f78b2 condition:safeguard.onTryAddVolatile
+pub fn safeguard_try_add_volatile(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    if a.fx.is_none() || p == NONE {
+        return Val::U;
+    }
+    let is_move = b.is_move(a.fx);
+    if is_move && a.fx.m != NOMV && b.m(a.fx.m).infiltrates && !b.is_ally(t, p) {
+        return Val::U;
+    }
+    if (a.relay == Val::E(Eff::cn(cn::CONFUSION)) || a.relay == Val::E(Eff::cn(cn::YAWN))) && t != p {
+        if is_move && !has_secondaries(b, a) {
+            add!(b, "|-activate|{}|move: Safeguard", b.nm(t));
+        }
+        return Val::Null;
+    }
+    Val::U
+}
+//= 30f54fe5 condition:safeguard.onSideStart
+pub fn safeguard_side_start(b: &mut Battle, a: &Args) -> Val {
+    let long = is_poke(a.source) && b.has_ability(a.source, ab::PERSISTENT);
+    side_line(b, a, "-sidestart", if long { "Safeguard|[persistent]" } else { "Safeguard" })
+}
+//= 539a9701 condition:safeguard.onSideEnd
+pub fn safeguard_side_end(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sideend", "Safeguard")
+}
+//= 60028a60 condition:substitute.onTryPrimaryHit
+pub fn substitute_try_primary_hit_g2(b: &mut Battle, a: &Args) -> Val {
+    let (t, p, m) = (a.target, a.source, a.fx.m);
+    let k = *b.m(m);
+    let d = b.md(k.id);
+    if k.is(mp::STALLING_MOVE) {
+        add!(b, "|-fail|{}", b.nm(p));
+        return Val::Null;
+    }
+    if t == p {
+        return Val::U;
+    }
+    if k.id == mv::TWINEEDLE {
+        if let Some(s) = b.mm(m).secs.as_mut() {
+            s.retain(|x| !std::ptr::eq(x, crate::handlers::items::k::kings_rock_g2()));
+        }
+    }
+    if d.drain.is_some() {
+        add!(b, "|-miss|{}", b.nm(p));
+        b.hint("In Gen 2, draining moves always miss against Substitute.", false, NONE);
+        return Val::Null;
+    }
+    if k.cat == Cat::Status {
+        if k.id == mv::SWAGGER {
+            b.mm(m).main.volatile = 0;
+        }
+        let v = b.m(m).main;
+        if v.status != 0
+            || (!v.boosts.is_empty() && k.id != mv::SWAGGER)
+            || v.volatile == cn::CONFUSION
+            || matches!(k.id, mv::LEECHSEED | mv::LOCKON | mv::MINDREADER | mv::NIGHTMARE | mv::PAINSPLIT | mv::SKETCH)
+        {
+            add!(b, "|-activate|{}|Substitute|[block] {}", b.nm(t), b.name(a.fx.e));
+            return Val::Null;
+        }
+        return Val::U;
+    }
+    let x = b.get_damage(p, t, m, false);
+    if !x.truthy() {
+        return Val::Null;
+    }
+    let hp = b.vol(t, cn::SUBSTITUTE).map_or(0, |s| s.d[0]);
+    let x = x.n0().min(hp as f64);
+    if let Some(s) = b.vol_mut(t, cn::SUBSTITUTE) {
+        s.d[0] -= x as i16;
+    }
+    b.pm(p).last_damage = x as i32;
+    if hp as f64 <= x {
+        b.remove_volatile(t, cn::SUBSTITUTE);
+    } else {
+        add!(b, "|-activate|{}|Substitute|[damage]", b.nm(t));
+    }
+    if d.recoil.is_some() {
+        b.damage(1.0, p, t, Fx::of(Eff::cn(cn::RECOIL)));
+    }
+    b.run_event(ev::AFTER_SUB_DAMAGE, t, p, a.fx, Val::N(x));
+    Val::ZERO
+}
+//= 23badcd3 move:substitute.onTryHit
+pub fn substitute_try_hit_g1(b: &mut Battle, a: &Args) -> Val {
+    let k = *b.p(a.target);
+    if b.has_vol(a.target, cn::SUBSTITUTE) {
+        add!(b, "|-fail|{}|move: Substitute", b.nm(a.target));
+        return Val::Null;
+    }
+    if (k.hp as f64) < k.maxhp as f64 / 4.0 {
+        add!(b, "|-fail|{}|move: Substitute|[weak]", b.nm(a.target));
+        return Val::Null;
+    }
+    Val::U
+}
+//= 544b778f move:substitute.onHit
+pub fn substitute_hit_g1(b: &mut Battle, a: &Args) -> Val {
+    let max = b.p(a.target).maxhp;
+    if max > 3 {
+        b.direct_damage(max as f64 / 4.0, a.target, a.target, Fx::NONE);
+    }
+    Val::U
+}
+//= 0894923e condition:substitute.onStart
+pub fn substitute_start_g1(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    add!(b, "|-start|{}|Substitute", b.nm(p));
+    b.stm().d[0] = (b.p(p).maxhp / 4) as i16 + 1;
+    if let Some(by) = b.vol(p, cn::PARTIALLYTRAPPED).map(|s| s.source_effect) {
+        add!(b, "|-end|{}|{}|[partiallytrapped]|[silent]", b.nm(p), b.name(by));
+        b.delete_vol(p, cn::PARTIALLYTRAPPED);
+    }
+    Val::U
+}
+//= ac6869b5 condition:substitute.onTryHit
+pub fn substitute_try_hit_condition_g1(b: &mut Battle, a: &Args) -> Val {
+    let (t, p, m) = (a.target, a.source, a.fx.m);
+    let k = *b.m(m);
+    let d = b.md(k.id);
+    if k.cat == Cat::Status {
+        let v = k.main;
+        let blocked = matches!(v.status, cn::PSN | cn::TOX)
+            || (!v.boosts.is_empty() && t != p)
+            || v.volatile == cn::CONFUSION
+            || matches!(k.id, mv::LOCKON | mv::MEANLOOK | mv::MINDREADER | mv::NIGHTMARE);
+        return if blocked { Val::F } else { Val::U };
+    }
+    if k.main.volatile != 0 && t == p {
+        return Val::U;
+    }
+    let x = if k.hit > 1 { Val::N(b.last_damage as f64) } else { b.get_damage(p, t, m, false) };
+    if !x.hit() {
+        return Val::Null;
+    }
+    let x = x.n0();
+    b.last_damage = x as i32;
+    let left = b.vol_mut(t, cn::SUBSTITUTE).map_or(0, |s| {
+        s.d[0] -= x.min(s.d[0] as f64) as i16;
+        s.d[0]
+    });
+    if left <= 0 {
+        b.remove_volatile(t, cn::SUBSTITUTE);
+        b.pm(t).sub_fainted = true;
+    } else {
+        add!(b, "|-activate|{}|Substitute|[damage]", b.nm(t));
+        if x != 0.0 {
+            b.apply_recoil(x, k.id, p);
+        }
+        if let Some((n, of)) = d.drain {
+            let n = clamp(x * n as f64 / of as f64, 1.0, f64::MAX);
+            b.last_damage = n as i32;
+            b.heal(n, p, t, Fx::of(Eff::cn(cn::DRAIN)));
+        }
+        if let [s] = &d.secs[..] {
+            let odds = (s.chance as f64 * 256.0 / 100.0).ceil() - 1.0;
+            if s.volatile == cn::CONFUSION && (s.chance == 0 || b.random_chance(odds, 256)) {
+                b.add_volatile(t, cn::CONFUSION, p, a.fx);
+                b.hint("In Gen 1, moves that inflict confusion as a secondary effect can confuse targets with a Substitute, as long as the move does not break the Substitute.", false, NONE);
+            }
+        }
+    }
+    b.run_event(ev::AFTER_SUB_DAMAGE, t, p, a.fx, Val::N(x));
+    // Showdown rewrites the last entry of `attackedBy`; no gen 1 effect reads it.
+    b.got_attacked(t, k.id, Val::N(x), p);
+    Val::ZERO
+}
+//= c3963284 move:splinteredstormshards.onHit
+//= 608408fa move:splinteredstormshards.onAfterSubDamage
+pub fn clear_terrain_hit(b: &mut Battle, _: &Args) -> Val {
+    b.clear_terrain();
+    Val::U
+}

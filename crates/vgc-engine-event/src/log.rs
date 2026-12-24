@@ -33,8 +33,12 @@ impl Battle {
             return "null".into();
         }
         let k = self.p(p);
-        let name = &l.names[p as usize];
+        let name = &l.names[if k.illusion != NONE { k.illusion } else { p } as usize];
         if k.is_active { format!("p{}{}: {name}", k.side + 1, (b'a' + k.position) as char) } else { format!("p{}: {name}", k.side + 1) }
+    }
+    /// `pokemon.name`.
+    pub fn nick(&self, p: P) -> &str {
+        self.log.as_ref().map_or("", |l| &l.names[p as usize])
     }
     /// `${side}`.
     pub fn side_nm(&self, s: u8) -> String {
@@ -74,11 +78,15 @@ impl Battle {
     }
     /// `getUpdatedDetails`.
     pub fn details(&self, p: P) -> String {
+        self.details_at(p, self.p(p).level)
+    }
+    /// `getUpdatedDetails(level)`.
+    fn details_at(&self, p: P, level: u8) -> String {
         let k = self.p(p);
         let d = &self.dex.species[k.base_species as usize];
         let mut s = if matches!(d.eff.name, "Greninja-Bond" | "Rockruff-Dusk") { d.base_name } else { d.eff.name }.to_string();
-        if k.level != 100 {
-            s += &format!(", L{}", k.level);
+        if level != 100 {
+            s += &format!(", L{level}");
         }
         match k.gender {
             crate::dex::Gender::M => s += ", M",
@@ -120,7 +128,9 @@ impl Battle {
     pub fn add_switch(&mut self, head: &str, p: P, tail: &str) {
         if self.log.is_some() {
             let (a, b) = self.health(p);
-            let (n, d) = (self.nm(p), self.details(p));
+            let ill = self.p(p).illusion;
+            // Without the Illusion Level Mod the disguise has the holder's level.
+            let (n, d) = (self.nm(p), if ill != NONE { self.details_at(ill, self.p(p).level) } else { self.details(p) });
             self.split(self.p(p).side, format!("{head}|{n}|{d}|{a}{tail}"), format!("{head}|{n}|{d}|{b}{tail}"));
         }
     }

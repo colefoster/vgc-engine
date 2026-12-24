@@ -277,6 +277,24 @@ pub struct MoveData {
     pub crit_mod: f64,
     pub off_stat: Option<u8>,
     pub def_stat: Option<u8>,
+    /// `zMove`: the Z-Move's base power, and what the Z-Power of a status move does.
+    pub z_bp: u16,
+    pub z_boost: Boosts,
+    pub z_effect: ZEffect,
+    /// `maxMove.basePower`.
+    pub max_bp: u16,
+}
+/// `zMove.effect`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum ZEffect {
+    #[default]
+    None,
+    ClearNegativeBoost,
+    Crit2,
+    Curse,
+    Heal,
+    HealReplacement,
+    Redirect,
 }
 impl MoveData {
     pub fn is(&self, p: u32) -> bool {
@@ -307,6 +325,15 @@ pub struct ItemData {
     pub drive: u8,
     pub mega_stone: bool,
     pub z_crystal: bool,
+    /// `megaStone`: (species, its Mega forme).
+    pub mega: Vec<(u16, u16)>,
+    /// `zMove`: the one move, or 0 for every move of `z_type`; `zMoveFrom` is `z_from`.
+    pub z_move: u16,
+    pub z_type: u8,
+    pub z_from: u16,
+    /// `itemUser`: species; empty when unset.
+    pub users: Vec<u16>,
+    pub primal: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -333,6 +360,27 @@ pub struct SpeciesData {
     pub max_hp: u16,
     /// Not fully evolved (Eviolite).
     pub nfe: bool,
+    /// `baseSpecies`; the species itself when it is one.
+    pub base_id: u16,
+    /// `otherFormes[0]`.
+    pub alt: u16,
+    /// The first of `battleOnly`.
+    pub battle_only: u16,
+    pub required_item: &'static str,
+    pub required_move: u16,
+    pub is_mega: bool,
+    pub is_primal: bool,
+    /// `forme === 'Ultra'`.
+    pub is_ultra: bool,
+    pub cannot_dynamax: bool,
+    /// `canGigantamax`: the G-Max move.
+    pub gmax: u16,
+}
+impl SpeciesData {
+    /// Mega, Primal or Ultra.
+    pub fn is_burst(&self) -> bool {
+        self.is_mega || self.is_primal || self.is_ultra
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -360,6 +408,9 @@ pub struct FormatData {
     pub percentages: bool,
     pub endless: bool,
     pub hackmons: bool,
+    /// Dynamax Clause and Mega Rayquaza Clause.
+    pub no_dynamax: bool,
+    pub no_mega_rayquaza: bool,
     /// `-ability:x` in the rule table.
     pub banned_abilities: Vec<u16>,
 }
@@ -655,6 +706,21 @@ impl Loader {
         if v["overrideDefensivePokemon"] == "source" {
             m.props |= mp::DEF_FROM_SOURCE;
         }
+        let z = &v["zMove"];
+        m.z_bp = z["basePower"].as_u64().unwrap_or(0) as u16;
+        for (k, x) in z["boost"].as_object().into_iter().flatten() {
+            m.z_boost.set(BOOST_NAMES.iter().position(|n| k == n).expect("boost"), x.as_i64().unwrap_or(0) as i8);
+        }
+        m.z_effect = match z["effect"].as_str() {
+            Some("clearnegativeboost") => ZEffect::ClearNegativeBoost,
+            Some("crit2") => ZEffect::Crit2,
+            Some("curse") => ZEffect::Curse,
+            Some("heal") => ZEffect::Heal,
+            Some("healreplacement") => ZEffect::HealReplacement,
+            Some("redirect") => ZEffect::Redirect,
+            _ => ZEffect::None,
+        };
+        m.max_bp = v["maxMove"]["basePower"].as_u64().unwrap_or(0) as u16;
         let stat = |k: &str| v[k].as_str().and_then(|s| BOOST_NAMES.iter().position(|n| *n == s)).map(|i| i as u8);
         m.off_stat = stat("overrideOffensiveStat");
         m.def_stat = stat("overrideDefensiveStat");
@@ -709,6 +775,9 @@ fn build(v: &Value) -> Dex {
     }
     const RESTORATIVE: [&str; 9] =
         ["leppaberry", "aguavberry", "enigmaberry", "figyberry", "iapapaberry", "magoberry", "sitrusberry", "wikiberry", "oranberry"];
+    let spid = index(&sp::NAMES);
+    let named = |ids: &HashMap<&'static str, u16>, n: &Value| n.as_str().and_then(|s| ids.get(vgc_engine_core::ps_teams::to_id(s).as_str()).copied()).unwrap_or(0);
+    let mvid = index(&mv::NAMES);
     let abilities = table(&v["abilities"], &ab::NAMES, |id, x| l.eff(x, &format!("ability:{id}"), Et::Ability, &af::NAMES));
     let items = table(&v["items"], &it::NAMES, |id, x| ItemData {
         eff: l.eff(x, &format!("item:{id}"), Et::Item, &[]),
@@ -729,6 +798,12 @@ fn build(v: &Value) -> Dex {
         drive: ty::id(x["onDrive"].as_str().unwrap_or("")),
         mega_stone: !x["megaStone"].is_null(),
         z_crystal: !x["zMove"].is_null(),
+        mega: x["megaStone"].as_object().into_iter().flatten().map(|(k, v)| (named(&spid, &Value::from(k.as_str())), named(&spid, v))).collect(),
+        z_move: named(&mvid, &x["zMove"]),
+        z_type: ty::id(x["zMoveType"].as_str().unwrap_or("")),
+        z_from: named(&mvid, &x["zMoveFrom"]),
+        users: x["itemUser"].as_array().into_iter().flatten().map(|u| named(&spid, u)).collect(),
+        primal: x["isPrimalOrb"].as_bool().unwrap_or(false),
         is_berry: x["isBerry"].as_bool().unwrap_or(false),
         is_gem: x["isGem"].as_bool().unwrap_or(false),
         is_choice: x["isChoice"].as_bool().unwrap_or(false),
@@ -740,7 +815,9 @@ fn build(v: &Value) -> Dex {
     // `{id: 'confused', effectType: 'Move'}` and `{id: 'strugglerecoil'}`, written inline in Showdown.
     conds[cn::CONFUSED as usize].et = Et::Move;
     conds[cn::STRUGGLERECOIL as usize].et = Et::None;
-    let moves = table(&v["moves"], &mv::NAMES, |id, x| l.mv(x, id));
+    let mut moves = table(&v["moves"], &mv::NAMES, |id, x| l.mv(x, id));
+    // Recharge and bare damage have no target type. Nothing tells `undefined` from this one in the target functions.
+    moves[mv::NONE as usize].tg = Tg::AllAdjacentFoes;
     let rules = table(&v["rules"], &ru::NAMES, |id, x| l.eff(x, &format!("rule:{id}"), Et::Rule, &[]));
     let abil = index(&ab::NAMES);
     let species = table(&v["species"], &sp::NAMES, |id, x| {
@@ -751,6 +828,7 @@ fn build(v: &Value) -> Dex {
         let c = &v["conditions"][id];
         let mut eff = if c.is_null() { EffData { exists: true, ..Default::default() } } else { l.eff(c, &format!("species:{id}"), Et::Species, &[]) };
         eff.name = leak(own["n"].as_str().unwrap_or(""));
+        eff.fullname = leak(&format!("pokemon: {}", eff.name));
         let a = |k: &str| x["a"][k].as_str().map_or(0, |s| abil[vgc_engine_core::ps_teams::to_id(s).as_str()]);
         SpeciesData {
             base_name: x["bs"].as_str().map_or_else(|| leak(x["n"].as_str().unwrap_or("")), leak),
@@ -769,6 +847,16 @@ fn build(v: &Value) -> Dex {
             unreleased_hidden: x["uh"].as_bool().unwrap_or(false) || x["uh"].is_string(),
             max_hp: x["mhp"].as_u64().unwrap_or(0) as u16,
             nfe: x["nfe"].as_bool().unwrap_or(false),
+            base_id: if x["bs"].is_string() { named(&spid, &x["bs"]) } else { named(&spid, &x["n"]) },
+            alt: named(&spid, &x["otherFormes"][0]),
+            battle_only: named(&spid, &x["battleOnly"][0]),
+            required_item: x["requiredItem"].as_str().map_or("", leak),
+            required_move: named(&mvid, &x["requiredMove"]),
+            is_mega: x["isMega"].as_bool().unwrap_or(false),
+            is_primal: x["isPrimal"].as_bool().unwrap_or(false),
+            is_ultra: x["forme"] == "Ultra",
+            cannot_dynamax: x["cannotDynamax"].as_bool().unwrap_or(false),
+            gmax: named(&mvid, &x["canGigantamax"]),
         }
     });
     let rule = index(&ru::NAMES);
@@ -790,6 +878,8 @@ fn build(v: &Value) -> Dex {
         percentages: one(&f["pct"]),
         endless: one(&f["ebc"]),
         hackmons: one(&f["hack"]),
+        no_dynamax: one(&f["nodmax"]),
+        no_mega_rayquaza: one(&f["nomray"]),
         banned_abilities: f["noab"].as_array().into_iter().flatten().filter_map(|a| abil.get(a.as_str()?).copied()).collect(),
     });
     let formats = formats.collect();

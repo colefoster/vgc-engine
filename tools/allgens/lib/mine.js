@@ -103,19 +103,17 @@ class Miner {
 		return {
 			target, proof: best.proof, tries, acted: best.acted,
 			scenario: {
-				t: target, p: best.proof, s: start.seed.replace('sodium,', ''), a: team(1), b: team(2),
+				t: target, r: row.id, p: best.proof, s: start.seed.replace('sodium,', ''), a: team(1), b: team(2),
 				c: best.writes.slice(3).map(w => w.slice(1)).join('\n'), h: best.segments.map(segmentHash).join(''),
 			},
 		};
 	}
 }
 
-/** Handlers of moves, abilities and items that no scenario so far has shown to have an effect. */
-function missing(row, acted) {
-	return universe(row, legal(row.id)).filter(h => !acted.has(h) && !h.endsWith(')'));
-}
+/** Every handler of the row's moves, abilities and items. */
+const handlersOf = row => (row.clauses ? [] : universe(row, legal(row.id)).filter(h => !h.endsWith(')')));
 
-module.exports = { Miner, missing, targets };
+module.exports = { handlersOf, Miner, targets };
 
 // As a worker process: mines the targets it is sent.
 if (require.main === module) {
