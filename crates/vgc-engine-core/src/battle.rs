@@ -27884,6 +27884,17 @@ self.trigger_emergency_exits();
             }
             ps_immune = immune;
         }
+        // getDamage's stat events come before its roll (sim/battle-actions.ts getDamage).
+        #[cfg(feature = "ps-rng")]
+        if !ps_immune {
+            let src_slot = if src_active {
+                self.side(src_side).active.iter().position(|&a| a as usize == src_idx).unwrap_or(255) as u8
+            } else {
+                255
+            };
+            let stats = crate::ps_events::ps_damage_stat_events(&src_mon, entry.move_id, false);
+            self.ps_damage_stat_ties((src_side, src_slot), (tside, tslot), stats);
+        }
         let roll = match &self.rng {
             Rng::Oracle(_) => 7,
             _ if ps_immune => 0,
