@@ -494,8 +494,8 @@ pub(crate) fn micle_residual(battle: &mut Battle, side: SideRef, slot: u8) {
         m.micle_next_move = m.micle_turns > 0;
     }
     let bit = 1u8 << (side as u8 * 2 + slot.min(1));
-    if battle.micle_fresh & bit != 0 {
-        battle.micle_fresh &= !bit;
+    if battle.item_fresh & bit != 0 {
+        battle.item_fresh &= !bit;
         return;
     }
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
@@ -2332,6 +2332,10 @@ pub fn on_residual_late(battle: &mut Battle, side: SideRef, slot: u8) {
         Some(m) if m.is_alive() => m.effective_item_id(),
         _ => return,
     };
+    // Pickup got it in this residual.
+    if battle.item_fresh & 1u8 << (side as u8 * 2 + slot.min(1)) != 0 {
+        return;
+    }
     // Sticky Barb — PS `data/items.ts:stickybarb` onResidual:
     //   this.damage(pokemon.baseMaxhp / 8);
     // No type gate; Magic Guard blocks. PR-216 mechanic; PR-218

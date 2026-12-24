@@ -551,10 +551,10 @@ pub struct Battle {
     /// whose End already ran.
     #[serde(default)]
     gas_ended: u8,
-    /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry in
-    /// this residual, whose handler list was made before.
+    /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry, status Orb
+    /// or Sticky Barb in this residual, whose handler list was made before.
     #[serde(skip)]
-    pub(crate) micle_fresh: u8,
+    pub(crate) item_fresh: u8,
     /// `ps-rng` only: 1 while a hit's Update pass runs, 2 once an onEat roll in it
     /// had to draw the Update's own sort first (`ps_update_sort_first`).
     #[cfg(feature = "ps-rng")]
@@ -1431,7 +1431,7 @@ impl Battle {
             white_herb_move_defer: false,
             eject_pack_due: 0,
             gas_ended: 0,
-            micle_fresh: 0,
+            item_fresh: 0,
             #[cfg(feature = "ps-rng")]
             ps_update_first: 0,
             berserk_unchecked: 0,
@@ -8191,6 +8191,7 @@ self.trigger_emergency_exits();
             // The residual action opens with `|` (sim/battle.ts:2812).
             plog!(self, "|");
             self.in_residual = true;
+            self.item_fresh = 0;
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
             self.resolve_end_of_turn();

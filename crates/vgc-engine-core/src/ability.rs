@@ -677,11 +677,13 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
     }
 }
 
-/// A Micle Berry gained in the residual isn't eaten in it: fieldEvent collected the
-/// handlers before (sim/battle.ts fieldEvent, data/items.ts micleberry onResidual).
-fn note_fresh_micle(battle: &mut Battle, side: SideRef, slot: u8, item: u16) {
-    if item == data::item_id::MICLEBERRY {
-        battle.micle_fresh |= 1 << (side as u8 * 2 + slot.min(1));
+/// A Micle Berry, status Orb or Sticky Barb gained in the residual does nothing in it:
+/// fieldEvent collected the handlers before (sim/battle.ts fieldEvent, data/items.ts
+/// micleberry, toxicorb onResidual).
+fn note_fresh_item(battle: &mut Battle, side: SideRef, slot: u8, item: u16) {
+    use data::item_id as X;
+    if matches!(item, X::MICLEBERRY | X::TOXICORB | X::FLAMEORB | X::STICKYBARB) {
+        battle.item_fresh |= 1 << (side as u8 * 2 + slot.min(1));
     }
 }
 
@@ -1976,7 +1978,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             // pickup onResidual's message, then setItem runs the item's Start
             // (data/items.ts airballoon / whiteherb onStart).
             battle.p_item_line("-item", side, slot, item, "|[from] ability: Pickup");
-            note_fresh_micle(battle, side, slot, item);
+            note_fresh_item(battle, side, slot, item);
             crate::item::white_herb_on_start(battle, side, slot);
             battle.p_air_balloon(side, slot);
             // A terrain seed in its terrain is used at once (data/items.ts mistyseed onStart).
@@ -2058,7 +2060,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                     m.consumed_item = u16::MAX;
                     m.sync_can_mega_evolve();
                     battle.p_item_line("-item", side, slot, last, "|[from] ability: Harvest");
-                    note_fresh_micle(battle, side, slot, last);
+                    note_fresh_item(battle, side, slot, last);
                 }
             }
         }
