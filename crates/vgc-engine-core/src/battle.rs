@@ -29075,6 +29075,22 @@ self.trigger_emergency_exits();
         })
     }
 
+    /// White Herbs whose holders are faster than the fastest Eject Pack due after this move
+    /// (data/items.ts whiteherb, ejectpack onAnyAfterMove).
+    #[cold]
+    #[inline(never)]
+    fn white_herbs_ahead_of_eject_pack(&mut self) {
+        let (order, k) = self.residual_speed_order();
+        for &(side, slot) in &order[..k] {
+            if self.eject_pack_due & (1 << (side as u8 * 2 + slot.min(1))) != 0 {
+                return;
+            }
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
+                crate::item::try_consume_white_herb(self, side, slot);
+            }
+        }
+    }
+
     fn white_herb_after_move(&mut self) {
         // The move is over: its Destiny Bond victims have fainted for good.
         self.destiny_bond_downed = 0;
@@ -29091,6 +29107,12 @@ self.trigger_emergency_exits();
             }
         }
         self.locked_move_after_move();
+        if self.eject_pack_due != 0 && self.white_herb_move_defer {
+            // Both items' onAnyAfterMove sort by their holders' Speed.
+            self.white_herb_move_defer = false;
+            self.white_herbs_ahead_of_eject_pack();
+            self.white_herb_move_defer = true;
+        }
         self.flush_foe_boost_copies();
         if !self.white_herb_move_defer {
             return;
