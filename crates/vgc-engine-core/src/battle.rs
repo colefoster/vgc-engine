@@ -32219,6 +32219,12 @@ self.trigger_emergency_exits();
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Gastro_Acid_(move)>
                 if !self.rolled_accuracy_passed(m) { return; }
                 if let Some((opp, slot)) = opp_target {
+                    // gastroacid onTryHit: Ability Shield blocks it with its line
+                    // (data/moves.ts gastroacid).
+                    if self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && crate::ability::has_ability_shield(t)) {
+                        pmon!(self, "-block", opp, slot, "|item: Ability Shield");
+                        return;
+                    }
                     // gastroacid onTryHit: a cantsuppress ability fails the move.
                     if self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         ps_cantsuppress(current_ability(t)) || t.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
