@@ -25058,6 +25058,23 @@ self.trigger_emergency_exits();
         255
     }
 
+    /// Stalwart / Propeller Tail keep the Pokémon resolveAction picked for a move
+    /// with no chosen target, while it is active (sim/battle.ts getTarget).
+    #[cfg(feature = "ps-rng")]
+    fn stalwart_keeps_pick(&self, side: SideRef, slot: u8, queued: u16, target: Option<Target>) -> bool {
+        let (si, sl) = (side as usize, (slot as usize).min(1));
+        let (pick, idx) = (self.ps_scripted_pick[si][sl], self.ps_original_idx[si][sl]);
+        if target.is_some() || pick == 255 || idx == 255 || self.moves()[queued as usize].target == 14 {
+            return false;
+        }
+        let on = if pick >= 2 { side } else { side.opposing() };
+        self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            matches!(m.effective_ability_id(), data::ability_id::STALWART | data::ability_id::PROPELLERTAIL)
+        }) && (0..self.format().active_count().min(2)).any(|s| {
+            self.side(on).active.get(s).copied() == Some(idx) && self.side(on).active_mon(s).is_some_and(|d| d.is_alive())
+        })
+    }
+
     fn encore_override(&mut self, side: SideRef, slot: u8, move_slot: u8, target: Option<Target>) -> (u8, Option<Target>, bool) {
         // Champions removes onOverrideAction (data/mods/champions/moves.ts encore).
         if self.champions {
@@ -25079,7 +25096,7 @@ self.trigger_emergency_exits();
             return (move_slot, target, false);
         }
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() && queued != u16::MAX {
+        if self.rng.is_ps() && queued != u16::MAX && !self.stalwart_keeps_pick(side, slot, queued, target) {
             self.ps_get_target_draw(side, slot, queued, target);
         }
         #[cfg(not(feature = "ps-rng"))]
