@@ -250,10 +250,9 @@ pub fn sheerforce_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).sheer_force { b.chain_modify(5325.0, 4096.0) } else { Val::U }
 }
 //= a12fa872 ability:shielddust.onModifySecondaries
-pub fn shielddust_modify_secondaries(_: &mut Battle, a: &Args) -> Val {
-    let Val::S(mut l) = a.relay else { return Val::U };
-    l.retain(|f| f.self_.is_some());
-    Val::S(l)
+pub fn shielddust_modify_secondaries(b: &mut Battle, _: &Args) -> Val {
+    b.secs.retain(|f| f.self_.is_some());
+    Val::S
 }
 //= 324be737 ability:simple.onChangeBoost
 pub fn simple_change_boost(b: &mut Battle, a: &Args) -> Val {
