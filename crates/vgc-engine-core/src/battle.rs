@@ -8708,14 +8708,19 @@ self.trigger_emergency_exits();
             }
             // PS: the residual action ends with eachEvent('Update').
             self.attract_update();
-            // Starf Berry's pick comes after that Update's own tie draws, below.
+            // Starf Berry's pick comes after that Update's own tie draws.
             #[cfg(feature = "ps-rng")]
             {
-                starf = self.rng.is_ps() && self.starf_held();
+                starf = self.rng.is_ps() && self.starf_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
+                if starf {
+                    // The berries' Update is still ahead: these sorts are its own.
+                    self.in_residual = false;
+                    self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
+                    self.in_residual = true;
+                }
             }
-            if !starf {
-                self.update_hp_berries();
-            }
+            self.update_hp_berries();
             self.in_residual = false;
             self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
@@ -8736,10 +8741,9 @@ self.trigger_emergency_exits();
         // residual action (sim/battle.ts runAction checkWin).
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
-            self.ps_active_ties(false, "shuffle");
-            self.ps_update_volatile_ties();
-            if starf {
-                self.update_hp_berries();
+            if !starf {
+                self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
             // runAction's switch check: each living mon the residual flagged to
             // switch (Emergency Exit) runs runPursuitActivation's
