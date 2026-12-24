@@ -717,6 +717,10 @@ impl ActiveMove {
         self.flags & f != 0
     }
 }
+/// At most five are held at once. In gen 3 three moves that call a move can follow each other (tools/event-core/limit-counts.cjs),
+/// then come the called move and the copy that Magic Coat sends back. From gen 5 on it is one such move, the called one, and
+/// its Z-Move or bounced copy; a damaging Z-Move holds three by itself but calls none. That leaves three for moves made in
+/// passing, like the one a King's Shield hands to its boost.
 pub const ACTIVE_MOVES: usize = 8;
 
 /// Every kind there is: 5, 9, 14, 17, 18 and 22 in gens 3-8, 23 in National Dex. A legal game had 17 (tests/gate/limits.txt).

@@ -76,9 +76,16 @@ for (const g of GENS) {
 	const rest = 4 * active + 2 * acts(kinds.side, 'onSideResidual') + active * all(kinds.side, 'onResidual') + active * acts(kinds.slot, 'onResidual') +
 		acts(kinds.pseudo, 'onFieldResidual') + active * all(kinds.pseudo, 'onResidual') + 2 * (1 + active);
 
+	// Which moves that call a move can call another one that does.
+	const callers = ['metronome', 'sleeptalk', 'assist', 'copycat', 'mefirst', 'mirrormove', 'naturepower'].map(id => d.moves.get(id)).filter(legal);
+	const refuses = { metronome: m => !m.flags.metronome, sleeptalk: m => m.flags.nosleeptalk, assist: m => m.flags.noassist, copycat: m => m.flags.failcopycat, mefirst: m => m.category === 'Status', mirrormove: m => !m.flags.mirror, naturepower: () => true };
+	const next = c => callers.filter(m => m !== c && !refuses[c.id](m));
+	const depth = c => 1 + Math.max(0, ...next(c).map(depth));
+
 	console.log(`${natdex ? 'National Dex' : `Gen ${g}`}: ${kinds.side.length} kinds on a side, ${kinds.slot.length} on a slot, ${kinds.pseudo.length} on the field`);
 	console.log(`  volatiles: ${vol.length} kinds and the charging moves', ${lasting.length} of them lasting; at most ${most} lasting ones on one Pokemon`);
 	console.log(`  handlers of one event: ${count.slice(0, 4).map(([n, e]) => `${e} ${n}`).join(', ')}; of a residual: the volatiles and ${rest}`);
+	console.log(`  moves calling moves: at most ${Math.max(...callers.map(depth))} in a row`);
 	if (process.argv.includes('--kinds')) {
 		for (const [name, l] of [['on a side', kinds.side], ['on a slot', kinds.slot], ['on the field', kinds.pseudo], ['lasting volatiles', lasting], ['timed volatiles', vol.filter(timed)]]) {
 			console.log(`  ${name}: ${l.map(c => c.id + (timed(c) ? ` ${longest(c)}` : '')).join(', ')}`);

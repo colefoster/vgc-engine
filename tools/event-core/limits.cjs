@@ -82,7 +82,15 @@ const GAMES = [{
 		[null, 'switch Charizard, pass'],
 		['move quickguard, move wideguard', 'move firepledge 1, move grasspledge 1'],
 	],
-}];
+}, ...[
+	// The deepest chains of moves calling moves in gens 5-8. They fit in the 8 slots: see `ACTIVE_MOVES` in state.rs.
+	['a Z-Move calls a move that bounces', 'Toxic', mon('Espeon', ['Calm Mind', 'Protect'], { ability: 'Magic Bounce' }), 'move calmmind', /^\|move\|p2a: Espeon\|Toxic\|.*Magic Bounce/],
+	['a Z-Move calls a move that becomes one', 'Body Slam', mon('Aegislash', ['King\'s Shield', 'Swords Dance'], { ability: 'Stance Change' }), 'move kingsshield', /^\|move\|p1a: Snorlax\|Breakneck Blitz\|/],
+].map(([name, called, foe, answer, seen]) => ({
+	name, rows: ['gen7singles'], want: 1, most: b => +b.log.some(l => seen.test(l)),
+	p1: [mon('Snorlax', ['Rest', 'Sleep Talk', 'Belly Drum', called], { ability: 'Thick Fat', item: 'Normalium Z' })], p2: [foe],
+	turns: [['team 1', 'team 1'], ['move bellydrum', answer], ['move rest', answer], ['move sleeptalk zmove', answer], ['move sleeptalk', answer]],
+}))];
 
 /** `game` with one seed (`null` in a turn: that side has nothing to choose): the writes, Showdown's answers, and the most of what the game is about at any moment. */
 function play(row, game, n) {
