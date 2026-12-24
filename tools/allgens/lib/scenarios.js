@@ -55,7 +55,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 				const name = clauses ? `${r.target}@${row.id}` : r.target;
 				const known = best.get(name);
 				if (r.scenario) r.scenario.t = name;
-				if (!known || r.proof > known.proof) best.set(name, { ...r, tries: r.tries + (known ? known.tries : 0) });
+				if (!known || r.proof > known.proof || r.proof === known.proof && r.ally && !known.ally) best.set(name, { ...r, tries: r.tries + (known ? known.tries : 0) });
 				else known.tries += r.tries;
 				for (const h of r.scenario ? r.acted : []) acted.add(h);
 			}
@@ -68,6 +68,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 		for (const [t, r] of best) console.log(`${set} ${t}: proof ${r.proof} in ${r.tries} tries`);
 		const now = new Set(found.map(([t]) => t));
 		header.none = [...header.none.filter(([t]) => !best.has(t)), ...[...best].filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries])].sort();
+		header.alone = [...(header.alone || []).filter(t => !best.has(t)), ...[...best].filter(([, r]) => r.both && !r.ally).map(([t]) => t)].sort();
 		header.unshown = header.unshown.filter(h => !acted.has(h));
 		store(set, header, [...scenarios.filter(s => !now.has(s.t)), ...found.map(([, r]) => r.scenario)].sort((a, b) => (a.t < b.t ? -1 : 1)));
 		return;
@@ -80,11 +81,12 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	const wanted = new Set(handlers.flat().filter(h => !acted.has(h)));
 	await search(handlers.map(l => l.filter(h => wanted.has(h))), Math.ceil(budget / 3));
 	const all = [...best].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+	const alone = all.filter(([, r]) => r.both && !r.ally).map(([t]) => t);
 	const none = all.filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries]);
 	// Those for rare lines are found another way, and stay.
 	const before = recorded().includes(set) ? load(set) : { header: {}, scenarios: [] };
 	const rare = before.header.showdown === PIN ? before.scenarios.filter(s => s.t.startsWith('line:')) : [];
-	store(set, { set, formats: { ...(rare.length ? before.header.formats : {}), ...Object.fromEntries(rows.map(r => [r.id, r.format])) }, showdown: PIN, none, unshown: [...wanted].filter(h => !acted.has(h)).sort() }, [...all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario), ...rare]);
+	store(set, { set, formats: { ...(rare.length ? before.header.formats : {}), ...Object.fromEntries(rows.map(r => [r.id, r.format])) }, showdown: PIN, none, ...(alone.length ? { alone } : {}), unshown: [...wanted].filter(h => !acted.has(h)).sort() }, [...all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario), ...rare]);
 	script(set);
 	console.log(`${said}; ${wanted.size} more handlers wanted, ${[...wanted].filter(h => acted.has(h)).length} shown; ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
@@ -118,7 +120,7 @@ function table(rowId, given = {}) {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
 		proven: at(3), workedOnly: at(2), idle: at(1).filter(t => !names.has(t)), listed: excused,
 		listedPass: excused.filter(passing).length,
-		handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
+		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
 	};
 }
 
@@ -177,6 +179,7 @@ function report() {
 		say('Worked only', t.workedOnly);
 		say('No effect seen', t.idle);
 		say('Listed', t.listed);
+		say('Code that mentions allies or a spread move, never seen touching one', t.alone);
 		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, t.unshown);
 		told.add(t.from);
 	}

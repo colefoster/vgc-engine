@@ -144,6 +144,10 @@ abilities for allies in a singles row. Each has its reason, and `lib/listed.js` 
 no flag and no other code that names it, or the very line that makes it fail. The self-check runs that proof. The
 scoreboard counts these names apart. `lib/scripted.js` has the few scenarios that random games can't get to.
 
+In doubles, a move or ability that can touch an ally has to be seen doing it (`y`): a spread move hits its whole range, an
+ally ability acts on the partner, a redirection turns a move away. `SCENARIOS.md` names those never seen to, mostly ones
+whose code only mentions allies to leave them out.
+
 `lib/gate.js` runs them on an engine without Showdown:
 
 ```sh

@@ -7,7 +7,7 @@
 'use strict';
 const { legal } = require('./coverage.js');
 const { segmentHash } = require('./compare.js');
-const { paths, Recorder, universe } = require('./handlers.js');
+const { forAlly, paths, Recorder, universe } = require('./handlers.js');
 const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
@@ -44,7 +44,7 @@ class Miner {
 		const { acted, called } = this.recorder;
 		const dot = target.indexOf('.');
 		if (dot > 0) return acted[target] ? 3 : 0;
-		const own = Object.keys(acted).filter(h => h.startsWith(`${target}.`) && !minor(h));
+		const own = Object.keys(acted).filter(h => h.startsWith(`${target}.`) && !h.endsWith('.(ally)') && !minor(h));
 		const [kind, id] = target.split(':');
 		if (kind !== 'move') return own.length ? 3 : game && kind === 'ability' && game.coverage.played.abilities[this.dex.abilities.get(id).name] ? 1 : 0;
 		// Teleport up to gen 7: all it does is fail.
@@ -52,6 +52,14 @@ class Miner {
 		if (!acted[`${target}.(worked)`]) return called[`${target}.(used)`] ? 1 : 0;
 		const code = paths(this.dex.data.Moves[target.slice(5)]);
 		return !code.length || own.length > 1 ? 3 : 2;
+	}
+
+	/** Whether the game showed the target touching an ally: for a redirection, that it turned a move away. */
+	ally(target) {
+		const { acted } = this.recorder;
+		const id = target.split('.')[0];
+		const redirect = Object.keys(acted).some(h => h.startsWith(`${id}.`) && h.endsWith('RedirectTarget'));
+		return /^move:(followme|ragepowder|spotlight)$/.test(id) ? redirect : !!acted[`${id}.(ally)`];
 	}
 
 	/** { target, proof, tries, scenario, acted }, or without a scenario { target, proof: 0, tries } */
@@ -75,11 +83,14 @@ class Miner {
 		};
 		const least = Math.max(row.rules.minTeamSize || 1, row.rules.pickedTeamSize || 1, row.doubles ? 3 : 2);
 		const more = Math.min(least + 1, row.rules.maxTeamSize || 6);
+		// In doubles, what can touch an ally has to be seen doing it.
+		const both = row.doubles && !target.includes('.') && forAlly(dex, target);
+		if (both) rates.switch = 0.05;
 		let best = null;
 		let found = 0;
 		let tries = 0;
 		// A move whose own code never has an effect settles for having worked, after a fair try.
-		const enough = () => best && (best.proof === 3 && found >= 3 || best.proof === 2 && tries >= Math.max(60, budget / 4));
+		const enough = () => best && (!both || best.ally) && (best.proof === 3 && found >= 3 || best.proof === 2 && tries >= Math.max(60, budget / 4));
 		for (; tries < budget && !enough(); tries++) {
 			// Later tries run longer and put the wanted thing on more Pokemon, for effects that need time or company.
 			const hard = tries > 80;
@@ -89,23 +100,25 @@ class Miner {
 			const p1 = { want, focus, lead: true, wantP, size: hard ? more : least, rates, plain: true };
 			const foe = kind === 'rule' || hard && tries % 2 ? { ...p1, lead: kind === 'rule' } : { size: hard ? more : least, plain: true };
 			const game = playGame(row, pool, `${row.id}|scenario|${target}|${tries}`, {
-				...p1, foe, recorder, stop: battle => battle.turn > turns || battle.turn > 0 && this.proof(target) === 3,
+				...p1, foe, recorder, stop: battle => battle.turn > turns || battle.turn > 0 && this.proof(target) === 3 && (!both || this.ally(target)),
 			});
 			if (game.crash) continue;
 			const proof = this.proof(target, game);
 			if (!proof) continue;
-			if (proof === 3) found++;
-			if (!best || proof > best.proof || proof === best.proof && game.writes.length < best.writes.length) {
-				best = { proof, writes: game.writes, segments: game.segments, acted: Object.keys(recorder.acted) };
+			const ally = both && this.ally(target);
+			if (proof === 3 && (!both || ally)) found++;
+			const better = !best ? 1 : proof - best.proof || ally - best.ally || best.writes.length - game.writes.length;
+			if (better > 0) {
+				best = { proof, ally, writes: game.writes, segments: game.segments, acted: Object.keys(recorder.acted) };
 			}
 		}
 		if (!best) return { target, proof: 0, tries };
 		const start = JSON.parse(best.writes[0].slice('>start '.length));
 		const team = i => JSON.parse(best.writes[i].slice('>player p1 '.length)).team;
 		return {
-			target, proof: best.proof, tries, acted: best.acted,
+			target, proof: best.proof, tries, acted: best.acted, both, ally: best.ally,
 			scenario: {
-				t: target, r: row.id, p: best.proof, s: start.seed.replace('sodium,', ''), a: team(1), b: team(2),
+				t: target, r: row.id, p: best.proof, ...(best.ally ? { y: 1 } : {}), s: start.seed.replace('sodium,', ''), a: team(1), b: team(2),
 				c: best.writes.slice(3).map(w => w.slice(1)).join('\n'), h: best.segments.map(segmentHash).join(''),
 			},
 		};
