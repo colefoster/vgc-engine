@@ -1539,7 +1539,21 @@ pub(crate) fn kee_or_maranga_berry(
 ) {
     let (wanted, stat) = if item_id == data::item_id::KEEBERRY { (0, 1) } else { (1, 3) };
     if battle.hit_category(attacker_side, attacker_slot, move_id) != wanted
-        || !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
+    {
+        return;
+    }
+    eat_kee_or_maranga(battle, side, slot, item_id, stat);
+}
+
+/// Future Sight and Doom Desire are special moves to the Maranga Berry
+/// (data/conditions.ts futuremove onEnd runs the hit's AfterMoveSecondary).
+#[inline(never)]
+pub(crate) fn maranga_berry_future(battle: &mut Battle, side: SideRef, slot: u8) {
+    eat_kee_or_maranga(battle, side, slot, data::item_id::MARANGABERRY, 3);
+}
+
+fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16, stat: u8) {
+    if !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
         || !can_eat_berry(battle, side, item_id)
     {
         return;

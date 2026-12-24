@@ -26620,6 +26620,9 @@ self.trigger_emergency_exits();
             // Color Change takes the future move's type (data/abilities.ts colorchange).
             let future_type = self.moves()[entry.move_id as usize].type_;
             crate::ability::color_change_to(self, tside, tslot, entry.move_id, future_type);
+            if lost > 0 {
+                crate::item::maranga_berry_future(self, tside, tslot);
+            }
             // Red Card's AfterMoveSecondary (data/items.ts:5176): Eject Button excludes
             // future moves (data/items.ts ejectbutton), Pickpocket needs contact.
             if src_slot != 255 {
