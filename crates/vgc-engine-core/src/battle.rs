@@ -13606,6 +13606,9 @@ self.trigger_emergency_exits();
                         continue;
                     }
                 }
+                if ohko_type == 0 && attacker.effective_item_id() == data::item_id::NORMALGEM {
+                    self.use_normal_gem(actor_side, actor_slot, tside, tslot, m.name, defender.substitute_hp() == 0);
+                }
                 // substitute onTryPrimaryHit: the OHKO breaks the doll, `-ohko` first
                 // (data/moves.ts substitute).
                 if defender.substitute_hp() > 0 && attacker.effective_ability_id() != data::ability_id::INFILTRATOR {
@@ -14995,36 +14998,7 @@ self.trigger_emergency_exits();
             // data/items.ts:4324); the damage calc reads the move-start
             // snapshot, so every target of the move gets the boost.
             if berry_move_type == 0 && damaging {
-                let used = self.side_mut(actor_side).active_mon_mut(actor_slot as usize).is_some_and(|a| {
-                    let holds = a.effective_item_id() == data::item_id::NORMALGEM
-                        && a.effective_ability_id() != data::ability_id::KLUTZ;
-                    if holds {
-                        a.consume_item();
-                    }
-                    holds
-                });
-                if used {
-                    // useItem's gem message (sim/pokemon.ts:1829), in TryPrimaryHit
-                    // ahead of a Substitute's (data/items.ts normalgem).
-                    // Without a Substitute here it still sits in this target's
-                    // TryPrimaryHit, ahead of a later target's Substitute.
-                    let saved = (defender.substitute_hp() == 0).then(|| self.p_key_save()).flatten();
-                    self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
-                    if self.plog() {
-                        pmon!(self, "-enditem", actor_side, actor_slot, "|Normal Gem|[from] gem|[move] {}", m.name);
-                    }
-                    self.p_key_restore(saved);
-                    // addVolatile('gem'), duration 1 (data/conditions.ts gem,
-                    // data/items.ts normalgem): in the residual's sort.
-                    #[cfg(feature = "ps-rng")]
-                    {
-                        let i = self.side(actor_side).active[actor_slot as usize] as usize;
-                        if i < 8 {
-                            self.ps_charge_volatile[actor_side as usize] |= 1 << i;
-                        }
-                    }
-                    crate::ability::on_item_consumed(self, actor_side, actor_slot);
-                }
+                self.use_normal_gem(actor_side, actor_slot, tside, tslot, m.name, defender.substitute_hp() == 0);
             }
             let inputs = crate::damage::DamageInputs {
                 ssa_physical: move_id == data::move_id::SHELLSIDEARM && m.category == 0,
@@ -15867,6 +15841,42 @@ self.trigger_emergency_exits();
             }
         }
 
+    }
+
+    /// normalgem onSourceTryPrimaryHit (data/items.ts): the Gem goes at the first hit of
+    /// the user's Normal damaging move.
+    #[inline(never)]
+    fn use_normal_gem(&mut self, actor_side: SideRef, actor_slot: u8, tside: SideRef, tslot: u8, move_name: &str, no_sub: bool) {
+        let used = self.side_mut(actor_side).active_mon_mut(actor_slot as usize).is_some_and(|a| {
+            let holds = a.effective_item_id() == data::item_id::NORMALGEM
+                && a.effective_ability_id() != data::ability_id::KLUTZ;
+            if holds {
+                a.consume_item();
+            }
+            holds
+        });
+        if used {
+            // useItem's gem message (sim/pokemon.ts:1829), in TryPrimaryHit
+            // ahead of a Substitute's (data/items.ts normalgem).
+            // Without a Substitute here it still sits in this target's
+            // TryPrimaryHit, ahead of a later target's Substitute.
+            let saved = no_sub.then(|| self.p_key_save()).flatten();
+            self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
+            if self.plog() {
+                pmon!(self, "-enditem", actor_side, actor_slot, "|Normal Gem|[from] gem|[move] {}", move_name);
+            }
+            self.p_key_restore(saved);
+            // addVolatile('gem'), duration 1 (data/conditions.ts gem,
+            // data/items.ts normalgem): in the residual's sort.
+            #[cfg(feature = "ps-rng")]
+            {
+                let i = self.side(actor_side).active[actor_slot as usize] as usize;
+                if i < 8 {
+                    self.ps_charge_volatile[actor_side as usize] |= 1 << i;
+                }
+            }
+            crate::ability::on_item_consumed(self, actor_side, actor_slot);
+        }
     }
 
     /// charge onAfterMove: removeVolatile('charge'), whose onEnd prints a
