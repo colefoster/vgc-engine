@@ -25556,6 +25556,17 @@ self.trigger_emergency_exits();
         // (data/conditions.ts futuremove, data/items.ts lifeorb).
         let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
         let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x == entry.source_team_idx);
+        // That faintMessages' AfterFaint has the source, if it is out: Moxie and the
+        // like (data/abilities.ts moxie onSourceAfterFaint).
+        if let Some(sl) = src_slot.filter(|_| {
+            target_up && src_side != tside && self.side(tside).active_mon(tslot as usize).is_some_and(|m| !m.is_alive())
+        }) {
+            let saved = self.p_key_save();
+            self.p_queue_faint_if_down(tside, tslot);
+            self.p_res_after_faints(3, 0, tside, tslot);
+            self.ko_boost_triggers(src_side, sl as u8, entry.move_id, 1);
+            self.p_key_restore(saved);
+        }
         if let Some(sl) = src_slot.filter(|_| target_up) {
             let burns = self.side(src_side).active_mon(sl).is_some_and(|a| {
                 a.is_alive() && a.effective_item_id() == data::item_id::LIFEORB
