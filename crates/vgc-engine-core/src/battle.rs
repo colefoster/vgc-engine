@@ -3868,7 +3868,8 @@ impl Battle {
                 let mut pos = [(0u8, 0i8); 7];
                 let mut k = 0;
                 for &(i, d) in deltas {
-                    if d > 0 && k < 7 {
+                    // A drop at the floor isn't bounced: boost() prints it as 0.
+                    if (d > 0 || d < 0 && before[i as usize] == -6) && k < 7 {
                         pos[k] = (i, d);
                         k += 1;
                     }
