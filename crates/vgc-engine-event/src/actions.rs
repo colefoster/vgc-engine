@@ -290,7 +290,7 @@ impl Battle {
         l.v[..n].sort_by_key(|&t| (self.p(t).stored[SPE], std::cmp::Reverse(self.p(t).ability_state.effect_order)));
         let (id, first) = (self.m(m).id, self.active_target);
         for d in l {
-            if self.resolve_faints(false, false, true).is_some() {
+            if self.resolve_faints(false, false, true) == Some(true) {
                 break;
             }
             if self.p(d).fainted {
