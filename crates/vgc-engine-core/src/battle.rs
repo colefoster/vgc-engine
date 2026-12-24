@@ -15156,6 +15156,18 @@ self.trigger_emergency_exits();
         crate::ability::on_item_consumed(self, side, slot);
     }
 
+    /// berserk / angershell onDamage: a single-hit move leaves the check open until
+    /// its AfterMoveSecondary, and onTryEatItem refuses healing Berries, Enigma
+    /// Berry too (data/abilities.ts).
+    pub(crate) fn awaits_berserk_check(&self, side: SideRef, slot: u8, us: SideRef, usl: u8, move_id: u16) -> bool {
+        let m = &self.moves()[move_id as usize];
+        m.multihit_min == 0
+            && self.side(side).active_mon(slot as usize).is_some_and(|t| {
+                matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL)
+            })
+            && (self.champions || !sheer_force_stripped(self, us, usl, m.slug))
+    }
+
     /// Retaliate after a turn an ally fainted in, and Fusion Bolt / Fusion Flare
     /// right after the other (data/moves.ts retaliate, fusionbolt, fusionflare
     /// onBasePower). <https://bulbapedia.bulbagarden.net/wiki/Retaliate_(move)>,
@@ -18161,7 +18173,7 @@ self.trigger_emergency_exits();
             && effective_dmg > 0
             && ctx.hits == 1
             && m.multihit_min == 0
-            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK)
+            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive() && matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL))
             && (self.champions || !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug))
         {
             self.berserk_unchecked |= 1 << (ctx.tside as u8 * 2 + ctx.tslot);

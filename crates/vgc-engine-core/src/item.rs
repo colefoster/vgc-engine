@@ -1485,6 +1485,7 @@ pub(crate) fn enigma_berry(
         || !battle.side(side).active_mon(slot as usize)
             .is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id && !t.is_heal_blocked())
         || !can_eat_berry(battle, side, item_id)
+        || battle.awaits_berserk_check(side, slot, attacker_side, attacker_slot, move_id)
         || !hit_is_super_effective(battle, side, slot, attacker_side, attacker_slot, move_id)
     {
         return;
