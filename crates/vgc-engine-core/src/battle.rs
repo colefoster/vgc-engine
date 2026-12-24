@@ -14732,6 +14732,13 @@ self.trigger_emergency_exits();
                 }
             }
             self.p_tag(crate::protocol::step::CALC, tside, tslot);
+            // Gulp Missile's onSourceTryPrimaryHit runs ahead of the first target's
+            // Substitute (onTryPrimaryHitPriority -1, data/moves.ts substitute).
+            if move_id == data::move_id::SURF {
+                self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
+                self.gulp_missile_load(actor_side, actor_slot);
+                self.p_tag(crate::protocol::step::CALC, tside, tslot);
+            }
             // A move's own onTryHit runs as spreadMoveHit's
             // singleEvent('TryHit') (sim/battle-actions.ts:1034-1045), once
             // the target got past Protect, immunity and accuracy:
