@@ -686,7 +686,7 @@ fn board_from_battle(b: &Battle, omni: &[String]) -> Mapped {
                                 v.kind,
                                 VolatileKind::DamagedThisTurn | VolatileKind::Protect | VolatileKind::HelpingHand | VolatileKind::Flinch
                                     | VolatileKind::Redirect | VolatileKind::Roost | VolatileKind::JustSwitchedIn | VolatileKind::Endure
-                                    | VolatileKind::MagicCoat | VolatileKind::Snatch | VolatileKind::PendingSelfSwitch | VolatileKind::BeakBlast
+                                    | VolatileKind::PendingSelfSwitch | VolatileKind::BeakBlast
                                     | VolatileKind::PowderShield | VolatileKind::AllySwitch
                             );
                             if !turn_scoped && !matches!(v.kind, VolatileKind::Locked | VolatileKind::Sleep | VolatileKind::ToxicCounter | VolatileKind::Stall | VolatileKind::None | VolatileKind::Disable) {

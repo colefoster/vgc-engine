@@ -891,6 +891,18 @@ fn main() {
     writeln!(f).unwrap();
     emit_id_module(&mut f, "move_id", &move_consts);
 
+    // What Metronome can call in standard gen 9, by move number (PS
+    // data/moves.ts metronome onHit).
+    let mut metronome: Vec<(i32, usize)> = moves
+        .iter()
+        .filter(|(_, m)| {
+            m.flags.contains_key("metronome") && m.is_nonstandard.as_deref().is_none_or(|n| n == "Unobtainable")
+        })
+        .map(|(slug, m)| (m.num, move_slug_to_idx[slug]))
+        .collect();
+    metronome.sort_unstable();
+    writeln!(f, "pub const METRONOME_MOVES: &[u16] = &{:?};", metronome.iter().map(|&(_, i)| i).collect::<Vec<_>>()).unwrap();
+
     // --- Abilities
     let abilities_keep = keep_gen9(&abilities, |a| a.gen_, |a| a.is_nonstandard.as_deref());
     writeln!(f, "pub struct AbilityDef {{").unwrap();

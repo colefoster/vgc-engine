@@ -230,8 +230,13 @@ pub enum VolatileKind {
     HealBlock,
     Embargo,
     Imprison,
-    MagicCoat,
-    Snatch,
+    /// Fury Cutter (PS `data/moves.ts:furycutter` condition, duration 2).
+    /// Payload: the base power multiplier, 1, 2 or 4.
+    FuryCutter,
+    /// Rollout (PS `data/moves.ts:rollout` condition): locks its user in
+    /// through `lockin_turns`. Payload: hits landed so far; the duration is 1
+    /// until a hit makes it 2.
+    Rollout,
     LeechSeed,
     Curse,
     Nightmare,
@@ -468,6 +473,21 @@ pub const DISABLE_NO_SLOT: u8 = 254;
 /// `borrowed_slot.0` for a lent slot 3 that was empty (a mon with fewer than four
 /// moves), so the lend still reads as one and gives the slot back.
 pub const BORROWED_EMPTY: u16 = u16::MAX - 1;
+
+/// The move slot Mimic gave up to the move it copied (data/moves.ts mimic), with
+/// the PP and PP override it had. `slot` 255: Mimic hasn't copied anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MimicSlot {
+    pub slot: u8,
+    pub pp: u8,
+    pub max_pp: u8,
+}
+
+impl Default for MimicSlot {
+    fn default() -> Self {
+        MimicSlot { slot: 255, pp: 0, max_pp: 0 }
+    }
+}
 
 fn no_borrowed_slot() -> (u16, u8) {
     (u16::MAX, 0)
@@ -1225,6 +1245,9 @@ pub struct Pokemon {
     #[serde(default)]
     pub type_unseen: bool,
     /// Slot 3's real move and PP while a called move holds it, `u16::MAX` = none.
+    /// Mimic's own slot while a copied move sits in it (`MimicSlot::slot` 255 = none).
+    #[serde(default)]
+    pub mimic: MimicSlot,
     #[serde(default = "no_borrowed_slot")]
     pub borrowed_slot: (u16, u8),
     /// PS `moveThisTurnResult` (sim/pokemon.ts:230): the outcome of the
@@ -1426,6 +1449,7 @@ impl Pokemon {
             unnerved: false,
             added_type: 255,
             type_unseen: false,
+            mimic: MimicSlot::default(),
             borrowed_slot: (u16::MAX, 0),
             move_this_turn_result: MoveResult::None,
             move_last_turn_result: MoveResult::None,
@@ -1992,6 +2016,14 @@ impl Pokemon {
             self.moves = base.moves;
             self.pp = base.pp;
             self.sync_can_mega_evolve();
+        }
+        // Mimic's slot comes back with the PP it had (sim/pokemon.ts clearVolatile:
+        // moveSlots = baseMoveSlots).
+        let MimicSlot { slot, pp, max_pp } = std::mem::take(&mut self.mimic);
+        if let Some(i) = Some(slot as usize).filter(|&i| i < 4) {
+            self.moves[i] = data::move_id::MIMIC;
+            self.pp[i] = pp;
+            self.max_pp_override[i] = max_pp;
         }
     }
 

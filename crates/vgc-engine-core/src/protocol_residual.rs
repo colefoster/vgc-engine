@@ -136,6 +136,9 @@ impl Battle {
         if self.fairy_lock_turns > 0 {
             push(&mut e, (NONE, 0, 0, 5), ResId::Pseudo(FAIRY_LOCK_RES), self.fairy_lock_turns == 1, false);
         }
+        if self.echoed_voice.turns > 0 {
+            push(&mut e, (NONE, 0, 0, 5), ResId::Pseudo(FAIRY_LOCK_RES), self.echoed_voice.turns == 1, false);
+        }
         if self.weather != crate::weather::Weather::None {
             push(&mut e, (1, 0, 0, 5), ResId::Weather, self.weather_turns == 1, false);
         }
@@ -235,14 +238,14 @@ impl Battle {
                             // stall: duration 2, refreshed by each use
                             // (data/conditions.ts stall).
                             V::Stall => (NONE, !m.used_stall_this_turn()),
-                            V::MagicCoat | V::Snatch | V::PowderShield | V::LaserFocus | V::Endure
+                            V::PowderShield | V::LaserFocus | V::Endure
                             | V::HelpingHand | V::Flinch | V::Protect | V::Redirect
                             | V::BeakBlast => (NONE, true),
                             // Silent durations, Lock-On's 2, Ally Switch's 2 and
                             // Electrify's 1: a handler that doesn't end runs
                             // resolveFaints (data/moves.ts lockon, allyswitch,
                             // electrify; sim/battle.ts fieldEvent).
-                            V::LockOn | V::Electrify | V::AllySwitch => (NONE, v.turns_remaining <= 1),
+                            V::LockOn | V::Electrify | V::AllySwitch | V::FuryCutter | V::Rollout => (NONE, v.turns_remaining <= 1),
                             _ => continue,
                         };
                         let order = order as i64;
@@ -262,7 +265,7 @@ impl Battle {
                         (m.charging_turns > 0, false),
                         (m.semi_invuln != 0, false),
                         (m.must_recharge, false),
-                        (m.lockin_turns > 0 && !uproar, m.lockin_turns == 1),
+                        (m.lockin_turns > 0 && !uproar && !m.volatiles.has(V::Rollout), m.lockin_turns == 1),
                     ] {
                         if on {
                             push(&mut e, (NONE, 0, spe, 2), mon(255, 2), ends, false);

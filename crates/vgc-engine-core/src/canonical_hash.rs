@@ -196,7 +196,8 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         let p = self.0;
         // Field count below MUST equal the number of `serialize_field`
         // calls — serde checks this in debug builds.
-        let mut s = ser.serialize_struct("Pokemon", 49)?;
+        let mimic = (p.mimic.slot != 255) as usize;
+        let mut s = ser.serialize_struct("Pokemon", 49 + mimic)?;
         s.serialize_field("species_id", &p.species_id)?;
         // The forme a non-permanent change returns to (`forme_origin_key`).
         // A legacy core Minior that still knows its colour hashes like a
@@ -302,6 +303,10 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("supreme_overlord_fallen", &p.supreme_overlord_fallen)?;
         s.serialize_field("move_last_turn_result", &(p.move_last_turn_result as u8))?;
         s.serialize_field("moves_used", &p.moves_used)?;
+        // Mimic's own slot, only while it holds a copied move.
+        if mimic == 1 {
+            s.serialize_field("mimic", &p.mimic)?;
+        }
         s.end()
     }
 }
@@ -424,6 +429,10 @@ struct CanonicalBattleView<'a> {
     // Skipped while 0 so every Fairy-Lock-free hash is unchanged.
     #[serde(skip_serializing_if = "crate::battle::is_zero_u8")]
     fairy_lock_turns: u8,
+    #[serde(skip_serializing_if = "no_echoed_voice")]
+    echoed_voice: crate::battle::EchoedVoice,
+    #[serde(skip_serializing_if = "no_lunar_dance")]
+    lunar_dance: [[bool; 2]; 2],
     // The opt-in ally-target action space: a transposition table must not
     // mix nodes expanded with and without it. Skipped while off so every
     // existing hash is unchanged.
@@ -433,6 +442,14 @@ struct CanonicalBattleView<'a> {
     wish_pending: &'a [[Option<WishEffect>; 2]; 2],
     turn: u32,
     ended: &'a Option<Option<SideRef>>,
+}
+
+fn no_echoed_voice(v: &crate::battle::EchoedVoice) -> bool {
+    *v == crate::battle::EchoedVoice::default()
+}
+
+fn no_lunar_dance(v: &[[bool; 2]; 2]) -> bool {
+    *v == [[false; 2]; 2]
 }
 
 /// Sort key for canonical bench ordering. Tuple covers identity and
@@ -549,6 +566,8 @@ impl Battle {
             magic_room_turns: self.magic_room_turns,
             wonder_room_turns: self.wonder_room_turns,
             fairy_lock_turns: self.fairy_lock_turns,
+            echoed_voice: self.echoed_voice,
+            lunar_dance: self.lunar_dance,
             future_pending: &self.future_pending,
             wish_pending: &self.wish_pending,
             turn: self.turn,
@@ -745,6 +764,11 @@ fn key_mon(l: &mut Lanes, p: &Pokemon) {
     w.u8(p.supreme_overlord_fallen);
     w.u8(p.move_last_turn_result as u8);
     w.u8(p.moves_used);
+    if p.mimic.slot != 255 {
+        w.u8(p.mimic.slot + 1);
+        w.u8(p.mimic.pp);
+        w.u8(p.mimic.max_pp);
+    }
     debug_assert!(w.p <= MON_BLOCK);
     l.absorb(&buf);
 }
@@ -842,6 +866,11 @@ fn fast_key(b: &Battle) -> u64 {
     w.u8(b.magic_room_turns);
     w.u8(b.wonder_room_turns);
     w.u8(b.fairy_lock_turns);
+    w.u8(b.echoed_voice.turns);
+    w.u8(b.echoed_voice.multiplier);
+    for x in b.lunar_dance.iter().flatten() {
+        w.bool(*x);
+    }
     for f in b.future_pending.iter().flatten() {
         match f {
             None => {

@@ -646,6 +646,21 @@ pub(crate) fn effectiveness_inner(
     ignore_ghost: bool,
 ) -> TypeEff {
     let base = effectiveness_base(move_id, move_type, defender, ignore_ghost);
+    // Tar Shot's onEffectiveness (data/moves.ts tarshot): Fire counts one step up
+    // against the target's first type, so once in all.
+    let base = if move_type == 1 && defender.volatiles.has(crate::pokemon::VolatileKind::Tarshot) {
+        match base {
+            TypeEff::Immune => TypeEff::Immune,
+            TypeEff::EighthX => TypeEff::QuarterX,
+            TypeEff::QuarterX => TypeEff::HalfX,
+            TypeEff::HalfX => TypeEff::Neutral,
+            TypeEff::Neutral => TypeEff::DoubleX,
+            TypeEff::DoubleX => TypeEff::QuadrupleX,
+            TypeEff::QuadrupleX | TypeEff::OctupleX => TypeEff::OctupleX,
+        }
+    } else {
+        base
+    };
     if defender.added_type == 255
         || (defender.terastallized && defender.tera_type != 255)
         || move_id == data::move_id::STRUGGLE || base == TypeEff::Immune || move_type >= 18 {
@@ -1003,6 +1018,8 @@ fn base_move_type_in_ctx(
         }
     } else if move_id == data::move_id::AURAWHEEL {
         aura_wheel_type(attacker)
+    } else if move_id == data::move_id::REVELATIONDANCE && !ctx.champions {
+        attacker.effective_types().0[0]
     } else if move_id == data::move_id::IVYCUDGEL {
         ivy_cudgel_type(attacker)
     } else {
@@ -1139,6 +1156,9 @@ pub(crate) fn calculate_damage_with_bp(
         (ty, m.base_power as u32)
     } else if move_id == data::move_id::AURAWHEEL {
         (aura_wheel_type(attacker), m.base_power as u32)
+    } else if move_id == data::move_id::REVELATIONDANCE && !ctx.champions {
+        // PS data/moves.ts revelationdance onModifyType: the user's first type.
+        (attacker.effective_types().0[0], m.base_power as u32)
     } else if move_id == data::move_id::IVYCUDGEL {
         (ivy_cudgel_type(attacker), m.base_power as u32)
     } else if matches!(move_id, data::move_id::HARDPRESS | data::move_id::CRUSHGRIP) {

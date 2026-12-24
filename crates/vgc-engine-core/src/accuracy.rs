@@ -107,6 +107,8 @@ pub(crate) fn effective_accuracy_at(
             crate::weather::Weather::Snow => 255,
             _ => m.accuracy,
         },
+        data::move_id::BLEAKWINDSTORM | data::move_id::SANDSEARSTORM | data::move_id::WILDBOLTSTORM
+            if battle.storm_sure_hit => 255,
         data::move_id::PURSUIT if battle.pursuit_intercepting => 255,
         _ => m.accuracy,
     };

@@ -831,7 +831,7 @@ pub(crate) fn eat_cure_berry(battle: &mut Battle, side: SideRef, slot: u8) {
 }
 
 /// `cureStatus()`: `-curestatus|<status>|[msg]` (sim/pokemon.ts).
-fn cure_status_with_line(battle: &mut Battle, side: SideRef, slot: u8) {
+pub(crate) fn cure_status_with_line(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(st) = battle.side(side).active_mon(slot as usize).map(|m| crate::battle_protocol::status_id(m.status)) {
         pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
         battle.nightmare_end_on_cure(side, slot);
