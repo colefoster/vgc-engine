@@ -349,9 +349,6 @@ pub fn psychoshift_self_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn psychup_hit(b: &mut Battle, a: &Args) -> Val {
     let (t, p) = (a.target, a.source);
     b.pm(p).boosts = b.p(t).boosts;
-    if b.has_vol(t, cn::DRAGONCHEER) {
-        b.stop("not ported: move:psychup.onHit, Dragon Cheer (gen 9)");
-    }
     const COPIED: [u16; 4] = [cn::DRAGONCHEER, cn::FOCUSENERGY, cn::GMAXCHISTRIKE, cn::LASERFOCUS];
     for v in COPIED {
         b.remove_volatile(p, v);
@@ -359,7 +356,8 @@ pub fn psychup_hit(b: &mut Battle, a: &Args) -> Val {
     for v in COPIED {
         let Some(&s) = b.vol(t, v) else { continue };
         b.add_volatile(p, v, NONE, Fx::NONE);
-        if v == cn::GMAXCHISTRIKE {
+        // `layers`; `hasDragonType`.
+        if matches!(v, cn::GMAXCHISTRIKE | cn::DRAGONCHEER) {
             if let Some(x) = b.vol_mut(p, v) {
                 x.d[0] = s.d[0];
             }

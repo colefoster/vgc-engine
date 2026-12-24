@@ -180,7 +180,7 @@ pub fn forecast_weather_change(b: &mut Battle, a: &Args) -> Val {
     let to = match b.weather_of(p) {
         cn::SUNNYDAY | cn::DESOLATELAND => sp::CASTFORMSUNNY,
         cn::RAINDANCE | cn::PRIMORDIALSEA => sp::CASTFORMRAINY,
-        cn::HAIL => sp::CASTFORMSNOWY,
+        cn::HAIL | cn::SNOWSCAPE => sp::CASTFORMSNOWY,
         _ => sp::CASTFORM,
     };
     if b.p(p).is_active && b.p(p).species != to {

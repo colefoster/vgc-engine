@@ -48,7 +48,7 @@ pub fn airlock_start_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn adaptability_modify_stab(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).is(mp::FORCE_STAB) || b.has_type(a.target, b.mt(a)) { Val::N(if a.relay == Val::N(2.0) { 2.25 } else { 2.0 }) } else { Val::U }
 }
-/// Aerilate and its kin. Tera Blast, which the source also names, is not in these generations.
+/// Aerilate and its kin. Tera Blast, which the source also names, keeps its type only for a user that Terastallized.
 pub fn normal_becomes(b: &mut Battle, a: &Args, t: u8) -> Val {
     const KEEP: [u16; 7] =
         [mv::JUDGMENT, mv::MULTIATTACK, mv::NATURALGIFT, mv::REVELATIONDANCE, mv::TECHNOBLAST, mv::TERRAINPULSE, mv::WEATHERBALL];

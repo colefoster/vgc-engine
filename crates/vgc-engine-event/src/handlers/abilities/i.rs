@@ -45,7 +45,7 @@ pub fn iceface_effectiveness(b: &mut Battle, a: &Args) -> Val {
 /// `d[0]`: busted.
 pub fn iceface_start(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
-    if b.effective_weather() == cn::HAIL && b.p(p).species == sp::EISCUENOICE {
+    if matches!(b.effective_weather(), cn::HAIL | cn::SNOWSCAPE) && b.p(p).species == sp::EISCUENOICE {
         add!(b, "|-activate|{}|ability: Ice Face", b.nm(p));
         b.stm().d[0] = 0;
         b.forme_change(p, sp::EISCUE, b.effect, true, "");
@@ -65,7 +65,7 @@ pub fn iceface_weather_change(b: &mut Battle, a: &Args) -> Val {
     if matches!(a.fx.e, e if e == Eff::ab(ab::AIRLOCK) || e == Eff::ab(ab::CLOUDNINE)) || b.p(p).hp == 0 {
         return Val::U;
     }
-    if b.effective_weather() == cn::HAIL && b.p(p).species == sp::EISCUENOICE {
+    if matches!(b.effective_weather(), cn::HAIL | cn::SNOWSCAPE) && b.p(p).species == sp::EISCUENOICE {
         add!(b, "|-activate|{}|ability: Ice Face", b.nm(p));
         b.stm().d[0] = 0;
         b.forme_change(p, sp::EISCUE, b.effect, true, "");

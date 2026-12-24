@@ -115,12 +115,10 @@ pub fn pickup_residual(b: &mut Battle, a: &Args) -> Val {
     b.set_item(p, i, NONE, Fx::NONE);
     Val::U
 }
+/// (Tera Blast too, but only for a user that Terastallized.)
 /// The moves an ability leaves their type: Z-Moves with power, and those in `keep` unless they are Max Moves.
 pub fn keeps_type(b: &mut Battle, a: &Args, keep: &[u16]) -> bool {
     let k = *b.m(a.fx.m);
-    if k.id == mv::TERABLAST {
-        b.stop("not ported: engine.Terastallize, Tera Blast");
-    }
     let max = b.active_move != NOMV && b.m(b.active_move).is(mp::IS_MAX);
     (keep.contains(&k.id) && !max) || (k.is(mp::IS_Z) && k.cat != Cat::Status)
 }

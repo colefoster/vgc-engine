@@ -107,7 +107,7 @@ pub fn custapberry_custap(b: &mut Battle, a: &Args) -> Val {
 /// `pokemon.abilityState.gluttony` is `ability_state.d[0]`; Gluttony's own handlers set it.
 pub fn custapberry_fractional_priority(b: &mut Battle, a: &Args) -> Val {
     let k = *b.p(a.target);
-    if b.mc(a) == Cat::Status && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
+    if super::super::abilities::p::is_status(b, a) && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
         return Val::U;
     }
     let (hp, max) = (k.hp as f64, k.maxhp as f64);

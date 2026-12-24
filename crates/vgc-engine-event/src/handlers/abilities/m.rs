@@ -295,9 +295,8 @@ pub fn mindseye_modify_move(b: &mut Battle, a: &Args) -> Val {
     super::s::scrappy_modify_move(b, a)
 }
 //= 8ec6d324 ability:myceliummight.onFractionalPriority
-/// Recharge has no category.
 pub fn myceliummight_fractional_priority(b: &mut Battle, a: &Args) -> Val {
-    if b.mc(a) == Cat::Status && b.m(a.fx.m).id != mv::NONE { Val::N(-0.1) } else { Val::U }
+    if super::p::is_status(b, a) { Val::N(-0.1) } else { Val::U }
 }
 //= ac83ed7a ability:myceliummight.onModifyMove
 pub fn myceliummight_modify_move(b: &mut Battle, a: &Args) -> Val {

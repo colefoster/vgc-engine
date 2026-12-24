@@ -232,11 +232,12 @@ pub fn shedskin_residual(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+/// `move.hasSheerForceBoost`: stronger with Sheer Force, and nothing is lost (gen 9).
+const BOOSTED: [u16; 2] = [mv::ELECTROSHOT, mv::ORDERUP];
 //= f0d50c2f ability:sheerforce.onModifyMove
-/// `hasSheerForceBoost` is on two moves of gen 9 only.
 pub fn sheerforce_modify_move(b: &mut Battle, a: &Args) -> Val {
     let k = b.mm(a.fx.m);
-    if k.secs.is_some() {
+    if k.secs.is_some() && !BOOSTED.contains(&k.id) {
         k.secs = None;
         k.self_ = None;
         if k.id == mv::CLANGOROUSSOULBLAZE {
@@ -248,7 +249,7 @@ pub fn sheerforce_modify_move(b: &mut Battle, a: &Args) -> Val {
 }
 //= 2562dd33 ability:sheerforce.onBasePower
 pub fn sheerforce_base_power(b: &mut Battle, a: &Args) -> Val {
-    if b.m(a.fx.m).sheer_force { b.chain_modify(5325.0, 4096.0) } else { Val::U }
+    if b.m(a.fx.m).sheer_force || BOOSTED.contains(&b.m(a.fx.m).id) { b.chain_modify(5325.0, 4096.0) } else { Val::U }
 }
 //= a12fa872 ability:shielddust.onModifySecondaries
 pub fn shielddust_modify_secondaries(b: &mut Battle, _: &Args) -> Val {
