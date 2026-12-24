@@ -35,8 +35,8 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 | Champions OU | 724 | 724 | 724 | 0 | 0 | 0 | 0 | 17 | 383/383 | `champions` |
 | Champions UU | 664 | 664 | 664 | 0 | 0 | 0 | 0 | 14 | 383/383 | `champions` |
 | Champions Draft | 739 | 739 | 739 | 0 | 0 | 0 | 0 | 17 | 383/383 | `champions` |
-| Champions National Dex | 1102 | 0 | | | | | 1102 | | | not recorded |
-| Champions NatDex Draft | 1137 | 0 | | | | | 1137 | | | not recorded |
+| Champions National Dex | 1102 | 278 | 1074 | 0 | 19 | 5 | 4 | 0 | 181/675 | `champions-natdex` |
+| Champions NatDex Draft | 1137 | 290 | 1108 | 0 | 19 | 5 | 5 | 0 | 181/675 | `champions-natdex` |
 | Champions Doubles OU | 736 | 736 | 736 | 0 | 0 | 0 | 0 | 719 | 383/383 | `champions` |
 | Champions 4v4 Doubles Draft | 748 | 748 | 748 | 0 | 0 | 0 | 0 | 731 | 383/383 | `champions` |
 | Champions 4v4 Doubles UU | 668 | 668 | 668 | 0 | 0 | 0 | 0 | 0 | 283/283 | `champions-regmb` |
@@ -49,8 +49,8 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 | Gen 6 clause mods | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
 | Gen 7 clause mods | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
 | Gen 8 clause mods | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
-| Gen 9 clause mods | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
-| Champions Draft clause mods | 1 | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
+| Gen 9 clause mods | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
+| Champions Draft clause mods | 1 | 1 | 1 | 0 | 0 | 0 | 0 | 0 | 0/0 | `clauses` |
 
 ## By row
 
@@ -64,37 +64,37 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 
 ### Gen 3 singles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 425
 - No effect, no code (4): runaway, illuminate, pickup, stench
 - Handlers never shown in `gen3` (37): damp.onAnyDamage, immunity.onUpdate, magmaarmor.onUpdate, oblivious.onTryHit, oblivious.onUpdate, vitalspirit.onUpdate, waterveil.onUpdate, item:aguavberry.onTryEatItem, item:figyberry.onTryEatItem, item:iapapaberry.onTryEatItem, item:magoberry.onTryEatItem, item:mail.onTakeItem, item:mentalherb.fling.effect, item:oranberry.onTryEatItem, item:sitrusberry.onTryEatItem, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:whiteherb.onResidual, item:wikiberry.onTryEatItem, batonpass.self.onHit, foresight.onTryHit, furycutter.onHit, helpinghand.condition.onRestart, hiddenpower.onModifyType, iceball.condition.onResidual, iceball.onAfterMove, odorsleuth.onTryHit, rapidspin.onAfterHit, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, secretpower.onModifyMove, splash.onTry, torment.condition.onEnd, toxic.condition.onSourceAccuracy, toxic.condition.onSourceInvulnerability, weatherball.onModifyType
 
 ### Gen 4 singles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 584
 - No effect, no code (5): runaway, illuminate, pickup, stench, honeygather
 - Handlers never shown in `gen4` (49): angerpoint.onAfterSubDamage, damp.onAnyDamage, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, magicguard.onSetStatus, magmaarmor.onUpdate, minus.onModifySpA, slowstart.onModifySpA, vitalspirit.onUpdate, waterveil.onUpdate, item:aguavberry.onTryEatItem, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:magoberry.onTryEatItem, item:mentalherb.fling.effect, item:micleberry.condition.onSourceAccuracy, item:oranberry.onTryEatItem, item:sitrusberry.onTryEatItem, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:whiteherb.onResidual, item:wikiberry.onTryEatItem, batonpass.self.onHit, chatter.onModifyMove, foresight.onTryHit, gastroacid.condition.onCopy, gravity.condition.onModifyMove, healblock.condition.onModifyMove, helpinghand.condition.onRestart, iceball.condition.onResidual, iceball.onAfterMove, lunardance.condition.onStart, magnetrise.condition.onImmunity, magnetrise.onTry, odorsleuth.onTryHit, powertrick.condition.onCopy, rapidspin.onAfterHit, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, secretpower.onModifyMove, splash.onTry, torment.condition.onEnd, toxic.condition.onSourceAccuracy, toxic.condition.onSourceInvulnerability
 
 ### Gen 5 singles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 719
 - No effect, no code (3): runaway, illuminate, honeygather
 - Handlers never shown in `gen5` (68): damp.onAnyDamage, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, limber.onUpdate, magmaarmor.onUpdate, naturalcure.onCheckShow, normalize.onModifyMove, oblivious.onUpdate, owntempo.onUpdate, slowstart.onModifySpA, snowcloak.onImmunity, vitalspirit.onUpdate, waterveil.onUpdate, item:aguavberry.onTryEatItem, item:choicescarf.onStart, item:choicespecs.onStart, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:mentalherb.fling.effect, item:oranberry.onTryEatItem, item:sitrusberry.onTryEatItem, item:whiteherb.onAnyAfterMega, item:wikiberry.onTryEatItem, allyswitch.condition.onRestart, allyswitch.condition.onStart, batonpass.self.onHit, chatter.onModifyMove, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.condition.onSideStart, firepledge.onPrepareHit, foresight.onTryHit, fusionflare.onBasePower, gastroacid.condition.onCopy, grasspledge.condition.onSideEnd, grasspledge.onModifyMove, gravity.condition.onModifyMove, healblock.condition.onModifyMove, helpinghand.condition.onRestart, iceball.condition.onResidual, iceball.onAfterMove, magnetrise.condition.onImmunity, miracleeye.condition.onNegateImmunity, odorsleuth.onTryHit, powertrick.condition.onCopy, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, secretpower.onModifyMove, skydrop.condition.onAnyBasePower, skydrop.condition.onAnyDragOut, skydrop.condition.onRedirectTarget, smackdown.condition.onRestart, splash.onTry, telekinesis.condition.onImmunity, telekinesis.condition.onUpdate, telekinesis.onTry, toxic.condition.onSourceAccuracy, toxic.condition.onSourceInvulnerability, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, wonderroom.condition.onModifyMove
 
 ### Gen 6 singles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 805
 - No effect, no code (3): runaway, illuminate, honeygather
 - Handlers never shown in `gen6` (63): damp.onAnyDamage, illusion.onBeforeSwitchIn, illusion.onFaint, insomnia.onTryAddVolatile, insomnia.onUpdate, klutz.onStart, limber.onUpdate, magmaarmor.onUpdate, naturalcure.onCheckShow, normalize.onModifyMove, oblivious.onImmunity, slowstart.onModifySpA, vitalspirit.onUpdate, waterveil.onUpdate, item:choicescarf.onStart, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:magoberry.onTryEatItem, item:mentalherb.fling.effect, item:oranberry.onTryEatItem, item:whiteherb.fling.effect, item:whiteherb.onResidual, item:wikiberry.onTryEatItem, allyswitch.condition.onRestart, allyswitch.condition.onStart, batonpass.self.onHit, firepledge.condition.onSideEnd, firepledge.onModifyMove, foresight.onTryHit, fusionbolt.onBasePower, gastroacid.condition.onCopy, grasspledge.condition.onModifySpe, grasspledge.condition.onSideEnd, grasspledge.condition.onSideStart, grasspledge.onPrepareHit, gravity.condition.onModifyMove, happyhour.onTryHit, helpinghand.condition.onRestart, iceball.condition.onResidual, iceball.onAfterMove, kingsshield.condition.onHit, magnetrise.condition.onImmunity, miracleeye.onTryHit, odorsleuth.onTryHit, powertrick.condition.onCopy, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, skydrop.condition.onAnyBasePower, skydrop.condition.onAnyDragOut, skydrop.condition.onRedirectTarget, spikyshield.condition.onHit, splash.onTry, telekinesis.condition.onImmunity, telekinesis.condition.onUpdate, telekinesis.onTry, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, waterpledge.onPrepareHit, wonderroom.condition.onModifyMove
 
 ### Gen 7 singles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 938
 - No effect, no code (3): runaway, illuminate, honeygather
 - Handlers never shown in `gen7` (66): damp.onAnyDamage, flowerveil.onAllyTryAddVolatile, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, limber.onUpdate, naturalcure.onCheckShow, oblivious.onUpdate, owntempo.onUpdate, snowcloak.onImmunity, vitalspirit.onUpdate, waterveil.onUpdate, item:aguavberry.onTryEatItem, item:choiceband.onStart, item:choicespecs.onStart, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:leppaberry.onUpdate, item:magoberry.onTryEatItem, item:mentalherb.fling.effect, item:oranberry.onTryEatItem, item:sitrusberry.onTryEatItem, item:whiteherb.onAnyAfterMega, allyswitch.condition.onRestart, allyswitch.condition.onStart, banefulbunker.condition.onHit, batonpass.self.onHit, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.condition.onSideStart, firepledge.onModifyMove, firepledge.onPrepareHit, foresight.onTryHit, gastroacid.condition.onCopy, grasspledge.condition.onSideEnd, grasspledge.onPrepareHit, gravity.condition.onModifyMove, happyhour.onTryHit, helpinghand.condition.onRestart, iceball.condition.onResidual, iceball.onAfterMove, magnetrise.condition.onImmunity, odorsleuth.onTryHit, pollenpuff.onTryMove, powertrick.condition.onCopy, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, skydrop.condition.onAnyBasePower, skydrop.condition.onAnyDragOut, skydrop.condition.onRedirectTarget, spikyshield.condition.onHit, splash.onTry, splinteredstormshards.onAfterSubDamage, telekinesis.condition.onImmunity, telekinesis.condition.onUpdate, telekinesis.onTry, throatchop.condition.onModifyMove, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, waterpledge.condition.onSideStart, waterpledge.onModifyMove, wonderroom.condition.onModifyMove
 
 ### Gen 8 singles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 934
 - No effect, no code (4): runaway, illuminate, honeygather, ballfetch
 - Handlers never shown in `gen8` (70): damp.onAnyDamage, flowerveil.onAllyTryAddVolatile, gorillatactics.onBeforeMove, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onTryAddVolatile, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, limber.onUpdate, naturalcure.onCheckShow, oblivious.onImmunity, oblivious.onUpdate, ripen.onChangeBoost, soundproof.onAllyTryHitSide, vitalspirit.onUpdate, waterbubble.onUpdate, waterveil.onUpdate, item:aguavberry.onTryEatItem, item:choiceband.onStart, item:deepseascale.onModifySpD, item:deepseatooth.onModifySpA, item:ejectpack.onAnyAfterMega, item:ejectpack.onEnd, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:magoberry.onTryEatItem, item:mentalherb.fling.effect, item:oranberry.onTryEatItem, item:sitrusberry.onTryEatItem, item:utilityumbrella.onStart, item:whiteherb.onAnyAfterMega, item:wikiberry.onTryEatItem, allyswitch.condition.onRestart, allyswitch.condition.onStart, banefulbunker.condition.onHit, batonpass.self.onHit, encore.condition.onResidual, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.onPrepareHit, fusionbolt.onBasePower, fusionflare.onBasePower, gastroacid.condition.onCopy, gmaxsnooze.onAfterSubDamage, grasspledge.onModifyMove, gravity.condition.onModifyMove, happyhour.onTryHit, helpinghand.condition.onRestart, kingsshield.condition.onHit, magnetrise.condition.onImmunity, obstruct.condition.onHit, pollenpuff.onTryMove, powertrick.condition.onCopy, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, shellsidearm.onPrepareHit, spikyshield.condition.onHit, splash.onTry, steelroller.onAfterSubDamage, throatchop.condition.onModifyMove, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, waterpledge.condition.onSideStart, waterpledge.onPrepareHit
 
@@ -106,32 +106,32 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 
 ### Gen 3 doubles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 425
 - No effect, no code (4): runaway, illuminate, pickup, stench
 
 ### Gen 4 doubles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 584
 - No effect, no code (5): runaway, illuminate, pickup, stench, honeygather
 
 ### Gen 5 doubles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 719
 - No effect, no code (3): runaway, illuminate, honeygather
 
 ### Gen 6 doubles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 805
 - No effect, no code (3): runaway, illuminate, honeygather
 
 ### Gen 7 doubles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 938
 - No effect, no code (3): runaway, illuminate, honeygather
 
 ### Gen 8 doubles
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 934
 - No effect, no code (4): runaway, illuminate, honeygather, ballfetch
 
 ### Gen 9 doubles
@@ -165,6 +165,21 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 ### Champions Draft
 
 
+### Champions National Dex
+
+- Failing (796): celebrate, confide, curse, cut, defensecurl, echoedvoice, falseswipe, grasspledge, growl, megadrain, mimic, protect, razorleaf, rocksmash, sludge, tackle, takedown, terablast, workup, acidspray, attract, bide, bind, captivate, doubleedge, endure, energyball, flash, frustration, gigadrain, grassknot, grassyglide, hiddenpower, ingrain, leafstorm, leechseed, lightscreen, mudslap, naturalgift, naturepower, petaldance, poisonpowder, powerwhip, rage, razorwind, reflect, rest, return, seedbomb, skullbash, sleeptalk, solarbeam, stringshot, substitute, sunnyday, swagger, sweetscent, synthesis, toxic, trailblaze, venoshock, weatherball, worryseed, roar, earthpower, earthquake, gigaimpact, hyperbeam, petalblizzard, stompingtantrum, terrainpulse, ember, firepledge, honeclaws, howl, leer, megapunch, metalclaw, rockslide, scratch, slash, smokescreen, swift, wingattack, acrobatics, aerialace, aircutter, bellydrum, dig, dragondance, dragonpulse, dragonrage, dragonrush, dragontail, dynamicpunch, firepunch, firespin, flameburst, flamecharge, flamethrower, flareblitz, focusblast, focuspunch, heatwave, inferno, overheat, poweruppunch, rocktomb, submission, temperflare, thunderpunch, airslash, brutalswing, defog, dualwingbeat, fly, heatcrash, hurricane, mysticalfire, ominouswind, scorchingsands, skydrop, brine, bubblebeam, confusion, mist, rollout, tailwhip, waterpledge, withdraw, aquajet, aquaring, aquatail, aurasphere, blizzard, bubble, chillingwater, dive, flail, flipturn, foresight, gyroball, hail, haze, icebeam, icepunch, icespinner, icywind, lifedew, liquidation, muddywater, mudsport, rapidspin, refresh, scald, shellsmash, surf, waterfall, waterpulse, waterspout, wavecrash, whirlpool, zenheadbutt, ironhead, darkpulse, flashcannon, signalbeam, smackdown, bugbite, dreameater, gust, psybeam, supersonic, teleport, infestation, pollenpuff, psychup, psywave, quiverdance, shadowball, silverwind, strugglebug, uturn, whirlwind, poisonsting, furyattack, screech, agility, crosspoison, doublehit, drillrun, endeavor, focusenergy, laserfocus, lunge, payback, pinmissile, pounce, skittersmack, throatchop, and 596 more
+- No scenario (4): embodyaspectteal, embodyaspectwellspring, embodyaspectcornerstone, teraformzero
+- No effect seen (19): helpinghand, dragoncheer, followme, ragepowder, afteryou, spotlight, friendguard, powerofalchemy, healer, curiousmedicine, telepathy, flowerveil, symbiosis, battery, receiver, powerspot, costar, commander, hospitality
+- No effect, no code (5): holdhands, coaching, aromaticmist, honeygather, ballfetch
+- Handlers never shown in `champions-natdex` (177): angershell.onTryEatItem, battery.onAllyBasePower, battlebond.onModifyMove, berserk.onTryEatItem, commander.onAnySwitchIn, commander.onStart, commander.onUpdate, costar.onStart, curiousmedicine.onStart, damp.onAnyDamage, embodyaspectcornerstone.onStart, embodyaspecthearthflame.onStart, embodyaspectteal.onStart, embodyaspectwellspring.onStart, flashfire.condition.onEnd, flowerveil.onAllyTryAddVolatile, flowerveil.onAllyTryBoost, friendguard.onAnyModifyDamage, gorillatactics.onBeforeMove, healer.onResidual, heatproof.onDamage, hospitality.onStart, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, lightningrod.onAnyRedirectTarget, magmaarmor.onUpdate, minus.onModifySpA, opportunist.onAnyAfterMega, opportunist.onAnyAfterTerastallization, opportunist.onEnd, pastelveil.onAnySwitchIn, pastelveil.onStart, pastelveil.onUpdate, plus.onModifySpA, powerofalchemy.onAllyFaint, powerspot.onAllyBasePower, purifyingsalt.onTryAddVolatile, quarkdrive.condition.onModifyDef, receiver.onAllyFaint, ripen.onSourceModifyDamage, sapsipper.onAllyTryHitSide, soundproof.onAllyTryHitSide, stormdrain.onAnyRedirectTarget, sturdy.onTryHit, symbiosis.onAllyAfterUseItem, telepathy.onTryHit, teraformzero.onAfterTerastallization, thermalexchange.onUpdate, vitalspirit.onSetStatus, vitalspirit.onUpdate, waterbubble.onUpdate, waterveil.onUpdate, windrider.onStart, item:aguavberry.onTryEatItem, item:blueorb.onTakeItem, item:choicescarf.onStart, item:choicespecs.onStart, item:ejectpack.onAnyAfterMega, item:ejectpack.onEnd, item:electricseed.onStart, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:ghostiumz.onTakeItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:loadeddice.onModifyMove, item:magoberry.onTryEatItem, item:mentalherb.fling.effect, item:mirrorherb.onAnyAfterMega, item:mirrorherb.onAnyAfterTerastallization, item:mirrorherb.onEnd, item:oranberry.onTryEatItem, item:psychicseed.onStart, item:sitrusberry.onTryEatItem, item:utilityumbrella.onStart, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:wikiberry.onTryEatItem, banefulbunker.condition.onHit, batonpass.onHit, batonpass.self.onHit, burningbulwark.condition.onHit, charge.condition.onMoveAborted, counter.condition.onRedirectTarget, curse.onModifyMove, dragoncheer.condition.onModifyCritRatio, dragoncheer.condition.onStart, fakeout.onTry, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.condition.onSideStart, firepledge.onModifyMove, firepledge.onPrepareHit, flameburst.onAfterSubDamage, flameburst.onHit, fly.condition.onSourceModifyDamage, followme.condition.onFoeRedirectTarget, followme.condition.onStart, foresight.onTryHit, fusionbolt.onBasePower, gastroacid.condition.onCopy, grassknot.onTryHit, grasspledge.condition.onModifySpe, grasspledge.condition.onSideEnd, grasspledge.condition.onSideStart, grasspledge.onModifyMove, grasspledge.onPrepareHit, gravity.condition.onBeforeMove, gravity.condition.onModifyMove, happyhour.onTryHit, healblock.condition.onModifyMove, heatcrash.onTryHit, heavyslam.onTryHit, helpinghand.condition.onBasePower, helpinghand.condition.onRestart, helpinghand.condition.onStart, helpinghand.onTryHit, iceball.condition.onResidual, iceball.onAfterMove, icespinner.onAfterSubDamage, ivycudgel.onPrepareHit, kingsshield.condition.onHit, lowkick.onTryHit, lunardance.onTryHit, magnetrise.condition.onImmunity, metalburst.onModifyTarget, miracleeye.onTryHit, mirrorcoat.condition.onRedirectTarget, mortalspin.onAfterSubDamage, obstruct.condition.onHit, odorsleuth.onTryHit, orderup.onAfterMoveSecondarySelf, pollenpuff.onHit, pollenpuff.onTryHit, pollenpuff.onTryMove, powershift.condition.onCopy, powertrick.condition.onCopy, ragepowder.condition.onFoeRedirectTarget, ragepowder.condition.onStart, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, silktrap.condition.onHit, skydrop.condition.onAnyBasePower, skydrop.condition.onAnyDragOut, skydrop.condition.onAnyInvulnerability, skydrop.condition.onRedirectTarget, smellingsalts.onHit, spikyshield.condition.onHit, splash.onTry, spotlight.condition.onFoeRedirectTarget, spotlight.condition.onStart, steelroller.onAfterSubDamage, stoneaxe.onAfterSubDamage, telekinesis.condition.onImmunity, telekinesis.condition.onUpdate, telekinesis.onTry, terablast.onModifyMove, terablast.onModifyType, terablast.onPrepareHit, terastarstorm.onModifyMove, terastarstorm.onModifyType, throatchop.condition.onModifyMove, torment.condition.onEnd, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, waterpledge.condition.onSideStart, waterpledge.onModifyMove, waterpledge.onPrepareHit
+
+### Champions NatDex Draft
+
+- Failing (818): celebrate, confide, curse, cut, defensecurl, echoedvoice, falseswipe, grasspledge, growl, megadrain, mimic, protect, razorleaf, rocksmash, sludge, tackle, takedown, terablast, workup, acidspray, attract, bide, bind, captivate, doubleedge, endure, energyball, flash, frustration, gigadrain, grassknot, grasswhistle, grassyglide, hiddenpower, ingrain, leafstorm, leechseed, lightscreen, mudslap, naturalgift, naturepower, petaldance, poisonpowder, powerwhip, rage, razorwind, reflect, rest, return, seedbomb, skullbash, sleeppowder, sleeptalk, solarbeam, stringshot, substitute, sunnyday, swagger, sweetscent, synthesis, toxic, trailblaze, venoshock, weatherball, worryseed, roar, earthpower, earthquake, gigaimpact, hyperbeam, petalblizzard, stompingtantrum, terrainpulse, ember, firepledge, honeclaws, howl, leer, megapunch, metalclaw, rockslide, scratch, slash, smokescreen, swift, wingattack, acrobatics, aerialace, aircutter, bellydrum, dig, dragondance, dragonpulse, dragonrage, dragonrush, dragontail, dynamicpunch, firepunch, firespin, flameburst, flamecharge, flamethrower, flareblitz, focusblast, focuspunch, heatwave, inferno, overheat, poweruppunch, rocktomb, submission, temperflare, thunderpunch, airslash, brutalswing, defog, dualwingbeat, fly, heatcrash, hurricane, mysticalfire, ominouswind, scorchingsands, skydrop, brine, bubblebeam, confusion, mist, rollout, tailwhip, waterpledge, withdraw, aquajet, aquaring, aquatail, aurasphere, blizzard, bubble, chillingwater, dive, flail, flipturn, foresight, gyroball, hail, haze, icebeam, icepunch, icespinner, icywind, lifedew, liquidation, muddywater, mudsport, rapidspin, refresh, scald, shellsmash, surf, waterfall, waterpulse, waterspout, wavecrash, whirlpool, zenheadbutt, ironhead, darkpulse, flashcannon, signalbeam, smackdown, bugbite, dreameater, gust, psybeam, supersonic, teleport, batonpass, infestation, pollenpuff, psychup, psywave, quiverdance, shadowball, silverwind, strugglebug, uturn, whirlwind, poisonsting, furyattack, screech, agility, crosspoison, doublehit, drillrun, endeavor, focusenergy, laserfocus, lunge, payback, pinmissile, and 618 more
+- No scenario (5): embodyaspectteal, embodyaspectwellspring, embodyaspecthearthflame, embodyaspectcornerstone, teraformzero
+- No effect seen (19): helpinghand, dragoncheer, followme, ragepowder, afteryou, spotlight, friendguard, powerofalchemy, healer, curiousmedicine, telepathy, flowerveil, symbiosis, battery, receiver, powerspot, costar, commander, hospitality
+- No effect, no code (5): holdhands, coaching, aromaticmist, honeygather, ballfetch
+
 ### Champions Doubles OU
 
 
@@ -176,44 +191,42 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 
 ### Gen 1 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 2
 
 ### Gen 2 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 2
 
 ### Gen 3 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 2
 
 ### Gen 4 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 1
 
 ### Gen 4 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 1
 
 ### Gen 5 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 1
 
 ### Gen 6 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 1
 
 ### Gen 7 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 1
 
 ### Gen 8 clause mods
 
-- Not run on an engine since the scenarios were recorded.
+- Failing: all 1
 
 ### Gen 9 clause mods
 
-- Not run on an engine since the scenarios were recorded.
 
 ### Champions Draft clause mods
 
-- Not run on an engine since the scenarios were recorded.

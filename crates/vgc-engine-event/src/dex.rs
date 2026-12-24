@@ -439,6 +439,8 @@ pub struct Dex {
     /// Handlers without a Rust function: (source hash, `not ported: effect.callback (hash)`).
     pub missing: Vec<(u32, String)>,
     pub empty: EffData,
+    /// The moves Metronome can call before what its handler leaves out, by number.
+    pub metronome: Vec<u16>,
 }
 
 /// Gen 9 whole, then each older generation as changes to the next newer one.
@@ -899,5 +901,8 @@ fn build(v: &Value) -> Dex {
         banned_abilities: f["noab"].as_array().into_iter().flatten().filter_map(|a| abil.get(a.as_str()?).copied()).collect(),
     });
     let formats = formats.collect();
-    Dex { scripts: crate::gens::scripts(gen_), gen_, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default() }
+    let called = |i: &u16| moves[*i as usize].flag(mf::METRONOME) && !moves[*i as usize].is(mp::NONSTANDARD);
+    let mut metronome: Vec<u16> = (1..moves.len() as u16).filter(called).collect();
+    metronome.sort_by_key(|&i| moves[i as usize].num);
+    Dex { scripts: crate::gens::scripts(gen_), gen_, metronome, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default() }
 }
