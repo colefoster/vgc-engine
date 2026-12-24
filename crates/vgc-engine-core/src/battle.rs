@@ -24543,7 +24543,7 @@ self.trigger_emergency_exits();
             }
             if m.is_powder && self.target_is_powder_immune(ts, tsl) {
                 hit[i] = false;
-                pmon!(self, "-immune", ts, tsl);
+                self.p_powder_immune(ts, tsl, m.name);
             } else if prankster && ts != us && self.side(ts).active_mon(tsl as usize).is_some_and(|d| {
                 let (types, n) = d.effective_types();
                 types[..n as usize].contains(&15)
@@ -35363,7 +35363,7 @@ self.trigger_emergency_exits();
                         for (i, &(ts, tslot)) in tgts.iter().take(ntgt).enumerate() {
                             if self.target_is_powder_immune(ts, tslot) {
                                 acc_hit[i] = false;
-                                pmon!(self, "-immune", ts, tslot);
+                                self.p_powder_immune(ts, tslot, m.name);
                             }
                         }
                     }
