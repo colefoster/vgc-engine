@@ -1423,11 +1423,13 @@ impl Battle {
             return;
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        // singleEvent('End') doesn't ask ignoringAbility: Neutralizing Gas doesn't stop these.
+        let flash_fire = crate::ability::current_ability(m) == data::ability_id::FLASHFIRE;
         match m.effective_ability_id() {
             // (Not on a faint: PS prints nothing there.)
             // Champions 1.3.0's Flash Fire has no End (`FLASH_FIRE_PERMANENT`).
-            data::ability_id::FLASHFIRE
-                if !fainting
+            _ if flash_fire
+                    && !fainting
                     && m.volatiles.get(crate::pokemon::VolatileKind::FlashFire).is_some_and(|v| v.payload != crate::pokemon::FLASH_FIRE_PERMANENT) =>
             {
                 pmon!(self, "-end", side, slot, "|ability: Flash Fire|[silent]");
