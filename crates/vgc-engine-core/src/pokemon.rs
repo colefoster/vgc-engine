@@ -457,6 +457,8 @@ pub enum VolatileKind {
     /// Uproar (data/moves.ts uproar condition), duration 3. Payload: remaining
     /// residuals. The move itself is locked through `lockin_turns`.
     Uproar,
+    /// Power Shift (data/moves.ts powershift): as Power Trick, its own volatile.
+    PowerShift,
 }
 
 fn no_metronome_move() -> u16 {
@@ -594,14 +596,26 @@ impl VolatileSet {
         true
     }
 
+    /// Close the gap at `i`, keeping the others' order: PS's `volatiles` is an
+    /// object, whose keys stay in insertion order, and that is the order a tied
+    /// residual sort starts from (sim/battle.ts findPokemonEventHandlers).
+    #[inline(always)]
+    fn take_out(&mut self, i: usize) {
+        let last = (self.len as usize - 1).min(self.items.len() - 1);
+        let mut j = i;
+        while j < last {
+            self.items[j] = self.items[j + 1];
+            j += 1;
+        }
+        self.items[last] = Volatile::default();
+        self.len -= 1;
+    }
+
     /// Remove a volatile by kind. No-op if absent.
     #[inline(always)]
     pub fn remove(&mut self, k: VolatileKind) {
         if let Some(i) = self.position(k) {
-            let last = self.len as usize - 1;
-            self.items[i] = self.items[last];
-            self.items[last] = Volatile::default();
-            self.len -= 1;
+            self.take_out(i);
             self.present &= !(1u64 << (k as u8));
         }
     }
@@ -625,10 +639,7 @@ impl VolatileSet {
                 self.items[i].turns_remaining -= 1;
                 if self.items[i].turns_remaining == 0 {
                     let dropped_kind = self.items[i].kind;
-                    let last = self.len as usize - 1;
-                    self.items[i] = self.items[last];
-                    self.items[last] = Volatile::default();
-                    self.len -= 1;
+                    self.take_out(i);
                     self.present &= !(1u64 << (dropped_kind as u8));
                     continue;
                 }
@@ -2055,11 +2066,13 @@ impl Pokemon {
     /// Trick ...): a Mega Stone this mon Mega Evolves with, or has Mega
     /// Evolved with. PS data/items.ts mega stones `onTakeItem`: blocked when
     /// the holder's species is a key or a value of `item.megaStone`.
+    /// It reads baseSpecies: a transformed mon's own species counts.
     pub fn holds_own_mega_stone(&self) -> bool {
+        let own = self.mega_check_species();
         self.item_id != u16::MAX
             && data::MEGA_STONES.iter().any(|m| {
                 m.item_id == self.item_id
-                    && (m.base_species_id == self.species_id || m.mega_species_id == self.species_id)
+                    && (m.base_species_id == own || m.mega_species_id == own)
             })
     }
 
@@ -3030,6 +3043,14 @@ impl Pokemon {
     #[inline]
     pub fn helping_handed_this_turn(&self) -> bool {
         self.volatiles.has(VolatileKind::HelpingHand)
+    }
+
+    /// Another Helping Hand on this mon this turn: ×1.5 more, held as a count
+    /// (data/moves.ts helpinghand onRestart `multiplier *= 1.5`; Instruct
+    /// repeats the move).
+    pub fn stack_helping_hand(&mut self) {
+        let n = self.volatiles.get(VolatileKind::HelpingHand).map_or(0, |v| v.payload);
+        self.volatiles.add(Volatile { kind: VolatileKind::HelpingHand, turns_remaining: 0, payload: n + 1 });
     }
 
     /// Set or clear the Helping Hand volatile. Setting to `true` adds a

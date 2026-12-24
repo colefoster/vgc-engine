@@ -735,7 +735,7 @@ impl Battle {
                     slot: i as u8,
                     // Transform gives every copied move 5 / 5 PP (sim/pokemon.ts
                     // transformInto: `maxpp: moveSlot.maxpp === 1 ? 1 : 5` in gen 5+).
-                    pp: Some((m.pp[i], if m.transform_base.is_some() { m.max_pp(i).min(5) } else { m.max_pp(i) })),
+                    pp: Some((m.pp[i], if m.transform_base.is_some() { data::MOVES[mv as usize].pp.min(5) } else { m.max_pp(i) })),
                     target: Some(target),
                     disabled,
                     really_disabled: dis.is_some(),

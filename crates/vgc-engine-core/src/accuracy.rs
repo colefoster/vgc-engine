@@ -98,6 +98,8 @@ pub(crate) fn effective_accuracy_at(
     let weather_for_acc =
         battle.effective_weather_for(tside, tslot);
     let base_acc: u8 = match move_id {
+        // Mega Sol: a move of its holder sees sun (sim/pokemon.ts effectiveWeather).
+        data::move_id::HURRICANE | data::move_id::THUNDER if attacker_ability_id == data::ability_id::MEGASOL => 50,
         data::move_id::HURRICANE | data::move_id::THUNDER => match weather_for_acc {
             crate::weather::Weather::Rain => 255,
             crate::weather::Weather::Sun => 50,
@@ -211,7 +213,10 @@ pub(crate) fn effective_accuracy_at(
     // illuminate onModifyMove; data/moves.ts darkestlariat et al.).
     let acc_stage = if def_ability == data::ability_id::UNAWARE { 0 } else { attacker.boosts[5] as i32 };
     let eva_stage = if crate::damage::ignores_defensive_boosts(move_id)
-        || matches!(atk_ability, data::ability_id::KEENEYE | data::ability_id::ILLUMINATE | data::ability_id::MINDSEYE | data::ability_id::UNAWARE)
+        || atk_ability == data::ability_id::UNAWARE
+        // A future move lands without a ModifyMove event (data/conditions.ts futuremove onEnd).
+        || (matches!(atk_ability, data::ability_id::KEENEYE | data::ability_id::ILLUMINATE | data::ability_id::MINDSEYE)
+            && !matches!(move_id, data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE))
     {
         0
     } else {

@@ -332,9 +332,9 @@ pub fn on_after_damage(
         crate::ability::trace_update(battle, side, slot);
     }
     hp_berries_on_update(battle, side, slot, rng);
-    // The Update before runSwitch sees no status yet: the engine has applied the
-    // hazards, whose handlers PS runs in runSwitch (sim/battle-actions.ts).
-    if battle.unnerve_unstarted == 0 {
+    // The Update before runSwitch sees no new status on a newcomer: the engine has
+    // applied the hazards, whose handlers PS runs in runSwitch (sim/battle-actions.ts).
+    if battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0 {
         on_update_cures(battle, side, slot);
     }
 }
@@ -2087,6 +2087,9 @@ pub(crate) fn try_consume_eject_button(
         // after the move (sim/battle.ts runAction -> makeRequest('switch')).
         // With decision phases the caller's queued pick is honoured.
         if phases {
+            // useItem's AfterUseItem: the holder's Unburden doubles the Speed its
+            // switch action sorts on.
+            t.unburden_active |= t.effective_ability_id() == data::ability_id::UNBURDEN;
             t.set_pending_forced_switch();
             return true;
         }

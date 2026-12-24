@@ -261,6 +261,15 @@ impl Battle {
         }
     }
 
+    /// illusion onDamagingHit: a holder that Mega Evolved in disguise has another
+    /// ability, and keeps the disguise (sim/pokemon.ts formeChange).
+    #[inline(always)]
+    pub(crate) fn p_illusion_hit(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.illusion != 255 && m.ability_id == crate::data::ability_id::ILLUSION) {
+            self.p_illusion_break(side, slot);
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_illusion_break_cold(&mut self, side: SideRef, slot: u8) {
@@ -1587,7 +1596,7 @@ impl Battle {
         let own_block = blocks || weather_block;
         let grass = {
             let (t, n) = m.effective_types();
-            t[..n as usize].contains(&4)
+            t[..n as usize].contains(&4) || m.added_type == 4
         };
         // The target's own handler and an ally's veil sort by their holders'
         // Speed (sim/battle.ts comparePriority); a tie keeps the veil first.
@@ -1975,12 +1984,13 @@ impl Battle {
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         let ab = m.effective_ability_id();
-        let amulet = m.item_id == data::item_id::CLEARAMULET;
+        let amulet = m.effective_item_id() == data::item_id::CLEARAMULET;
         let mut blocked = [false; 8];
         for (b, &st) in blocked.iter_mut().zip(stats) {
             *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
         }
-        if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
+        if !blocked.contains(&true) {
+        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
             self.p_unboost_fail(side, slot, ab, 0);
         } else if amulet {
             let of = self.p_ident(side, slot);
@@ -2179,7 +2189,8 @@ impl Battle {
                 let r = self.resolve_targets(side, slot, move_id, attacker, m, crate::battle::TargetBuf::single(t));
                 if r.len() == 1 {
                     if r[0] != t {
-                        let ab = self.side(r[0].0).active_mon(r[0].1 as usize).map_or(0, |x| x.effective_ability_id());
+                        // A Follow Me user drew it for that, whatever its ability.
+                        let ab = self.side(r[0].0).active_mon(r[0].1 as usize).filter(|x| !x.redirecting_this_turn()).map_or(0, |x| x.effective_ability_id());
                         if matches!(ab, data::ability_id::LIGHTNINGROD | data::ability_id::STORMDRAIN) {
                             rod = Some((r[0].0, r[0].1, ab));
                         }
@@ -2298,6 +2309,21 @@ impl Battle {
     pub(crate) fn p_action_end(&mut self) {
         if self.protocol.log().is_some() {
             self.p_action_end_cold();
+        }
+    }
+
+    /// An Unnerve user its own Life Orb took down faints before the Update that eats
+    /// the Berry it held back (sim/battle-actions.ts runMove's faintMessages).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_unnerve_user_down(&mut self) {
+        let down = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..self.format().active_count()).any(|sl| {
+                self.side(s).active_mon(sl).is_some_and(|m| m.current_hp == 0 && crate::ability::unnerves(m.effective_ability_id()))
+            })
+        });
+        if down {
+            self.p_action_end();
         }
     }
 

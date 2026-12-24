@@ -171,7 +171,8 @@ pub(crate) fn blocks_opposing_stat_drop(mon: &crate::pokemon::Pokemon) -> bool {
     ) {
         return true;
     }
-    mon.item_id == data::item_id::CLEARAMULET
+    // Contrary turns the drop into a boost first (onChangeBoost).
+    mon.effective_item_id() == data::item_id::CLEARAMULET && ab != data::ability_id::CONTRARY
 }
 
 /// Per-stat extension of `blocks_opposing_stat_drop`. Covers the
@@ -195,8 +196,9 @@ pub(crate) fn blocks_move_stat_drop(
     stat_idx: u8,
 ) -> bool {
     if breaks_mold {
-        return mon.effective_ability_id() == data::ability_id::FULLMETALBODY
-            || mon.item_id == data::item_id::CLEARAMULET;
+        return mon.boosts[stat_idx as usize] > -6
+            && (mon.effective_ability_id() == data::ability_id::FULLMETALBODY
+                || mon.effective_item_id() == data::item_id::CLEARAMULET);
     }
     blocks_opposing_stat_drop_for(mon, stat_idx)
 }
@@ -205,6 +207,11 @@ pub(crate) fn blocks_opposing_stat_drop_for(
     mon: &crate::pokemon::Pokemon,
     stat_idx: u8,
 ) -> bool {
+    // TryBoost sees the capped change (sim/battle.ts boost, getCappedBoost): a
+    // stat at -6 has no drop left to veto.
+    if mon.boosts[stat_idx as usize] <= -6 {
+        return false;
+    }
     if blocks_opposing_stat_drop(mon) {
         return true;
     }
@@ -764,7 +771,8 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 on_item_consumed(battle, opp, s);
             }
         };
-        if blocks_intimidate(target_ability) {
+        // Every veto tests the capped `boost.atk`: 0 at the floor (sim/battle.ts boost).
+        if blocks_intimidate(target_ability) && !floored {
             // Guard Dog (PS `data/abilities.ts:guarddog` onTryBoost) vetoes the
             // Atk drop AND grants the holder +1 Atk.
             if target_ability == data::ability_id::GUARDDOG {
@@ -779,9 +787,9 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // Clear Amulet (held item) also vetoes Intimidate's atk drop
         // (PS `data/items.ts:clearamulet` onTryBoost).
         let amulet = battle.side(opp).active_mon(s as usize)
-            .map(|m| m.item_id == data::item_id::CLEARAMULET)
+            .map(|m| m.effective_item_id() == data::item_id::CLEARAMULET)
             .unwrap_or(false);
-        if amulet {
+        if amulet && !floored && target_ability != data::ability_id::CONTRARY {
             if battle.plog() {
                 let of = battle.p_ident(opp, s);
                 pmon!(battle, "-fail", opp, s, "|unboost|[from] item: Clear Amulet|[of] {of}");
@@ -806,9 +814,19 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
             battle.apply_boosts(opp, s, &[(4, 1)], opp, s);
         }
     }
-    for s in 0..n {
-        if battle.side(opp).active_mon(s as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
-            crate::item::try_consume_white_herb(battle, opp, s);
+    white_herbs_after_ability(battle, opp);
+}
+
+/// White Herb's onAnySwitchIn for the foes of the ability that just lowered them,
+/// fastest first (data/items.ts whiteherb; sim/battle.ts fieldEvent's sort).
+fn white_herbs_after_ability(battle: &mut Battle, side: SideRef) {
+    let holds = |b: &Battle, s: u8| b.side(side).active_mon(s as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB);
+    let n = battle.format().active_count() as u8;
+    let second_first = n > 1 && holds(battle, 0) && holds(battle, 1) && battle.handler_speed(side, 1) > battle.handler_speed(side, 0);
+    for i in 0..n {
+        let s = if second_first { 1 - i } else { i };
+        if holds(battle, s) {
+            crate::item::try_consume_white_herb(battle, side, s);
         }
     }
 }
@@ -972,7 +990,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.sync_weather_terrain_cache();
         battle.refresh_forecast_formes();
     }
-    if ability_id == data::ability_id::MIMICRY && battle.terrain != crate::terrain::Terrain::None {
+    // mimicry onStart is its onTerrainChange: with no terrain, a holder that got it by
+    // Skill Swap returns to its species' types (data/abilities.ts mimicry).
+    if ability_id == data::ability_id::MIMICRY {
         battle.apply_mimicry(side, slot);
     }
     // Forecast — a Castform switching into existing weather adopts the
@@ -1560,6 +1580,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-ability", side, slot, "|Supersweet Syrup");
             let opp = side.opposing();
             let n = battle.format().active_count() as u8;
+            // White Herb's onAnySwitchIn waits for the whole ability (data/items.ts whiteherb).
+            let deferred = std::mem::replace(&mut battle.defer_white_herb, true);
             for s in 0..n {
                 let alive = battle.side(opp).active_mon(s as usize).is_some_and(|t| t.is_alive());
                 let drop = battle.side(opp).active_mon(s as usize).is_some_and(|t| {
@@ -1584,6 +1606,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                     battle.apply_foe_stat_drop(opp, s, &[6], -1, side, slot);
                 }
             }
+            battle.defer_white_herb = deferred;
+            white_herbs_after_ability(battle, opp);
         }
     }
 
@@ -2971,7 +2995,8 @@ pub(crate) fn on_damaging_hit_parts(
     // attacker). Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Spicy_Spray_(Ability)>.
     if ability_id == data::ability_id::SPICYSPRAY {
-        let attacker_alive = battle
+        // A Final Gambit user is at 0 HP by now (its damageCallback).
+        let attacker_alive = move_id != data::move_id::FINALGAMBIT && battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
             .is_some_and(|a| a.is_alive());
@@ -3340,8 +3365,11 @@ pub(crate) fn on_damaging_hit_parts(
             // skillSwap's End for the lost abilities (sim/battle.ts skillSwap).
             battle.p_swap_end_lines(attacker_side, attacker_slot, attacker_id);
             // battle.skillSwap ends with singleEvent('Start') for each new ability.
+            // The hit holds the PRNG: a Start that draws (Forewarn, Trace) needs it back.
+            std::mem::swap(battle.rng_mut(), rng);
             on_start(battle, target_side, target_slot);
             on_start(battle, attacker_side, attacker_slot);
+            std::mem::swap(battle.rng_mut(), rng);
             // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
             if attacker_id == data::ability_id::BERSERK && target_alive && !sheer_force {
                 berserk_after_move_secondary(battle, target_side, target_slot);
@@ -3462,7 +3490,7 @@ fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, targe
 /// `!target.side.foePokemonLeft()` at a move's AfterMoveSecondary: the hit
 /// loop's resolveFaints already took every foe down, so boost() returns false
 /// before the ability announces (sim/battle.ts boost).
-fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
+pub(crate) fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
     battle.side(side.opposing()).team.iter().all(|m| !m.is_alive())
 }
 
@@ -3485,6 +3513,25 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
         // Berserk self-boost (+1 SpA) on crossing 50%.
         battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
         battle.p_key_restore(saved);
+    }
+}
+
+/// onAlly handlers include the user's own (sim/battle.ts findPokemonEventHandlers):
+/// a recipient with Symbiosis too, slower than its donor, takes the item it just
+/// got from itself and gives it back (data/abilities.ts symbiosis).
+#[inline(never)]
+fn symbiosis_to_self(battle: &mut Battle, side: SideRef, slot: u8, donor: u8, item: u16) {
+    let own = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+        m.is_alive() && m.item_id == item && m.effective_ability_id() == data::ability_id::SYMBIOSIS
+    });
+    let (d, r) = (battle.handler_speed(side, donor), battle.handler_speed(side, slot));
+    if !own || d < r || (d == r && donor > slot) {
+        return;
+    }
+    battle.p_air_balloon(side, slot);
+    if battle.plog() {
+        let of = battle.p_ident(side, slot);
+        pmon!(battle, "-activate", side, slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[item as usize].name);
     }
 }
 
@@ -3569,6 +3616,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);
             }
+            symbiosis_to_self(battle, side, slot, partner_slot, partner_item);
             break;
         }
     }
