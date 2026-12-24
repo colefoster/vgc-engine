@@ -26116,9 +26116,25 @@ self.trigger_emergency_exits();
         if self.eot_decided() { break 'res; }
         self.eot_curse();
         if self.eot_decided() { break 'res; }
-        self.eot_partial_trap();
+        // Both are order 13: by Speed, then subOrder and the volatiles' order
+        // (data/conditions.ts partiallytrapped, data/moves.ts saltcure).
+        let active = self.format().active_count() as u8;
+        let salt = self.eot_any_active_has_volatile(active, crate::pokemon::VolatileKind::SaltCure);
+        if salt && self.eot_any_active_has_volatile(active, crate::pokemon::VolatileKind::PartialTrap) {
+            let (group, k) = self.res_group(&[rf::TRAP, rf::SALT]);
+            for &(fam, side, slot) in &group[..k] {
+                if fam == rf::TRAP {
+                    self.eot_partial_trap(Some((side, slot)));
+                } else {
+                    self.eot_salt_cure(Some((side, slot)));
+                }
+            }
+        } else if salt {
+            self.eot_salt_cure(None);
+        } else {
+            self.eot_partial_trap(None);
+        }
         if self.eot_decided() { break 'res; }
-        self.eot_salt_cure();
         if self.eot_decided() { break 'res; }
         self.eot_octolock();
         self.eot_syrup_bomb();
@@ -27248,7 +27264,8 @@ self.trigger_emergency_exits();
     /// `resolve_end_of_turn` in PR-F3; since accuracy round 10 the
     /// expiry tick ends the trap before (instead of after) the chip. No
     /// RNG draws.
-    fn eot_partial_trap(&mut self) {
+    /// `only`: just that holder's handler (see the caller).
+    fn eot_partial_trap(&mut self, only: Option<(SideRef, u8)>) {
         // 13. Partial-trap residual. PS data/conditions.ts:222-247
         //     partiallytrapped, onResidualOrder 13. The residual loop
         //     (sim/battle.ts:515-522) decrements the duration FIRST and, at
@@ -27264,7 +27281,10 @@ self.trigger_emergency_exits();
         }
         // fieldEvent runs the handlers by speed, so a source this residual KOs is gone for
         // a slower holder's check (data/conditions.ts:238, sim/battle.ts fieldEvent).
-        let (order, k) = self.res_order(rf::TRAP);
+        let (order, k) = match only {
+            Some(one) => ([one; 4], 1),
+            None => self.res_order(rf::TRAP),
+        };
         for &(side, slot) in &order[..k] {
             if self.eot_decided() {
                 return;
@@ -27301,8 +27321,9 @@ self.trigger_emergency_exits();
                     continue;
                 }
                 // PS data/conditions.ts:238: the trap ends silently, with no
-                // chip, once its source has left the field or fainted.
-                if !self.partial_trap_source_active(src << 8) {
+                // chip, once its source has left the field or fainted, or has left
+                // and come back this turn (`!source.activeTurns`).
+                if !self.partial_trap_source_active(src << 8) || self.source_just_in((src & 0xFF) as u8, (src >> 16) as u8) {
                     self.p_res(13, 0, Some((side, slot)));
                     self.p_trap_end(side, slot, "|[silent]");
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -27341,7 +27362,7 @@ self.trigger_emergency_exits();
     /// pre-F3 inline version; the section's own PS-citation comments
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
-    fn eot_salt_cure(&mut self) {
+    fn eot_salt_cure(&mut self, only: Option<(SideRef, u8)>) {
         // 13. Salt Cure residual. Pokémon Champions (our target format)
         //     HALVES standard Salt Cure: data/mods/champions/moves.ts saltcure
         //     overrides the condition's `onResidual`:
@@ -27366,7 +27387,10 @@ self.trigger_emergency_exits();
         if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::SaltCure) {
             return;
         }
-        let (order, k) = self.res_order(rf::SALT);
+        let (order, k) = match only {
+            Some(one) => ([one; 4], 1),
+            None => self.res_order(rf::SALT),
+        };
         for &(side, slot) in &order[..k] {
             if self.eot_decided() {
                 return;
@@ -27408,6 +27432,13 @@ self.trigger_emergency_exits();
             }
             self.res_faint_events();
         }
+    }
+
+    /// `!source.activeTurns` for team member `idx` of `side`: it came in this turn.
+    #[inline(never)]
+    fn source_just_in(&self, side: u8, idx: u8) -> bool {
+        let s = self.side(if side == 0 { SideRef::P1 } else { SideRef::P2 });
+        s.team.get(idx as usize).is_some_and(|m| m.switched_in_this_turn())
     }
 
     /// Whether the Pokemon an Octolock payload names is still on the field
@@ -27581,7 +27612,8 @@ self.trigger_emergency_exits();
                     },
                     _ => continue,
                 };
-                if !self.octolock_source_active(payload) {
+                // `!source.activeTurns`: one back this turn has let go too.
+                if !self.octolock_source_active(payload) || self.source_just_in(((payload >> 16) & 1) as u8, payload as u8) {
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.volatiles.remove(crate::pokemon::VolatileKind::Octolock);
                     }
