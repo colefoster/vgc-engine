@@ -1,5 +1,8 @@
 // A batch worker: plays the games it is handed on Showdown and the engine, compares them and reports each one.
 'use strict';
+// Counting Showdown's lines has to start before Showdown is loaded. Never for a final's score.
+const lines = process.env.ALLGENS_LINES ? require('./lines.js') : null;
+if (lines) lines.start();
 const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -20,6 +23,7 @@ process.once('message', async ({ rowId, prefix, command, dir, options }) => {
 	const recorder = options.handlers ? new (require('./handlers.js').Recorder)(row) : null;
 	const settings = { ...gameOptions(row, pool, options), recorder };
 	process.on('message', async ({ games }) => {
+		if (!games) return process.send({ lines: lines.take() });
 		for (const n of games) {
 			const key = `${prefix}${n}`;
 			let rec = { n };

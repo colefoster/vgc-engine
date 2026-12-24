@@ -1,13 +1,13 @@
 // What a score was made with, besides the engine: a hash of the code that draws, plays and compares games. Two scores can
-// only stand together when it is the same. Code that a final doesn't go through is left out: the handler recorder, coverage
-// and biased teams.
+// only stand together when it is the same. Code that a final doesn't go through is left out: the handler recorder, coverage,
+// the counting of Showdown's lines and biased teams.
 'use strict';
 const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 
 const ROOTS = ['batch.js', 'worker.js'];
-const APART = ['handlers.js', 'coverage.js', 'want.js'];
+const APART = ['handlers.js', 'coverage.js', 'lines.js', 'want.js'];
 
 function files() {
 	const seen = new Set();

@@ -35,6 +35,11 @@ const HELP = `node tools/allgens/allgens.js <command>
         [--jobs N]                           games for finding bugs, never a score and not in the ledger. --want leans on
                                              mechanics: move:surf,ability:drizzle,item:sitrusberry or any handler name;
                                              --plain leaves out shiny Pokemon and cosmetic formes
+  lines ROWS [--count N] [--from N] [--scenarios] [--gate FILE] [--jobs N] [--where mac|unraid]
+                                             list the lines of Showdown that no batch and no scenario of a row ever ran, in
+                                             docs/accuracy/blind/<row>.txt. Batches add to the counts by themselves; --count
+                                             plays N more games a part on Showdown alone, --scenarios and --gate add
+                                             recorded ones
   handlers BATCH [--called] [--match TEXT]   Showdown effect handlers a batch never ran (or ran to no effect)
   triage BATCH [--limit N]                   misses by first difference, biggest group first (marks the batch read)
   show BATCH GAME [--full]                   one miss, both sides (marks the batch read)
@@ -218,6 +223,50 @@ const commands = {
 		const list = (called ? h.calledOnly : h.never).filter(x => !match || x.includes(match));
 		console.log(`${called ? 'ran without a visible effect' : 'never ran'} (${list.length}):`);
 		for (const x of list) console.log(`  ${x}`);
+	},
+
+	async lines() {
+		const [where, inside] = [flag('where', 'mac'), flag('vgc')];
+		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
+		const count = +flag('count', 0);
+		const from = +flag('from', 0);
+		const [scenarios, gate] = [has('scenarios'), flag('gate')];
+		const rows = rowList(argv[1]);
+		const todo = rows.flatMap(row => [
+			...(count ? ledger.PARTS.map(part => ({ row, part, id: `${row}-lines-${part}-${from}-${count}` })) : []),
+			...(scenarios ? [{ row, id: `${row}-lines-scenarios-${require('./lib/gate.js').load(require('./lib/scenarios.js').setOf(row)).sha}` }] : []),
+			...(gate ? [{ row, gate, id: `${row}-lines-${path.basename(gate)}-${createHash('sha256').update(fs.readFileSync(gate)).digest('hex').slice(0, 8)}` }] : []),
+		]);
+		if (where === 'unraid' && !inside && todo.length) {
+			if (gate) throw new Error('--gate is for the Mac');
+			onUnraid({
+				rows, engine: null, jobs, get: todo.map(t => `.cache/allgens/batches/${t.id}`),
+				args: ['lines', rows.join(','), '--count', String(count), '--from', String(from), ...(scenarios ? ['--scenarios'] : [])],
+			});
+		} else {
+			if (!inside) heavy(rows.length * count > 1000);
+			const { replay, readGate } = require('./lib/replays.js');
+			for (const t of todo) {
+				if (t.part) {
+					await runGames({ row: t.row, prefix: `${t.row}|lines|${t.part}|`, from, count, command: null, dir: batchDir(t.id), jobs, options: { part: t.part, lines: true, coverageOnly: true } });
+					continue;
+				}
+				const { load, writes } = require('./lib/gate.js');
+				const row = loadRow(t.row);
+				const set = !t.gate && load(require('./lib/scenarios.js').setOf(t.row));
+				// A set can have both game types; only the row's own says something about it.
+				const games = t.gate ? readGate(t.gate).filter(g => JSON.parse(g[0].slice('>start '.length)).formatid === row.format)
+					: set.scenarios.filter(s => loadRow(s.r).doubles === row.doubles).map(s => writes(set.header, s));
+				await replay([{ dir: batchDir(t.id), games }], jobs);
+			}
+		}
+		if (inside) return;
+		for (const t of todo) recordLines(t.row, t.id);
+		const { write } = require('./lib/blind.js');
+		for (const row of rows) {
+			const r = write(row);
+			console.log(`${row}: ${r.games} games; ${r.places} places in ${r.functions} functions never ran: ${r.ranks[0]} that other rows ran, ${r.ranks[1]} in moves, abilities and items, ${r.ranks[2]} in the simulator`);
+		}
 	},
 
 	clean() {
@@ -456,7 +505,7 @@ async function runBatch(b, vgc, jobs) {
 	if (!b.part) throw new Error(`${b.batch} is from before games had parts`);
 	const game = { row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: { part: b.part } };
 	try {
-		const s = await (b.space === 'final' ? runFinal(game, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true } }));
+		const s = await (b.space === 'final' ? runFinal(game, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true, lines: true } }));
 		if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
 	} catch (e) {
 		// One batch's trouble is no reason to leave the others without a score.
@@ -497,7 +546,16 @@ function score(b) {
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
 	ledger.scored(b.batch, { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
 	writeNever(b, kinds);
+	recordLines(b.row, b.batch);
 	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
+}
+
+/** Adds what a batch ran of Showdown's lines to the row's counts, which every worktree shares. */
+function recordLines(row, id) {
+	const file = path.join(batchDir(id), 'lines.json');
+	if (!fs.existsSync(file)) return;
+	require('./lib/blind.js').record(row, id, readJson(path.join(batchDir(id), 'summary.json')).games, readJson(file));
+	fs.rmSync(file);
 }
 
 /** docs/accuracy/never/<row>.json: what the newest batch of each part never exercised, by name. */
