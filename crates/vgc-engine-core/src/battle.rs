@@ -29727,6 +29727,24 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        // A faster White Herb's onAnyAfterMove comes ahead of lockedmove's onAfterMove.
+        if self.white_herb_move_defer {
+            if let Some((side, slot, _)) = self.after_move_user {
+                let own = self.handler_speed(side, slot);
+                if self.side(side).active_mon(slot as usize).is_some_and(|a| a.lockin_turns == 1) {
+                    self.white_herb_move_defer = false;
+                    let (order, k) = self.residual_speed_order();
+                    for &(s, sl) in &order[..k] {
+                        if self.handler_speed(s, sl) > own
+                            && self.side(s).active_mon(sl as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB)
+                        {
+                            crate::item::try_consume_white_herb(self, s, sl);
+                        }
+                    }
+                    self.white_herb_move_defer = true;
+                }
+            }
+        }
         self.locked_move_after_move();
         if self.eject_pack_due != 0 && self.white_herb_move_defer {
             // Both items' onAnyAfterMove sort by their holders' Speed.
