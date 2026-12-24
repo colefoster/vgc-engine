@@ -594,6 +594,17 @@ pub struct Battle {
     /// between actions.
     #[serde(skip)]
     pub(crate) hazards_pending: u8,
+    /// Bit `side * 2 + slot`: a replacement on the field whose runSwitch is still
+    /// queued behind a second replacement request ([`Battle::replacement_request_left`]).
+    #[serde(default)]
+    run_switch_waiting: u8,
+    /// Revival Blessing was the turn's last move: a mon it revives in an active slot
+    /// comes back after the residual ([`Battle::run_waiting_revives`]).
+    #[serde(default)]
+    revive_waits: bool,
+    /// Bit `side * 2 + slot`: such a mon, down until then.
+    #[serde(default)]
+    revive_waiting: u8,
     /// The status move being resolved cannot miss its target (Glaive Rush
     /// volatile or No Guard): `rolled_accuracy_passed` draws nothing.
     #[serde(default)]
@@ -1414,6 +1425,9 @@ impl Battle {
             status_dot_at_residual: 0,
             unnerve_unstarted: 0,
             hazards_pending: 0,
+            run_switch_waiting: 0,
+            revive_waits: false,
+            revive_waiting: 0,
             status_sure_hit: false,
             status_acc_boost: 0,
             status_acc_pair: None,
@@ -9005,7 +9019,12 @@ self.trigger_emergency_exits();
         let mut entered: [(u16, SideRef, u8); 4] = [(0, SideRef::P1, 0); 4];
         let mut n = 0usize;
         let mut hp_in = [[0u16; 2]; 2];
+        let waited = std::mem::take(&mut self.run_switch_waiting);
+        self.hazards_pending |= waited;
+        // Sides whose Emergency Exit user, still alive, left for its replacement.
+        let mut exited = [false; 2];
         for &(side, actor_slot, team_index) in &picks[..k] {
+            exited[side as usize] |= self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive());
             hp_in[side as usize][(actor_slot as usize).min(1)] = self.side(side).team.get(team_index as usize).map_or(0, |m| m.current_hp);
             if n < entered.len() && self.do_switch(side, actor_slot, team_index) {
                 entered[n] = (0, side, actor_slot);
@@ -9031,9 +9050,13 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        if waited != 0 {
+            self.add_waiting_run_switches(waited, &mut entered, &mut n, &mut hp_in);
+        }
         if n == 0 {
             return;
         }
+        let asks_again = (exited[0] || exited[1]) && self.replacement_request_left(exited);
         // These switch in between turns, before PS's endTurn increments
         // activeTurns (sim/battle.ts:1765), so the next residual counts them
         // as having been out a turn (Speed Boost's `activeTurns` check).
@@ -9060,7 +9083,20 @@ self.trigger_emergency_exits();
                     self.ps_entry_ko |= 1 << (side as usize * 2 + (slot as usize).min(1));
                 }
             }
+            if waited != 0 {
+                // Already queued, on the Speed they were queued with.
+                for &(_, side, slot) in &entered[..n] {
+                    if waited & (1 << (side as usize * 2 + (slot as usize).min(1))) != 0 {
+                        queue[len] = self.ps_speed(side, slot as usize).unwrap_or(0);
+                        len += 1;
+                    }
+                }
+                queue[..len].sort_unstable_by(|a, b| b.cmp(a));
+            }
             for &(_, side, slot) in &entered[..n] {
+                if waited & (1 << (side as usize * 2 + (slot as usize).min(1))) != 0 {
+                    continue;
+                }
                 // switchIn cached the Speed before the hazards (do_switch), the
                 // one a replacement they knocked out keeps for these sorts.
                 let Some(spe) = self.ps_speed(side, slot as usize) else { continue };
@@ -9085,7 +9121,9 @@ self.trigger_emergency_exits();
             self.ps_update_ties_for_trace();
             self.ps_update_volatile_ties();
             self.trace_updates(&entered[..n]);
-            speed_order = self.ps_run_switch_order();
+            if !asks_again {
+                speed_order = self.ps_run_switch_order();
+            }
             self.ps_entry_ko = 0;
         }
         // That Update also has a Trace already in, still seeking, copy from a
@@ -9111,6 +9149,12 @@ self.trigger_emergency_exits();
             }
         }
         self.unnerve_unstarted = 0;
+        if asks_again {
+            for &(_, side, slot) in &entered[..n] {
+                self.run_switch_waiting |= 1 << (side as u8 * 2 + slot.min(1));
+            }
+            return;
+        }
         if speed_order.1 > 0 {
             let (order, len) = speed_order;
             entered[..n].sort_by_key(|e| order[..len].iter().position(|o| *o == (e.1, e.2)));
@@ -9238,6 +9282,39 @@ self.trigger_emergency_exits();
             *i = (e.1, e.2, hp_in[e.1 as usize][(e.2 as usize).min(1)]);
         }
         let _ = self.switch_in_emergency_exit(&ins[..n]);
+    }
+
+    /// After the instaswitches, a side with a switchFlag left and a mon to send
+    /// asks for another replacement while the runSwitch of the ones just in is
+    /// still queued (sim/battle.ts runAction). That happens when an Emergency Exit
+    /// user's replacement was the only mon on the bench, and its own leaving gives
+    /// the partner's empty slot a candidate.
+    /// https://bulbapedia.bulbagarden.net/wiki/Emergency_Exit_(Ability)
+    #[inline(never)]
+    fn replacement_request_left(&self, exited: [bool; 2]) -> bool {
+        self.decision_phases
+            && [SideRef::P1, SideRef::P2].into_iter().any(|side| {
+                exited[side as usize]
+                    && (0..self.format().active_count()).any(|slot| {
+                        self.side(side).active_mon(slot).is_some_and(|m| !m.is_alive() || m.pending_switch_is_forced())
+                            && self.side(side).switch_candidates(slot).next().is_some()
+                    })
+            })
+    }
+
+    /// The replacements whose runSwitch waited for the second request join its batch.
+    #[inline(never)]
+    fn add_waiting_run_switches(&mut self, waited: u8, entered: &mut [(u16, SideRef, u8); 4], n: &mut usize, hp_in: &mut [[u16; 2]; 2]) {
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..2u8 {
+                if waited & (1 << (side as u8 * 2 + slot)) == 0 || *n >= 4 || entered[..*n].iter().any(|e| (e.1, e.2) == (side, slot)) {
+                    continue;
+                }
+                hp_in[side as usize][slot as usize] = self.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
+                entered[*n] = (0, side, slot);
+                *n += 1;
+            }
+        }
     }
 
     /// Pursuit switch-interception. `switcher_side`/`switcher_slot` is the
