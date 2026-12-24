@@ -28935,6 +28935,21 @@ self.trigger_emergency_exits();
         self.p_res(27, 7, None);
         self.terrain_turns = 0;
         self.terrain = crate::terrain::Terrain::None;
+        // A side condition or room that goes on ran its handler in between, and the
+        // faintMessages after it took them.
+        let goes_on = |s: &Side| {
+            let c = s.conditions;
+            [c.reflect_turns, c.light_screen_turns, c.safeguard_turns, c.mist_turns, c.tailwind_turns, c.aurora_veil_turns].iter().any(|&t| t > 1)
+        };
+        let queued = if queued != 0
+            && (goes_on(&self.p1)
+                || goes_on(&self.p2)
+                || [self.trick_room_turns, self.gravity_turns, self.wonder_room_turns, self.magic_room_turns].iter().any(|&t| t > 1))
+        {
+            0
+        } else {
+            queued
+        };
         #[cfg(feature = "ps-rng")]
         let saved = std::mem::replace(&mut self.ps_action_live, queued);
         self.sync_weather_terrain_cache_with(queued != 0);
