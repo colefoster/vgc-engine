@@ -7242,12 +7242,21 @@ self.trigger_emergency_exits();
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
         let saved_orig = self.instructed_track_orig(action);
+        // An Emergency Exit answers the instructed move's own damage too
+        // (sim/battle-actions.ts hitStepMoveHitLoop).
+        self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
         // The window draws the hit loop's Updates in their step, ahead of
         // afterMoveSecondaryEvent (an Eject Button tie).
         self.ps_move_used = false;
         self.ps_hit_dead = 0;
-        let windowed = unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, true);
-        if !windowed {
+        let callback_only = instruct_runs_callback(match action.choice {
+            _ if unheld != u16::MAX => unheld,
+            Choice::Move { move_slot, .. } => self.side(action.side).active_mon(action.actor_slot as usize)
+                .and_then(|m| m.moves.get(move_slot as usize).copied()).unwrap_or(u16::MAX),
+            _ => u16::MAX,
+        });
+        let windowed = !callback_only && unheld == u16::MAX && self.ps_spread_window(action, pending_kind, will_act, true);
+        if !windowed && !callback_only {
             self.ps_inline_hit_updates = true;
             if unheld != u16::MAX {
                 let target = match action.choice {
