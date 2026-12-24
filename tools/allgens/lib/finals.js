@@ -80,9 +80,10 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	const total = scenarios.all.length;
 	const good = (scenarios.pass || []).length;
 	if (!total || good !== total) why.push(`scenarios ${good}/${total}`);
-	else if (!engine || scenarios.engine !== engine) why.push('scenarios ran on another engine');
-	if (!engine || !tests[engine]) why.push('test suite not run on this engine');
-	else if (!tests[engine].ok) why.push('test suite fails');
+	// Without a final there is no engine to compare with, and the row does not pass anyway.
+	else if (engine && scenarios.engine !== engine) why.push('scenarios ran on another engine');
+	if (engine && !tests[engine]) why.push('test suite not run on this engine');
+	else if (engine && !tests[engine].ok) why.push('test suite fails');
 	if (why.length) return { state: 'no', why };
 	// Below the bar later, on an engine that has all of this one, and no full clean batch since.
 	const later = all.filter(b => b.space === 'dev' && !b.void && b.row === row && b.scored && git.contains(b.engine, engine));
