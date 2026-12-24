@@ -682,6 +682,14 @@ pub(crate) fn effectiveness_inner(
         3 if !defender.negates_type_immunity() && !ignore_ghost => return TypeEff::Immune,
         _ => {}
     }
+    // Flying Press's onEffectiveness adds Flying's matchup on this type too.
+    if move_id == data::move_id::FLYINGPRESS {
+        match data::TYPE_CHART[defender.added_type as usize][9] {
+            1 => net += 1,
+            2 => net -= 1,
+            _ => {}
+        }
+    }
     match net {
         n if n <= -3 => TypeEff::EighthX,
         -2 => TypeEff::QuarterX,

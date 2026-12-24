@@ -15953,6 +15953,11 @@ self.trigger_emergency_exits();
                     }
                     if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && !m.terastallized) {
                         self.p_typechange(side, slot, "|[silent]");
+                        // The typechange message removes the added type.
+                        let added = self.side(side).active_mon(slot as usize).map_or(255, |m| m.added_type);
+                        if added != 255 {
+                            pmon!(self, "-start", side, slot, "|typeadd|{}|[silent]", crate::battle_protocol::type_name(added));
+                        }
                     }
                 }
             }
@@ -31066,6 +31071,7 @@ self.trigger_emergency_exits();
                 let (types, n) = t.effective_types();
                 if n == 0 { return; }
                 let (first, second) = (types[0], (n > 1).then_some(types[1]));
+                let added = t.added_type;
                 // onHit returns nothing from here, even onto the same types.
                 self.status_hit_failed = false;
                 if self.plog() {
@@ -31077,6 +31083,7 @@ self.trigger_emergency_exits();
                     let (old, n_old) = a.effective_types();
                     let was_unseen = a.type_unseen;
                     a.set_type_override(first, second);
+                    a.added_type = added;
                     // `source.knownType` stays false off a foe, restoring the old
                     // apparentType: sim/battle.ts nextTurn shows a real change at
                     // the next turn (data/moves.ts reflecttype).
