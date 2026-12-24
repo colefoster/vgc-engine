@@ -2812,8 +2812,8 @@ impl Battle {
     }
 
     /// The hit loop's resolveFaints runs a fainted Cloud Nine or Air Lock holder's End:
-    /// its eachEvent('WeatherChange') reaches Forecast ahead of `-hitcount`
-    /// (sim/battle.ts resolveFaints, data/abilities.ts cloudnine, forecast).
+    /// its eachEvent('WeatherChange') reaches Forecast and Protosynthesis ahead of
+    /// `-hitcount` (sim/battle.ts resolveFaints, data/abilities.ts cloudnine, forecast).
     /// https://bulbapedia.bulbagarden.net/wiki/Cloud_Nine_(Ability)
     #[inline(never)]
     fn suppressor_down_at_loop_end(&mut self) {
@@ -2822,13 +2822,21 @@ impl Battle {
             return;
         }
         self.sync_weather_terrain_cache();
-        let forecast = |m: &Pokemon| m.is_alive() && m.effective_ability_id() == data::ability_id::FORECAST;
-        if self.cached_weather == self.weather && (self.p1.any_active(forecast) || self.p2.any_active(forecast)) {
+        let hears = |m: &Pokemon| {
+            m.is_alive() && matches!(m.effective_ability_id(), data::ability_id::FORECAST | data::ability_id::PROTOSYNTHESIS | data::ability_id::FLOWERGIFT)
+        };
+        let holder = [SideRef::P1, SideRef::P2].into_iter()
+            .flat_map(|s| [(s, 0u8), (s, 1)])
+            .find(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(down));
+        if let Some((hs, hsl)) = holder.filter(|_| self.cached_weather == self.weather && (self.p1.any_active(hears) || self.p2.any_active(hears))) {
             // After the loop's `|faint|` lines, which this prints first.
             let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
             self.p_loop_end();
             self.p_tag_step(crate::protocol::step::LOOP_FAINT);
+            // Right behind the holder's own `|faint|`.
+            let mark = self.p_faint_event_mark();
             self.refresh_weather_formes(false);
+            self.p_faint_event_place(mark, hs, hsl);
             self.p_loop_hitcount(count);
         }
     }
