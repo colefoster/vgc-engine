@@ -62,12 +62,13 @@ async function play(seed) {
 function ours(input) {
 	return new Promise(resolve => {
 		const p = spawn(VGC, ['sim', '--protocol', 'ps'], { stdio: ['pipe', 'pipe', 'pipe'] });
+		// A message may hold a blank line (the public half of a private `|split|`), so only a header ends one.
 		let out = '', err = '';
 		const t = setTimeout(() => { err += '\nTIMEOUT'; p.kill('SIGKILL'); }, 60000);
 		p.stdout.on('data', d => { out += d; });
 		p.stderr.on('data', d => { err += d; });
 		p.stdin.on('error', () => {});
-		p.on('close', code => { clearTimeout(t); resolve({ out: out.split('\n\n').filter(Boolean), err, code }); });
+		p.on('close', code => { clearTimeout(t); resolve({ out: out.replace(/\n\n$/, '').split(/\n\n(?=(?:update|sideupdate|end|requesteddata)\n)/).filter(Boolean), err, code }); });
 		// Chunk by chunk, as Showdown got them: `>requestteam`'s answer marks the end of each.
 		let i = 0;
 		let seen = 0;
