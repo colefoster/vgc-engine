@@ -2957,6 +2957,7 @@ pub(crate) fn on_damaging_hit_parts(
                 }
             }
             let source = battle.side(attacker_side).active_mon(attacker_slot as usize);
+            let source_ok = source.is_some_and(|a| a.status == crate::pokemon::Status::None);
             if source.is_some_and(|a| a.is_alive()) {
                 if gorging {
                     // trySetStatus gets the move as its effect: a plain line.
@@ -2969,6 +2970,15 @@ pub(crate) fn on_damaging_hit_parts(
                         target_side,
                         target_slot,
                     );
+                    // safeguard onSetStatus: its line comes unless the running move has
+                    // secondaries (data/moves.ts safeguard).
+                    if source_ok
+                        && !battle.moves()[move_id as usize].has_secondary
+                        && !matches!(battle.moves()[move_id as usize].slug, "firefang" | "icefang" | "thunderfang" | "triplearrows")
+                        && battle.safeguard_stops((attacker_side, attacker_slot), (target_side, target_slot))
+                    {
+                        pmon!(battle, "-activate", attacker_side, attacker_slot, "|move: Safeguard");
+                    }
                 } else if !source.is_some_and(|a| blocks_opposing_stat_drop_for(a, 1)) {
                     let before = source.map_or(0, |a| a.boosts[1]);
                     battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
