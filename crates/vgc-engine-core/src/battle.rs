@@ -3215,7 +3215,7 @@ impl Battle {
         let veil_blocks = !is_self_source
             && self.side(target_side).active_mon(target_slot as usize).is_some_and(|m| {
                 let (types, num) = m.effective_types();
-                types[..num as usize].contains(&4)
+                types[..num as usize].contains(&4) || m.added_type == 4
             })
             && (0..self.format().active_count()).any(|s| {
                 self.side(target_side).active_mon(s).is_some_and(|m| {
@@ -3230,7 +3230,9 @@ impl Battle {
             });
         // The block's message, unless the drop is a move secondary
         // (flowerveil onAllyTryBoost; mist onTryBoost).
-        if (mist_blocks || veil_blocks) && self.plog() && fx != crate::protocol::BoostFx::MoveSecondary && deltas.iter().any(|&(_, d)| d < 0) {
+        // A stat at -6 has no drop left to delete (sim/battle.ts boost, getCappedBoost).
+        let floored = |b: &Self, idx: u8| b.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.boosts[idx as usize] <= -6);
+        if (mist_blocks || veil_blocks) && self.plog() && fx != crate::protocol::BoostFx::MoveSecondary && deltas.iter().any(|&(i, d)| d < 0 && !floored(self, i)) {
             if veil_blocks {
                 let holder = (0..self.format().active_count() as u8).find(|&s| {
                     self.side(target_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
@@ -3252,7 +3254,7 @@ impl Battle {
         let deltas: &[(u8, i8)] = if mist_blocks {
             let mut k = 0usize;
             for &(idx, delta) in deltas {
-                if delta > 0 && k < mist_buf.len() {
+                if (delta > 0 || floored(self, idx)) && k < mist_buf.len() {
                     mist_buf[k] = (idx, delta);
                     k += 1;
                 }
@@ -3309,7 +3311,7 @@ impl Battle {
                     // flowerveil onAllyTryBoost; data/moves.ts mist).
                     let grass = self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
                         let (types, num) = m.effective_types();
-                        types[..num as usize].contains(&4)
+                        types[..num as usize].contains(&4) || m.added_type == 4
                     });
                     let veil = (0..self.format().active_count() as u8).find(|&s| {
                         grass && self.side(source_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
@@ -22330,7 +22332,7 @@ self.trigger_emergency_exits();
         let grounded = t.is_grounded();
         let grass = {
             let (types, n) = t.effective_types();
-            types[..n as usize].iter().any(|&x| crate::battle_protocol::type_name(x) == "Grass")
+            types[..n as usize].iter().any(|&x| crate::battle_protocol::type_name(x) == "Grass") || t.added_type == 4
         };
         let sun = matches!(self.effective_weather(), crate::weather::Weather::Sun);
         // addVolatile's TryAddVolatile handlers run in speedSort order: the
@@ -24797,7 +24799,7 @@ self.trigger_emergency_exits();
             let flower_veil = !(source_side == side && (source_slot == slot || source_slot == u8::MAX))
                 && self.side(side).active_mon(slot as usize).is_some_and(|m| {
                     let (types, n) = m.effective_types();
-                    types[..n as usize].contains(&4)
+                    types[..n as usize].contains(&4) || m.added_type == 4
                 })
                 && !self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
                     matches!(
@@ -27452,7 +27454,7 @@ self.trigger_emergency_exits();
                         let sun = matches!(self.effective_weather(), crate::weather::Weather::Sun);
                         let grass = self.side(side).active_mon(slot as usize).is_some_and(|m| {
                             let (t, n) = m.effective_types();
-                            t[..n as usize].contains(&4)
+                            t[..n as usize].contains(&4) || m.added_type == 4
                         });
                         let own = self.side(side).active_mon(slot as usize).map_or(0, |m| m.effective_ability_id());
                         matches!(own, a::INSOMNIA | a::VITALSPIRIT | a::PURIFYINGSALT | a::COMATOSE)

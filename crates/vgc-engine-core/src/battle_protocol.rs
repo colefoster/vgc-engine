@@ -1555,7 +1555,7 @@ impl Battle {
         let own_block = blocks || weather_block;
         let grass = {
             let (t, n) = m.effective_types();
-            t[..n as usize].contains(&4)
+            t[..n as usize].contains(&4) || m.added_type == 4
         };
         // The target's own handler and an ally's veil sort by their holders'
         // Speed (sim/battle.ts comparePriority); a tie keeps the veil first.
@@ -1943,12 +1943,13 @@ impl Battle {
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         let ab = m.effective_ability_id();
-        let amulet = m.item_id == data::item_id::CLEARAMULET;
+        let amulet = m.effective_item_id() == data::item_id::CLEARAMULET;
         let mut blocked = [false; 8];
         for (b, &st) in blocked.iter_mut().zip(stats) {
             *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
         }
-        if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
+        if !blocked.contains(&true) {
+        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
             self.p_unboost_fail(side, slot, ab, 0);
         } else if amulet {
             let of = self.p_ident(side, slot);

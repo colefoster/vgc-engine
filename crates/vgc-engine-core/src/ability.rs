@@ -171,7 +171,8 @@ pub(crate) fn blocks_opposing_stat_drop(mon: &crate::pokemon::Pokemon) -> bool {
     ) {
         return true;
     }
-    mon.item_id == data::item_id::CLEARAMULET
+    // Contrary turns the drop into a boost first (onChangeBoost).
+    mon.effective_item_id() == data::item_id::CLEARAMULET && ab != data::ability_id::CONTRARY
 }
 
 /// Per-stat extension of `blocks_opposing_stat_drop`. Covers the
@@ -195,8 +196,9 @@ pub(crate) fn blocks_move_stat_drop(
     stat_idx: u8,
 ) -> bool {
     if breaks_mold {
-        return mon.effective_ability_id() == data::ability_id::FULLMETALBODY
-            || mon.item_id == data::item_id::CLEARAMULET;
+        return mon.boosts[stat_idx as usize] > -6
+            && (mon.effective_ability_id() == data::ability_id::FULLMETALBODY
+                || mon.effective_item_id() == data::item_id::CLEARAMULET);
     }
     blocks_opposing_stat_drop_for(mon, stat_idx)
 }
@@ -205,6 +207,11 @@ pub(crate) fn blocks_opposing_stat_drop_for(
     mon: &crate::pokemon::Pokemon,
     stat_idx: u8,
 ) -> bool {
+    // TryBoost sees the capped change (sim/battle.ts boost, getCappedBoost): a
+    // stat at -6 has no drop left to veto.
+    if mon.boosts[stat_idx as usize] <= -6 {
+        return false;
+    }
     if blocks_opposing_stat_drop(mon) {
         return true;
     }
@@ -724,7 +731,8 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 on_item_consumed(battle, opp, s);
             }
         };
-        if blocks_intimidate(target_ability) {
+        // Every veto tests the capped `boost.atk`: 0 at the floor (sim/battle.ts boost).
+        if blocks_intimidate(target_ability) && !floored {
             // Guard Dog (PS `data/abilities.ts:guarddog` onTryBoost) vetoes the
             // Atk drop AND grants the holder +1 Atk.
             if target_ability == data::ability_id::GUARDDOG {
@@ -739,9 +747,9 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // Clear Amulet (held item) also vetoes Intimidate's atk drop
         // (PS `data/items.ts:clearamulet` onTryBoost).
         let amulet = battle.side(opp).active_mon(s as usize)
-            .map(|m| m.item_id == data::item_id::CLEARAMULET)
+            .map(|m| m.effective_item_id() == data::item_id::CLEARAMULET)
             .unwrap_or(false);
-        if amulet {
+        if amulet && !floored && target_ability != data::ability_id::CONTRARY {
             if battle.plog() {
                 let of = battle.p_ident(opp, s);
                 pmon!(battle, "-fail", opp, s, "|unboost|[from] item: Clear Amulet|[of] {of}");
