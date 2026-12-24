@@ -19670,6 +19670,7 @@ self.trigger_emergency_exits();
             && !matches!(ctx.move_def.target, 5 | 6)
             // Their recoil comes first and may faint the user (sim/battle-actions.ts hitStepMoveHitLoop).
             && !matches!(ctx.move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST)
+            && ctx.move_def.recoil_num == 0
             && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| {
                 a.is_alive() && a.item_id == u16::MAX && a.effective_ability_id() == data::ability_id::MAGICIAN
             })
