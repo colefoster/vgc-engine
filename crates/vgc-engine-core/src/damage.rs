@@ -2242,6 +2242,12 @@ pub(crate) fn calculate_damage_with_bp(
         bp_mod = chain_modify(bp_mod, 3, 2);
     }
 
+    // bounce's onSourceBasePower: Gust and Twister double (data/moves.ts bounce); Fly's
+    // is an onSourceModifyDamage, below.
+    if defender.semi_invuln == 4 && matches!(move_id, data::move_id::GUST | data::move_id::TWISTER) {
+        bp_mod = chain_modify(bp_mod, 2, 1);
+    }
+
     // Grav Apple's onBasePower: ×1.5 under Gravity (data/moves.ts gravapple),
     // which grounds every active, the user included (GravityGrounded).
     if move_id == data::move_id::GRAVAPPLE && attacker.volatiles.has(crate::pokemon::VolatileKind::GravityGrounded) {
