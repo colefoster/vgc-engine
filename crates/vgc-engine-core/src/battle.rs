@@ -33677,8 +33677,12 @@ self.trigger_emergency_exits();
                         }
                     }
                 }
-                // Otherwise: unimplemented status move — no effect.
-                // Subsequent PRs add Trick Room, screens, etc.
+                else if foe_debuff_moves(m.slug).is_none() && !matches!(m.slug, "happyhour" | "holdhands") {
+                    // A status move nobody has written: it does nothing. Debug builds
+                    // stop here unless `coverage` lists it.
+                    #[cfg(debug_assertions)]
+                    crate::coverage::reached_fallback(m.slug, self.champions);
+                }
             }
         }
     }

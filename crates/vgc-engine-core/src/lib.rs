@@ -38,6 +38,7 @@ macro_rules! pmon {
 
 mod choice;
 mod format;
+pub mod coverage;
 pub mod format_rules;
 mod pokemon;
 mod side;
