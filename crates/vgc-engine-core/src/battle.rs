@@ -10742,16 +10742,14 @@ self.trigger_emergency_exits();
                     j -= 1;
                 }
             }
-            // One its entry hazards knocked out faints before the next SwitchIn
-            // handler (sim/battle.ts fieldEvent's faintMessages).
+            // One its entry hazards (run by `ability_switch_in`) knocked out faints before
+            // the next SwitchIn handler (sim/battle.ts fieldEvent's faintMessages).
             for &(side, slot) in &entered[..n_entered] {
+                self.ability_switch_in(side, slot);
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
                     self.p_queue_faint_if_down(side, slot);
                     self.faint_forme_cleanup();
                 }
-            }
-            for &(side, slot) in &entered[..n_entered] {
-                self.ability_switch_in(side, slot);
             }
             for &(side, slot) in &entered[..n_entered] {
                 crate::item::on_switch_in(self, side, slot);
