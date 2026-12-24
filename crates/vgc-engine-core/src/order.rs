@@ -178,8 +178,9 @@ impl<'a> IntoIterator for &'a ActionOrder {
     }
 }
 
-/// The items other than Choice Scarf with an onModifySpe (data/items.ts).
+/// The items with an onModifySpe (data/items.ts).
 const SPEED_ITEMS: [u64; 16] = crate::item::id_mask([
+    data::item_id::CHOICESCARF,
     data::item_id::IRONBALL,
     data::item_id::MACHOBRACE,
     data::item_id::POWERANKLET,
@@ -191,21 +192,79 @@ const SPEED_ITEMS: [u64; 16] = crate::item::id_mask([
     data::item_id::QUICKPOWDER,
 ]);
 
-/// The chainModify of one of the [`SPEED_ITEMS`]: Quick Powder doubles an
-/// untransformed Ditto's Speed, the rest halve the holder's (data/items.ts
-/// quickpowder, ironball, machobrace, poweranklet ... onModifySpe).
+/// The abilities with an onModifySpe (data/abilities.ts).
+const SPEED_ABILITIES: [u64; 16] = crate::item::id_mask([
+    data::ability_id::CHLOROPHYLL,
+    data::ability_id::QUICKFEET,
+    data::ability_id::SANDRUSH,
+    data::ability_id::SLOWSTART,
+    data::ability_id::SLUSHRUSH,
+    data::ability_id::SURGESURFER,
+    data::ability_id::SWIFTSWIM,
+    data::ability_id::UNBURDEN,
+]);
+
+/// The chainModify of one of the [`SPEED_ITEMS`]: Choice Scarf is x1.5, Quick
+/// Powder doubles an untransformed Ditto's Speed, the rest halve the holder's
+/// (data/items.ts choicescarf, quickpowder, ironball, machobrace, poweranklet ... onModifySpe).
 /// <https://bulbapedia.bulbagarden.net/wiki/Power_item>,
 /// <https://bulbapedia.bulbagarden.net/wiki/Quick_Powder>.
-#[cold]
 #[inline(never)]
 fn speed_item_modifier(mon: &Pokemon, item: u16) -> u32 {
-    if item != data::item_id::QUICKPOWDER {
+    if item == data::item_id::CHOICESCARF {
+        6144
+    } else if item != data::item_id::QUICKPOWDER {
         2048
     } else if mon.species_id == data::species_id::DITTO && mon.transform_base.is_none() {
         8192
     } else {
         4096
     }
+}
+
+/// The chainModify of one of the [`SPEED_ABILITIES`] but Quick Feet, whose
+/// condition is the status; 4096 when it does nothing now.
+#[inline(never)]
+fn speed_ability_modifier(mon: &Pokemon, ability: u16, weather: crate::weather::Weather, terrain: crate::terrain::Terrain) -> u32 {
+    // Unburden — PS `data/abilities.ts:unburden` (line 5227). The
+    // `unburden` volatile is latched (`unburden_active`) when the holder's
+    // item is used up or taken; its `onModifySpe` returns chainModify(2)
+    // ONLY while `!pokemon.item`. So we double the holder's Speed when the
+    // latch is set AND it is currently itemless — a regained item silently
+    // suspends the boost (the latch persists until switch-out). Hawlucha /
+    // Sceptile / Hitmonlee signature.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Unburden_(Ability)>.
+    if ability == data::ability_id::UNBURDEN && mon.unburden_active && mon.item_id == u16::MAX {
+        return 8192;
+    }
+    // Weather speed abilities — PS `data/abilities.ts` `onModifySpe`
+    // returns `this.chainModify(2)` for Swift Swim under Rain,
+    // Chlorophyll under Sun, Sand Rush under Sand, Slush Rush under Snow.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Swift_Swim_(Ability)>.
+    use crate::weather::Weather;
+    let weather_double = matches!(
+        (ability, weather),
+        (data::ability_id::SWIFTSWIM, Weather::Rain)
+            | (data::ability_id::CHLOROPHYLL, Weather::Sun)
+            | (data::ability_id::SANDRUSH, Weather::Sand)
+            | (data::ability_id::SLUSHRUSH, Weather::Snow)
+    );
+    // Surge Surfer — PS data/abilities.ts surgesurfer `onModifySpe`:
+    // chainModify(2) in Electric Terrain (no grounding check).
+    let surge_double = ability == data::ability_id::SURGESURFER
+        && matches!(terrain, crate::terrain::Terrain::Electric);
+    // effectiveWeather() is '' for a Utility Umbrella holder in sun or rain
+    // (sim/pokemon.ts effectiveWeather; data/abilities.ts chlorophyll, swiftswim).
+    let weather_double = weather_double && crate::damage::weather_for_holder(weather, mon) == weather;
+    if weather_double || surge_double {
+        return 8192;
+    }
+    // Slow Start — PS `data/abilities.ts:4266` while volatile alive,
+    // `onModifySpe` returns chainModify(0.5). Regigigas signature.
+    if ability == data::ability_id::SLOWSTART && mon.slow_start_active_turns > 0 {
+        return 2048;
+    }
+    4096
 }
 
 /// Speed of `mon` after stage boosts, paralysis, side conditions
@@ -243,7 +302,8 @@ pub fn effective_speed(
     let statused = !matches!(mon.status, Status::None);
     // The current ability: Mummy, Skill Swap and Neutralizing Gas count.
     let ability = mon.effective_ability_id();
-    let has_quick_feet = ability == data::ability_id::QUICKFEET;
+    let speed_ability = crate::item::in_mask(&SPEED_ABILITIES, ability);
+    let has_quick_feet = speed_ability && ability == data::ability_id::QUICKFEET;
     // Every onModifySpe below is a chainModify: PS chains them into one
     // 4096-based modifier (sim/battle.ts chainModify) applied once, then
     // paralysis (onModifySpePriority -101) finalModify()s and floors half
@@ -260,9 +320,7 @@ pub fn effective_speed(
     // Choice Scarf: ×1.5 to final speed.
     // effective_item_id: the item's onModifySpe doesn't run under Magic Room.
     let item = mon.effective_item_id();
-    if item == data::item_id::CHOICESCARF {
-        chain(6144);
-    } else if crate::item::in_mask(&SPEED_ITEMS, item) {
+    if crate::item::in_mask(&SPEED_ITEMS, item) {
         chain(speed_item_modifier(mon, item));
     }
     // Paradox booster on Spe (index 4): ×1.5 to speed. PS chainModify(1.5)
@@ -270,43 +328,8 @@ pub fn effective_speed(
     if mon.boosted_stat == 4 {
         chain(6144);
     }
-    // Unburden — PS `data/abilities.ts:unburden` (line 5227). The
-    // `unburden` volatile is latched (`unburden_active`) when the holder's
-    // item is used up or taken; its `onModifySpe` returns chainModify(2)
-    // ONLY while `!pokemon.item`. So we double the holder's Speed when the
-    // latch is set AND it is currently itemless — a regained item silently
-    // suspends the boost (the latch persists until switch-out). Hawlucha /
-    // Sceptile / Hitmonlee signature.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Unburden_(Ability)>.
-    if ability == data::ability_id::UNBURDEN && mon.unburden_active && mon.item_id == u16::MAX {
-        chain(8192);
-    }
-    // Weather speed abilities — PS `data/abilities.ts` `onModifySpe`
-    // returns `this.chainModify(2)` for Swift Swim under Rain,
-    // Chlorophyll under Sun, Sand Rush under Sand, Slush Rush under Snow.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Swift_Swim_(Ability)>.
-    use crate::weather::Weather;
-    let weather_double = matches!(
-        (ability, weather),
-        (data::ability_id::SWIFTSWIM, Weather::Rain)
-            | (data::ability_id::CHLOROPHYLL, Weather::Sun)
-            | (data::ability_id::SANDRUSH, Weather::Sand)
-            | (data::ability_id::SLUSHRUSH, Weather::Snow)
-    );
-    // Surge Surfer — PS data/abilities.ts surgesurfer `onModifySpe`:
-    // chainModify(2) in Electric Terrain (no grounding check).
-    let surge_double = ability == data::ability_id::SURGESURFER
-        && matches!(terrain, crate::terrain::Terrain::Electric);
-    // effectiveWeather() is '' for a Utility Umbrella holder in sun or rain
-    // (sim/pokemon.ts effectiveWeather; data/abilities.ts chlorophyll, swiftswim).
-    let weather_double = weather_double && crate::damage::weather_for_holder(weather, mon) == weather;
-    if weather_double || surge_double {
-        chain(8192);
-    }
-    // Slow Start — PS `data/abilities.ts:4266` while volatile alive,
-    // `onModifySpe` returns chainModify(0.5). Regigigas signature.
-    if ability == data::ability_id::SLOWSTART && mon.slow_start_active_turns > 0 {
-        chain(2048);
+    if speed_ability {
+        chain(speed_ability_modifier(mon, ability, weather, terrain));
     }
     // sim/battle.ts modify: tr((tr(value * modifier) + 2048 - 1) / 4096).
     let mut spe = (boosted * modifier + 2047) / 4096;

@@ -547,6 +547,7 @@ pub struct Battle {
     pub(crate) micle_fresh: u8,
     /// `ps-rng` only: 1 while a hit's Update pass runs, 2 once an onEat roll in it
     /// had to draw the Update's own sort first (`ps_update_sort_first`).
+    #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     ps_update_first: u8,
     /// Bit `side * 2 + slot`: a Berserk holder a single-hit move has just
@@ -655,6 +656,9 @@ pub struct Battle {
     fainted_last_turn: [bool; 2],
     #[serde(default)]
     pub(crate) fainted_seen: [u8; 2],
+    /// Whether a Pokémon in this battle can use Retaliate; computed on first use.
+    #[serde(default)]
+    retaliate_possible: Option<bool>,
     /// PS `battle.lastMove` (sim/battle.ts clearActiveMove), for Copycat.
     #[serde(default = "no_move")]
     pub(crate) last_move_any: u16,
@@ -1380,6 +1384,7 @@ impl Battle {
             eject_pack_due: 0,
             gas_ended: 0,
             micle_fresh: 0,
+            #[cfg(feature = "ps-rng")]
             ps_update_first: 0,
             berserk_unchecked: 0,
             #[cfg(feature = "ps-rng")]
@@ -1408,6 +1413,7 @@ impl Battle {
             last_success_move: u16::MAX,
             fainted_last_turn: [false; 2],
             fainted_seen: [0; 2],
+            retaliate_possible: None,
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
             fling_pending: None,
@@ -7028,6 +7034,25 @@ self.trigger_emergency_exits();
         saved
     }
 
+    /// `side.faintedLastTurn` for Retaliate (sim/battle.ts nextTurn). Skipped for good
+    /// in a battle no Pokémon can use the move in: only one of a set, or one
+    /// Metronome calls, can be copied, mimicked or transformed into.
+    #[inline(never)]
+    fn note_fainted_last_turn(&mut self) {
+        if self.retaliate_possible.is_none() {
+            let possible = [SideRef::P1, SideRef::P2].iter().any(|&s| {
+                self.side(s).team.iter().any(|m| m.moves.iter().any(|&x| matches!(x, data::move_id::RETALIATE | data::move_id::METRONOME)))
+            });
+            self.retaliate_possible = Some(possible);
+            if !possible {
+                return;
+            }
+        }
+        let fainted = [self.p1.total_fainted(), self.p2.total_fainted()];
+        self.fainted_last_turn = [fainted[0] > self.fainted_seen[0], fainted[1] > self.fainted_seen[1]];
+        self.fainted_seen = fainted;
+    }
+
     fn turn_prologue(
         &mut self,
         p1_choices: &[Choice],
@@ -7039,9 +7064,9 @@ self.trigger_emergency_exits();
         let ps = false;
         self.quick_frac = Some([[false; 2]; 2]);
         self.last_success_move = u16::MAX;
-        let fainted = [self.p1.total_fainted(), self.p2.total_fainted()];
-        self.fainted_last_turn = [fainted[0] > self.fainted_seen[0], fainted[1] > self.fainted_seen[1]];
-        self.fainted_seen = fainted;
+        if self.retaliate_possible != Some(false) {
+            self.note_fainted_last_turn();
+        }
         // PS nextTurn clears usedItemThisTurn and hurtThisTurn from turn 2 on (sim/battle.ts:1676-1677).
         if self.turn != 0 {
             for m in self.p1.team.iter_mut().chain(self.p2.team.iter_mut()) {
@@ -7589,10 +7614,14 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && self.ps_move_used {
             self.ps_after_move_ties(action.side, action.actor_slot);
         }
-        self.last_success_move = match self.side(action.side).active_mon(action.actor_slot as usize) {
-            Some(m) if m.move_this_turn_result == crate::pokemon::MoveResult::Succeeded => self.last_move_any,
-            _ => u16::MAX,
-        };
+        // Only the two Fusion moves ask for it.
+        self.last_success_move = u16::MAX;
+        if matches!(self.last_move_any, data::move_id::FUSIONBOLT | data::move_id::FUSIONFLARE)
+            && self.side(action.side).active_mon(action.actor_slot as usize)
+                .is_some_and(|m| m.move_this_turn_result == crate::pokemon::MoveResult::Succeeded)
+        {
+            self.last_success_move = self.last_move_any;
+        }
         self.run_dancers(action, pending_kind, will_act);
         #[cfg(feature = "ps-rng")]
         {
@@ -17194,9 +17223,18 @@ self.trigger_emergency_exits();
 
     /// iceface onStart / onWeatherChange: snow gives Eiscue-Noice its face back
     /// (data/abilities.ts iceface).
+    #[inline(always)]
     pub(crate) fn refresh_ice_face(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.species_id == data::species_id::EISCUENOICE) {
+            self.refresh_ice_face_cold(side, slot);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn refresh_ice_face_cold(&mut self, side: SideRef, slot: u8) {
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
-            m.species_id == data::species_id::EISCUENOICE && m.is_alive() && m.effective_ability_id() == data::ability_id::ICEFACE
+            m.is_alive() && m.effective_ability_id() == data::ability_id::ICEFACE
         }) || self.effective_weather() != crate::weather::Weather::Snow
         {
             return;
@@ -18312,7 +18350,10 @@ self.trigger_emergency_exits();
             // (data/moves.ts fling condition onUpdate), Disguise busts in the
             // holder's (data/abilities.ts disguise onUpdate).
             let (order, k) = self.update_event_order();
-            self.ps_update_first = 1;
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_update_first = self.rng.is_ps() as u8;
+            }
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
                 // A spread move's targets each get a pass here, but PS runs one Update
                 // for the hit: its lines follow the holders' Speed order, not the
@@ -18834,7 +18875,10 @@ self.trigger_emergency_exits();
             if !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
-                if crate::item::try_consume_eject_button(self, tside, tslot) && !self.champions {
+                if item_before == data::item_id::EJECTBUTTON
+                    && crate::item::try_consume_eject_button(self, tside, tslot)
+                    && !self.champions
+                {
                     self.eject_cancel_self_switch = true;
                 }
             }
@@ -26015,7 +26059,7 @@ self.trigger_emergency_exits();
         const FAMS29: [u8; 2] = [rf::ABIL29, rf::ITEM29];
         let few = self.res_group_few(&FAMS29, |m, fam| match fam {
             rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH),
-            _ => m.item_id == data::item_id::WHITEHERB || m.item_id == data::item_id::MICLEBERRY || m.micle_next_move,
+            _ => (m.item_id == data::item_id::WHITEHERB) | (m.item_id == data::item_id::MICLEBERRY) | m.micle_next_move,
         });
         let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS29));
         for &(fam, side, slot) in &group[..g] {
@@ -45604,7 +45648,7 @@ mod tests {
     #[test]
     fn micle_berry_eats_at_quarter_hp_and_sets_accuracy_latch() {
         // PS data/items.ts:micleberry — at <=25% HP, eat and set the
-        // one-shot accuracy latch (the `micleberry` volatile). Deterministic.
+        // one-shot accuracy latch (the `micleberry` volatile), in the residual.
         let p1_json = r#"[
             {"species":"pikachu","level":50,"ability":"static","nature":"hardy","item":"micleberry","moves":["thunderbolt","quickattack","grassknot","feint"]}
         ]"#;
@@ -45616,6 +45660,8 @@ mod tests {
         let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
         b.p1.team[0].current_hp = (b.p1.team[0].stats.hp / 4).max(1);
         crate::item::on_after_damage(&mut b, SideRef::P1, 0, &mut crate::rng::Rng::new(0));
+        assert!(!b.p1.team[0].micle_next_move, "Micle waits for the residual");
+        crate::item::micle_residual(&mut b, SideRef::P1, 0);
         assert!(b.p1.team[0].micle_next_move, "Micle sets the next-move accuracy latch");
         assert_eq!(b.p1.team[0].item_id, u16::MAX, "Micle Berry consumed");
 
@@ -45624,7 +45670,7 @@ mod tests {
         let p2 = TeamBuilder::from_json(p2_json).unwrap();
         let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
         b.p1.team[0].current_hp = b.p1.team[0].stats.hp / 2;
-        crate::item::on_after_damage(&mut b, SideRef::P1, 0, &mut crate::rng::Rng::new(0));
+        crate::item::micle_residual(&mut b, SideRef::P1, 0);
         assert!(!b.p1.team[0].micle_next_move, "Micle does NOT fire above 25%");
         assert_ne!(b.p1.team[0].item_id, u16::MAX, "Micle NOT consumed above 25%");
     }

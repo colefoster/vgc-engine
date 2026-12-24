@@ -334,11 +334,6 @@ pub fn refresh_paradox_booster(battle: &mut Battle, side: SideRef, slot: u8) {
 }
 
 fn refresh_paradox_booster_inner(battle: &mut Battle, side: SideRef, slot: u8) {
-    // Another ability (Entrainment, Mummy) or a suppressed one runs no
-    // onWeatherChange / onTerrainChange (data/abilities.ts protosynthesis).
-    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() != m.ability_id) {
-        return;
-    }
     let (ability_id, currently_active, locked) = match battle.side(side).active_mon(slot as usize) {
         Some(m) if m.is_alive() => {
             (m.ability_id, m.boosted_stat != 255, m.booster_locked)
@@ -351,6 +346,13 @@ fn refresh_paradox_booster_inner(battle: &mut Battle, side: SideRef, slot: u8) {
         data::ability_id::QUARKDRIVE => matches!(battle.terrain, crate::terrain::Terrain::Electric),
         _ => return,
     };
+    if trigger == currently_active
+        // Another ability (Entrainment, Mummy) or a suppressed one runs no
+        // onWeatherChange / onTerrainChange (data/abilities.ts protosynthesis).
+        || battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() != m.ability_id)
+    {
+        return;
+    }
     if trigger && !currently_active {
         let new_idx = match battle.side(side).active_mon(slot as usize) {
             Some(m) => best_stat_index(m),
@@ -1609,7 +1611,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     let n = battle.format().active_count() as u8;
     let opp = side.opposing();
     for s in 0..n {
-        refresh_paradox_booster(battle, side, s);
+        if s != slot {
+            refresh_paradox_booster(battle, side, s);
+        }
         refresh_paradox_booster(battle, opp, s);
     }
 

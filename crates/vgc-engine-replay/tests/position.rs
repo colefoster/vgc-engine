@@ -246,6 +246,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("illusion", serde_json::json!(255)),
                             ("defense_curl", serde_json::json!(false)),
                             ("mimic", serde_json::json!({"slot": 255, "pp": 0, "max_pp": 0})),
+                            ("micle_turns", serde_json::json!(0)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);
@@ -272,6 +273,10 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("curse_self_queued", serde_json::json!([[false, false], [false, false]])),
                     ("lunar_dance", serde_json::json!([[false, false], [false, false]])),
                     ("echoed_voice", serde_json::json!({"turns": 0, "multiplier": 0})),
+                    ("last_success_move", serde_json::json!(65535)),
+                    ("fainted_last_turn", serde_json::json!([false, false])),
+                    ("fainted_seen", serde_json::json!([0, 0])),
+                    ("retaliate_possible", serde_json::Value::Null),
                 ] {
                     if battle[key] == rest {
                         battle.as_object_mut().unwrap().remove(key);

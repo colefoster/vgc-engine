@@ -142,7 +142,7 @@ pub(crate) fn effective_accuracy_at(
                 && crate::damage::move_makes_contact(m, attacker))));
 
     if base_acc == 255 || protect_blocked {
-        return AccuracyComputation { threshold: None, consumed_micle: attacker.micle_next_move && !protect_blocked && !later_hit };
+        return AccuracyComputation { threshold: None, consumed_micle: attacker.micle_next_move & !protect_blocked & !later_hit };
     }
     // data/moves.ts lockon condition onSourceAccuracy.
     if attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn)
