@@ -292,7 +292,7 @@ impl PsSession {
         let res = p.choose(input);
         let partial_done = res.is_err() && p.done();
         let ans = p.answer();
-        let text = p.choice_text(&self.base);
+        let text = p.choice_text();
         let cant_undo = p.cant_undo;
         let updated = p.updated.take();
         let errors = std::mem::take(&mut p.errors);
@@ -640,7 +640,9 @@ fn choosable(t: &str) -> bool {
 
 #[derive(Debug, Clone, Copy)]
 enum Act {
-    Move { slot: u8, move_slot: u8, loc: i8, mega: bool, tera: bool, id: &'static str, locked: bool },
+    /// `sent`: PS `originalChoice`, kept when the choice becomes a locked move or Struggle whatever it named: the
+    /// event word after `id` and `loc` as sent. `loc` aims nothing then.
+    Move { slot: u8, move_slot: u8, loc: i8, mega: bool, tera: bool, id: &'static str, sent: Option<&'static str> },
     Switch { slot: u8, pos: usize },
     Pass,
     Team { pos: usize },
@@ -700,6 +702,7 @@ impl<'a> Parser<'a> {
     fn clear(&mut self) {
         self.acts.clear();
         self.switch_ins.clear();
+        self.switch_ins.extend_from_slice(&self.req.queued);
         self.mega = false;
         self.tera = false;
         self.error = false;
@@ -924,7 +927,7 @@ impl<'a> Parser<'a> {
     }
 
     /// PS `chooseMove` (sim/side.ts:552-830).
-    fn choose_move(&mut self, move_text: &str, mut loc: i8, event: &str) -> Result<(), ()> {
+    fn choose_move(&mut self, move_text: &str, mut loc: i8, event: &'static str) -> Result<(), ()> {
         if self.req.state != ReqState::Move {
             let st = self.req.state.ps_name();
             return self.err(format!("Can't move: You need a {st} response"));
@@ -1006,7 +1009,7 @@ impl<'a> Parser<'a> {
             if request.maybe_locked {
                 self.cant_undo = true;
             }
-            self.acts.push(Act::Move { slot: index as u8, move_slot: crate::choice::STRUGGLE_MOVE_SLOT, loc: 0, mega: false, tera: false, id: "struggle", locked: true });
+            self.acts.push(Act::Move { slot: index as u8, move_slot: crate::choice::STRUGGLE_MOVE_SLOT, loc, mega: false, tera: false, id: move_idx.map_or("testfight", |i| request.moves[i].id), sent: Some(event) });
             return Ok(());
         }
         let Some(mi) = move_idx else {
@@ -1020,7 +1023,7 @@ impl<'a> Parser<'a> {
             if request.maybe_locked {
                 self.cant_undo = true;
             }
-            self.acts.push(Act::Move { slot: index as u8, move_slot: mv.slot, loc: 0, mega: false, tera: false, id: mv.id, locked: true });
+            self.acts.push(Act::Move { slot: index as u8, move_slot: mv.slot, loc, mega: false, tera: false, id: mv.id, sent: Some(event) });
             return Ok(());
         }
         if mv.really_disabled {
@@ -1068,7 +1071,7 @@ impl<'a> Parser<'a> {
         if tera && self.tera {
             return self.err("Can't move: You can only Terastallize once per battle.");
         }
-        self.acts.push(Act::Move { slot: index as u8, move_slot: mv.slot, loc, mega, tera, id: mv.id, locked: false });
+        self.acts.push(Act::Move { slot: index as u8, move_slot: mv.slot, loc, mega, tera, id: mv.id, sent: None });
         // sim/side.ts:835-840.
         if request.maybe_disabled && self.n_active() < 2 {
             self.cant_undo = true;
@@ -1307,9 +1310,9 @@ impl<'a> Parser<'a> {
     }
 
     /// The choice as PS's `side.getChoice()` prints it for the input log
-    /// (sim/side.ts:323-351). A locked move keeps its stored target
-    /// (sim/side.ts:676-688), which `b` (the turn's start) knows.
-    fn choice_text(&self, b: &Battle) -> String {
+    /// (sim/side.ts getChoice). A locked move or Struggle prints as it was sent
+    /// (`originalChoice`, sim/side.ts chooseMove).
+    fn choice_text(&self) -> String {
         let teams: Vec<usize> = self.acts.iter().filter_map(|a| if let Act::Team { pos } = a { Some(*pos) } else { None }).collect();
         if teams.len() > 1 && teams.len() == self.acts.len() {
             return format!("team {}", teams.iter().map(|p| (p + 1).to_string()).collect::<Vec<_>>().join(", "));
@@ -1319,11 +1322,7 @@ impl<'a> Parser<'a> {
             .acts
             .iter()
             .map(|a| match *a {
-                Act::Move { slot, loc, mega, tera, id, locked, .. } => {
-                    if locked && id == "struggle" {
-                        return "move struggle".to_string();
-                    }
-                    let loc = if locked { locked_target_loc(b, self.side, slot) } else { loc };
+                Act::Move { loc, mega, tera, id, sent, .. } => {
                     let mut d = String::new();
                     if loc != 0 && doubles {
                         d.push_str(&format!(" {}{loc}", if loc > 0 { "+" } else { "" }));
@@ -1333,6 +1332,10 @@ impl<'a> Parser<'a> {
                     }
                     if tera {
                         d.push_str(" terastallize");
+                    }
+                    if let Some(event) = sent.filter(|e| !e.is_empty()) {
+                        d.push(' ');
+                        d.push_str(event);
                     }
                     format!("move {id}{d}")
                 }
@@ -1362,8 +1365,9 @@ impl<'a> Parser<'a> {
         for (slot, a) in self.acts.iter().enumerate() {
             let actor_slot = slot as u8;
             out.push(match *a {
-                Act::Move { slot, move_slot, loc, mega, tera, .. } => {
+                Act::Move { slot, move_slot, loc, mega, tera, sent, .. } => {
                     let target = match loc {
+                        _ if sent.is_some() => None,
                         l if l > 0 => Some(Target { side: foe, slot: (l - 1) as u8 }),
                         l if l < 0 => Some(Target { side: self.side, slot: (-l - 1) as u8 }),
                         _ => None,
@@ -1383,16 +1387,4 @@ impl<'a> Parser<'a> {
         }
         Answer::Choices(out)
     }
-}
-
-/// PS `lockedMoveTargetLoc` (sim/side.ts:677-681): the mon's
-/// `lastMoveTargetLoc`, relative to it (foes positive, its side negative).
-fn locked_target_loc(b: &Battle, side: SideRef, slot: u8) -> i8 {
-    let Some(m) = b.side(side).active_mon(slot as usize) else { return 0 };
-    let enc = m.last_used_move_target;
-    if enc == 255 {
-        return 0;
-    }
-    let (tside, tslot) = if enc < 2 { (SideRef::P1, enc) } else { (SideRef::P2, enc - 2) };
-    if tside == side { -(tslot as i8 + 1) } else { tslot as i8 + 1 }
 }

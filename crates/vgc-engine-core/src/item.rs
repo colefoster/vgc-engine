@@ -329,7 +329,10 @@ pub fn on_after_damage(
     if battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0
         && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m))
     {
+        // Its `sample` comes from the battle's stream, lent to this Update.
+        std::mem::swap(battle.rng_mut(), rng);
         crate::ability::trace_update(battle, side, slot);
+        std::mem::swap(battle.rng_mut(), rng);
     }
     hp_berries_on_update(battle, side, slot, rng);
     // The Update before runSwitch sees no new status on a newcomer: the engine has
@@ -790,6 +793,8 @@ fn after_berry_eaten(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16)
         let ate = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
             m.item_id == u16::MAX
                 && m.effective_ability_id() == data::ability_id::CHEEKPOUCH
+                // heal() does nothing at 0 HP (sim/battle.ts heal): a Rowap Berry's holder may be down.
+                && m.current_hp > 0
         });
         if ate {
             let before = battle.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
@@ -1282,7 +1287,9 @@ pub fn on_attacker_contact_hit(
         let attacker_holds_nothing = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.is_alive() && a.item_id == u16::MAX);
+            // onHit runs ahead of the DamagingHit handlers, so an attacker Rough Skin
+            // then knocked out still took it.
+            .is_some_and(|a| a.item_id == u16::MAX);
         if attacker_holds_nothing {
             // Move the Barb item id from defender to attacker. Read the
             // numeric id once to avoid a double-borrow.
@@ -1300,6 +1307,7 @@ pub fn on_attacker_contact_hit(
                 .active_mon_mut(attacker_slot as usize)
             {
                 a.item_id = barb_id;
+                a.stale |= crate::endless::ITEM_GAINED;
                 a.sync_item();
                 a.sync_can_mega_evolve();
             }
@@ -1400,10 +1408,7 @@ fn hit_is_super_effective(
         // disguise onEffectiveness: the hit an intact Disguise takes is neutral
         // (data/abilities.ts disguise; it is breakable).
         (a, Some(d)) if d.intact_shield_forme(battle.moves()[move_id as usize].category)
-            && !a.is_some_and(|a| matches!(
-                a.effective_ability_id(),
-                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-            )) => false,
+            && !a.is_some_and(|a| a.breaks_mold()) => false,
         // A future move whose source has left the field hits with its own type.
         (None, Some(d)) => {
             use crate::damage::TypeEff;
@@ -1562,9 +1567,13 @@ fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16
     if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
         t.consume_item();
     }
-    battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
-    let n = ripened(battle, side, slot);
-    battle.apply_boosts(side, slot, &[(stat, n)], side, slot);
+    // The last foe is gone when the partner's spread move sets it off: boost() returns false.
+    // An attacker its own recoil took down still counts (sim/battle.ts faintMessages).
+    if !crate::ability::foes_all_down(battle, side) || battle.after_move_user.is_some_and(|u| u.0 != side) {
+        battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
+        let n = ripened(battle, side, slot);
+        battle.apply_boosts(side, slot, &[(stat, n)], side, slot);
+    }
     after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);
 }
@@ -2449,7 +2458,7 @@ mod inert_tests {
 
 /// PS moves with a fixed `damage` or a `damageCallback` (data/moves.ts):
 /// their hit carries no type-effectiveness for items that read typeMod.
-fn is_fixed_damage_move(move_id: u16) -> bool {
+pub(crate) fn is_fixed_damage_move(move_id: u16) -> bool {
     matches!(
         move_id,
         data::move_id::SEISMICTOSS | data::move_id::NIGHTSHADE

@@ -228,7 +228,25 @@ impl Battle {
     pub(crate) fn p_no_foes_left(&self, side: SideRef) -> bool {
         let foe = side.opposing();
         let n = self.side(foe).team.len().min(8);
-        (0..n as u8).all(|i| self.p_faint_logged(foe, i))
+        (0..n as u8).all(|i| self.p_faint_logged(foe, i)) && !self.p_faint_event_before_last(foe)
+    }
+
+    /// The Faint event running now belongs to a faint of `foe`'s printed before its
+    /// last one: PS had not counted that one yet (sim/battle.ts faintMessages).
+    fn p_faint_event_before_last(&self, foe: SideRef) -> bool {
+        let Some(l) = self.protocol.log() else { return false };
+        let Some((s, idx)) = l.faint_event_of.filter(|e| e.0 == foe as u8) else { return false };
+        let p = format!("|faint|p{}", s + 1);
+        let open = l.window.as_deref().and_then(|w| {
+            w.entries.iter().rev().find_map(|(_, e)| match e {
+                crate::protocol::WinEntry::Line(x) if x.starts_with(&p) => Some(x),
+                _ => None,
+            })
+        });
+        let last = open.or_else(|| l.lines.iter().rev().find(|x| x.starts_with(&p)));
+        let Some(slot) = self.side(foe).active.iter().position(|&a| a == idx) else { return false };
+        let tag = slot_tag(foe, slot as u8);
+        last.is_some_and(|x| !x["|faint|".len()..].as_bytes().starts_with(&tag))
     }
 
     /// switchIn's position swap (sim/battle-actions.ts:125-144). Illusion's
@@ -340,22 +358,44 @@ impl Battle {
             .filter(|_| shown == team_idx)
             .and_then(|l| l.details_species[side as usize].get(shown as usize).copied())
             .unwrap_or(d.species_id);
-        let mut s = String::with_capacity(32);
-        s.push_str(details_species_name(species));
-        if m.level != 100 {
-            s.push_str(", L");
-            s.push_str(&m.level.to_string());
-        }
-        match d.gender {
-            data::Gender::Male => s.push_str(", M"),
-            data::Gender::Female => s.push_str(", F"),
-            _ => {}
-        }
+        let mut s = self.p_details_of(side, shown, species, m.level, d.gender);
         if m.terastallized {
             s.push_str(", tera:");
             s.push_str(tera_name(m.tera_type));
         }
         s
+    }
+
+    /// PS `getUpdatedDetails` (sim/pokemon.ts:557-563) for the team member whose set is `idx`, as `species`.
+    pub(crate) fn p_details_of(&self, side: SideRef, idx: u8, species: u16, level: u8, gender: data::Gender) -> String {
+        let mut s = String::with_capacity(40);
+        s.push_str(self.p_species_name(side, idx, species));
+        if level != 100 {
+            s.push_str(", L");
+            s.push_str(&level.to_string());
+        }
+        match gender {
+            data::Gender::Male => s.push_str(", M"),
+            data::Gender::Female => s.push_str(", F"),
+            _ => {}
+        }
+        if self.p_look(side, idx).is_some_and(|l| l.shiny) {
+            s.push_str(", shiny");
+        }
+        s
+    }
+
+    fn p_look(&self, side: SideRef, idx: u8) -> Option<&crate::protocol::Look> {
+        self.protocol.log()?.looks[side as usize].get(idx as usize)
+    }
+
+    /// The name PS shows for `species` on team member `idx`: its set's cosmetic forme (Flabébé-Orange), which the
+    /// engine keeps as the base species, or [`details_species_name`].
+    pub(crate) fn p_species_name(&self, side: SideRef, idx: u8, species: u16) -> &str {
+        match self.p_look(side, idx).and_then(|l| l.cosmetic.as_ref()) {
+            Some((base, name)) if *base == species => name,
+            _ => details_species_name(species),
+        }
     }
 
     /// PS `getHealth` for a team member: (secret, shared).
@@ -840,15 +880,7 @@ impl Battle {
             let disguised = self.p_disguise(side, idx) != idx;
             if let (Some(origin), false) = (origin, disguised) {
                 let m = &self.side(side).team[idx as usize];
-                let mut det = String::from(data::SPECIES.get(origin as usize).map_or("", |x| x.name));
-                if m.level != 100 {
-                    det.push_str(&format!(", L{}", m.level));
-                }
-                match m.gender {
-                    data::Gender::Male => det.push_str(", M"),
-                    data::Gender::Female => det.push_str(", F"),
-                    _ => {}
-                }
+                let det = self.p_details_of(side, idx, origin, m.level, m.gender);
                 let name = self.p_name(side, idx).to_string();
                 self.p_push(format!("|detailschange|p{}: {name}|{det}|[silent]", s + 1));
                 if let Some(d) = self.protocol.log_mut().and_then(|l| l.details_species[s as usize].get_mut(idx as usize)) {
@@ -1046,7 +1078,7 @@ impl Battle {
         // risingvoltage basePowerCallback's hint (data/moves.ts:15141-15143).
         if move_id == data::move_id::RISINGVOLTAGE
             && matches!(self.terrain, crate::terrain::Terrain::Electric)
-            && defender.is_grounded()
+            && defender.is_grounded_against(attacker.breaks_mold())
             && a_side != t_side
         {
             self.p_push("|-hint|Rising Voltage's BP doubled on grounded target.".to_string());
@@ -1076,10 +1108,7 @@ impl Battle {
         // An intact Disguise makes the hit neutral and never a crit
         // (data/abilities.ts:979-1001; breakable).
         let mut crit = crit;
-        let breaks_mold = matches!(
-            attacker.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        );
+        let breaks_mold = attacker.breaks_mold();
         if !breaks_mold
             && defender.intact_shield_forme(self.moves()[move_id as usize].category)
             // hitSub: a Substitute stops it unless the move bypasses or
@@ -1756,7 +1785,8 @@ impl Battle {
     fn p_status_field_veto(&mut self, side: SideRef, slot: u8, status: crate::pokemon::Status, user: Option<(SideRef, u8)>) -> bool {
         use crate::pokemon::Status;
         let Some(m) = self.side(side).active_mon(slot as usize) else { return false };
-        if m.is_grounded() && m.semi_invuln == 0 {
+        let breaks = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
+        if m.is_grounded_against(breaks) && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
                 return true;
@@ -1766,13 +1796,7 @@ impl Battle {
                 return true;
             }
         }
-        // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
-        if self.side(side).conditions.safeguard_turns > 0
-            && user.is_some_and(|(us, usl)| {
-                us != side
-                    && !self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::INFILTRATOR)
-            })
-        {
+        if user.is_some_and(|u| self.safeguard_stops((side, slot), u)) {
             pmon!(self, "-activate", side, slot, "|move: Safeguard");
             return true;
         }
@@ -2076,11 +2100,12 @@ impl Battle {
             *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
         }
         if !blocked.contains(&true) {
-        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
-            self.p_unboost_fail(side, slot, ab, 0);
         } else if amulet {
+            // clearamulet onTryBoostPriority 1: ahead of the ability (data/items.ts).
             let of = self.p_ident(side, slot);
             pmon!(self, "-fail", side, slot, "|unboost|[from] item: Clear Amulet|[of] {of}");
+        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
+            self.p_unboost_fail(side, slot, ab, 0);
         } else {
             for (&b, &st) in blocked.iter().zip(stats) {
                 if b {
@@ -2430,6 +2455,9 @@ impl Battle {
             l.cur_user = None;
         }
         if was_move {
+            if self.p1.is_defeated() || self.p2.is_defeated() {
+                self.locked_move_after_move();
+            }
             self.p_move_end_win_check();
         }
     }
@@ -2579,7 +2607,7 @@ impl Battle {
             // runEvent('TryHit') sorts every target's handlers by priority
             // first: the priority class is the major nibble, then the rank.
             w.key = if step == crate::protocol::step::TRYHIT {
-                (w.hit as u32) << 16 | (step as u32) << 8 | 2 << 4 | rank as u32
+                (w.hit as u32) << 16 | (step as u32) << 8 | 3 << 4 | rank as u32
             } else if step == crate::protocol::step::DAMAGING_HIT {
                 // runEvent('DamagingHit', targets) sorts every target's handlers by
                 // onDamagingHitOrder before the target's index (sim/battle.ts
@@ -2607,7 +2635,7 @@ impl Battle {
     }
 
     /// A TryHit line from a handler with `onTryHitPriority` (class 0 =
-    /// Psychic Terrain's 4, 1 = Protect's 3; default handlers are class 2).
+    /// Psychic Terrain's 4, 1 = Protect's 3, 2 = Sap Sipper's 1; default handlers are class 3).
     #[inline(always)]
     pub(crate) fn p_tag_tryhit(&mut self, class: u8, side: SideRef, slot: u8) {
         if self.plog() {
@@ -2890,6 +2918,7 @@ impl Battle {
                 name.truncate(name.char_indices().nth(20).map(|(b, _)| b).unwrap_or(name.len()));
                 log.names[s].push(name);
                 log.details_species[s].push(m.species_id);
+                log.looks[s].push(opts.looks[s].get(i).cloned().unwrap_or_default());
             }
         }
         self.protocol.0 = Some(Box::new(log));
@@ -2911,6 +2940,9 @@ impl Battle {
         self.p_push(format!("|tier|{}", pre.tier));
         for r in pre.rules {
             self.p_push(format!("|rule|{r}"));
+        }
+        if let Some(raw) = pre.custom_rules {
+            self.p_push(format!("|raw|{raw}"));
         }
         if pre.team_preview {
             self.p_push("|clearpoke".to_string());
@@ -3126,9 +3158,11 @@ impl Battle {
                 let s = side as usize;
                 let names = std::mem::take(&mut l.names[s]);
                 let det = std::mem::take(&mut l.details_species[s]);
+                let looks = std::mem::take(&mut l.looks[s]);
                 for &i in order {
                     l.names[s].push(names.get(i as usize).cloned().unwrap_or_default());
                     l.details_species[s].push(det.get(i as usize).copied().unwrap_or(0));
+                    l.looks[s].push(looks.get(i as usize).cloned().unwrap_or_default());
                 }
             }
         }

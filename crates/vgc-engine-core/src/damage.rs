@@ -975,6 +975,11 @@ fn mega_sol_weather(attacker: &Pokemon, weather: crate::weather::Weather) -> cra
     }
 }
 
+/// data/moves.ts judgment onModifyType: the held plate's type, anyone's.
+fn judgment_type(attacker: &Pokemon) -> Option<u8> {
+    crate::item_take::plate_type(attacker.effective_item_id())
+}
+
 fn base_move_type_in_ctx(
     attacker: &Pokemon,
     move_id: u16,
@@ -1029,6 +1034,8 @@ fn base_move_type_in_ctx(
             "taurospaldeaaqua" => 2,   // Water
             _ => m.type_,
         }
+    } else if move_id == data::move_id::JUDGMENT {
+        judgment_type(attacker).unwrap_or(m.type_)
     } else if move_id == data::move_id::AURAWHEEL {
         aura_wheel_type(attacker)
     } else if move_id == data::move_id::REVELATIONDANCE && !ctx.champions {
@@ -1296,10 +1303,7 @@ pub(crate) fn calculate_damage_with_bp(
         // item's onModifyWeight); Heavy/Light Metal still deferred. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Low_Kick_(move)>
         // <https://bulbapedia.bulbagarden.net/wiki/Grass_Knot_(move)>
-        let w = defender.weight_dg_with(matches!(
-            attacker.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        ));
+        let w = defender.weight_dg_with(attacker.breaks_mold());
         let bp = if w >= 2000 { 120 }
             else if w >= 1000 { 100 }
             else if w >= 500 { 80 }
@@ -1325,10 +1329,7 @@ pub(crate) fn calculate_damage_with_bp(
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Heat_Crash_(move)>
         //             <https://bulbapedia.bulbagarden.net/wiki/Heavy_Slam_(move)>
         let user_w = attacker.effective_weight_dg() as u64;
-        let tgt_w = defender.weight_dg_with(matches!(
-            attacker.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        )) as u64;
+        let tgt_w = defender.weight_dg_with(attacker.breaks_mold()) as u64;
         let bp = if user_w >= tgt_w * 5 { 120 }
             else if user_w >= tgt_w * 4 { 100 }
             else if user_w >= tgt_w * 3 { 80 }
@@ -1345,7 +1346,7 @@ pub(crate) fn calculate_damage_with_bp(
         // Type stays Electric. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Rising_Voltage_(move)>.
         let boost = matches!(ctx.terrain, crate::terrain::Terrain::Electric)
-            && defender.is_grounded();
+            && defender.is_grounded_against(attacker.breaks_mold());
         let bp_local = if boost { (m.base_power as u32) * 2 } else { m.base_power as u32 };
         (m.type_, bp_local)
     } else if move_id == data::move_id::MISTYEXPLOSION {
@@ -1486,6 +1487,8 @@ pub(crate) fn calculate_damage_with_bp(
         // Retaliate, Fusion Bolt and Fusion Flare set it too
         // (`Battle::history_doubles_power`).
         (m.type_, (m.base_power as u32) * 2)
+    } else if move_id == data::move_id::JUDGMENT {
+        (judgment_type(attacker).unwrap_or(m.type_), m.base_power as u32)
     } else {
         (m.type_, m.base_power as u32)
     };
@@ -1612,15 +1615,7 @@ pub(crate) fn calculate_damage_with_bp(
     // (`chainModify(0.5)`), for a grounded, not semi-invulnerable target.
     // A Mold Breaker's move sees through the target's Levitate / Eelevate
     // (sim/pokemon.ts isGrounded, sim/battle.ts suppressingAbility).
-    let defender_grounded = if matches!(
-        attacker.effective_ability_id(),
-        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-    ) && defender.effective_item_id() != data::item_id::ABILITYSHIELD
-    {
-        defender.is_grounded_for_mold_breaker()
-    } else {
-        defender.is_grounded()
-    };
+    let defender_grounded = defender.is_grounded_against(attacker.breaks_mold());
     if matches!(ctx.terrain, crate::terrain::Terrain::Grassy)
         && defender_grounded
         && defender.semi_invuln == 0
@@ -1793,10 +1788,7 @@ pub(crate) fn calculate_damage_with_bp(
     // chainModify(1.25) the base power. Flagged `breakable: 1`.
     if move_type == 1
         && defender.effective_ability_id() == data::ability_id::DRYSKIN
-        && !matches!(
-            attacker.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        )
+        && !attacker.breaks_mold()
     {
         bp_mod = chain_modify(bp_mod, 5120, 4096);
     }
@@ -2163,7 +2155,8 @@ pub(crate) fn calculate_damage_with_bp(
     // breakable; Mold Breaker does NOT bypass. Bulbapedia hub:
     //   <https://bulbapedia.bulbagarden.net/wiki/Adamant_Orb>.
     if attacker.effective_item_id() != u16::MAX {
-        let species_slug = attacker.species().slug;
+        // `user.baseSpecies`: a Transform doesn't change it.
+        let species_slug = data::SPECIES[attacker.mega_check_species() as usize].slug;
         // (item, carrier prefix, secondary boosted type — Dragon=14 is always one).
         let orb_match = match attacker.effective_item_id() {
             data::item_id::ADAMANTORB  => species_slug.starts_with("dialga")    && (move_type == 14 || move_type == 16),
@@ -2237,13 +2230,18 @@ pub(crate) fn calculate_damage_with_bp(
     // relevantly here, a Mega Stone held by the species it Mega-Evolves (PS
     // item `onTakeItem` returns false). So Knock Off vs a holder's own mega
     // stone gets NO boost and removes nothing (conformance out_179459f0d9:
-    // Knock Off into Banette @ Banettite was wrongly ×1.5). Other unremovable
-    // items (Z-crystals, plates, Ogerpon masks) are out of scope for Reg M-B.
+    // Knock Off into Banette @ Banettite was wrongly ×1.5), and so for Arceus's
+    // plate or an Ogerpon's mask.
     if move_id == data::move_id::KNOCKOFF
-        && defender.item_id != u16::MAX
-        && !defender.holds_own_mega_stone()
+        && defender.item_for(defender).is_some()
     {
         bp_mod = chain_modify(bp_mod, 3, 2);
+    }
+
+    // bounce's onSourceBasePower: Gust and Twister double (data/moves.ts bounce); Fly's
+    // is an onSourceModifyDamage, below.
+    if defender.semi_invuln == 4 && matches!(move_id, data::move_id::GUST | data::move_id::TWISTER) {
+        bp_mod = chain_modify(bp_mod, 2, 1);
     }
 
     // Grav Apple's onBasePower: ×1.5 under Gravity (data/moves.ts gravapple),
@@ -2263,7 +2261,7 @@ pub(crate) fn calculate_damage_with_bp(
         }
         let tera_shell = defender.species_id == data::species_id::TERAPAGOSTERASTAL
             && defender.effective_ability_id() == data::ability_id::TERASHELL
-            && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+            && !attacker.breaks_mold()
             && defender.current_hp >= def_stats.hp;
         if !tera_shell && matches!(e, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {
             bp_mod = chain_modify(bp_mod, 5461, 4096);
@@ -2386,10 +2384,7 @@ pub(crate) fn calculate_damage_with_bp(
     let reads_def_stat = physical
         || matches!(move_id, data::move_id::PSYSHOCK | data::move_id::PSYSTRIKE | data::move_id::SECRETSWORD);
 
-    let attacker_breaks_mold_for_offense = matches!(
-        attacker.effective_ability_id(),
-        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-    );
+    let attacker_breaks_mold_for_offense = attacker.breaks_mold();
 
     // Crit ignores attacker's negative offensive boosts and defender's
     // positive defensive boosts. PS sim/battle-actions.ts:getDamage.
@@ -2410,10 +2405,7 @@ pub(crate) fn calculate_damage_with_bp(
     let attacker_unaware = attacker.effective_ability_id() == data::ability_id::UNAWARE
         && !matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION);
     let defender_unaware = defender.effective_ability_id() == data::ability_id::UNAWARE;
-    let attacker_breaks_mold = matches!(
-        attacker.effective_ability_id(),
-        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-    );
+    let attacker_breaks_mold = attacker.breaks_mold();
     let mut atk_policy = if ctx.crit { BoostIgnore::Negative } else { BoostIgnore::None };
     let mut def_policy = if ctx.crit { BoostIgnore::Positive } else { BoostIgnore::None };
     if defender_unaware && !attacker_breaks_mold {
@@ -2611,7 +2603,7 @@ pub(crate) fn calculate_damage_with_bp(
     // chainModify(2) when the holder's base species is Pikachu (any forme).
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Light_Ball>.
     if attacker.effective_item_id() == data::item_id::LIGHTBALL
-        && attacker.species().slug.starts_with("pikachu")
+        && data::SPECIES[attacker.mega_check_species() as usize].slug.starts_with("pikachu")
     {
         a_chain = chain_modify(a_chain, 2, 1);
     }
@@ -2740,7 +2732,14 @@ pub(crate) fn calculate_damage_with_bp(
         // TARGET's Utility Umbrella cancels the modifier.
         weather_for_holder(ctx.weather, defender)
     };
-    let (wn, wd) = effective_weather.damage_mult(move_type);
+    let (wn, wd) = if move_id == data::move_id::HYDROSTEAM
+        && matches!(mega_sol_weather(attacker, weather_for_holder(ctx.weather, attacker)), crate::weather::Weather::Sun)
+    {
+        // Hydro Steam in the sun its user sees (data/conditions.ts sunnyday onWeatherModifyDamage).
+        (3, 2)
+    } else {
+        effective_weather.damage_mult(move_type)
+    };
     if wn != wd {
         // PS applies weather via `modify` (pokeRound), not plain truncate.
         dmg = modify(dmg, wn as u64, wd as u64);
@@ -2879,7 +2878,7 @@ pub(crate) fn calculate_damage_with_bp(
     // corpus in practice).
     if defender.species_id == data::species_id::TERAPAGOSTERASTAL
         && defender.effective_ability_id() == data::ability_id::TERASHELL
-        && !matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        && !attacker.breaks_mold()
         && move_id != data::move_id::STRUGGLE
         && defender.current_hp >= def_stats.hp
         && !matches!(eff, TypeEff::EighthX | TypeEff::HalfX | TypeEff::QuarterX)
@@ -2913,10 +2912,7 @@ pub(crate) fn calculate_damage_with_bp(
     // only changes the result when two non-exact modifiers stack (rare) and is
     // strictly closer to PS than per-step truncation regardless.
     let mut dmg_mod: u64 = 4096;
-    let attacker_breaks_mold = matches!(
-        attacker.effective_ability_id(),
-        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-    );
+    let attacker_breaks_mold = attacker.breaks_mold();
     let def_ab = defender.effective_ability_id();
 
     // Multiscale / Shadow Shield — ×0.5 when the defender is at full HP. PS

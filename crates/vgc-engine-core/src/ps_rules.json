@@ -1,0 +1,2233 @@
+{
+	"rules": {
+		"gen9": {
+			"350cupmod": {
+				"name": "350 Cup Mod",
+				"line": "|rule|350 Cup Mod: If a Pokemon's BST is 350 or lower, all of its stats get doubled.",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"aaarestrictedabilities": {
+				"name": "AAA Restricted Abilities"
+			},
+			"abilityclause": {
+				"name": "Ability Clause",
+				"value": "positive-integer",
+				"line": "|rule|{value} Ability Clause: Limit {value} of each ability"
+			},
+			"accuracymovesclause": {
+				"name": "Accuracy Moves Clause",
+				"line": "|rule|Accuracy Moves Clause: Accuracy-lowering moves are banned"
+			},
+			"accuracytrapclause": {
+				"name": "Accuracy Trap Clause"
+			},
+			"adjustlevel": {
+				"name": "Adjust Level",
+				"value": "positive-integer",
+				"excludes": "adjustleveldown"
+			},
+			"adjustleveldown": {
+				"name": "Adjust Level Down",
+				"value": "positive-integer",
+				"excludes": "adjustlevel"
+			},
+			"allowedpokemoves": {
+				"name": "Allowed Pokemoves",
+				"value": "positive-integer"
+			},
+			"allowtradeback": {
+				"name": "Allow Tradeback"
+			},
+			"alphabetcupmovelegality": {
+				"name": "Alphabet Cup Move Legality",
+				"ruleset": [
+					"OM Unobtainable Moves"
+				]
+			},
+			"aptclause": {
+				"name": "APT Clause"
+			},
+			"badnboostedmod": {
+				"name": "Bad 'n Boosted Mod",
+				"line": "|rule|Bad 'n Boosted Mod: All of a Pokemon's base stats below 70 are doubled.",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"batonpassclause": {
+				"name": "Baton Pass Clause",
+				"line": "|rule|Baton Pass Clause: Limit one Baton Passer, can't pass Spe and other stats simultaneously"
+			},
+			"batonpassstatclause": {
+				"name": "Baton Pass Stat Clause",
+				"line": "|rule|Baton Pass Stat Clause: No Baton Passer may have a way to boost its stats"
+			},
+			"batonpassstattrapclause": {
+				"name": "Baton Pass Stat Trap Clause",
+				"line": "|rule|Baton Pass Stat Trap Clause: No Baton Passer may have a way to boost stats or trap Pokemon"
+			},
+			"batonpasstrapclause": {
+				"name": "Baton Pass Trap Clause"
+			},
+			"beatupnicknamesmod": {
+				"name": "Beat Up Nicknames Mod"
+			},
+			"bestof": {
+				"name": "Best Of",
+				"value": "positive-integer"
+			},
+			"blitz": {
+				"name": "Blitz",
+				"ruleset": [
+					"Timer Starting = 15",
+					"Timer Grace = 30",
+					"Timer Add Per Turn = 5",
+					"Timer Max Per Turn = 15",
+					"Timer Max First Turn = 40"
+				],
+				"line": "|rule|Blitz: Super-fast timer"
+			},
+			"blueberrypokedex": {
+				"name": "Blueberry Pokedex"
+			},
+			"bonustypemod": {
+				"name": "Bonus Type Mod",
+				"line": "|rule|Bonus Type Mod: Pokemon have their Tera Type added onto their current ones.",
+				"play": [
+					"onModifySpecies",
+					"onSwitchIn",
+					"onAfterMega"
+				]
+			},
+			"brokenrecordmod": {
+				"name": "Broken Record Mod",
+				"play": [
+					"changes Pokemon",
+					"onTakeItem",
+					"onModifyMove"
+				]
+			},
+			"camomonsmod": {
+				"name": "Camomons Mod",
+				"line": "|rule|Camomons Mod: Pokemon have their types set to match their first two moves.",
+				"play": [
+					"onModifySpecies",
+					"onSwitchIn",
+					"onAfterMega"
+				]
+			},
+			"cancelmod": {
+				"name": "Cancel Mod",
+				"play": [
+					"sets supportCancel true"
+				]
+			},
+			"categoryswapmod": {
+				"name": "Category Swap Mod",
+				"line": "|rule|Category Swap Mod: All physical moves become special, and vice versa",
+				"play": [
+					"onModifyMove"
+				]
+			},
+			"cfzclause": {
+				"name": "CFZ Clause",
+				"line": "|rule|CFZ Clause: Crystal-free Z-Moves are banned"
+			},
+			"chimera1v1rule": {
+				"name": "Chimera 1v1 Rule",
+				"ruleset": [
+					"Team Preview",
+					"Picked Team Size = 6"
+				],
+				"play": [
+					"onBeforeSwitchIn"
+				]
+			},
+			"convergencelegality": {
+				"name": "Convergence Legality"
+			},
+			"crowntundrapokedex": {
+				"name": "Crown Tundra Pokedex"
+			},
+			"datapreview": {
+				"name": "Data Preview",
+				"play": [
+					"onSwitchIn",
+					"onDamagingHit"
+				]
+			},
+			"dctimer": {
+				"name": "DC Timer"
+			},
+			"dctimerbank": {
+				"name": "DC Timer Bank"
+			},
+			"defaultlevel": {
+				"name": "Default Level",
+				"value": "positive-integer"
+			},
+			"deoxyscamouflageclausemod": {
+				"name": "Deoxys Camouflage Clause Mod",
+				"line": "|rule|Deoxys Camouflage Clause Mod: Reveals the Deoxys forme when it is sent in battle."
+			},
+			"desyncclausemod": {
+				"name": "Desync Clause Mod",
+				"line": "|rule|Desync Clause Mod: Desyncs resolve to link battle behavior from the acting player's perspective."
+			},
+			"drypassclause": {
+				"name": "DryPass Clause",
+				"ruleset": [
+					"Baton Pass Stat Clause",
+					"Baton Pass Stat Trap Clause"
+				]
+			},
+			"dynamaxclause": {
+				"name": "Dynamax Clause",
+				"play": [
+					"uses sides",
+					"onBegin",
+					"the battle asks for it"
+				]
+			},
+			"endlessbattleclause": {
+				"name": "Endless Battle Clause",
+				"line": "|rule|Endless Battle Clause: Forcing endless battles is banned",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"enforcesameteratype": {
+				"name": "Enforce Same Tera Type"
+			},
+			"evasionabilitiesclause": {
+				"name": "Evasion Abilities Clause",
+				"line": "|rule|Evasion Abilities Clause: Evasion abilities are banned"
+			},
+			"evasionclause": {
+				"name": "Evasion Clause",
+				"ruleset": [
+					"Evasion Abilities Clause",
+					"Evasion Items Clause",
+					"Evasion Moves Clause"
+				],
+				"line": "|rule|Evasion Clause: Evasion abilities, items, and moves are banned"
+			},
+			"evasionitemsclause": {
+				"name": "Evasion Items Clause",
+				"line": "|rule|Evasion Items Clause: Evasion items are banned"
+			},
+			"evasionmovesclause": {
+				"name": "Evasion Moves Clause",
+				"line": "|rule|Evasion Moves Clause: Evasion moves are banned"
+			},
+			"eventmovesclause": {
+				"name": "Event Moves Clause",
+				"line": "|rule|Event Moves Clause: Event-only moves are banned"
+			},
+			"evlimit": {
+				"name": "EV Limit",
+				"value": "integer"
+			},
+			"evlimits": {
+				"name": "EV Limits",
+				"value": "text"
+			},
+			"exacthpmod": {
+				"name": "Exact HP Mod",
+				"line": "|rule|Exact HP Mod: Exact HP is shown",
+				"play": [
+					"sets reportExactHP true"
+				]
+			},
+			"ferventimpersonationmod": {
+				"name": "Fervent Impersonation Mod",
+				"play": [
+					"onResidual"
+				]
+			},
+			"firstbloodrule": {
+				"name": "First Blood Rule",
+				"line": "|rule|First Blood Rule: The first team to have a Pokemon faint loses.",
+				"play": [
+					"onFaint"
+				]
+			},
+			"flatrules": {
+				"name": "Flat Rules",
+				"ruleset": [
+					"Obtainable",
+					"Team Preview",
+					"Species Clause",
+					"Nickname Clause",
+					"Item Clause = 1",
+					"Adjust Level Down = 50",
+					"Picked Team Size = Auto",
+					"Cancel Mod"
+				]
+			},
+			"flippedmod": {
+				"name": "Flipped Mod",
+				"line": "|rule|Flipped Mod: Pokemon have their stats flipped (HP becomes Spe, vice versa).",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"forcemonocolor": {
+				"name": "Force Monocolor",
+				"value": "text"
+			},
+			"forcemonotype": {
+				"name": "Force Monotype",
+				"value": "text"
+			},
+			"forceofthefallenmod": {
+				"name": "Force of the Fallen Mod",
+				"line": "|rule|Force of the Fallen Mod: Pok&émon pass the move in their last moveslot to their allies when they're KOed",
+				"play": [
+					"changes Pokemon",
+					"onFaint"
+				]
+			},
+			"forceopenteamsheets": {
+				"name": "Force Open Team Sheets",
+				"excludes": "openteamsheets",
+				"play": [
+					"onTeamPreview"
+				]
+			},
+			"forceselect": {
+				"name": "Force Select",
+				"value": "text",
+				"play": [
+					"onChooseTeam"
+				]
+			},
+			"forceteratype": {
+				"name": "Force Tera Type",
+				"value": "text"
+			},
+			"formeclause": {
+				"name": "Forme Clause",
+				"line": "|rule|Forme Clause: Limit one of each forme of a Pokemon"
+			},
+			"franticfusionsmod": {
+				"name": "Frantic Fusions Mod",
+				"line": "|rule|Frantic Fusions Mod: Pokemon nicknamed after another Pokemon get buffed stats and more abilities.",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"freezeclausemod": {
+				"name": "Freeze Clause Mod",
+				"line": "|rule|Freeze Clause Mod: Limit one foe frozen",
+				"play": [
+					"onSetStatus"
+				]
+			},
+			"fullarceusclause": {
+				"name": "Full Arceus Clause"
+			},
+			"galarexpansionpokedex": {
+				"name": "Galar Expansion Pokedex"
+			},
+			"galarpokedex": {
+				"name": "Galar Pokedex"
+			},
+			"gemsclause": {
+				"name": "Gems Clause"
+			},
+			"godlygiftmod": {
+				"name": "Godly Gift Mod",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"gravitysleepclause": {
+				"name": "Gravity Sleep Clause",
+				"line": "|rule|Gravity Sleep Clause: The combination of sleep-inducing moves with imperfect accuracy and Gravity or Gigantamax Orbeetle are banned"
+			},
+			"guaranteedsecondarymod": {
+				"name": "Guaranteed Secondary Mod",
+				"play": [
+					"onModifyMove"
+				]
+			},
+			"hackmonsformelegality": {
+				"name": "Hackmons Forme Legality"
+			},
+			"hoennpokedex": {
+				"name": "Hoenn Pokedex"
+			},
+			"hppercentagemod": {
+				"name": "HP Percentage Mod",
+				"line": "|rule|HP Percentage Mod: HP is shown in percentages",
+				"play": [
+					"sets reportPercentages true"
+				]
+			},
+			"illusionlevelmod": {
+				"name": "Illusion Level Mod",
+				"line": "|rule|Illusion Level Mod: Illusion disguises the Pokemon's true level",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"inversemod": {
+				"name": "Inverse Mod",
+				"line": "|rule|Inverse Mod: Weaknesses become resistances, while resistances and immunities become weaknesses.",
+				"play": [
+					"onEffectiveness"
+				]
+			},
+			"isleofarmorpokedex": {
+				"name": "Isle of Armor Pokedex"
+			},
+			"itemclause": {
+				"name": "Item Clause",
+				"value": "positive-integer",
+				"line": "|rule|Item Clause: Limit {value} of each item"
+			},
+			"kalospokedex": {
+				"name": "Kalos Pokedex"
+			},
+			"kitakamipokedex": {
+				"name": "Kitakami Pokedex"
+			},
+			"lgpenormalrules": {
+				"name": "LGPE Normal Rules",
+				"ruleset": [
+					"Adjust Level = 50"
+				]
+			},
+			"limitonerestricted": {
+				"name": "Limit One Restricted"
+			},
+			"limittworestricted": {
+				"name": "Limit Two Restricted"
+			},
+			"littlecup": {
+				"name": "Little Cup",
+				"ruleset": [
+					"Max Level = 5"
+				]
+			},
+			"maxlevel": {
+				"name": "Max Level",
+				"value": "positive-integer"
+			},
+			"maxmovecount": {
+				"name": "Max Move Count",
+				"value": "positive-integer"
+			},
+			"maxteamsize": {
+				"name": "Max Team Size",
+				"value": "positive-integer"
+			},
+			"maxtotallevel": {
+				"name": "Max Total Level",
+				"value": "positive-integer",
+				"play": [
+					"onChooseTeam"
+				]
+			},
+			"megarayquazaclause": {
+				"name": "Mega Rayquaza Clause",
+				"line": "|rule|Mega Rayquaza Clause: You cannot mega evolve Rayquaza",
+				"play": [
+					"changes Pokemon"
+				]
+			},
+			"mimicglitchclause": {
+				"name": "Mimic Glitch Clause",
+				"line": "|rule|Mimic Glitch Clause: Pokemon that learn Assist, Copycat, Metronome, Mimic, or Transform can have any move."
+			},
+			"minlevel": {
+				"name": "Min Level",
+				"value": "positive-integer"
+			},
+			"minsourcegen": {
+				"name": "Min Source Gen",
+				"value": "positive-integer"
+			},
+			"minteamsize": {
+				"name": "Min Team Size",
+				"value": "positive-integer"
+			},
+			"mixandmegaoldaggronite": {
+				"name": "Mix and Mega Old Aggronite"
+			},
+			"natdexmod": {
+				"name": "NatDex Mod",
+				"ruleset": [
+					"+Unobtainable",
+					"+Past",
+					"Sketch Post-Gen 7 Moves"
+				],
+				"play": [
+					"changes Pokemon"
+				]
+			},
+			"nc1997movelegality": {
+				"name": "NC 1997 Move Legality"
+			},
+			"nc2000movelegality": {
+				"name": "NC 2000 Move Legality"
+			},
+			"newalolapokedex": {
+				"name": "New Alola Pokedex"
+			},
+			"newunovapokedex": {
+				"name": "New Unova Pokedex"
+			},
+			"nfeclause": {
+				"name": "NFE Clause"
+			},
+			"nicknameclause": {
+				"name": "Nickname Clause"
+			},
+			"nofreezemod": {
+				"name": "No Freeze Mod",
+				"line": "|rule|No Freeze Mod: Moves can't freeze Pokemon",
+				"play": [
+					"onSetStatus"
+				]
+			},
+			"noswitching": {
+				"name": "No Switching",
+				"line": "|rule|No Switching: All Pokemon are trapped",
+				"play": [
+					"onTrapPokemon"
+				]
+			},
+			"notfullyevolved": {
+				"name": "Not Fully Evolved"
+			},
+			"obtainable": {
+				"name": "Obtainable",
+				"ruleset": [
+					"Obtainable Moves",
+					"Obtainable Abilities",
+					"Obtainable Formes",
+					"EV Limit = Auto",
+					"Obtainable Misc"
+				]
+			},
+			"obtainableabilities": {
+				"name": "Obtainable Abilities",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"obtainableformes": {
+				"name": "Obtainable Formes"
+			},
+			"obtainablemisc": {
+				"name": "Obtainable Misc"
+			},
+			"obtainablemoves": {
+				"name": "Obtainable Moves"
+			},
+			"ohkoclause": {
+				"name": "OHKO Clause",
+				"line": "|rule|OHKO Clause: OHKO moves are banned"
+			},
+			"oldalolapokedex": {
+				"name": "Old Alola Pokedex"
+			},
+			"oldunovapokedex": {
+				"name": "Old Unova Pokedex"
+			},
+			"omunobtainablemoves": {
+				"name": "OM Unobtainable Moves"
+			},
+			"onebatonpassclause": {
+				"name": "One Baton Pass Clause",
+				"line": "|rule|One Baton Pass Clause: Limit one Baton Passer"
+			},
+			"oneboostpasserclause": {
+				"name": "One Boost Passer Clause",
+				"line": "|rule|One Boost Passer Clause: Limit one Baton Passer that has a way to boost its stats"
+			},
+			"onevsone": {
+				"name": "One vs One",
+				"ruleset": [
+					"Picked Team Size = 1"
+				]
+			},
+			"openteamsheets": {
+				"name": "Open Team Sheets",
+				"excludes": "forceopenteamsheets",
+				"play": [
+					"onTeamPreview",
+					"onBattleStart"
+				]
+			},
+			"overflowstatmod": {
+				"name": "Overflow Stat Mod",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"paldeapokedex": {
+				"name": "Paldea Pokedex"
+			},
+			"pickedteamsize": {
+				"name": "Picked Team Size",
+				"value": "positive-integer"
+			},
+			"pomegglitchclause": {
+				"name": "Pomeg Glitch Clause",
+				"line": "|rule|Pomeg Glitch Clause: Gen 3 Pokemon at level 5+ can have any of their level-up moves."
+			},
+			"potd": {
+				"name": "PotD"
+			},
+			"proteanpalacemod": {
+				"name": "Protean Palace Mod",
+				"line": "|rule|Protean Palace Mod: Pokemon become the type of the move they use.",
+				"play": [
+					"onPrepareHit"
+				]
+			},
+			"rebalancelevels": {
+				"name": "Rebalance Levels",
+				"play": [
+					"changes Pokemon"
+				]
+			},
+			"reevolutionmod": {
+				"name": "Re-Evolution Mod",
+				"line": "|rule|Re-Evolution Mod: Pokemon gain the boosts they would gain from evolving again",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"revelationmonsmod": {
+				"name": "Revelationmons Mod",
+				"line": "|rule|Revelationmons Mod: The first moveslots have their types changed to match the Pokemon's types",
+				"play": [
+					"onModifyMove"
+				]
+			},
+			"samecolorclause": {
+				"name": "Same Color Clause",
+				"line": "|rule|Same Color Clause: Pokemon in a team must be the same color"
+			},
+			"sameletterclause": {
+				"name": "Same Letter Clause"
+			},
+			"sametypeclause": {
+				"name": "Same Type Clause",
+				"line": "|rule|Same Type Clause: Pokemon in a team must share a type"
+			},
+			"scalemonsmod": {
+				"name": "Scalemons Mod",
+				"line": "|rule|Scalemons Mod: Every Pokemon's stats, barring HP, are scaled to come as close to a BST of 600 as possible",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"sinnohpokedex": {
+				"name": "Sinnoh Pokedex"
+			},
+			"sketchmonsmovelegality": {
+				"name": "Sketchmons Move Legality",
+				"ruleset": [
+					"OM Unobtainable Moves"
+				]
+			},
+			"sketchpostgen7moves": {
+				"name": "Sketch Post-Gen 7 Moves"
+			},
+			"sleepclausemod": {
+				"name": "Sleep Clause Mod",
+				"line": "|rule|Sleep Clause Mod: Limit one foe put to sleep",
+				"play": [
+					"onSetStatus"
+				]
+			},
+			"sleepmovesclause": {
+				"name": "Sleep Moves Clause",
+				"line": "|rule|Sleep Moves Clause: Sleep-inducing moves are banned"
+			},
+			"speciesclause": {
+				"name": "Species Clause",
+				"line": "|rule|Species Clause: Limit one of each Pokemon"
+			},
+			"speciesrevealclause": {
+				"name": "Species Reveal Clause",
+				"line": "|rule|Species Reveal Clause: Reveals a Pokemon's true species in hackmons-based metagames."
+			},
+			"speedpassclause": {
+				"name": "Speed Pass Clause",
+				"line": "|rule|Baton Pass Stat Clause: No Baton Passer may have a way to boost its Speed"
+			},
+			"stabmonsmovelegality": {
+				"name": "STABmons Move Legality",
+				"ruleset": [
+					"OM Unobtainable Moves"
+				]
+			},
+			"stadiumitemsclause": {
+				"name": "Stadium Items Clause"
+			},
+			"stadiumpokecuprentals": {
+				"name": "Stadium Poke Cup Rentals"
+			},
+			"stadiumsleepclause": {
+				"name": "Stadium Sleep Clause",
+				"line": "|rule|Stadium Sleep Clause: Limit one foe put to sleep",
+				"play": [
+					"onSetStatus"
+				]
+			},
+			"standard": {
+				"name": "Standard",
+				"ruleset": [
+					"Standard AG",
+					"Sleep Clause Mod",
+					"Species Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Items Clause",
+					"Evasion Moves Clause"
+				]
+			},
+			"standardag": {
+				"name": "Standard AG",
+				"ruleset": [
+					"Obtainable",
+					"Team Preview",
+					"HP Percentage Mod",
+					"Cancel Mod",
+					"Endless Battle Clause"
+				]
+			},
+			"standarddoubles": {
+				"name": "Standard Doubles",
+				"ruleset": [
+					"Standard AG",
+					"Species Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Moves Clause",
+					"Gravity Sleep Clause"
+				]
+			},
+			"standarddraft": {
+				"name": "Standard Draft",
+				"ruleset": [
+					"Obtainable",
+					"Nickname Clause",
+					"Beat Up Nicknames Mod",
+					"+Unreleased",
+					"+CAP",
+					"Sketch Post-Gen 7 Moves",
+					"Team Preview",
+					"Sleep Clause Mod",
+					"OHKO Clause",
+					"Evasion Clause",
+					"Endless Battle Clause",
+					"HP Percentage Mod",
+					"Cancel Mod"
+				]
+			},
+			"standardnatdex": {
+				"name": "Standard NatDex",
+				"ruleset": [
+					"Standard AG",
+					"NatDex Mod",
+					"Species Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause",
+					"Sleep Clause Mod"
+				]
+			},
+			"standardnext": {
+				"name": "Standard NEXT",
+				"ruleset": [
+					"+Unreleased",
+					"Sleep Clause Mod",
+					"Species Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"HP Percentage Mod",
+					"Cancel Mod"
+				]
+			},
+			"standardoms": {
+				"name": "Standard OMs",
+				"ruleset": [
+					"Standard AG",
+					"Species Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Moves Clause",
+					"Overflow Stat Mod"
+				]
+			},
+			"switchpriorityclausemod": {
+				"name": "Switch Priority Clause Mod",
+				"line": "|rule|Switch Priority Clause Mod: Faster Pokemon switch first"
+			},
+			"teampreview": {
+				"name": "Team Preview",
+				"play": [
+					"asks teratypepreview",
+					"onTeamPreview"
+				]
+			},
+			"teamtypepreview": {
+				"name": "Team Type Preview",
+				"play": [
+					"onTeamPreview"
+				]
+			},
+			"terapagosterastallizationclause": {
+				"name": "Terapagos Terastallization Clause",
+				"line": "|rule|Terapagos Terastallization Clause: You cannot Terastallize Terapagos",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"terastalclause": {
+				"name": "Terastal Clause",
+				"line": "|rule|Terastal Clause: You cannot Terastallize",
+				"play": [
+					"changes Pokemon",
+					"the battle asks for it"
+				]
+			},
+			"teratypepreview": {
+				"name": "Tera Type Preview",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"tiershiftmod": {
+				"name": "Tier Shift Mod",
+				"ruleset": [
+					"Overflow Stat Mod"
+				],
+				"line": "|rule|Tier Shift Mod: Pokemon get stat buffs depending on their tier, excluding HP.",
+				"play": [
+					"onModifySpecies"
+				]
+			},
+			"timeoutautochoose": {
+				"name": "Timeout Auto Choose"
+			},
+			"timeraccelerate": {
+				"name": "Timer Accelerate"
+			},
+			"timeraddperturn": {
+				"name": "Timer Add Per Turn",
+				"value": "integer"
+			},
+			"timergrace": {
+				"name": "Timer Grace",
+				"value": "positive-integer"
+			},
+			"timermaxfirstturn": {
+				"name": "Timer Max First Turn",
+				"value": "positive-integer"
+			},
+			"timermaxperturn": {
+				"name": "Timer Max Per Turn",
+				"value": "positive-integer"
+			},
+			"timerstarting": {
+				"name": "Timer Starting",
+				"value": "positive-integer"
+			},
+			"twisteddimensionmod": {
+				"name": "Twisted Dimension Mod",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"twovstwo": {
+				"name": "Two vs Two",
+				"ruleset": [
+					"Picked Team Size = 2"
+				]
+			},
+			"uniquepokemoves": {
+				"name": "Unique Pokemoves",
+				"value": "positive-integer"
+			},
+			"vgctimer": {
+				"name": "VGC Timer",
+				"ruleset": [
+					"Timer Starting = 420",
+					"Timer Grace = 90",
+					"Timer Add Per Turn = 0",
+					"Timer Max Per Turn = 55",
+					"Timer Max First Turn = 90",
+					"Timeout Auto Choose",
+					"DC Timer Bank"
+				]
+			},
+			"voltturnmayhemmod": {
+				"name": "VoltTurn Mayhem Mod",
+				"line": "|rule|VoltTurn Mayhem Mod: Every move that targets a foe causes the user to switch out after use",
+				"play": [
+					"onModifyMove"
+				]
+			},
+			"zmoveclause": {
+				"name": "Z-Move Clause",
+				"line": "|rule|Z-Move Clause: Z-Moves are banned",
+				"play": [
+					"the battle asks for it"
+				]
+			}
+		},
+		"gen9predlc": {},
+		"champions": {
+			"flatrules": {
+				"name": "Flat Rules",
+				"ruleset": [
+					"Obtainable",
+					"Team Preview",
+					"Species Clause",
+					"Nickname Clause",
+					"Item Clause = 1",
+					"Adjust Level = 50",
+					"Picked Team Size = Auto",
+					"Min Team Size = 6",
+					"Cancel Mod"
+				]
+			},
+			"godlygiftmod": {
+				"name": "Godly Gift Mod",
+				"play": [
+					"uses sides",
+					"onBegin",
+					"onModifySpecies"
+				]
+			},
+			"levelclausemod": {
+				"name": "Level Clause Mod",
+				"line": "|rule|Level Clause Mod: Pokémon levels are not fixed at 50, with stats calculated accordingly.",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"standard": {
+				"name": "Standard",
+				"ruleset": [
+					"Standard AG",
+					"Sleep Moves Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause"
+				]
+			},
+			"standardag": {
+				"name": "Standard AG",
+				"ruleset": [
+					"Obtainable",
+					"Team Preview",
+					"Cancel Mod",
+					"Endless Battle Clause",
+					"Adjust Level = 50",
+					"Species Clause",
+					"Item Clause = 1",
+					"Min Team Size = 6"
+				]
+			},
+			"standarddoubles": {
+				"name": "Standard Doubles",
+				"ruleset": [
+					"Standard AG",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Moves Clause",
+					"Gravity Sleep Clause"
+				]
+			},
+			"standarddraft": {
+				"name": "Standard Draft",
+				"ruleset": [
+					"Standard AG",
+					"Nickname Clause",
+					"Sleep Clause Mod",
+					"OHKO Clause",
+					"Evasion Clause",
+					"!Item Clause"
+				],
+				"play": [
+					"sets reportPercentages true"
+				]
+			},
+			"standardnatdex": {
+				"name": "Standard NatDex",
+				"ruleset": [
+					"Obtainable",
+					"NatDex Mod",
+					"Team Preview",
+					"Cancel Mod",
+					"Endless Battle Clause",
+					"Species Clause",
+					"Level Clause Mod",
+					"Sleep Moves Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause",
+					"Z-Move Clause",
+					"Terastal Clause"
+				]
+			},
+			"standardoms": {
+				"name": "Standard OMs",
+				"ruleset": [
+					"Standard AG",
+					"Sleep Moves Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause",
+					"Overflow Stat Mod"
+				]
+			}
+		},
+		"championsregmb": {
+			"flatrules": {
+				"name": "Flat Rules",
+				"ruleset": [
+					"Obtainable",
+					"Team Preview",
+					"Species Clause",
+					"Nickname Clause",
+					"Item Clause = 1",
+					"Adjust Level = 50",
+					"Picked Team Size = Auto",
+					"Min Team Size = 6",
+					"Cancel Mod"
+				]
+			},
+			"godlygiftmod": {
+				"name": "Godly Gift Mod",
+				"play": [
+					"uses sides",
+					"onBegin",
+					"onModifySpecies"
+				]
+			},
+			"levelclausemod": {
+				"name": "Level Clause Mod",
+				"line": "|rule|Level Clause Mod: Pokémon levels are not fixed at 50, with stats calculated accordingly.",
+				"play": [
+					"the battle asks for it"
+				]
+			},
+			"standard": {
+				"name": "Standard",
+				"ruleset": [
+					"Standard AG",
+					"Sleep Moves Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause"
+				]
+			},
+			"standardag": {
+				"name": "Standard AG",
+				"ruleset": [
+					"Obtainable",
+					"Team Preview",
+					"Cancel Mod",
+					"Endless Battle Clause",
+					"Adjust Level = 50",
+					"Species Clause",
+					"Item Clause = 1",
+					"Min Team Size = 6"
+				]
+			},
+			"standarddoubles": {
+				"name": "Standard Doubles",
+				"ruleset": [
+					"Standard AG",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Moves Clause",
+					"Gravity Sleep Clause"
+				]
+			},
+			"standarddraft": {
+				"name": "Standard Draft",
+				"ruleset": [
+					"Standard AG",
+					"Nickname Clause",
+					"Sleep Clause Mod",
+					"OHKO Clause",
+					"Evasion Clause",
+					"!Item Clause"
+				],
+				"play": [
+					"sets reportPercentages true"
+				]
+			},
+			"standardnatdex": {
+				"name": "Standard NatDex",
+				"ruleset": [
+					"Obtainable",
+					"NatDex Mod",
+					"Team Preview",
+					"Cancel Mod",
+					"Endless Battle Clause",
+					"Species Clause",
+					"Level Clause Mod",
+					"Sleep Moves Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause",
+					"Z-Move Clause",
+					"Terastal Clause"
+				]
+			},
+			"standardoms": {
+				"name": "Standard OMs",
+				"ruleset": [
+					"Standard AG",
+					"Sleep Moves Clause",
+					"Nickname Clause",
+					"OHKO Clause",
+					"Evasion Clause",
+					"Overflow Stat Mod"
+				]
+			}
+		}
+	},
+	"formats": {
+		"gen912switch": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard OMs",
+				"Gravity Sleep Clause"
+			]
+		},
+		"gen91v1": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Picked Team Size = 1",
+				"Max Team Size = 3",
+				"Standard",
+				"Terastal Clause",
+				"Sleep Moves Clause",
+				"Accuracy Moves Clause",
+				"!Sleep Clause Mod"
+			]
+		},
+		"gen92v2doubles": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Picked Team Size = 2",
+				"Max Team Size = 4",
+				"Standard Doubles",
+				"Accuracy Moves Clause",
+				"Terastal Clause",
+				"Sleep Clause Mod",
+				"Evasion Items Clause"
+			]
+		},
+		"gen9350cup": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"350 Cup Mod",
+				"Evasion Clause"
+			]
+		},
+		"gen94v4doublesdraft": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Draft",
+				"Item Clause = 1",
+				"VGC Timer",
+				"!Sleep Clause Mod",
+				"!OHKO Clause",
+				"!Evasion Clause",
+				"Adjust Level = 50",
+				"Picked Team Size = 4",
+				"Min Source Gen = 9"
+			]
+		},
+		"gen96v6doublesdraft": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Draft",
+				"!Sleep Clause Mod",
+				"!Evasion Clause",
+				"Min Source Gen = 9"
+			]
+		},
+		"gen9almostanyability": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"!Obtainable Abilities",
+				"Ability Clause = 1",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9alphabetcup": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Alphabet Cup Move Legality",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9anythinggoes": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard AG"
+			]
+		},
+		"gen9badnboosted": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Bad 'n Boosted Mod",
+				"Sleep Moves Clause"
+			]
+		},
+		"gen9balancedhackmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"OHKO Clause",
+				"Evasion Clause",
+				"Species Clause",
+				"Team Preview",
+				"HP Percentage Mod",
+				"Cancel Mod",
+				"Sleep Moves Clause",
+				"Endless Battle Clause",
+				"Hackmons Forme Legality",
+				"Species Reveal Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9battlefields": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Evasion Abilities Clause"
+			]
+		},
+		"gen9bssregi": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Flat Rules",
+				"!! Adjust Level = 50",
+				"Min Source Gen = 9",
+				"VGC Timer",
+				"Limit Two Restricted"
+			]
+		},
+		"gen9camomons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Clause Mod",
+				"Evasion Items Clause",
+				"Evasion Abilities Clause",
+				"Terastal Clause",
+				"Camomons Mod"
+			]
+		},
+		"gen9cap": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] OU",
+				"+CAP"
+			]
+		},
+		"gen9categoryswap": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Clause Mod",
+				"Category Swap Mod"
+			]
+		},
+		"gen9champions4v4doublesdraft": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer"
+			]
+		},
+		"gen9champions4v4doublesuu": {
+			"mod": "championsregmb",
+			"gameType": "doubles",
+			"ruleset": [
+				"[Gen 9 Champions] VGC 2026 Reg M-B",
+				"Evasion Clause",
+				"OHKO Clause",
+				"Gravity Sleep Clause"
+			]
+		},
+		"gen9championsbssregmc": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer"
+			]
+		},
+		"gen9championsbssregmd": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer"
+			]
+		},
+		"gen9championscustomgame": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Team Preview",
+				"Cancel Mod",
+				"Max Team Size = 24",
+				"Max Move Count = 24",
+				"Max Level = 9999",
+				"Default Level = 50"
+			]
+		},
+		"gen9championsdoublescustomgame": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Team Preview",
+				"Cancel Mod",
+				"Max Team Size = 24",
+				"Max Move Count = 24",
+				"Max Level = 9999",
+				"Default Level = 50"
+			]
+		},
+		"gen9championsdoublesou": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Doubles",
+				"Evasion Abilities Clause"
+			]
+		},
+		"gen9championsdraft": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard Draft"
+			]
+		},
+		"gen9championsnatdexdraft": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard Draft",
+				"NatDex Mod"
+			]
+		},
+		"gen9championsnationaldex": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex"
+			]
+		},
+		"gen9championsou": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard"
+			]
+		},
+		"gen9championsuu": {
+			"mod": "champions",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9 Champions] OU"
+			]
+		},
+		"gen9championsvgc2026regmb": {
+			"mod": "championsregmb",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer",
+				"Open Team Sheets"
+			]
+		},
+		"gen9championsvgc2026regmbbo3": {
+			"mod": "championsregmb",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer",
+				"Force Open Team Sheets",
+				"Best of = 3"
+			]
+		},
+		"gen9championsvgc2026regmc": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer",
+				"Open Team Sheets"
+			]
+		},
+		"gen9championsvgc2026regmcbo3": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer",
+				"Force Open Team Sheets",
+				"Best of = 3"
+			]
+		},
+		"gen9championsvgc2026regmd": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer",
+				"Open Team Sheets"
+			]
+		},
+		"gen9championsvgc2026regmdbo3": {
+			"mod": "champions",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"VGC Timer",
+				"Force Open Team Sheets",
+				"Best of = 3"
+			]
+		},
+		"gen9convergence": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Ability Clause = 1",
+				"Sleep Moves Clause",
+				"Convergence Legality",
+				"Terastal Clause",
+				"!Obtainable Abilities"
+			]
+		},
+		"gen9crossevolution": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			],
+			"begin": true
+		},
+		"gen9customgame": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Team Preview",
+				"Cancel Mod",
+				"Max Team Size = 24",
+				"Max Move Count = 24",
+				"Max Level = 9999",
+				"Default Level = 100"
+			]
+		},
+		"gen9doublescustomgame": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Team Preview",
+				"Cancel Mod",
+				"Max Team Size = 24",
+				"Max Move Count = 24",
+				"Max Level = 9999",
+				"Default Level = 100"
+			]
+		},
+		"gen9doubleslc": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Doubles",
+				"Little Cup",
+				"Sleep Clause Mod"
+			]
+		},
+		"gen9doublesou": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Doubles",
+				"Evasion Abilities Clause"
+			]
+		},
+		"gen9doublesubers": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Doubles",
+				"!Gravity Sleep Clause"
+			]
+		},
+		"gen9doublesuu": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"[Gen 9] Doubles OU"
+			]
+		},
+		"gen9draft": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard Draft",
+				"Min Source Gen = 9"
+			]
+		},
+		"gen9ferventimpersonation": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Fervent Impersonation Mod",
+				"!Nickname Clause"
+			]
+		},
+		"gen9flipped": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Evasion Abilities Clause",
+				"Evasion Items Clause",
+				"Flipped Mod"
+			]
+		},
+		"gen9forceofthefallen": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Force of the Fallen Mod",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9foresighters": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9formemons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard AG",
+				"!Obtainable Formes",
+				"+Past",
+				"+LGPE",
+				"Evasion Clause",
+				"Forme Clause",
+				"OHKO Clause",
+				"Overflow Stat Mod",
+				"Sleep Moves Clause",
+				"Species Reveal Clause",
+				"Hackmons Forme Legality",
+				"Mega Rayquaza Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9fortemons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			],
+			"begin": true
+		},
+		"gen9franticfusions": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"!Nickname Clause",
+				"!Obtainable Abilities",
+				"Ability Clause = 2",
+				"Sleep Moves Clause",
+				"Frantic Fusions Mod",
+				"Terastal Clause"
+			]
+		},
+		"gen9godlygift": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Evasion Abilities Clause",
+				"Evasion Items Clause",
+				"Sleep Moves Clause",
+				"Godly Gift Mod"
+			]
+		},
+		"gen9inheritance": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Ability Clause = 1",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			],
+			"begin": true
+		},
+		"gen9inverse": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Inverse Mod",
+				"Terastal Clause"
+			]
+		},
+		"gen9lc": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Little Cup",
+				"Standard"
+			]
+		},
+		"gen9lcuu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] LC"
+			]
+		},
+		"gen9metronomebattle": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Max Team Size = 2",
+				"HP Percentage Mod",
+				"Cancel Mod"
+			]
+		},
+		"gen9monocolor": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] OU",
+				"Same Color Clause"
+			]
+		},
+		"gen9monotype": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard",
+				"Evasion Abilities Clause",
+				"Same Type Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9natdex6v6doublesdraft": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"[Gen 9] 6v6 Doubles Draft",
+				"+Unobtainable",
+				"+Past",
+				"!! Min Source Gen = 3"
+			]
+		},
+		"gen9natdexdraft": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard Draft",
+				"+Unobtainable",
+				"+Past",
+				"Min Source Gen = 1"
+			]
+		},
+		"gen9natdexlcdraft": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] NatDex Draft",
+				"Item Clause = 2",
+				"Little Cup"
+			]
+		},
+		"gen9nationaldex": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"Terastal Clause"
+			]
+		},
+		"gen9nationaldex1v1": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard AG",
+				"NatDex Mod",
+				"Nickname Clause",
+				"Evasion Moves Clause",
+				"OHKO Clause",
+				"Species Clause",
+				"Sleep Moves Clause",
+				"Terastal Clause",
+				"Accuracy Moves Clause",
+				"Picked Team Size = 1",
+				"Max Team Size = 3"
+			]
+		},
+		"gen9nationaldex35pokes": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"!Species Clause",
+				"Forme Clause",
+				"Sleep Moves Clause",
+				"Terastal Clause",
+				"DryPass Clause",
+				"Mega Rayquaza Clause"
+			]
+		},
+		"gen9nationaldexaaa": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"!Obtainable Abilities",
+				"Ability Clause = 2",
+				"!Sleep Clause Mod",
+				"Sleep Moves Clause",
+				"Terastal Clause",
+				"Z-Move Clause"
+			]
+		},
+		"gen9nationaldexag": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard AG",
+				"NatDex Mod"
+			]
+		},
+		"gen9nationaldexbh": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard AG",
+				"-Nonexistent",
+				"NatDex Mod",
+				"!Obtainable",
+				"Forme Clause",
+				"Sleep Moves Clause",
+				"Ability Clause = 2",
+				"OHKO Clause",
+				"Evasion Moves Clause",
+				"Dynamax Clause",
+				"CFZ Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9nationaldexdoubles": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Doubles",
+				"NatDex Mod",
+				"Evasion Abilities Clause"
+			]
+		},
+		"gen9nationaldexdoublesubers": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Standard Doubles",
+				"NatDex Mod",
+				"!Gravity Sleep Clause"
+			]
+		},
+		"gen9nationaldexgodlygift": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"Terastal Clause",
+				"!Sleep Clause Mod",
+				"Sleep Moves Clause",
+				"Godly Gift Mod",
+				"Mega Rayquaza Clause"
+			]
+		},
+		"gen9nationaldexlc": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"Little Cup"
+			]
+		},
+		"gen9nationaldexmonoletter": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] National Dex",
+				"Same Letter Clause"
+			]
+		},
+		"gen9nationaldexmonotype": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"Same Type Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9nationaldexru": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] National Dex UU"
+			]
+		},
+		"gen9nationaldexstabmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"STABmons Move Legality",
+				"!Sleep Clause Mod",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9nationaldexubers": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard NatDex",
+				"!Evasion Clause",
+				"Evasion Moves Clause",
+				"Evasion Items Clause",
+				"Mega Rayquaza Clause"
+			]
+		},
+		"gen9nationaldexubersuu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] National Dex Ubers"
+			]
+		},
+		"gen9nationaldexuu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] National Dex"
+			]
+		},
+		"gen9natureswap": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause"
+			]
+		},
+		"gen9nfe": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Not Fully Evolved",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9noholdsbarred": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Evasion Abilities Clause",
+				"Evasion Items Clause",
+				"Sleep Moves Clause"
+			]
+		},
+		"gen9nu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] RU"
+			]
+		},
+		"gen9ou": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard",
+				"Evasion Abilities Clause",
+				"Sleep Moves Clause",
+				"!Sleep Clause Mod"
+			]
+		},
+		"gen9pu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] NU"
+			]
+		},
+		"gen9purehackmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Team Preview",
+				"HP Percentage Mod",
+				"Cancel Mod",
+				"Hackmons Forme Legality",
+				"Species Reveal Clause",
+				"Endless Battle Clause"
+			]
+		},
+		"gen9relayrace": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9revelationmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Clause Mod",
+				"Revelationmons Mod",
+				"Terastal Clause"
+			]
+		},
+		"gen9ru": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] UU"
+			]
+		},
+		"gen9sketchmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Evasion Abilities Clause",
+				"Evasion Items Clause",
+				"Terastal Clause",
+				"Sleep Moves Clause",
+				"Sketchmons Move Legality"
+			]
+		},
+		"gen9stabmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"STABmons Move Legality",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9statmons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard",
+				"Evasion Abilities Clause",
+				"Sleep Moves Clause",
+				"!Sleep Clause Mod"
+			]
+		},
+		"gen9teradonation": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Tera Type Preview"
+			]
+		},
+		"gen9thelosersgame": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Clause Mod",
+				"!OHKO Clause",
+				"Picked Team Size = 6",
+				"Adjust Level = 100"
+			]
+		},
+		"gen9tiershift": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Terastal Clause",
+				"Evasion Clause",
+				"Tier Shift Mod"
+			]
+		},
+		"gen9typemons": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Evasion Clause",
+				"!Obtainable Moves",
+				"Sleep Moves Clause",
+				"Terastal Clause"
+			]
+		},
+		"gen9typesplit": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"Evasion Abilities Clause"
+			]
+		},
+		"gen9ubers": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard"
+			]
+		},
+		"gen9ubersuu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] Ubers"
+			]
+		},
+		"gen9uu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] OU"
+			]
+		},
+		"gen9vgc2023regc": {
+			"mod": "gen9predlc",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"!! Adjust Level = 50",
+				"Min Source Gen = 9",
+				"VGC Timer",
+				"Open Team Sheets",
+				"Paldea Pokedex"
+			]
+		},
+		"gen9vgc2023regd": {
+			"mod": "gen9predlc",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"!! Adjust Level = 50",
+				"Min Source Gen = 9",
+				"VGC Timer",
+				"Open Team Sheets"
+			]
+		},
+		"gen9vgc2024regg": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"!! Adjust Level = 50",
+				"Min Source Gen = 9",
+				"VGC Timer",
+				"Open Team Sheets",
+				"Limit One Restricted"
+			]
+		},
+		"gen9vgc2025regi": {
+			"mod": "gen9",
+			"gameType": "doubles",
+			"ruleset": [
+				"Flat Rules",
+				"!! Adjust Level = 50",
+				"Min Source Gen = 9",
+				"VGC Timer",
+				"Open Team Sheets",
+				"Limit Two Restricted"
+			]
+		},
+		"gen9voltturnmayhem": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"Standard OMs",
+				"Sleep Moves Clause",
+				"VoltTurn Mayhem Mod"
+			]
+		},
+		"gen9zu": {
+			"mod": "gen9",
+			"gameType": "singles",
+			"ruleset": [
+				"[Gen 9] PU"
+			]
+		}
+	},
+	"tags": [
+		"accuracy",
+		"ag",
+		"atk",
+		"basepower",
+		"bite",
+		"boostedbysheerforce",
+		"bst",
+		"bullet",
+		"bypassprotect",
+		"bypasssubstitute",
+		"cap",
+		"caplc",
+		"capnfe",
+		"captier",
+		"contact",
+		"custom",
+		"dance",
+		"dbl",
+		"def",
+		"dnu",
+		"dou",
+		"duber",
+		"duu",
+		"fist",
+		"future",
+		"gigantamax",
+		"gmaxmove",
+		"height",
+		"hp",
+		"introducedgen",
+		"lc",
+		"legends",
+		"lgpe",
+		"maxmove",
+		"maxpp",
+		"mega",
+		"mythical",
+		"ndag",
+		"ndlc",
+		"ndnfe",
+		"ndou",
+		"ndru",
+		"ndrubl",
+		"nduber",
+		"nduu",
+		"nduubl",
+		"nfe",
+		"nonexistent",
+		"nonmirror",
+		"nonreflectable",
+		"nonsnatchable",
+		"nu",
+		"nubl",
+		"ou",
+		"paradox",
+		"past",
+		"pastunobtainable",
+		"petmod",
+		"physical",
+		"pokestar",
+		"powder",
+		"priority",
+		"pu",
+		"publ",
+		"pulse",
+		"recharge",
+		"restrictedlegendary",
+		"ru",
+		"rubl",
+		"slicing",
+		"sound",
+		"spa",
+		"spd",
+		"spe",
+		"special",
+		"status",
+		"sublegendary",
+		"suppressedbygravity",
+		"truepast",
+		"twoturnmove",
+		"uber",
+		"ultrabeast",
+		"unobtainable",
+		"uu",
+		"uubl",
+		"weight",
+		"wind",
+		"zmove",
+		"zu",
+		"zubl"
+	]
+}
