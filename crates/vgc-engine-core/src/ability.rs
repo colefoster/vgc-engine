@@ -2301,6 +2301,7 @@ pub(crate) fn magician_steal(
                 // setItem's Start comes before the line: a terrain seed in its
                 // terrain is used at once (data/items.ts grassyseed et al. onStart).
                 crate::item::try_consume_terrain_seed(battle, attacker_side, attacker_slot);
+                crate::item::white_herb_after_move_now(battle, attacker_side, attacker_slot);
                 // magician onAfterMoveSecondarySelf's line (data/abilities.ts).
                 if battle.plog() {
                     let of = battle.p_ident(target_side, target_slot);
