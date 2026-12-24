@@ -168,8 +168,9 @@ rules, and the simulator as its mod left it. Code behind a check for another gen
 
 The order is by how likely the place can be reached: first what other rows of the same generation and game type did
 run, then moves, abilities, items and conditions, then the simulator's own code that ran in other generations (often for
-things this one does not have), then what nobody ran, which is often impossible. Within each, the
-places whose function ran most often come first.
+things this one does not have), then what nobody ran. Within each, the
+places whose function ran most often come first. Being on the list means not reached so far. It does not mean that a place
+can't be reached, however many games were aimed at it.
 
 Scored batches add to the counts by themselves, in `.git/allgens/lines/`, which every worktree shares. A probe does not.
 More games, on Showdown alone, and recorded ones:
