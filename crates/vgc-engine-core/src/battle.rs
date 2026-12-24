@@ -1763,13 +1763,8 @@ impl Battle {
         self.flush_foe_boost_copies();
     }
 
-    /// `speedSort(getAllActive())`: the living actives, fastest first, ties
-    /// shuffled (PS's selection sort, `order::ps_speed_sort`).
-    pub(crate) fn alive_speed_order(&mut self) -> ([(SideRef, u8); 4], usize) {
-        self.alive_speed_order_with(None)
-    }
-
-    /// [`Battle::alive_speed_order`] with `also` counted although it is down.
+    /// `speedSort(getAllActive())`: the living actives, and `also` although it is down,
+    /// fastest first, ties shuffled (PS's selection sort, `order::ps_speed_sort`).
     pub(crate) fn alive_speed_order_with(&mut self, also: Option<(SideRef, u8)>) -> ([(SideRef, u8); 4], usize) {
         let n_active = self.format().active_count();
         let mut keys = [0i64; 4];
@@ -23960,7 +23955,7 @@ self.trigger_emergency_exits();
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
             // skillSwap swaps (and succeeds) even when both have the same ability
             // (Reflect Type's own result is the arm above).
-            "skillswap" | "speedswap" | "powerswap" | "guardswap" | "heartswap" if self.status_effect_done => true,
+            "skillswap" | "speedswap" | "heartswap" if self.status_effect_done => true,
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // A drop Mirror Armor bounced failed on the target: the user's moved

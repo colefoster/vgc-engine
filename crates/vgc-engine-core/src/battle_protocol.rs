@@ -812,7 +812,7 @@ impl Battle {
             // faintMessages runs the ability's End while still active.
             if let Some(slot) = self.side(side).active.iter().position(|&a| a == idx).filter(|&s| s < self.format().active_count()) {
                 // The last KO's End comes before the win: no later sweep runs it.
-                if (self.p1.is_defeated() || self.p2.is_defeated()) {
+                if self.p1.is_defeated() || self.p2.is_defeated() {
                     self.last_gas_end(side, slot as u8);
                     // So does Cloud Nine and Air Lock's: the weather is back
                     // (data/abilities.ts airlock onEnd).
