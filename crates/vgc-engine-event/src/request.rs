@@ -90,7 +90,7 @@ impl Battle {
             .collect();
         let mut o = format!("{{\"moves\":[{}]", l.join(","));
         let target = |id: u16| self.md(id).tg.name();
-        for (on, key) in [(r.trapped && !r.late_trapped, "trapped"), (r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.maybe_trapped, "maybeTrapped")] {
+        for (on, key) in [(r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.trapped && !r.late_trapped, "trapped"), (r.maybe_trapped, "maybeTrapped")] {
             if on {
                 let _ = write!(o, ",\"{key}\":true");
             }

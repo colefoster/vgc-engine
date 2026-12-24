@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen4doubles-dev-uniform-700",
+  "batch": "gen4doubles-dev-uniform-1000",
   "games": 300,
-  "species": "Burmy, Starmie, Chinchou",
-  "moves": "Withdraw, Hydro Cannon, Twineedle, Acid, Gastro Acid, Miracle Eye, Kinesis, Meditate, Mach Punch, Blaze Kick, Comet Punch, Triple Kick, Dizzy Punch, Wood Hammer, Acupressure, Barrage, Egg Bomb, Spider Web, Spike Cannon, Pay Day, Magnet Bomb, Magma Storm, Lunar Dance, Spore, Vital Throw, Bone Rush, Bone Club, Bonemerang, Lovely Kiss, Sharpen, Crush Grip, Sketch, Dark Void, Heart Swap, Seed Flare, Milk Drink, Mist Ball, Aeroblast, Attack Order, Rock Wrecker, Sacred Fire, Chatter",
-  "abilities": "Tangled Feet, Magic Guard, Damp, Leaf Guard, Steadfast, Reckless, Plus, Minus, Illuminate, Pickup, Skill Link, Water Veil, Poison Heal, Honey Gather, Heatproof",
-  "items": "Adamant Orb, Fast Ball, Level Ball, Light Ball, Love Ball, Lucky Punch, Thick Club, Babiri Berry, Coba Berry, Grepa Berry, Kebia Berry, Mail, Nanab Berry, Nomel Berry, Occa Berry, Passho Berry, Qualot Berry, Razz Berry, Watmel Berry, Old Amber, Soul Dew, Claw Fossil, Helix Fossil, Dragon Scale, Electirizer, Magmarizer, Odd Incense, Protector, Up-Grade, Charcoal, Damp Rock, Dawn Stone, Dragon Fang, Dusk Stone, Focus Band, Friend Ball, Light Clay, Nest Ball, Poke Ball, Power Herb, Premier Ball, Quick Ball, Rare Bone, Reaper Cloth, Shiny Stone, Silver Powder, Smooth Rock, Ultra Ball, Water Stone",
-  "formes": "Castform-Rainy"
+  "species": "",
+  "moves": "Howl, Blast Burn, Pin Missile, Twineedle, Teeter Dance, Meteor Mash, Submission, Kinesis, Leaf Blade, Power Gem, Jump Kick, Blaze Kick, Comet Punch, Triple Kick, Dizzy Punch, Barrage, Egg Bomb, Spider Web, Spike Cannon, Magma Storm, Vital Throw, Clamp, Bone Rush, Bonemerang, Camouflage, Lovely Kiss, Sharpen, Sketch, Heal Order, Heart Swap, Needle Arm, Luster Purge, Milk Drink, Mist Ball, Defend Order, Rock Wrecker, Chatter",
+  "abilities": "Filter, Leaf Guard, Steadfast, Limber, Reckless, Plus, Minus, Magma Armor, Illuminate, Flower Gift, Pickup, Stench, Water Veil, Immunity, Solar Power, Suction Cups, Stall, Honey Gather, Aftermath, Motor Drive",
+  "items": "Adamant Orb, Big Root, Earth Plate, Heavy Ball, Level Ball, Light Ball, Love Ball, Lure Ball, Moon Ball, Sport Ball, Stick, Thick Club, Babiri Berry, Kebia Berry, Magost Berry, Pecha Berry, Rabuta Berry, Shuca Berry, Tanga Berry, Wacan Berry, Watmel Berry, Wepear Berry, Yache Berry, Dragon Scale, Magmarizer, Metal Powder, Protector, Black Belt, Dawn Stone, Dragon Fang, Dusk Stone, Great Ball, Grip Claw, Icy Rock, Leaf Stone, Luxury Ball, Magnet, Moon Stone, Net Ball, Never-Melt Ice, Oval Stone, Poke Ball, Reaper Cloth, Smooth Rock, Soft Sand, Timer Ball, Ultra Ball, Water Stone",
+  "formes": "Castform-Rainy, Castform-Snowy, Cherrim-Sunshine"
  },
  "mechanics": {
-  "batch": "gen4doubles-dev-mechanics-700",
+  "batch": "gen4doubles-dev-mechanics-1000",
   "games": 300,
-  "species": "Arceus-Fire",
-  "moves": "Power Whip, Water Spout, Twineedle, Meteor Mash, Miracle Eye, Kinesis, Cotton Spore, Rolling Kick, Triple Kick, Shadow Punch, Egg Bomb, Spider Web, Tail Glow, Magma Storm, Lunar Dance, Clamp, Guillotine, Bone Rush, Bone Club, Bonemerang, Camouflage, Lovely Kiss, Metal Burst, Sketch, Dark Void, Heart Swap, Needle Arm, Seed Flare, Luster Purge, Milk Drink, Mist Ball, Aeroblast, Arm Thrust, Defend Order, Rock Wrecker, Chatter",
-  "abilities": "Leaf Guard, Run Away, Steadfast, Reckless, Plus, Minus, Magma Armor, Flower Gift, Sticky Hold, Pickup, Stench, Water Veil, Honey Gather, Heatproof",
-  "items": "Griseous Orb, Heavy Ball, Love Ball, Lure Ball, Moon Ball, Quick Powder, Sky Plate, Sport Ball, Aspear Berry, Babiri Berry, Coba Berry, Haban Berry, Nanab Berry, Occa Berry, Passho Berry, Rabuta Berry, Rawst Berry, Razz Berry, Shuca Berry, Spelon Berry, Tamato Berry, Watmel Berry, Wepear Berry, Old Amber, Armor Fossil, Dome Fossil, Helix Fossil, Root Fossil, Skull Fossil, Dragon Scale, Dubious Disc, Protector, Black Belt, Dive Ball, Dragon Fang, Dusk Ball, Fire Stone, Friend Ball, Great Ball, Heal Ball, Icy Rock, Luxury Ball, Master Ball, Nest Ball, Net Ball, Oval Stone, Premier Ball, Quick Ball, Shiny Stone, Thunder Stone, Timer Ball",
-  "formes": "Cherrim-Sunshine"
+  "species": "Hippowdon",
+  "moves": "Petal Dance, Skull Bash, Water Spout, Morning Sun, Twineedle, Horn Attack, Jump Kick, Sky Uppercut, Triple Kick, Vise Grip, Slack Off, Poison Tail, Barrage, Egg Bomb, Spike Cannon, Magma Storm, Lunar Dance, Clamp, Crabhammer, Bonemerang, Octazooka, Crush Grip, Doom Desire, Sketch, Heal Order, Heart Swap, Needle Arm, Milk Drink, Mist Ball, Attack Order, Defend Order, Chatter",
+  "abilities": "Sturdy, Run Away, Steadfast, Limber, Plus, Minus, Magma Armor, Illuminate, Snow Cloak, Pickup, Vital Spirit, Stench, Skill Link, Water Veil, Immunity, Rain Dish, Poison Heal, Stall, Honey Gather, Unburden, Motor Drive",
+  "items": "Big Root, Level Ball, Love Ball, Lure Ball, Mental Herb, Moon Ball, Sky Plate, Sport Ball, Cheri Berry, Hondew Berry, Leppa Berry, Lum Berry, Nanab Berry, Pinap Berry, Rabuta Berry, Rindo Berry, Tanga Berry, Yache Berry, Helix Fossil, Root Fossil, Skull Fossil, Electirizer, Metal Powder, Up-Grade, Black Belt, Charcoal, Dive Ball, Dusk Stone, Focus Band, Great Ball, Leaf Stone, Light Clay, Magnet, Master Ball, Metal Coat, Moon Stone, Nest Ball, Net Ball, Poison Barb, Poke Ball, Premier Ball, Quick Ball, Rare Bone, Shiny Stone, Timer Ball, Twisted Spoon, Water Stone",
+  "formes": "Castform-Snowy"
  }
 }

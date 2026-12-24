@@ -282,7 +282,6 @@ impl Battle {
         }
         let old = m;
         self.power = power;
-        self.source_ignores = queued.is_some_and(|q| q.source_ignores);
         let did = self.use_move(base, p, Some(target), source);
         self.last_successful_move = if did.truthy() && self.active_move != NOMV { self.m(self.active_move).id } else { 0 };
         if self.active_move != NOMV {
@@ -366,7 +365,6 @@ impl Battle {
     }
     pub fn base_use_move_inner(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
         let power = std::mem::take(&mut self.power);
-        let called_by_breaker = std::mem::take(&mut self.source_ignores);
         let mut m = m;
         let mut source = source;
         if source.is_none() && !matches!(self.effect.e.kind(), Kind::None | Kind::Anon) {
@@ -424,7 +422,7 @@ impl Battle {
             target = p;
         }
         if !source.is_none() {
-            let ignore = called_by_breaker || source.m != NOMV && self.m(source.m).is(mp::IGNORE_ABILITY);
+            let ignore = source.m != NOMV && self.m(source.m).is(mp::IGNORE_ABILITY);
             let k = self.mm(m);
             k.source_effect = source.e;
             k.props = if ignore { k.props | mp::IGNORE_ABILITY } else { k.props & !mp::IGNORE_ABILITY };

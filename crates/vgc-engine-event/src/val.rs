@@ -39,6 +39,8 @@ pub enum Kind {
     Rule = 6,
     /// A move's `self` or secondary object: an effect with no id, name or type.
     Anon = 7,
+    /// `dex.conditions.get(move.name)` of a move that defines no condition: only a name, the move's id.
+    Named = 8,
 }
 
 impl Eff {
@@ -66,6 +68,10 @@ impl Eff {
     pub const fn synchronize(status: u16) -> Eff {
         Eff(7 << 12 | status)
     }
+    /// `dex.conditions.get(move.name)` of a move without a condition: what crash damage and Flame Burst's name as their effect.
+    pub const fn named(id: u16) -> Eff {
+        Eff(8 << 12 | id)
+    }
     /// The `status` of [`Eff::synchronize`]; 0 for any other effect.
     pub fn synchronized(self) -> u16 {
         if self.kind() == Kind::Anon { self.id() } else { 0 }
@@ -84,6 +90,7 @@ impl Eff {
             5 => Kind::Species,
             6 => Kind::Rule,
             7 => Kind::Anon,
+            8 => Kind::Named,
             _ => Kind::None,
         }
     }
@@ -94,7 +101,7 @@ impl Eff {
     /// Showdown's `effect.id`.
     pub fn slug(self) -> &'static str {
         let t: &[&'static str] = match self.kind() {
-            Kind::Move => &mv::NAMES,
+            Kind::Move | Kind::Named => &mv::NAMES,
             Kind::Ability => &ab::NAMES,
             Kind::Item => &it::NAMES,
             Kind::Cond => &cn::NAMES,
@@ -389,15 +396,12 @@ pub fn trunc(x: f64) -> f64 {
 pub fn trunc_bits(x: f64, bits: u32) -> f64 {
     ((x as i64 as u32) as u64 % (1u64 << bits)) as f64
 }
+/// `clampIntRange`.
 pub fn clamp(x: f64, min: f64, max: f64) -> f64 {
+    // `max` may be less than `min` (half of Shedinja's HP), and wins.
     let x = x.floor();
-    if x < min {
-        min
-    } else if x > max {
-        max
-    } else {
-        x
-    }
+    let x = if x < min { min } else { x };
+    if x > max { max } else { x }
 }
 /// `battle.modify(value, numerator / denominator)`.
 #[inline(always)]
