@@ -1123,7 +1123,7 @@ mod tests {
         "hp_before_action", "force_switch_flags", "mid_turn_picks_used", "copy_volatiles_next_switch",
         "shed_tail_next_switch", "ally_switch_pending", "ability_restamped", "track_orig", "rng",
         "residual_index", "ps_field_seen", "ps_loop_hits", "ps_lock_lent", "ps_scripted_pick", "ps_original_idx",
-        "ps_fainted_transform_moves", "receiver_possible", "ps_speed_cache", "ps_status_missed", "ps_action_live",
+        "ps_fainted_transform_moves", "ps_suppressor_copy_down", "receiver_possible", "ps_speed_cache", "ps_status_missed", "ps_action_live",
         "ps_hit_dead", "ps_update_gone", "tera_shifted", "ps_twoturn_release", "ps_charge_volatile",
         "ps_recharge_changed", "ps_status_fnt", "ps_move_used", "ps_commit_moves", "ps_commit_megas",
         "ps_commit_teras",

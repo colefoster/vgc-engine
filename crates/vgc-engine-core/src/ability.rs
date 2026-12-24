@@ -3415,6 +3415,8 @@ pub(crate) fn on_damaging_hit_parts(
             // battle.skillSwap ends with singleEvent('Start') for each new ability.
             // The hit holds the PRNG: a Start that draws (Forewarn, Trace) needs it back.
             std::mem::swap(battle.rng_mut(), rng);
+            #[cfg(feature = "ps-rng")]
+            battle.ps_weather_suppressor_end_in_hit(attacker_id);
             on_start(battle, target_side, target_slot);
             on_start(battle, attacker_side, attacker_slot);
             std::mem::swap(battle.rng_mut(), rng);

@@ -1204,6 +1204,9 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_fainted_transform_moves: [[[u16; 4]; 2]; 2],
+    /// `ps-rng`: slots whose Transform copy of Cloud Nine or Air Lock fainted in the
+    /// residuals, for [`Battle::ps_residual_faint_ends`].
+    ps_suppressor_copy_down: u8,
     /// Whether any mon in either team starts with Receiver / Power of
     /// Alchemy (`faint_events`); computed on first use.
     #[serde(default)]
@@ -1643,6 +1646,7 @@ impl Battle {
             ps_original_idx: [[255; 2]; 2],
             #[cfg(feature = "ps-rng")]
             ps_fainted_transform_moves: [[[u16::MAX; 4]; 2]; 2],
+            ps_suppressor_copy_down: 0,
             receiver_possible: None,
             #[cfg(feature = "ps-rng")]
             ps_inline_hit_updates: false,
@@ -3113,6 +3117,12 @@ impl Battle {
                     #[cfg(feature = "ps-rng")]
                     if let Some(m) = self.side(side).active_mon(slot as usize).filter(|m| m.transform_base.is_some() || m.mimic.slot != 255) {
                         self.ps_fainted_transform_moves[side as usize][(slot as usize).min(1)] = m.moves;
+                    }
+                    #[cfg(feature = "ps-rng")]
+                    if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                        m.transform_base.is_some() && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                    }) {
+                        self.ps_suppressor_copy_down |= bit;
                     }
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.revert_transform();
@@ -5896,7 +5906,8 @@ self.trigger_emergency_exits();
                 let bit = |side: SideRef, slot: usize| 1u8 << (side as usize * 2 + slot);
                 let holder_ko = self.side(hs).active_mon(hslot).is_some_and(|m| {
                     m.current_hp == 0
-                        && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                        && (matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                            || self.in_residual && self.ps_suppressor_copy_down & bit(hs, hslot) != 0)
                 }) && self.ps_action_live & bit(hs, hslot) != 0;
                 if !holder_ko {
                     continue;
@@ -8551,6 +8562,10 @@ self.trigger_emergency_exits();
             let hp_before = self.active_hp_snapshot();
             #[cfg(feature = "ps-rng")]
             let speeds = self.ps_speed_cache;
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_suppressor_copy_down = 0;
+            }
             // The residual action opens with `|` (sim/battle.ts:2812).
             plog!(self, "|");
             self.in_residual = true;
