@@ -71,10 +71,9 @@ A game depends only on its key, `<row>|<space>|<number>`, the pool and this code
 
 ## Comparison
 
-`lib/compare.js` compares the log, each side's requests, the errors and the end record as text. The value in `|t:|` is the
-only thing normalized.
-The end record counts whole, with its `inputLog`: each simulator writes the choices back in its own words. How lines are split into messages
-is not compared. An engine has 20 seconds for each write and 180 for a game.
+`lib/compare.js` compares the whole message stream: every update, request, error and end record, in order, each after the
+write it answers. The value in `|t:|` is the only thing normalized. The end record counts whole, with its `inputLog`,
+where each simulator writes the choices back in its own words. An engine has 20 seconds for each write and 180 for a game.
 
 `fight` test choices (`testfight`), `undo`, forfeits and timers are never sent, so they are not covered.
 

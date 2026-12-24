@@ -7,7 +7,8 @@ const WRITE_LIMIT_MS = 20_000;
 const GAME_LIMIT_MS = 180_000;
 const MESSAGE_BREAK = /\n\n(?=(?:update|sideupdate|end|requesteddata)\n)/;
 
-const splitMessages = text => text.split(MESSAGE_BREAK).map(m => m.replace(/\n+$/, '')).filter(Boolean);
+// Each message is followed by a blank line; any other line break in it is its own.
+const splitMessages = text => text.replace(/\n\n$/, '').split(MESSAGE_BREAK).filter(Boolean);
 
 /**
  * Feeds the engine one write per read of its stdin, as Showdown's stream gets them. Writes merged into one read lose the
