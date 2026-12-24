@@ -12803,7 +12803,9 @@ self.trigger_emergency_exits();
         // foes' Dazzling / Queenly Majesty / Armor Tail onFoeTryMove tie on
         // their holders' Speed (sim/battle-actions.ts useMoveInner).
         #[cfg(feature = "ps-rng")]
-        self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
+        if !no_ally {
+            self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
+        }
         // Priority-block abilities — Dazzling / Queenly Majesty / Armor Tail.
         // PS `data/abilities.ts` dazzling(854)/queenlymajesty(3706)/
         // armortail(215) share one `onFoeTryMove(target, source, move)`:
