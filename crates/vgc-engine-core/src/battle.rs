@@ -26631,6 +26631,7 @@ self.trigger_emergency_exits();
                 // failure shows a line (sim/pokemon.ts setStatus, data/abilities.ts synchronize).
                 // A source Destiny Bond took down in this hit is still up in PS: it
                 // faints at the hit loop's faintMessages (data/moves.ts destinybond).
+                let mut named = false;
                 let doomed = self.destiny_bond_downed & (1 << (source_side as u8 * 2 + source_slot.min(1))) != 0;
                 if let Some((current, immune)) = self
                     .side(source_side)
@@ -26643,6 +26644,8 @@ self.trigger_emergency_exits();
                     } else if !matches!(current, Status::None) {
                         pmon!(self, "-fail", side, slot);
                         self.p_attr("[still]");
+                    } else if !doomed {
+                        named = true;
                     } else if immune {
                         pmon!(self, "-immune", source_side, source_slot);
                     } else if self.side(source_side).conditions.safeguard_turns > 0 {
@@ -26651,6 +26654,16 @@ self.trigger_emergency_exits();
                     }
                 }
                 self.try_set_status_from_src(source_side, source_slot, status, side, slot);
+                // Whatever stopped it says so, as for a status move: the effect Synchronize
+                // passes has a `status` (data/abilities.ts synchronize, limber onSetStatus).
+                if named && self.plog() {
+                    let ctx = (side as u8, slot, Some((source_side as u8, source_slot)));
+                    let outer = self.protocol.log_mut().and_then(|l| l.status_ctx.replace(ctx));
+                    self.p_status_move_outcome(source_side, source_slot, status, Some(Status::None));
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.status_ctx = outer;
+                    }
+                }
             }
         }
         // Poison Puppeteer (data/abilities.ts poisonpuppeteer onAnyAfterSetStatus):
