@@ -153,4 +153,4 @@ const tested = result => locked(append => append({ event: 'tests', ...result }))
 /** The keys of a batch's games start with this; the game's number follows. */
 const prefix = b => [b.row, b.space, b.part, ...(b.salt ? [b.salt] : []), ''].join('|');
 
-module.exports = { batches, failed, file, markRead, open, PARTS, prefix, scored, tested, tests, voided };
+module.exports = { batches, failed, file, locked, markRead, open, PARTS, prefix, scored, tested, tests, voided };

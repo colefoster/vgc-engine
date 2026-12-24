@@ -15,6 +15,8 @@ const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
 const { NEED, state, verdict } = require('./finals.js');
+const { live, shut } = require('./blind.js');
+const { addLines, blind, countAt } = require('./lines.js');
 const { PIN } = require('./ps.js');
 const { table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
@@ -132,6 +134,28 @@ const MACHINERY = {
 		if (wrong) return `${wrong[1]} count, not ${wrong[0]}: ${wrong[2]}`;
 		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', process.execPath, '--sets', 'gen1', '--match', 'move:nosuchmove'], { encoding: 'utf8' });
 		return none.status && /no scenario ran/.test(none.stderr) ? null : 'the gate passes without running anything';
+	},
+	'the lines that ran are those of the handlers that ran': row => scratch(async dir => {
+		await runGames({ row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: null, dir, jobs: 2, quiet: true, options: { part: 'mechanics', handlers: true, lines: true, coverageOnly: true } });
+		const files = JSON.parse(fs.readFileSync(path.join(dir, 'lines.json')));
+		const { called } = JSON.parse(fs.readFileSync(path.join(dir, 'coverage.json'))).handlers;
+		let seen = 0;
+		for (const f of live(loadRow(row)).filter(x => /^(move|ability|item|condition) /.test(x.name))) {
+			const recorded = !!called[f.name.replace(' ', ':')];
+			const ran = countAt(files[f.file] || [], f.from) > 0;
+			if (recorded && !ran) return `${f.name} was called, but its lines never ran`;
+			if (recorded) seen++;
+		}
+		return seen > 20 ? null : `only ${seen} handlers to compare`;
+	}),
+	'counts of lines add up, and only code for another generation is left out': () => {
+		const sum = addLines(addLines({}, { f: [[0, 1], [10, 0], [20, 1], [30, 0]] }), { f: [[0, 1], [5, 2], [12, 0], [15, 3], [30, 0]] });
+		if (JSON.stringify(sum.f) !== '[[0,2],[5,3],[10,2],[12,0],[15,3],[20,4],[30,0]]' || JSON.stringify(blind(sum.f, 0, 30)) !== '[[12,15]]') return `wrong sum ${JSON.stringify(sum)}`;
+		// The code at @, and whether generation 4 is kept from it.
+		const cases = [['if (this.gen >= 5) {@x();}', true], ['if (this.gen >= 4) {@x();}', false], ['if (a && this.battle.gen === 1) {@x();}', true], ['if (a || this.gen === 1) {@x();}', false],
+			['if (this.gen <= 6) {y();} else {@x();}', true], ['if (this.gen <= 6 && a) {y();} else {@x();}', false], ['if (this.gen === 1 && !b @&& (c || d)) {}', true], ['if (b @&& this.gen >= 5) {}', true], ['if (b @&& c) {}', false], ['if (f(this.gen >= 5)) {@x();}', false]];
+		const wrong = cases.find(([t, right]) => shut(t.replace('@', ''), 0, t.indexOf('@'), 4) !== right);
+		return wrong ? `wrong about ${wrong[0]}` : null;
 	},
 	'recording handlers changes nothing Showdown writes': async row => {
 		const run = handlers => scratch(async dir => {

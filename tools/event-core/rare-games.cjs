@@ -54,7 +54,7 @@ game(1, 'Counter against Counter', [mon('Snorlax', ['Body Slam', 'Counter'])], [
 // Gen 1's moves that no one chose (data/mods/gen1/scripts.ts, runMove).
 game(1, 'thawed before any move was chosen', [mon('Articuno', ['Ice Beam']), mon('Moltres', ['Fire Blast', 'Agility'])], [mon('Slowbro', ['Rest']), mon('Snorlax', ['Body Slam', 'Rest'])],
 	[['move icebeam', 'switch 2'], ['switch 2', 'switch 2'], ['move agility', 'switch 2'], ['move fireblast', 'move 1'], ['move fireblast', 'move 1']],
-	['thawed from freeze and no move has been selected yet']);
+	['thawed from freeze and no move has been selected yet', /Fissure\|p1a[^\n]*\n(\|(split|-crit|-superE|-resisted)[^\n]*\n)*[^\n]*\|-damage\|p1a/]);
 game(1, 'trapped, then a sleeper comes in', [mon('Dragonite', ['Wrap', 'Body Slam'])], [mon('Snorlax', ['Rest', 'Body Slam']), mon('Chansey', ['Body Slam', 'Rest'])],
 	[['move bodyslam', 'move rest'], ['move wrap', 'switch 2'], ...times(2, ['move wrap', 'move 1']), ['move wrap', 'switch 2'], ...times(3, ['move bodyslam', 'move 1'])],
 	['switches to a Pok\u00e9mon that is asleep'], { seeds: 1500 });
@@ -120,10 +120,31 @@ game(1, "Toxic's counter after Rest", [mon('Weezing', ['Toxic', 'Smog', 'Haze'])
 game(2, 'boosts past 6', [mon('Scyther', ['Swords Dance', 'Agility'], { level: 60 })], [mon('Clefable', ['Growl', 'Metronome', 'Moonlight'])], [['move swordsdance', 'move growl'], ...times(5, ['move swordsdance', 'move moonlight'])], [/(-boost\|p1a: Scyther\|atk\|2[^]*){3}-boost\|p1a: Scyther\|atk\|1/]);
 game(2, 'drops past -6', [mon('Omastar', ['Withdraw', 'Rest'])], [mon('Persian', ['Screech', 'Growl'])], [['move withdraw', 'move growl'], ...times(7, ['move rest', 'move screech'])], [/(-unboost\|p1a: Omastar\|def\|2[^]*){3}-unboost\|p1a: Omastar\|def\|1/]);
 game(2, 'Flame Wheel thaws its user', [mon('Quilava', ['Flame Wheel'])], [mon('Lapras', ['Ice Beam', 'Rest'])], [['move 1', 'move icebeam'], ...times(6, ['move 1', 'move rest'])], [/-status\|p1a: Quilava\|frz[^]*-curestatus\|p1a: Quilava\|frz/], { seeds: 3000 });
-game(2, 'Sleep Talk with nothing to call', [mon('Snorlax', ['Rest', 'Sleep Talk'])], [mon('Machamp', ['Seismic Toss'])], [['move sleeptalk', 'move 1'], ['move rest', 'move 1'], ...times(3, ['move sleeptalk', 'move 1'])], [/move\|p1a: Snorlax\|Sleep Talk/]);
+game(2, 'Sleep Talk with nothing to call', [mon('Exeggutor', ['Sleep Talk', 'Solar Beam'])], [mon('Parasect', ['Spore', 'Growth'])], [['move solarbeam', 'move spore'], ...times(4, ['move sleeptalk', 'move spore'])], [/move\|p1a: Exeggutor\|Sleep Talk[^\n]*\n(\|[^\n]*\n)?\|-fail/]);
 game(2, 'Conversion 2 after a typeless Curse', [mon('Porygon2', ['Conversion 2', 'Recover'])], [mon('Snorlax', ['Curse', 'Body Slam'])], [['move conversion2', 'move curse'], ['move conversion2', 'move curse'], ['move conversion2', 'move bodyslam'], ['move conversion2', 'move bodyslam']], [/Conversion 2\|p2a[^\n]*\n[^]*-fail/, 'typechange']);
 game(2, 'a drop on a locked-on target in the air', [mon('Poliwrath', ['Mind Reader', 'Leer'])].map(m => ({ ...m, name: 'Smeargle', species: 'Smeargle', moves: ['Mind Reader', 'Leer', 'Rest'] })), [mon('Dragonite', ['Agility', 'Rest'])].map(m => ({ ...m, name: 'Charizard', species: 'Charizard', moves: ['Fly', 'Rest'] })),
 	[['move mindreader', 'move rest'], ['move leer', 'move fly'], ['move mindreader', 'move fly'], ['move mindreader', 'move fly'], ['move leer', 'move fly'], ['move leer', 'move fly'], ['move leer', 'move fly']], [/Leer\|p2a: Charizard\n\|-fail\|p2a/]);
 game(2, 'Pursuit at the same speed', [mon('Houndoom', ['Pursuit', 'Rest'])], [mon('Houndoom', ['Pursuit', 'Rest']), mon('Blissey', ['Soft-Boiled'])], [['move pursuit', 'switch 2'], ['move pursuit', 'switch 2'], ['move pursuit', 'switch 2']], ['move: Pursuit']);
+
+game(1, 'Haze changes the move Counter looks at', [mon('Tauros', ['Body Slam']), mon('Chansey', ['Counter', 'Soft-Boiled']), mon('Starmie', ['Recover'])],
+	[mon('Parasect', ['Spore', 'Growth']), mon('Weezing', ['Haze', 'Smog']), mon('Snorlax', ['Counter', 'Rest'])],
+	[['move bodyslam', 'move growth'], ['switch 2', 'move growth'], ['move counter', 'move spore'], ['move 1', 'switch 2'], ['move 1', 'move haze'], ['switch 3', 'move smog'], ['switch 3', 'switch 3'], ['switch 3', 'move counter']],
+	[/Weezing\|Haze[^]*Snorlax\|Counter[^]*?-damage\|p1a/], { seeds: 3000 });
+game(2, 'a defense of exactly 1024', [mon('Mew', ['Reflect', 'Soft-Boiled']), mon('Shuckle', ['Rest', 'Toxic'], { ivs: { def: 16, hp: 0 }, evs: { ...FULL, def: 124 } })], [mon('Snorlax', ['Body Slam', 'Rest'])],
+	[['move reflect', 'move rest'], ['switch 2', 'move bodyslam'], ['move toxic', 'move bodyslam']], ['a stat will roll over to a small number'], { illegal: true });
+game(2, "Berserk Gene's 256 turns", [mon('Shuckle', ['Rest', 'Withdraw', 'Defense Curl'], { item: 'Berserk Gene' })], [mon('Blissey', ['Soft-Boiled']), mon('Chansey', ['Soft-Boiled'])],
+	Array.from({ length: 700 }, (_, i) => [i % 12 === 11 ? 'move rest' : i % 2 ? 'move withdraw' : 'move defensecurl', 'switch 2']), ['|-end|p1a: Shuckle|confusion'], { seeds: 60 });
+game(2, 'Swagger on an Attack of 999', [mon('Kingler', ['Swords Dance', 'Rest'])], [mon('Umbreon', ['Swagger', 'Moonlight'])],
+	[...times(2, ['move swordsdance', 'move moonlight']), ...times(4, ['move rest', 'move swagger'])], [/([^\n]*Swagger\|p1a[^]*?-miss\|p2a[^]*?){4}/]);
+
+game(1, 'Substitute at exactly a quarter faints its user', [mon('Alakazam', ['Substitute', 'Recover'], { ivs: { hp: 14, atk: 0, def: 30, spa: 30, spd: 30, spe: 30 }, evs: { ...FULL, hp: 232 } }), mon('Tauros', ['Body Slam'])], [mon('Tauros', ['Body Slam', 'Hyper Beam'])],
+	times(5, ['move substitute', 'move bodyslam']), [/Alakazam\|Substitute\|p1a[^\n]*\n([^\n]*\n){1,8}\|-damage\|p1a: Alakazam\|0 fnt\n/], { illegal: true });
+game(1, 'confusion ends a trapping lock', [mon('Dragonite', ['Wrap', 'Agility'])], [mon('Lapras', ['Confuse Ray', 'Mist'])], times(60, ['move wrap', 'move confuseray']),
+	[/(Dragonite\|Wrap\|p2a: Lapras\n((?!\|turn\|)[^])*-damage\|p2a((?!\|turn\|)[^])*\|turn\|\d+\n((?!\|turn\|)[^])*-damage\|p1a: Dragonite\|[^\n]*confusion((?!\|turn\|)[^])*\|turn\|\d+\n((?!\|turn\|)[^])*Dragonite\|Wrap\|p2a: Lapras\n[^]*){2}/], { seeds: 3000 });
+game(1, "Metronome's extra PP wraps on the slot under Transform", [mon('Mew', ['Transform', 'Pound']), mon('Chansey', ['Soft-Boiled'])], [mon('Clefable', ['Minimize', 'Metronome'])],
+	[['move transform', 'move minimize'], ...times(5, ['move metronome', 'move minimize']), ['switch 2', 'move minimize'], ['switch 2', 'move minimize'], ['move transform', 'move minimize'], ...times(4, ['move metronome', 'move minimize']), ['switch 2', 'move minimize'], ['switch 2', 'move minimize'], ['move pound', 'move minimize']],
+	[/"id":"pound","pp":0/], { seeds: 3000 });
+game(2, 'Outrage behind Safeguard', [mon('Dragonite', ['Outrage', 'Safeguard'])], [mon('Blissey', ['Soft-Boiled'])], [['move safeguard', 'move 1'], ...times(5, ['move outrage', 'move 1'])], ['Safeguard', '|Outrage|']);
+game(2, 'Conversion 2 after Hidden Power', [mon('Porygon2', ['Conversion 2', 'Recover'])], [mon('Skarmory', ['Hidden Power', 'Rest'], { ivs: { atk: 26 } })], times(6, ['move conversion2', 'move hiddenpower']), [/(Hidden Power[^]*typechange[^]*){4}/], { illegal: true });
 
 module.exports = cases;
