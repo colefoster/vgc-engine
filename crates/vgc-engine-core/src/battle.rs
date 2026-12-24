@@ -12834,6 +12834,9 @@ self.trigger_emergency_exits();
             // lastItem) is the right primitive. The fling status/flinch EFFECT
             // is a move secondary and still applies only on a connecting hit
             // (handled later, gated on any_damage_dealt > 0).
+            // onPrepareHit's addVolatile('fling') sorts its two events.
+            #[cfg(feature = "ps-rng")]
+            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
             let item = attacker.item_id;
             let in_residual = self.in_residual;
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
