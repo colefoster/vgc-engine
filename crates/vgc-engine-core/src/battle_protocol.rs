@@ -604,6 +604,16 @@ impl Battle {
         self.protocol.log().map_or((0, 0), |l| (l.lines.len(), l.window.as_deref().map_or(0, |w| w.entries.len())))
     }
 
+    /// `pokemon.speed` while its Faint event runs: clearVolatile, which resets it, comes after.
+    fn faint_event_speed(&self, side: SideRef, slot: u8) -> i64 {
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            let idx = self.side(side).active.get(slot as usize).map_or(usize::MAX, |&i| i as usize);
+            return self.ps_speed_cache[side as usize].get(idx).copied().unwrap_or(0);
+        }
+        self.p_res_speed(side, slot)
+    }
+
     /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line
     /// (sim/battle.ts:2555); the engine runs it once the batch of faints has
     /// printed. Move the lines written since `mark` up behind the mon's line.
@@ -612,11 +622,20 @@ impl Battle {
     pub(crate) fn p_faint_event_place(&mut self, mark: (usize, usize), side: SideRef, slot: u8) {
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
         let tag = slot_tag(side, slot);
-        let faint = format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let who = format!("{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let faint = format!("|faint|{who}");
+        // Destiny Bond's onFaint sorts with the ally's onAllyFaint (Receiver) by Speed, and
+        // ahead of it on a tie: a volatile's subOrder (sim/battle.ts resolvePriority;
+        // data/moves.ts destinybond; data/abilities.ts receiver).
+        let bond = if self.faint_event_speed(side, slot) >= self.faint_event_speed(side, 1 - slot.min(1)) {
+            format!("|-activate|{who}|move: Destiny Bond")
+        } else {
+            String::new()
+        };
         let Some(l) = self.protocol.log_mut() else { return };
         if let Some(w) = l.window.as_deref_mut() {
             let from = mark.1.min(w.entries.len());
-            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
+            let Some(mut at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
                 // A residual faint still queued (Perish Song's count ran out with
                 // no resolveFaints after it): its Faint event's lines follow its
                 // `|faint|` whenever that prints.
@@ -634,6 +653,9 @@ impl Battle {
                 }
                 return;
             };
+            if at + 1 < from && matches!(&w.entries[at + 1].1, crate::protocol::WinEntry::Line(x) if *x == bond) {
+                at += 1;
+            }
             if from == w.entries.len() || at + 1 == from {
                 let key = w.entries[at].0;
                 for e in &mut w.entries[from..] {
@@ -648,7 +670,7 @@ impl Battle {
         }
         let from = mark.0.min(l.lines.len());
         let n = l.lines.len() - from;
-        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else {
+        let Some(mut at) = l.lines[..from].iter().rposition(|x| *x == faint) else {
             // Perish Song's faint waits for the faintMessages after `|upkeep|`.
             let me = (side as u8, idx);
             if l.res_hold_faints && l.faint_queue.contains(&me) && !l.sync.last().is_some_and(|sp| sp.line > from) {
@@ -658,6 +680,9 @@ impl Battle {
             }
             return;
         };
+        if at + 1 < from && l.lines[at + 1] == bond {
+            at += 1;
+        }
         // Never across an input stop.
         if n == 0 || at + 1 == from || l.sync.last().is_some_and(|sp| sp.line > at) || l.cuts.last().is_some_and(|&c| c > at) {
             return;
