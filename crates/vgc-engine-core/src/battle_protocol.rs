@@ -284,6 +284,21 @@ impl Battle {
         self.p_push(format!("|-end|{id}|Illusion"));
     }
 
+    /// `-mustrecharge` in selfDrops, before the DamagingHit that can end the user's
+    /// Illusion (Mummy): the name is the one its `|move|` line gave.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_must_recharge(&mut self, side: SideRef, slot: u8) {
+        let tag = slot_tag(side, slot);
+        let tag = std::str::from_utf8(&tag).unwrap_or("p1a");
+        let named = self.protocol.log().and_then(|l| {
+            let id = l.lines.get(l.last_move_line?)?.strip_prefix("|move|")?.split('|').next()?;
+            id.starts_with(tag).then(|| id.to_string())
+        });
+        let id = named.unwrap_or_else(|| self.p_ident(side, slot));
+        self.p_push(format!("|-mustrecharge|{id}"));
+    }
+
     /// `|tag|<ident>{rest}` for the mon in active `slot`.
     #[inline(always)]
     pub(crate) fn p_mon(&mut self, tag: &str, side: SideRef, slot: u8, rest: &str) {
@@ -317,9 +332,12 @@ impl Battle {
         // Illusion shows the disguise's details at the holder's level (sim/pokemon.ts:544-551).
         let shown = self.p_disguise(side, team_idx);
         let d = self.side(side).team.get(shown as usize).unwrap_or(m);
+        // The disguise's details are read live, a Hangry Morpeko's forme included
+        // (sim/pokemon.ts getDetails: illusion.getUpdatedDetails).
         let species = self
             .protocol
             .log()
+            .filter(|_| shown == team_idx)
             .and_then(|l| l.details_species[side as usize].get(shown as usize).copied())
             .unwrap_or(d.species_id);
         let mut s = String::with_capacity(32);
@@ -604,6 +622,16 @@ impl Battle {
         self.protocol.log().map_or((0, 0), |l| (l.lines.len(), l.window.as_deref().map_or(0, |w| w.entries.len())))
     }
 
+    /// `pokemon.speed` while its Faint event runs: clearVolatile, which resets it, comes after.
+    fn faint_event_speed(&self, side: SideRef, slot: u8) -> i64 {
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            let idx = self.side(side).active.get(slot as usize).map_or(usize::MAX, |&i| i as usize);
+            return self.ps_speed_cache[side as usize].get(idx).copied().unwrap_or(0);
+        }
+        self.p_res_speed(side, slot)
+    }
+
     /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line
     /// (sim/battle.ts:2555); the engine runs it once the batch of faints has
     /// printed. Move the lines written since `mark` up behind the mon's line.
@@ -612,11 +640,20 @@ impl Battle {
     pub(crate) fn p_faint_event_place(&mut self, mark: (usize, usize), side: SideRef, slot: u8) {
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
         let tag = slot_tag(side, slot);
-        let faint = format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let who = format!("{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let faint = format!("|faint|{who}");
+        // Destiny Bond's onFaint sorts with the ally's onAllyFaint (Receiver) by Speed, and
+        // ahead of it on a tie: a volatile's subOrder (sim/battle.ts resolvePriority;
+        // data/moves.ts destinybond; data/abilities.ts receiver).
+        let bond = if self.faint_event_speed(side, slot) >= self.faint_event_speed(side, 1 - slot.min(1)) {
+            format!("|-activate|{who}|move: Destiny Bond")
+        } else {
+            String::new()
+        };
         let Some(l) = self.protocol.log_mut() else { return };
         if let Some(w) = l.window.as_deref_mut() {
             let from = mark.1.min(w.entries.len());
-            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
+            let Some(mut at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
                 // A residual faint still queued (Perish Song's count ran out with
                 // no resolveFaints after it): its Faint event's lines follow its
                 // `|faint|` whenever that prints.
@@ -634,6 +671,9 @@ impl Battle {
                 }
                 return;
             };
+            if at + 1 < from && matches!(&w.entries[at + 1].1, crate::protocol::WinEntry::Line(x) if *x == bond) {
+                at += 1;
+            }
             if from == w.entries.len() || at + 1 == from {
                 let key = w.entries[at].0;
                 for e in &mut w.entries[from..] {
@@ -648,7 +688,7 @@ impl Battle {
         }
         let from = mark.0.min(l.lines.len());
         let n = l.lines.len() - from;
-        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else {
+        let Some(mut at) = l.lines[..from].iter().rposition(|x| *x == faint) else {
             // Perish Song's faint waits for the faintMessages after `|upkeep|`.
             let me = (side as u8, idx);
             if l.res_hold_faints && l.faint_queue.contains(&me) && !l.sync.last().is_some_and(|sp| sp.line > from) {
@@ -658,6 +698,9 @@ impl Battle {
             }
             return;
         };
+        if at + 1 < from && l.lines[at + 1] == bond {
+            at += 1;
+        }
         // Never across an input stop.
         if n == 0 || at + 1 == from || l.sync.last().is_some_and(|sp| sp.line > at) || l.cuts.last().is_some_and(|&c| c > at) {
             return;
@@ -1109,6 +1152,27 @@ impl Battle {
         }
     }
 
+    /// The hit loop's `-hitcount` line.
+    #[inline(never)]
+    pub(crate) fn p_loop_hitcount(&mut self, count: Option<(u8, u8, u8)>) {
+        self.p_tag_step(crate::protocol::step::HITCOUNT);
+        if let Some((s, sl, n)) = count {
+            let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                // The loop's resolveFaints just ended the battle (the user went
+                // down too): PS still adds the `-hitcount`, after `|win|`
+                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
+                // ended check).
+                let id = self.p_ident(side, sl);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
+                }
+            } else {
+                pmon!(self, "-hitcount", side, sl, "|{n}");
+            }
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_loop_end_cold(&mut self) {
@@ -1127,22 +1191,8 @@ impl Battle {
             .and_then(|l| l.cur_user)
             .is_some_and(|(s, sl)| !self.side(if s == 0 { SideRef::P1 } else { SideRef::P2 }).active_mon(sl as usize).is_some_and(|m| m.is_alive()));
         self.p_faint_messages_win(user_down);
-        self.p_tag_step(crate::protocol::step::HITCOUNT);
-        if let Some((s, sl, n)) = self.protocol.log_mut().and_then(|l| l.hitcount.take()) {
-            let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
-            if self.protocol.log().is_some_and(|l| l.ended) {
-                // The loop's resolveFaints just ended the battle (the user went
-                // down too): PS still adds the `-hitcount`, after `|win|`
-                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
-                // ended check).
-                let id = self.p_ident(side, sl);
-                if let Some(l) = self.protocol.log_mut() {
-                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
-                }
-            } else {
-                pmon!(self, "-hitcount", side, sl, "|{n}");
-            }
-        }
+        let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
+        self.p_loop_hitcount(count);
         // `if (move.ohko && !targets[0].hp) this.battle.add('-ohko')`, after the
         // loop's resolveFaints, `-hitcount` and recoil; `add` has no ended check
         // (sim/battle-actions.ts hitStepMoveHitLoop).
