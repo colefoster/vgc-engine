@@ -26576,7 +26576,8 @@ self.trigger_emergency_exits();
                 // drowsy→sleep conversion is caught here too).
                 let terrain_blocks = (matches!(self.terrain, crate::terrain::Terrain::Electric)
                     && matches!(status, Status::Sleep)
-                    && m.is_grounded_against(source_breaks_mold))
+                    && m.is_grounded_against(source_breaks_mold)
+                    && m.semi_invuln == 0)
                     || (matches!(self.terrain, crate::terrain::Terrain::Misty)
                         && !matches!(status, Status::None)
                         && m.is_grounded_against(source_breaks_mold)
