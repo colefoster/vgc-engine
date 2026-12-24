@@ -1803,7 +1803,11 @@ impl Battle {
         };
         // Uproar's onAnySetStatus ran first and printed its own `-fail`
         // (try_set_status_from_src): a slower Sweet Veil never sees the event.
-        if status == Status::Sleep && self.any_uproar() && self.uproar_ahead_of_sweet_veil(side) {
+        if status == Status::Sleep
+            && self.any_uproar()
+            && self.uproar_ahead_of_sweet_veil(side)
+            && (mold || !self.insomnia_ahead_of_uproar(side, slot))
+        {
             return;
         }
         if let Some((veil, name)) = veil.filter(|_| !mold) {

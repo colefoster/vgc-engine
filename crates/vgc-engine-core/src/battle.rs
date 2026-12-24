@@ -27219,7 +27219,11 @@ self.trigger_emergency_exits();
                 && (0..n).any(|sl| holder(self, SideRef::P1, sl) || holder(self, SideRef::P2, sl));
             // A faster holder's Sweet Veil (onAllySetStatus) stops the event first
             // (data/abilities.ts sweetveil).
-            if any && self.uproar_ahead_of_sweet_veil(side) {
+            // So does the target's own Insomnia or Vital Spirit (data/abilities.ts insomnia).
+            let own_first = any
+                && !(source_slot != u8::MAX && self.move_breaks_mold(source_side, source_slot))
+                && self.insomnia_ahead_of_uproar(side, slot);
+            if any && !own_first && self.uproar_ahead_of_sweet_veil(side) {
                 let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
@@ -30992,6 +30996,23 @@ self.trigger_emergency_exits();
         let n = self.format().active_count() as u8;
         [SideRef::P1, SideRef::P2].iter().any(|&sd| {
             (0..n).any(|sl| self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar)))
+        })
+    }
+
+    /// Whether the mon's own Insomnia or Vital Spirit answers a sleep before any Uproar:
+    /// its holder is faster (sim/battle.ts comparePriority).
+    pub(crate) fn insomnia_ahead_of_uproar(&self, side: SideRef, slot: u8) -> bool {
+        if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            matches!(m.effective_ability_id(), data::ability_id::INSOMNIA | data::ability_id::VITALSPIRIT)
+        }) {
+            return false;
+        }
+        let own = self.handler_speed(side, slot);
+        [SideRef::P1, SideRef::P2].iter().all(|&sd| {
+            (0..self.format().active_count() as u8).all(|sl| {
+                !self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
+                    || self.handler_speed(sd, sl) < own
+            })
         })
     }
 
