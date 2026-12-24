@@ -3192,6 +3192,13 @@ impl Battle {
                 let kept = moves.iter().position(|&x| x != u16::MAX && x == m.moves[lock]);
                 m.set_locked_move_slot(kept.map_or(crate::choice::STRUGGLE_MOVE_SLOT, |k| k as u8));
             }
+            // Disable names its move too: it stays, on the copy's slot for that move or on
+            // none (data/moves.ts disable condition onDisableMove).
+            if m.disable_turns() > 0 {
+                let id = m.disabled_move_id();
+                let slot = moves.iter().position(|&x| x != u16::MAX && x == id).map_or(crate::pokemon::DISABLE_NO_SLOT, |k| k as u8);
+                m.set_disable_move(m.disable_turns(), slot, id);
+            }
             // moveSlots: the target's moves at min(5, pp) PP
             // (sim/pokemon.ts:1305-1326).
             m.moves = moves;
