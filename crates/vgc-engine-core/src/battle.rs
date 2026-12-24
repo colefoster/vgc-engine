@@ -11979,6 +11979,14 @@ self.trigger_emergency_exits();
         //    path below dominates ~6× at the bench's random-picker mix;
         //    outlining keeps the icache compact. Byte-identical behavior.
         if m.category == 2 {
+            // Singles: getRandomTarget names a fainted foe all the same (then
+            // getMoveTargets finds nobody), and nobody for an adjacentAlly move
+            // (sim/battle.ts getRandomTarget, sim/battle-actions.ts useMoveInner).
+            if (foes_down || m.target == 2) && self.format().active_count() == 1 && !self.curse_on_self(move_id, &attacker) {
+                self.p_attr("[notarget]");
+                pmon!(self, "-fail", actor_side, actor_slot);
+                return;
+            }
             // A single-target status move resolves its target like an attack:
             // getTarget's retarget, or a fainted ally kept as the target (the
             // move then fails), then RedirectTarget.
@@ -12108,6 +12116,10 @@ self.trigger_emergency_exits();
             // `[notarget]` + `-fail` (sim/battle-actions.ts:510-513).
             self.p_attr("[notarget]");
             pmon!(self, "-fail", actor_side, actor_slot);
+            // useMoveInner faints the user before it looks for targets.
+            if matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION) {
+                self.self_destruct_user(actor_side, actor_slot);
+            }
             return;
         }
         // A spread move whose target isn't among its targets names the last of
@@ -12125,14 +12137,7 @@ self.trigger_emergency_exits();
         // 'always'`): the user faints before the hit, whatever the hit does
         // (sim/battle-actions.ts:500). The damage calc reads the snapshot.
         if matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION) {
-            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                a.current_hp = 0;
-                a.fainted = true;
-            }
-            // selfdestruct 'always': battle.faint(pokemon) queues the user
-            // before the hit (sim/battle-actions.ts useMoveInner).
-            self.p_queue_faint_if_down(actor_side, actor_slot);
-            self.ps_note_hit_ko(actor_side, actor_slot);
+            self.self_destruct_user(actor_side, actor_slot);
         }
         // Resolve target redirection (Follow Me / Rage Powder, Lightning
         // Rod / Storm Drain). Pure read of self — no RNG draws here. Spread
@@ -16517,6 +16522,9 @@ self.trigger_emergency_exits();
         will_act: bool,
         before: &StatusEffectSnapshot,
     ) {
+        // An `adjacentAllyOrSelf` move with no target chosen (singles) is at the user
+        // (sim/battle.ts getRandomTarget): no foe's ability answers it.
+        let target = if m.target == 3 { target.or(Some(Target { side: actor_side, slot: actor_slot })) } else { target };
         // No living foe to aim a foe-targeting status move at: useMoveInner
         // fails it with `[notarget]` before any accuracy roll
         // (sim/battle-actions.ts:427-431; getMoveTargets drops fainted mons).
@@ -20624,8 +20632,12 @@ self.trigger_emergency_exits();
         m: &data::MoveDef,
         target: Option<Target>,
     ) -> Option<Option<Target>> {
-        if !matches!(m.target, 0 | 4 | 10) || self.format().active_count() < 2 {
+        if !matches!(m.target, 0 | 4 | 10) {
             return Some(target);
+        }
+        // Singles choices name no target: it is the one foe (sim/battle.ts getRandomTarget).
+        if self.format().active_count() < 2 {
+            return Some(target.or(Some(Target { side: actor_side.opposing(), slot: 0 })));
         }
         if let Some(t) = target {
             if t.side == actor_side && t.slot != actor_slot {
@@ -20645,6 +20657,24 @@ self.trigger_emergency_exits();
                 .map(|(side, slot)| Target { side, slot })
                 .or(target),
         )
+    }
+
+    /// selfdestruct 'always': battle.faint(pokemon) queues the user before the hit
+    /// (sim/battle-actions.ts useMoveInner).
+    #[inline(never)]
+    fn self_destruct_user(&mut self, side: SideRef, slot: u8) {
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.current_hp = 0;
+            a.fainted = true;
+        }
+        self.p_queue_faint_if_down(side, slot);
+        self.ps_note_hit_ko(side, slot);
+    }
+
+    /// A Curse whose onModifyMove aims it at its user: a non-Ghost's (data/moves.ts curse).
+    fn curse_on_self(&self, move_id: u16, attacker: &Pokemon) -> bool {
+        let (types, n) = attacker.effective_types();
+        move_id == data::move_id::CURSE && !(types[..n as usize].contains(&13) || attacker.added_type == 13)
     }
 
     /// The foe a single-target move will actually hit: PS runMove's getTarget
@@ -30186,10 +30216,8 @@ self.trigger_emergency_exits();
                 // queue; a target that already moved is a no-op (PS returns
                 // false). Quash is a 100%-accuracy, Protect-blockable move
                 // (unlike After You), so it rolls accuracy.
-                if self.format().active_count() < 2 {
-                    return;
-                }
-                if !self.rolled_accuracy_passed(m) {
+                // The singles failure is in onHit, after that roll.
+                if !self.rolled_accuracy_passed(m) || self.format().active_count() < 2 {
                     return;
                 }
                 if let Some((ts, tslot)) = opp_target {
@@ -34988,6 +35016,8 @@ fn pressure_extra_pp(
                 #[cfg(not(feature = "ps-rng"))]
                 { usize::MAX }
             };
+            // Singles: getRandomTarget is the one foe, no draw.
+            let slot = if active_n == 1 { 0 } else { slot };
             if slot >= active_n {
                 return 0;
             }
