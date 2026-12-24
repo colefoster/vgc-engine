@@ -4,11 +4,12 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { execFileSync } = require('child_process');
+const { execFile, execFileSync } = require('child_process');
 const { build } = require('./build.js');
 const { runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
+const { file } = require('./ledger.js');
 const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
@@ -52,6 +53,23 @@ const MACHINERY = {
 	'games without a result count against the score': () => {
 		const b = { space: 'final', status: 'scored', count: 20000, games: 19610, identical: 19610, toolErrors: 0, showdownCrashes: 390 };
 		return enough(b) || percent(b) !== '98.05%' ? `${percent(b)}${enough(b) ? ', pass' : ''}` : null;
+	},
+	'runs at the same time never share games, and a score is never replaced': () => scratch(async dir => {
+		const ledger = JSON.stringify(path.join(__dirname, 'ledger.js'));
+		const go = code => new Promise(resolve => {
+			execFile(process.execPath, ['-e', `const l = require(${ledger}); ${code}`], { env: { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl` } }, (e, out) => resolve(e ? null : out.trim()));
+		});
+		const any = await Promise.all(Array.from({ length: 12 }, () => go("console.log(l.open({ row: 'x', space: 'final', count: 10 }).from)")));
+		if (any.includes(null) || new Set(any).size !== 12) return `12 runs got games ${any}`;
+		const same = await Promise.all(Array.from({ length: 6 }, () => go("l.open({ row: 'x', space: 'final', from: 5000, count: 10 })")));
+		if (same.filter(x => x !== null).length !== 1) return `${same.filter(x => x !== null).length} runs took the same games`;
+		const scores = [await go("l.scored('x-final-5000', { identical: 1 })"), await go("l.scored('x-final-5000', { identical: 10 })"), await go("console.log(l.batches().find(b => b.from === 5000).identical)")];
+		return scores[0] === null || scores[1] !== null || scores[2] !== '1' ? `a second score: ${scores}` : null;
+	}),
+	'every worktree has the same ledger': () => {
+		const here = file();
+		const common = execFileSync('git', ['-C', __dirname, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+		return here.startsWith(common) ? null : here;
 	},
 	'two commits build two engines, each its own': () => scratch(dir => {
 		// A small crate with the engine's build, the older commit built last: its files look old to a shared target.

@@ -428,7 +428,7 @@ function runOnUnraid(opened, engine, jobs) {
 		if (status) throw new Error(`rsync ${from} exited ${status}`);
 	};
 	sync(`${REPO}/tools/allgens/`, 'tools/allgens/');
-	sync(ledger.FILE, 'docs/accuracy/seeds.jsonl');
+	sync(ledger.file(), 'seeds.jsonl');
 	for (const d of ['sim', 'lib', 'data', 'config']) sync(`${PS_DIR}/dist/${d}/`, `ps/dist/${d}/`, '--exclude=*.map');
 	// unraid-run leaves node_modules out, so Showdown's one runtime dependency goes under another name, on NODE_PATH.
 	sync(`${PS_DIR}/node_modules/ts-chacha20/`, 'ps/modules/ts-chacha20/');
@@ -438,7 +438,7 @@ function runOnUnraid(opened, engine, jobs) {
 	for (const b of opened) sync(poolFile(loadRow(b.row)), `.cache/allgens/${path.basename(poolFile(loadRow(b.row)))}`);
 	const out = '.cache/allgens/batches';
 	const status = run(UNRAID, [`ag-oracle-play`, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', '4', '--minutes', '600', '--wait', '60',
-		'--env', 'PS_DIR=/w/ps', '--env', 'NODE_PATH=/w/ps/modules', ...opened.flatMap(b => ['--get', `${out}/${b.batch}`]), '--',
+		'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...opened.flatMap(b => ['--get', `${out}/${b.batch}`]), '--',
 		'node', 'tools/allgens/allgens.js', 'run-opened', '--vgc', '/w/vgc', '--jobs', String(jobs), ...opened.map(b => b.batch)]);
 	for (const b of opened) {
 		const from = path.join(stage, out, b.batch);

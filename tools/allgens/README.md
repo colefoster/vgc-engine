@@ -1,7 +1,7 @@
 # The all-generations check
 
 Plays random legal games on the pinned Pokemon Showdown, replays each on the engine, and compares everything both wrote.
-It keeps the seeds ledger (`docs/accuracy/seeds.jsonl`) and writes the scoreboard (`docs/accuracy/ALL-GENS.md`).
+It keeps the seeds ledger (one locked file for all worktrees, copied to `docs/accuracy/seeds.jsonl`) and writes the scoreboard (`docs/accuracy/ALL-GENS.md`).
 
 It needs Node 22 or later and the built Showdown checkout at the pin in `lib/ps.js`: `../ps-pin` next to this worktree, or
 `PS_DIR`. The engine is reached only through `vgc sim`, so any program that speaks `simulate-battle` can be scored.
