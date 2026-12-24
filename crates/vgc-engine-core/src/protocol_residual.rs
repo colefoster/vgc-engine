@@ -167,7 +167,7 @@ impl Battle {
             {
                 let mut keyed = [(0u8, 0usize); 9];
                 for (i, k) in keyed.iter_mut().enumerate() {
-                    *k = (c.res_order[i], i);
+                    *k = (if i < 6 { c.res_order[i] } else { c.pledge_order[i - 6] }, i);
                 }
                 keyed.sort();
                 let base = conds;

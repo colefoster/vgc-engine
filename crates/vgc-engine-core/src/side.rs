@@ -178,11 +178,14 @@ pub struct SideConditions {
     /// Order the residual side conditions went up: PS's sideConditions key
     /// order, in which fieldEvent collects their handlers (a tie between the
     /// two sides' Light Screens sorts on it). [Reflect, Light Screen,
-    /// Safeguard, Mist, Tailwind, Aurora Veil, Water, Fire, Grass Pledge], 0 = never
-    /// set or unknown.
+    /// Safeguard, Mist, Tailwind, Aurora Veil], 0 = never set or unknown.
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
-    pub res_order: [u8; 9],
+    pub res_order: [u8; 6],
+    /// `res_order` for [Water, Fire, Grass Pledge], in the same count.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default)]
+    pub pledge_order: [u8; 3],
     /// True once this side has used Terastallize this battle. Gen-9
     /// rule: at most one mon per side may Terastallize per battle.
     /// PS `side.terastallized` mirror. Not on a `SideConditions` tick.
@@ -218,7 +221,11 @@ impl SideConditions {
     pub(crate) fn note_res_cond(&mut self, _cond: usize) {
         #[cfg(feature = "ps-rng")]
         {
-            self.res_order[_cond] = self.res_order.iter().copied().max().unwrap_or(0).saturating_add(1);
+            let next = self.res_order.iter().chain(&self.pledge_order).copied().max().unwrap_or(0).saturating_add(1);
+            match _cond {
+                0..=5 => self.res_order[_cond] = next,
+                _ => self.pledge_order[_cond - 6] = next,
+            }
         }
     }
 

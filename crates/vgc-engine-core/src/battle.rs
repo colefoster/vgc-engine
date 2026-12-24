@@ -31204,6 +31204,8 @@ self.trigger_emergency_exits();
                 swap_cond!(hazard_order);
                 #[cfg(feature = "ps-rng")]
                 swap_cond!(res_order);
+                #[cfg(feature = "ps-rng")]
+                swap_cond!(pledge_order);
                 swap_cond!(spikes_layers);
                 swap_cond!(sticky_web);
                 plog!(self, "|-swapsideconditions");

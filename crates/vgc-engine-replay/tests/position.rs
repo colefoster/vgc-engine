@@ -260,8 +260,14 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                         if c.get("hazard_order") == Some(&serde_json::json!([0, 0, 0, 0])) {
                             c.remove("hazard_order");
                         }
+                        for key in ["fire_pledge_turns", "grass_pledge_turns", "water_pledge_turns"] {
+                            if c.get(key) == Some(&serde_json::json!(0)) {
+                                c.remove(key);
+                            }
+                        }
                         // ps-rng only: the order side conditions were set in.
                         c.remove("res_order");
+                        c.remove("pledge_order");
                     }
                 }
                 // Same for the turn-scoped ps-rng field, absent without the feature.
