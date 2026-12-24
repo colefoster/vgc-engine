@@ -104,12 +104,12 @@ fn crowned(b: &mut Battle, a: &Args, item: u16, to: u16, by: u16) -> Val {
     b.pm(p).base_species = to;
     b.touch_poke(p);
     b.set_ability(p, b.dex.species[to as usize].abilities[0], NONE, Fx::NONE, true, false);
-    let pp = b.full_pp(by);
+    let (pp, tg) = (b.full_pp(by), Some(b.md(by).tg));
     let k = b.pm(p);
     k.base_ability = k.ability;
     let n = k.n_base_slots as usize;
     if let Some(s) = k.base_slots[..n].iter_mut().find(|s| s.id == mv::IRONHEAD) {
-        *s = MoveSlot { id: by, pp, maxpp: pp, ..Default::default() };
+        *s = MoveSlot { id: by, pp, maxpp: pp, tg, ..Default::default() };
     }
     Val::U
 }

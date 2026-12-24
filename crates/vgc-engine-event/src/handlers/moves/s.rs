@@ -1021,10 +1021,10 @@ pub fn simplebeam_hit(b: &mut Battle, a: &Args) -> Val {
     if old.truthy() { Val::U } else { old }
 }
 /// `moveSlots[i] = baseMoveSlots[i] = sketchedMove`
-fn learn_for_good(b: &mut Battle, p: P, i: usize, id: u16, no_target: bool) {
+fn learn_for_good(b: &mut Battle, p: P, i: usize, id: u16, tg: Option<crate::dex::Tg>) {
     // Gens 3 and 4 count the slot's PP Ups, and Sketch takes none.
     let pp = b.md(id).pp;
-    let new = MoveSlot { id, pp, maxpp: pp, no_target, ..Default::default() };
+    let new = MoveSlot { id, pp, maxpp: pp, tg, ..Default::default() };
     let k = b.pm(p);
     k.base_slots[i] = new;
     k.sketched |= 1 << i;
@@ -1042,7 +1042,7 @@ pub fn sketch_hit(b: &mut Battle, a: &Args) -> Val {
         return Val::F;
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::SKETCH) else { return Val::F };
-    learn_for_good(b, p, i, id, false);
+    learn_for_good(b, p, i, id, Some(b.p(t).last_move_tg));
     add!(b, "|-activate|{}|move: Sketch|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }
@@ -1054,7 +1054,7 @@ pub fn sketch_hit_g4(b: &mut Battle, a: &Args) -> Val {
         return Val::F;
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::SKETCH) else { return Val::F };
-    learn_for_good(b, p, i, id, true);
+    learn_for_good(b, p, i, id, None);
     add!(b, "|-activate|{}|move: Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }

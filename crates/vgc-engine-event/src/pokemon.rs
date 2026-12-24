@@ -203,7 +203,7 @@ impl Battle {
             k.slots().get(i).map_or(MoveSlot::default(), |s| {
                 let d = self.md(s.id);
                 let pp = d.pp.min(5);
-                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.pp_with(s.id, ups[i]) }, virtual_: true, no_target: s.no_target, ..Default::default() }
+                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.pp_with(s.id, ups[i]) }, virtual_: true, tg: s.tg, ..Default::default() }
             })
         });
         let o = self.pm(p);
@@ -987,12 +987,13 @@ impl Battle {
     /// `moveUsed`.
     pub fn move_used(&mut self, p: P, m: u8, loc: i8) {
         let a = self.m(m);
-        let (id, base, z) = (a.id, a.base_move, a.is(mp::IS_Z));
+        let (id, base, z, tg) = (a.id, a.base_move, a.is(mp::IS_Z), a.tg);
         let gen2 = self.gen_ == 2;
         let k = self.pm(p);
         k.last_move = id;
         k.last_move_base = base;
         k.last_move_z = z;
+        (k.last_move_tg, k.last_move_m) = (tg, m);
         if gen2 {
             if matches!(id, mv::METRONOME | mv::MIMIC | mv::MIRRORMOVE | mv::SKETCH | mv::SLEEPTALK | mv::TRANSFORM) {
                 k.last_move = 0;
@@ -1108,8 +1109,7 @@ impl Battle {
             let tg = match s.id {
                 mv::CURSE if ghost_curse => Some(Tg::Self_),
                 mv::POLLENPUFF if healblock => Some(Tg::AdjacentFoe),
-                _ if s.no_target => None,
-                _ => Some(self.md(s.id).tg),
+                _ => s.tg,
             };
             r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, refused: false, tg };
             r.n += 1;

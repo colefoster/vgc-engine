@@ -122,8 +122,8 @@ pub struct MoveSlot {
     pub disabled: u8,
     pub used: bool,
     pub virtual_: bool,
-    /// Mimic of gens 2-4 leaves out the slot's `target`.
-    pub no_target: bool,
+    /// `target`: Mimic and Sketch take it from the active move they copy. Those of gens 2-4 leave it out.
+    pub tg: Option<Tg>,
     pub disabled_source: Eff,
 }
 
@@ -217,6 +217,9 @@ pub struct Pokemon {
     /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
     pub last_move_base: u16,
     pub last_move_z: bool,
+    /// `lastMove.target`, which the move's use may change, and that active move's number until its use is over.
+    pub last_move_tg: Tg,
+    pub last_move_m: u8,
     pub last_move_used: u16,
     /// `lastMoveUsed.type`, which the move's use may change, and that active move's number.
     pub last_used_ty: u8,

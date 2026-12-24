@@ -351,6 +351,11 @@ impl Battle {
         if self.p(p).last_used_m == m {
             self.pm(p).last_used_ty = self.m(m).ty;
         }
+        if self.p(p).last_move_m == m {
+            let tg = self.m(m).tg;
+            let k = self.pm(p);
+            (k.last_move_tg, k.last_move_m) = (tg, NOMV);
+        }
         self.held = held;
         if self.p(p).move_this_turn_result == Tri::U {
             self.pm(p).move_this_turn_result = r.into();
