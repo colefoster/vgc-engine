@@ -975,6 +975,11 @@ fn mega_sol_weather(attacker: &Pokemon, weather: crate::weather::Weather) -> cra
     }
 }
 
+/// data/moves.ts judgment onModifyType: the held plate's type, anyone's.
+fn judgment_type(attacker: &Pokemon) -> Option<u8> {
+    crate::item_take::plate_type(attacker.effective_item_id())
+}
+
 fn base_move_type_in_ctx(
     attacker: &Pokemon,
     move_id: u16,
@@ -1029,6 +1034,8 @@ fn base_move_type_in_ctx(
             "taurospaldeaaqua" => 2,   // Water
             _ => m.type_,
         }
+    } else if move_id == data::move_id::JUDGMENT {
+        judgment_type(attacker).unwrap_or(m.type_)
     } else if move_id == data::move_id::AURAWHEEL {
         aura_wheel_type(attacker)
     } else if move_id == data::move_id::REVELATIONDANCE && !ctx.champions {
@@ -1480,6 +1487,8 @@ pub(crate) fn calculate_damage_with_bp(
         // Retaliate, Fusion Bolt and Fusion Flare set it too
         // (`Battle::history_doubles_power`).
         (m.type_, (m.base_power as u32) * 2)
+    } else if move_id == data::move_id::JUDGMENT {
+        (judgment_type(attacker).unwrap_or(m.type_), m.base_power as u32)
     } else {
         (m.type_, m.base_power as u32)
     };
