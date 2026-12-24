@@ -16299,6 +16299,26 @@ self.trigger_emergency_exits();
         pmon!(self, "-start", side, slot, "|typechange|{joined}|[from] move: {mv}");
     }
 
+    /// charge onAfterMove's test: the user is charged and the move it used is Electric
+    /// by the type it was used with (Galvanize, Electrify, a Hangry Aura Wheel), other
+    /// than Charge (data/moves.ts charge).
+    #[inline]
+    fn charge_spent_by(&self, side: SideRef, slot: u8, move_id: u16) -> bool {
+        self.side(side).active_mon(slot as usize).is_some_and(|a| {
+            a.is_charged() && move_id != data::move_id::CHARGE
+                && if move_id == data::move_id::AURAWHEEL {
+                    crate::damage::aura_wheel_type(a) == 3
+                } else {
+                    crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
+                        weather: self.effective_weather(),
+                        terrain: self.terrain,
+                        champions: self.champions,
+                        ..crate::damage::DamageContext::default()
+                    }) == 3
+                }
+        })
+    }
+
     fn end_charge(&mut self, side: SideRef, slot: u8) {
         // removeVolatile does nothing at 0 HP: a user its own move knocked out
         // (recoil, Life Orb) prints no `-end` (sim/pokemon.ts removeVolatile).
@@ -19824,20 +19844,13 @@ self.trigger_emergency_exits();
         // type index = 3. Status Electric moves clear it after the status
         // branch in resolve_move_with_pending. A Hangry Aura Wheel is Dark
         // (data/moves.ts:801-807), so it keeps the charge.
-        let fired_electric = if move_id == data::move_id::AURAWHEEL {
-            self.side(actor_side)
-                .active_mon(actor_slot as usize)
-                .is_some_and(|a| crate::damage::aura_wheel_type(a) == 3)
-        } else {
-            m.type_ == 3
-        };
-        if fired_electric {
+        if self.charge_spent_by(actor_side, actor_slot, move_id) {
             // runEvent('AfterMove') sorts White Herb's onAnyAfterMove with Charge's
             // onAfterMove by holder Speed; a faster holder's herb goes first, a tie
             // keeps the Condition ahead of the Item (sim/battle.ts resolvePriority,
             // data/items.ts whiteherb, data/moves.ts charge).
             if self.white_herb_move_defer
-                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.is_charged())
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive())
             {
                 let charge_spe = self.handler_speed(actor_side, actor_slot);
                 let (order, k) = self.actives_by_speed();
@@ -28269,12 +28282,8 @@ self.trigger_emergency_exits();
         // charge onAfterMove runs for a failed Electric move too: no target left, a
         // failed onTry (data/moves.ts charge, sim/battle-actions.ts runMove).
         if let Some((side, slot, _)) = self.after_move_user {
-            let spent = self.side(side).active_mon(slot as usize).is_some_and(|a| {
-                a.is_charged()
-                    && !matches!(a.last_move_id, u16::MAX | data::move_id::CHARGE | data::move_id::AURAWHEEL)
-                    && self.moves()[a.last_move_id as usize].type_ == 3
-            });
-            if spent {
+            let last = self.side(side).active_mon(slot as usize).map_or(u16::MAX, |a| a.last_move_id);
+            if last != u16::MAX && self.charge_spent_by(side, slot, last) {
                 self.end_charge(side, slot);
             }
         }
