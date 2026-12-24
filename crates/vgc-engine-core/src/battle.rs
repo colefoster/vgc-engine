@@ -26558,6 +26558,12 @@ self.trigger_emergency_exits();
                 _ => {}
             }
         }
+        // insertChoice's updateSpeed, and getActionSpeed's getStat below, sort their
+        // ModifySpe handlers (sim/battle-queue.ts insertChoice, sim/pokemon.ts getStat).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_get_stat_ties(ts, tslot, crate::ps_events::PsEvent::ModifySpe);
+        }
         let target = self.random_target_for(ts, tslot, mid);
         // The new action's originalTarget: whoever stands at that pick now.
         self.track_orig[si][sl] = target
@@ -26571,6 +26577,7 @@ self.trigger_emergency_exits();
             // getActionSpeed passes no originalTarget, so Stalwart / Propeller
             // Tail track nothing here (sim/battle.ts getTarget).
             self.ps_get_target_draw_with(ts, tslot, mid, target, false);
+            self.ps_get_stat_ties(ts, tslot, crate::ps_events::PsEvent::ModifySpe);
         }
         #[allow(unused_mut)]
         let mut insert = 255u8;
