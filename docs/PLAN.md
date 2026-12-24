@@ -13,22 +13,25 @@ Within gen 9 itself we **slice by mechanic coverage, not by feature completeness
 
 ## Current phase
 
-**Phase 2** — top-50 mechanic coverage. See `data/corpus_frequency.md` for the
-work order.
+Status on 2026-12-23. **The work of Phases 2 to 4 is largely done; none of their gates
+has been passed as written.** The gates score agreement with real replays from mimikyu's
+corpus, which was not available to run them on (see the finish-line checklist). Accuracy
+is measured against Showdown directly instead, on random games and its own test suite.
 
-> **Status note (2026-06-23):** several mechanics listed under Phase 3 below
-> have **already landed** ahead of the phase gate — **Terastallization**
-> (Tera Blast, Stellar STAB, Tera Shell, Embody Aspect; see
-> `docs/gaps/architecture.md`) and the **Champions Mega Evolution overlay**
-> (format/regulation system, Mega mechanic, all 6 new abilities; see
-> `docs/gaps/champions-impl-plan.md` "Reconciliation 2026-06-23"). The Phase-2
-> "No Tera yet" line is therefore stale. Phase numbering tracks the gate, not
-> per-mechanic completion.
+| Phase | Where it stands |
+|---|---|
+| 2, top-50 mechanics | Done, and long passed. Tera came with it, so "No Tera yet" below no longer holds. |
+| 3, long tail | Champions (Reg M-B, M-C, M-D): 99.86% of random Reg M-D games match Showdown line by line. Standard gen 9: every legal move is checked and all but one log line match, but 72.6% of random Reg I games do, because abilities and items that Champions lacks are still missing. **This is the open work.** |
+| 4, performance and integration | About 330x Showdown's per-turn speed on one thread, and mimikyu uses the Python bindings for search and self-play. No integration PR was measured against the gate. |
+
+The [README's status section](../README.md#status) has the current figures and their
+sources, and `tools/protocol/ps-moves/known-failures.json` the known move gaps.
 
 > **Finish-line checklist (2026-10-06):** see
 > [`docs/finish-line-2026-10-06.md`](finish-line-2026-10-06.md) for the Gen 9
 > doubles milestones (including Champions), evidence status and open decisions.
-> It does not change the phase gates below. The current phase is still Phase 2.
+> It does not change the phase gates below. It was last updated on 2026-10-07, so
+> the counts in it are older than the table above.
 
 > **Supporting docs backlog (2026-10-07):** see
 > [`docs/reach-backlog-2026-10-07.md`](reach-backlog-2026-10-07.md) for planned
@@ -62,7 +65,7 @@ work order.
 - Doubles targeting (`-1`/`-2`/`+1`/`+2` per PS spec), spread move damage rolloff, redirection (Follow Me / Rage Powder), Protect family.
 - Weather (Sun/Rain/Sand/Snow), terrain (4 types), screens, Tailwind, Trick Room.
 - Status conditions, stat stages, type chart, crit, accuracy/evasion.
-- No Tera yet, no Z-moves (gen 7 only), no Dynamax (gen 8 only) — gen 9 doesn't have those except Tera.
+- No Tera yet (it has landed since), no Z-moves (gen 7 only), no Dynamax (gen 8 only) — gen 9 doesn't have those except Tera.
 - **Gate:** 1000-replay differential vs. PS — ≥80% turn-level agreement on the mimikyu corpus, ≥95% on battles that only use the implemented mechanic set.
 
 ## Phase 3 — Long-tail coverage to 95% (~4–6 weeks)

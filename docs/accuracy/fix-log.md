@@ -3282,3 +3282,7 @@ See [2026-12-03-regmd.md](2026-12-03-regmd.md) for each change and its Showdown 
 ## 2026-12-20: Showdown sync to fffbaec2
 
 See [2026-12-20-showdown-sync.md](2026-12-20-showdown-sync.md) for the results and the list of fixes.
+
+## 2026-12-23: Standard gen 9 moves
+
+See [2026-12-23-standard-moves.md](2026-12-23-standard-moves.md) for the per-move check, what it found and what is left.
