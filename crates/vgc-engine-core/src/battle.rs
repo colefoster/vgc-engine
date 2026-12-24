@@ -3141,13 +3141,15 @@ impl Battle {
                     }
                     #[cfg(feature = "ps-rng")]
                     if self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                        m.transform_base.is_some() && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                        m.transform_base.is_some() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
                     }) {
                         self.ps_suppressor_copy_down |= bit;
                     }
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.revert_transform();
-                        m.change_forme(m.species_id, true);
+                        // Aegislash-Blade is no base species: Shield Forme again, also when revived.
+                        let own = if m.species_id == data::species_id::AEGISLASHBLADE { data::species_id::AEGISLASH } else { m.species_id };
+                        m.change_forme(own, true);
                         // clearVolatile: `this.ability = this.baseAbility`. A Skill
                         // Swapped ability no longer sits in the slot: its residual
                         // handler is gone from fieldEvent's sort, and the request
