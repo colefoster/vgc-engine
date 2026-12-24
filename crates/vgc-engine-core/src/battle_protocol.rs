@@ -228,7 +228,25 @@ impl Battle {
     pub(crate) fn p_no_foes_left(&self, side: SideRef) -> bool {
         let foe = side.opposing();
         let n = self.side(foe).team.len().min(8);
-        (0..n as u8).all(|i| self.p_faint_logged(foe, i))
+        (0..n as u8).all(|i| self.p_faint_logged(foe, i)) && !self.p_faint_event_before_last(foe)
+    }
+
+    /// The Faint event running now belongs to a faint of `foe`'s printed before its
+    /// last one: PS had not counted that one yet (sim/battle.ts faintMessages).
+    fn p_faint_event_before_last(&self, foe: SideRef) -> bool {
+        let Some(l) = self.protocol.log() else { return false };
+        let Some((s, idx)) = l.faint_event_of.filter(|e| e.0 == foe as u8) else { return false };
+        let p = format!("|faint|p{}", s + 1);
+        let open = l.window.as_deref().and_then(|w| {
+            w.entries.iter().rev().find_map(|(_, e)| match e {
+                crate::protocol::WinEntry::Line(x) if x.starts_with(&p) => Some(x),
+                _ => None,
+            })
+        });
+        let last = open.or_else(|| l.lines.iter().rev().find(|x| x.starts_with(&p)));
+        let Some(slot) = self.side(foe).active.iter().position(|&a| a == idx) else { return false };
+        let tag = slot_tag(foe, slot as u8);
+        last.is_some_and(|x| !x["|faint|".len()..].as_bytes().starts_with(&tag))
     }
 
     /// switchIn's position swap (sim/battle-actions.ts:125-144). Illusion's

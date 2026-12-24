@@ -410,6 +410,8 @@ pub struct ProtocolLog {
     /// Air Balloons already announced for a switch-in batch, ahead of their
     /// holders' late (`onSwitchInPriority` < 0) abilities.
     pub(crate) balloon_announced: u8,
+    /// The fainted mon (side, team index) whose Faint event is running.
+    pub(crate) faint_event_of: Option<(u8, u8)>,
     /// PS `side.pokemon` order (position -> team index); switches swap.
     pub(crate) pos: [[u8; 6]; 2],
     /// `pickedTeamSize` (team preview's `maxChosenTeamSize`), 0 = none.
@@ -675,6 +677,7 @@ impl ProtocolLog {
             held: Vec::new(),
             pre_announced: 0,
             balloon_announced: 0,
+            faint_event_of: None,
             pos: [[0, 1, 2, 3, 4, 5]; 2],
             picked_team_size: 0,
             random_pick: None,

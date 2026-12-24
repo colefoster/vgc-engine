@@ -2748,7 +2748,13 @@ impl Battle {
                     for hsl in 0..n as u8 {
                         if self.side(hs).active_mon(hsl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SOULHEART) {
                             self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SOULHEART));
+                            if let Some(l) = self.protocol.log_mut() {
+                                l.faint_event_of = Some((side as u8, idx));
+                            }
                             self.apply_boosts(hs, hsl, &[(2, 1)], hs, hsl);
+                            if let Some(l) = self.protocol.log_mut() {
+                                l.faint_event_of = None;
+                            }
                         }
                     }
                 }
