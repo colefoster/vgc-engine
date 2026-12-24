@@ -11681,6 +11681,11 @@ self.trigger_emergency_exits();
         }
 
         self.disguise_hit_this_move = false;
+        // An Update volatile that ended counts for its own Update only.
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_update_gone = [0; 4];
+        }
         self.zero_hit_this_move = false;
         self.eject_cancel_self_switch = false;
         self.berserk_unchecked = 0;
