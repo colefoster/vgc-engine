@@ -12952,6 +12952,10 @@ self.trigger_emergency_exits();
                 // sim/pokemon.ts getMoveTargets).
                 let (sd, sl) = redirect(self, scr_side, scr_slot);
                 if (sd, sl) == (scr_side, scr_slot) || !self.listed_target(sd, sl) {
+                    // onModifyTarget has named the fainted foe already (data/moves.ts metalburst).
+                    if matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE) {
+                        self.p_retarget(scr_side, scr_slot);
+                    }
                     self.p_attr("[notarget]");
                     pmon!(self, "-fail", actor_side, actor_slot);
                     return;
