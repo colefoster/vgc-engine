@@ -2780,8 +2780,11 @@ impl Battle {
                 self.side_mut(side).conditions.faint_handled |= bit;
                 let mark = self.p_faint_event_mark();
                 // soulheart onAnyFaint (data/abilities.ts): every holder on the field.
-                for hs in [SideRef::P1, SideRef::P2] {
-                    for hsl in 0..n as u8 {
+                // A win the same faints brought is already in the log; the lines go before it.
+                let past_end = self.protocol.log_mut().is_some_and(|l| std::mem::replace(&mut l.past_end, true));
+                let (order, k) = self.update_event_order();
+                {
+                    for &(hs, hsl) in &order[..k] {
                         if self.side(hs).active_mon(hsl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SOULHEART) {
                             self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SOULHEART));
                             if let Some(l) = self.protocol.log_mut() {
@@ -2799,6 +2802,9 @@ impl Battle {
                 }
                 if self.plog() {
                     self.p_faint_event_place(mark, side, slot as u8);
+                }
+                if let Some(l) = self.protocol.log_mut() {
+                    l.past_end = past_end;
                 }
             }
         }
