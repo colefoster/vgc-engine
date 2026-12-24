@@ -1603,6 +1603,12 @@ impl Pokemon {
         self.is_grounded_internal(true, false)
     }
 
+    /// isGrounded during a move whose user `breaks` abilities: Levitate and Eelevate don't
+    /// count, unless Ability Shield keeps them (sim/battle.ts suppressingAbility).
+    pub fn is_grounded_against(&self, breaks: bool) -> bool {
+        self.is_grounded_internal(breaks && self.effective_item_id() != data::item_id::ABILITYSHIELD, false)
+    }
+
     /// runImmunity('Ground'): isGrounded with the holder's Ring Target taking the
     /// Flying type out of it. Terrain, hazards and the rest call isGrounded without
     /// (sim/pokemon.ts runImmunity, isGrounded).

@@ -1346,7 +1346,7 @@ pub(crate) fn calculate_damage_with_bp(
         // Type stays Electric. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Rising_Voltage_(move)>.
         let boost = matches!(ctx.terrain, crate::terrain::Terrain::Electric)
-            && defender.is_grounded();
+            && defender.is_grounded_against(attacker.breaks_mold());
         let bp_local = if boost { (m.base_power as u32) * 2 } else { m.base_power as u32 };
         (m.type_, bp_local)
     } else if move_id == data::move_id::MISTYEXPLOSION {
@@ -1615,12 +1615,7 @@ pub(crate) fn calculate_damage_with_bp(
     // (`chainModify(0.5)`), for a grounded, not semi-invulnerable target.
     // A Mold Breaker's move sees through the target's Levitate / Eelevate
     // (sim/pokemon.ts isGrounded, sim/battle.ts suppressingAbility).
-    let defender_grounded = if attacker.breaks_mold() && defender.effective_item_id() != data::item_id::ABILITYSHIELD
-    {
-        defender.is_grounded_for_mold_breaker()
-    } else {
-        defender.is_grounded()
-    };
+    let defender_grounded = defender.is_grounded_against(attacker.breaks_mold());
     if matches!(ctx.terrain, crate::terrain::Terrain::Grassy)
         && defender_grounded
         && defender.semi_invuln == 0

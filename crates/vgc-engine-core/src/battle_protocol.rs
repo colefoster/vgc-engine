@@ -1078,7 +1078,7 @@ impl Battle {
         // risingvoltage basePowerCallback's hint (data/moves.ts:15141-15143).
         if move_id == data::move_id::RISINGVOLTAGE
             && matches!(self.terrain, crate::terrain::Terrain::Electric)
-            && defender.is_grounded()
+            && defender.is_grounded_against(attacker.breaks_mold())
             && a_side != t_side
         {
             self.p_push("|-hint|Rising Voltage's BP doubled on grounded target.".to_string());
@@ -1785,7 +1785,8 @@ impl Battle {
     fn p_status_field_veto(&mut self, side: SideRef, slot: u8, status: crate::pokemon::Status, user: Option<(SideRef, u8)>) -> bool {
         use crate::pokemon::Status;
         let Some(m) = self.side(side).active_mon(slot as usize) else { return false };
-        if m.is_grounded() && m.semi_invuln == 0 {
+        let breaks = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
+        if m.is_grounded_against(breaks) && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
                 return true;

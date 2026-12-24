@@ -13570,7 +13570,7 @@ self.trigger_emergency_exits();
                 && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
                 && matches!(self.terrain, crate::terrain::Terrain::Psychic)
                 && tside != actor_side
-                && defender.is_grounded()
+                && defender.is_grounded_against(attacker.breaks_mold())
             {
                 // psychicterrain onTryHitPriority 4.
                 self.p_tag_tryhit(0, tside, tslot);
@@ -17523,18 +17523,19 @@ self.trigger_emergency_exits();
                 }
             };
             if let Some((tside, tslot)) = resolved {
+                let breaks = self.move_breaks_mold(actor_side, actor_slot);
                 let blocked = tside != actor_side
                     && self
                         .side(tside)
                         .active_mon(tslot as usize)
-                        .is_some_and(|t| t.is_alive() && t.is_grounded() && t.semi_invuln == 0);
+                        .is_some_and(|t| t.is_alive() && t.is_grounded_against(breaks) && t.semi_invuln == 0);
                 if blocked {
                     pmon!(self, "-activate", tside, tslot, "|move: Psychic Terrain");
                     return;
                 }
                 // onTryHit's hint for an airborne target and a move of real priority.
                 if tside != actor_side && m.priority > 0
-                    && self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && !t.is_grounded() && t.semi_invuln == 0)
+                    && self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && !t.is_grounded_against(breaks) && t.semi_invuln == 0)
                 {
                     self.p_push("|-hint|Psychic Terrain doesn't affect airborne Pokémon.".to_string());
                 }
@@ -23771,7 +23772,7 @@ self.trigger_emergency_exits();
         let mold = self.move_breaks_mold(src_side, src_slot);
         let Some(t) = self.side(side).active_mon(slot as usize) else { return false };
         let ab = t.effective_ability_id();
-        let grounded = t.is_grounded();
+        let grounded = t.is_grounded_against(mold && (side, slot) != (src_side, src_slot));
         let grass = {
             let (types, n) = t.effective_types();
             types[..n as usize].iter().any(|&x| crate::battle_protocol::type_name(x) == "Grass") || t.added_type == 4
@@ -24446,7 +24447,7 @@ self.trigger_emergency_exits();
         let breaks = breaks || self.side(us).active_mon(uslot as usize)
             .is_some_and(|a| a.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
         let tempo = t.effective_ability_id() == data::ability_id::OWNTEMPO && !breaks;
-        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0;
+        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(breaks && (ts, tslot) != (us, uslot)) && t.semi_invuln == 0;
         let guarded = self.safeguard_stops((ts, tslot), (us, uslot));
         if t.volatiles.has(V::Confusion) {
             return SpreadHit::False;
@@ -24618,7 +24619,7 @@ self.trigger_emergency_exits();
                     let (types, n) = t.effective_types();
                     types[..n as usize].contains(&4) || t.added_type == 4
                 };
-                let terrain_stops = terrain_stops && ts != us && t.semi_invuln == 0 && t.is_grounded();
+                let terrain_stops = terrain_stops && ts != us && t.semi_invuln == 0 && t.is_grounded_against(self.move_breaks_mold(us, usl));
                 let class = if terrain_stops || (m.blocked_by_protect && self.side(ts).conditions.wide_guard_this_turn) {
                     0
                 } else if m.blocked_by_protect && t.protect_stops(m) {
@@ -26384,10 +26385,10 @@ self.trigger_emergency_exits();
                 // drowsy→sleep conversion is caught here too).
                 let terrain_blocks = (matches!(self.terrain, crate::terrain::Terrain::Electric)
                     && matches!(status, Status::Sleep)
-                    && m.is_grounded())
+                    && m.is_grounded_against(source_breaks_mold))
                     || (matches!(self.terrain, crate::terrain::Terrain::Misty)
                         && !matches!(status, Status::None)
-                        && m.is_grounded()
+                        && m.is_grounded_against(source_breaks_mold)
                         && m.semi_invuln == 0);
                 // Water Bubble — PS `data/abilities.ts:waterbubble`
                 // `onSetStatus(status, target, source, effect)`:
@@ -37485,7 +37486,8 @@ fn apply_move_secondary(
                         // confusion on grounded, non-semi-invulnerable
                         // targets.
                         || (matches!(battle.terrain, crate::terrain::Terrain::Misty)
-                            && t.is_grounded())
+                            && t.is_grounded_against(breaks)
+                            && t.semi_invuln == 0)
                         || battle.safeguard_stops((target_side, target_slot), (attacker_side, attacker_slot))
                 })
                 .unwrap_or(true);
