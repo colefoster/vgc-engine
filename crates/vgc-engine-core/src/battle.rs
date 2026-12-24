@@ -27084,6 +27084,22 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Cheri_Berry> etc.
         // Eaten at the next Update (item::on_update_cures).
 
+        // Poison Puppeteer (data/abilities.ts poisonpuppeteer onAnyAfterSetStatus):
+        // a Pecharunt's move that poisons another Pokemon confuses it too.
+        // Its handler and Synchronize's sort by their holders' Speed.
+        let puppeteer = source_slot != u8::MAX
+            && (source_side, source_slot) != (side, slot)
+            && matches!(status, Status::Poison | Status::Toxic)
+            && self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
+                // `source.baseSpecies`: a Ditto transformed into Pecharunt is still a Ditto.
+                let base = m.transform_base.map_or(m.species_id, |t| t.species_id);
+                m.effective_ability_id() == data::ability_id::POISONPUPPETEER && data::SPECIES[base as usize].num == 1025
+            });
+        let puppeteer_first = puppeteer && self.handler_speed(source_side, source_slot) > self.handler_speed(side, slot);
+        if puppeteer_first {
+            self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
+        }
+
         // Synchronize — PS `data/abilities.ts:synchronize` `onAfterSetStatus`:
         // when ANOTHER mon, foe or ally (`source !== target`), inflicts a status
         // on the holder, the same status is set on that source. PS excludes
@@ -27147,17 +27163,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        // Poison Puppeteer (data/abilities.ts poisonpuppeteer onAnyAfterSetStatus):
-        // a Pecharunt's move that poisons another Pokemon confuses it too.
-        if source_slot != u8::MAX
-            && (source_side, source_slot) != (side, slot)
-            && matches!(status, Status::Poison | Status::Toxic)
-            && self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
-                // `source.baseSpecies`: a Ditto transformed into Pecharunt is still a Ditto.
-                let base = m.transform_base.map_or(m.species_id, |t| t.species_id);
-                m.effective_ability_id() == data::ability_id::POISONPUPPETEER && data::SPECIES[base as usize].num == 1025
-            })
-        {
+        if puppeteer && !puppeteer_first {
             self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
         }
         // lumberry onAfterSetStatus eats at once, after Synchronize
