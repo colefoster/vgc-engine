@@ -35442,6 +35442,12 @@ self.trigger_emergency_exits();
                 let uproar = |b: &Self, sd: SideRef, sl: u8| {
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };
+                if own_quiet && veil.is_none() && self.any_uproar() {
+                    let own = self.handler_speed(actor_side, actor_slot);
+                    if [SideRef::P1, SideRef::P2].iter().all(|&sd| (0..n_uproar).all(|sl| !uproar(self, sd, sl) || self.handler_speed(sd, sl) < own)) {
+                        return;
+                    }
+                }
                 let any_uproar = (0..n_uproar).any(|sl| uproar(self, SideRef::P1, sl) || uproar(self, SideRef::P2, sl));
                 // Under Champions' Trick Room action speeds are negative, so the terrain's
                 // handler, which has none, comes first (data/mods/champions/scripts.ts getActionSpeed).
