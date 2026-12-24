@@ -24904,6 +24904,7 @@ self.trigger_emergency_exits();
                 if mirrored {
                     let (si, sl) = (side as usize, (slot as usize).min(1));
                     now.mons[si][sl].boosts = before.mons[si][sl].boosts;
+                    now.boost_changes = before.boost_changes;
                 }
                 // The user's ifHit faint isn't Memento's effect: blocked or bounced drops
                 // fail it (sim/battle-actions.ts spreadMoveHit, data/moves.ts memento).
