@@ -24,11 +24,9 @@ pub fn parentalbond_prepare_hit(b: &mut Battle, a: &Args) -> Val {
 //= 91913eed ability:parentalbond.onSourceModifySecondaries
 pub fn parentalbond_secondaries(b: &mut Battle, a: &Args) -> Val {
     let k = b.m(a.fx.m);
-    if let Val::S(mut l) = a.relay {
-        if k.parental_bond && k.id == mv::SECRETPOWER && k.hit < 2 {
-            l.retain(|f| f.volatile == cn::FLINCH);
-            return Val::S(l);
-        }
+    if k.parental_bond && k.id == mv::SECRETPOWER && k.hit < 2 {
+        b.secs.retain(|f| f.volatile == cn::FLINCH);
+        return Val::S;
     }
     Val::U
 }

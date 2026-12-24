@@ -1281,7 +1281,11 @@ impl Battle {
             if t == FAILED {
                 continue;
             }
-            let Val::S(l) = self.run_event(ev::MODIFY_SECONDARIES, t, p, self.mfx(m), Val::S(l)) else { continue };
+            self.secs = l;
+            if self.run_event(ev::MODIFY_SECONDARIES, t, p, self.mfx(m), Val::S) != Val::S {
+                continue;
+            }
+            let l = self.secs;
             for &Sec { fx, chance } in l.list() {
                 let roll = self.prng.random(100);
                 let Some(s) = fx else { continue };

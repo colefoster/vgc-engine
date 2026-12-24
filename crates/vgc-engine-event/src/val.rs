@@ -317,8 +317,10 @@ pub enum Val {
     M(u8),
     B(Boosts),
     Ty(Types),
-    S(Secs),
+    /// A move's secondaries, in `Battle::secs`: they would make every value six times the size.
+    S,
 }
+const _: () = assert!(std::mem::size_of::<Val>() == 16, "every event copies a few of these");
 impl Val {
     pub const ZERO: Val = Val::N(0.0);
     #[inline(always)]

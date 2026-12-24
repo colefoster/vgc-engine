@@ -17,6 +17,7 @@ one Rust function for each distinct handler *source text*. Generations and effec
 - `b.bypasses(fx, attacker, defender, block_status)` is `checkMoveBypassesProtect` with its last argument; `bypasses_protect` passes `true`.
 - `b.weather_of(p)` is `pokemon.effectiveWeather()` (Utility Umbrella). Terrains are in `handlers/conditions/terrain.rs`.
 - `ReqMove.tg` is an `Option`; `choose_move` takes the chosen move with its extra word (`mega`, `zmove`, `dynamax`).
+- `ModifySecondaries`: the list is `b.secs`. Change it there (`b.secs.retain(..)`) and return `Val::S`; there is no `Val::S(list)` any more.
 - `b.slot_name(p, id)` is `moveSlot.move`, which has the type of a Hidden Power that Transform copied. Forewarn and Anticipation look moves up by it.
 - After you write `item`, `ability`, `status` or `base_species` directly, call `b.touch_poke(p)`. Debug builds stop with "stale event masks" if you forget.
 - `tests/gate` holds whole games from the wide pool, input log included. `tools/event-core/engine-ids.cjs` lists ids that Showdown's engine code

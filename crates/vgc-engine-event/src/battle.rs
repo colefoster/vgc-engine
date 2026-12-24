@@ -211,6 +211,8 @@ pub struct Battle {
     pub speed_order: [u8; 4],
     /// Writes to a state that no longer exists land here.
     pub scratch: EffectState,
+    /// The relay variable of `ModifySecondaries`: `Val::S`.
+    pub secs: Secs,
     /// Events some effect in play has a handler for; valid unless `mask_dirty`.
     pub mask: u128,
     /// The same for each active Pokemon alone, by `side * 2 + position`.
