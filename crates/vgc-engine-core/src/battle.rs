@@ -29652,6 +29652,38 @@ self.trigger_emergency_exits();
         })
     }
 
+    /// Some active has a foe's rise still to copy (Opportunist, Mirror Herb).
+    #[inline(always)]
+    fn boost_copy_pending(&self) -> bool {
+        let pending = |m: &Pokemon| m.foe_boosts_order != 0;
+        self.p1.any_active(pending) || self.p2.any_active(pending)
+    }
+
+    /// White Herbs whose holders are faster than the fastest copier's (data/items.ts
+    /// whiteherb, mirrorherb onAnyAfterMove).
+    #[cold]
+    #[inline(never)]
+    fn white_herbs_ahead_of_copies(&mut self) {
+        let (order, k) = self.residual_speed_order();
+        for &(side, slot) in &order[..k] {
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.foe_boosts_order != 0) {
+                return;
+            }
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) && !self.boost_copy_tied(side, slot) {
+                crate::item::try_consume_white_herb(self, side, slot);
+            }
+        }
+    }
+
+    /// A copier has the same Speed as (`side`, `slot`).
+    fn boost_copy_tied(&self, side: SideRef, slot: u8) -> bool {
+        let own = self.handler_speed(side, slot);
+        [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..self.format().active_count() as u8)
+                .any(|sl| self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.foe_boosts_order != 0) && self.handler_speed(s, sl) == own)
+        })
+    }
+
     /// White Herbs whose holders are faster than the fastest Eject Pack due after this move
     /// (data/items.ts whiteherb, ejectpack onAnyAfterMove).
     #[cold]
@@ -29700,6 +29732,11 @@ self.trigger_emergency_exits();
             // Both items' onAnyAfterMove sort by their holders' Speed.
             self.white_herb_move_defer = false;
             self.white_herbs_ahead_of_eject_pack();
+            self.white_herb_move_defer = true;
+        }
+        if self.white_herb_move_defer && self.boost_copy_pending() {
+            self.white_herb_move_defer = false;
+            self.white_herbs_ahead_of_copies();
             self.white_herb_move_defer = true;
         }
         self.flush_foe_boost_copies();
