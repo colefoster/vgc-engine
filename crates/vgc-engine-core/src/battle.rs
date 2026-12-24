@@ -5902,7 +5902,19 @@ self.trigger_emergency_exits();
 
     /// [`Self::ps_hit_loop_faint_ends`] for the mons the residual took down.
     #[cfg(feature = "ps-rng")]
-    fn ps_residual_faint_ends(&mut self, hp_before: &[[(u8, u16); 2]; 2]) {
+    fn ps_residual_faint_ends(&mut self, hp_before: &[[(u8, u16); 2]; 2], speeds: &[[i64; 6]; 2]) {
+        // `speed` goes back to the raw stat only after the End (sim/battle.ts faintMessages,
+        // clearVolatile).
+        for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
+            for slot in 0..self.format().active_count() {
+                if self.side(side).active_mon(slot).is_some_and(|m| !m.is_alive()) {
+                    let i = self.side(side).active[slot] as usize;
+                    if i < 6 {
+                        self.ps_speed_cache[si][i] = speeds[si][i];
+                    }
+                }
+            }
+        }
         let mut live = 0u8;
         for (si, s) in hp_before.iter().enumerate() {
             for (sl, &(_, hp)) in s.iter().enumerate() {
@@ -8464,6 +8476,8 @@ self.trigger_emergency_exits();
                 self.ps_recharge_changed = [0; 2];
             }
             let hp_before = self.active_hp_snapshot();
+            #[cfg(feature = "ps-rng")]
+            let speeds = self.ps_speed_cache;
             // The residual action opens with `|` (sim/battle.ts:2812).
             plog!(self, "|");
             self.in_residual = true;
@@ -8475,7 +8489,7 @@ self.trigger_emergency_exits();
             // actives, itself still among them (sim/battle.ts faintMessages).
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
-                self.ps_residual_faint_ends(&hp_before);
+                self.ps_residual_faint_ends(&hp_before, &speeds);
             }
             self.locked_move_residual();
             // `|upkeep|` (sim/battle.ts:2817) precedes the action's Update.
