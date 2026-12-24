@@ -13193,6 +13193,9 @@ self.trigger_emergency_exits();
                     if self.boost_copier_outspeeds(actor_side, actor_slot) {
                         self.flush_foe_boost_copies();
                     }
+                    if self.white_herb_move_defer {
+                        self.white_herbs_ahead_of_charge(actor_side, actor_slot);
+                    }
                 }
                 self.end_charge(actor_side, actor_slot);
             }
@@ -17359,6 +17362,19 @@ self.trigger_emergency_exits();
                     }) == 3
                 }
         })
+    }
+
+    /// White Herbs whose holders are faster than a mon whose Charge ends.
+    #[cold]
+    #[inline(never)]
+    fn white_herbs_ahead_of_charge(&mut self, side: SideRef, slot: u8) {
+        let charge_spe = self.handler_speed(side, slot);
+        let (order, k) = self.actives_by_speed();
+        for &(s, sl) in &order[..k] {
+            if self.handler_speed(s, sl) > charge_spe {
+                crate::item::white_herb_after_move_now(self, s, sl);
+            }
+        }
     }
 
     fn end_charge(&mut self, side: SideRef, slot: u8) {
