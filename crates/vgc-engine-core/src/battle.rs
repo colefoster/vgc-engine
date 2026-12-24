@@ -16510,6 +16510,8 @@ self.trigger_emergency_exits();
         if k == 0 {
             return;
         }
+        // The dance's own AfterMove: a lock on its last turn confuses its user first.
+        self.locked_move_after_move();
         // Slowest stored Speed first; at equal Speed the newer abilityState
         // (sim/battle-actions.ts runMove's dancers sort).
         dancers[..k].sort_by_key(|d| (d.2, std::cmp::Reverse(d.3)));
