@@ -198,7 +198,7 @@ impl Battle {
         self.set_type(p, types, true);
         let ally = self.is_ally(p, t);
         // `this.ppUps[i] || 0`: those of the user's own moves.
-        let ups: [u8; 4] = std::array::from_fn(|i| if i < me.n_base_slots as usize { self.pp_ups(me.base_slots[i].id) } else { 0 });
+        let ups: [u8; 4] = std::array::from_fn(|i| self.slot_ups(p, i));
         let slots = std::array::from_fn(|i| {
             k.slots().get(i).map_or(MoveSlot::default(), |s| {
                 let d = self.md(s.id);
@@ -266,6 +266,15 @@ impl Battle {
     /// The PP Ups a move has on its set.
     fn pp_ups(&self, id: u16) -> u8 {
         if self.md(id).is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { 0 } else { 3 }
+    }
+    /// `pokemon.ppUps[i] || 0`: set when the battle starts, so Sketch leaves its slot at 0.
+    fn slot_ups(&self, p: P, i: usize) -> u8 {
+        let k = self.p(p);
+        if i < k.n_base_slots as usize && k.sketched >> i & 1 == 0 { self.pp_ups(k.base_slots[i].id) } else { 0 }
+    }
+    /// `calculatePP(move, pokemon.ppUps[i] || 0)`: the most PP a move learned into slot `i` can have.
+    pub fn slot_pp(&self, p: P, i: usize, id: u16) -> u8 {
+        self.pp_with(id, self.slot_ups(p, i))
     }
     /// `calculatePP(move, ppUps)`.
     fn pp_with(&self, id: u16, ups: u8) -> u8 {
