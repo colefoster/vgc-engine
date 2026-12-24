@@ -588,7 +588,10 @@ impl Battle {
             } else if !self.single_mv(ev::TRY_IMMUNITY, m, t, p, Val::U).truthy() {
                 true
             } else if self.gen_ >= 7 && self.m(m).prankster && self.has_ability(p, ab::PRANKSTER) && !self.is_ally(t, p) && self.types(t).has(ty::DARK) {
-                self.hint("Since gen 7, Dark is immune to Prankster moves.", false, NONE);
+                let st = self.m(m).main.status;
+                if st == 0 || !self.types(t).list().iter().any(|&x| self.dex.immune[st as usize] >> x & 1 != 0) {
+                    self.hint("Since gen 7, Dark is immune to Prankster moves.", false, NONE);
+                }
                 true
             } else {
                 false
