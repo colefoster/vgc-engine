@@ -791,6 +791,9 @@ impl ProtocolLog {
     pub(crate) fn add_sync(&mut self, kind: SyncKind, info: [crate::ps_request::SideReq; 2]) {
         self.flush_pending_move();
         let line = self.lines.len();
+        // The request sends what is there: attrLastMove no longer shows
+        // (sim/battle.ts makeRequest, sendUpdates).
+        self.last_move_line = None;
         let requests = [info[0].to_json(), info[1].to_json()];
         self.sync.push(SyncPoint { line, kind, requests, info: Box::new(info) });
     }
