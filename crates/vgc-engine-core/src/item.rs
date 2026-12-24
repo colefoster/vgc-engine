@@ -2240,8 +2240,9 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8) {
             Some(m) => m,
             None => return,
         };
-        let species = mon.species();
-        let is_poison = (0..species.num_types as usize).any(|i| species.types[i] == 7);
+        // hasType reads the live typing: Tera, Soak (sim/pokemon.ts hasType).
+        let (types, n) = mon.effective_types();
+        let is_poison = types[..n as usize].contains(&7) || mon.added_type == 7;
         let magic_guard = crate::ability::has_magic_guard(mon);
         if is_poison {
             let before = battle.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
