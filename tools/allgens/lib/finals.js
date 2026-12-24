@@ -24,15 +24,22 @@ const misses = b => b.count - b.identical;
 const inLine = b => misses(b) * NEED <= ALLOWED * b.count;
 const same = (a, b) => MADE_WITH.every(k => a[k] && a[k] === b[k]);
 
-const git = (...a) => spawnSync('git', ['-C', REPO, ...a], { encoding: 'utf8' });
+const git = (...a) => spawnSync('git', ['-C', REPO, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 }); // battle.rs has megabytes
 const clean = sha => `${sha}`.replace('-dirty', '');
 const repo = {
 	/** b has everything a has. */
 	contains: (b, a) => git('merge-base', '--is-ancestor', clean(a), clean(b)).status === 0,
 	/** Whether the engine's code differs between two commits. */
 	changed: (a, b) => {
-		const r = git('diff', '--name-only', '--no-renames', clean(a), clean(b), '--', 'crates');
-		return r.status === 0 && realChanges(r.stdout.split('\n').filter(Boolean), (file, side) => git('show', `${clean(side === 'a' ? a : b)}:${file}`).stdout || '').length > 0;
+		const r = git('diff', '--name-status', '--no-renames', clean(a), clean(b), '--', 'crates');
+		if (r.status !== 0) return false;
+		const how = new Map(r.stdout.split('\n').filter(Boolean).map(l => l.split('\t').reverse()));
+		return realChanges([...how.keys()], (file, side) => {
+			if (how.get(file) === (side === 'a' ? 'A' : 'D')) return '';
+			const text = git('show', `${clean(side === 'a' ? a : b)}:${file}`);
+			if (text.status !== 0) throw new Error(`git show ${file}: ${text.error || text.stderr}`);
+			return text.stdout;
+		}).length > 0;
 	},
 };
 
