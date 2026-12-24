@@ -1579,7 +1579,7 @@ impl Pokemon {
     /// Levitate ability, or Air Balloon holder. Magnet Rise /
     /// Telekinesis / Roost / Gravity edge cases deferred.
     pub fn is_grounded(&self) -> bool {
-        self.is_grounded_internal(false)
+        self.is_grounded_internal(false, false)
     }
 
     /// Variant used by Mold Breaker / Teravolt / Turboblaze: the
@@ -1588,7 +1588,14 @@ impl Pokemon {
     /// when set. Caller asserts that the attacker is currently breaking
     /// abilities on damaging moves.
     pub fn is_grounded_for_mold_breaker(&self) -> bool {
-        self.is_grounded_internal(true)
+        self.is_grounded_internal(true, false)
+    }
+
+    /// runImmunity('Ground'): isGrounded with the holder's Ring Target taking the
+    /// Flying type out of it. Terrain, hazards and the rest call isGrounded without
+    /// (sim/pokemon.ts runImmunity, isGrounded).
+    pub fn ground_hits(&self, ignore_levitate: bool) -> bool {
+        self.is_grounded_internal(ignore_levitate, self.negates_type_immunity())
     }
 
     /// Effective types after Tera. Returns the species' types unless
@@ -3078,7 +3085,7 @@ impl Pokemon {
         }
     }
 
-    fn is_grounded_internal(&self, ignore_levitate: bool) -> bool {
+    fn is_grounded_internal(&self, ignore_levitate: bool, negate_type_immunity: bool) -> bool {
         // Iron Ball — PS `data/items.ts:ironball` `onEffectiveness` and
         // `gravity`-style ground override: the holder ALWAYS counts as
         // grounded, suppressing Flying-type immunity, Levitate, Magnet
@@ -3114,7 +3121,6 @@ impl Pokemon {
         // Balloon — those are checked after the Flying branch in PS and are
         // unaffected. So a Flying-type Ring Target holder grounds out, while
         // a Levitate / Air Balloon Ring Target holder stays airborne.
-        let negate_type_immunity = self.effective_item_id() == data::item_id::RINGTARGET;
         // PS isGrounded reads hasType('Flying'): the current types (Tera,
         // Soak, Roost), not the species'.
         let (types, n) = self.effective_types();

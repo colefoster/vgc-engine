@@ -3724,10 +3724,10 @@ mod tests {
         flyer.sync_item();
         assert!(!effectiveness_for_move_type(eq, 8, &flyer).is_immune(),
             "Ring Target: Ground should now hit a Flying holder");
-        // is_grounded should also report the Flying Ring Target holder as
-        // grounded so the battle.rs Ground gate lets the hit through.
-        assert!(flyer.is_grounded(),
-            "Ring Target Flying holder must count as grounded");
+        // The battle.rs Ground gate lets the hit through, but terrain and
+        // hazards still find the holder airborne.
+        assert!(flyer.ground_hits(false), "Ground moves must hit a Flying Ring Target holder");
+        assert!(!flyer.is_grounded(), "Ring Target must not ground its holder");
     }
 
     #[test]

@@ -13333,11 +13333,7 @@ self.trigger_emergency_exits();
                     continue;
                 }
                 if ohko_type == 8 {
-                    let g = if attacker_breaks_mold {
-                        defender.is_grounded_for_mold_breaker()
-                    } else {
-                        defender.is_grounded()
-                    };
+                    let g = defender.ground_hits(attacker_breaks_mold);
                     if !g {
                         // Ground into an airborne target: runImmunity's `-immune`, or
                         // Levitate's onTryHit line (data/abilities.ts levitate).
@@ -14082,11 +14078,7 @@ self.trigger_emergency_exits();
             // is supposed to bypass it — Mold Breaker landing is its own
             // PR. Air Balloon is not breakable (item, not ability).
             // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Levitate_(Ability)>.
-            let defender_grounded = if attacker_breaks_mold {
-                defender.is_grounded_for_mold_breaker()
-            } else {
-                defender.is_grounded()
-            };
+            let defender_grounded = defender.ground_hits(attacker_breaks_mold);
             // Thousand Arrows — PS data/moves.ts:thousandarrows
             //   onEffectiveness(typeMod, target, type, move) {
             //     if (move.type !== 'Ground') return;
