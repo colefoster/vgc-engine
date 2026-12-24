@@ -2982,8 +2982,8 @@ pub(crate) fn calculate_damage_with_bp(
     }
 
     // Ice Scales — ×0.5 incoming Special. PS `:icescales`
-    // onSourceModifyDamage; NOT breakable. Frosmoth.
-    if def_ab == data::ability_id::ICESCALES && !physical {
+    // onSourceModifyDamage; `breakable: 1`. Frosmoth.
+    if def_ab == data::ability_id::ICESCALES && !physical && !attacker_breaks_mold {
         dmg_mod = chain_modify(dmg_mod, 1, 2);
     }
 
