@@ -662,6 +662,7 @@ function writeNever(b, kinds) {
  * Showdown, the rows' pools, the ledger and the engine. Every run has its own name, folder and stage, because several
  * worktrees share the machine; its folder there is removed once the results are here.
  */
+// Measured with 4 jobs: batches hold up to 1.8 GB, runs on Showdown alone 0.9 GB.
 function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 	const name = `ag-oracle-${args[0]}-${Date.now().toString(36)}${process.pid.toString(36)}`;
 	const stage = path.join(CACHE, 'stage', name);
@@ -683,7 +684,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 			loadPool(loadRow(row));
 			sync(poolFile(loadRow(row)), `.cache/allgens/${path.basename(poolFile(loadRow(row)))}`);
 		}
-		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', '2', '--minutes', '600', '--wait', '60',
+		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', args[0] === 'run-opened' ? '3' : '2', '--minutes', '600', '--wait', '60',
 			'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...(process.env.ALLGENS_NEED ? ['--env', `ALLGENS_NEED=${process.env.ALLGENS_NEED}`] : []),
 			...get.flatMap(g => ['--get', g]), '--', 'node', 'tools/allgens/allgens.js', ...args, '--vgc', '/w/vgc', '--jobs', String(jobs)]);
 		let back = 0;
