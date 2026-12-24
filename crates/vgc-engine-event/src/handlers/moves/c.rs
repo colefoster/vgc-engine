@@ -234,7 +234,14 @@ pub fn metalburst_try(b: &mut Battle, a: &Args) -> Val {
 //= 87fe9e4b move:comeuppance.onModifyTarget
 /// `onModifyTarget(targetRelayVar, source, target, move)`: what it returns is `targetRelayVar.target`.
 pub fn metalburst_modify_target(b: &mut Battle, a: &Args) -> Val {
-    b.last_damaged_by(a.target, true).map_or(Val::U, |h| Val::P(b.at_slot(h.slot + 1)))
+    b.last_damaged_by(a.target, true).map_or(Val::U, |h| whoever_is_at(b, h.slot))
+}
+/// `getAtSlot(slot)`: `undefined` for the slot of a Pokemon that was on the bench.
+fn whoever_is_at(b: &Battle, slot: u8) -> Val {
+    match b.at_slot(slot) {
+        NONE => Val::U,
+        p => Val::P(p),
+    }
 }
 //= c3764525 move:conversion.onHit
 pub fn conversion_hit(b: &mut Battle, a: &Args) -> Val {
@@ -348,7 +355,7 @@ pub fn corrosivegas_hit(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= 45e9f49b condition:counter.onStart
-/// Counter and Mirror Coat. `d[0]`: slot + 1, or 0 for `null`; `d[1]`: damage.
+/// Counter and Mirror Coat. `d[0]`: slot (`Battle::get_slot`), or 0 for `null`; `d[1]`: damage.
 pub fn counter_start(b: &mut Battle, _: &Args) -> Val {
     b.stm().d = [0; 4];
     Val::U
@@ -373,7 +380,7 @@ pub fn counter_try(b: &mut Battle, a: &Args) -> Val {
 /// `onRedirectTarget(target, source, source2, move)`: `a.target` is the user.
 pub fn counter_redirect_g3(b: &mut Battle, a: &Args) -> Val {
     let s = b.st();
-    if a.target != s.target || s.d[0] == 0 { Val::U } else { Val::P(b.at_slot(s.d[0] as u8)) }
+    if a.target != s.target || s.d[0] == 0 { Val::U } else { whoever_is_at(b, s.d[0] as u8) }
 }
 //= 9380b33b condition:counter.onRedirectTarget
 pub fn counter_redirect(b: &mut Battle, a: &Args) -> Val {
@@ -381,7 +388,7 @@ pub fn counter_redirect(b: &mut Battle, a: &Args) -> Val {
 }
 /// `effectState.slot = source.getSlot(); effectState.damage = 2 * damage`.
 pub fn remember_hit(b: &mut Battle, a: &Args) {
-    let slot = b.slot_ix(a.source) as i16 + 1;
+    let slot = b.get_slot(a.source) as i16;
     let s = b.stm();
     s.d[0] = slot;
     s.d[1] = (2.0 * a.relay.n0()) as i16;
