@@ -12348,6 +12348,9 @@ self.trigger_emergency_exits();
                     for &(s, sl) in &order[..k] {
                         crate::item::on_update_cures(self, s, sl);
                     }
+                    if self.boost_copier_outspeeds(actor_side, actor_slot) {
+                        self.flush_foe_boost_copies();
+                    }
                 }
                 self.end_charge(actor_side, actor_slot);
             }
@@ -28403,6 +28406,18 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Whether a Mirror Herb or Opportunist with boosts to copy runs its onAnyAfterMove
+    /// before `slot`'s Charge ends: they sort by Speed (sim/battle.ts runEvent).
+    #[inline(never)]
+    fn boost_copier_outspeeds(&self, side: SideRef, slot: u8) -> bool {
+        let own = self.handler_speed(side, slot);
+        [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..self.format().active_count() as u8).any(|sl| {
+                self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.foe_boosts_pending != [0; 7]) && self.handler_speed(s, sl) > own
+            })
+        })
+    }
+
     fn white_herb_after_move(&mut self) {
         // The move is over: its Destiny Bond victims have fainted for good.
         self.destiny_bond_downed = 0;
@@ -28411,6 +28426,10 @@ self.trigger_emergency_exits();
         if let Some((side, slot, _)) = self.after_move_user {
             let last = self.side(side).active_mon(slot as usize).map_or(u16::MAX, |a| a.last_move_id);
             if last != u16::MAX && self.charge_spent_by(side, slot, last) {
+                // Mirror Herb's and Opportunist's onAnyAfterMove sort with it by Speed.
+                if self.boost_copier_outspeeds(side, slot) {
+                    self.flush_foe_boost_copies();
+                }
                 self.end_charge(side, slot);
             }
         }
