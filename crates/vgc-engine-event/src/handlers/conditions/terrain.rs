@@ -93,8 +93,7 @@ pub fn mistyterrain_set_status(b: &mut Battle, a: &Args) -> Val {
     if !on_ground(b, a.target) {
         return Val::U;
     }
-    let by_move = a.fx.e.kind() == Kind::Move && b.md(a.fx.e.id()).hit.status != 0;
-    if by_move || is_yawn(a) {
+    if gives_status(b, a) || is_yawn(a) {
         add!(b, "|-activate|{}|move: Misty Terrain", b.nm(a.target));
     }
     Val::F

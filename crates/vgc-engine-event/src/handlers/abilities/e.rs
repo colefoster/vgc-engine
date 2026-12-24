@@ -37,7 +37,7 @@ pub fn electricsurge_start(b: &mut Battle, _: &Args) -> Val {
     Val::U
 }
 //= 727dbc42 ability:emergencyexit.onEmergencyExit
-/// `onEmergencyExit(originalHp, target)`.
+/// `onEmergencyExit(originalHp, target)`. Wimp Out too.
 pub fn emergencyexit_exit(b: &mut Battle, a: &Args) -> Val {
     let k = b.p(a.target);
     let half = k.maxhp as f64 / 2.0;
@@ -48,6 +48,6 @@ pub fn emergencyexit_exit(b: &mut Battle, a: &Args) -> Val {
         b.pm(p).switch_flag = SW_NO;
     }
     b.pm(a.target).switch_flag = SW_YES;
-    add!(b, "|-activate|{}|ability: Emergency Exit", b.nm(a.target));
+    add!(b, "|-activate|{}|ability: {}", b.nm(a.target), b.name(b.effect.e));
     Val::U
 }

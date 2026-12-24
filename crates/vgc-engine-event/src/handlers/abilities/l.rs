@@ -9,7 +9,7 @@ pub fn lightmetal_modify_weight(_: &mut Battle, a: &Args) -> Val {
 }
 /// `effect?.status`: a move that gives a status by itself, not by a secondary.
 pub fn by_status_move(b: &Battle, a: &Args) -> bool {
-    a.fx.e.kind() == Kind::Move && if a.fx.m != NOMV { b.m(a.fx.m).main.status } else { b.md(a.fx.e.id()).hit.status } != 0
+    gives_status(b, a)
 }
 /// `onSetStatus` of an ability that keeps a status away.
 pub fn no_status(b: &mut Battle, a: &Args) -> Val {
@@ -68,10 +68,10 @@ pub fn lightningrod_try_hit(b: &mut Battle, a: &Args) -> Val {
     absorb_boost(b, a, ty::ELECTRIC, SPA)
 }
 /// `onAnyRedirectTarget(target, source, source2, move)`: the target is the relay value, the source is the user.
-//= 3f813fbb ability:lightningrod.onAnyRedirectTarget
-pub fn lightningrod_redirect_target(b: &mut Battle, a: &Args) -> Val {
+/// Lightning Rod and Storm Drain, for type `t`.
+pub fn redirect_type(b: &mut Battle, a: &Args, t: u8) -> Val {
     let (me, k) = (b.st().target, *b.m(a.fx.m));
-    if k.ty != ty::ELECTRIC || k.flag(mf::PLEDGECOMBO) {
+    if k.ty != t || k.flag(mf::PLEDGECOMBO) {
         return Val::U;
     }
     let tg = if matches!(k.tg, Tg::RandomNormal | Tg::AdjacentFoe) { Tg::Normal } else { k.tg };
@@ -80,9 +80,13 @@ pub fn lightningrod_redirect_target(b: &mut Battle, a: &Args) -> Val {
     }
     b.mm(a.fx.m).props &= !mp::SMART_TARGET;
     if a.relay != Val::P(me) {
-        add!(b, "|-activate|{}|ability: Lightning Rod", b.nm(me));
+        add!(b, "|-activate|{}|ability: {}", b.nm(me), b.name(b.effect.e));
     }
     Val::P(me)
+}
+//= 3f813fbb ability:lightningrod.onAnyRedirectTarget
+pub fn lightningrod_redirect_target(b: &mut Battle, a: &Args) -> Val {
+    redirect_type(b, a, ty::ELECTRIC)
 }
 //= 36ef0cb3 ability:lightningrod.onFoeRedirectTarget
 pub fn lightningrod_redirect_target_g3(b: &mut Battle, a: &Args) -> Val {

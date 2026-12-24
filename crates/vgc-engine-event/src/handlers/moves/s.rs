@@ -314,7 +314,7 @@ pub fn safeguard_set_status(b: &mut Battle, a: &Args) -> Val {
     if t == p {
         return Val::U;
     }
-    if e == Eff::ab(ab::SYNCHRONIZE) || (is_move && !has_secondaries(b, a)) {
+    if e.slug() == "synchronize" || (is_move && !has_secondaries(b, a)) {
         add!(b, "|-activate|{}|move: Safeguard", b.nm(t));
     }
     Val::Null

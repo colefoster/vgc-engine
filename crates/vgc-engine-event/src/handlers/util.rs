@@ -266,9 +266,9 @@ impl Battle {
         best
     }
 }
-/// `effect?.status`: the effect is a move that gives a status.
+/// `effect?.status`: the effect is a move that gives a status, or what Synchronize passes.
 pub fn gives_status(b: &Battle, a: &Args) -> bool {
-    a.fx.e.kind() == Kind::Move && if a.fx.m == NOMV { b.md(a.fx.e.id()).hit.status } else { b.m(a.fx.m).main.status } != 0
+    a.fx.e.synchronized() != 0 || a.fx.e.kind() == Kind::Move && if a.fx.m == NOMV { b.md(a.fx.e.id()).hit.status } else { b.m(a.fx.m).main.status } != 0
 }
 /// `['sunnyday', 'desolateland'].includes(pokemon.effectiveWeather())`.
 pub fn sun_on(b: &Battle, p: P) -> bool {
