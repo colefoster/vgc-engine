@@ -1863,7 +1863,7 @@ impl Battle {
         };
         let (side, slot) = by_prio[i];
         let p = prio(self, side, slot);
-        if p > 0 {
+        if p > 0 || self.tera_shifted & (1u8 << (side as u8 * 2 + slot.min(1))) != 0 {
             // Its own SwitchIn handler skips the balloon (and, in
             // `batch_switch_in_one`, the hazards); they wait for their place.
             let bit = 1u8 << (side as u8 * 2 + slot.min(1));
@@ -1882,7 +1882,7 @@ impl Battle {
             0
         };
         for &(s2, sl2) in &speed[..upto] {
-            if prio(self, s2, sl2) != 0 {
+            if prio(self, s2, sl2) != 0 || self.tera_shifted & (1u8 << (s2 as u8 * 2 + sl2.min(1))) != 0 {
                 self.run_pending_hazards(s2, sl2);
                 if self.plog() {
                     self.p_air_balloon_early(s2, sl2);
@@ -1948,7 +1948,8 @@ impl Battle {
     /// place ([`Battle::batch_balloons_before`]).
     pub(crate) fn batch_switch_in_one(&mut self, side: SideRef, slot: u8) {
         let bit = 1u8 << (side as u8 * 2 + slot.min(1));
-        let early = self.side(side).active_mon(slot as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0);
+        let early = self.tera_shifted & bit != 0
+            || self.side(side).active_mon(slot as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0);
         let held = if early { self.hazards_pending & bit } else { 0 };
         self.hazards_pending &= !held;
         crate::ability::on_switch_in(self, side, slot);
@@ -9528,15 +9529,14 @@ self.trigger_emergency_exits();
         crate::ability::recompute_neutralizing_gas(self);
         // A Terapagos that Tera Shifted on the way in sorts by Tera Shift's
         // priority 2 (data/abilities.ts terashift), ahead of Intimidate & co.
-        let shifted = std::mem::take(&mut self.tera_shifted);
+        // Its hazards wait for their place by Speed.
+        let shifted = self.tera_shifted;
         #[cfg(feature = "ps-rng")]
         for &(_, side, slot) in &entered[..n] {
             self.ps_tera_shift_speed(side, slot);
         }
         entered[..n].sort_by_key(|e| {
-            if shifted & (1 << (e.1 as u8 * 2 + e.2.min(1))) != 0
-                && self.side(e.1).active_mon(e.2 as usize).is_some_and(|m| m.species_id == data::species_id::TERAPAGOSTERASTAL)
-            {
+            if shifted & (1 << (e.1 as u8 * 2 + e.2.min(1))) != 0 {
                 return -2;
             }
             -(self.side(e.1).active_mon(e.2 as usize).map_or(0, |m| crate::ability::switch_in_priority(m.effective_ability_id())) as i32)
@@ -9570,6 +9570,7 @@ self.trigger_emergency_exits();
             }
         }
         self.batch_balloons_end(&item_order[..n]);
+        self.tera_shifted = 0;
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
         if shields_due {
