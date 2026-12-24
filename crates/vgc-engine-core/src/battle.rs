@@ -4910,8 +4910,13 @@ self.trigger_emergency_exits();
             self.ps_hit_update();
             self.ps_loop_end_update(side, slot);
         }
-        #[cfg(not(feature = "ps-rng"))]
-        let _ = (side, slot, m, target, before);
+        // The copy's own AfterMoveSecondarySelf (data/items.ts throatspray).
+        if m.is_sound
+            && self.side(side).active_mon(slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::THROATSPRAY)
+            && self.status_move_result(side, slot, m, target, before, false) == crate::pokemon::MoveResult::Succeeded
+        {
+            self.try_consume_throat_spray(side, slot, m.slug);
+        }
     }
 
     /// `ps-rng` only: the hit loop's per-hit `eachEvent('Update')`
