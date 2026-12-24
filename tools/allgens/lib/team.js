@@ -54,7 +54,7 @@ function relevantItems(row, pool, entry, moves) {
 	const types = new Set(moves.map(m => dex.moves.get(m)).filter(m => m.category !== 'Status' || m.zMove).map(m => m.type));
 	const names = new Set([entry.name, species.baseSpecies]);
 	return pool.itemData.filter(i =>
-		(i.itemUser && i.itemUser.some(u => names.has(u) || (entry.cosmetic || []).includes(u)) && (!i.zMoveFrom || moves.includes(i.zMoveFrom))) ||
+		(i.itemUser && i.itemUser.some(u => dex.species.get(u).baseSpecies === species.baseSpecies) && (!i.zMoveFrom || moves.includes(i.zMoveFrom))) ||
 		(i.megaStone && Object.keys(i.megaStone).some(u => names.has(u))) ||
 		(i.zMoveType && types.has(i.zMoveType) && i.zMove === true)).map(i => i.name);
 }
