@@ -2266,7 +2266,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8) {
         let before = battle.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
         // ripen onTryHeal announces itself for Leftovers without doubling it
         // (data/abilities.ts).
-        if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::RIPEN) {
+        if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::RIPEN && !m.is_heal_blocked()) {
             pmon!(battle, "-activate", side, slot, "|ability: Ripen");
         }
         // Heal 1/16 max HP, capped at max. Heal Block vetoes the recovery
