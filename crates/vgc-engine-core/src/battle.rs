@@ -11767,14 +11767,6 @@ self.trigger_emergency_exits();
                 // Burst needs none once onModifyTarget names a foe that has hit the
                 // user, on any turn (data/moves.ts metalburst).
                 None
-            } else if called
-                && matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE)
-                && attacker.foe_hit_slot != 0
-            {
-                // onModifyTarget named the last foe that hit the user, so
-                // useMoveInner has a target and draws none (data/moves.ts
-                // metalburst, sim/battle-actions.ts useMoveInner).
-                None
             } else {
                 self.ps_get_target_draw(actor_side, actor_slot, move_id, target)
             };
