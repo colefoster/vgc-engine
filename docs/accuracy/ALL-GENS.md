@@ -29,14 +29,14 @@ Coverage is species, moves, abilities and items actually played in that batch, o
 | Champions Reg M-D VGC | 66.50% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 458/520, 211/213, 178/178 | log: \|poke\| differs: 132; log: \|split\| vs \|\|: 1; log: \|move\| differs (Sucker Punch): 1 | 2026-12-24 |
 | Champions Reg M-C BSS | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (725) | 293/293, 444/510, 198/202, 166/166 | log: \|poke\| differs: 124 | 2026-12-24 |
 | Champions Reg M-D BSS | 67.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 443/520, 209/213, 178/178 | log: \|poke\| differs: 129 | 2026-12-24 |
-| Champions OU | not run | | | | | not recorded (724) | | | |
-| Champions UU | not run | | | | | not recorded (664) | | | |
-| Champions Draft | not run | | | | | not recorded (739) | | | |
-| Champions National Dex | not run | | | | | not recorded (1102) | | | |
-| Champions NatDex Draft | not run | | | | | not recorded (1137) | | | |
-| Champions Doubles OU | not run | | | | | not recorded (736) | | | |
-| Champions 4v4 Doubles Draft | not run | | | | | not recorded (748) | | | |
-| Champions 4v4 Doubles UU | not run | | | | | not recorded (668) | | | |
+| Champions OU | 66.25% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (724) | 315/315, 457/502, 206/207, 173/173 | log: \|poke\| differs: 132; log: \|move\| differs (Fling): 3 | 2026-12-24 |
+| Champions UU | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (664) | 258/258, 441/468, 182/182, 173/173 | log: \|poke\| differs: 124 | 2026-12-24 |
+| Champions Draft | 62.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (739) | 319/319, 475/513, 211/211, 177/177 | log: \|poke\| differs: 145; log: \|-message\| vs \|-status\| (move: Sleep Powder): 1; log: \|move\| differs (Rest): 1 | 2026-12-24 |
+| Champions National Dex | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (1102) | 1152/1172, 603/809, 268/276, 490/490 | request: side.pokemon[].condition: 267; log: \|poke\| differs: 132; request: side.pokemon[].stats.atk: 1 | 2026-12-24 |
+| Champions NatDex Draft | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (1137) | 1196/1234, 637/821, 289/296, 526/528 | request: active[].canZMove: 187; log: \|poke\| differs: 138; request: side.pokemon[].moves[]: 45 | 2026-12-24 |
+| Champions Doubles OU | 60.50% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (736) | 315/316, 470/511, 209/209, 178/178 | log: \|poke\| differs: 144; log: \|split\| vs \|\|: 7; log: \|move\| differs (Sucker Punch): 4 | 2026-12-24 |
+| Champions 4v4 Doubles Draft | 62.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 467/520, 211/213, 178/178 | log: \|poke\| differs: 141; log: \|move\| differs (Sucker Punch): 4; log: \|move\| differs (Baby-Doll Eyes): 1 | 2026-12-24 |
+| Champions 4v4 Doubles UU | 68.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (668) | 241/242, 436/478, 176/176, 144/144 | log: \|poke\| differs: 120; log: \|move\| differs (Fling): 1; log: \|move\| differs (Expanding Force): 1 | 2026-12-24 |
 
 ## Formats
 
