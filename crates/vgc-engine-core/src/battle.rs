@@ -4849,6 +4849,138 @@ self.trigger_emergency_exits();
         self.p_res_refresh_weather_order();
     }
 
+    /// A side move's TryHitSide sorts the onAllyTryHitSide of the target side's Magic
+    /// Bounce, Sap Sipper and Soundproof (data/abilities.ts; sim/battle-actions.ts
+    /// tryMoveHit). Magic Bounce's sorts on the plain Speed stat (sim/battle.ts
+    /// resolvePriority). A move its own onTry stopped never gets there.
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    fn ps_try_hit_side_tie(&mut self, us: SideRef, usl: u8, foes: bool, move_id: u16, will_act: bool) {
+        if self.format().active_count() < 2 {
+            return;
+        }
+        let side = if foes { us.opposing() } else { us };
+        let key = |b: &Self, s: usize| {
+            let m = b.side(side).active_mon(s).filter(|m| m.is_alive())?;
+            match current_ability(m) {
+                data::ability_id::MAGICBOUNCE => Some(m.stats.spe as i64),
+                data::ability_id::SAPSIPPER | data::ability_id::SOUNDPROOF => b.ps_speed(side, s),
+                _ => None,
+            }
+        };
+        let (Some(a), Some(b)) = (key(self, 0), key(self, 1)) else { return };
+        let stopped = match move_id {
+            data::move_id::QUICKGUARD | data::move_id::WIDEGUARD | data::move_id::CRAFTYSHIELD => !will_act,
+            data::move_id::MATBLOCK => {
+                !will_act || !self.side(us).active_mon(usl as usize).is_some_and(|m| m.switched_in_this_turn() || self.turn == 0)
+            }
+            _ => self.own_try_fails(us, usl, move_id),
+        };
+        if a == b && !stopped {
+            let _ = self.rng.ps_random_range("shuffle", 0, 2);
+        }
+    }
+
+    /// The substitute condition's onStart ends a partial trap (data/moves.ts substitute).
+    fn end_trap_behind_substitute(&mut self, side: SideRef, slot: u8) {
+        use crate::pokemon::VolatileKind::PartialTrap;
+        if self.side(side).active_mon(slot as usize).is_some_and(|a| a.substitute_hp() > 0 && a.volatiles.has(PartialTrap)) {
+            self.p_trap_end(side, slot, "|[silent]");
+            if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                a.volatiles.remove(PartialTrap);
+            }
+        }
+    }
+
+    /// A status move with `accuracy: true` rolls nothing, but hitStepAccuracy still
+    /// runs ModifyAccuracy and sorts its handlers, once
+    /// (sim/battle-actions.ts hitStepAccuracy).
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    fn ps_sure_status_accuracy(&mut self, us: SideRef, usl: u8, m: &data::MoveDef, target: Option<Target>) {
+        if matches!(m.target, 2 | 3) {
+            let ally = usl ^ 1;
+            if self.format().active_count() < 2
+                || (m.target == 3 && target.is_none_or(|t| (t.side, t.slot) != (us, ally)))
+                || self.side(us).active_mon(ally as usize).is_none_or(|a| !a.is_alive())
+            {
+                return;
+            }
+            self.status_acc_pair = Some((us, usl, us, ally));
+        }
+        let _ = self.rolled_accuracy_passed(m);
+        self.status_acc_pair = None;
+    }
+
+    /// Rest's setStatus sorts the onAllySetStatus of two Sweet Veils on the user's
+    /// side at one Speed (sim/battle.ts runEvent, data/abilities.ts sweetveil).
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    fn ps_sweet_veil_tie(&mut self, side: SideRef, first: u8) -> u8 {
+        let has = |b: &Self, s: usize| {
+            b.side(side).active_mon(s).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL)
+        };
+        if !self.rng.is_ps() || self.format().active_count() < 2 || !has(self, 0) || !has(self, 1) || self.ps_speed(side, 0) != self.ps_speed(side, 1) {
+            return first;
+        }
+        self.rng.ps_random_range("shuffle", 0, 2) as u8
+    }
+
+    /// Wonder Room's and Gravity's onModifyMove tie in every useMoveInner, a bounced
+    /// copy's included. A field condition's first runEvent still has the default
+    /// subOrder 2 and no tie: its state gets its target only then (sim/battle.ts:909,
+    /// resolvePriority).
+    #[cfg(feature = "ps-rng")]
+    #[inline]
+    fn ps_room_modify_move_tie(&mut self) {
+        if self.wonder_room_turns > 0 && self.gravity_turns > 0 && self.wonder_room_ran {
+            let _ = self.rng.ps_random_range("shuffle", 0, 2);
+        }
+        self.wonder_room_ran = self.wonder_room_turns > 0;
+    }
+
+    /// Where a Magic Bounce copy lands: the first move's user, or whoever draws it.
+    #[inline(never)]
+    fn bounced_target(&self, side: SideRef, slot: u8, move_id: u16, m: &data::MoveDef, first: (SideRef, u8)) -> (SideRef, u8) {
+        if self.format().active_count() < 2 || !matches!(m.target, 0 | 4 | 10) {
+            return first;
+        }
+        let Some(holder) = self.side(side).active_mon(slot as usize) else { return first };
+        self.resolve_targets(side, slot, move_id, holder, m, TargetBuf::single(first))[0]
+    }
+
+    /// Lightning Rod's or Storm Drain's line for a bounced copy it drew
+    /// (data/abilities.ts lightningrod onAnyRedirectTarget).
+    #[inline(never)]
+    fn p_bounced_rod(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        let ability = m.effective_ability_id();
+        if !m.redirecting_this_turn() && matches!(ability, data::ability_id::LIGHTNINGROD | data::ability_id::STORMDRAIN) {
+            pmon!(self, "-activate", side, slot, "|ability: {}", crate::battle_protocol::ability_name(ability));
+        }
+    }
+
+    /// A bounced copy keeps the first move's priority (`move.priority =
+    /// activeMove.priority`, sim/battle-actions.ts useMoveInner), Prankster's +1
+    /// included, so the first user's Quick Guard or Psychic Terrain stops it.
+    #[inline(never)]
+    fn bounced_priority_blocked(&mut self, m: &data::MoveDef, move_id: u16, holder: (SideRef, u8), user: (SideRef, u8)) -> bool {
+        let Some(u) = self.side(user.0).active_mon(user.1 as usize) else { return false };
+        if holder.0 == user.0 || crate::order::effective_move_priority(self, u, move_id, m.priority as i32, m.category) <= 0 {
+            return false;
+        }
+        let by = if m.blocked_by_protect && self.side(user.0).conditions.quick_guard_this_turn {
+            "Quick Guard"
+        } else if matches!(self.terrain, crate::terrain::Terrain::Psychic) && u.is_grounded() && u.semi_invuln == 0 {
+            "Psychic Terrain"
+        } else {
+            return false;
+        };
+        pmon!(self, "-activate", user.0, user.1, "|move: {by}");
+        self.ps_status_failed();
+        true
+    }
+
     /// The bounced copy's own useMove: its hit loop ends a landed hit with both Updates
     /// (data/abilities.ts:2447, data/mods/champions/scripts.ts:538, :575).
     fn ps_bounced_hit_loop(&mut self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>, before: &StatusEffectSnapshot) {
@@ -5844,6 +5976,16 @@ self.trigger_emergency_exits();
         let bond = self.side(action.side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::PARENTALBOND)
             && (!spread || (matches!(md.target, 5 | 6) && enumerate_targets(self, action.side, slot, md, None).len() < 2));
         if !(spread || self_drop) || md.multihit_max > 1 || bond {
+            return false;
+        }
+        // Magic Bounce runs its whole copy inside the first move's TryHit step
+        // (data/abilities.ts magicbounce onTryHit), and `spread_status_gate` already
+        // draws both in that order: one sort over the two would mix their rolls.
+        if md.category == 2
+            && [SideRef::P1, SideRef::P2].iter().any(|&sd| {
+                (0..2).any(|sl| self.side(sd).active_mon(sl).is_some_and(|t| t.effective_ability_id() == data::ability_id::MAGICBOUNCE))
+            })
+        {
             return false;
         }
         let trace = self.rng.ps_mut().and_then(|p| p.take_trace_raw());
@@ -16595,8 +16737,15 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 {
                     self.ps_status_missed = false;
+                    if self.rng.is_ps() {
+                        self.ps_room_modify_move_tie();
+                    }
                 }
                 self.ps_status_sub_null = false;
+                let first = (actor_side, actor_slot);
+                // The copy's own getMoveTargets: a Follow Me or Rage Powder user beside
+                // the first user draws it (sim/pokemon.ts getMoveTargets).
+                let (actor_side, actor_slot) = self.bounced_target(b_side, b_slot, move_id, m, first);
                 // The bounced copy's TryMove reaches the holder's own Metronome
                 // volatile too, so it breaks the streak (data/items.ts metronome).
                 let charging = self.side(b_side).active_mon(b_slot as usize).is_some_and(|a| a.charging_turns > 0);
@@ -16621,6 +16770,14 @@ self.trigger_emergency_exits();
                         l.last_move[b_side as usize][(b_slot as usize).min(1)] = move_id;
                     }
                 }
+                // The first move's TryHitSide sorted its handlers before Magic Bounce ran.
+                #[cfg(feature = "ps-rng")]
+                if m.target == 11 && self.rng.is_ps() {
+                    self.ps_try_hit_side_tie(first.0, first.1, true, move_id, will_act);
+                }
+                if (actor_side, actor_slot) != first {
+                    self.p_bounced_rod(actor_side, actor_slot);
+                }
                 // The copy is a move of the holder's at the first user, whose own
                 // TryHit abilities answer it: Lightning Rod draws in a reflected
                 // Eerie Impulse (hitStepTryHitEvent; data/abilities.ts magicbounce
@@ -16628,6 +16785,9 @@ self.trigger_emergency_exits();
                 // A side move (Spikes, Stealth Rock) goes through tryMoveHit's
                 // TryHitSide, not a Pokémon's TryHit: Earth Eater lets it by
                 // (sim/battle-actions.ts tryMoveHit).
+                if !matches!(m.target, 8 | 11) && self.bounced_priority_blocked(m, move_id, (b_side, b_slot), (actor_side, actor_slot)) {
+                    return;
+                }
                 if !matches!(m.target, 8 | 11)
                     && self.status_try_hit_ability(b_side, b_slot, move_id, m, actor_side, actor_slot)
                 {
@@ -20614,12 +20774,7 @@ self.trigger_emergency_exits();
         let focus_lost = move_id == data::move_id::FOCUSPUNCH && (attacker.damaged_this_turn() || attacker.lost_focus);
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !gravity_stops && !focus_lost {
-            // A field condition's first runEvent still has the default subOrder 2 and no
-            // tie: its state gets its target only then (sim/battle.ts:909, resolvePriority).
-            if self.wonder_room_turns > 0 && self.gravity_turns > 0 && self.wonder_room_ran {
-                let _ = self.rng.ps_random_range("shuffle", 0, 2);
-            }
-            self.wonder_room_ran = self.wonder_room_turns > 0;
+            self.ps_room_modify_move_tie();
             // Heal Block and Throat Chop's onModifyMove tie the same way.
             if attacker.heal_block_turns() > 0 && attacker.throat_chop_turns() > 0 {
                 let _ = self.rng.ps_random_range("shuffle", 0, 2);
@@ -23235,6 +23390,10 @@ self.trigger_emergency_exits();
                         }
                     }
                     self.status_bounced = true;
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() {
+                        self.ps_room_modify_move_tie();
+                    }
                     self.status_effect_done = false;
                     let before = self.status_effect_snapshot();
                     self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
@@ -23300,8 +23459,8 @@ self.trigger_emergency_exits();
             any_hit |= hit[i];
         }
         // A bounced copy's own rolls sit inside the first move's, whose misses are
-        // still spread ones. (Champions keeps the old line, with its extra `[miss]`.)
-        self.status_spread_rolls = outer_spread && !self.champions;
+        // still spread ones.
+        self.status_spread_rolls = outer_spread;
         // No target left (missed, or every one dropped out in TryHit: Protect,
         // a Magic Bounce): trySpreadMoveHit stops before the hit loop and its
         // Updates (sim/battle-actions.ts trySpreadMoveHit). A bounced copy's
@@ -28236,6 +28395,10 @@ self.trigger_emergency_exits();
             let ctx_target = opp_target.map(|(s, sl)| sref(s) + sl).unwrap_or(crate::rng::NO_SLOT);
             self.rng.set_move_context(self.turn + 1, ctx_actor, move_id, ctx_target);
             self.rng.set_decision(RngDecision::Accuracy);
+        }
+        #[cfg(feature = "ps-rng")]
+        if matches!(m.target, 8 | 9 | 11) && self.rng.is_ps() {
+            self.ps_try_hit_side_tie(actor_side, actor_slot, m.target == 11, move_id, will_act);
         }
         // Protect / Detect (and the single-target shields) block a targeted
         // status move exactly as they block a damaging one. PS resolves this in
