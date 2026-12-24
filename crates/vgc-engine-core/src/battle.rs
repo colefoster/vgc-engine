@@ -6017,6 +6017,19 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// [`Self::ps_hit_loop_faint_ends`] for a newcomer its entry hazards took down: its
+    /// Cloud Nine ends, started or not (sim/battle.ts faintMessages).
+    #[cfg(feature = "ps-rng")]
+    fn ps_newcomer_faint_end(&mut self, side: SideRef, slot: u8) {
+        if !self.rng.is_ps() || !self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
+            return;
+        }
+        let bit = 1u8 << (side as usize * 2 + (slot as usize).min(1));
+        let saved = std::mem::replace(&mut self.ps_action_live, bit);
+        self.ps_hit_loop_faint_ends();
+        self.ps_action_live = saved;
+    }
+
     /// [`Self::ps_hit_loop_faint_ends`] for the mons the residual took down.
     #[cfg(feature = "ps-rng")]
     fn ps_residual_faint_ends(&mut self, hp_before: &[[(u8, u16); 2]; 2], speeds: &[[i64; 6]; 2]) {
@@ -9582,6 +9595,8 @@ self.trigger_emergency_exits();
                 crate::item::on_switch_in(self, side, actor_slot);
                 // A newcomer its hazards knocked out faints before the next switch
                 // (sim/battle.ts runAction)...
+                #[cfg(feature = "ps-rng")]
+                self.ps_newcomer_faint_end(side, actor_slot);
                 self.faint_forme_cleanup();
                 // ...and the runSwitch action's own eachEvent('Update').
                 #[cfg(feature = "ps-rng")]
@@ -9898,6 +9913,8 @@ self.trigger_emergency_exits();
             // fieldEvent's faintMessages after each handler: one its hazards knocked
             // out faints before the next one's hazards (sim/battle.ts fieldEvent).
             if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
+                #[cfg(feature = "ps-rng")]
+                self.ps_newcomer_faint_end(side, slot);
                 self.faint_forme_cleanup();
             }
         }
