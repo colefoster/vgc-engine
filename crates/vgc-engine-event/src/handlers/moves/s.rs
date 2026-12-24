@@ -227,10 +227,7 @@ pub fn splash_try_hit(b: &mut Battle, _: &Args) -> Val {
 }
 //= 384d9b3e move:superfang.damageCallback
 pub fn superfang_damage(b: &mut Battle, a: &Args) -> Val {
-    if b.has_vol(a.source, cn::DYNAMAX) {
-        b.stop("not ported: move:superfang.damageCallback of a Dynamaxed target (getUndynamaxedHP)");
-    }
-    Val::N(clamp(b.p(a.source).hp as f64 / 2.0, 1.0, f64::MAX))
+    Val::N(clamp(b.undynamaxed_hp(a.source) as f64 / 2.0, 1.0, f64::MAX))
 }
 //= bd3bfd35 move:skullbash.onTryMove
 pub fn skullbash_try_move(b: &mut Battle, a: &Args) -> Val {
@@ -491,4 +488,10 @@ pub fn substitute_try_hit_condition_g1(b: &mut Battle, a: &Args) -> Val {
     // Showdown rewrites the last entry of `attackedBy`; no gen 1 effect reads it.
     b.got_attacked(t, k.id, Val::N(x), p);
     Val::ZERO
+}
+//= c3963284 move:splinteredstormshards.onHit
+//= 608408fa move:splinteredstormshards.onAfterSubDamage
+pub fn clear_terrain_hit(b: &mut Battle, _: &Args) -> Val {
+    b.clear_terrain();
+    Val::U
 }

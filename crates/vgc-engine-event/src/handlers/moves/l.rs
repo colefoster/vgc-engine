@@ -93,3 +93,10 @@ pub fn leechseed_after_move_self_g1(b: &mut Battle, a: &Args) -> Val {
     b.heal(to, by, p, Fx::NONE);
     Val::U
 }
+//= 322d5144 move:lightthatburnsthesky.onModifyMove
+pub fn photongeyser_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if b.get_stat(a.target, ATK, false, true) > b.get_stat(a.target, SPA, false, true) {
+        b.mm(a.fx.m).cat = Cat::Physical;
+    }
+    Val::U
+}

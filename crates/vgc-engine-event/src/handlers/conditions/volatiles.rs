@@ -605,3 +605,22 @@ pub fn invulnerability_g1(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-message|The foe {} can't be hit while invulnerable!", b.nick(a.target));
     Val::F
 }
+//= 2a649ced condition:healreplacement.onStart
+pub fn healreplacement_start(b: &mut Battle, a: &Args) -> Val {
+    b.stm().source_effect = a.fx.e;
+    add!(b, "|-activate|{}|healreplacement", b.nm(a.source));
+    Val::U
+}
+//= 9bb9d508 condition:healreplacement.onSwitchIn
+pub fn healreplacement_switch_in(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.p(p).fainted {
+        b.heal_hp(p, b.p(p).maxhp as f64);
+        if b.log.is_some() {
+            let tail = format!("|[from] move: {}|[zeffect]", b.name(b.st().source_effect));
+            b.add_hp("|-heal", p, &tail);
+        }
+        b.remove_slot_condition(b.p(p).side, b.p(p).position, cn::HEALREPLACEMENT);
+    }
+    Val::U
+}

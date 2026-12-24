@@ -1,7 +1,9 @@
 // The seeds ledger: an append-only list of events, one JSON object a line.
 //   open    a seed range was taken, before any game was played
 //   scored  the batch ran; score and coverage. Until someone reads its misses it is unseen
-//   void    the batch no longer counts; why says it
+//   void    the development batch no longer counts; why says it. A final can't be voided (finals.js has the rules)
+//   failed  the batch broke before it had a score; `finish` can still give it one
+//   tests   the full test suite ran on an engine commit
 //   read    someone opened its misses (triage or show), so it is a development batch from then on
 //
 // There is one live file for every worktree, in the repository's common git folder, and a lock around each change, so two
@@ -12,6 +14,7 @@ const { execFileSync } = require('child_process');
 const { randomBytes } = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { mayOpen } = require('./finals.js');
 const { REPO } = require('./rows.js');
 
 const COPY = path.join(REPO, 'docs/accuracy/seeds.jsonl');
@@ -67,12 +70,18 @@ function locked(change) {
 
 const overlap = (a, b) => a.row === b.row && a.space === b.space && a.part === b.part && a.from < b.from + b.count && b.from < a.from + a.count;
 
-/** Every batch, in the order it was opened, with its events merged. Throws when the events contradict each other. */
-function batches() {
+/** Every event of the ledger. */
+function events() {
 	const lines = read(file());
 	if (!process.env.ALLGENS_LEDGER) for (const l of read(COPY)) if (!lines.includes(l)) lines.push(l);
+	return lines.map(JSON.parse);
+}
+
+/** Every batch, in the order it was opened, with its events merged. Throws when the events contradict each other. */
+function batches() {
 	const out = new Map();
-	for (const { event, at, ...rest } of lines.map(JSON.parse)) {
+	for (const { event, at, ...rest } of events()) {
+		if (!rest.batch) continue;
 		const b = out.get(rest.batch) || { status: 'open' };
 		if (event === 'open') {
 			const clash = [...out.values()].find(x => overlap(x, rest));
@@ -83,7 +92,7 @@ function batches() {
 			if (b.scored) throw new Error(`the ledger has two scores for ${rest.batch}`);
 			Object.assign(b, { status: b.status === 'read' ? 'read' : 'scored', scored: at });
 		}
-		if (event === 'void') b.void = true;
+		if (event === 'void') b.void = b.space !== 'final';
 		if (event === 'read') Object.assign(b, { status: 'read', read: at });
 		out.set(rest.batch, Object.assign(b, rest));
 	}
@@ -96,7 +105,10 @@ function open({ row, space, part, from, count, ...rest }) {
 	if (!PARTS.includes(part)) throw new Error(`part is uniform or mechanics, not ${part}`);
 	if (!(Number.isInteger(count) && count > 0)) throw new Error('count must be a positive whole number');
 	return locked(append => {
-		const taken = batches().filter(b => b.row === row && b.space === space && b.part === part).sort((a, b) => a.from - b.from);
+		const all = batches();
+		const no = space === 'final' && mayOpen(all, { row, part, count, ...rest });
+		if (no) throw new Error(`${row} ${part}: ${no}`);
+		const taken = all.filter(b => b.row === row && b.space === space && b.part === part).sort((a, b) => a.from - b.from);
 		// The first gap that fits.
 		let next = 0;
 		for (const b of taken) if (b.from < next + count && next < b.from + b.count) next = b.from + b.count;
@@ -126,9 +138,19 @@ function markRead(batch) {
 	if (b && b.status !== 'read') locked(append => append({ event: 'read', batch }));
 	return b;
 }
-const voided = (batch, why) => locked(append => append({ event: 'void', batch, why }));
+function voided(batch, why) {
+	locked(append => {
+		const b = batches().find(x => x.batch === batch);
+		if (!b || b.space === 'final') throw new Error(b ? `${batch} is a final, and a final is never voided` : `no batch ${batch}`);
+		append({ event: 'void', batch, why });
+	});
+}
+const failed = (batch, why) => locked(append => append({ event: 'failed', batch, failed: `${why}`.slice(0, 300) }));
+/** The newest result of the full test suite, by engine commit. */
+const tests = () => Object.fromEntries(events().filter(e => e.event === 'tests').map(e => [e.engine, e]));
+const tested = result => locked(append => append({ event: 'tests', ...result }));
 
 /** The keys of a batch's games start with this; the game's number follows. */
 const prefix = b => [b.row, b.space, b.part, ...(b.salt ? [b.salt] : []), ''].join('|');
 
-module.exports = { batches, file, markRead, open, PARTS, prefix, scored, voided };
+module.exports = { batches, failed, file, markRead, open, PARTS, prefix, scored, tested, tests, voided };

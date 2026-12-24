@@ -1,6 +1,7 @@
 //! Handlers on items, and on their conditions: B.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 9d1cca24 item:blacksludge.onResidual
 pub fn blacksludge_residual(b: &mut Battle, a: &Args) -> Val {
@@ -90,4 +91,16 @@ pub fn type_item_modify_damage_g2(b: &mut Battle, a: &Args) -> Val {
 //= ff392fa0 item:brightpowder.onModifyAccuracy
 pub fn brightpowder_modify_accuracy_g2(_: &mut Battle, a: &Args) -> Val {
     if let Val::N(x) = a.relay { Val::N(x - 20.0) } else { Val::U }
+}
+//= 91743acf item:blueorb.onSwitchIn
+pub fn blueorb_switch_in(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if k.is_active && k.base_species == sp::KYOGRE && !k.transformed {
+        b.forme_change(a.target, sp::KYOGREPRIMAL, b.effect, true, "");
+    }
+    Val::U
+}
+//= a6eb2ac7 item:blueorb.onTakeItem
+pub fn blueorb_take_item(b: &mut Battle, a: &Args) -> Val {
+    Val::b(b.base_base(a.target) != sp::KYOGRE)
 }

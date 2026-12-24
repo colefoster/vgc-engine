@@ -63,7 +63,7 @@ fn run_move(b: &mut Battle, id: u16, p: P, loc: i8, source: Fx, external: bool, 
 fn run_move_inner(b: &mut Battle, id: u16, p: P, loc: i8, source: Fx, _: bool, _: P) {
     let queued = b.queued.take();
     let mut m = b.new_move(id);
-    if let Some((prio, _)) = queued {
+    if let Some(Queued { prio, .. }) = queued {
         b.mm(m).prio = prio;
     }
     let mut target = b.get_target(p, id, b.m(m).tg, loc, NONE);
@@ -100,7 +100,7 @@ fn run_move_inner(b: &mut Battle, id: u16, p: P, loc: i8, source: Fx, _: bool, _
         b.clear_active_move(true);
         return;
     }
-    b.move_used(p, id, 0);
+    b.move_used(p, m, 0);
     b.use_move(m, p, Some(target), source);
     b.single_mv(ev::AFTER_MOVE, m, p, target, Val::U);
     let foe = b.sides[b.p(p).side as usize ^ 1].active[0];
@@ -465,6 +465,9 @@ fn get_damage(b: &mut Battle, p: P, t: P, m: u8, quiet: bool) -> Val {
     }
     if d.hit.eff.has(ev::DAMAGE_CALLBACK, pre::ON) {
         return b.callback(Eff::mv(id), ev::DAMAGE_CALLBACK, p, t, fx);
+    }
+    if let Some(n) = b.m(m).damage.filter(|&n| n != 0) {
+        return Val::N(n as f64);
     }
     match d.damage {
         FixedDamage::Level => return Val::N(b.p(p).level as f64),

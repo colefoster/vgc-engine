@@ -221,7 +221,7 @@ fn use_move_outer(b: &mut Battle, m: u8, p: P, target: Option<P>, source: Fx) ->
     b.sides[side].last_move = id;
     b.sides[side].last_enemy_move = id;
     if !two_turns(id) || b.has_vol(p, cn::TWOTURNMOVE) {
-        b.move_used(p, id, 0);
+        b.move_used(p, m, 0);
     }
     let r = b.use_move_inner(m, p, Some(target), source);
     if id != mv::METRONOME {

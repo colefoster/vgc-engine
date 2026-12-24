@@ -6,6 +6,7 @@ pub mod actions;
 pub mod battle;
 pub mod dex;
 pub mod field;
+pub mod formes;
 pub mod gens;
 pub mod handlers;
 pub mod ids;

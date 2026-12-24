@@ -1,6 +1,7 @@
 //! Handlers on abilities, and on their conditions: H.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 650b032e ability:healer.onResidual
 pub fn healer_residual(b: &mut Battle, a: &Args) -> Val {
@@ -43,4 +44,12 @@ pub fn heatproof_damage(_: &mut Battle, a: &Args) -> Val {
 //= 0de09925 ability:heatproof.onSourceBasePower
 pub fn heatproof_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.mt(a) == ty::FIRE { b.chain_modify(0.5, 1.0) } else { Val::U }
+}
+//= 9f2ad768 ability:hungerswitch.onResidual
+pub fn hungerswitch_residual(b: &mut Battle, a: &Args) -> Val {
+    if b.species(a.target).base_id == sp::MORPEKO {
+        let to = if b.p(a.target).species == sp::MORPEKO { sp::MORPEKOHANGRY } else { sp::MORPEKO };
+        b.forme_change(a.target, to, Fx::NONE, false, "");
+    }
+    Val::U
 }

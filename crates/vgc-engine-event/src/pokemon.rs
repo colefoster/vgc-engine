@@ -3,7 +3,7 @@
 use crate::add;
 use crate::battle::{Battle, Mons};
 use crate::dex::{Et, Tg, mp, pre};
-use crate::ids::{ab, af, cn, ev, it, mf, mv};
+use crate::ids::{ab, af, cn, ev, it, mf, mv, sp};
 use crate::state::*;
 use crate::val::*;
 
@@ -147,12 +147,13 @@ impl Battle {
     }
     /// Gens 7 and later show a changed type at the end of the turn.
     pub fn show_types(&mut self, p: P) {
-        let t = self.own_types(p);
-        if t == self.p(p).apparent {
+        let seen = if self.p(p).illusion != NONE { self.p(p).illusion } else { p };
+        let t = self.own_types(seen);
+        if t == self.p(seen).apparent {
             return;
         }
         add!(self, "|-start|{}|typechange|{}|[silent]", self.nm(p), t.join());
-        self.pm(p).apparent = t;
+        self.pm(seen).apparent = t;
         let added = self.p(p).added_type;
         if added != 0 {
             add!(self, "|-start|{}|typeadd|{}|[silent]", self.nm(p), ty::NAMES[added as usize]);
@@ -183,14 +184,11 @@ impl Battle {
         let w = self.p(p).weighthg as f64;
         self.run_event(ev::MODIFY_WEIGHT, p, NONE, Fx::NONE, Val::N(w)).n0().max(1.0)
     }
-    /// `transformInto(target, effect)`. Roost's `typeWas` and Illusion are not looked at.
+    /// `transformInto(target, effect)`. Roost's `typeWas` is not looked at.
     pub fn transform_into(&mut self, p: P, t: P, fx: Fx) -> bool {
         let (me, k, g) = (*self.p(p), *self.p(t), self.gen_);
-        if k.fainted || (g >= 5 && self.has_vol(t, cn::SUBSTITUTE)) || (k.transformed && g >= 2) || (me.transformed && g >= 5) {
+        if k.fainted || me.illusion != NONE || k.illusion != NONE || (g >= 5 && self.has_vol(t, cn::SUBSTITUTE)) || (k.transformed && g >= 2) || (me.transformed && g >= 5) {
             return false;
-        }
-        if g == 4 && matches!(self.dex.species[k.species as usize].num, 487 | 493) {
-            self.stop("not ported: engine.transformInto (forme by item)");
         }
         self.set_species(p, k.species, true);
         let types = self.own_types(t);
@@ -200,7 +198,8 @@ impl Battle {
             k.slots().get(i).map_or(MoveSlot::default(), |s| {
                 let d = self.md(s.id);
                 let pp = d.pp.min(5);
-                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.full_pp(s.id) }, virtual_: true, ..Default::default() }
+                MoveSlot { id: s.id, pp, // `ppUps[i]` is the user's own: a slot it has no move in counts none.
+                maxpp: if g >= 5 { pp } else if i < me.n_base_slots as usize { self.full_pp(s.id) } else { d.pp }, virtual_: true, ..Default::default() }
             })
         });
         let o = self.pm(p);
@@ -244,6 +243,19 @@ impl Battle {
         }
         if g == 1 {
             self.sides[me.side as usize].last_selected_slot = 0;
+        }
+        if g == 4 {
+            // The copy takes the forme its own item gives.
+            let k = self.p(p);
+            let forme = match self.dex.species[k.species as usize].num {
+                487 if k.item == it::GRISEOUSORB => sp::GIRATINAORIGIN,
+                487 => sp::GIRATINA,
+                493 => arceus(self.dex.items[k.item as usize].plate),
+                _ => k.species,
+            };
+            if forme != k.species {
+                self.forme_change(p, forme, Fx::NONE, false, "");
+            }
         }
         true
     }
@@ -846,6 +858,7 @@ impl Battle {
         k.boosts = [0; 7];
         k.own_slots = None;
         k.transformed = false;
+        k.illusion = NONE;
         k.ability = k.base_ability;
         if switch_flags {
             k.switch_flag = SW_NO;
@@ -929,10 +942,14 @@ impl Battle {
         n
     }
     /// `moveUsed`.
-    pub fn move_used(&mut self, p: P, id: u16, loc: i8) {
+    pub fn move_used(&mut self, p: P, m: u8, loc: i8) {
+        let a = self.m(m);
+        let (id, base, z) = (a.id, a.base_move, a.is(mp::IS_Z));
         let gen2 = self.gen_ == 2;
         let k = self.pm(p);
         k.last_move = id;
+        k.last_move_base = base;
+        k.last_move_z = z;
         if gen2 {
             if matches!(id, mv::METRONOME | mv::MIMIC | mv::MIRRORMOVE | mv::SKETCH | mv::SLEEPTALK | mv::TRANSFORM) {
                 k.last_move = 0;
@@ -1029,8 +1046,15 @@ impl Battle {
         let healblock = self.has_vol(p, cn::HEALBLOCK);
         let ghost_curse = self.p(p).has_move(mv::CURSE) && !self.has_type(p, ty::GHOST);
         let mut valid = false;
+        let dynamax = self.has_vol(p, cn::DYNAMAX);
         for (i, s) in self.p(p).slots().iter().enumerate() {
-            let disabled = s.pp == 0 || s.disabled == 2 || (s.disabled == 1 && !restrict);
+            // Only these can make a Dynamaxed Pokemon Struggle.
+            const SHUTS: [&str; 6] = ["Encore", "Disable", "Taunt", "Assault Vest", "Belch", "Stuff Cheeks"];
+            let disabled = if dynamax {
+                self.max_move_disabled(s.id, p) || (s.disabled != 0 && SHUTS.contains(&self.name(s.disabled_source)))
+            } else {
+                s.pp == 0 || s.disabled == 2 || (s.disabled == 1 && !restrict)
+            };
             valid |= !disabled;
             let tg = match s.id {
                 mv::CURSE if ghost_curse => Tg::Self_,
@@ -1081,6 +1105,13 @@ impl Battle {
                 r.maybe_trapped = !r.trapped && k.maybe_trapped;
             }
         }
+        if !r.locked && !r.struggle {
+            let k = self.p(p);
+            r.can_mega = (k.can_mega != 0).then_some(true);
+            r.can_ultra = k.can_ultra.then_some(true);
+            self.can_z_move(p, &mut r);
+            self.dynamax_request(p, &mut r);
+        }
         r
     }
 
@@ -1129,7 +1160,23 @@ impl Battle {
                         to = x;
                     }
                 }
-                t.push(to);
+                if self.m(m).is(mp::SMART_TARGET) {
+                    // `getSmartTargets`: Dragon Darts at both foes, or twice at the one that is left.
+                    let other = self.allies(self.p(to).side, false).into_iter().find(|&a| self.is_adjacent(to, a) && a != p);
+                    match other {
+                        Some(o) if self.p(to).hp > 0 => {
+                            t.push(to);
+                            t.push(o);
+                        }
+                        _ => {
+                            self.mm(m).props &= !mp::SMART_TARGET;
+                            to = other.unwrap_or(to);
+                            t.push(to);
+                        }
+                    }
+                } else {
+                    t.push(to);
+                }
                 if self.p(to).fainted && !self.m(m).flag(mf::FUTUREMOVE) {
                     return (Mons::EMPTY, Mons::EMPTY);
                 }
@@ -1166,6 +1213,19 @@ pub fn hidden_power(gen_: u8, iv: &[u8; 6]) -> (u8, u8) {
     let sum = |f: fn(u32) -> u32| order.iter().enumerate().map(|(i, &x)| f(x) << i).sum::<u32>();
     let t = sum(|x| x % 2) * 15 / 63;
     (T[t as usize], if gen_ < 6 { (sum(|x| x / 2 % 2) * 40 / 63 + 30) as u8 } else { 60 })
+}
+/// Arceus's forme with a plate of this type.
+pub fn arceus(plate: u8) -> u16 {
+    const F: [u16; 19] = [
+        sp::ARCEUS, sp::ARCEUS, sp::ARCEUSFIRE, sp::ARCEUSWATER, sp::ARCEUSELECTRIC, sp::ARCEUSGRASS, sp::ARCEUSICE, sp::ARCEUSFIGHTING,
+        sp::ARCEUSPOISON, sp::ARCEUSGROUND, sp::ARCEUSFLYING, sp::ARCEUSPSYCHIC, sp::ARCEUSBUG, sp::ARCEUSROCK, sp::ARCEUSGHOST,
+        sp::ARCEUSDRAGON, sp::ARCEUSDARK, sp::ARCEUSSTEEL, sp::ARCEUSFAIRY,
+    ];
+    F[plate as usize]
+}
+/// `statModify(baseStats, set, 'hp')`.
+pub fn max_hp(d: &crate::dex::SpeciesData, k: &Pokemon) -> u16 {
+    stats(&d.base, k)[0]
 }
 /// `spreadModify`: HP, then the five stats.
 fn stats(base: &[u8; 6], k: &Pokemon) -> [u16; 6] {
