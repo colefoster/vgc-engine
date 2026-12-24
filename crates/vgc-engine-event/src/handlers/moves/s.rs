@@ -501,3 +501,127 @@ pub fn clear_terrain_hit(b: &mut Battle, _: &Args) -> Val {
     b.clear_terrain();
     Val::U
 }
+
+// ---- Sky Drop ----
+
+//= 81ee6fda move:skydrop.onModifyMove
+pub fn skydrop_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_vol(a.target, cn::SKYDROP) {
+        let k = b.mm(a.fx.m);
+        k.acc = None;
+        k.flags &= !mf::CONTACT;
+    }
+    Val::U
+}
+//= 784686bf move:skydrop.onMoveFail
+/// The state of a move's own event is empty, so Showdown's `target === this.effectState.target` never holds and its
+/// `[interrupt]` line never shows.
+pub fn skydrop_move_fail(b: &mut Battle, a: &Args) -> Val {
+    let p = a.source;
+    if b.vol(p, cn::TWOTURNMOVE).is_some_and(|s| s.duration == 1) {
+        b.remove_volatile(p, cn::SKYDROP);
+        b.remove_volatile(p, cn::TWOTURNMOVE);
+    }
+    Val::U
+}
+//= 457882d7 move:skydrop.onTry
+/// `onTry(source, target)`
+pub fn skydrop_try(b: &mut Battle, a: &Args) -> Val {
+    Val::b(!b.p(a.source).fainted)
+}
+//= 62167c11 move:skydrop.onTryHit
+pub fn skydrop_try_hit(b: &mut Battle, a: &Args) -> Val {
+    skydrop_lift(b, a, false)
+}
+//= 143c7fdb move:skydrop.onTryHit
+pub fn skydrop_try_hit_g5(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).fainted { Val::F } else { skydrop_lift(b, a, true) }
+}
+fn skydrop_lift(b: &mut Battle, a: &Args, gen5: bool) -> Val {
+    let (t, p) = (a.target, a.source);
+    if b.remove_volatile(p, cn::SKYDROP) {
+        let Some(held) = b.vol(p, cn::TWOTURNMOVE).map(|s| s.source) else {
+            b.stop("not ported: move:skydrop.onTryHit, without twoturnmove (Showdown throws)");
+            return Val::F;
+        };
+        if t != held {
+            return Val::F;
+        }
+        if b.has_type(t, ty::FLYING) {
+            add!(b, "|-immune|{}", b.nm(t));
+            if gen5 {
+                add!(b, "|-end|{}|Sky Drop", b.nm(t));
+            }
+            return Val::Null;
+        }
+        return Val::U;
+    }
+    if b.has_vol(t, cn::SUBSTITUTE) || b.is_ally(t, p) {
+        return Val::F;
+    }
+    if !gen5 && b.get_weight(t) >= 2000.0 {
+        add!(b, "|-fail|{}|move: Sky Drop|[heavy]", b.nm(t));
+        return Val::Null;
+    }
+    add!(b, "|-prepare|{}|{}|{}", b.nm(p), b.name(a.fx.e), b.nm(t));
+    b.add_volatile(p, cn::TWOTURNMOVE, t, Fx::NONE);
+    Val::Null
+}
+//= 9b7ac596 move:skydrop.onHit
+pub fn skydrop_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).hp != 0 {
+        add!(b, "|-end|{}|Sky Drop", b.nm(a.target));
+    }
+    Val::U
+}
+/// `target` is the attacker or the Pokemon it carries, and this is not the attacker's own hit on that Pokemon.
+/// `effectState.target` is the attacker, `effectState.source` the one it carries.
+fn skydrop_shields(b: &Battle, target: P, source: P) -> bool {
+    let s = b.st();
+    (target == s.target || target == s.source) && !(source == s.target && target == s.source)
+}
+//= ca0ac272 condition:skydrop.onAnyDragOut
+pub fn skydrop_drag_out(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st();
+    if a.target == s.target || a.target == s.source { Val::F } else { Val::U }
+}
+//= 1e635690 condition:skydrop.onFoeTrapPokemon
+pub fn skydrop_trap(b: &mut Battle, a: &Args) -> Val {
+    if a.target == b.st().source {
+        b.pm(a.target).trapped = TRAPPED;
+    }
+    Val::U
+}
+//= 66568fb9 condition:skydrop.onFoeBeforeMove
+pub fn skydrop_before_move(b: &mut Battle, a: &Args) -> Val {
+    if a.target != b.st().source {
+        return Val::U;
+    }
+    let k = b.pm(a.target);
+    k.active_move_actions = k.active_move_actions.wrapping_sub(1);
+    Val::Null
+}
+//= 705d942e condition:skydrop.onRedirectTarget
+/// `onRedirectTarget(target, source, source2)`: `a.target` is the user.
+pub fn skydrop_redirect(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st();
+    if a.target != s.target || b.p(s.source).fainted { Val::U } else { Val::P(s.source) }
+}
+//= b38f3768 condition:skydrop.onAnyInvulnerability
+pub fn skydrop_invulnerability(b: &mut Battle, a: &Args) -> Val {
+    if skydrop_shields(b, a.target, a.source) { super::b::fly_invulnerability(b, a) } else { Val::U }
+}
+//= 8498ffff condition:skydrop.onAnyBasePower
+/// Showdown names the arguments `(basePower, target, source, move)`, but the event's target is the attacker.
+pub fn skydrop_base_power(b: &mut Battle, a: &Args) -> Val {
+    if skydrop_shields(b, a.target, a.source) && matches!(b.m(a.fx.m).id, mv::GUST | mv::TWISTER) { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= 3d7f7d90 condition:skydrop.onFaint
+pub fn skydrop_faint(b: &mut Battle, a: &Args) -> Val {
+    if b.has_vol(a.target, cn::SKYDROP) {
+        if let Some(t) = b.vol(a.target, cn::TWOTURNMOVE).map(|s| s.source).filter(|&t| is_poke(t)) {
+            add!(b, "|-end|{}|Sky Drop|[interrupt]", b.nm(t));
+        }
+    }
+    Val::U
+}
