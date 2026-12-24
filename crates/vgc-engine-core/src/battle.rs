@@ -23047,6 +23047,9 @@ self.trigger_emergency_exits();
         let instructed = false;
         let ok = match m.slug {
             "instruct" if instructed => true,
+            // onHit's NOT_FAIL for a missing partner; a failed roll drops the
+            // volatile (data/moves.ts allyswitch).
+            "allyswitch" => self.ally_switch_pending.is_some() || user.ally_switch_counter() != 0,
             "sleeptalk" | "copycat" | "metronome" => self.called_ran,
             // Nothing to fail (data/moves.ts happyhour), and Mimic's new move is
             // not in the snapshot.
@@ -29433,10 +29436,6 @@ self.trigger_emergency_exits();
                 // the chain to 100%; a one-turn gap lets the duration-2
                 // volatile expire, also resetting it (PS `onRestart`).
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Ally_Switch_(move)>.
-                let n = self.format().active_count() as u8;
-                if n < 2 {
-                    return;
-                }
                 let partner_slot = (actor_slot ^ 1) as usize;
                 // `counter == 0` → no active chain: first use always succeeds
                 // and draws nothing (PS `onStart` sets the counter without
@@ -29458,6 +29457,8 @@ self.trigger_emergency_exits();
                     {
                         a.clear_ally_switch();
                     }
+                    // onPrepareHit false: `-fail`, `[still]`.
+                    self.p_try_fail(actor_side, actor_slot);
                     return;
                 }
                 // Success: refresh the chain volatile on the user (it rides
@@ -29470,11 +29471,9 @@ self.trigger_emergency_exits();
                 }
                 // The volatile (and its roll) comes from onPrepareHit; only
                 // then does onHit fail for a missing or fainted partner, so a
-                // lone user still builds the chain.
-                let partner_alive = self
-                    .side(actor_side)
-                    .active_mon(partner_slot)
-                    .is_some_and(|p| p.is_alive());
+                // lone user still builds the chain, in singles too.
+                let partner_alive = self.format().active_count() > 1
+                    && self.side(actor_side).active_mon(partner_slot).is_some_and(|p| p.is_alive());
                 if !partner_alive {
                     // allyswitch onHit: NOT_FAIL, with the move named.
                     pmon!(self, "-fail", actor_side, actor_slot, "|move: Ally Switch");
