@@ -442,6 +442,47 @@ pub(crate) fn hp_berry_due(m: &crate::pokemon::Pokemon) -> bool {
     in_mask(&HP_BERRIES, m.item_id) && m.current_hp * 2 <= m.stats.hp
 }
 
+/// ripen onChangeBoost doubles the stages a Berry gives (data/abilities.ts ripen).
+/// <https://bulbapedia.bulbagarden.net/wiki/Ripen_(Ability)>.
+fn ripened(battle: &Battle, side: SideRef, slot: u8) -> i8 {
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::RIPEN) { 2 } else { 1 }
+}
+
+/// A Figy, Wiki, Mago, Aguav or Iapapa Berry's onEat, after its heal: confuses an
+/// eater whose nature lowers the stat of the flavor (data/items.ts figyberry et al.).
+/// <https://bulbapedia.bulbagarden.net/wiki/Figy_Berry>.
+#[inline(never)]
+fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
+    use crate::pokemon::Stat;
+    let stat = match berry_id {
+        data::item_id::FIGYBERRY => Stat::Atk,
+        data::item_id::WIKIBERRY => Stat::Spa,
+        data::item_id::MAGOBERRY => Stat::Spe,
+        data::item_id::AGUAVBERRY => Stat::Spd,
+        _ => Stat::Def,
+    };
+    if battle.side(side).active_mon(slot as usize)
+        .is_some_and(|m| m.is_alive() && crate::pokemon::nature_by_id(m.nature_id).minus == Some(stat))
+    {
+        battle.confuse_from_berry(side, slot);
+    }
+}
+
+/// Lansat Berry's onEat: addVolatile('focusenergy'), refused when it is up already
+/// or under Dragon Cheer (data/items.ts lansatberry, data/moves.ts focusenergy).
+/// <https://bulbapedia.bulbagarden.net/wiki/Lansat_Berry>.
+#[inline(never)]
+fn berry_focus_energy(battle: &mut Battle, side: SideRef, slot: u8) {
+    use crate::pokemon::VolatileKind as V;
+    let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
+    if !m.is_alive() || m.volatiles.has(V::FocusEnergy) || m.volatiles.has(V::DragonCheer) {
+        return;
+    }
+    let _ = m.volatiles.add(crate::pokemon::Volatile { kind: V::FocusEnergy, turns_remaining: 0, payload: 0 });
+    m.crit_stage_volatile = m.crit_stage_volatile.saturating_add(2);
+    pmon!(battle, "-start", side, slot, "|move: Focus Energy");
+}
+
 fn hp_berries_on_update(
     battle: &mut Battle,
     side: SideRef,
@@ -541,7 +582,8 @@ fn hp_berries_on_update(
             battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             // Self-boost (+1) on the pinch-berry holder.
-            battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, 1)], side, slot);
+            let n = ripened(battle, side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, n)], side, slot);
         }
     }
     // Oran Berry — PS data/items.ts:oranberry (line 4392): onUpdate eats
@@ -564,9 +606,8 @@ fn hp_berries_on_update(
     //   magoberry  3699 (Spe-dislike)
     //   aguavberry  159 (SpD-dislike)
     //   iapapaberry 2908 (Def-dislike)
-    // Each `onUpdate` eats at <=25% HP; `onEat` heals `baseMaxhp/3`. The
-    // disliked-nature branch (adds confusion) is deferred — the data
-    // table for nature-flavor preferences isn't wired yet.
+    // Each `onUpdate` eats at <=25% HP; `onEat` heals `baseMaxhp/3`, then
+    // confuses a holder whose nature lowers that stat (`disliked_berry`).
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Figy_Berry>.
     let figy_family = matches!(
         item_id,
@@ -586,6 +627,9 @@ fn hp_berries_on_update(
             m.consume_item();
         }
         battle.p_berry_heal(side, slot, item_id, current);
+        std::mem::swap(&mut battle.rng, rng);
+        disliked_berry(battle, side, slot, item_id);
+        std::mem::swap(&mut battle.rng, rng);
     }
     // Starf Berry — PS data/items.ts:starfberry (line 5984): onUpdate eats
     // at <=25% HP (Gluttony <=50%, deferred); onEat raises a RANDOM stat
@@ -621,18 +665,16 @@ fn hp_berries_on_update(
     }
     // Lansat Berry — PS data/items.ts:lansatberry (line 3248): onUpdate
     // eats at <=25% HP (Gluttony <=50%, deferred); onEat adds the
-    // `focusenergy` volatile (+2 crit stage). The engine models Focus
-    // Energy as `crit_stage_volatile` (read by effective_crit_stage), so
-    // we set it to 2 — the Focus Energy / Laser Focus / Dire Hit value.
-    // Deterministic. Cleared on switch-out alongside Focus Energy.
+    // `focusenergy` volatile (+2 crit stage).
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Lansat_Berry>.
     if item_id == data::item_id::LANSATBERRY && quarter {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
-            m.crit_stage_volatile = 2;
         }
         battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
-        pmon!(battle, "-start", side, slot, "|move: Focus Energy");
+        std::mem::swap(&mut battle.rng, rng);
+        berry_focus_energy(battle, side, slot);
+        std::mem::swap(&mut battle.rng, rng);
     }
     if item_id == data::item_id::STARFBERRY && quarter {
         let boosts = match battle.side(side).active_mon(slot as usize) {
@@ -658,7 +700,8 @@ fn hp_berries_on_update(
         if n > 0 {
             let chosen = cands[rng.range(n as u32) as usize];
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
-            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, 2)], side, slot);
+            let n = 2 * ripened(battle, side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);
         }
     }
 
@@ -1023,12 +1066,11 @@ pub(crate) fn eat_effect(
             | data::item_id::AGUAVBERRY
             | data::item_id::IAPAPABERRY
     ) {
-        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-            if !m.is_heal_blocked() {
-                let heal = (m.stats.hp / 3).max(1) * if m.effective_ability_id() == data::ability_id::RIPEN { 2 } else { 1 };
-                m.current_hp = m.current_hp.saturating_add(heal).min(m.stats.hp);
-            }
-        }
+        let heal = battle.side(side).active_mon(slot as usize).map_or(1, |m| (m.stats.hp / 3).max(1));
+        eat_heal(battle, side, slot, heal, crate::battle_protocol::item_name(berry_id), of);
+        std::mem::swap(&mut battle.rng, rng);
+        disliked_berry(battle, side, slot, berry_id);
+        std::mem::swap(&mut battle.rng, rng);
         return;
     }
     // Pinch stat berries — +1 to one stat (atk=0 def=1 spa=2 spd=3 spe=4).
@@ -1038,18 +1080,21 @@ pub(crate) fn eat_effect(
         data::item_id::PETAYABERRY => Some(2),
         data::item_id::APICOTBERRY => Some(3),
         data::item_id::SALACBERRY => Some(4),
+        data::item_id::KEEBERRY => Some(1),
+        data::item_id::MARANGABERRY => Some(3),
         _ => None,
     };
     if let Some(stat_idx) = pinch {
         battle.p_boost_fx(crate::protocol::BoostFx::Item(berry_id));
-        battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx, 1)], side, slot);
+        let n = ripened(battle, side, slot);
+        battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx, n)], side, slot);
         return;
     }
     // Lansat Berry — +2 crit stage (Focus Energy).
     if berry_id == data::item_id::LANSATBERRY {
-        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-            m.crit_stage_volatile = 2;
-        }
+        std::mem::swap(&mut battle.rng, rng);
+        berry_focus_energy(battle, side, slot);
+        std::mem::swap(&mut battle.rng, rng);
         return;
     }
     // Micle Berry — set the next-move accuracy latch.
@@ -1075,7 +1120,9 @@ pub(crate) fn eat_effect(
         }
         if n > 0 {
             let chosen = cands[rng.range(n as u32) as usize];
-            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, 2)], side, slot);
+            battle.p_boost_fx(crate::protocol::BoostFx::Item(berry_id));
+            let n = 2 * ripened(battle, side, slot);
+            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);
         }
     }
 }
@@ -1462,7 +1509,8 @@ pub(crate) fn kee_or_maranga_berry(
         t.consume_item();
     }
     battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
-    battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
+    let n = ripened(battle, side, slot);
+    battle.apply_boosts(side, slot, &[(stat, n)], side, slot);
     after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);
 }

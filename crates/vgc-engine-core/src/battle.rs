@@ -22974,6 +22974,28 @@ self.trigger_emergency_exits();
         SpreadHit::True
     }
 
+    /// addVolatile('confusion') from a disliked Figy-type Berry: Own Tempo and Misty
+    /// Terrain veto it silently, and the line names nothing (data/conditions.ts confusion).
+    pub(crate) fn confuse_from_berry(&mut self, side: SideRef, slot: u8) {
+        use crate::pokemon::VolatileKind as V;
+        let Some(t) = self.side(side).active_mon(slot as usize).filter(|t| t.is_alive()) else { return };
+        let vetoed = t.effective_ability_id() == data::ability_id::OWNTEMPO
+            || (matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0);
+        if t.volatiles.has(V::Confusion) {
+            return;
+        }
+        #[cfg(feature = "ps-rng")]
+        self.ps_try_add_volatile_ties((side, slot), (side, slot));
+        if vetoed {
+            return;
+        }
+        let dur = 2 + self.rng.range(4);
+        if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
+            let _ = t.volatiles.add(crate::pokemon::Volatile { kind: V::Confusion, turns_remaining: 0, payload: dur });
+        }
+        pmon!(self, "-start", side, slot, "|confusion");
+    }
+
     /// addVolatile('confusion') from an ability: Own Tempo, Misty Terrain and
     /// Safeguard veto it silently (their lines need a move effect), and the
     /// line names the ability (data/conditions.ts confusion onStart).
