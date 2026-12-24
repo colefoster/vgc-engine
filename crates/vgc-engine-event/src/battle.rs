@@ -521,6 +521,12 @@ impl Battle {
         if e == ev::SWITCH_IN && pr == pre::ON && is_poke(holder) && call.is_none() && matches!(d.et, Et::Ability | Et::Item) && !d.has(e, pre::ANY) {
             call = d.find(ev::START, pre::ON).filter(|h| h.callable());
         }
+        // Gen 3: weather abilities, on turn 0 only. Later `switchIn` has already run them.
+        if self.gen_ == 3 && e == ev::SWITCH_IN && pr == pre::ON && is_poke(holder) && d.et == Et::Ability {
+            if let Some(h) = d.find(ev::AFTER_ENTRY_HAZARD, pre::ON) {
+                call = (self.turn == 0).then_some(h);
+            }
+        }
         if call.is_none() && !by_duration {
             return;
         }
@@ -1865,8 +1871,9 @@ impl Battle {
         for f in self.foes(p, false) {
             let ill = self.p(f).illusion;
             let sp = self.species(if ill != NONE { ill } else { f });
+            // Showdown means to pass over the ability the foe has, but compares its name with an id.
             for (i, &a) in sp.abilities.iter().enumerate() {
-                if a == 0 || a == self.p(f).ability || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {
+                if a == 0 || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {
                     continue;
                 }
                 if self.format.hackmons || (i == 2 && sp.unreleased_hidden) || self.format.banned_abilities.contains(&a) {
@@ -1917,8 +1924,35 @@ impl Battle {
         if can.iter().all(|&c| c) {
             return false;
         }
-        // Showdown then reads each side's sets for berry cycling; no effect in this build causes staleness yet.
-        self.win(NONE);
+        let mut losers = [false; SIDES];
+        for s in 0..SIDES as u8 {
+            let mut cycle = false;
+            for p in self.party(s) {
+                let k = self.p(p);
+                // The last set read decides, unless one completes the pair.
+                let berry = self.dex.items[k.set_item as usize].restorative;
+                let recycle = k.base_slots[..k.n_base_slots as usize].iter().any(|m| m.id == mv::RECYCLE);
+                cycle |= matches!(k.set_ability, ab::HARVEST | ab::PICKUP) || recycle;
+                losers[s as usize] = berry && cycle;
+                if berry && cycle {
+                    break;
+                }
+            }
+        }
+        match losers.iter().filter(|&&l| l).count() {
+            1 => {
+                let loser = losers.iter().position(|&l| l).unwrap_or(0) as u8;
+                add!(self, "|-message|{}'s team started with the rudimentary means to perform restorative berry-cycling and thus loses.", self.log.as_ref().map_or("", |l| &l.sides[loser as usize]));
+                self.win(loser ^ 1);
+            }
+            0 => {
+                self.win(NONE);
+            }
+            _ => {
+                add!(self, "|-message|Each side's team started with the rudimentary means to perform restorative berry-cycling.");
+                self.win(NONE);
+            }
+        }
         true
     }
 

@@ -70,7 +70,7 @@ function checker(g) {
 	};
 	return (kind, id) => {
 		const e = d[kind][id];
-		if (!e) return 'no data';
+		if (!e) return id === 'noability' ? null : 'no data';
 		if (kind === 'items' && !mechanics && (e.megaStone || e.isPrimalOrb || e.zMove)) return 'mechanic';
 		return own(e) || (d.conditions[id] && own({ h: d.conditions[id].h })) || null;
 	};
@@ -103,8 +103,11 @@ function filter(row) {
 	return { file, pool, left };
 }
 
+module.exports = { filter };
 const cmd = argv[0] || 'help';
-if (cmd === 'list') {
+if (require.main !== module) {
+	// gate.cjs wants the pool only.
+} else if (cmd === 'list') {
 	const { pool, left } = filter(argv[1]);
 	console.log(`${argv[1]}: ${pool.species.length} species, ${pool.moves.length} moves, ${pool.items.length} items playable`);
 	for (const [k, l] of Object.entries(left)) console.log(`${k} left out (${l.length}): ${l.join(', ')}`);

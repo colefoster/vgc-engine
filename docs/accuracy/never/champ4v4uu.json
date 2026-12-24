@@ -1,0 +1,22 @@
+{
+ "uniform": {
+  "batch": "champ4v4uu-dev-uniform-0",
+  "games": 400,
+  "species": "",
+  "moves": "Water Spout, Cosmic Power, Follow Me, Raging Fury, Circle Throw, Infernal Parade, Toxic Thread, Magnetic Flux, Chilly Reception, Axe Kick, Final Gambit, Bone Rush, Ceaseless Edge, Stuff Cheeks, Simple Beam, Night Daze, Bitter Malice, Fiery Dance, Water Shuriken, Light of Ruin, Electrify, Forest's Curse, Horn Leech, Mountain Gale, Spirit Shackle, Sparkling Aria, Accelerock, Baneful Bunker, Instruct, Apple Acid, Teatime, Magic Powder, Spirit Break, No Retreat, Stone Axe, Flower Trick, Aqua Step, Lumina Crash, Fickle Beam",
+  "abilities": "Big Pecks, Steadfast, Immunity, Leaf Guard, Damp, Overcoat, Stall, Heavy Metal, Minus, Magma Armor, Shell Armor, Sand Force, Poison Heal, Healer, Slush Rush, Mimicry, Bulletproof, Magician, Flower Veil, Harvest, Vital Spirit, Merciless, Stamina, Corrosion, Ripen, Battle Armor, Purifying Salt, Opportunist",
+  "items": "Sceptilite, Scizorite, Victreebelite, Kasib Berry",
+  "formes": "Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Raichu-Mega-X, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Victreebel-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Pinsir-Mega, Gyarados-Mega, Meganium-Mega, Feraligatr-Mega, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Tyranitar-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Castform-Rainy, Banette-Mega, Chimecho-Mega, Absol-Mega, Glalie-Mega, Metagross-Mega, Staraptor-Mega, Lopunny-Mega, Lucario-Mega, Gallade-Mega, Froslass-Mega, Emboar-Mega, Audino-Mega, Scolipede-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Chesnaught-Mega, Delphox-Mega, Greninja-Mega, Pyroar-Mega, Floette-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Malamar-Mega, Dragalge-Mega, Hawlucha-Mega, Crabominable-Mega, Drampa-Mega, Falinks-Mega, Scovillain-Mega, Glimmora-Mega",
+  "formeAbilities": "Electric Surge, Innards Out, Shadow Tag, Parental Bond, Aerilate, Mega Sol, Dragonize, Stalwart, Filter, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Spicy Spray"
+ },
+ "mechanics": {
+  "batch": "champ4v4uu-dev-mechanics-0",
+  "games": 400,
+  "species": "",
+  "moves": "Water Spout, Fell Stinger, Coil, Follow Me, Darkest Lariat, Shell Side Arm, Bind, First Impression, Toxic Thread, Eerie Spell, Power Trick, Barb Barrage, Comeuppance, Axe Kick, Heal Bell, Bone Rush, Rock Wrecker, Simple Beam, Night Daze, Bitter Malice, Light of Ruin, Topsy-Turvy, Flying Press, Mountain Gale, Spirit Shackle, Baneful Bunker, Instruct, Apple Acid, Spirit Break, No Retreat, Aura Wheel, Stone Axe, Flower Trick, Aqua Step, Salt Cure, Bitter Blade, Spicy Extract, Lumina Crash, Jet Punch, Mortal Spin, Rage Fist, Syrup Bomb",
+  "abilities": "Sniper, Tangled Feet, Big Pecks, Shed Skin, Surge Surfer, Guts, Steadfast, Cud Chew, Hydration, Volt Absorb, Quick Feet, Damp, Light Metal, Stall, Heavy Metal, Minus, Magma Armor, White Smoke, Shell Armor, Reckless, Poison Touch, Pickpocket, Poison Heal, Motor Drive, Magician, Symbiosis, Suction Cups, Harvest, Sand Rush, Vital Spirit, Merciless, Queenly Majesty, Battle Armor, Purifying Salt, Opportunist, Sticky Hold",
+  "items": "Absolite, Aerodactylite, Garchompite, Meganiumite, Raichunite X, Tyranitarite, Mental Herb, Rindo Berry, Twisted Spoon",
+  "formes": "Charizard-Mega-Y, Gengar-Mega, Meganium-Mega, Scizor-Mega, Tyranitar-Mega, Gardevoir-Mega, Castform-Rainy, Castform-Snowy, Froslass-Mega, Golurk-Mega, Delphox-Mega, Floette-Mega, Scovillain-Mega",
+  "formeAbilities": "Shadow Tag, Mega Sol, Dragonize, Unseen Fist, Fairy Aura, Spicy Spray"
+ }
+}

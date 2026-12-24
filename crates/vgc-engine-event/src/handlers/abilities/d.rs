@@ -142,8 +142,14 @@ pub fn disguise_damage_g7(b: &mut Battle, a: &Args) -> Val {
     if b.et(a.fx.e) != Et::Move || !matches!(b.p(a.target).species, sp::MIMIKYU | sp::MIMIKYUTOTEM) || b.p(a.target).transformed {
         return Val::U;
     }
-    if matches!(a.fx.e.id(), mv::ROLLOUT | mv::ICEBALL) {
-        b.stop("not ported: ability:disguise.onDamage, contactHitCount of Rollout");
+    let own = match a.fx.e.id() {
+        mv::ROLLOUT => cn::ROLLOUT,
+        mv::ICEBALL => cn::ICEBALL,
+        _ => 0,
+    };
+    // `d[1]`: contactHitCount.
+    if let Some(s) = b.vol_mut(a.source, own).filter(|_| own != 0) {
+        s.d[1] -= 1;
     }
     add!(b, "|-activate|{}|ability: Disguise", b.nm(a.target));
     b.stm().d[0] = 1;

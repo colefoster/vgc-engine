@@ -13,6 +13,8 @@ const TABLES = { Abilities: ['ability', 'abilities', 'abilityCache'], Items: ['i
 const originals = new WeakMap(); // wrapper -> the function Showdown wrote
 
 const isHandler = (v, key) => typeof v === 'function' && key !== 'constructor' && key !== 'init';
+// An event answered with a constant instead of a function: Battle Armor's `onCriticalHit: false`, Stall's priority.
+const isConstant = (v, key) => /^on[A-Z]/.test(key) && ['boolean', 'number'].includes(typeof v) && (key === 'onFractionalPriority' || !/(Order|Priority)$/.test(key));
 const isPlain = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
 // `onEat() {}` and the like: there to be found, with nothing in it that could have an effect.
@@ -22,7 +24,8 @@ const isEmpty = fn => /^[^{]*\{\s*(?:\/\/[^\n]*\s*)*\}$/.test(`${originals.get(f
 function paths(data, at = '', depth = 0) {
 	const out = [];
 	for (const [k, v] of Object.entries(data || {})) {
-		if (isHandler(v, k)) { if (!isEmpty(v)) out.push(at + k); }
+		if (isHandler(v, k) ? !isEmpty(v) : isConstant(v, k)) out.push(at + k);
+		else if (isHandler(v, k)) continue;
 		else if (Array.isArray(v) && k === 'secondaries') v.forEach(x => out.push(...paths(x, `${at}${k}.`, depth + 1)));
 		else if (isPlain(v) && depth < 4) out.push(...paths(v, `${at}${k}.`, depth + 1));
 	}
@@ -79,6 +82,7 @@ class Recorder {
 		const out = { ...data };
 		for (const [k, v] of Object.entries(out)) {
 			if (isHandler(v, k)) out[k] = this.wrap(v, `${name}${k}`);
+			else if (isConstant(v, k)) out[k] = this.wrap(() => v, `${name}${k}`);
 			else if (Array.isArray(v) && k === 'secondaries') out[k] = v.map(x => this.wrapData(x, `${name}${k}.`, depth + 1));
 			else if (isPlain(v) && depth < 4) out[k] = this.wrapData(v, `${name}${k}.`, depth + 1);
 		}

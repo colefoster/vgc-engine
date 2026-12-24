@@ -4,6 +4,22 @@
 them and calls them. Data, priorities and orders are generated from Showdown for every generation. What is left by hand is
 one Rust function for each distinct handler *source text*. Generations and effects that share a source share the function.
 
+## Interface changes (newest first)
+
+- **2026-12-24, Core stage 2.** Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, forme changes, Parental Bond, Dragon Darts,
+  Illusion and the scripts of gens 1-3 are in. In `formes.rs`:
+  - `b.forme_change(p, species, source, permanent, message)`; `Fx::NONE` as source means `this.effect`. `b.species(p)` is `pokemon.species`,
+    `b.base_base(p)` the id of `species.baseSpecies`. `run_forme` is gone.
+  - `b.undynamaxed_hp(p)`, `b.is_sky_dropped(p)`, `b.z_move(..)`, `b.max_move(..)`, `b.run_z_power(..)`.
+  - `b.p(p).last_move` is the Max Move's id after one; `last_move_base` is `lastMove.baseMove`, `last_move_z` is `lastMove.isZ`.
+  - `b.m(m).z_or_max` is `isZOrMaxPowered`; `mp::IS_Z` and `mp::IS_MAX` say what the move itself is.
+- `b.move_used(p, m, loc)` takes the active move's number, not a move id. `b.no_longer_smart(m)` ends `smartTarget`.
+- `b.bypasses(fx, attacker, defender, block_status)` is `checkMoveBypassesProtect` with its last argument; `bypasses_protect` passes `true`.
+- `b.weather_of(p)` is `pokemon.effectiveWeather()` (Utility Umbrella). Terrains are in `handlers/conditions/terrain.rs`.
+- `ReqMove.tg` is an `Option`; `choose_move` takes the chosen move with its extra word (`mega`, `zmove`, `dynamax`).
+- `tests/gate` holds whole games from the wide pool, input log included. `tools/event-core/engine-ids.cjs` lists ids that Showdown's engine code
+  names and this core does not. `--todo` marks a handler that still stops the game somewhere as `PARTIAL`.
+
 ## The loop
 
 ```sh
@@ -93,14 +109,12 @@ the game would go on and be wrong.
 - **Active moves live in 8 slots.** A move being run is held, any other is reused. The number you hold names one use of a slot. Reading it after the slot
   was used again, or reading `NOMV`, panics. Call `b.hold(m)` to keep a move across `use_move`, and put `b.held` back.
 - **No allocation.** Build strings only inside `add!`, or after checking `b.log.is_some()`.
-- **Requests, choices and formes** are core work. Not there yet: Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, `formeChange`,
-  Parental Bond's second hit, Dragon Darts, and the scripts of gens 1-3 (`gens/genN.rs`: name your function in that generation's table).
+- **Requests, choices and formes** are core work: send a request or a small patch with a failing game.
 
 ## When something is missing
 
 The game ends with an error that the scorer's triage counts by name:
 `gen 6 not ported: ability:drizzle.onStart (9940e3c1)`. A full buffer says `overflow: ...` in the same way. `commit_choices` returns the same error.
-These do *not* stop the game, and show as differences instead: the scripts of gens 1-3, and requests that lack `canMegaEvo`, `canZMove` or `canDynamax`.
 
 ## Testing one handler
 

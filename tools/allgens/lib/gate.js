@@ -103,6 +103,9 @@ async function main() {
 		const fixed = before ? some.scenarios.map(s => s.t).filter(t => before.failing.has(t) && !failing[t]) : [];
 		const say = (what, list) => (list.length ? `; ${what}: ${list.slice(0, 20).join(', ')}${list.length > 20 ? ` and ${list.length - 20} more` : ''}` : '');
 		console.log(`${set}: ${ran - names.length}/${ran} pass${say(before ? 'newly failing' : 'failing', fresh)}${say('now passing', fixed)}`);
+		const why = {};
+		for (const w of Object.values(failing)) why[w.replace(/ \d+$/, '')] = (why[w.replace(/ \d+$/, '')] || 0) + 1;
+		if (names.length) console.log(`  because: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w === 'write' ? 'another answer' : w} ${n}`).join(', ')}`);
 		bad += fresh.length + fixed.length;
 		known[set] = { engine: commit, file: file.sha, ran, date: new Date().toISOString().slice(0, 10), failing: names.length === ran ? 'all' : names.join(' ') };
 	}

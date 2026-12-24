@@ -116,3 +116,7 @@ pub fn triattack_secondary_g2(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= fb4614df condition:toxic.onSourceInvulnerability
+pub fn toxic_source_invulnerability(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.m != NOMV && a.source == b.state.owner { Val::ZERO } else { Val::U }
+}

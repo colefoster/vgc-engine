@@ -130,8 +130,8 @@ const MACHINERY = {
 		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit']];
 		const wrong = cases.find(([right, got]) => right !== got);
 		if (wrong) return `${wrong[1]} count, not ${wrong[0]}: ${wrong[2]}`;
-		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', 'x', '--sets', ''], { encoding: 'utf8' });
-		return none.status ? null : 'the gate passes without running anything';
+		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', process.execPath, '--sets', 'gen1', '--match', 'move:nosuchmove'], { encoding: 'utf8' });
+		return none.status && /no scenario ran/.test(none.stderr) ? null : 'the gate passes without running anything';
 	},
 	'recording handlers changes nothing Showdown writes': async row => {
 		const run = handlers => scratch(async dir => {
@@ -236,7 +236,7 @@ async function run(rows, games) {
 		say(d && caught(d), `planted fault '${fault}': ${d ? d.bucket : 'not caught'}`);
 	}
 	for (const [name, check] of Object.entries(MACHINERY)) {
-		const wrong = await check(id);
+		const wrong = await (async () => check(id))().catch(e => `it threw: ${e.message}`);
 		say(!wrong, `${name}${wrong ? `: ${wrong}` : ''}`);
 	}
 	if (bad) throw new Error(`${bad} checks failed`);

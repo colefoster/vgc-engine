@@ -192,6 +192,7 @@ impl Battle {
         }
         self.set_species(p, k.species, true);
         let types = self.own_types(t);
+        let types = self.vol(t, cn::ROOST).map_or(types, |s| Types::from_d(s.d));
         self.set_type(p, types, true);
         let ally = self.is_ally(p, t);
         // `this.ppUps[i] || 0`: those of the user's own moves.
@@ -640,6 +641,10 @@ impl Battle {
         self.pm(t).ability = a;
         self.pm(p).ability_state = self.init_state(b, p);
         self.pm(t).ability_state = self.init_state(a, t);
+        self.pm(p).volatile_staleness = 0;
+        if !self.is_ally(p, t) {
+            self.pm(t).volatile_staleness = 2;
+        }
         self.touch();
         if self.gen_ > 3 {
             self.single(ev::START, pre::ON, Eff::ab(a), self.aref(t), t, NONE, Fx::NONE, Val::U);

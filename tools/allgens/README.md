@@ -19,7 +19,7 @@ $A coverage gen9singles-dev-uniform-0
 $A selfcheck                               # prove the comparer
 $A probe gen9singles --count 500 --want ability:trace,move:surf   # games that lean on something; never a score
 $A probe gen7singles --count 500 && $A handlers gen7singles-probe-mechanics-0   # Showdown code that never ran
-$A scenarios gate gen9singles              # run the recorded scenarios
+$A scenarios gate gen9                     # run the recorded scenarios
 $A scenario gen9singles ability:trace      # one scenario next to Showdown
 $A clean                                   # shrink .cache/allgens; --all empties it
 ```
@@ -33,10 +33,7 @@ or `--plain` (no shiny Pokemon or cosmetic formes). Look at its misses with `tri
 `batch` and `probe` keep `.cache/allgens` under 300 MB. Saved misses of old batches go first, and `replay` makes any
 game of a batch again.
 
-Final batches (`--space final`) are for the Oracle PM. The tool refuses a seed range that was ever taken, an engine built
-from uncommitted code or other dex data, and an uncommitted tool. The keys of a final's games hold a salt drawn when its
-range is taken, so nobody can play them before. Its causes are not printed. Opening them with `triage`, `show` or `replay`
-marks the batch `read`, and the row then needs new seeds.
+With `--where unraid` the games are played in a container there. Every run has its own name and folder, and removes them.
 
 `build` exports one commit with `git archive` into an empty folder and builds it in a target folder of its own, so an engine
 is what its `engine.json` says. An engine is named after the last commit that changed what the build reads. Long jobs on
@@ -44,7 +41,7 @@ the Mac ask `harvest bot-check` and wait for `/tmp/sp_heavy.lock`.
 
 ## What counts as a pass
 
-A row has two parts. Each needs 20,000 games on unread seeds with at most 12 misses, and the row needs both:
+A row has two parts, and each needs a final of its own: 20,000 games on unread seeds with at most 12 misses.
 
 - **uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and each slot's choice
   is uniform over everything Showdown accepts: every move with every target and mechanic, and every switch. These games
@@ -52,8 +49,25 @@ A row has two parts. Each needs 20,000 games on unread seeds with at most 12 mis
 - **mechanics:** teams lean on items that go with the species, and players use each mechanic at a set rate (`RATES`).
   Uniform games rarely get to a Mega or a Z-Move, because the stone or crystal has to be on the right Pokemon.
 
-It also needs a passing scenario for every legal move and ability, and all of it on one engine commit. Every game asked for
-counts; one that crashed, timed out, was refused, or that the tool failed on is a miss.
+On the same engine commit the row also needs the full test suite (`tests`) and, for every legal move and ability, a passing
+scenario in which it had its effect. The tool, the pool and Showdown's build have to be today's. Every game asked for
+counts; one that crashed, timed out, was refused, or that the tool failed on is a miss. A later development batch below
+the bar turns the row to `regressed`, if its engine includes the one that passed, until a clean one of 20,000 games.
+
+### Finals
+
+`lib/finals.js` has the rules. They are for the Oracle PM (`batch ROWS --space final --count 20000`).
+
+- There is one final for each row, part and engine commit. It can't be voided, and the scoreboard lists every one ever
+  opened with its attempt number.
+- After a final that failed, was read or never finished, the next needs a newer engine commit with changes in `crates/`,
+  and before it a development batch of 20,000 games on that commit with at most 12 misses.
+- A final that broke or was cut off can be finished: `finish BATCH` plays the same games on the same engine.
+- A final that passed can be played again on its engine once the tool, the pool or Showdown's build has changed. Then all
+  finals on that engine have to pass.
+- The engine has to come from a clean commit with the known dex data, and the tool has to be committed.
+- The keys of its games hold a salt drawn when its range is taken, so nobody can play them before.
+- Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`.
 
 ## Rows
 
@@ -110,12 +124,23 @@ not enough.
 
 ## Scenarios
 
-`scenarios/<row>.jsonl.gz` has short battles recorded from Showdown, at least one for each legal move and ability that can
-be used, plus more for the handlers those did not show. `scenarios mine` finds them: it plays small random games around
-the target and keeps the shortest of the first three in which `handlers.js` saw it take effect. Each stores the teams,
-the choices and a hash of Showdown's answer to every write.
+`scenarios/<set>.jsonl.br` has short battles recorded from Showdown, at least one for each legal move and ability that can
+be used, plus more for the handlers those did not show. Rows on one mod share a set (`scenarioSets` in `rows.json`):
+a target is looked for in singles first, then in doubles. `scenarios mine` plays small random games around the target and
+keeps the shortest of the first three in which `handlers.js` saw it take effect. Each scenario has the teams, the choices
+and a hash of Showdown's answer to every write. How good it is (`p`):
 
-`lib/gate.js` runs them on an engine without Showdown. It fails when a scenario changes from what
-`docs/accuracy/scenarios.json` records, in either direction; `--update` records the new state. `docs/accuracy/SCENARIOS.md`
-lists, for each row, what passes, what fails and what has no scenario. Rows with the same mod and game type share a file
-(`scenariosFrom`). Mine again after moving the Showdown pin.
+- 3: the move worked and its own code had an effect, or the ability's code did
+- 2: the move worked, but its own code had no effect that could be seen
+- 1: the move was only seen to fail, or the ability was there and nothing came of it. This never counts as passing.
+
+`lib/gate.js` runs them on an engine without Showdown:
+
+```sh
+node tools/allgens/lib/gate.js --engine <vgc> --sets gen4 --match move:surf
+```
+
+It fails when a scenario changes from what `docs/accuracy/scenarios.json` records, in either direction. `--update` records
+the new state with the engine commit and the hash of the scenario file; a record for another file counts for nothing.
+`--engine showdown` checks the recordings themselves. `docs/accuracy/SCENARIOS.md` lists, for each row, what passes, what
+fails and what has no scenario. Mine again after moving the Showdown pin.

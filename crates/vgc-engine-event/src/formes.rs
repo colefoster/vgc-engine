@@ -228,6 +228,10 @@ impl Battle {
             }
             struggle &= s.disabled != 0;
             r.z[n] = self.z_move(s.id, p, true);
+            // A copied Hidden Power is looked up by its full name, which has the type.
+            if s.id == mv::HIDDENPOWER && s.virtual_ && i.z_from == 0 {
+                r.z[n] = if k.hp_type == i.z_type { by_type(&Z_MOVES, k.hp_type) } else { 0 };
+            }
             one |= r.z[n] != 0;
         }
         r.can_z = one && !struggle;

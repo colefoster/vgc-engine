@@ -11,14 +11,34 @@ const read = f => {
 	return lines.get(f);
 };
 
+/** Handlers with a function that still stops the game somewhere: hash -> where and what for. */
+const partial = new Map();
+
 /** Handler marks (`//= hash effect.callback`) in the crate's handler files. */
 function ported(crate) {
 	const out = new Map();
+	partial.clear();
 	const walk = d => {
 		for (const e of fs.readdirSync(d, { withFileTypes: true })) {
 			const f = path.join(d, e.name);
 			if (e.isDirectory()) walk(f);
-			else if (f.endsWith('.rs')) (read(f) || []).forEach((l, i) => { const m = /^\/\/= ([0-9a-f]{8})\b/.exec(l); if (m) out.set(m[1], `${path.relative(crate, f)}:${i + 1}`); });
+			else if (f.endsWith('.rs')) {
+				let marks = [];
+				let body = false;
+				(read(f) || []).forEach((l, i) => {
+					const m = /^\/\/= ([0-9a-f]{8})\b/.exec(l);
+					if (m) {
+						if (body) [marks, body] = [[], false];
+						marks.push(m[1]);
+						out.set(m[1], `${path.relative(crate, f)}:${i + 1}`);
+						return;
+					}
+					if (/^(pub )?fn /.test(l)) body = true;
+					if (l === '}') [marks, body] = [[], false];
+					const stop = /\.stop\("not ported: ([^"]*)/.exec(l);
+					if (stop) marks.forEach(h => partial.set(h, `${path.relative(crate, f)}:${i + 1}  ${stop[1]}`));
+				});
+			}
 		}
 	};
 	walk(path.join(crate, 'src/handlers'));
@@ -134,6 +154,7 @@ function run(hashes, { has, val, arg, PS, CRATE }) {
 		// Gen 9 only shares; it is not counted.
 		const n = r => r.gens.filter(g => g < 9).length;
 		list.sort((a, b) => n(b) - n(a) || (a.users[0] < b.users[0] ? -1 : 1));
+		for (const r of rows.filter(x => partial.has(x.hash) && x.gens.some(g => g < 9) && (!gen || x.gens.includes(gen)))) console.log(`PARTIAL ${r.hash}  ${names(r)}  ${partial.get(r.hash)}`);
 		for (const r of list) {
 			const row = [r.hash, n(r), range(r.gens.filter(g => g < 9)), names(r), r.loc.at, home(r.users[0], r.loc.table).replace('src/handlers/', ''), r.done ? 'ported' : owner(r)];
 			console.log(has('--tsv') ? row.join('\t') : `${row[0]}  ${row[1]} gens ${`(${row[2]})`.padEnd(6)}  ${row[3].padEnd(56)} ${row[4].padEnd(36)} ${row[5]}${row[6] ? `  [${row[6]}]` : ''}`);

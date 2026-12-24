@@ -685,6 +685,7 @@ pub fn twoturnmove_end(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= bb4b3443 condition:twoturnmove.onLockMove
+//= 87489e4b condition:partialtrappinglock.onSemiLockMove
 pub fn twoturnmove_lock_move(b: &mut Battle, _: &Args) -> Val {
     Val::E(Eff::mv(b.st().mv))
 }
