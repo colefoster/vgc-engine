@@ -10218,6 +10218,13 @@ self.trigger_emergency_exits();
             if outgoing_idx != team_index as usize {
                 s.team[outgoing_idx].boosts = [0; 7];
             }
+            // clearVolatile's setSpecies caches the leaver's raw Speed, which it comes
+            // back with until its insertChoice (sim/pokemon.ts setSpecies).
+            #[cfg(feature = "ps-rng")]
+            if outgoing_idx < 6 {
+                let spe = s.team[outgoing_idx].stats.spe as i64;
+                self.ps_speed_cache[side as usize][outgoing_idx] = spe;
+            }
             // A Baton-Passed partiallytrapped volatile keeps its
             // effectState.sourceEffect (sim/pokemon.ts copyVolatileFrom), so
             // the receiver's residual still names the binding move.
