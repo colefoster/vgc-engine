@@ -6,6 +6,12 @@ one Rust function for each distinct handler *source text*. Generations and effec
 
 ## Interface changes (newest first)
 
+- **2026-12-24, moves T to Z.** Shared helpers in `handlers/util.rs`: `try_take` (`takeItem` where refused and no item differ), `guarded` (Wide
+  and Quick Guard's line), `persistent_duration`, and `pledge_prepare`, `pledge_combine`, `pledge_power`. `t::swap_items(b, a, name)` is Trick and
+  Switcheroo. All three pledges are done, in `f.rs`, `g.rs` and `w.rs`.
+- `b.m(m).self_chance` is `move.self.chance` and `b.m(m).off_stat` is `move.overrideOffensiveStat`: change those, not the move's data.
+- `b.run_immunity_to(p, type)` is `runImmunity(type)`. A queued action's `source_effect` now reaches `run_move` as its source.
+- `cargo test --test engine_ids` checks the ids Showdown's engine code names. After a new Showdown pin: `engine-ids.cjs --write`.
 - **2026-12-24, Core stage 2.** Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, forme changes, Parental Bond, Dragon Darts,
   Illusion and the scripts of gens 1-3 are in. In `formes.rs`:
   - `b.forme_change(p, species, source, permanent, message)`; `Fx::NONE` as source means `this.effect`. `b.species(p)` is `pokemon.species`,
@@ -21,8 +27,7 @@ one Rust function for each distinct handler *source text*. Generations and effec
 - `ModifySecondaries`: the list is `b.secs`. Change it there (`b.secs.retain(..)`) and return `Val::S`; there is no `Val::S(list)` any more.
 - `b.slot_name(p, id)` is `moveSlot.move`, which has the type of a Hidden Power that Transform copied. Forewarn and Anticipation look moves up by it.
 - After you write `item`, `ability`, `status` or `base_species` directly, call `b.touch_poke(p)`. Debug builds stop with "stale event masks" if you forget.
-- `tests/gate` holds whole games from the wide pool, input log included. `tools/event-core/engine-ids.cjs` lists ids that Showdown's engine code
-  names and this core does not. `--todo` marks a handler that still stops the game somewhere as `PARTIAL`.
+- `tests/gate` holds whole games from the wide pool, input log included. `--todo` marks a handler that still stops the game somewhere as `PARTIAL`.
 
 ## The loop
 
