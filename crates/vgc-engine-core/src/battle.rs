@@ -2731,6 +2731,19 @@ impl Battle {
         }
     }
 
+    /// A side guard's line for the second foe of a spread status move; false without one.
+    #[inline(never)]
+    fn p_other_foe_blocked(&mut self, side: SideRef, first: u8, guard: &str) -> bool {
+        let mut both = false;
+        for s in first + 1..self.format().active_count() as u8 {
+            if self.side(side).active_mon(s as usize).is_some_and(|d| d.is_alive()) {
+                pmon!(self, "-activate", side, s, "|move: {guard}");
+                both = true;
+            }
+        }
+        both
+    }
+
     /// The hit loop's end (data/mods/champions/scripts.ts:547): its
     /// faintMessages, then each new faint's Faint event.
     #[inline(always)]
@@ -17658,14 +17671,7 @@ self.trigger_emergency_exits();
                     pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
                     if m.target == 6 {
                         // Every foe's TryHit answers, and `[spread]` lists nobody.
-                        let mut both = false;
-                        for s in tslot + 1..self.format().active_count() as u8 {
-                            if self.side(tside).active_mon(s as usize).is_some_and(|d| d.is_alive()) {
-                                pmon!(self, "-activate", tside, s, "|move: Quick Guard");
-                                both = true;
-                            }
-                        }
-                        if both {
+                        if self.p_other_foe_blocked(tside, tslot, "Quick Guard") {
                             self.p_attr("[spread] ");
                         }
                     }
@@ -17884,14 +17890,17 @@ self.trigger_emergency_exits();
             };
             if cs_blocked {
                 // craftyshield onTryHit (data/moves.ts craftyshield condition).
-                if self.plog() {
-                    let opp = actor_side.opposing();
-                    let ts = match target {
-                        Some(t) if t.side == opp => t.slot,
-                        _ => (0..self.format().active_count() as u8).find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive())).unwrap_or(0),
-                    };
-                    pmon!(self, "-activate", opp, ts, "|move: Crafty Shield");
+                let opp = actor_side.opposing();
+                let (cside, ts) = match target {
+                    Some(t) if m.target != 6 => (t.side, t.slot),
+                    _ => (opp, (0..self.format().active_count() as u8).find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive())).unwrap_or(0)),
+                };
+                pmon!(self, "-activate", cside, ts, "|move: Crafty Shield");
+                if m.target == 6 && self.p_other_foe_blocked(cside, ts, "Crafty Shield") {
+                    self.p_attr("[spread] ");
                 }
+                // NOT_FAIL, like Protect.
+                self.status_quick_guarded = true;
                 return;
             }
         }
@@ -24894,6 +24903,7 @@ self.trigger_emergency_exits();
         // runEvent('TryHit', targets) sorts every target's handlers by priority
         // first (sim/battle.ts compareLeftToRightOrder): Psychic Terrain / Wide Guard (4),
         // Protect (3), Magic Bounce / Overcoat / Sap Sipper (1), then the rest, each across the targets.
+        let mut guarded = 0;
         for pass in 0..4u8 {
             for (i, &(ts, tsl)) in tgts.iter().enumerate() {
                 if !hit[i] {
@@ -24920,14 +24930,16 @@ self.trigger_emergency_exits();
                 }
                 if m.blocked_by_protect && self.side(ts).conditions.wide_guard_this_turn {
                     hit[i] = false;
+                    guarded += 1;
                     pmon!(self, "-activate", ts, tsl, "|move: Wide Guard");
                 } else if terrain_stops {
                     hit[i] = false;
                     pmon!(self, "-activate", ts, tsl, "|move: Psychic Terrain");
                 } else if m.blocked_by_protect && t.protect_stops(m) {
                     hit[i] = false;
+                    guarded += 1;
                     pmon!(self, "-activate", ts, tsl, "|move: Protect");
-                } else if breaks {
+                } else if breaks && t.effective_item_id() != data::item_id::ABILITYSHIELD {
                 } else if ab == data::ability_id::MAGICBOUNCE && m.is_reflectable && !self.status_bounced && t.semi_invuln == 0 {
                     // magicbounce onTryHit (data/abilities.ts:2440-2448): useMove against the
                     // source, which for a spread move means all the holder's foes. This
@@ -24969,6 +24981,11 @@ self.trigger_emergency_exits();
                     pmon!(self, "-immune", ts, tsl, "|[from] ability: Overcoat");
                 }
             }
+        }
+        // Wide Guard and Protect return NOT_FAIL: with every target behind them the move
+        // neither hit nor failed (sim/battle-actions.ts trySpreadMoveHit).
+        if guarded > 0 && guarded == tgts.len() {
+            self.status_quick_guarded = true;
         }
         for (i, &(ts, tsl)) in tgts.iter().enumerate() {
             if !hit[i] {
