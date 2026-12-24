@@ -18811,6 +18811,10 @@ self.trigger_emergency_exits();
         if disguise_triggered {
             self.disguise_hit_this_move = true;
             self.zero_hit_this_move = true;
+            // The hit's own Hit event still runs (data/moves.ts focuspunch onHit).
+            if let Some(d) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                d.lost_focus = true;
+            }
         }
         disguise_triggered
     }
