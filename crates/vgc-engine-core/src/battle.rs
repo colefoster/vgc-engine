@@ -31983,9 +31983,11 @@ self.trigger_emergency_exits();
                     }
                 }
                 self.spread_status_finish(actor_side, actor_slot, &tgts[..k], &hit, &res);
-                for i in 0..k {
-                    if res[i] == SpreadHit::True {
-                        crate::item::try_consume_persim_berry(self, tgts[i].0, tgts[i].1);
+                // The Update runs the actives by Speed (sim/battle.ts eachEvent).
+                let (order, n) = self.update_event_order();
+                for &(s, sl) in &order[..n] {
+                    if (0..k).any(|i| tgts[i] == (s, sl) && res[i] == SpreadHit::True) {
+                        crate::item::try_consume_persim_berry(self, s, sl);
                     }
                 }
             }
