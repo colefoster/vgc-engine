@@ -261,6 +261,15 @@ impl Battle {
         }
     }
 
+    /// illusion onDamagingHit: a holder that Mega Evolved in disguise has another
+    /// ability, and keeps the disguise (sim/pokemon.ts formeChange).
+    #[inline(always)]
+    pub(crate) fn p_illusion_hit(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.illusion != 255 && m.ability_id == crate::data::ability_id::ILLUSION) {
+            self.p_illusion_break(side, slot);
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_illusion_break_cold(&mut self, side: SideRef, slot: u8) {

@@ -8492,14 +8492,15 @@ self.trigger_emergency_exits();
             return;
         }
         let slot = actor_slot as usize;
-        let (item_id, species_id, alive) = match self.side(side).active_mon(slot) {
-            Some(m) => (m.item_id, m.species_id, m.is_alive() && m.can_mega_evolve),
+        // canMegaEvo reads baseSpecies: a transformed mon Mega Evolves out of its copy.
+        let (item_id, own_species, alive) = match self.side(side).active_mon(slot) {
+            Some(m) => (m.item_id, m.mega_check_species(), m.is_alive() && m.can_mega_evolve),
             None => return,
         };
         if !alive {
             return;
         }
-        let Some(stone) = crate::pokemon::mega_stone_of(item_id, species_id) else {
+        let Some(stone) = crate::pokemon::mega_stone_of(item_id, own_species) else {
             return;
         };
         let mega_species = stone.mega_species_id;
@@ -8514,7 +8515,9 @@ self.trigger_emergency_exits();
         // `-mega` (data/mods/champions/scripts.ts:68-93).
         self.p_permanent_forme(side, actor_slot, mega_species);
         if self.plog() {
-            let base = crate::battle_protocol::base_species_name(mega_species);
+            // apparentSpecies: under an Illusion, the species shown.
+            let shown = self.side(side).active_mon(slot).and_then(|m| self.side(side).team.get(m.illusion as usize));
+            let base = shown.map_or_else(|| crate::battle_protocol::base_species_name(mega_species), |d| crate::battle_protocol::details_species_name(d.species_id));
             pmon!(self, "-mega", side, actor_slot, "|{base}|{}", crate::battle_protocol::item_name(item_id));
         }
         // formeChange -> setSpecies caches the forme's raw Speed stat
@@ -8531,6 +8534,17 @@ self.trigger_emergency_exits();
         // clear any transient override (e.g. a prior Skill Swap) so the mega
         // ability is the live one.
         if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
+            if let Some(mut base) = m.transform_base {
+                // formeChange(isPermanent) changes the baseSpecies and baseAbility the
+                // mon goes back to; the copied moves stay (sim/pokemon.ts formeChange).
+                if m.set_ability_id == u16::MAX {
+                    m.set_ability_id = base.ability_id;
+                }
+                base.species_id = mega_species;
+                base.ability_id = mega_ability;
+                base.stats = m.stats;
+                m.transform_base = Some(base);
+            }
             m.set_permanent_ability(mega_ability);
             // formeChange -> setSpecies -> setType(species.types, true) drops a
             // Protean / Color Change retype (sim/pokemon.ts:1392), and
@@ -13133,7 +13147,7 @@ self.trigger_emergency_exits();
                     self.p_damage(tside, tslot, "");
                 }
                 // illusion onDamagingHit (data/abilities.ts).
-                self.p_illusion_break(tside, tslot);
+                self.p_illusion_hit(tside, tslot);
                 // Printed at the hit loop's end (p_loop_end), after its faints.
                 if self.plog() && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp == 0) {
                     if let Some(l) = self.protocol.log_mut() {
@@ -18637,7 +18651,7 @@ self.trigger_emergency_exits();
             // Illusion's onDamagingHit has no order, so the disguise still
             // names the holder in Rocky Helmet's line (data/abilities.ts illusion).
             if lost_hp {
-                self.p_illusion_break(tside, tslot);
+                self.p_illusion_hit(tside, tslot);
             }
             if !order1
                 && crate::ability::damaging_hit_has_handler(

@@ -2032,11 +2032,13 @@ impl Pokemon {
     /// Trick ...): a Mega Stone this mon Mega Evolves with, or has Mega
     /// Evolved with. PS data/items.ts mega stones `onTakeItem`: blocked when
     /// the holder's species is a key or a value of `item.megaStone`.
+    /// It reads baseSpecies: a transformed mon's own species counts.
     pub fn holds_own_mega_stone(&self) -> bool {
+        let own = self.mega_check_species();
         self.item_id != u16::MAX
             && data::MEGA_STONES.iter().any(|m| {
                 m.item_id == self.item_id
-                    && (m.base_species_id == self.species_id || m.mega_species_id == self.species_id)
+                    && (m.base_species_id == own || m.mega_species_id == own)
             })
     }
 
