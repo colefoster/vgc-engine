@@ -17937,6 +17937,14 @@ self.trigger_emergency_exits();
                 if let Some(a) = self.side_mut(b_side).active_mon_mut(b_slot as usize) {
                     a.last_called_move = move_id;
                 }
+                // throatchop onModifyMove stops a bounced sound move (data/moves.ts throatchop).
+                if m.is_sound && self.side(b_side).active_mon(b_slot as usize).is_some_and(|a| a.throat_chop_turns() > 0) {
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.flush_pending_move();
+                    }
+                    pmon!(self, "cant", b_side, b_slot, "|move: Throat Chop");
+                    return;
+                }
                 // onTryHit's `this.actions.useMove(newMove, target, {target:
                 // source})`: the holder's own `|move|` line (data/abilities.ts
                 // magicbounce; sim/battle-actions.ts useMoveInner).
