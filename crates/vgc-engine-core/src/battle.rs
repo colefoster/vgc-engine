@@ -9916,7 +9916,6 @@ self.trigger_emergency_exits();
                 self.ps_shift_speed_pending |= bit;
             }
         }
-        self.healing_wish_swap(side, actor_slot);
         if let Some(l) = self.protocol.log_mut() {
             l.hold_for = None;
         }
@@ -10332,6 +10331,8 @@ self.trigger_emergency_exits();
             return;
         }
         self.hazards_pending &= !bit;
+        // healingwish's onSwitchIn is a runSwitch handler too, ahead of the hazards.
+        self.healing_wish_swap(side, actor_slot);
         // No hazard on the side: each handler below would return at once.
         let c = &self.side(side).conditions;
         if !c.stealth_rock && c.spikes_layers == 0 && c.toxic_spikes_layers == 0 && !c.sticky_web {
