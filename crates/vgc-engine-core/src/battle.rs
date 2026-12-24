@@ -22911,6 +22911,11 @@ self.trigger_emergency_exits();
         }
         if roll > acc {
             self.p_status_miss();
+            // hitStepAccuracy: a missed status move uses Blunder Policy too
+            // (sim/battle-actions.ts hitStepAccuracy).
+            if let Some((us, usl, _, _)) = self.status_acc_pair {
+                crate::item::try_consume_blunder_policy(self, us, usl);
+            }
         }
         roll <= acc
     }
