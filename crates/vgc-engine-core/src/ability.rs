@@ -3318,10 +3318,17 @@ pub(crate) fn on_damaging_hit_parts(
     // or Covert Cloak, and rolls even when the hit knocked the target out
     // (trySetStatus then fails).
     let poison_touch_blocked = battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| {
-        t.effective_ability_id() == data::ability_id::SHIELDDUST || t.effective_item_id() == data::item_id::COVERTCLOAK
+        t.effective_ability_id() == data::ability_id::SHIELDDUST
+            || matches!(t.effective_item_id(), data::item_id::COVERTCLOAK | data::item_id::PROTECTIVEPADS)
     });
+    // checkMoveMakesContact gets (move, target, source) here: the Protective Pads
+    // that count are the target's, not the user's (data/abilities.ts poisontouch,
+    // sim/battle.ts checkMoveMakesContact).
     if attacker_ability_id == data::ability_id::POISONTOUCH
-        && move_makes_contact_from_attacker
+        && (move_makes_contact_from_attacker
+            || (data::MOVES[move_id as usize].makes_contact
+                && battle.side(attacker_side).active_mon(attacker_slot as usize)
+                    .is_some_and(|a| a.effective_item_id() == data::item_id::PROTECTIVEPADS)))
         && !poison_touch_blocked
         && proc_chance(battle, rng, (attacker_side, attacker_slot), attacker_ability_id, 3, 10)
         && target_alive
