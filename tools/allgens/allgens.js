@@ -40,7 +40,8 @@ const HELP = `node tools/allgens/allgens.js <command>
   show BATCH GAME [--full]                   one miss, both sides (marks the batch read)
   replay BATCH GAME --engine DIR             play a game of a batch again, on any engine (marks the batch read)
   inputs FILE --engine DIR                   compare saved games: input logs as ps-fuzz.cjs writes them (no ledger)
-  coverage BATCH [--all]                     what the batch exercised and never did
+  coverage BATCH [--all] [--publish]         what the batch exercised and never did; --publish writes the names to
+                                             docs/accuracy/never/<row>.json, as scoring a batch does
   clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
   scenarios mine [SETS] [--budget N] [--jobs N] [--where mac|unraid]
@@ -307,7 +308,9 @@ const commands = {
 	coverage() {
 		const id = argv[1];
 		const every = has('all');
+		const publish = has('publish');
 		const { kinds, mechanics } = summarize(id.split('-')[0], readJson(path.join(batchDir(id), 'coverage.json')));
+		if (publish) writeNever(ledger.batches().find(b => b.batch === id), kinds);
 		console.log(`mechanics used: ${Object.entries(mechanics).map(([k, n]) => `${k} ${n}`).join(', ') || 'none'}`);
 		for (const [kind, c] of Object.entries(kinds)) {
 			console.log(`${kind}: ${c.exercised}/${c.legal} exercised${c.onTeams === undefined ? '' : `, ${c.onTeams} on teams`}`);

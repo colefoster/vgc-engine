@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen4doubles-dev-uniform-0",
+  "games": 400,
+  "species": "",
+  "moves": "Twineedle, Head Smash, Soft-Boiled, Comet Punch, Triple Kick, Barrage, Egg Bomb, Tail Glow, Lunar Dance, Hyper Fang, Bone Club, Camouflage, Lovely Kiss, Conversion, Conversion 2, Sharpen, Doom Desire, Sketch, Heal Order, Heart Swap, Luster Purge, Mist Ball, Aeroblast, Attack Order, Defend Order, Rock Wrecker, Sacred Fire, Chatter",
+  "abilities": "Damp, Run Away, Reckless, Plus, Minus, Magma Armor, Illuminate, Sticky Hold, Stench, Suction Cups, Honey Gather, Unburden, Motor Drive",
+  "items": "Deep Sea Scale, Deep Sea Tooth, Full Incense, Heavy Ball, Lure Ball, Lustrous Orb, Moon Ball, Quick Powder, Sport Ball, Charti Berry, Colbur Berry, Cornn Berry, Durin Berry, Hondew Berry, Nomel Berry, Pamtre Berry, Watmel Berry, Old Amber, Soul Dew, Skull Fossil, Rose Incense, Dive Ball, Fire Stone, Hard Stone, Heal Ball, Icy Rock, Luxury Ball, Master Ball, Nest Ball, Rare Bone, Repeat Ball, Shiny Stone, Soft Sand, Timer Ball",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen4doubles-dev-mechanics-0",
+  "games": 400,
+  "species": "",
+  "moves": "Twineedle, Volt Tackle, Submission, Miracle Eye, Jump Kick, Triple Kick, Bind, Dizzy Punch, Shadow Punch, Glare, Poison Tail, Barrage, Egg Bomb, Spike Cannon, Tail Glow, Magma Storm, Karate Chop, Bone Club, Bonemerang, Camouflage, Crush Grip, Sketch, Dark Void, Heal Order, Heart Swap, Needle Arm, Luster Purge, Mist Ball, Aeroblast, Attack Order, Rock Wrecker, Sacred Fire, Chatter",
+  "abilities": "Marvel Scale, Steadfast, Limber, Reckless, Plus, Minus, Magma Armor, Flower Gift, Pickup, Vital Spirit, Stench, Water Veil, Battle Armor, Honey Gather, Unburden, Bad Dreams",
+  "items": "Deep Sea Scale, Fast Ball, Lagging Tail, Light Ball, Love Ball, Lure Ball, Mental Herb, Sport Ball, Babiri Berry, Grepa Berry, Haban Berry, Kebia Berry, Kelpsy Berry, Mail, Pecha Berry, Pomeg Berry, Spelon Berry, Old Amber, Claw Fossil, Dawn Stone, Dusk Ball, Fire Stone, Great Ball, Hard Stone, Leaf Stone, Luxury Ball, Magnet, Moon Stone, Nest Ball, Poison Barb, Rare Bone, Shiny Stone, Thunder Stone, Timer Ball",
+  "formes": "Cherrim-Sunshine"
+ }
+}
