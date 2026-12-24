@@ -18276,8 +18276,9 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        // Crafty Shield — PS data/moves.ts:craftyshield onTryHit (prio 3).
-        if !matches!(m.target, 1 | 12) {
+        // Crafty Shield — PS data/moves.ts:craftyshield onTryHit (prio 3). A side move
+        // runs TryHitSide instead (sim/battle-actions.ts tryMoveHit).
+        if !matches!(m.target, 1 | 8 | 9 | 11 | 12) {
             let cs_blocked = if matches!(m.target, 6) {
                 self.side(actor_side.opposing())
                     .conditions
