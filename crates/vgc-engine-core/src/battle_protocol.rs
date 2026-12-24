@@ -2773,7 +2773,9 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_miss_cold(&mut self, side: SideRef, slot: u8, tside: SideRef, tslot: u8) {
-        let spread = self.status_spread_rolls || self.protocol.log().and_then(|l| l.window.as_deref()).is_some_and(|w| w.n_ranks > 1);
+        // (Dragon Darts at two foes is no `spreadHit`.)
+        let spread = self.status_spread_rolls
+            || self.protocol.log().is_some_and(|l| l.active_move != data::move_id::DRAGONDARTS && l.window.as_deref().is_some_and(|w| w.n_ranks > 1));
         if !spread {
             self.p_attr("[miss]");
         }
