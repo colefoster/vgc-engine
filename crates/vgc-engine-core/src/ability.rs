@@ -396,9 +396,9 @@ fn refresh_paradox_booster_inner(battle: &mut Battle, side: SideRef, slot: u8) {
 /// for Paradox holders — only the holder itself can consume Booster
 /// Energy, so Knock Off / Trick / Bug Bite can't strip it (deferred until
 /// those land).
-fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, slot: u8) {
+pub(crate) fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, slot: u8) {
     let (ability_id, item_id, already_active, is_alive) =
-        match battle.side(side).active_mon(slot as usize) {
+        match battle.side(side).active_mon(slot as usize).filter(|m| m.transform_base.is_none() && m.effective_ability_id() == m.ability_id) {
             Some(m) => (
                 m.ability_id,
                 m.item_id,

@@ -390,6 +390,7 @@ const UPDATE_CURE_ITEMS: [u64; 16] = id_mask([
     data::item_id::LUMBERRY,
     data::item_id::PERSIMBERRY,
     data::item_id::MENTALHERB,
+    data::item_id::BOOSTERENERGY,
 ]);
 
 /// The abilities `on_update_cures` acts on.
@@ -834,6 +835,10 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
     if !m.is_alive() || !(in_mask(&UPDATE_CURE_ITEMS, m.item_id) || in_mask(&UPDATE_CURE_ABILITIES, m.effective_ability_id())) {
         return;
+    }
+    // boosterenergy onUpdate, once the sun or terrain is gone (data/items.ts).
+    if m.item_id == data::item_id::BOOSTERENERGY {
+        crate::ability::try_activate_booster_energy(battle, side, slot);
     }
     // leppaberry onUpdate (data/items.ts).
     on_pp_depleted(battle, side, slot);
