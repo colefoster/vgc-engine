@@ -28883,7 +28883,8 @@ self.trigger_emergency_exits();
         }
         let before = t.boosts;
         self.apply_boosts(side, slot, &deltas[..k], src_side, src_slot);
-        self.after_foe_drop(side, slot, before) > 0
+        // Defiant / Competitive ignore a partner's Gooey (`target.isAlly(source)`).
+        self.after_drop(side, slot, before, side != src_side) > 0
     }
 
     /// The reactions to a foe-sourced stat drop, in PS's order. boost()
