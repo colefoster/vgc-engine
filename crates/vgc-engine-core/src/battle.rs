@@ -21203,7 +21203,7 @@ self.trigger_emergency_exits();
         attacker: &Pokemon,
         target: Option<Target>,
     ) -> ChargeOutcome {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| enc_target(target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
         // Two-turn semi-invulnerable charge moves (Fly / Dig / Dive /
         // Bounce / Phantom Force / Shadow Force). PS handler pattern
         // (data/moves.ts:fly:5894, dig:3578, dive:3737, bounce:1709,
@@ -21427,7 +21427,7 @@ self.trigger_emergency_exits();
         pressure_target: Option<Target>,
         skip_pp_deduct: bool,
     ) {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| enc_target(target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
         // 3. PP cost — ticked even on miss / immunity (PS behavior).
         // Also: Choice items lock the holder into this move slot after
         // a successful invocation (PP-consumption suffices).
@@ -21653,7 +21653,7 @@ self.trigger_emergency_exits();
         target: Option<Target>,
         pending_kind: &[[u8; 2]; 2],
     ) -> MoveIdentityOutcome {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| enc_target(target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
         // Destiny Bond clears the moment its holder executes any move other
         // than Destiny Bond itself — PS data/moves.ts:destinybond condition
         // onBeforeMove (priority -1). Placed AFTER the can-act gates (a
@@ -25419,6 +25419,20 @@ self.trigger_emergency_exits();
             return enc_target(Some(Target { side: side.opposing(), slot: m.ps_resolve_pick - 1 }));
         }
         255
+    }
+
+    /// The `lastMoveTargetLoc` a used move leaves (sim/pokemon.ts moveUsed). A scripted move
+    /// (Counter) keeps resolveAction's foe pick: Instruct repeats it there, without a new draw.
+    fn used_loc(&self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>) -> u8 {
+        #[cfg(feature = "ps-rng")]
+        if target.is_none() && m.target == 14 {
+            let pick = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
+            if pick < 2 {
+                return enc_target(Some(Target { side: side.opposing(), slot: pick }));
+            }
+        }
+        let _ = (side, slot, m);
+        enc_target(target)
     }
 
     /// Stalwart / Propeller Tail keep the Pokémon resolveAction picked for a move
