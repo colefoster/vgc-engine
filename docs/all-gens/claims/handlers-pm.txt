@@ -1,0 +1,5 @@
+# Handlers PM (allgens/handlers), from 2026-12-24: everything gens 3-8 use, but not the forme, Dynamax and Z-Move handlers.
+ability:*
+item:*
+move:*
+condition:*
