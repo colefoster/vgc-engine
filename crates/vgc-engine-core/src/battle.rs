@@ -28281,7 +28281,7 @@ self.trigger_emergency_exits();
                 self.hunger_switch_update(side, slot);
             } else {
                 // whiteherb onResidual, order 29 (data/items.ts whiteherb).
-                crate::item::try_consume_white_herb(self, side, slot);
+                crate::item::white_herb_after_move_now(self, side, slot);
             }
         }
         if g > 0 {
@@ -29928,7 +29928,8 @@ self.trigger_emergency_exits();
     }
 
     pub(crate) fn white_herb_deferred(&self) -> bool {
-        self.defer_white_herb || self.white_herb_move_defer
+        // In the residual it waits for its own handler, order 29.
+        self.defer_white_herb || self.white_herb_move_defer || self.in_residual
     }
 
     /// White Herb's onAnyAfterMove (PS data/items.ts:7699-7701, run by
