@@ -68,11 +68,15 @@ function prepare(row, pool) {
 	return pool;
 }
 
+/** options.force ({ move, ability, item, gmax }) builds the set around those; null when no such set is legal. */
 function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 	const { gen, dex, validator } = row;
-	let anchor = rng.pick(entry.moves);
+	const force = options.force || {};
+	const own = force.move ? entry.moves.filter(m => pool.moves[m[0]] === force.move) : entry.moves;
+	const held = force.ability && entry.abilities.find(a => a[0] === force.ability);
+	let anchor = rng.pick(own);
 	// A signature Z-Move needs one species, move and item at once, so now and then the set is built around it.
-	const signature = gen === 7 && rng.chance(0.25) ? pool.itemData.filter(i => i.zMoveFrom && i.itemUser &&
+	const signature = gen === 7 && !options.force && rng.chance(0.25) ? pool.itemData.filter(i => i.zMoveFrom && i.itemUser &&
 		i.itemUser.some(u => dex.species.get(u).baseSpecies === dex.species.get(entry.name).baseSpecies) && entry.moves.some(m => pool.moves[m[0]] === i.zMoveFrom)) : [];
 	const crystal = signature.length ? rng.pick(signature) : null;
 	if (crystal) anchor = entry.moves.find(m => pool.moves[m[0]] === crystal.zMoveFrom);
@@ -80,21 +84,23 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 	for (let attempt = 0; attempt < 24; attempt++) {
 		const strict = attempt >= 10; // the anchor's witness, with random extra moves
 		const bare = attempt >= 20; // the witness alone, which validated when the pool was built
+		if (strict && held && !force.move) anchor = [held[1], held[2], entry.abilityNames.indexOf(held[0])];
 		const template = entry.templates[anchor[1]];
 		const moves = [...new Set([...must, pool.moves[anchor[0]]])];
 		const others = entry.moves.filter(m => m[1] === 0 || m[1] === anchor[1]).map(m => pool.moves[m[0]]).filter(m => !moves.includes(m));
 		const size = bare ? 0 : Math.max(1, 4 - Math.floor(attempt / 5));
 		while (moves.length < size && others.length) moves.push(...others.splice(rng.int(others.length), 1));
-		const ability = strict ? entry.abilityNames[anchor[2]] : rng.pick(entry.abilities)[0];
+		const ability = held ? held[0] : strict ? entry.abilityNames[anchor[2]] : rng.pick(entry.abilities)[0];
 		let item = '';
 		if (entry.items) item = rng.pick(entry.items);
+		else if (force.item) item = force.item;
 		else if (crystal && !strict) item = crystal.name;
 		else if (pool.items.length && !bare && !rng.chance(0.04)) {
-			const own = rng.chance(0.4) ? relevantItems(row, pool, entry, moves) : [];
-			item = rng.pick(own.length ? own : pool.items);
+			const made = rng.chance(0.4) ? relevantItems(row, pool, entry, moves) : [];
+			item = rng.pick(made.length ? made : pool.items);
 		}
 		if (item && itemsLeft && itemsLeft.has(item)) {
-			if (entry.items) return null;
+			if (entry.items || force.item) return null;
 			continue;
 		}
 		const set = witnessSet(row, entry.name, {}, ability, rng.shuffle(moves), item);
@@ -127,25 +133,32 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 			if (d === 10 && s === 10 && c === 10 && a % 4 >= 2) set.shiny = true;
 		}
 		if (gen === 8) {
-			if (entry.gmax && rng.chance(0.6)) set.gigantamax = true;
+			if (entry.gmax && (force.gmax || rng.chance(0.6))) set.gigantamax = true;
 			set.dynamaxLevel = rng.chance(0.7) ? 10 : rng.int(11);
 		}
 		if (gen === 9 && !row.champions) set.teraType = dex.species.get(entry.name).requiredTeraType || rng.pick(pool.teraTypes);
 		if (attempt >= 5 || rng.chance(0.5)) Object.assign(set, structuredClone(template));
 		if (!validator.validateSet(set, {})) return set;
 	}
+	if (options.force) return null;
 	throw new Error(`${row.id}: ${entry.name} with ${pool.moves[anchor[0]]} is in the pool but no set with it is legal`);
 }
 
+/**
+ * options.want (want.js) draws a wanted mechanic for a team slot with probability options.wantP; options.lead makes the
+ * first slot one. options.size is the team size. None of them is for scoring: games are uniform without them.
+ */
 function randomTeam(row, pool, rng, options) {
+	const size = options.size || 6;
 	for (let tries = 0; tries < 200; tries++) {
 		const team = [];
 		const nums = new Set();
 		const items = row.itemClause ? new Set() : null;
-		for (let guard = 0; team.length < 6 && guard < 500; guard++) {
-			const entry = rng.pick(pool.species);
+		for (let guard = 0; team.length < size && guard < 500; guard++) {
+			const wanted = options.want && ((options.lead && !team.length) || rng.chance(options.wantP || 0)) ? options.want(rng) : null;
+			const entry = wanted ? wanted.entry : rng.pick(pool.species);
 			if (row.speciesClause && nums.has(entry.num)) continue;
-			const set = randomSet(row, pool, rng, entry, items, options);
+			const set = randomSet(row, pool, rng, entry, items, wanted ? { ...options, force: wanted.force } : options);
 			if (!set) continue; // its required item is taken, under Item Clause
 			nums.add(entry.num);
 			if (items && set.item) items.add(set.item);

@@ -11,7 +11,7 @@ const path = require('path');
 const { PIN } = require('./ps.js');
 const { REPO } = require('./rows.js');
 
-const VERSION = 1;
+const VERSION = 2;
 const DIR = process.env.ALLGENS_CACHE || path.join(REPO, '.cache/allgens');
 const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 const all = n => Object.fromEntries(STATS.map(s => [s, n]));
@@ -71,7 +71,7 @@ function templates(row, species) {
 function build(row) {
 	const { dex, validator, gen } = row;
 	const problems = (set) => validator.validateSet(set, {});
-	const allMoves = dex.moves.all().filter(m => m.exists && !m.isNonstandard && !m.isZ && !m.isMax && (m.id !== 'hiddenpower' || m.name === 'Hidden Power') && m.id !== 'struggle');
+	const allMoves = dex.moves.all().filter(m => row.allows(m) && !m.isZ && !m.isMax && (m.id !== 'hiddenpower' || m.name === 'Hidden Power') && m.id !== 'struggle');
 	const moveNames = [];
 	const moveIndex = new Map();
 	const idx = name => {
@@ -81,14 +81,13 @@ function build(row) {
 	const species = [];
 	const rejected = [];
 	for (const s of dex.species.all()) {
-		if (!s.exists || (s.isNonstandard && s.isNonstandard !== 'Past') || s.battleOnly || s.isMega || s.isPrimal || s.name.endsWith('-Gmax')) continue;
-		if (s.isNonstandard) continue;
+		if (!row.allows(s) || s.battleOnly || s.isMega || s.isPrimal || s.name.endsWith('-Gmax')) continue;
 		const abilities = gen <= 2 ? ['No Ability'] : [...new Set(Object.values(s.abilities))];
 		const items = s.requiredItems || [''];
 		const temps = templates(row, s);
 		if (s.id.startsWith('unown') && gen === 2) temps.splice(0, temps.length, { ivs: unownIvs(s.forme || 'A') });
 		// Sketch can copy nearly anything, and the validator is quick to refuse what a species can't learn.
-		const learn = dex.species.getMovePool(s.id);
+		const learn = dex.species.getMovePool(s.id, row.natdex);
 		const candidates = learn.has('sketch') ? allMoves : allMoves.filter(m => learn.has(m.id));
 		if (s.requiredMove) candidates.sort((a, b) => (b.name === s.requiredMove) - (a.name === s.requiredMove));
 		const must = s.requiredMove ? [s.requiredMove] : [];
@@ -158,7 +157,7 @@ function legalItems(row, species, moveNames) {
 		return !validator.validateSet(witnessSet(row, entry.name, entry.templates[t], entry.abilityNames[a], [...new Set([...(entry.must || []), moveNames[m]])], item), {});
 	};
 	const plain = species.filter(s => !s.items && !s.must).slice(0, 3);
-	return dex.items.all().filter(i => i.exists && !i.isNonstandard).filter(i => {
+	return dex.items.all().filter(row.allows).filter(i => {
 		if (plain.some(s => ok(s, i.name))) return true;
 		const own = [...(i.itemUser || []), ...Object.keys(i.megaStone || {}), ...species.filter(s => s.items && s.items.includes(i.name)).map(s => s.name)];
 		return own.some(name => byName.has(name) && ok(byName.get(name), i.name));

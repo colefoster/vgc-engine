@@ -13,20 +13,28 @@ const { ROWS, REPO, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { runGames } = require('./lib/batch.js');
 const ledger = require('./lib/ledger.js');
-const { summarize } = require('./lib/coverage.js');
+const { summarize, summarizeHandlers } = require('./lib/coverage.js');
+const { prepare } = require('./lib/team.js');
+const { gameOptions, wanted } = require('./lib/want.js');
 
 const HELP = `node tools/allgens/allgens.js <command>
 
   build [--src DIR] [--where mac|unraid]     build the engine of a checkout into .cache/allgens/engine/<commit>-<os>
   engines                                    the engines built so far
   pool [ROWS]                                build the legal pools and print their sizes
-  batch ROWS --count N [--space dev|final] [--engine DIR] [--where mac|unraid] [--jobs N] [--from N] [--plain]
+  batch ROWS --count N [--space dev|final] [--engine DIR] [--where mac|unraid] [--jobs N] [--from N] [--handlers]
                                              take a fresh seed range in the ledger, play it and score it
+  probe ROWS --count N [--from N] [--want LIST] [--plain] [--engine DIR] [--jobs N] [--handlers]
+                                             games for finding bugs, never a score and not in the ledger. --want leans on
+                                             mechanics: move:surf,ability:drizzle,item:sitrusberry or any handler name;
+                                             --plain leaves out shiny Pokemon and cosmetic formes
+  handlers BATCH [--called] [--match TEXT]   Showdown effect handlers a --handlers batch never ran (or ran to no effect)
   triage BATCH [--limit N]                   misses by first difference, biggest group first (marks the batch read)
   show BATCH GAME [--full]                   one miss, both sides (marks the batch read)
   replay KEY --engine DIR                    play one game again, e.g. 'gen9singles|dev|17'
   inputs FILE --engine DIR                   compare saved games: input logs as ps-fuzz.cjs writes them (no ledger)
   coverage BATCH [--all]                     what the batch exercised and never did
+  clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
   selfcheck [ROWS] [--games N]               prove the comparer: Showdown against itself, and six planted faults
@@ -129,26 +137,65 @@ const commands = {
 		const from = flag('from');
 		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
 		const engine = findEngine(flag('engine'), where);
-		const plain = has('plain');
+		const handlers = has('handlers');
 		const rows = rowList(argv[1]);
 		const toolDirty = git(REPO, 'status', '--porcelain', '--', 'tools/allgens') !== '';
 		if (space === 'final') {
 			if (engine.dirty) throw new Error('a final score needs an engine built from a clean commit');
 			if (toolDirty) throw new Error('a final score needs tools/allgens committed');
-			if (plain) throw new Error('--plain leaves out legal content; it is for checks only');
+			if (handlers) throw new Error('--handlers instruments Showdown; it is for development batches');
 		}
+		if (argv.length > 2) throw new Error(`batch does not take ${argv.slice(2).join(' ')}`);
 		const opened = [];
 		for (const row of rows) {
 			opened.push(ledger.open({
 				row, space, count, ...(from === undefined ? {} : { from: +from }), showdown: PIN, engine: engine.commit + (engine.dirty ? '-dirty' : ''),
 				engineSha: engine.sha256.slice(0, 12), tool: git(REPO, 'rev-parse', '--short=12', 'HEAD') + (toolDirty ? '-dirty' : ''), pool: loadPool(loadRow(row)).sha,
-				...(plain ? { plain: true } : {}),
+				...(handlers ? { handlers: true } : {}),
 			}));
 		}
 		if (where === 'unraid') runOnUnraid(opened, engine, jobs);
 		else for (const b of opened) await runBatch(b, path.join(engine.dir, 'vgc'), jobs);
 		for (const b of opened) score(b);
 		commands.scoreboard();
+		prune();
+	},
+
+	async probe() {
+		const count = +flag('count', 500);
+		const from = +flag('from', 0);
+		const jobs = +flag('jobs', 6);
+		const engine = findEngine(flag('engine'), 'mac');
+		const want = flag('want');
+		const options = { plain: has('plain'), handlers: has('handlers'), ...(want ? { want: want.split(',') } : {}) };
+		for (const row of rowList(argv[1])) {
+			if (want) {
+				const { problems } = wanted(loadRow(row), prepare(loadRow(row), loadPool(loadRow(row))), options.want);
+				if (problems.length) throw new Error(`${row} can't have ${problems.join(', ')}`);
+			}
+			const id = `${row}-probe-${from}`;
+			const s = await runGames({ row, space: 'probe', from, count, command: [path.join(engine.dir, 'vgc'), 'sim'], dir: batchDir(id), jobs, options });
+			console.log(`${id}: ${s.identical}/${s.games} identical (a probe, not a score)${s.toolErrors ? `, ${s.toolErrors} TOOL ERRORS` : ''}`);
+		}
+		prune();
+	},
+
+	handlers() {
+		const id = argv[1];
+		const [called, match] = [has('called'), flag('match')];
+		const { handlers } = readJson(path.join(batchDir(id), 'coverage.json'));
+		if (!handlers) throw new Error(`${id} was not played with --handlers`);
+		const h = summarizeHandlers(id.split('-')[0], handlers);
+		console.log(`${id}: ${h.total} handlers; ${h.called} ran, ${h.acted} with an effect; ${h.conditions} more of Showdown's own conditions ran`);
+		const list = (called ? h.calledOnly : h.never).filter(x => !match || x.includes(match));
+		console.log(`${called ? 'ran without a visible effect' : 'never ran'} (${list.length}):`);
+		for (const x of list) console.log(`  ${x}`);
+	},
+
+	clean() {
+		if (has('all')) fs.rmSync(CACHE, { recursive: true, force: true });
+		else prune(+flag('to', 0) * 1e6);
+		console.log(`.cache/allgens is ${(size(CACHE) / 1e6).toFixed(0)} MB`);
 	},
 
 	// Inside the unraid container: plays batches the ledger already opened. Not for use by hand.
@@ -204,9 +251,14 @@ const commands = {
 		const known = ledger.batches().find(b => b.row === rowId && b.space === space && b.from <= +n && +n < b.from + b.count);
 		if (known) ledger.markRead(known.batch);
 		const { playGame } = require('./lib/play.js');
-		const { prepare } = require('./lib/team.js');
 		const row = loadRow(rowId);
-		const game = playGame(row, prepare(row, loadPool(row)), key, known && known.plain ? { plain: true } : {});
+		const pool = prepare(row, loadPool(row));
+		// A probe's games depend on its options, so take them from the batch the game was in.
+		const batches = path.join(CACHE, 'batches');
+		const summaries = (fs.existsSync(batches) ? fs.readdirSync(batches) : []).filter(d => d.startsWith(`${rowId}-${space}-`))
+			.map(d => path.join(batches, d, 'summary.json')).filter(f => fs.existsSync(f)).map(readJson);
+		const { options = {} } = summaries.find(x => x.from <= +n && +n < x.from + x.count) || {};
+		const game = playGame(row, pool, key, gameOptions(row, pool, options));
 		const { runEngine } = require('./lib/engine.js');
 		const { compare } = require('./lib/compare.js');
 		const answer = await runEngine(game.writes, [path.join(engine.dir, 'vgc'), 'sim']);
@@ -252,8 +304,7 @@ const commands = {
 	coverage() {
 		const id = argv[1];
 		const every = has('all');
-		const b = ledger.batches().find(x => x.batch === id);
-		for (const [kind, c] of Object.entries(summarize(b.row, readJson(path.join(batchDir(id), 'coverage.json'))))) {
+		for (const [kind, c] of Object.entries(summarize(id.split('-')[0], readJson(path.join(batchDir(id), 'coverage.json'))))) {
 			console.log(`${kind}: ${c.played}/${c.legal} played${c.onTeams === undefined ? '' : `, ${c.onTeams} on teams`}`);
 			if (c.never.length) console.log(`  never: ${(every ? c.never : c.never.slice(0, 40)).join(', ')}${!every && c.never.length > 40 ? ` and ${c.never.length - 40} more` : ''}`);
 		}
@@ -261,7 +312,7 @@ const commands = {
 
 	formats() {
 		const { Battle } = require(path.join(PS_DIR, 'dist/sim/index.js'));
-		const { randomTeam, prepare } = require('./lib/team.js');
+		const { randomTeam } = require('./lib/team.js');
 		const { Rng } = require('./lib/rng.js');
 		const out = ROWS.map(({ id }) => {
 			const row = loadRow(id);
@@ -285,6 +336,29 @@ const commands = {
 	selfcheck: () => require('./lib/selfcheck.js').run(rowList(argv[1] && !argv[1].startsWith('--') ? argv[1] : 'all'), +flag('games', 5)),
 };
 
+const LIMIT = 300e6;
+const size = f => {
+	const s = fs.lstatSync(f, { throwIfNoEntry: false });
+	return !s ? 0 : s.isDirectory() ? fs.readdirSync(f).reduce((n, x) => n + size(path.join(f, x)), 0) : s.size;
+};
+
+/** Deletes what can be made again, cheapest loss first, until the cache fits: saved misses, old batches, old engines, builds. */
+function prune(limit = LIMIT * 0.9) {
+	const oldest = (dir, keep) => (fs.existsSync(dir) ? fs.readdirSync(dir).map(x => path.join(dir, x)) : [])
+		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, keep ? -keep : undefined);
+	const batches = path.join(CACHE, 'batches');
+	const victims = () => [
+		...oldest(batches, limit ? 6 : 0).map(d => path.join(d, 'misses')), path.join(CACHE, 'stage'), ...oldest(batches, limit ? 6 : 0),
+		...oldest(ENGINES, 4), path.join(CACHE, 'target'), ...oldest(batches, 0),
+	];
+	let total = size(CACHE);
+	for (const f of total > limit ? victims() : []) {
+		if (total <= limit) break;
+		total -= size(f);
+		fs.rmSync(f, { recursive: true, force: true });
+	}
+}
+
 function print(r) {
 	const clip = s => (s === null || s === undefined ? '(nothing)' : s.length > 400 ? `${s.slice(0, 400)}…` : s);
 	for (const line of r.context || []) console.log(`      ${clip(line)}`);
@@ -301,7 +375,7 @@ function misses(id) {
 }
 
 async function runBatch(b, vgc, jobs) {
-	const s = await runGames({ row: b.row, space: b.space, from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: b.plain ? { plain: true } : {} });
+	const s = await runGames({ row: b.row, space: b.space, from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: { handlers: b.handlers } });
 	if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
 }
 

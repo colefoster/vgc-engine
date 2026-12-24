@@ -9,20 +9,25 @@ const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
 const { prepare } = require('./team.js');
+const { Recorder } = require('./handlers.js');
+const { gameOptions } = require('./want.js');
 
 const clip = s => (typeof s === 'string' && s.length > 1200 ? `${s.slice(0, 1200)}…` : s);
 
 process.once('message', async ({ rowId, space, command, dir, options }) => {
 	const row = loadRow(rowId);
 	const pool = prepare(row, loadPool(row));
+	const recorder = options.handlers ? new Recorder(row) : null;
+	const settings = { ...gameOptions(row, pool, options), recorder };
 	process.on('message', async ({ games }) => {
 		for (const n of games) {
 			const key = `${rowId}|${space}|${n}`;
 			let rec = { n };
 			let coverage = null;
 			try {
-				const game = playGame(row, pool, key, options);
+				const game = playGame(row, pool, key, settings);
 				coverage = game.coverage.toJSON();
+				if (recorder) coverage.handlers = recorder.take();
 				Object.assign(rec, { turns: game.turns, writes: game.writes.length });
 				if (game.rejected) rec.rejected = game.errors;
 				if (game.crash) {

@@ -16,7 +16,7 @@ const passes = b => b.space === 'final' && b.games >= NEED && b.games - b.identi
 const cell = s => s.replace(/\|/g, '\\|');
 
 function write() {
-	const done = batches().filter(b => b.scored && !b.plain && b.games);
+	const done = batches().filter(b => b.scored && !b.void && b.games && (b.space !== 'final' || b.games >= NEED));
 	const newest = (row, space) => done.filter(b => b.row === row && b.space === space).sort((a, b) => (a.scored < b.scored ? 1 : -1))[0];
 	const lines = [
 		'# Accuracy in every generation', '',

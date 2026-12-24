@@ -29,6 +29,14 @@ Coverage is species, moves, abilities and items actually played in that batch, o
 | Champions Reg M-D VGC | 66.50% | dev | 400 | `fffbaec2` | `2c00b598` | 319/319, 458/520, 211/213, 178/178 | log: \|poke\| differs: 132; log: \|split\| vs \|\|: 1; log: \|move\| differs (Sucker Punch): 1 | 2026-12-24 |
 | Champions Reg M-C BSS | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | 293/293, 444/510, 198/202, 166/166 | log: \|poke\| differs: 124 | 2026-12-24 |
 | Champions Reg M-D BSS | 67.75% | dev | 400 | `fffbaec2` | `2c00b598` | 319/319, 443/520, 209/213, 178/178 | log: \|poke\| differs: 129 | 2026-12-24 |
+| Champions OU | not run | | | | | | | |
+| Champions UU | not run | | | | | | | |
+| Champions Draft | not run | | | | | | | |
+| Champions National Dex | not run | | | | | | | |
+| Champions NatDex Draft | not run | | | | | | | |
+| Champions Doubles OU | not run | | | | | | | |
+| Champions 4v4 Doubles Draft | not run | | | | | | | |
+| Champions 4v4 Doubles UU | not run | | | | | | | |
 
 ## Formats
 
@@ -57,3 +65,11 @@ The exact `formatid` of each row, with Showdown custom rules after `@@@`. `tools
 | Champions Reg M-D VGC | `gen9championsvgc2026regmd` |
 | Champions Reg M-C BSS | `gen9championsbssregmc` |
 | Champions Reg M-D BSS | `gen9championsbssregmd` |
+| Champions OU | `gen9championsou` |
+| Champions UU | `gen9championsuu` |
+| Champions Draft | `gen9championsdraft` |
+| Champions National Dex | `gen9championsnationaldex` |
+| Champions NatDex Draft | `gen9championsnatdexdraft` |
+| Champions Doubles OU | `gen9championsdoublesou` |
+| Champions 4v4 Doubles Draft | `gen9champions4v4doublesdraft` |
+| Champions 4v4 Doubles UU | `gen9champions4v4doublesuu` |

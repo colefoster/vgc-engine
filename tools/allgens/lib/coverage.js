@@ -4,6 +4,7 @@
 //              a move: a |move| line
 //   shown      an ability or item the log named
 'use strict';
+const { universe } = require('./handlers.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
 
@@ -19,7 +20,7 @@ function legal(rowId) {
 	const formes = dex.species.all().filter(s => {
 		if (!s.exists || names.has(s.name)) return false;
 		if (s.name.endsWith('-Gmax')) return gen === 8 && names.has(s.baseSpecies) && !s.gmaxUnreleased || gen === 8 && names.has(s.changesFrom);
-		if (s.isNonstandard) return false;
+		if (!row.allows(s)) return false;
 		if (!(s.battleOnly || s.isMega || s.isPrimal)) return false;
 		const from = [s.battleOnly || s.changesFrom || s.baseSpecies].flat();
 		return from.some(n => names.has(n)) && (!s.requiredItems || s.requiredItems.some(i => itemSet.has(i))) &&
@@ -55,4 +56,15 @@ function summarize(rowId, coverage) {
 	return out;
 }
 
-module.exports = { legal, summarize };
+/** Handler coverage of a batch: { total, called, acted, never, calledOnly } over the row's legal effects. */
+function summarizeHandlers(rowId, { called, acted }) {
+	const all = universe(loadRow(rowId), legal(rowId));
+	return {
+		total: all.length, called: all.filter(h => called[h]).length, acted: all.filter(h => acted[h]).length,
+		never: all.filter(h => !called[h]), calledOnly: all.filter(h => called[h] && !acted[h]),
+		// Statuses, weather and other conditions with their own table entry, which no legal list names.
+		conditions: Object.keys(called).filter(h => h.startsWith('condition:')).length,
+	};
+}
+
+module.exports = { legal, summarize, summarizeHandlers };

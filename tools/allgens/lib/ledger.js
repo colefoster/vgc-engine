@@ -1,6 +1,7 @@
 // docs/accuracy/seeds.jsonl: an append-only list of events. A batch's state is what its events add up to.
 //   open    a seed range was taken, before any game was played
 //   scored  the batch ran; score and coverage. Until someone reads its misses it is unseen
+//   void    the batch never was a score; why says it
 //   read    someone opened its misses (triage or show), so it is a development batch from then on
 'use strict';
 const fs = require('fs');
@@ -21,6 +22,7 @@ function batches() {
 		Object.assign(b, rest);
 		if (event === 'open') b.opened = at;
 		if (event === 'scored') Object.assign(b, { status: b.status === 'read' ? 'read' : 'scored', scored: at });
+		if (event === 'void') b.void = true;
 		if (event === 'read') Object.assign(b, { status: 'read', read: at });
 		out.set(rest.batch, b);
 	}
@@ -32,7 +34,9 @@ function open({ row, space, from, count, ...rest }) {
 	if (!SPACES.includes(space)) throw new Error(`space is dev or final, not ${space}`);
 	if (!(count > 0)) throw new Error('count must be positive');
 	const taken = batches().filter(b => b.row === row && b.space === space);
-	const next = Math.max(0, ...taken.map(b => b.from + b.count));
+	// The first gap that fits.
+	let next = 0;
+	for (const b of taken.sort((a, b) => a.from - b.from)) if (b.from < next + count && next < b.from + b.count) next = b.from + b.count;
 	const start = from ?? next;
 	const clash = taken.find(b => start < b.from + b.count && b.from < start + count);
 	if (clash) throw new Error(`${row} ${space} games ${start}..${start + count - 1} were already used by batch ${clash.batch} (${clash.status}); the next free game is ${next}`);
@@ -48,4 +52,6 @@ function markRead(batch) {
 	return b;
 }
 
-module.exports = { batches, FILE, markRead, open, scored };
+const voided = (batch, why) => append({ event: 'void', batch, why });
+
+module.exports = { batches, FILE, markRead, open, scored, voided };
