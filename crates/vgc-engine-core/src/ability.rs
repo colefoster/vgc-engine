@@ -559,6 +559,21 @@ fn neutralizing_gas_holder(m: &crate::pokemon::Pokemon) -> bool {
         && m.transform_base.is_none()
 }
 
+/// A Neutralizing Gas holder is down and no other gas is up: its End is due.
+#[cold]
+#[inline(never)]
+pub(crate) fn gas_down(battle: &Battle) -> bool {
+    let down = |m: &crate::pokemon::Pokemon| {
+        !m.is_alive()
+            && current_ability(m) == data::ability_id::NEUTRALIZINGGAS
+            && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+            && m.transform_base.is_none()
+    };
+    (battle.p1.any_active(down) || battle.p2.any_active(down))
+        && !battle.p1.any_active(neutralizing_gas_holder)
+        && !battle.p2.any_active(neutralizing_gas_holder)
+}
+
 /// Whether `m`, entering the field, has its (suppressible) ability stopped by an
 /// active Neutralizing Gas, before the switch-in recompute marks it
 /// (sim/pokemon.ts ignoringAbility). `lead` is the slot a lead takes at the start
@@ -639,6 +654,13 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
     let mark = battle.p_faint_event_mark();
     neutralizing_gas_end_inner(battle, side, slot, true);
     battle.p_faint_event_place(mark, side, slot);
+    // The abilities it gave back cure at the Update after the faints.
+    if !battle.p1.is_defeated() && !battle.p2.is_defeated() {
+        let (order, k) = battle.update_event_order();
+        for &(s, sl) in &order[..k] {
+            crate::item::on_update_cures(battle, s, sl);
+        }
+    }
 }
 
 fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, faint: bool) {
@@ -666,14 +688,35 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
     recompute_neutralizing_gas_without(battle, Some((side, slot)));
     battle.sync_weather_terrain_cache();
     // A fainting holder isn't `fainted` before its End: getAllActive has it.
-    let (order, k) = battle.alive_speed_order_with(faint.then_some((side, slot)));
+    // Nor are the ones behind it in the faint queue: their abilities start too.
+    let bit = |s: SideRef, sl: u8| 1u8 << (s as u8 * 2 + sl.min(1));
+    let mut queued = 0u8;
+    if faint {
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..n {
+                if (s, sl) != (side, slot)
+                    && battle.side(s).active_mon(sl as usize).is_some_and(|m| !m.is_alive())
+                    && battle.p_faints_after((side, slot), (s, sl))
+                {
+                    queued |= bit(s, sl);
+                }
+            }
+        }
+    }
+    let (order, k) = battle.alive_speed_order_with(if faint { queued | bit(side, slot) } else { 0 });
     for &(s, sl) in &order[..k] {
         if (s, sl) == (side, slot) {
             continue;
         }
         let Some(m) = battle.side(s).active_mon(sl as usize) else { continue };
         let ab = if m.ability_override != u16::MAX { m.ability_override } else { m.ability_id };
-        if is_unsuppressable_ability(ab) || has_ability_shield(m) || !m.is_alive() {
+        if is_unsuppressable_ability(ab) || has_ability_shield(m) {
+            continue;
+        }
+        if !m.is_alive() {
+            if queued & bit(s, sl) != 0 {
+                start_at_zero_hp(battle, s, sl);
+            }
             continue;
         }
         // unnerve onStart returns once it has announced (abilityState.unnerved).
@@ -681,6 +724,28 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
             continue;
         }
         on_start(battle, s, sl);
+    }
+}
+
+/// onStart of a mon at 0 HP that faintMessages hasn't marked `fainted` yet
+/// (sim/battle.ts faintMessages): Pressure's line, Frisk, even Intimidate's drops.
+#[cold]
+#[inline(never)]
+fn start_at_zero_hp(battle: &mut Battle, side: SideRef, slot: u8) {
+    let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
+    let was = (m.current_hp, m.fainted, m.ability_suppressed);
+    (m.current_hp, m.fainted, m.ability_suppressed) = (1, false, false);
+    m.sync_ability();
+    if let Some(l) = battle.protocol.log_mut() {
+        l.start_at_zero = Some((side as u8, slot));
+    }
+    on_start(battle, side, slot);
+    if let Some(l) = battle.protocol.log_mut() {
+        l.start_at_zero = None;
+    }
+    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        (m.current_hp, m.fainted, m.ability_suppressed) = was;
+        m.sync_ability();
     }
 }
 

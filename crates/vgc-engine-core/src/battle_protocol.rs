@@ -217,7 +217,8 @@ impl Battle {
 
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
-        if self.p_faint_logged(side, idx) {
+        // (A gas's End gives a queued faint its ability back: up again for that long.)
+        if self.p_faint_logged(side, idx) && !self.protocol.log().is_some_and(|l| l.start_at_zero == Some((side as u8, slot))) {
             return format!("p{}: {}", side as u8 + 1, self.p_name(side, idx));
         }
         let tag = slot_tag(side, slot);
@@ -694,6 +695,36 @@ impl Battle {
             return self.ps_speed_cache[side as usize].get(idx).copied().unwrap_or(0);
         }
         self.p_res_speed(side, slot)
+    }
+
+    /// Whether `other`'s `|faint|` printed after `first`'s: it was still in the faint
+    /// queue, not `fainted`, when `first`'s End ran (sim/battle.ts faintMessages).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_faints_after(&self, first: (SideRef, u8), other: (SideRef, u8)) -> bool {
+        let line = |(side, slot): (SideRef, u8)| {
+            let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+            let tag = slot_tag(side, slot);
+            format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx))
+        };
+        let (a, b) = (line(first), line(other));
+        let Some(l) = self.protocol.log() else { return false };
+        // Newest first: the window's lines, then the printed ones, back to the turn's start.
+        let win = l.window.as_deref().into_iter().flat_map(|w| {
+            w.entries.iter().rev().filter_map(|(_, e)| match e {
+                crate::protocol::WinEntry::Line(x) => Some(x.as_str()),
+                _ => None,
+            })
+        });
+        for x in win.chain(l.lines.iter().rev().map(String::as_str)) {
+            if x == b {
+                return true;
+            }
+            if x == a || x.starts_with("|turn|") {
+                return false;
+            }
+        }
+        false
     }
 
     /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line

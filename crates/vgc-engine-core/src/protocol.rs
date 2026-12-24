@@ -356,6 +356,10 @@ pub struct ProtocolLog {
     /// An OHKO move's target went down: `-ohko` follows the hit loop's
     /// resolveFaints (and its `|win|`, when the user went down too).
     pub(crate) ohko_pending: bool,
+    /// The queued faint whose ability a Neutralizing Gas's End is starting.
+    pub(crate) start_at_zero: Option<(u8, u8)>,
+    /// A status move's hit loop landed: its closing Update is still to come.
+    pub(crate) status_loop: bool,
     /// `[side*8 + team index]` bits: a formeRegression applied before the
     /// mon's `|faint|` printed (a residual faint): its `detailschange` is
     /// still owed.
@@ -656,6 +660,8 @@ impl ProtocolLog {
             hit_crit: false,
             hitcount: None,
             ohko_pending: false,
+            start_at_zero: None,
+            status_loop: false,
             faint_regressed: 0,
             loop_ended: false,
             faint_prefix: Vec::new(),

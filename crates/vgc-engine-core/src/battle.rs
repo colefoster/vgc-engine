@@ -1874,16 +1874,17 @@ impl Battle {
         self.flush_foe_boost_copies();
     }
 
-    /// `speedSort(getAllActive())`: the living actives, and `also` although it is down,
+    /// `speedSort(getAllActive())`: the living actives, and the `also` bits
+    /// (side * 2 + slot) although they are down,
     /// fastest first, ties shuffled (PS's selection sort, `order::ps_speed_sort`).
-    pub(crate) fn alive_speed_order_with(&mut self, also: Option<(SideRef, u8)>) -> ([(SideRef, u8); 4], usize) {
+    pub(crate) fn alive_speed_order_with(&mut self, also: u8) -> ([(SideRef, u8); 4], usize) {
         let n_active = self.format().active_count();
         let mut keys = [0i64; 4];
         let mut items = [(SideRef::P1, 0u8); 4];
         let mut n = 0usize;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n_active.min(2) {
-                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive() || also == Some((side, slot as u8))) else { continue };
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive() || also & (1 << (side as usize * 2 + slot)) != 0) else { continue };
                 #[cfg(feature = "ps-rng")]
                 let spe = if !self.rng.is_ps() {
                     None
@@ -19093,7 +19094,16 @@ self.trigger_emergency_exits();
         let attacker_ability = self
             .side(side)
             .active_mon(slot as usize)
-            .map(|a| if a.is_alive() { a.effective_ability_id() } else { u16::MAX })
+            .map(|a| {
+                if !a.is_alive() {
+                    u16::MAX
+                } else if a.ability_suppressed && crate::ability::gas_down(self) && !a.volatiles.has(crate::pokemon::VolatileKind::GastroAcid) {
+                    // The gas's End ran in faintMessages, before AfterFaint (sim/battle.ts).
+                    crate::ability::current_ability(a)
+                } else {
+                    a.effective_ability_id()
+                }
+            })
             .unwrap_or(u16::MAX);
         let amount = length.min(12) as i8;
         match attacker_ability {
