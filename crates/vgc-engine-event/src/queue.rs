@@ -25,7 +25,12 @@ impl Battle {
             let e = Eff::mv(a.mv);
             let mut p = Val::N(d.prio as f64);
             p = self.single(ev::MODIFY_PRIORITY, pre::ON, e, StRef::default(), a.pokemon, t, Fx::NONE, p);
-            p = self.run_event(ev::MODIFY_PRIORITY, a.pokemon, t, Fx::of(e), p);
+            // The queued move is an active move; Prankster marks it.
+            let m = self.new_move(a.mv);
+            self.mm(m).prankster = a.prankster;
+            p = self.run_event(ev::MODIFY_PRIORITY, a.pokemon, t, self.mfx(m), p);
+            a.prankster = self.m(m).prankster;
+            a.prio = if self.gen_ > 5 { p.n0() as i8 } else { d.prio };
             a.priority = p.n0() as f32 + a.fractional;
         }
         a.speed = if a.pokemon == NONE {

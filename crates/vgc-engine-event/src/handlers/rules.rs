@@ -1,12 +1,10 @@
-//! Handlers written on format rules.
+//! Handlers on format rules.
 
-use super::List;
 use super::prelude::*;
 
-pub const H: List = &[(0xd6181949, sleepclause_set_status), (0xdd05f91c, freezeclause_set_status)];
-
+//= d6181949 rule:sleepclausemod.onSetStatus
 /// `onSetStatus(status, target, source)`
-fn sleepclause_set_status(b: &mut Battle, a: &Args) -> Val {
+pub fn sleepclause_set_status(b: &mut Battle, a: &Args) -> Val {
     if b.is_ally(a.source, a.target) || a.relay != Val::E(Eff::cn(cn::SLP)) {
         return Val::U;
     }
@@ -20,7 +18,8 @@ fn sleepclause_set_status(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
-fn freezeclause_set_status(b: &mut Battle, a: &Args) -> Val {
+//= dd05f91c rule:freezeclausemod.onSetStatus
+pub fn freezeclause_set_status(b: &mut Battle, a: &Args) -> Val {
     if b.is_ally(a.source, a.target) || a.relay != Val::E(Eff::cn(cn::FRZ)) {
         return Val::U;
     }

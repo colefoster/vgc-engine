@@ -1,0 +1,29 @@
+//! Handlers on abilities, and on their conditions, by first letter.
+
+pub mod a;
+pub mod b;
+pub mod c;
+pub mod d;
+pub mod e;
+pub mod f;
+pub mod g;
+pub mod h;
+pub mod i;
+pub mod j;
+pub mod k;
+pub mod l;
+pub mod m;
+pub mod n;
+pub mod o;
+pub mod p;
+pub mod q;
+pub mod r;
+pub mod s;
+pub mod t;
+pub mod u;
+pub mod v;
+pub mod w;
+pub mod x;
+pub mod y;
+pub mod z;
+pub mod num;

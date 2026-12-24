@@ -231,6 +231,10 @@ impl Types {
     pub fn has(&self, x: u8) -> bool {
         self.list().contains(&x)
     }
+    /// `types.join('/')`.
+    pub fn join(&self) -> String {
+        self.list().iter().map(|&t| ty::NAMES[t as usize]).collect::<Vec<_>>().join("/")
+    }
     pub fn without(&self, x: u8) -> Types {
         let mut t = Types::default();
         self.list().iter().filter(|&&y| y != x).for_each(|&y| t.push(y));

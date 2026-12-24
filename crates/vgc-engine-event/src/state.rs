@@ -81,14 +81,19 @@ impl<const N: usize> Set<N> {
     pub fn get_mut(&mut self, id: u16) -> Option<&mut EffectState> {
         self.v[..self.n as usize].iter_mut().find(|s| s.id == id)
     }
-    pub fn insert(&mut self, s: EffectState) {
+    /// False when the set is full; the caller reports it (`Battle::fits`).
+    #[must_use]
+    pub fn insert(&mut self, s: EffectState) -> bool {
         if let Some(x) = self.get_mut(s.id) {
             *x = s;
-            return;
+            return true;
         }
-        assert!((self.n as usize) < N, "effect set is full");
+        if self.n as usize == N {
+            return false;
+        }
         self.v[self.n as usize] = s;
         self.n += 1;
+        true
     }
     pub fn remove(&mut self, id: u16) -> bool {
         let n = self.n as usize;
@@ -179,6 +184,13 @@ pub struct Pokemon {
     pub stored: [u16; 5],
     pub speed: f32,
     pub weighthg: u32,
+    /// Hidden Power's type and power.
+    pub hp_type: u8,
+    pub hp_power: u8,
+    pub base_hp: (u8, u8),
+    pub happiness: u8,
+    /// `apparentType`: the types the players were shown.
+    pub apparent: Types,
     pub base_slots: [MoveSlot; 4],
     pub n_base_slots: u8,
     /// The moves after Transform / Mimic; the base moves otherwise.
@@ -286,6 +298,9 @@ pub struct Action {
     /// The pivot move behind a switch.
     pub source_effect: Eff,
     pub priority: f32,
+    /// The move's priority and `pranksterBoosted` as `getActionSpeed` left them on the queued move.
+    pub prio: i8,
+    pub prankster: bool,
     pub fractional: f32,
     pub speed: f32,
 }
@@ -302,6 +317,8 @@ impl Action {
             event: 0,
             source_effect: Eff::NONE,
             priority: 0.0,
+            prio: 0,
+            prankster: false,
             fractional: 0.0,
             speed: 0.0,
         }
@@ -312,18 +329,23 @@ pub const QUEUE: usize = 16;
 #[derive(Clone, Copy, Debug)]
 pub struct Queue {
     pub n: u8,
+    /// An action did not fit; the turn loop stops the battle.
+    pub full: bool,
     pub v: [Action; QUEUE],
 }
 impl Queue {
     pub fn new() -> Queue {
-        Queue { n: 0, v: [Action::new(Ch::Pass, NONE); QUEUE] }
+        Queue { n: 0, full: false, v: [Action::new(Ch::Pass, NONE); QUEUE] }
     }
     pub fn list(&self) -> &[Action] {
         &self.v[..self.n as usize]
     }
     pub fn insert(&mut self, at: usize, a: Action) {
         let n = self.n as usize;
-        assert!(n < QUEUE, "action queue is full");
+        if n == QUEUE {
+            self.full = true;
+            return;
+        }
         self.v.copy_within(at..n, at + 1);
         self.v[at] = a;
         self.n += 1;
@@ -389,7 +411,7 @@ pub struct ActiveMove {
 impl ActiveMove {
     pub fn of(id: u16, d: &MoveData) -> ActiveMove {
         let mut secs = Secs::default();
-        for (i, s) in d.secs.iter().enumerate() {
+        for (i, s) in d.secs.iter().enumerate().take(secs.e.len()) {
             secs.e[i] = (i as u8, s.chance);
             secs.n += 1;
         }

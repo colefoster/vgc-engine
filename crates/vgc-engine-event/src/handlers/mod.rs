@@ -1,30 +1,28 @@
-//! The effects' handlers, one Rust function per distinct Showdown source function. Each is listed with
-//! the hash the generator gives that source (`gen-data.cjs --sources GEN OUT` prints them), so every
-//! generation and effect whose source is the same shares it.
+//! The effects' handlers: one Rust function per distinct Showdown source function, filed by what it is written on.
+//! See docs/all-gens/HANDLERS.md.
+//!
+//! A mark names the source a function ports:
+//! ```text
+//! //= c3d93fd0 ability:intimidate.onStart
+//! pub fn intimidate_start(b: &mut Battle, a: &Args) -> Val {
+//! ```
+//! The hash is of the source text (`gen-data.cjs --show`), so every generation and effect with that source gets the
+//! function. build.rs collects the marks; there is no list to edit.
 
-mod abilities;
-mod conditions;
-mod gen5;
-mod items;
-mod moves;
-mod rules;
+pub mod abilities;
+pub mod conditions;
+pub mod items;
+pub mod moves;
+pub mod rules;
+pub mod util;
 
 use crate::dex::HFn;
-use std::collections::HashMap;
 
-pub type List = &'static [(u32, HFn)];
+/// (source hash, function), sorted.
+pub static REGISTRY: &[(u32, HFn)] = include!(concat!(env!("OUT_DIR"), "/registry.rs"));
 
-pub const FILES: [(&str, List); 6] =
-    [("moves", moves::H), ("abilities", abilities::H), ("items", items::H), ("conditions", conditions::H), ("rules", rules::H), ("gen5", gen5::H)];
-
-pub fn registry() -> HashMap<u32, HFn> {
-    let mut m = HashMap::new();
-    for (file, l) in FILES {
-        for (h, f) in l {
-            assert!(m.insert(*h, *f).is_none(), "{file}: {h:08x} is registered twice");
-        }
-    }
-    m
+pub fn find(hash: u32) -> Option<HFn> {
+    REGISTRY.binary_search_by_key(&hash, |x| x.0).ok().map(|i| REGISTRY[i].1)
 }
 
 /// What most handler files need.
@@ -35,6 +33,7 @@ pub mod prelude {
     pub use crate::ids::{ab, cn, ev, it, mf, mv};
     pub use crate::state::*;
     pub use crate::val::*;
+    pub use super::util::*;
 
     impl Battle {
         /// `this.damage(amount)` on the event's target.

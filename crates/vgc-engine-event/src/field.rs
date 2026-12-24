@@ -150,8 +150,7 @@ impl Battle {
         st.source = source;
         st.source_slot = if source == NONE { 0 } else { self.slot_ix(source) + 1 };
         st.duration = d.duration;
-        self.field.pseudo.insert(st);
-        self.touch();
+        self.put_pseudo(st);
         if let Val::N(n) = self.callback(eff, ev::DURATION_CALLBACK, source, source, fx) {
             if let Some(s) = self.field.pseudo.get_mut(id) {
                 s.duration = n as u8;
@@ -193,8 +192,7 @@ impl Battle {
         st.source = source;
         st.source_slot = if source == NONE { 0 } else { self.slot_ix(source) + 1 };
         st.duration = d.duration;
-        self.sides[s as usize].conds.insert(st);
-        self.touch();
+        self.put_side(s, st);
         let first = self.sides[s as usize].active[0];
         if let Val::N(n) = self.callback(Eff::cn(id), ev::DURATION_CALLBACK, first, source, fx) {
             if let Some(x) = self.sides[s as usize].conds.get_mut(id) {
@@ -238,8 +236,7 @@ impl Battle {
         st.source_slot = if source == NONE { 0 } else { self.slot_ix(source) + 1 };
         st.duration = d.duration;
         st.slot_condition = true;
-        self.sides[s as usize].slot_conds[pos as usize].insert(st);
-        self.touch();
+        self.put_slot(s, pos, st);
         let first = self.sides[s as usize].active[0];
         if let Val::N(n) = self.callback(Eff::cn(id), ev::DURATION_CALLBACK, first, source, fx) {
             if let Some(x) = self.sides[s as usize].slot_conds[pos as usize].get_mut(id) {

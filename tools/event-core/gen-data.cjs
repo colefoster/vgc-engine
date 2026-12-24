@@ -3,28 +3,36 @@
 // abilities, items, conditions, species, type chart and formats, and for every effect its event
 // handlers as [callback, source hash | constant, order, priority, subOrder]. Showdown's own Dex
 // resolves the mod inheritance, so a handler two generations share has one hash.
-//   PS_DIST=<ps>/dist/sim node tools/event-core/gen-data.cjs [gens, default 4]
-//   ... --sources <gen> <out.txt> [ids.json]   the handlers' source text, for porting
-//   ... --count                                unique handler hashes per generation, all gens
-// Output: crates/vgc-engine-event/data/gen<N>.json, crates/vgc-engine-event/src/ids.rs
+//   node tools/event-core/gen-data.cjs                 all data and ids (Showdown: PS_DIST, or ../ps-pin/dist/sim)
+//   ... --todo [--gen N] [--kind move|ability|item|condition|species|rule] [--match TEXT] [--free] [--all] [--tsv]
+//                                                      handlers without a Rust function, most generations first
+//   ... --show HASH|EFFECT...                          source, users, generations and Showdown line of handlers
+//   ... --stub HASH|EFFECT...                          the same as a Rust skeleton, with the file it belongs in
+//   ... --count                                        unique handler hashes per generation
+//   ... --sources GEN OUT.txt                          every handler's source text of one generation
+// Output: crates/vgc-engine-event/data/gen9.json whole, gen8.json to gen1.json as changes to the next newer one
+// (as Showdown's own mods are), and crates/vgc-engine-event/src/ids.rs.
 'use strict';
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-if (!process.env.PS_DIST) throw new Error('set PS_DIST');
-const { Dex, Battle, Teams } = require(path.join(process.env.PS_DIST, 'index.js'));
+const PS_DIST = process.env.PS_DIST || path.join(__dirname, '../../../ps-pin/dist/sim');
+const { Dex, Battle, Teams } = require(path.join(PS_DIST, 'index.js'));
+const ROWS = require('../allgens/rows.json').rows;
 const OUT = path.join(__dirname, '../../crates/vgc-engine-event');
 const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 const dexOf = g => Dex.mod(`gen${g}`);
 
-const hashes = new Map(); // hash -> { src, users }
+const hashes = new Map(); // hash -> { src, users, gens }
+let now = 0; // the generation being read
 const norm = fn => fn.toString().replace(/^\s+/gm, '');
 function hash(fn, user) {
 	const src = norm(fn);
 	const h = crypto.createHash('sha256').update(src).digest('hex').slice(0, 8);
-	const e = hashes.get(h) || { src, users: new Set() };
+	const e = hashes.get(h) || { src, users: new Set(), gens: new Set() };
 	if (e.src !== src) throw new Error(`hash collision ${h}`);
 	e.users.add(user);
+	e.gens.add(now);
 	hashes.set(h, e);
 	return h;
 }
@@ -76,7 +84,7 @@ function move(m) {
 		'ignoreAbility', 'ignoreAccuracy', 'ignoreEvasion', 'ignoreDefensive', 'ignoreOffensive', 'ignoreNegativeOffensive', 'ignorePositiveDefensive',
 		'breaksProtect', 'sleepUsable', 'struggleRecoil', 'mindBlownRecoil', 'chloroblastRecoil', 'hasSheerForceBoost', 'hasCrashDamage', 'overrideOffensivePokemon', 'overrideOffensiveStat',
 		'overrideDefensivePokemon', 'overrideDefensiveStat', 'tracksTarget', 'smartTarget', 'stallingMove', 'thawsTarget', 'multiaccuracy',
-		'stealsBoosts', 'critModifier', 'spreadModifier', 'forceSTAB', 'isZ', 'isMax', 'realMove', 'baseMoveType', 'multihitType', 'isNonstandard', 'callsMove']) put(o, k, m[k]);
+		'stealsBoosts', 'critModifier', 'spreadModifier', 'forceSTAB', 'isZ', 'isMax', 'realMove', 'baseMoveType', 'multihitType', 'isNonstandard', 'callsMove', 'noDamageVariance', 'zMove', 'maxMove']) put(o, k, m[k]);
 	if (m.willCrit === false) o.willCrit = false;
 	if (m.ignoreImmunity !== (m.category === 'Status')) o.ignoreImmunity = m.ignoreImmunity;
 	put(o, 'fl', Object.keys(m.flags));
@@ -93,31 +101,44 @@ function effect(e, user, extra = []) {
 	put(o, 'h', handlers(e, user));
 	return o;
 }
-function conditionIds(dex) {
+/** Conditions of the generation: Showdown's own, those of its moves, abilities and items, and those one of them names. */
+function conditionIds(dex, d) {
 	const ids = new Set(Object.keys(dex.data.Conditions));
-	for (const t of ['Moves', 'Abilities', 'Items']) for (const id in dex.data[t]) if (dex.data[t][id].condition) ids.add(id);
+	for (const [t, o] of [['Moves', d.moves], ['Abilities', d.abilities], ['Items', d.items]]) {
+		for (const id in dex.data[t]) if (dex.data[t][id].condition && id in o) ids.add(id);
+	}
+	const names = e => {
+		for (const k of ['volatileStatus', 'sideCondition', 'slotCondition', 'pseudoWeather', 'terrain', 'weather']) if (e[k]) ids.add(dex.conditions.get(e[k]).id);
+		for (const x of [e.self, e.selfBoost, ...(e.sec || [])]) if (x) names(x);
+	};
+	Object.values(d.moves).forEach(names);
 	for (const x of ['recoil', 'drain', 'strugglerecoil', 'confused', 'trapped', 'fnt', 'skillswap', 'mustrecharge', 'nopp']) ids.add(x);
 	return [...ids];
 }
 function gen(g) {
+	now = g;
 	const dex = dexOf(g);
 	const d = { gen: g, types: [], moves: {}, abilities: {}, items: {}, conditions: {}, species: {}, rules: {}, formats: [] };
 	for (const t of dex.types.all()) d.types.push([t.name, Object.fromEntries(Object.entries(t.damageTaken).filter(([, v]) => v)), t.HPivs]);
-	for (const m of dex.moves.all()) if (m.gen <= g && m.exists) d.moves[m.id] = move(m);
+	for (const key in dex.data.Moves) {
+		// 'hiddenpowerfire' and the like are the client's names for Hidden Power, with its id.
+		const m = dex.moves.get(key);
+		if (m.id === key && m.gen <= g && m.exists) d.moves[key] = move(m);
+	}
 	for (const a of dex.abilities.all()) if (a.gen <= g && g >= 3) d.abilities[a.id] = effect(a, `ability:${a.id}`, ['suppressWeather']);
 	for (const i of dex.items.all()) {
 		if (i.gen > g || g < 2) continue;
-		const o = d.items[i.id] = effect(i, `item:${i.id}`, ['isBerry', 'isGem', 'isChoice', 'isPokeball', 'ignoreKlutz', 'onPlate', 'boosts', 'megaStone', 'zMove', 'isPrimalOrb', 'isNonstandard']);
+		const o = d.items[i.id] = effect(i, `item:${i.id}`, ['isBerry', 'isGem', 'isChoice', 'isPokeball', 'ignoreKlutz', 'onPlate', 'onMemory', 'onDrive', 'boosts', 'megaStone', 'zMove', 'zMoveType', 'zMoveFrom', 'itemUser', 'forcedForme', 'isPrimalOrb', 'isNonstandard']);
 		if (i.fling) o.fling = [i.fling.basePower, i.fling.status || 0, i.fling.volatileStatus || 0, i.fling.effect ? hash(i.fling.effect, `item:${i.id}.fling.effect`) : 0];
 		if (i.naturalGift) o.ng = [i.naturalGift.basePower, i.naturalGift.type];
 	}
-	for (const id of conditionIds(dex)) {
+	for (const id of conditionIds(dex, d)) {
 		const c = dex.conditions.getByID(id);
 		const o = d.conditions[id] = effect(c, `condition:${id}`);
 		if (c.effectType !== 'Condition') o.et = c.effectType;
 	}
 	for (const s of dex.species.all()) {
-		if (s.gen > g || !s.exists || (s.isNonstandard && !['Past', 'Unobtainable'].includes(s.isNonstandard))) continue;
+		if (s.gen > g || !s.exists || (s.isNonstandard && !['Past', 'Unobtainable', 'Gigantamax'].includes(s.isNonstandard))) continue;
 		const o = d.species[s.id] = { n: s.name, num: s.num, t: s.types, b: Object.values(s.baseStats), w: s.weighthg };
 		put(o, 'g', s.gender);
 		if (s.baseSpecies !== s.name) o.bs = s.baseSpecies;
@@ -125,6 +146,13 @@ function gen(g) {
 		put(o, 'uh', s.unreleasedHidden);
 		put(o, 'nfe', s.nfe);
 		put(o, 'mhp', s.maxHP);
+		for (const k of ['forme', 'baseForme', 'otherFormes', 'requiredItem', 'requiredItems', 'requiredMove', 'requiredAbility', 'isMega', 'isPrimal', 'battleOnly', 'changesFrom', 'cannotDynamax', 'canGigantamax']) put(o, k, s[k]);
+		if (s.battleOnly && !Array.isArray(s.battleOnly)) o.battleOnly = [s.battleOnly];
+		// Only the name differs from the base species.
+		for (const c of s.cosmeticFormes || []) {
+			const x = dex.species.get(c);
+			if (x.gen <= g && x.exists) d.species[x.id] = { n: x.name, co: s.id };
+		}
 	}
 	d.formats = formats(g, d);
 	return d;
@@ -133,24 +161,28 @@ function gen(g) {
 const SPECIES = ['Mew', 'Pikachu', 'Starmie', 'Snorlax', 'Gengar', 'Tauros'];
 function formats(g, d) {
 	const out = [];
-	for (const f of Dex.formats.all()) {
+	if (g === 9) return out; // the current engine plays those
+	const rows = ROWS.filter(r => r.format.startsWith(`gen${g}`)).map(r => r.format);
+	const all = Dex.formats.all().filter(f => !rows.includes(f.id));
+	for (const [id, f] of [...rows.map(r => [r, Dex.formats.get(r, true)]), ...all.map(f => [f.id, f])]) {
 		if (f.effectType !== 'Format' || f.mod !== `gen${g}` || f.team) continue;
 		if (!['singles', 'doubles'].includes(f.gameType || 'singles')) continue;
 		const dex = Dex.forFormat(f);
 		const team = Teams.pack(SPECIES.map(n => ({ name: '', species: n, item: '', ability: Object.values(dex.species.get(n).abilities)[0], moves: ['tackle'], nature: 'Hardy', gender: '', evs: {}, ivs: {}, level: 100 })));
 		let b;
 		try {
-			b = new Battle({ formatid: f.id, seed: '1,2,3,4' });
+			b = new Battle({ formatid: id, seed: '1,2,3,4' });
 			b.setPlayer('p1', { name: 'A', team });
 			b.setPlayer('p2', { name: 'B', team });
 		} catch { continue; }
 		const at = b.log.findIndex(l => l.startsWith('|tier|'));
 		const pre = [];
+		let raw;
 		let clean = true;
 		for (let i = at + 1; i < b.log.length; i++) {
 			const l = b.log[i];
 			if (l === '|clearpoke' || l === '|start' || l === '|' || l.startsWith('|teampreview')) break;
-			if (l.startsWith('|rule|')) pre.push(l.slice(6)); else { clean = false; break; }
+			if (l.startsWith('|rule|')) pre.push(l.slice(6)); else if (l.startsWith('|raw|') && /custom rules?:/.test(l) && !raw) raw = l.slice(5); else { clean = false; break; }
 		}
 		if (!clean) continue;
 		const rt = b.ruleTable;
@@ -163,7 +195,8 @@ function formats(g, d) {
 				d.rules[r] = d.rules[r] || Object.assign(effect(s, `rule:${r}`), { et: s.effectType });
 			}
 		}
-		const o = { id: f.id, n: f.name, rule: pre, rules };
+		const o = { id, n: f.name, rule: pre, rules };
+		put(o, 'raw', raw);
 		if (Object.keys(f).some(k => /^on[A-Z]/.test(k) && typeof f[k] === 'function' && !SKIP.has(k))) o.own = 1;
 		if (f.gameType === 'doubles') o.dbl = 1;
 		const tp = b.log.find(l => l.startsWith('|teampreview'));
@@ -203,7 +236,7 @@ function ids() {
 	const evs = new Set(['Start', 'End', 'Residual', 'SwitchIn', 'Update', 'Type', 'NegateImmunity', 'EmergencyExit']);
 	const PRE = /^on(Ally|Foe|Source|Any|Side|Field)(?=[A-Z])/;
 	for (const c of cb) evs.add(c.startsWith('on') ? c.replace(PRE, 'on').slice(2) : c);
-	const src = ['battle', 'battle-actions', 'pokemon', 'side', 'field', 'battle-queue'].map(f => fs.readFileSync(path.join(process.env.PS_DIST, f + '.js'), 'utf8')).join('\n');
+	const src = ['battle', 'battle-actions', 'pokemon', 'side', 'field', 'battle-queue'].map(f => fs.readFileSync(path.join(PS_DIST, f + '.js'), 'utf8')).join('\n');
 	for (const m of src.matchAll(/(?:runEvent|singleEvent|eachEvent|priorityEvent|fieldEvent)\("([A-Za-z]+[0-9]?)"/g)) evs.add(m[1].replace(/^(Side|Field)/, ''));
 	['ModifyAtk', 'ModifyDef', 'ModifySpA', 'ModifySpD', 'ModifySpe'].forEach(x => evs.add(x));
 	const el = [...evs].sort();
@@ -218,40 +251,69 @@ function ids() {
 	console.error(`events ${el.length}`, Object.fromEntries(Object.entries(u).map(([k, v]) => [k, v.size])));
 }
 
-const arg = process.argv.slice(2);
-if (arg[0] === '--ids') {
-	ids();
-} else if (arg[0] === '--sources') {
-	const d = gen(+arg[1]);
-	const only = arg[3] && new Set(JSON.parse(fs.readFileSync(arg[3], 'utf8')));
-	let o = '';
-	for (const [h, e] of hashes) {
-		const users = [...e.users].filter(u => !only || only.has(u.replace(/^[a-z]+:/, '').split('.')[0]));
-		if (users.length) o += `// ${h}  ${users.join(' ')}\n${e.src}\n\n`;
+/** What turns `newer` into `d`: whole tables' entries field by field; null removes. */
+function delta(newer, d) {
+	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+	const out = {};
+	for (const t of Object.keys(d)) {
+		if (typeof d[t] !== 'object' || Array.isArray(d[t])) {
+			if (!same(d[t], newer[t])) out[t] = d[t];
+			continue;
+		}
+		const o = out[t] = {};
+		for (const id of Object.keys(newer[t])) if (!(id in d[t])) o[id] = null;
+		for (const id of Object.keys(d[t])) {
+			const [a, b] = [newer[t][id], d[t][id]];
+			if (same(a, b)) continue;
+			if (!a) { o[id] = b; continue; }
+			const x = {};
+			for (const k of Object.keys(a)) if (!(k in b)) x[k] = null;
+			for (const k of Object.keys(b)) if (!same(a[k], b[k])) x[k] = b[k];
+			if (Object.keys(x).length) o[id] = x;
+		}
 	}
-	fs.writeFileSync(arg[2], o);
-	void d;
-} else if (arg[0] === '--count') {
+	return out;
+}
+function write() {
+	ids();
+	let newer = null;
+	let total = 0;
+	fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
+	for (const g of ALL.slice().reverse()) {
+		const d = gen(g);
+		// One effect per line: small diffs.
+		const tbl = t => '{\n' + Object.entries(t).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n') + '\n}';
+		const s = '{\n' + Object.entries(newer ? delta(newer, d) : d).map(([k, v]) => `${JSON.stringify(k)}:${v && typeof v === 'object' && !Array.isArray(v) ? tbl(v) : Array.isArray(v) ? '[\n' + v.map(x => JSON.stringify(x)).join(',\n') + '\n]' : JSON.stringify(v)}`).join(',\n') + '\n}\n';
+		JSON.parse(s);
+		fs.writeFileSync(path.join(OUT, `data/gen${g}.json`), s);
+		total += s.length;
+		console.error(`gen${g}: ${(s.length / 1024).toFixed(0)} KB`);
+		newer = d;
+	}
+	console.error(`${(total / 1024).toFixed(0)} KB in all`);
+}
+
+const arg = process.argv.slice(2);
+const has = f => arg.includes(f);
+const val = f => (has(f) ? arg[arg.indexOf(f) + 1] : undefined);
+if (has('--sources')) {
+	gen(+arg[1]);
+	fs.writeFileSync(arg[2], [...hashes].map(([h, e]) => `// ${h}  ${[...e.users].join(' ')}\n${e.src}\n\n`).join(''));
+} else if (has('--count')) {
 	const all = new Set();
 	const rows = [];
 	for (const g of ALL.slice().reverse()) {
 		hashes.clear();
-		const d = gen(g);
+		gen(g);
 		const mine = [...hashes.keys()];
-		rows.push({ gen: g, unique: mine.length, newVsLater: mine.filter(h => !all.has(h)).length, kb: Math.round(JSON.stringify(d).length / 1024) });
+		rows.push({ gen: g, unique: mine.length, newVsLater: mine.filter(h => !all.has(h)).length });
 		mine.forEach(h => all.add(h));
 	}
 	console.table(rows);
 	console.log('unique over all gens', all.size);
+} else if (has('--todo') || has('--show') || has('--stub')) {
+	ALL.slice().reverse().forEach(gen);
+	require('./handlers.cjs').run(hashes, { has, val, arg, PS: path.join(PS_DIST, '../..'), CRATE: OUT });
 } else {
-	for (const g of arg.length ? arg.map(Number) : [4]) {
-		const d = gen(g);
-		// One effect per line: small diffs, small file.
-		const tbl = t => '{\n' + Object.entries(t).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n') + '\n}';
-		const s = '{\n' + Object.entries(d).map(([k, v]) => `${JSON.stringify(k)}:${v && typeof v === 'object' && !Array.isArray(v) ? tbl(v) : Array.isArray(v) ? '[\n' + v.map(x => JSON.stringify(x)).join(',\n') + '\n]' : JSON.stringify(v)}`).join(',\n') + '\n}\n';
-		JSON.parse(s);
-		fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
-		fs.writeFileSync(path.join(OUT, `data/gen${g}.json`), s);
-		console.error(`gen${g}: ${hashes.size} handler hashes, ${(s.length / 1024).toFixed(0)} KB`);
-	}
+	write();
 }

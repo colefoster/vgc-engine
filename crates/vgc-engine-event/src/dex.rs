@@ -53,8 +53,8 @@ pub enum Call {
     Const(Val),
     /// No callback: the entry only orders the effect's duration countdown.
     Order,
-    /// A handler with no Rust function yet (its source hash).
-    Missing(u32),
+    /// A handler with no Rust function yet: an index into `Dex::missing`.
+    Missing(u16),
 }
 
 /// One handler of an effect.
@@ -226,7 +226,16 @@ pub mod mp {
     pub const FORCE_STAB: u32 = 1 << 19;
     pub const OHKO: u32 = 1 << 20;
     pub const FORCE_SWITCH: u32 = 1 << 21;
-    pub static NAMES: [(&str, u32); 20] = [
+    pub const CALLS_MOVE: u32 = 1 << 22;
+    pub const STALLING_MOVE: u32 = 1 << 23;
+    pub const HAS_CRASH_DAMAGE: u32 = 1 << 24;
+    pub const NO_DAMAGE_VARIANCE: u32 = 1 << 25;
+    pub const IS_Z: u32 = 1 << 26;
+    pub const IS_MAX: u32 = 1 << 27;
+    /// `isNonstandard`: Metronome and the like leave it out.
+    pub const NONSTANDARD: u32 = 1 << 28;
+    pub static NAMES: [(&str, u32); 24] = [
+        ("callsMove", CALLS_MOVE), ("stallingMove", STALLING_MOVE), ("hasCrashDamage", HAS_CRASH_DAMAGE), ("noDamageVariance", NO_DAMAGE_VARIANCE),
         ("noPPBoosts", NO_PP_BOOSTS), ("ignoreAbility", IGNORE_ABILITY), ("ignoreAccuracy", IGNORE_ACCURACY),
         ("ignoreEvasion", IGNORE_EVASION), ("ignoreDefensive", IGNORE_DEFENSIVE), ("ignoreOffensive", IGNORE_OFFENSIVE),
         ("ignoreNegativeOffensive", IGNORE_NEG_OFF), ("ignorePositiveDefensive", IGNORE_POS_DEF), ("breaksProtect", BREAKS_PROTECT),
@@ -239,6 +248,8 @@ pub mod mp {
 #[derive(Default, Debug)]
 pub struct MoveData {
     pub hit: HitFx,
+    /// `move.num`, the order random moves are drawn in.
+    pub num: i16,
     pub secs: Vec<HitFx>,
     pub self_boost: Option<Box<HitFx>>,
     pub ty: u8,
@@ -285,6 +296,26 @@ pub struct ItemData {
     pub ignore_klutz: bool,
     pub restorative: bool,
     pub boosts: Boosts,
+    pub num: u16,
+    pub nonstandard: bool,
+    pub fling: Option<Fling>,
+    /// Natural Gift: (base power, type).
+    pub natural_gift: Option<(u8, u8)>,
+    /// `onPlate`, `onMemory`, `onDrive`: a type, or 0.
+    pub plate: u8,
+    pub memory: u8,
+    pub drive: u8,
+    pub mega_stone: bool,
+    pub z_crystal: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Fling {
+    pub bp: u8,
+    pub status: u16,
+    pub volatile: u16,
+    /// `fling.effect`.
+    pub effect: Option<Hd>,
 }
 
 #[derive(Default, Debug)]
@@ -300,6 +331,8 @@ pub struct SpeciesData {
     pub abilities: [u16; 4],
     pub unreleased_hidden: bool,
     pub max_hp: u16,
+    /// Not fully evolved (Eviolite).
+    pub nfe: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -316,6 +349,8 @@ pub struct FormatData {
     pub name: &'static str,
     pub gen_: u8,
     pub rule_lines: Vec<&'static str>,
+    /// The `|raw|` line about custom rules, or empty.
+    pub raw: &'static str,
     pub rules: Vec<u16>,
     pub doubles: bool,
     pub team_preview: bool,
@@ -341,26 +376,81 @@ pub struct Dex {
     /// Types immune to a status, weather or volatile, by condition id.
     pub immune: Vec<u32>,
     pub formats: Vec<FormatData>,
-    /// Handler hashes without a Rust function: (hash, effect and callback).
+    /// Handlers without a Rust function: (source hash, `not ported: effect.callback (hash)`).
     pub missing: Vec<(u32, String)>,
     pub empty: EffData,
 }
 
-const FILES: [Option<&str>; 10] = [None, None, None, None, Some(include_str!("../data/gen4.json")), Some(include_str!("../data/gen5.json")), None, None, None, None];
+/// Gen 9 whole, then each older generation as changes to the next newer one.
+const FILES: [&str; 9] = [
+    include_str!("../data/gen9.json"),
+    include_str!("../data/gen8.json"),
+    include_str!("../data/gen7.json"),
+    include_str!("../data/gen6.json"),
+    include_str!("../data/gen5.json"),
+    include_str!("../data/gen4.json"),
+    include_str!("../data/gen3.json"),
+    include_str!("../data/gen2.json"),
+    include_str!("../data/gen1.json"),
+];
+
+/// Applies a delta (`gen-data.cjs`): entries change field by field, `null` removes.
+fn apply(base: &mut Value, delta: Value) {
+    let (Value::Object(base), Value::Object(delta)) = (base, delta) else { return };
+    for (table, d) in delta {
+        let (Some(Value::Object(t)), Value::Object(_)) = (base.get_mut(&table), &d) else {
+            base.insert(table, d);
+            continue;
+        };
+        let Value::Object(d) = d else { continue };
+        for (id, e) in d {
+            match (t.get_mut(&id), e) {
+                (_, Value::Null) => {
+                    t.remove(&id);
+                }
+                (Some(Value::Object(old)), Value::Object(new)) => {
+                    for (k, v) in new {
+                        if v.is_null() {
+                            old.remove(&k);
+                        } else {
+                            old.insert(k, v);
+                        }
+                    }
+                }
+                (_, e) => {
+                    t.insert(id, e);
+                }
+            }
+        }
+    }
+}
 
 impl Dex {
-    /// Generation `g`'s data, if this build has it.
+    /// Generation `g`'s data (1 to 9).
     pub fn get(g: u8) -> Option<&'static Dex> {
         static D: [OnceLock<Dex>; 10] = [const { OnceLock::new() }; 10];
-        let text = (*FILES.get(g as usize)?)?;
-        Some(D[g as usize].get_or_init(|| build(text)))
+        if !(1..=9).contains(&g) {
+            return None;
+        }
+        Some(D[g as usize].get_or_init(|| {
+            let parse = |s: &str| serde_json::from_str::<Value>(s).expect("generated data");
+            let mut v = parse(FILES[0]);
+            FILES[1..=9 - g as usize].iter().for_each(|s| apply(&mut v, parse(s)));
+            build(&v)
+        }))
     }
-    /// The generation and format with this id.
+    /// The generation and format with this id. Custom rules after `@@@` are part of the id: the generator lists the
+    /// combinations this core knows (tools/allgens/rows.json).
     pub fn format(id: &str) -> Option<(&'static Dex, &'static FormatData)> {
-        let id = vgc_engine_core::ps_teams::to_id(id);
-        let g = id.strip_prefix("gen")?.bytes().next()?.checked_sub(b'0')?;
+        let g = Dex::gen_of(id)?;
+        let id = if id.contains("@@@") { id.trim().to_string() } else { vgc_engine_core::ps_teams::to_id(id) };
         let d = Dex::get(g)?;
         d.formats.iter().find(|f| f.id == id).map(|f| (d, f))
+    }
+    /// The generation of a format id, if this core plays it (1 to 8).
+    pub fn gen_of(id: &str) -> Option<u8> {
+        let id = vgc_engine_core::ps_teams::to_id(id);
+        id.strip_prefix("gen")?.bytes().next()?.checked_sub(b'0').filter(|g| (1..=8).contains(g))
     }
     #[inline(always)]
     pub fn eff(&self, e: Eff) -> &EffData {
@@ -395,7 +485,6 @@ fn index(names: &'static [&'static str]) -> HashMap<&'static str, u16> {
 }
 
 struct Loader {
-    fns: HashMap<u32, HFn>,
     missing: Vec<(u32, String)>,
     cn: HashMap<&'static str, u16>,
     mv: HashMap<&'static str, u16>,
@@ -449,16 +538,7 @@ impl Loader {
             let key = self.key(cb);
             let call = match &h[1] {
                 Value::Null => Call::Order,
-                Value::String(s) => {
-                    let hash = u32::from_str_radix(s, 16).expect("hash");
-                    match self.fns.get(&hash) {
-                        Some(f) => Call::Fn(*f),
-                        None => {
-                            self.missing.push((hash, format!("{who}.{cb}")));
-                            Call::Missing(hash)
-                        }
-                    }
-                }
+                Value::String(s) => self.call(s, who, cb),
                 o => Call::Const(match &o["c"] {
                     Value::Bool(x) => Val::b(*x),
                     Value::Number(n) => Val::N(n.as_f64().unwrap_or(0.0)),
@@ -472,6 +552,16 @@ impl Loader {
             e.h.push(Hd { key, call, order, prio: h[3].as_f64().unwrap_or(0.0) as f32, sub: h[4].as_u64().unwrap_or(0) as u8 });
         }
         e
+    }
+    fn call(&mut self, hash: &str, who: &str, cb: &str) -> Call {
+        let h = u32::from_str_radix(hash, 16).expect("hash");
+        handlers::find(h).map_or_else(
+            || {
+                self.missing.push((h, format!("not ported: {who}.{cb} ({hash})")));
+                Call::Missing(self.missing.len() as u16 - 1)
+            },
+            Call::Fn,
+        )
     }
     fn boosts(v: &Value) -> Boosts {
         let mut b = Boosts::EMPTY;
@@ -505,6 +595,7 @@ impl Loader {
         let mut hit = self.hit(v, &who, Et::Move);
         hit.eff.fullname = leak(&format!("move: {}", hit.eff.name));
         let mut m = MoveData {
+            num: v["num"].as_i64().unwrap_or(0) as i16,
             secs: v["sec"].as_array().into_iter().flatten().enumerate().map(|(i, s)| self.hit(s, &format!("{who}.secondaries[{i}]"), Et::None)).collect(),
             self_boost: v.get("selfBoost").map(|s| Box::new(self.hit(s, &format!("{who}.selfBoost"), Et::None))),
             ty: ty::id(v["t"].as_str().unwrap_or("")),
@@ -550,6 +641,11 @@ impl Loader {
                 m.props |= f;
             }
         }
+        for (k, f) in [("isZ", mp::IS_Z), ("isMax", mp::IS_MAX), ("isNonstandard", mp::NONSTANDARD)] {
+            if !v[k].is_null() {
+                m.props |= f;
+            }
+        }
         if v["overrideOffensivePokemon"] == "target" {
             m.props |= mp::OFF_FROM_TARGET;
         }
@@ -584,11 +680,9 @@ fn table<T: Default>(v: &Value, names: &'static [&'static str], mut f: impl FnMu
     names.iter().map(|n| v.get(*n).filter(|_| !n.is_empty()).map_or_else(T::default, |x| f(n, x))).collect()
 }
 
-fn build(text: &str) -> Dex {
-    let v: Value = serde_json::from_str(text).expect("generated data");
+fn build(v: &Value) -> Dex {
     let gen_ = v["gen"].as_u64().expect("gen") as u8;
     let mut l = Loader {
-        fns: handlers::registry(),
         missing: Vec::new(),
         cn: index(&cn::NAMES),
         mv: index(&mv::NAMES),
@@ -615,6 +709,23 @@ fn build(text: &str) -> Dex {
     let abilities = table(&v["abilities"], &ab::NAMES, |id, x| l.eff(x, &format!("ability:{id}"), Et::Ability, &af::NAMES));
     let items = table(&v["items"], &it::NAMES, |id, x| ItemData {
         eff: l.eff(x, &format!("item:{id}"), Et::Item, &[]),
+        num: x["num"].as_u64().unwrap_or(0) as u16,
+        nonstandard: !x["isNonstandard"].is_null(),
+        fling: x["fling"].as_array().map(|f| {
+            let c = |v: &Value| v.as_str().map_or(0, |s| l.cn[s]);
+            Fling {
+                bp: f[0].as_u64().unwrap_or(0) as u8,
+                status: c(&f[1]),
+                volatile: c(&f[2]),
+                effect: f[3].as_str().map(|h| Hd { call: l.call(h, &format!("item:{id}"), "fling.effect"), ..NO_HD }),
+            }
+        }),
+        natural_gift: x["ng"].as_array().map(|n| (n[0].as_u64().unwrap_or(0) as u8, ty::id(n[1].as_str().unwrap_or("")))),
+        plate: ty::id(x["onPlate"].as_str().unwrap_or("")),
+        memory: ty::id(x["onMemory"].as_str().unwrap_or("")),
+        drive: ty::id(x["onDrive"].as_str().unwrap_or("")),
+        mega_stone: !x["megaStone"].is_null(),
+        z_crystal: !x["zMove"].is_null(),
         is_berry: x["isBerry"].as_bool().unwrap_or(false),
         is_gem: x["isGem"].as_bool().unwrap_or(false),
         is_choice: x["isChoice"].as_bool().unwrap_or(false),
@@ -630,13 +741,16 @@ fn build(text: &str) -> Dex {
     let rules = table(&v["rules"], &ru::NAMES, |id, x| l.eff(x, &format!("rule:{id}"), Et::Rule, &[]));
     let abil = index(&ab::NAMES);
     let species = table(&v["species"], &sp::NAMES, |id, x| {
+        // A cosmetic forme is its base species under another name.
+        let own = x;
+        let x = own["co"].as_str().map_or(own, |b| &v["species"][b]);
         // An effect only when the generation has a condition for the species (Arceus).
         let c = &v["conditions"][id];
         let mut eff = if c.is_null() { EffData { exists: true, ..Default::default() } } else { l.eff(c, &format!("species:{id}"), Et::Species, &[]) };
-        eff.name = leak(x["n"].as_str().unwrap_or(""));
+        eff.name = leak(own["n"].as_str().unwrap_or(""));
         let a = |k: &str| x["a"][k].as_str().map_or(0, |s| abil[vgc_engine_core::ps_teams::to_id(s).as_str()]);
         SpeciesData {
-            base_name: x["bs"].as_str().map_or(eff.name, leak),
+            base_name: x["bs"].as_str().map_or_else(|| leak(x["n"].as_str().unwrap_or("")), leak),
             eff,
             num: x["num"].as_u64().unwrap_or(0) as u16,
             base: std::array::from_fn(|i| x["b"][i].as_u64().unwrap_or(0) as u8),
@@ -651,6 +765,7 @@ fn build(text: &str) -> Dex {
             abilities: [a("0"), a("1"), a("H"), a("S")],
             unreleased_hidden: x["uh"].as_bool().unwrap_or(false) || x["uh"].is_string(),
             max_hp: x["mhp"].as_u64().unwrap_or(0) as u16,
+            nfe: x["nfe"].as_bool().unwrap_or(false),
         }
     });
     let rule = index(&ru::NAMES);
@@ -662,6 +777,7 @@ fn build(text: &str) -> Dex {
         name: leak(f["n"].as_str().unwrap_or("")),
         gen_,
         rule_lines: strs(&f["rule"]),
+        raw: f["raw"].as_str().map_or("", leak),
         rules: strs(&f["rules"]).iter().map(|r| rule[r]).collect(),
         doubles: one(&f["dbl"]),
         team_preview: one(&f["tp"]),
@@ -673,7 +789,5 @@ fn build(text: &str) -> Dex {
         hackmons: one(&f["hack"]),
     });
     let formats = formats.collect();
-    l.missing.sort();
-    l.missing.dedup();
     Dex { scripts: crate::gens::scripts(gen_), gen_, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default() }
 }

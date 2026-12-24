@@ -160,9 +160,7 @@ impl BattleStream {
                 let b = self.live()?;
                 if b.all_choices_done() {
                     b.commit_choices();
-                    if b.hit_missing != 0 {
-                        return Err(format!("no Rust handler for source {:08x}", b.hit_missing));
-                    }
+                    check(b)?;
                     self.pull();
                 }
             }
@@ -183,7 +181,7 @@ impl BattleStream {
     fn start(&mut self, message: &str) -> Result<(), String> {
         let o = Json::parse(message)?;
         let id = o.str_of("formatid");
-        let (dex, format) = Dex::format(id).ok_or_else(|| format!("Unidentified format: {id}"))?;
+        let (dex, format) = Dex::format(id).ok_or_else(|| format!("Unidentified format: {id} (custom rules must be a row of tools/allgens/rows.json)"))?;
         self.seed = match o.get("seed") {
             Some(Json::Str(s)) if !s.is_empty() => s.clone(),
             Some(Json::Arr(a)) if !a.is_empty() => {
@@ -252,6 +250,7 @@ impl BattleStream {
             l.lines = std::mem::take(&mut self.early);
         }
         b.start();
+        check(&b)?;
         self.battle = Some(b);
         Ok(())
     }
@@ -298,6 +297,11 @@ impl BattleStream {
     }
 }
 
+/// An error naming what this core lacks, once a battle ran into it.
+fn check(b: &Battle) -> Result<(), String> {
+    if b.stop.is_empty() { Ok(()) } else { Err(format!("gen {} {}", b.gen_, b.stop)) }
+}
+
 /// `simulate-battle`: this core for the formats it has, the engine's for the rest.
 pub fn run_simulate_battle(opts: StreamOptions, mut input: impl Read, mut output: impl Write) -> Result<(), String> {
     let mut pending: Vec<u8> = Vec::new();
@@ -317,7 +321,7 @@ pub fn run_simulate_battle(opts: StreamOptions, mut input: impl Read, mut output
             }
             first = false;
             let line = String::from_utf8_lossy(&pending).lines().next().unwrap_or("").to_string();
-            let ours = line.strip_prefix(">start ").and_then(|j| Json::parse(j).ok()).is_some_and(|j| Dex::format(j.str_of("formatid")).is_some());
+            let ours = line.strip_prefix(">start ").and_then(|j| Json::parse(j).ok()).is_some_and(|j| Dex::gen_of(j.str_of("formatid")).is_some());
             if !ours {
                 return ps_stream::run_simulate_battle(opts, Cursor::new(pending).chain(input), output);
             }

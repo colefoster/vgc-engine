@@ -75,7 +75,8 @@ impl Battle {
     /// `getUpdatedDetails`.
     pub fn details(&self, p: P) -> String {
         let k = self.p(p);
-        let mut s = self.dex.species[k.species as usize].eff.name.to_string();
+        let d = &self.dex.species[k.species as usize];
+        let mut s = if matches!(d.eff.name, "Greninja-Bond" | "Rockruff-Dusk") { d.base_name } else { d.eff.name }.to_string();
         if k.level != 100 {
             s += &format!(", L{}", k.level);
         }
@@ -88,6 +89,16 @@ impl Battle {
             s += ", shiny";
         }
         s
+    }
+    /// The details Team Preview shows: some formes stay hidden.
+    pub fn preview_details(&self, p: P) -> String {
+        let d = self.details(p).replace(", shiny", "");
+        let (name, rest) = d.split_at(d.find(',').unwrap_or(d.len()));
+        let base = name.split('-').next().unwrap_or("");
+        let hidden = matches!(base, "Greninja" | "Gourgeist" | "Pumpkaboo" | "Xerneas" | "Silvally" | "Urshifu" | "Dudunsparce")
+            || (matches!(base, "Arceus" | "Genesect") && self.gen_ <= 7)
+            || (matches!(base, "Zacian" | "Zamazenta") && !name.ends_with("-Crowned"));
+        if hidden && !(name == "Greninja-Ash" && self.gen_ <= 7) { format!("{base}-*{rest}") } else { d }
     }
     fn split(&mut self, side: u8, secret: String, shared: String) {
         if let Some(l) = self.log.as_mut() {

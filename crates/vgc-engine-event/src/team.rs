@@ -1,7 +1,7 @@
 //! Building a battle from two teams (`new Pokemon`, sim/pokemon.ts).
 
 use crate::battle::Battle;
-use crate::dex::{Dex, FormatData, Gender, mp};
+use crate::dex::{Dex, FormatData, Gender};
 use crate::ids::{ab, it, mv, sp};
 use crate::log::Log;
 use crate::prng::Prng;
@@ -56,7 +56,9 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         poke_mask: [0; 4],
         mask_dirty: true,
         new_requests: false,
-        hit_missing: 0,
+        stop: "",
+        held: 0,
+        queued: None,
         log: names.map(|n| {
             Box::new(Log { names: vec![String::new(); MONS], balls: vec![String::new(); MONS], sides: n.map(str::to_string), ..Default::default() })
         }),
@@ -66,7 +68,7 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         if !dex.rules[r as usize].h.is_empty() {
             let mut st = b.init_state(crate::battle::RULE0 + r, NONE);
             st.effect_order = 0;
-            b.field.pseudo.insert(st);
+            b.put_pseudo(st);
         }
     }
     for (s, team) in teams.into_iter().enumerate() {
@@ -98,12 +100,15 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
             None => [Gender::M, Gender::F][b.prng.random(2) as usize],
         },
     };
-    let table = |k: &str| -> [u8; 6] {
-        ["hp", "atk", "def", "spa", "spd", "spe"].map(|s| set.get(k).and_then(|e| e.get(s)).and_then(Json::as_f64).unwrap_or(0.0).clamp(0.0, 255.0) as u8)
+    let table = |k: &str, unset: f64, max: f64| -> [u8; 6] {
+        ["hp", "atk", "def", "spa", "spd", "spe"].map(|s| set.get(k).and_then(|e| e.get(s)).and_then(Json::as_f64).unwrap_or(unset).clamp(0.0, max) as u8)
     };
     let nature = crate::pokemon::NATURES.iter().position(|n| *n == name("nature")).unwrap_or(12) as u8;
     let ability = find(&ab::NAMES, &name("ability"), "ability")?;
     let item = find(&it::NAMES, &name("item"), "item")?;
+    let gen_ = b.gen_;
+    let pp_of: Vec<u8> = (0..b.dex.moves.len() as u16).map(|m| b.full_pp(m)).collect();
+    let pps = |id: u16| pp_of[id as usize];
     let k = &mut b.pokes[p as usize];
     k.side = p / PARTY as u8;
     k.position = p % PARTY as u8;
@@ -111,8 +116,13 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     k.gender = gender;
     k.shiny = set.get("shiny").is_some_and(Json::truthy);
     k.nature = nature;
-    k.evs = table("evs");
-    k.ivs = table("ivs");
+    k.evs = table("evs", 0.0, 255.0);
+    k.ivs = table("ivs", 31.0, 31.0).map(|x| if gen_ <= 2 { x & 30 } else { x });
+    k.base_hp = crate::pokemon::hidden_power(gen_, &k.ivs);
+    if let t @ 1.. = ty::id(set.str_of("hpType")) {
+        k.base_hp.0 = t;
+    }
+    k.happiness = set.get("happiness").and_then(Json::as_f64).unwrap_or(255.0).clamp(0.0, 255.0) as u8;
     k.species = species;
     k.base_species = species;
     k.ability = ability;
@@ -126,8 +136,7 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
                 id = "hiddenpower".into();
             }
             let id = find(&mv::NAMES, &id, "move")?;
-            let d = &b.dex.moves[id as usize];
-            let pp = if d.is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { d.pp } else { (d.pp as u16 * 8 / 5) as u8 };
+            let pp = pps(id);
             k.base_slots[k.n_base_slots as usize] = MoveSlot { id, pp, maxpp: pp, ..Default::default() };
             k.n_base_slots += 1;
         }

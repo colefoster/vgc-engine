@@ -1,0 +1,59 @@
+//! Handlers on items, and on their conditions: L.
+
+use super::super::prelude::*;
+
+//= e7b9fde3 item:lifeorb.onModifyDamage
+pub fn lifeorb_modify_damage(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(5324.0, 4096.0)
+}
+//= 7c1032c8 item:lifeorb.onAfterMoveSecondarySelf
+pub fn lifeorb_after_move_secondary_self(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if p != a.source && b.mc(a) != Cat::Status && !b.m(a.fx.m).is(mp::OHKO) {
+        b.damage(b.base_maxhp(p) / 10.0, p, p, Fx::of(Eff::it(it::LIFEORB)));
+    }
+    Val::U
+}
+//= a3c68e98 item:leftovers.onResidual
+pub fn leftovers_residual(b: &mut Battle, a: &Args) -> Val {
+    b.heal_t(b.base_maxhp(a.target) / 16.0);
+    Val::U
+}
+//= f838344a item:lifeorb.onBasePower
+pub fn lifeorb_base_power(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_vol(a.source, cn::SUBSTITUTE) {
+        b.add_volatile(a.target, cn::LIFEORB, NONE, Fx::NONE);
+    }
+    a.relay
+}
+//= 0589b190 item:lifeorb.onModifyDamagePhase2
+pub fn lifeorb_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::FUTUREMOVE) { Val::U } else { Val::N(a.relay.n0() * 1.3) }
+}
+//= f7c940d7 item:lumberry.onAfterSetStatus
+pub fn lumberry_after_set_status(b: &mut Battle, a: &Args) -> Val {
+    b.eat_item(a.target, false, NONE, Fx::NONE);
+    Val::U
+}
+//= 044ba2b7 item:lumberry.onUpdate
+pub fn lumberry_update(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).status != 0 || b.has_vol(a.target, cn::CONFUSION) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= bf9e7876 item:lumberry.onEat
+pub fn lumberry_eat(b: &mut Battle, a: &Args) -> Val {
+    b.cure_status(a.target, false);
+    b.remove_volatile(a.target, cn::CONFUSION);
+    Val::U
+}
+//= 947de8a8 condition:lifeorb.onAfterMoveSecondarySelf
+pub fn lifeorb_after_move_secondary_self_g4(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.has_vol(p, cn::LIFEORB) {
+        b.damage(b.base_maxhp(p) / 10.0, p, p, Fx::of(Eff::it(it::LIFEORB)));
+        b.remove_volatile(p, cn::LIFEORB);
+    }
+    Val::U
+}

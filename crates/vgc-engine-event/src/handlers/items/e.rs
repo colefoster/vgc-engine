@@ -1,0 +1,14 @@
+//! Handlers on items, and on their conditions: E.
+
+use super::super::prelude::*;
+
+//= 8e52039d item:enigmaberry.onTryEatItem
+/// `onTryEatItem(item, pokemon)`
+pub fn sitrusberry_try_eat(b: &mut Battle, a: &Args) -> Val {
+    let x = b.base_maxhp(a.target) / 4.0;
+    if b.run_event(ev::TRY_HEAL, a.target, NONE, b.effect, Val::N(x)).truthy() { Val::U } else { Val::F }
+}
+//= 37db1e30 item:expertbelt.onModifyDamage
+pub fn expertbelt_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    if b.hit_data(a, a.source).type_mod > 0 { b.chain_modify(4915.0, 4096.0) } else { Val::U }
+}

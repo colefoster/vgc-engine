@@ -1,0 +1,38 @@
+//! Handlers on items, and on their conditions: F.
+
+use super::super::prelude::*;
+
+//= 6725ae92 item:focussash.onDamage
+pub fn focussash_damage(b: &mut Battle, a: &Args) -> Val {
+    if would_ko(b, a) && b.use_item(a.target, NONE, Fx::NONE) { Val::N(b.p(a.target).hp as f64 - 1.0) } else { Val::U }
+}
+//= 04632d56 item:flameorb.onResidual
+pub fn flameorb_residual(b: &mut Battle, a: &Args) -> Val {
+    b.try_set_status(a.target, cn::BRN, a.target, Fx::NONE);
+    Val::U
+}
+//= 51dfaee5 item:focussash.onTryHit
+pub fn focussash_try_hit(b: &mut Battle, a: &Args) -> Val {
+    if a.target != a.source && b.p(a.target).hp == b.p(a.target).maxhp {
+        b.add_volatile(a.target, cn::FOCUSSASH, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 18b8f814 condition:focussash.onDamage
+/// `d[0]`: activated.
+pub fn focussash_damage_g4(b: &mut Battle, a: &Args) -> Val {
+    let hp = b.p(a.target).hp as f64;
+    if b.is_move(a.fx) && a.relay.n0() >= hp {
+        b.stm().d[0] = 1;
+        return Val::N(hp - 1.0);
+    }
+    Val::U
+}
+//= 4461e5ad condition:focussash.onAfterMoveSecondary
+pub fn focussash_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
+    if b.st().d[0] != 0 {
+        b.use_item(a.target, NONE, Fx::NONE);
+    }
+    b.remove_volatile(a.target, cn::FOCUSSASH);
+    Val::U
+}

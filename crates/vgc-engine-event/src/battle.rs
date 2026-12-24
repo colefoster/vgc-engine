@@ -56,14 +56,18 @@ const NO_HDL: Hdl = Hdl {
 /// Handlers in a fixed buffer.
 pub struct Hdls<const N: usize> {
     pub n: usize,
+    pub full: bool,
     pub v: [Hdl; N],
 }
 impl<const N: usize> Hdls<N> {
     fn new() -> Self {
-        Hdls { n: 0, v: [NO_HDL; N] }
+        Hdls { n: 0, full: false, v: [NO_HDL; N] }
     }
     fn push(&mut self, h: Hdl) {
-        assert!(self.n < N, "too many event handlers");
+        if self.n == N {
+            self.full = true;
+            return;
+        }
         self.v[self.n] = h;
         self.n += 1;
     }
@@ -182,8 +186,12 @@ pub struct Battle {
     pub mask_dirty: bool,
     /// Requests are new since they were last sent.
     pub new_requests: bool,
-    /// A handler without a Rust function came up (its source hash).
-    pub hit_missing: u32,
+    /// Why this battle can't go on: a handler or rule without a Rust port, or a full buffer. Empty while all is well.
+    pub stop: &'static str,
+    /// Active moves in use (a bit each), which `new_move` must not overwrite.
+    pub held: u8,
+    /// The queued move's priority and `pranksterBoosted`, for the `run_move` that starts it.
+    pub queued: Option<(i8, bool)>,
     pub log: Option<Box<Log>>,
 }
 
@@ -212,7 +220,14 @@ impl Battle {
     }
     /// `dex.getActiveMove(id)`: a new copy.
     pub fn new_move(&mut self, id: u16) -> u8 {
-        let i = self.next_move;
+        let mut i = self.next_move;
+        while self.held >> i & 1 != 0 || i == self.active_move {
+            i = (i + 1) % ACTIVE_MOVES as u8;
+            if i == self.next_move {
+                self.stop("overflow: moves in use at once");
+                break;
+            }
+        }
         self.next_move = (i + 1) % ACTIVE_MOVES as u8;
         self.moves[i as usize] = ActiveMove::of(id, self.md(id));
         i
@@ -231,6 +246,39 @@ impl Battle {
     }
     pub fn name(&self, e: Eff) -> &'static str {
         self.dex.eff(e).name
+    }
+
+    /// Ends the battle with an error: something this core does not have. Name it as `kind:effect.callback` where one
+    /// fits. The first reason stays.
+    pub fn stop(&mut self, why: &'static str) {
+        if self.stop.is_empty() {
+            self.stop = why;
+        }
+    }
+    fn fits(&mut self, ok: bool, why: &'static str) {
+        if !ok {
+            self.stop(why);
+        }
+    }
+    pub fn put_vol(&mut self, p: P, s: EffectState) {
+        let ok = self.vol_set(p).insert(s);
+        self.fits(ok, "overflow: volatiles on one Pokemon");
+        self.touch();
+    }
+    pub fn put_pseudo(&mut self, s: EffectState) {
+        let ok = self.field.pseudo.insert(s);
+        self.fits(ok, "overflow: field conditions");
+        self.touch();
+    }
+    pub fn put_side(&mut self, side: u8, s: EffectState) {
+        let ok = self.sides[side as usize].conds.insert(s);
+        self.fits(ok, "overflow: conditions on one side");
+        self.touch();
+    }
+    pub fn put_slot(&mut self, side: u8, pos: u8, s: EffectState) {
+        let ok = self.sides[side as usize].slot_conds[pos as usize].insert(s);
+        self.fits(ok, "overflow: conditions on one slot");
+        self.touch();
     }
 
     /// The effects in play changed.
@@ -298,7 +346,10 @@ impl Battle {
     /// The volatile set of a Pokemon, given one if it has none.
     pub fn vol_set(&mut self, p: P) -> &mut Vols {
         if self.p(p).vols == NONE {
-            let i = (0..VOL_SETS as u8).find(|i| self.vols_used >> i & 1 == 0).expect("a free volatile set");
+            let i = (0..VOL_SETS as u8).find(|i| self.vols_used >> i & 1 == 0).unwrap_or_else(|| {
+                self.stop("overflow: volatile sets");
+                0
+            });
             self.vols_used |= 1 << i;
             self.vols[i as usize] = Vols::default();
             self.pm(p).vols = i;
@@ -618,8 +669,8 @@ impl Battle {
             Call::Fn(f) => f(self, a),
             Call::Const(v) => v,
             Call::Order => Val::U,
-            Call::Missing(h) => {
-                self.hit_missing = h;
+            Call::Missing(i) => {
+                self.stop(&self.dex.missing[i as usize].1);
                 Val::U
             }
         }
@@ -693,6 +744,7 @@ impl Battle {
             }
             None => self.find(&mut l, target, e, source),
         }
+        self.fits(!l.full, "overflow: handlers of one event");
         let n = l.n;
         if matches!(e, ev::INVULNERABILITY | ev::TRY_HIT | ev::DAMAGING_HIT | ev::ENTRY_HAZARD) {
             stable_sort(l.list(), |a, b| {
@@ -903,6 +955,7 @@ impl Battle {
                 self.find_field(&mut l, e, pre::ON, false, a);
             }
         }
+        self.fits(!l.full, "overflow: handlers of one field event");
         let n = l.n;
         self.speed_sort(l.list(), cmp_priority);
         for i in 0..n {
@@ -1642,6 +1695,9 @@ impl Battle {
                     self.pm(p).known_type = true;
                 }
                 self.age_attacked_by(p);
+                if self.gen_ >= 7 {
+                    self.show_types(p);
+                }
                 let k = self.pm(p);
                 k.trapped = 0;
                 k.maybe_trapped = false;
@@ -1761,6 +1817,7 @@ impl Battle {
                 if !self.p(p).is_active || self.p(p).fainted {
                     return false;
                 }
+                self.queued = Some((a.prio, a.prankster));
                 self.run_move(a.mv, p, a.target_loc, Fx::NONE, false, a.original_target);
             }
             Ch::BeforeTurnMove => {
@@ -1933,6 +1990,10 @@ impl Battle {
         }
         while let Some(a) = self.queue.shift() {
             self.run_action(a);
+            self.fits(!self.queue.full, "overflow: action queue");
+            if !self.stop.is_empty() {
+                return;
+            }
             if self.req != Req::None || self.ended {
                 return;
             }
@@ -1989,12 +2050,16 @@ impl Battle {
         for r in &self.format.rule_lines {
             add!(self, "|rule|{r}");
         }
+        if !self.format.raw.is_empty() {
+            add!(self, "|raw|{}", self.format.raw);
+        }
         if self.format.team_preview {
             add!(self, "|clearpoke");
             for s in 0..SIDES as u8 {
                 for p in self.party(s) {
-                    let item = if self.gen_ <= 7 && self.p(p).item != 0 { "item" } else { "" };
-                    add!(self, "|poke|p{}|{}|{item}", s + 1, self.details(p).replace(", shiny", ""));
+                    let mail = self.gen_ <= 5 && it::NAMES[self.p(p).item as usize].contains("mail");
+                    let item = if self.gen_ > 7 || self.p(p).item == 0 { "" } else if mail { "mail" } else { "item" };
+                    add!(self, "|poke|p{}|{}|{item}", s + 1, self.preview_details(p));
                 }
             }
             self.make_request(Req::TeamPreview);
@@ -2007,7 +2072,7 @@ impl Battle {
     }
     /// `getOverflowedTurnCount`.
     pub fn overflowed_turn(&self) -> i16 {
-        if self.gen_ >= 8 { ((self.turn as i32 - 1) & 0xFF) as i16 } else { self.turn as i16 }
+        if self.gen_ >= 8 { ((self.turn as i32 - 1) & 0xFF) as i16 } else { self.turn as i16 - 1 }
     }
     pub fn party(&self, side: u8) -> Mons {
         let s = &self.sides[side as usize];

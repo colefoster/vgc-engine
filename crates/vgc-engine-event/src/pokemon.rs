@@ -131,6 +131,119 @@ impl Battle {
 
     // ---- types ----
 
+    /// `getTypes(true)`: without the added type.
+    pub fn own_types(&mut self, p: P) -> Types {
+        let added = std::mem::take(&mut self.pm(p).added_type);
+        let t = self.types(p);
+        self.pm(p).added_type = added;
+        t
+    }
+    /// Gens 7 and later show a changed type at the end of the turn.
+    pub fn show_types(&mut self, p: P) {
+        let t = self.own_types(p);
+        if t == self.p(p).apparent {
+            return;
+        }
+        add!(self, "|-start|{}|typechange|{}|[silent]", self.nm(p), t.join());
+        self.pm(p).apparent = t;
+        let added = self.p(p).added_type;
+        if added != 0 {
+            add!(self, "|-start|{}|typeadd|{}|[silent]", self.nm(p), ty::NAMES[added as usize]);
+        }
+    }
+    /// `setType(types, enforce)`.
+    pub fn set_type(&mut self, p: P, t: Types, enforce: bool) -> bool {
+        if !enforce {
+            let num = self.dex.species[self.p(p).species as usize].num;
+            if (self.gen_ >= 5 && matches!(num, 493 | 773)) || (self.gen_ == 4 && self.has_ability(p, ab::MULTITYPE)) {
+                return false;
+            }
+        }
+        let k = self.pm(p);
+        k.types = t;
+        k.added_type = 0;
+        k.known_type = true;
+        k.apparent = t;
+        true
+    }
+    /// `addType`.
+    pub fn add_type(&mut self, p: P, t: u8) -> bool {
+        self.pm(p).added_type = t;
+        true
+    }
+    /// `getWeight()`, in hectograms.
+    pub fn get_weight(&mut self, p: P) -> f64 {
+        let w = self.p(p).weighthg as f64;
+        self.run_event(ev::MODIFY_WEIGHT, p, NONE, Fx::NONE, Val::N(w)).n0().max(1.0)
+    }
+    /// `transformInto(target, effect)`. Roost's `typeWas` and Illusion are not looked at.
+    pub fn transform_into(&mut self, p: P, t: P, fx: Fx) -> bool {
+        let (me, k, g) = (*self.p(p), *self.p(t), self.gen_);
+        if k.fainted || (g >= 5 && self.has_vol(t, cn::SUBSTITUTE)) || (k.transformed && g >= 2) || (me.transformed && g >= 5) {
+            return false;
+        }
+        if g <= 3 {
+            self.stop("not ported: engine.transformInto (gens 1-3)");
+        }
+        if g == 4 && matches!(self.dex.species[k.species as usize].num, 487 | 493) {
+            self.stop("not ported: engine.transformInto (forme by item)");
+        }
+        self.set_species(p, k.species, true);
+        let types = self.own_types(t);
+        self.set_type(p, types, true);
+        let ally = self.is_ally(p, t);
+        let slots = std::array::from_fn(|i| {
+            k.slots().get(i).map_or(MoveSlot::default(), |s| {
+                let d = self.md(s.id);
+                let pp = d.pp.min(5);
+                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.full_pp(s.id) }, virtual_: true, ..Default::default() }
+            })
+        });
+        let o = self.pm(p);
+        o.transformed = true;
+        o.weighthg = k.weighthg;
+        o.added_type = k.added_type;
+        o.known_type = ally && k.known_type;
+        o.apparent = k.apparent;
+        o.stored = k.stored;
+        if g < 5 {
+            (o.hp_type, o.hp_power) = (k.hp_type, k.hp_power);
+        }
+        o.times_attacked = k.times_attacked;
+        o.own_slots = Some((slots, k.slots().len() as u8));
+        o.boosts = k.boosts;
+        self.touch();
+        if g >= 6 {
+            let crit = [cn::DRAGONCHEER, cn::FOCUSENERGY, cn::GMAXCHISTRIKE, cn::LASERFOCUS];
+            for v in crit {
+                self.remove_volatile(p, v);
+            }
+            for v in crit {
+                if let Some(s) = self.vol(t, v).copied() {
+                    self.add_volatile(p, v, NONE, Fx::NONE);
+                    if let Some(x) = self.vol_mut(p, v) {
+                        x.d = s.d;
+                    }
+                }
+            }
+        }
+        if fx.is_none() {
+            add!(self, "|-transform|{}|{}", self.nm(p), self.nm(t));
+        } else {
+            add!(self, "|-transform|{}|{}|[from] {}", self.nm(p), self.nm(t), self.fullname(fx.e));
+        }
+        self.set_ability(p, k.ability, p, Fx::NONE, true, true);
+        true
+    }
+    /// `calculatePP(move, 3)`.
+    pub fn full_pp(&self, id: u16) -> u8 {
+        let d = self.md(id);
+        if d.is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD {
+            return d.pp;
+        }
+        (d.pp as u16 * 8 / 5) as u8 - if self.gen_ <= 2 && d.pp == 40 { 3 } else { 0 }
+    }
+
     /// `getTypes()`.
     pub fn types(&mut self, p: P) -> Types {
         let mut t = match self.run_event(ev::TYPE, p, NONE, Fx::NONE, Val::Ty(self.p(p).types)) {
@@ -361,7 +474,7 @@ impl Battle {
     pub fn take_item(&mut self, p: P, source: P) -> u16 {
         let k = *self.p(p);
         let source = if source == NONE { p } else { source };
-        if k.item == 0 || !k.is_active || (self.gen_ <= 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
+        if k.item == 0 || !k.is_active || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
             return 0;
         }
         let item = Eff::it(k.item);
@@ -551,8 +664,7 @@ impl Battle {
         st.source_slot = self.slot_ix(source) + 1;
         st.source_effect = fx.e;
         st.duration = d.duration;
-        self.vol_set(p).insert(st);
-        self.touch();
+        self.put_vol(p, st);
         if let Val::N(n) = self.callback(Eff::cn(id), ev::DURATION_CALLBACK, p, source, fx) {
             if let Some(s) = self.vol_mut(p, id) {
                 s.duration = n as u8;
@@ -587,7 +699,7 @@ impl Battle {
                 continue;
             }
             let st = self.init_state(v.id, p);
-            self.vol_set(p).insert(EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
+            self.put_vol(p, EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
         }
         self.clear_volatile(from, true);
         for i in 0..self.vols(p).len() {
@@ -637,6 +749,8 @@ impl Battle {
         k.types = d.types;
         k.added_type = 0;
         k.known_type = true;
+        k.apparent = d.types;
+        (k.hp_type, k.hp_power) = k.base_hp;
         k.weighthg = d.weighthg;
         let s = stats(&d.base, k);
         if k.maxhp == 0 {
@@ -839,6 +953,27 @@ impl Battle {
     }
 }
 
+/// Return's base power; Frustration's of `255 - happiness`.
+pub fn happiness_power(h: u8) -> u8 {
+    ((h as u32 * 10 / 25) as u8).max(1)
+}
+/// `getHiddenPower(ivs)`: (type, power).
+pub fn hidden_power(gen_: u8, iv: &[u8; 6]) -> (u8, u8) {
+    const T: [u8; 16] = [
+        ty::FIGHTING, ty::FLYING, ty::POISON, ty::GROUND, ty::ROCK, ty::BUG, ty::GHOST, ty::STEEL, ty::FIRE, ty::WATER, ty::GRASS, ty::ELECTRIC,
+        ty::PSYCHIC, ty::ICE, ty::DRAGON, ty::DARK,
+    ];
+    let v = iv.map(|x| x as u32);
+    if gen_ <= 2 {
+        let (atk, def, spe, spc) = (v[1] / 2, v[2] / 2, v[5] / 2, v[3] / 2);
+        let p = (5 * ((spc >> 3) + 2 * (spe >> 3) + 4 * (def >> 3) + 8 * (atk >> 3)) + spc % 4) / 2 + 31;
+        return (T[(4 * (atk % 4) + def % 4) as usize], p as u8);
+    }
+    let order = [v[0], v[1], v[2], v[5], v[3], v[4]];
+    let sum = |f: fn(u32) -> u32| order.iter().enumerate().map(|(i, &x)| f(x) << i).sum::<u32>();
+    let t = sum(|x| x % 2) * 15 / 63;
+    (T[t as usize], if gen_ < 6 { (sum(|x| x / 2 % 2) * 40 / 63 + 30) as u8 } else { 60 })
+}
 /// `spreadModify`: HP, then the five stats.
 fn stats(base: &[u8; 6], k: &Pokemon) -> [u16; 6] {
     let lv = k.level as u32;

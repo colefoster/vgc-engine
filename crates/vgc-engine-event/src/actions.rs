@@ -184,10 +184,20 @@ impl Battle {
 
     /// `runMove`: PP, flinching, paralysis and the rest around using a move.
     pub fn run_move(&mut self, id: u16, p: P, loc: i8, source: Fx, external: bool, original: P) {
+        let held = self.held;
+        self.run_move_inner(id, p, loc, source, external, original);
+        self.held = held;
+    }
+    fn run_move_inner(&mut self, id: u16, p: P, loc: i8, source: Fx, external: bool, original: P) {
+        let queued = self.queued.take();
         self.pm(p).active_move_actions += 1;
         let mut source = source;
         let mut target = self.get_target(p, id, self.md(id).tg, loc, original);
         let mut base = self.new_move(id);
+        if let Some((prio, prank)) = queued {
+            self.mm(base).prio = prio;
+            self.mm(base).prankster = prank;
+        }
         if id != mv::STRUGGLE && !external {
             if let Val::E(e) = self.run_event(ev::OVERRIDE_ACTION, p, target, self.mfx(base), Val::U) {
                 let (prio, prank) = (self.m(base).prio, self.m(base).prankster);
@@ -198,6 +208,7 @@ impl Battle {
             }
         }
         let id = self.m(base).id;
+        self.held |= 1 << base;
         self.mm(base).external = external;
         self.set_active_move(base, p, target);
         let will = self.run_event(ev::BEFORE_MOVE, p, target, self.mfx(base), Val::U);
@@ -227,7 +238,6 @@ impl Battle {
             self.move_used(p, id, loc);
         }
         let no_lock = external && !self.has_vol(p, cn::LOCKEDMOVE);
-        let old_active = (base, *self.m(base));
         let did = self.use_move(base, p, Some(target), source);
         let mut m = base;
         self.last_successful_move = if did.truthy() && self.active_move != NOMV { self.m(self.active_move).id } else { 0 };
@@ -253,11 +263,7 @@ impl Battle {
         self.resolve_faints(false, false, true);
         self.check_win(None);
         if self.gen_ <= 4 {
-            // The slot may have been reused by the moves this one called.
-            if self.m(old_active.0).id != old_active.1.id {
-                self.moves[old_active.0 as usize] = old_active.1;
-            }
-            self.active_move = old_active.0;
+            self.active_move = base;
         }
     }
 
@@ -269,7 +275,10 @@ impl Battle {
     /// `useMove`. `target: None` is `undefined`; `Some(NONE)` is `null`.
     pub fn use_move(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
         self.pm(p).move_this_turn_result = Tri::U;
+        let held = self.held;
+        self.held |= 1 << m;
         let r = self.use_move_inner(m, p, target, source);
+        self.held = held;
         if self.p(p).move_this_turn_result == Tri::U {
             self.pm(p).move_this_turn_result = r.into();
         }

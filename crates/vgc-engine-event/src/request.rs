@@ -19,7 +19,7 @@ impl Battle {
         for (i, p) in self.party(s).into_iter().enumerate() {
             let k = self.p(p);
             let st = k.base_stored;
-            let moves: Vec<String> = k.slots().iter().map(|m| format!("\"{}\"", mv::NAMES[m.id as usize])).collect();
+            let moves: Vec<String> = k.slots().iter().map(|m| format!("\"{}{}\"", mv::NAMES[m.id as usize], self.move_suffix(k, m.id))).collect();
             let _ = write!(
                 o,
                 "{}{{\"ident\":{},\"details\":{},\"condition\":\"{}\",\"active\":{},\"stats\":{{\"atk\":{},\"def\":{},\"spa\":{},\"spd\":{},\"spe\":{}}},\"moves\":[{}],\"baseAbility\":\"{}\",\"item\":\"{}\",\"pokeball\":\"{}\"",
@@ -42,7 +42,19 @@ impl Battle {
         o.push_str("]}");
         o
     }
-    fn active_json(&self, r: &MoveReq) -> String {
+    /// What the side's move ids carry: Hidden Power's type and power, Return's and Frustration's power.
+    fn move_suffix(&self, k: &Pokemon, id: u16) -> String {
+        match id {
+            mv::HIDDENPOWER => {
+                let t = ty::NAMES[k.hp_type as usize].to_lowercase();
+                if self.gen_ < 6 { t } else { format!("{t}{}", k.hp_power) }
+            }
+            mv::RETURN => crate::pokemon::happiness_power(k.happiness).to_string(),
+            mv::FRUSTRATION => crate::pokemon::happiness_power(255 - k.happiness).to_string(),
+            _ => String::new(),
+        }
+    }
+    fn active_json(&self, p: P, r: &MoveReq) -> String {
         let l: Vec<String> = r
             .list()
             .iter()
@@ -50,7 +62,13 @@ impl Battle {
                 if m.id == 0 {
                     return "{\"move\":\"Recharge\",\"id\":\"recharge\"}".into();
                 }
-                let (name, id) = (quote(self.name(Eff::mv(m.id))), mv::NAMES[m.id as usize]);
+                let mut name = quote(self.name(Eff::mv(m.id)));
+                if m.id == mv::HIDDENPOWER && !r.locked {
+                    let k = self.p(p);
+                    let t = ty::NAMES[k.hp_type as usize];
+                    name = if self.gen_ < 6 { format!("\"Hidden Power {t} {}\"", k.hp_power) } else { format!("\"Hidden Power {t}\"") };
+                }
+                let id = mv::NAMES[m.id as usize];
                 if r.struggle {
                     return format!("{{\"move\":{name},\"id\":\"{id}\",\"target\":\"randomNormal\",\"disabled\":false}}");
                 }
@@ -81,7 +99,7 @@ impl Battle {
                 format!("{{\"forceSwitch\":[{}],\"side\":{own}", t.join(","))
             }
             Req::Move => {
-                let t: Vec<String> = side.move_req[..n].iter().map(|r| self.active_json(r)).collect();
+                let t: Vec<String> = side.move_req[..n].iter().zip(side.active).map(|(r, p)| self.active_json(p, r)).collect();
                 format!("{{\"active\":[{}],\"side\":{own}", t.join(","))
             }
             Req::TeamPreview => {
