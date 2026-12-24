@@ -26651,6 +26651,9 @@ self.trigger_emergency_exits();
             // clearVolatile also ended a Helping Hand it got this turn, and
             // Focus Energy / Dragon Cheer's crit stages.
             src_mon.set_helping_handed(false);
+            // Its types are its species' again, whatever Soak or Protean made of it.
+            src_mon.clear_type_override();
+            src_mon.added_type = 255;
             src_mon.crit_stage_volatile = 0;
         }
         // hitStepInvulnerabilityEvent: a target in Fly or Phantom Force dodges, and
