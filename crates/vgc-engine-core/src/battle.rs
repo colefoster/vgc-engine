@@ -19268,6 +19268,27 @@ self.trigger_emergency_exits();
             }
     }
 
+    /// finalgambit damageCallback's `pokemon.faint()`: the user is at 0 HP before the hit's
+    /// DamagingHit (Cursed Body, Innards Out) and ahead of the target in the faint queue.
+    #[inline(never)]
+    fn final_gambit_faint(&mut self, side: SideRef, slot: u8) {
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.current_hp = 0;
+            a.fainted = true;
+        }
+        let idx = self.side(side).active[slot as usize];
+        if let Some(l) = self.protocol.log_mut() {
+            if !l.faint_queue.contains(&(side as u8, idx)) {
+                l.faint_queue.insert(0, (side as u8, idx));
+                l.faint_keys.insert(0, 0);
+            }
+        }
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_hit_dead |= 1 << (side as usize * 2 + slot as usize);
+        }
+    }
+
     fn damaging_hit_event(
         &mut self,
         tside: SideRef,
@@ -19282,6 +19303,9 @@ self.trigger_emergency_exits();
         hp_lost: u16,
         innards_dmg: u16,
     ) {
+        if move_id == data::move_id::FINALGAMBIT && !hit_sub {
+            self.final_gambit_faint(actor_side, actor_slot);
+        }
         self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
         // Handlers without onDamagingHitOrder run after the ordered ones.
         self.p_sub(3);
@@ -22772,23 +22796,7 @@ self.trigger_emergency_exits();
         }
 
         if move_id == data::move_id::FINALGAMBIT && move_hit {
-            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                a.current_hp = 0;
-                a.fainted = true;
-            }
-            // damageCallback's pokemon.faint() queues the user ahead of the
-            // target (data/moves.ts finalgambit).
-            let idx = self.side(actor_side).active[actor_slot as usize];
-            if let Some(l) = self.protocol.log_mut() {
-                if !l.faint_queue.contains(&(actor_side as u8, idx)) {
-                    l.faint_queue.insert(0, (actor_side as u8, idx));
-                    l.faint_keys.insert(0, 0);
-                }
-            }
-            #[cfg(feature = "ps-rng")]
-            {
-                self.ps_hit_dead |= 1 << (actor_side as usize * 2 + actor_slot as usize);
-            }
+            self.final_gambit_faint(actor_side, actor_slot);
         }
 
         // Self stat drops (PS `self.boosts` on the move def). Applies
@@ -26458,7 +26466,9 @@ self.trigger_emergency_exits();
             .side(target_side)
             .active_mon(target_slot as usize)
             .is_some_and(|d| d.fainted && d.volatiles.has(crate::pokemon::VolatileKind::DestinyBond));
-        if !triggered {
+        // destinybond onFaint does nothing to a source already down: Final Gambit's
+        // damageCallback fainted it first (data/moves.ts finalgambit).
+        if !triggered || self.last_move_any == data::move_id::FINALGAMBIT {
             return;
         }
         if let Some(a) = self.side_mut(attacker_side).active_mon_mut(attacker_slot as usize) {
