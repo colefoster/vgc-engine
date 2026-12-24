@@ -15284,8 +15284,19 @@ self.trigger_emergency_exits();
             {
                 self.ps_loop_hits = 0;
             }
+            let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
             self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
             self.dancing = outer;
+            // A copied Petal Dance doesn't lock the dancer in (`noLock`,
+            // sim/battle-actions.ts runMove).
+            if !was_locked {
+                if let Some(d) = self.side_mut(ds).active_mon_mut(dsl as usize).filter(|d| d.lockin_turns > 0) {
+                    d.lockin_turns = 0;
+                    d.lockin_true = 0;
+                    d.lockin_move_slot = 255;
+                    d.release_borrowed_slot();
+                }
+            }
             // A confused dancer's self-hit lands inside its BeforeMove
             // (data/conditions.ts confusion onBeforeMove), as Instruct's does.
             if let Some(pending) = self.pending_yield.take() {
