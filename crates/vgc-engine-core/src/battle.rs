@@ -18162,6 +18162,14 @@ self.trigger_emergency_exits();
                     if let Some(l) = self.protocol.log_mut() {
                         l.flush_pending_move();
                     }
+                    // ModifyMove's `false` has no target type: a foe is sampled (useMoveInner).
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() && self.format().active_count() > 1 {
+                        let n = (0..2).filter(|&s| self.listed_target(b_side.opposing(), s)).count();
+                        if n > 0 {
+                            let _ = self.rng.ps_random_range("random_target", 0, n as u32);
+                        }
+                    }
                     pmon!(self, "cant", b_side, b_slot, "|move: Throat Chop");
                     return;
                 }
