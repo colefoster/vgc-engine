@@ -1400,10 +1400,7 @@ fn hit_is_super_effective(
         // disguise onEffectiveness: the hit an intact Disguise takes is neutral
         // (data/abilities.ts disguise; it is breakable).
         (a, Some(d)) if d.intact_shield_forme(battle.moves()[move_id as usize].category)
-            && !a.is_some_and(|a| matches!(
-                a.effective_ability_id(),
-                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-            )) => false,
+            && !a.is_some_and(|a| a.breaks_mold()) => false,
         // A future move whose source has left the field hits with its own type.
         (None, Some(d)) => {
             use crate::damage::TypeEff;

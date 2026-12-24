@@ -1264,6 +1264,10 @@ pub struct Pokemon {
     /// only for one (data/moves.ts firepledge onModifyMove).
     #[serde(default)]
     pub pledge_type: u8,
+    /// The move this mon is making has `ignoreAbility` (Moongeist Beam, Photon Geyser, Sunsteel Strike): it hits as a
+    /// Mold Breaker's would ([`Pokemon::breaks_mold`]). Cleared once the move is over.
+    #[serde(default)]
+    pub ignore_ability_move: bool,
     /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
     /// the holder ate a resist Berry, by any route, and the next damage calc
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
@@ -1488,6 +1492,7 @@ impl Pokemon {
             ate_berry: false,
             ssa_contact: false,
             pledge_type: 0,
+            ignore_ability_move: false,
             ripen_weaken: false,
             defense_curl: false,
             unnerved: false,
@@ -2090,6 +2095,17 @@ impl Pokemon {
                 m.item_id == self.item_id
                     && (m.base_species_id == own || m.mega_species_id == own)
             })
+    }
+
+    /// `move.ignoreAbility` of the move this mon is making, but for Mycelium Might's status moves: Mold Breaker,
+    /// Teravolt, Turboblaze (data/abilities.ts onModifyMove), or the move's own (data/moves.ts moongeistbeam).
+    #[inline(always)]
+    pub(crate) fn breaks_mold(&self) -> bool {
+        self.ignore_ability_move
+            || matches!(
+                self.effective_ability_id(),
+                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+            )
     }
 
     /// PS `canTerastallize` is null for a mon that can Mega Evolve

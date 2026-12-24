@@ -3466,10 +3466,7 @@ impl Battle {
                 })
             })
             && !self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
-                matches!(
-                    m.effective_ability_id(),
-                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                )
+                m.breaks_mold()
             });
         // The block's message, unless the drop is a move secondary
         // (flowerveil onAllyTryBoost; mist onTryBoost).
@@ -3520,12 +3517,7 @@ impl Battle {
             .side(source_side)
             .active_mon(source_slot as usize)
             .is_some_and(|m| {
-                matches!(
-                    m.effective_ability_id(),
-                    data::ability_id::MOLDBREAKER
-                        | data::ability_id::TERAVOLT
-                        | data::ability_id::TURBOBLAZE
-                )
+                m.breaks_mold()
             });
         if target_mirror_armor && !source_breaks_mold {
             // Reflect each negative delta onto the source; positive boosts
@@ -5735,10 +5727,7 @@ self.trigger_emergency_exits();
 
     /// Shield Dust / Covert Cloak's ModifySecondaries empties the list.
     fn secondaries_filtered(&self, tside: SideRef, tslot: u8, attacker: &Pokemon) -> bool {
-        let breaks_mold = matches!(
-            attacker.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        );
+        let breaks_mold = attacker.breaks_mold();
         self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
             d.effective_item_id() == data::item_id::COVERTCLOAK
                 || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
@@ -11988,6 +11977,16 @@ self.trigger_emergency_exits();
             }
             self.round_on_try = true;
         }
+        // Moongeist Beam, Photon Geyser and Sunsteel Strike; a called move takes its
+        // caller's ignoreAbility instead (sim/battle-actions.ts useMoveInner).
+        let ignores = !called
+            && matches!(move_id, data::move_id::MOONGEISTBEAM | data::move_id::PHOTONGEYSER | data::move_id::SUNSTEELSTRIKE);
+        if ignores != attacker.ignore_ability_move {
+            attacker.ignore_ability_move = ignores;
+            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                a.ignore_ability_move = ignores;
+            }
+        }
         if is_pledge(move_id) {
             self.pledge_modify_move(actor_side, actor_slot, move_id, called, &mut attacker, &mut m_owned);
         }
@@ -12982,10 +12981,7 @@ self.trigger_emergency_exits();
         // A called move takes its caller's ignoreAbility (sim/battle-actions.ts
         // useMoveInner), so a Status caller's Mycelium Might carries over.
         let caller_status = self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2;
-        let attacker_breaks_mold = matches!(
-            attacker_ability_id,
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        ) || ((m.category == 2 || caller_status) && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
+        let attacker_breaks_mold = attacker.breaks_mold() || ((m.category == 2 || caller_status) && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
         // No Guard (attacker side) — PS data/abilities.ts:2960 `noguard`.
         // `onAnyAccuracy` returns `true` (always hit) and
         // `onAnyInvulnerability` returns 0 (ignore semi-invuln) whenever
@@ -16365,6 +16361,9 @@ self.trigger_emergency_exits();
     /// lockedmove onAfterMove: a lock on its last turn ends.
     fn locked_move_after_move(&mut self) {
         let Some((side, slot, idx)) = self.after_move_user.take() else { return };
+        if let Some(m) = self.side_mut(side).team.get_mut(idx as usize) {
+            m.ignore_ability_move = false;
+        }
         if std::mem::take(&mut self.twice_hint) {
             if let Some(m) = self.side(side).team.get(idx as usize) {
                 let name = crate::battle_protocol::move_name(m.last_move_id);
@@ -16487,10 +16486,7 @@ self.trigger_emergency_exits();
                 }
                 // innerfocus onTryAddVolatile vetoes the flinch, unless the thrower breaks
                 // the mold (data/abilities.ts innerfocus, breakable).
-                let breaks = matches!(
-                    ctx.attacker.effective_ability_id(),
-                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                );
+                let breaks = ctx.attacker.breaks_mold();
                 if !breaks && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS) {
                     return;
                 }
@@ -18091,7 +18087,7 @@ self.trigger_emergency_exits();
     /// against another mon, with its line. Breakable, so Mold Breaker takes it.
     pub(crate) fn sticky_hold_blocks(&mut self, side: SideRef, slot: u8, user_side: SideRef, user_slot: u8) -> bool {
         let breaks = self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| {
-            matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+            a.breaks_mold()
         });
         let blocks = !breaks && self.side(side).active_mon(slot as usize).is_some_and(|t| {
             t.is_alive()
@@ -20583,12 +20579,7 @@ self.trigger_emergency_exits();
             // including redirect abilities (Lightning Rod / Storm Drain are
             // `breakable`, which Mold Breaker bypasses). Gated on Status
             // category since this block also runs for damaging moves.
-            let attacker_breaks_mold = matches!(
-                attacker.effective_ability_id(),
-                data::ability_id::MOLDBREAKER
-                    | data::ability_id::TERAVOLT
-                    | data::ability_id::TURBOBLAZE
-            ) || ((m.category == 2
+            let attacker_breaks_mold = attacker.breaks_mold() || ((m.category == 2
                 || (self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2))
                 && attacker.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
             if let (Some(want), false) = (want_ability, attacker_breaks_mold) {
@@ -21620,7 +21611,7 @@ self.trigger_emergency_exits();
             _ => false,
         };
         if !targets_protected_side
-            || matches!(attacker.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+            || attacker.breaks_mold()
         {
             return None;
         }
@@ -24623,7 +24614,7 @@ self.trigger_emergency_exits();
     pub(crate) fn move_breaks_mold(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|a| {
             match a.effective_ability_id() {
-                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE => true,
+                _ if a.breaks_mold() => true,
                 // Status moves only (data/abilities.ts myceliummight onModifyMove).
                 data::ability_id::MYCELIUMMIGHT => {
                     self.white_herb_move_defer
@@ -24722,7 +24713,7 @@ self.trigger_emergency_exits();
         let breaks = self.after_move_user.is_some_and(|(s, sl, _)| {
             s == actor_side && self.side(s).active_mon(sl as usize).is_some_and(|a| {
                 // Every reflectable move is a status move, Mycelium Might's kind.
-                matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE | data::ability_id::MYCELIUMMIGHT)
+                a.breaks_mold() || a.effective_ability_id() == data::ability_id::MYCELIUMMIGHT
             })
         });
         if breaks {
@@ -26636,10 +26627,7 @@ self.trigger_emergency_exits();
         let wonder_guarded = {
             let attacker = &src_mon;
             let ty = self.moves()[entry.move_id as usize].type_;
-            let breaks = matches!(
-                attacker.effective_ability_id(),
-                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-            );
+            let breaks = attacker.breaks_mold();
             !breaks
                 && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                     d.effective_ability_id() == data::ability_id::WONDERGUARD
@@ -26760,7 +26748,7 @@ self.trigger_emergency_exits();
                 let hits_sub = d.substitute_hp() > 0 && src_mon.effective_ability_id() != data::ability_id::INFILTRATOR;
                 let berry = !hits_sub && crate::item::type_resist_berry_fires(
                     self, tside, tslot, entry.move_id, future_type, &d,
-                    matches!(src_mon.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE),
+                    src_mon.breaks_mold(),
                 );
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
                     || (d.effective_item_id() == data::item_id::EVIOLITE && d.species().is_nfe);
@@ -26906,7 +26894,7 @@ self.trigger_emergency_exits();
             }
             // disguise onDamage takes any Move effect (data/abilities.ts disguise): the 0 still
             // prints and the bust waits for the Update.
-            let disguised = src_mon.effective_ability_id() != data::ability_id::MOLDBREAKER
+            let disguised = !src_mon.breaks_mold()
                 && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                     !d.disguise_busted
                         && d.effective_ability_id() == data::ability_id::DISGUISE
@@ -26928,10 +26916,7 @@ self.trigger_emergency_exits();
             }
             let capped = if endured { self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp - 1) } else { dmg };
             // spreadDamage's onDamage: Sturdy first (data/abilities.ts sturdy, breakable)...
-            let sturdy = !matches!(
-                src_mon.effective_ability_id(),
-                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-            ) && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            let sturdy = !src_mon.breaks_mold() && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                 d.effective_ability_id() == data::ability_id::STURDY && d.current_hp == d.stats.hp && capped >= d.current_hp
             });
             let capped = if sturdy {
@@ -31290,12 +31275,7 @@ self.trigger_emergency_exits();
                 let breaks_mold = self
                     .side(actor_side)
                     .active_mon(actor_slot as usize)
-                    .is_some_and(|a| matches!(
-                        a.effective_ability_id(),
-                        data::ability_id::MOLDBREAKER
-                            | data::ability_id::TERAVOLT
-                            | data::ability_id::TURBOBLAZE
-                    ));
+                    .is_some_and(|a| a.breaks_mold());
                 let n = self.format().active_count() as u8;
                 let perish_type = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
                 for s in [SideRef::P1, SideRef::P2] {
@@ -32330,7 +32310,7 @@ self.trigger_emergency_exits();
                 let mut eat = [(SideRef::P1, 0u8); 4];
                 let mut e = 0;
                 let breaks_mold = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
-                    matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+                    a.breaks_mold()
                 });
                 for (s2, sl) in [(SideRef::P1, 0u8), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
                     if sl >= n {
@@ -33366,12 +33346,7 @@ self.trigger_emergency_exits();
                     let attacker_breaks_mold = self
                         .side(actor_side)
                         .active_mon(actor_slot as usize)
-                        .is_some_and(|a| matches!(
-                            a.effective_ability_id(),
-                            data::ability_id::MOLDBREAKER
-                                | data::ability_id::TERAVOLT
-                                | data::ability_id::TURBOBLAZE
-                        ));
+                        .is_some_and(|a| a.breaks_mold());
                     // addVolatile's TryAddVolatile: Aroma Veil's `-block`, once onTryHit
                     // has passed (data/abilities.ts aromaveil, sim/pokemon.ts).
                     // Its Immunity and TryAddVolatile sorts come first.
@@ -36998,7 +36973,7 @@ fn adds_flinch_roll(battle: &Battle, target: Option<(SideRef, u8)>, attacker_sid
         return false;
     }
     let category = data::MOVES.iter().find(|mv| mv.slug == move_slug).map_or(2, |mv| mv.category);
-    let breaks_mold = matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE);
+    let breaks_mold = a.breaks_mold();
     let filtered = target.and_then(|(s, sl)| battle.side(s).active_mon(sl as usize)).is_some_and(|d| {
         d.effective_item_id() == data::item_id::COVERTCLOAK
             || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
@@ -37092,10 +37067,7 @@ fn apply_move_secondary(
     // Shield Dust — PS data/abilities.ts shielddust onModifySecondaries:
     // the same filter as Covert Cloak; breakable (Mold Breaker family).
     let attacker_breaks_mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
-        matches!(
-            a.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        )
+        a.breaks_mold()
     });
     let defender_shield_dust = battle
         .side(target_side)
@@ -37197,10 +37169,7 @@ fn apply_move_secondary(
             let attacker_breaks_mold = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
-                .map(|a| matches!(
-                    a.effective_ability_id(),
-                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                ))
+                .map(|a| a.breaks_mold())
                 .unwrap_or(false);
             let target_inner_focus = battle
                 .side(target_side)
@@ -37402,10 +37371,7 @@ fn apply_move_secondary(
             let attacker_breaks_mold = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
-                .map(|a| matches!(
-                    a.effective_ability_id(),
-                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                ))
+                .map(|a| a.breaks_mold())
                 .unwrap_or(false);
             let target_inner_focus = battle
                 .side(target_side)
@@ -37597,10 +37563,7 @@ fn apply_flinch_item_secondary(
                     .side(attacker_side)
                     .active_mon(attacker_slot as usize)
                     .map(|a| {
-                        matches!(
-                            a.effective_ability_id(),
-                            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                        )
+                        a.breaks_mold()
                     })
                     .unwrap_or(false);
                 let target_inner_focus = battle

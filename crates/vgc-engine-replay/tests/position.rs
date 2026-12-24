@@ -218,6 +218,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("ps_resolve_pick", serde_json::json!(0)),
                             ("last_foe_damage", serde_json::json!(0)),
                             ("lost_focus", serde_json::json!(false)),
+                            ("ignore_ability_move", serde_json::json!(false)),
                             ("metronome_count", serde_json::json!(0)),
                             ("metronome_move", serde_json::json!(65535)),
                             ("last_called_move", serde_json::json!(65535)),

@@ -1090,10 +1090,7 @@ impl Battle {
         // An intact Disguise makes the hit neutral and never a crit
         // (data/abilities.ts:979-1001; breakable).
         let mut crit = crit;
-        let breaks_mold = matches!(
-            attacker.effective_ability_id(),
-            data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-        );
+        let breaks_mold = attacker.breaks_mold();
         if !breaks_mold
             && defender.intact_shield_forme(self.moves()[move_id as usize].category)
             // hitSub: a Substitute stops it unless the move bypasses or

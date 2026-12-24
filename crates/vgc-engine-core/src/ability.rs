@@ -2709,7 +2709,7 @@ pub(crate) fn on_damaging_hit_parts(
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Thermal_Exchange_(Ability)>.
     // `flags: { breakable: 1 }`: a Mold Breaker attacker suppresses it.
     let mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
-        matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        a.breaks_mold()
     });
     if target_part
         && target_alive
