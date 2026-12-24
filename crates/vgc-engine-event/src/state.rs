@@ -1,0 +1,558 @@
+//! The battle's state: fixed-size arrays and integers, no heap.
+
+use crate::dex::{Cat, Gender, MoveData, SelfDestruct, Tg};
+use crate::ids::mv;
+use crate::val::*;
+
+/// Showdown's `EffectState`: the common fields and four numbers each effect names for itself.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct EffectState {
+    /// The effect's id in its own id space.
+    pub id: u16,
+    pub source_effect: Eff,
+    /// The state's identity (Showdown compares the object).
+    pub serial: u32,
+    pub effect_order: u32,
+    pub target: P,
+    pub source: P,
+    /// `side * 2 + position` + 1; 0 = unset.
+    pub source_slot: u8,
+    pub duration: u8,
+    pub slot_condition: bool,
+    pub started: bool,
+    pub ending: bool,
+    pub linked: P,
+    /// A move id.
+    pub mv: u16,
+    /// Per-effect numbers; each handler file names its own indexes.
+    pub d: [i16; 4],
+    pub types: Types,
+}
+
+/// Where an effect's state lives.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Loc {
+    #[default]
+    None,
+    Status,
+    Vol,
+    Ability,
+    Item,
+    Species,
+    Slot,
+    Side,
+    Weather,
+    Terrain,
+    Pseudo,
+    Format,
+}
+
+/// A reference to an [`EffectState`]; it goes stale when that state is replaced.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct StRef {
+    pub loc: Loc,
+    /// The Pokemon, or the side (for `Slot`: `side * 2 + position`).
+    pub owner: u8,
+    pub id: u16,
+    pub serial: u32,
+}
+
+/// Effects by id in insertion order, as Showdown iterates its objects.
+#[derive(Clone, Copy, Debug)]
+pub struct Set<const N: usize> {
+    pub n: u8,
+    pub v: [EffectState; N],
+}
+impl<const N: usize> Default for Set<N> {
+    fn default() -> Self {
+        Set { n: 0, v: [EffectState::default(); N] }
+    }
+}
+impl<const N: usize> Set<N> {
+    #[inline(always)]
+    pub fn list(&self) -> &[EffectState] {
+        &self.v[..self.n as usize]
+    }
+    #[inline(always)]
+    pub fn get(&self, id: u16) -> Option<&EffectState> {
+        self.list().iter().find(|s| s.id == id)
+    }
+    #[inline(always)]
+    pub fn get_mut(&mut self, id: u16) -> Option<&mut EffectState> {
+        self.v[..self.n as usize].iter_mut().find(|s| s.id == id)
+    }
+    pub fn insert(&mut self, s: EffectState) {
+        if let Some(x) = self.get_mut(s.id) {
+            *x = s;
+            return;
+        }
+        assert!((self.n as usize) < N, "effect set is full");
+        self.v[self.n as usize] = s;
+        self.n += 1;
+    }
+    pub fn remove(&mut self, id: u16) -> bool {
+        let n = self.n as usize;
+        let Some(i) = self.v[..n].iter().position(|s| s.id == id) else { return false };
+        self.v.copy_within(i + 1..n, i);
+        self.n -= 1;
+        true
+    }
+}
+
+pub type Vols = Set<16>;
+/// Volatile sets: one per active slot, and spares for a switch that copies them (Baton Pass).
+pub const VOL_SETS: usize = 6;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MoveSlot {
+    pub id: u16,
+    pub pp: u8,
+    pub maxpp: u8,
+    /// 0 no, 1 hidden, 2 yes.
+    pub disabled: u8,
+    pub used: bool,
+    pub virtual_: bool,
+    pub disabled_source: Eff,
+}
+
+/// Showdown's `boolean | null | undefined` results.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Tri {
+    #[default]
+    U,
+    Null,
+    F,
+    T,
+}
+impl From<Val> for Tri {
+    fn from(v: Val) -> Tri {
+        match v {
+            Val::U => Tri::U,
+            Val::Null => Tri::Null,
+            v if v.truthy() => Tri::T,
+            _ => Tri::F,
+        }
+    }
+}
+
+/// `switchFlag`: no, yes, or the pivot move's id.
+pub const SW_NO: u16 = 0;
+pub const SW_YES: u16 = 0xFFFF;
+pub const TRAP_HIDDEN: u8 = 1;
+pub const TRAPPED: u8 = 2;
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Attacker {
+    pub source: P,
+    pub slot: u8,
+    pub mv: u16,
+    /// -1: not a number.
+    pub damage: i16,
+    pub this_turn: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pokemon {
+    pub hp: u16,
+    pub maxhp: u16,
+    pub base_maxhp: u16,
+    pub species: u16,
+    pub base_species: u16,
+    pub ability: u16,
+    pub base_ability: u16,
+    pub item: u16,
+    pub last_item: u16,
+    /// A condition id; 0 = none.
+    pub status: u16,
+    pub level: u8,
+    pub gender: Gender,
+    pub shiny: bool,
+    pub nature: u8,
+    pub evs: [u8; 6],
+    pub ivs: [u8; 6],
+    pub side: u8,
+    pub position: u8,
+    pub boosts: [i8; 7],
+    pub types: Types,
+    pub added_type: u8,
+    pub base_stored: [u16; 5],
+    pub stored: [u16; 5],
+    pub speed: f32,
+    pub weighthg: u32,
+    pub base_slots: [MoveSlot; 4],
+    pub n_base_slots: u8,
+    /// The moves after Transform / Mimic; the base moves otherwise.
+    pub own_slots: Option<([MoveSlot; 4], u8)>,
+    pub status_state: EffectState,
+    pub ability_state: EffectState,
+    pub item_state: EffectState,
+    /// Index into the battle's volatile sets, or `NONE`.
+    pub vols: u8,
+    pub switch_flag: u16,
+    pub last_move: u16,
+    pub last_move_used: u16,
+    pub last_move_target_loc: i8,
+    pub move_this_turn: u16,
+    pub move_this_turn_result: Tri,
+    pub move_last_turn_result: Tri,
+    /// HP after this turn's damage; -1 = not hurt.
+    pub hurt_this_turn: i16,
+    pub last_damage: i32,
+    pub attacked_by: [Attacker; 4],
+    pub n_attacked: u8,
+    pub times_attacked: u8,
+    pub active_turns: u16,
+    pub active_move_actions: u16,
+    pub previously_switched_in: u16,
+    pub trapped: u8,
+    pub staleness: u8,
+    pub pending_staleness: u8,
+    pub volatile_staleness: u8,
+    pub fainted: bool,
+    pub faint_queued: bool,
+    pub is_active: bool,
+    pub is_started: bool,
+    pub transformed: bool,
+    pub force_switch_flag: bool,
+    pub being_called_back: bool,
+    pub pursuit_activated: bool,
+    pub skip_pursuit: bool,
+    pub newly_switched: bool,
+    pub maybe_trapped: bool,
+    pub maybe_disabled: bool,
+    pub maybe_locked: bool,
+    pub item_knocked_off: bool,
+    pub used_item_this_turn: bool,
+    pub ate_berry: bool,
+    pub stats_raised: bool,
+    pub stats_lowered: bool,
+    pub known_type: bool,
+}
+impl Pokemon {
+    pub fn slots(&self) -> &[MoveSlot] {
+        match &self.own_slots {
+            Some((s, n)) => &s[..*n as usize],
+            None => &self.base_slots[..self.n_base_slots as usize],
+        }
+    }
+    pub fn slots_mut(&mut self) -> &mut [MoveSlot] {
+        match &mut self.own_slots {
+            Some((s, n)) => &mut s[..*n as usize],
+            None => &mut self.base_slots[..self.n_base_slots as usize],
+        }
+    }
+    /// `getMoveData`.
+    pub fn slot(&self, id: u16) -> Option<&MoveSlot> {
+        self.slots().iter().find(|s| s.id == id)
+    }
+    pub fn has_move(&self, id: u16) -> bool {
+        id != 0 && self.slot(id).is_some()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Ch {
+    #[default]
+    Pass,
+    Start,
+    Instaswitch,
+    BeforeTurn,
+    BeforeTurnMove,
+    RunSwitch,
+    Switch,
+    Move,
+    /// `{choice: 'event', event}`: `Action::event`.
+    Event,
+    Residual,
+}
+
+/// A queued action.
+#[derive(Clone, Copy, Debug)]
+pub struct Action {
+    pub ch: Ch,
+    pub order: u16,
+    pub pokemon: P,
+    /// The Pokemon switching in.
+    pub target: P,
+    pub original_target: P,
+    pub target_loc: i8,
+    pub mv: u16,
+    pub event: u8,
+    /// The pivot move behind a switch.
+    pub source_effect: Eff,
+    pub priority: f32,
+    pub fractional: f32,
+    pub speed: f32,
+}
+impl Action {
+    pub fn new(ch: Ch, pokemon: P) -> Action {
+        Action {
+            ch,
+            order: 0,
+            pokemon,
+            target: NONE,
+            original_target: NONE,
+            target_loc: 0,
+            mv: 0,
+            event: 0,
+            source_effect: Eff::NONE,
+            priority: 0.0,
+            fractional: 0.0,
+            speed: 0.0,
+        }
+    }
+}
+
+pub const QUEUE: usize = 16;
+#[derive(Clone, Copy, Debug)]
+pub struct Queue {
+    pub n: u8,
+    pub v: [Action; QUEUE],
+}
+impl Queue {
+    pub fn new() -> Queue {
+        Queue { n: 0, v: [Action::new(Ch::Pass, NONE); QUEUE] }
+    }
+    pub fn list(&self) -> &[Action] {
+        &self.v[..self.n as usize]
+    }
+    pub fn insert(&mut self, at: usize, a: Action) {
+        let n = self.n as usize;
+        assert!(n < QUEUE, "action queue is full");
+        self.v.copy_within(at..n, at + 1);
+        self.v[at] = a;
+        self.n += 1;
+    }
+    pub fn push(&mut self, a: Action) {
+        self.insert(self.n as usize, a);
+    }
+    pub fn remove(&mut self, i: usize) -> Action {
+        let a = self.v[i];
+        self.v.copy_within(i + 1..self.n as usize, i);
+        self.n -= 1;
+        a
+    }
+    pub fn shift(&mut self) -> Option<Action> {
+        (self.n > 0).then(|| self.remove(0))
+    }
+}
+impl Default for Queue {
+    fn default() -> Self {
+        Queue::new()
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HitData {
+    pub crit: bool,
+    pub type_mod: i8,
+    pub bypass_protect: bool,
+}
+
+/// Showdown's `ActiveMove`: a move in use and what the events changed on it. Everything else is read
+/// from the move's data.
+#[derive(Clone, Copy, Debug)]
+pub struct ActiveMove {
+    pub id: u16,
+    pub ty: u8,
+    pub cat: Cat,
+    pub tg: Tg,
+    /// `None` = `true`.
+    pub acc: Option<f32>,
+    pub bp: i32,
+    pub prio: i8,
+    pub crit_ratio: u8,
+    pub will_crit: Option<bool>,
+    pub flags: u64,
+    pub props: u32,
+    pub secs: Option<Secs>,
+    pub no_self: bool,
+    pub ignore_immunity: Option<bool>,
+    pub hit: u8,
+    pub last_hit: bool,
+    pub total_damage: i32,
+    pub source_effect: Eff,
+    pub spread_hit: bool,
+    pub self_dropped: bool,
+    pub has_bounced: bool,
+    pub external: bool,
+    pub prankster: bool,
+    pub sheer_force: bool,
+    pub infiltrates: bool,
+    pub hits: [HitData; 4],
+}
+impl ActiveMove {
+    pub fn of(id: u16, d: &MoveData) -> ActiveMove {
+        let mut secs = Secs::default();
+        for (i, s) in d.secs.iter().enumerate() {
+            secs.e[i] = (i as u8, s.chance);
+            secs.n += 1;
+        }
+        ActiveMove {
+            id,
+            ty: d.ty,
+            cat: d.cat,
+            tg: d.tg,
+            acc: (d.acc != 0).then_some(d.acc as f32),
+            bp: d.bp as i32,
+            prio: d.prio,
+            crit_ratio: d.crit_ratio,
+            will_crit: d.will_crit,
+            flags: d.hit.eff.flags,
+            props: d.props,
+            secs: (secs.n > 0).then_some(secs),
+            no_self: false,
+            ignore_immunity: d.ignore_immunity,
+            hit: 0,
+            last_hit: false,
+            total_damage: 0,
+            source_effect: Eff::NONE,
+            spread_hit: false,
+            self_dropped: false,
+            has_bounced: false,
+            external: false,
+            prankster: false,
+            sheer_force: false,
+            infiltrates: false,
+            hits: [HitData::default(); 4],
+        }
+    }
+    pub fn blank() -> ActiveMove {
+        ActiveMove::of(mv::NONE, &MoveData::default())
+    }
+    pub fn is(&self, p: u32) -> bool {
+        self.props & p != 0
+    }
+    pub fn flag(&self, f: u64) -> bool {
+        self.flags & f != 0
+    }
+}
+pub const ACTIVE_MOVES: usize = 8;
+
+pub type SideConds = Set<12>;
+pub type SlotConds = Set<3>;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Req {
+    #[default]
+    None,
+    TeamPreview,
+    Move,
+    Switch,
+}
+
+/// One entry of a move request.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ReqMove {
+    pub id: u16,
+    pub pp: u8,
+    pub maxpp: u8,
+    pub disabled: bool,
+    pub disabled_source: Eff,
+    pub tg: Tg,
+}
+/// `getMoveRequestData`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct MoveReq {
+    pub moves: [ReqMove; 4],
+    pub n: u8,
+    /// Locked: only the move's name and id are listed.
+    pub locked: bool,
+    pub struggle: bool,
+    pub trapped: bool,
+    pub maybe_trapped: bool,
+    pub maybe_disabled: bool,
+    pub maybe_locked: bool,
+}
+impl MoveReq {
+    pub fn list(&self) -> &[ReqMove] {
+        &self.moves[..self.n as usize]
+    }
+}
+
+/// One chosen action of a side.
+#[derive(Clone, Copy, Debug)]
+pub struct Chosen {
+    pub a: Action,
+    /// The move id the player sent, when a lock replaced it.
+    pub original: Option<(u16, i8)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Choice {
+    pub acts: [Chosen; 6],
+    pub n: u8,
+    pub cant_undo: bool,
+    pub error: bool,
+    pub forced_switches: u8,
+    pub forced_passes: u8,
+    /// Bit per party slot.
+    pub switch_ins: u8,
+}
+impl Default for Choice {
+    fn default() -> Self {
+        Choice {
+            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None }; 6],
+            n: 0,
+            cant_undo: false,
+            error: false,
+            forced_switches: 0,
+            forced_passes: 0,
+            switch_ins: 0,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Side {
+    /// `side.pokemon`: the Pokemon by current position.
+    pub order: [P; PARTY],
+    pub n_pokemon: u8,
+    pub active: [P; 2],
+    pub pokemon_left: u8,
+    pub total_fainted: u8,
+    pub fainted_this_turn: P,
+    pub fainted_last_turn: P,
+    pub conds: SideConds,
+    pub slot_conds: [SlotConds; 2],
+    /// `requestState` (`None` while waiting).
+    pub req: Req,
+    pub wait: bool,
+    pub move_req: [MoveReq; 2],
+    pub choice: Choice,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Field {
+    pub weather: u16,
+    pub weather_state: EffectState,
+    pub terrain: u16,
+    pub terrain_state: EffectState,
+    pub pseudo: Set<8>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct FaintData {
+    pub target: P,
+    pub source: P,
+    pub fx: Fx,
+    pub event_done: bool,
+}
+
+/// `battle.event`.
+#[derive(Clone, Copy, Debug)]
+pub struct Event {
+    pub id: u8,
+    pub target: P,
+    pub source: P,
+    pub fx: Fx,
+    /// `modifier * 4096`.
+    pub modifier: i32,
+}
+impl Event {
+    pub const NONE: Event = Event { id: 0xFF, target: NONE, source: NONE, fx: Fx::NONE, modifier: 4096 };
+}
+
+pub fn selfdestructs(d: &MoveData) -> bool {
+    d.selfdestruct == SelfDestruct::Always
+}

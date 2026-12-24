@@ -798,6 +798,7 @@ dependencies = [
  "clap",
  "serde_json",
  "vgc-engine-core",
+ "vgc-engine-event",
  "vgc-engine-golden",
  "vgc-engine-replay",
 ]
@@ -830,6 +831,14 @@ version = "0.0.1"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "vgc-engine-event"
+version = "0.0.1"
+dependencies = [
+ "serde_json",
+ "vgc-engine-core",
 ]
 
 [[package]]

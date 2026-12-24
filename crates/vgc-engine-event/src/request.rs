@@ -1,0 +1,99 @@
+//! `|request|` JSON (`getRequests`, sim/battle.ts, and what it calls), rendered when it is sent.
+
+use crate::battle::Battle;
+use crate::ids::{ab, it, mv};
+use crate::state::*;
+use crate::val::*;
+use std::fmt::Write;
+use vgc_engine_core::ps_json::Json;
+
+fn quote(s: &str) -> String {
+    Json::Str(s.to_string()).stringify()
+}
+
+impl Battle {
+    fn side_json(&self, s: u8) -> String {
+        let mut o = String::new();
+        let l = self.log.as_ref().expect("requests need the log's names");
+        let _ = write!(o, "{{\"name\":{},\"id\":\"p{}\",\"pokemon\":[", quote(&l.sides[s as usize]), s + 1);
+        for (i, p) in self.party(s).into_iter().enumerate() {
+            let k = self.p(p);
+            let st = k.base_stored;
+            let moves: Vec<String> = k.slots().iter().map(|m| format!("\"{}\"", mv::NAMES[m.id as usize])).collect();
+            let _ = write!(
+                o,
+                "{}{{\"ident\":{},\"details\":{},\"condition\":\"{}\",\"active\":{},\"stats\":{{\"atk\":{},\"def\":{},\"spa\":{},\"spd\":{},\"spe\":{}}},\"moves\":[{}],\"baseAbility\":\"{}\",\"item\":\"{}\",\"pokeball\":\"{}\"",
+                if i > 0 { "," } else { "" },
+                quote(&format!("p{}: {}", s + 1, l.names[p as usize])),
+                quote(&self.details(p)),
+                self.health(p).0,
+                k.position < self.per_half,
+                st[ATK], st[DEF], st[SPA], st[SPD], st[SPE],
+                moves.join(","),
+                ab::NAMES[k.base_ability as usize],
+                it::NAMES[k.item as usize],
+                l.balls[p as usize],
+            );
+            if self.gen_ > 6 {
+                let _ = write!(o, ",\"ability\":\"{}\"", ab::NAMES[k.ability as usize]);
+            }
+            o.push('}');
+        }
+        o.push_str("]}");
+        o
+    }
+    fn active_json(&self, r: &MoveReq) -> String {
+        let l: Vec<String> = r
+            .list()
+            .iter()
+            .map(|m| {
+                if m.id == 0 {
+                    return "{\"move\":\"Recharge\",\"id\":\"recharge\"}".into();
+                }
+                let (name, id) = (quote(self.name(Eff::mv(m.id))), mv::NAMES[m.id as usize]);
+                if r.struggle {
+                    return format!("{{\"move\":{name},\"id\":\"{id}\",\"target\":\"randomNormal\",\"disabled\":false}}");
+                }
+                if r.locked {
+                    return format!("{{\"move\":{name},\"id\":\"{id}\"}}");
+                }
+                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},\"target\":\"{}\",\"disabled\":{}}}", m.pp, m.maxpp, m.tg.name(), m.disabled)
+            })
+            .collect();
+        let mut o = format!("{{\"moves\":[{}]", l.join(","));
+        for (on, key) in [(r.trapped, "trapped"), (r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.maybe_trapped, "maybeTrapped")] {
+            if on {
+                let _ = write!(o, ",\"{key}\":true");
+            }
+        }
+        o.push('}');
+        o
+    }
+    /// A side's current request.
+    pub fn request_json(&self, s: u8, update: bool) -> String {
+        let side = &self.sides[s as usize];
+        let own = self.side_json(s);
+        let n = self.per_half as usize;
+        let mut o = match side.req {
+            _ if self.ended || side.wait => return format!("{{\"wait\":true,\"side\":{own}}}"),
+            Req::Switch => {
+                let t: Vec<String> = side.active[..n].iter().map(|&p| (p != NONE && self.p(p).switch_flag != SW_NO).to_string()).collect();
+                format!("{{\"forceSwitch\":[{}],\"side\":{own}", t.join(","))
+            }
+            Req::Move => {
+                let t: Vec<String> = side.move_req[..n].iter().map(|r| self.active_json(r)).collect();
+                format!("{{\"active\":[{}],\"side\":{own}", t.join(","))
+            }
+            _ => return "null".into(),
+        };
+        let many = self.sides.iter().filter(|x| !x.wait && x.req != Req::None).count() >= 2;
+        if !self.format.cancel || !many {
+            o.push_str(",\"noCancel\":true");
+        }
+        if update {
+            o.push_str(",\"update\":true");
+        }
+        o.push('}');
+        o
+    }
+}

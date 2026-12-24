@@ -1,0 +1,844 @@
+//! `sim/pokemon.ts`.
+
+use crate::add;
+use crate::battle::{Battle, Mons};
+use crate::dex::{Et, Tg, mp, pre};
+use crate::ids::{ab, af, cn, ev, it, mf, mv};
+use crate::state::*;
+use crate::val::*;
+
+const BOOST: [f64; 7] = [1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0];
+fn boosted(stat: f64, b: i8) -> f64 {
+    let b = b.clamp(-6, 6);
+    if b >= 0 { (stat * BOOST[b as usize]).floor() } else { (stat / BOOST[-b as usize]).floor() }
+}
+pub const MODIFY_STAT: [u8; 5] = [ev::MODIFY_ATK, ev::MODIFY_DEF, ev::MODIFY_SP_A, ev::MODIFY_SP_D, ev::MODIFY_SPE];
+
+impl Battle {
+    // ---- stats ----
+
+    /// `battle.runEvent('ModifyBoost', pokemon, null, null, {...boosts})`.
+    pub fn modified_boosts(&mut self, p: P, b: Boosts) -> Boosts {
+        match self.run_event(ev::MODIFY_BOOST, p, NONE, Fx::NONE, Val::B(b)) {
+            Val::B(b) => b,
+            _ => b,
+        }
+    }
+    /// `calculateStat(stat, boost, 1, statUser)`.
+    pub fn calculate_stat(&mut self, p: P, stat: usize, boost: i8, user: P) -> f64 {
+        let mut from = stat;
+        if self.field.pseudo.get(cn::WONDERROOM).is_some() {
+            from = match stat {
+                DEF => SPD,
+                SPD => DEF,
+                s => s,
+            };
+        }
+        let base = self.p(p).stored[from] as f64;
+        let b = self.modified_boosts(user, Boosts::of(&[(stat, boost)])).get(stat).unwrap_or(0);
+        modify(boosted(base, b), 1.0)
+    }
+    /// `getStat(stat, unboosted, unmodified)`.
+    pub fn get_stat(&mut self, p: P, stat: usize, unboosted: bool, unmodified: bool) -> f64 {
+        let mut x = self.p(p).stored[stat] as f64;
+        let mut stat = stat;
+        if unmodified && self.field.pseudo.get(cn::WONDERROOM).is_some() {
+            stat = match stat {
+                DEF => SPD,
+                SPD => DEF,
+                s => s,
+            };
+        }
+        if !unboosted {
+            let mut b = Boosts::full(&self.p(p).boosts);
+            if !unmodified {
+                b = self.modified_boosts(p, b);
+            }
+            x = boosted(x, b.get(stat).unwrap_or(0));
+        }
+        if !unmodified {
+            x = self.run_event(MODIFY_STAT[stat], p, NONE, Fx::NONE, Val::N(x)).n0();
+        }
+        if stat == SPE { x.min(10000.0) } else { x }
+    }
+    /// `pokemon.getActionSpeed()`.
+    pub fn pokemon_action_speed(&mut self, p: P) -> f64 {
+        let s = self.get_stat(p, SPE, false, false);
+        let room = self.field.pseudo.get(cn::TRICKROOM).is_some();
+        if self.gen_ == 4 {
+            // data/mods/gen4/scripts.ts
+            return if room { -s } else { s };
+        }
+        trunc_bits(if room { 10000.0 - s } else { s }, 13)
+    }
+
+    pub fn capped_boost(&self, p: P, b: Boosts) -> Boosts {
+        let mut out = Boosts::EMPTY;
+        for (s, v) in b.iter().filter(|x| x.1 != 0) {
+            let cur = self.p(p).boosts[s];
+            out.set(s, (cur + v).clamp(-6, 6) - cur);
+        }
+        out
+    }
+    /// `boostBy({stat: by})`: the change made.
+    pub fn boost_by(&mut self, p: P, stat: usize, by: i8) -> i8 {
+        let cur = self.p(p).boosts[stat];
+        let d = (cur + by).clamp(-6, 6) - cur;
+        self.pm(p).boosts[stat] += d;
+        d
+    }
+
+    // ---- HP ----
+
+    /// `pokemon.damage(d)`.
+    pub fn damage_hp(&mut self, p: P, d: f64, source: P, fx: Fx) -> i32 {
+        let hp = self.p(p).hp as i32;
+        if hp == 0 || d.is_nan() || d <= 0.0 {
+            return 0;
+        }
+        let d = trunc(d.max(1.0)).min(1e9) as i32;
+        if hp - d <= 0 {
+            self.pm(p).hp = 0;
+            self.faint(p, source, fx);
+            return hp;
+        }
+        self.pm(p).hp = (hp - d) as u16;
+        d
+    }
+    /// `pokemon.heal(d)`.
+    pub fn heal_hp(&mut self, p: P, d: f64) -> Option<i32> {
+        let k = self.pm(p);
+        let d = trunc(d) as i32;
+        if k.hp == 0 || d <= 0 || k.hp >= k.maxhp {
+            return None;
+        }
+        let d = d.min((k.maxhp - k.hp) as i32);
+        k.hp += d as u16;
+        Some(d)
+    }
+    /// `pokemon.faint(source, effect)`.
+    pub fn faint(&mut self, p: P, source: P, fx: Fx) {
+        let k = self.pm(p);
+        if k.fainted || k.faint_queued {
+            return;
+        }
+        k.hp = 0;
+        k.switch_flag = SW_NO;
+        k.faint_queued = true;
+        self.faint_queue[self.n_faint as usize] = FaintData { target: p, source, fx, event_done: false };
+        self.n_faint += 1;
+    }
+
+    // ---- types ----
+
+    /// `getTypes()`.
+    pub fn types(&mut self, p: P) -> Types {
+        let mut t = match self.run_event(ev::TYPE, p, NONE, Fx::NONE, Val::Ty(self.p(p).types)) {
+            Val::Ty(t) => t,
+            _ => self.p(p).types,
+        };
+        if t.list().is_empty() {
+            t.push(if self.gen_ >= 5 { ty::NORMAL } else { ty::UNKNOWN });
+        }
+        if self.p(p).added_type != 0 {
+            t.push(self.p(p).added_type);
+        }
+        t
+    }
+    pub fn has_type(&mut self, p: P, t: u8) -> bool {
+        self.types(p).has(t)
+    }
+    /// `isGrounded`: `Null` when an ability lifts it.
+    pub fn is_grounded(&mut self, p: P, negate: bool) -> Val {
+        if self.field.pseudo.get(cn::GRAVITY).is_some() || (self.has_vol(p, cn::INGRAIN) && self.gen_ >= 4) || self.has_vol(p, cn::SMACKDOWN) {
+            return Val::T;
+        }
+        let item = if self.ignoring_item(p) { 0 } else { self.p(p).item };
+        if item == it::IRONBALL {
+            return Val::T;
+        }
+        if !negate {
+            let t = self.types(p);
+            if t.has(ty::FLYING) && !(t.has(ty::UNKNOWN) && self.has_vol(p, cn::ROOST)) {
+                return Val::F;
+            }
+        }
+        if self.has_ability(p, ab::LEVITATE) && !self.suppressing_ability(p) {
+            return Val::Null;
+        }
+        if self.has_vol(p, cn::MAGNETRISE) || self.has_vol(p, cn::TELEKINESIS) {
+            return Val::F;
+        }
+        Val::b(item != it::AIRBALLOON)
+    }
+    /// `runImmunity(move, message)`.
+    pub fn run_immunity(&mut self, p: P, m: u8, message: bool) -> bool {
+        let a = *self.m(m);
+        let t = a.ty;
+        if a.ignore_immunity == Some(true) || self.md(a.id).ignore_immunity_types >> t & 1 != 0 || t == ty::UNKNOWN {
+            return true;
+        }
+        let negate = !self.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + t, Fx::NONE, Val::U).truthy();
+        let ok = if t == ty::GROUND {
+            self.is_grounded(p, negate)
+        } else {
+            Val::b(negate || !self.dex.type_immune(t, self.types(p)))
+        };
+        if ok.truthy() {
+            return true;
+        }
+        if message {
+            let why = if ok == Val::Null && self.has_ability(p, ab::LEVITATE) { "|[from] ability: Levitate" } else { "" };
+            add!(self, "|-immune|{}{why}", self.nm(p));
+        }
+        false
+    }
+    /// `runEffectiveness(move)`.
+    pub fn run_effectiveness(&mut self, p: P, m: u8) -> i32 {
+        let mut total = 0.0;
+        let id = self.m(m).id;
+        for &t in self.types(p).list() {
+            let mut x = Val::N(self.dex.effectiveness(self.m(m).ty, t) as f64);
+            x = self.single(ev::EFFECTIVENESS, pre::ON, Eff::mv(id), StRef::default(), p, TYPE0 + t, self.mfx(m), x);
+            total += self.run_event(ev::EFFECTIVENESS, p, TYPE0 + t, self.mfx(m), x).n0();
+        }
+        total as i32
+    }
+    pub fn run_trapping_immunity(&mut self, p: P) -> bool {
+        !(self.gen_ >= 6 && self.has_type(p, ty::GHOST))
+    }
+    /// `runStatusImmunity(id)` for a status, weather or volatile.
+    pub fn run_status_immunity(&mut self, p: P, id: u16, message: bool) -> bool {
+        if self.p(p).fainted {
+            return false;
+        }
+        if id == 0 {
+            return true;
+        }
+        let mask = self.dex.immune[id as usize];
+        if mask != 0 && self.types(p).list().iter().any(|&t| mask >> t & 1 != 0) {
+            if message {
+                add!(self, "|-immune|{}", self.nm(p));
+            }
+            return false;
+        }
+        let r = self.run_event(ev::IMMUNITY, p, NONE, Fx::NONE, Val::E(Eff::cn(id)));
+        if !r.truthy() {
+            if message && r != Val::Null {
+                add!(self, "|-immune|{}", self.nm(p));
+            }
+            return false;
+        }
+        true
+    }
+    pub fn try_trap(&mut self, p: P, hidden: bool) -> bool {
+        if !self.run_trapping_immunity(p) {
+            return false;
+        }
+        if self.p(p).trapped != 0 && hidden {
+            return true;
+        }
+        self.pm(p).trapped = if hidden { TRAP_HIDDEN } else { TRAPPED };
+        true
+    }
+
+    // ---- ability and item ----
+
+    pub fn ignoring_ability(&self, p: P) -> bool {
+        let k = self.p(p);
+        if self.gen_ >= 5 && !k.is_active {
+            return true;
+        }
+        let flags = self.dex.abilities[k.ability as usize].flags;
+        if flags & af::NOTRANSFORM != 0 && k.transformed {
+            return true;
+        }
+        if flags & af::CANTSUPPRESS != 0 {
+            return false;
+        }
+        if self.has_vol(p, cn::GASTROACID) {
+            return true;
+        }
+        if self.gen_ < 8 || k.ability == ab::NEUTRALIZINGGAS || self.has_item(p, it::ABILITYSHIELD) {
+            return false;
+        }
+        self.all_active(false).into_iter().any(|q| {
+            let o = self.p(q);
+            o.ability == ab::NEUTRALIZINGGAS && !self.has_vol(q, cn::GASTROACID) && !o.transformed && !o.ability_state.ending && !self.has_vol(p, cn::COMMANDING)
+        })
+    }
+    pub fn has_ability(&self, p: P, a: u16) -> bool {
+        self.p(p).ability == a && !self.ignoring_ability(p)
+    }
+    pub fn ignoring_item(&self, p: P) -> bool {
+        let k = self.p(p);
+        if self.gen_ >= 5 && !k.is_active {
+            return true;
+        }
+        if self.has_vol(p, cn::EMBARGO) || self.field.pseudo.get(cn::MAGICROOM).is_some() {
+            return true;
+        }
+        k.ability == ab::KLUTZ && !self.dex.items[k.item as usize].ignore_klutz && self.has_ability(p, ab::KLUTZ)
+    }
+    pub fn has_item(&self, p: P, i: u16) -> bool {
+        self.p(p).item == i && i != 0 && !self.ignoring_item(p)
+    }
+
+    /// `eatItem()`.
+    pub fn eat_item(&mut self, p: P, force: bool, source: P, fx: Fx) -> bool {
+        let k = *self.p(p);
+        if k.item == 0 || (k.hp == 0 && k.item != it::JABOCABERRY && k.item != it::ROWAPBERRY) || !k.is_active {
+            return false;
+        }
+        let fx = if fx.is_none() { self.effect } else { fx };
+        let source = if source == NONE && is_poke(self.event.target) { self.event.target } else { source };
+        if self.et(fx.e) == Et::Item && k.item != fx.e.id() && source == p {
+            return false;
+        }
+        let item = Eff::it(k.item);
+        if !self.run_event(ev::USE_ITEM, p, NONE, Fx::NONE, Val::E(item)).truthy()
+            || !(force || self.run_event(ev::TRY_EAT_ITEM, p, NONE, Fx::NONE, Val::E(item)).truthy())
+        {
+            return false;
+        }
+        add!(self, "|-enditem|{}|{}|[eat]", self.nm(p), self.name(item));
+        self.single(ev::EAT, pre::ON, item, self.iref(p), p, source, fx, Val::U);
+        self.run_event(ev::EAT_ITEM, p, source, fx, Val::E(item));
+        let restorative = self.dex.items[item.id() as usize].restorative;
+        let k = self.pm(p);
+        if restorative && k.pending_staleness != 0 {
+            if k.staleness != 2 {
+                k.staleness = k.pending_staleness;
+            }
+            k.pending_staleness = 0;
+        }
+        k.last_item = k.item;
+        k.item = 0;
+        Battle::clear_state(&mut k.item_state);
+        k.used_item_this_turn = true;
+        k.ate_berry = true;
+        self.touch();
+        self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
+        true
+    }
+    /// `useItem()`.
+    pub fn use_item(&mut self, p: P, source: P, fx: Fx) -> bool {
+        let k = *self.p(p);
+        let d = &self.dex.items[k.item as usize];
+        if (k.hp == 0 && !d.is_gem) || !k.is_active || k.item == 0 {
+            return false;
+        }
+        let fx = if fx.is_none() { self.effect } else { fx };
+        let source = if source == NONE && is_poke(self.event.target) { self.event.target } else { source };
+        if self.et(fx.e) == Et::Item && k.item != fx.e.id() && source == p {
+            return false;
+        }
+        let item = Eff::it(k.item);
+        if !self.run_event(ev::USE_ITEM, p, NONE, Fx::NONE, Val::E(item)).truthy() {
+            return false;
+        }
+        if k.item == it::REDCARD {
+            add!(self, "|-enditem|{}|{}|[of] {}", self.nm(p), self.name(item), self.nm(source));
+        } else if d.is_gem {
+            add!(self, "|-enditem|{}|{}|[from] gem|[move] {}", self.nm(p), self.name(item), self.name(self.mfx(self.active_move).e));
+        } else {
+            add!(self, "|-enditem|{}|{}", self.nm(p), self.name(item));
+        }
+        if !d.boosts.is_empty() {
+            self.boost(d.boosts, p, source, Fx::of(item), false, false);
+        }
+        self.single(ev::USE, pre::ON, item, self.iref(p), p, source, fx, Val::U);
+        let k = self.pm(p);
+        k.last_item = k.item;
+        k.item = 0;
+        Battle::clear_state(&mut k.item_state);
+        k.used_item_this_turn = true;
+        self.touch();
+        self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
+        true
+    }
+    /// `setItem(item)`; 0 clears it.
+    pub fn set_item(&mut self, p: P, item: u16, source: P, fx: Fx) -> bool {
+        if self.p(p).hp == 0 || !self.p(p).is_active {
+            return false;
+        }
+        let by = self.effect.e;
+        let external = (by == Eff::mv(mv::TRICK) || by == Eff::mv(mv::SWITCHEROO)) && source != NONE && !self.is_ally(source, p);
+        let old = Eff::it(self.p(p).item);
+        let old_ref = self.iref(p);
+        let st = self.init_state(item, p);
+        let k = self.pm(p);
+        k.pending_staleness = if external { 2 } else { 1 };
+        k.item = item;
+        // The old state is gone; its End handler writes to the scratch state.
+        k.item_state = st;
+        self.touch();
+        if old.id() != 0 {
+            self.single(ev::END, pre::ON, old, old_ref, p, NONE, Fx::NONE, Val::U);
+        }
+        if item != 0 {
+            self.single(ev::START, pre::ON, Eff::it(item), self.iref(p), p, source, fx, Val::U);
+        }
+        true
+    }
+    /// `setAbility`.
+    pub fn set_ability(&mut self, p: P, a: u16, source: P, fx: Fx, from_forme: bool, is_transform: bool) -> Val {
+        if self.p(p).hp == 0 {
+            return Val::F;
+        }
+        let fx = if fx.is_none() { self.effect } else { fx };
+        let old = self.p(p).ability;
+        let cant = |b: &Battle, a: u16| b.dex.abilities[a as usize].flags & af::CANTSUPPRESS != 0;
+        if !from_forme && (cant(self, a) || cant(self, old)) {
+            return Val::F;
+        }
+        if !from_forme && !is_transform {
+            let r = self.run_event(ev::SET_ABILITY, p, source, fx, Val::E(Eff::ab(a)));
+            if !r.truthy() {
+                return r;
+            }
+        }
+        self.single(ev::END, pre::ON, Eff::ab(old), self.aref(p), p, source, Fx::NONE, Val::U);
+        let st = self.init_state(a, p);
+        self.pm(p).ability = a;
+        self.pm(p).ability_state = st;
+        self.touch();
+        if !fx.is_none() && !from_forme && !is_transform {
+            let of = if source != NONE { format!("|[of] {}", self.nm(source)) } else { String::new() };
+            add!(self, "|-ability|{}|{}|{}|[from] {}{of}", self.nm(p), self.name(Eff::ab(a)), self.name(Eff::ab(old)), self.fullname(fx.e));
+        }
+        if a != 0 && self.gen_ > 3 && (!is_transform || old != a || self.gen_ <= 4) {
+            self.single(ev::START, pre::ON, Eff::ab(a), self.aref(p), p, source, Fx::NONE, Val::U);
+        }
+        Val::E(Eff::ab(old))
+    }
+
+    // ---- status and volatiles ----
+
+    /// `trySetStatus`.
+    pub fn try_set_status(&mut self, p: P, status: u16, source: P, fx: Fx) -> Val {
+        let s = if self.p(p).status != 0 { self.p(p).status } else { status };
+        self.set_status(p, s, source, fx, false)
+    }
+    /// `setStatus`; status 0 clears.
+    pub fn set_status(&mut self, p: P, status: u16, source: P, fx: Fx, ignore_immunities: bool) -> Val {
+        if self.p(p).hp == 0 || (!self.p(p).is_active && status != 0) {
+            return Val::F;
+        }
+        let mut source = if source == NONE && is_poke(self.event.source) { self.event.source } else { source };
+        let fx = if fx.is_none() { self.effect } else { fx };
+        if source == NONE {
+            source = p;
+        }
+        let move_status = if fx.e.kind() == Kind::Move { self.md(fx.e.id()).hit.status } else { 0 };
+        if self.p(p).status == status {
+            if move_status != 0 && move_status == status {
+                add!(self, "|-fail|{}|{}", self.nm(p), cn::NAMES[status as usize]);
+            } else if move_status != 0 {
+                add!(self, "|-fail|{}", self.nm(source));
+                self.attr_last_move("[still]");
+            }
+            return Val::F;
+        }
+        if !ignore_immunities && status != 0 && !(self.has_ability(source, ab::CORROSION) && matches!(status, cn::TOX | cn::PSN)) {
+            let as_ = if status == cn::TOX { cn::PSN } else { status };
+            if !self.run_status_immunity(p, as_, false) {
+                if move_status != 0 {
+                    add!(self, "|-immune|{}", self.nm(p));
+                }
+                return Val::F;
+            }
+        }
+        let prev = (self.p(p).status, self.p(p).status_state);
+        if status != 0 {
+            let r = self.run_event(ev::SET_STATUS, p, source, fx, Val::E(Eff::cn(status)));
+            if !r.truthy() {
+                return r;
+            }
+        }
+        let mut st = self.init_state(status, p);
+        st.source = source;
+        st.duration = self.dex.conds[status as usize].duration;
+        self.pm(p).status = status;
+        self.pm(p).status_state = st;
+        self.touch();
+        if status != 0 {
+            if let Val::N(d) = self.callback(Eff::cn(status), ev::DURATION_CALLBACK, p, source, fx) {
+                self.pm(p).status_state.duration = d as u8;
+            }
+            if !self.single(ev::START, pre::ON, Eff::cn(status), self.sref(p), p, source, fx, Val::U).truthy() {
+                self.pm(p).status = prev.0;
+                self.pm(p).status_state = prev.1;
+                self.touch();
+                return Val::F;
+            }
+            if !self.run_event(ev::AFTER_SET_STATUS, p, source, fx, Val::E(Eff::cn(status))).truthy() {
+                return Val::F;
+            }
+        }
+        Val::T
+    }
+    /// `cureStatus`: with a message.
+    pub fn cure_status(&mut self, p: P, silent: bool) -> bool {
+        let s = self.p(p).status;
+        if self.p(p).hp == 0 || s == 0 {
+            return false;
+        }
+        add!(self, "|-curestatus|{}|{}|{}", self.nm(p), cn::NAMES[s as usize], if silent { "[silent]" } else { "[msg]" });
+        self.clear_status(p)
+    }
+    /// `clearStatus`: without one.
+    pub fn clear_status(&mut self, p: P) -> bool {
+        if self.p(p).hp == 0 || self.p(p).status == 0 {
+            return false;
+        }
+        if self.p(p).status == cn::SLP && self.remove_volatile(p, cn::NIGHTMARE) {
+            add!(self, "|-end|{}|Nightmare|[silent]", self.nm(p));
+        }
+        self.set_status(p, 0, NONE, Fx::NONE, false);
+        true
+    }
+
+    /// `addVolatile(status, source, sourceEffect)`.
+    pub fn add_volatile(&mut self, p: P, id: u16, source: P, fx: Fx) -> Val {
+        let d = &self.dex.conds[id as usize];
+        if self.p(p).hp == 0 && !d.affects_fainted {
+            return Val::F;
+        }
+        let mut source = if source == NONE && is_poke(self.event.source) { self.event.source } else { source };
+        let fx = if fx.is_none() { self.effect } else { fx };
+        if source == NONE {
+            source = p;
+        }
+        if self.has_vol(p, id) {
+            if !d.has(ev::RESTART, pre::ON) {
+                return Val::F;
+            }
+            return self.single(ev::RESTART, pre::ON, Eff::cn(id), self.vref(p, id), p, source, fx, Val::U);
+        }
+        if !self.run_status_immunity(p, id, false) {
+            if fx.e.kind() == Kind::Move && self.md(fx.e.id()).hit.status != 0 {
+                add!(self, "|-immune|{}", self.nm(p));
+            }
+            return Val::F;
+        }
+        let r = self.run_event(ev::TRY_ADD_VOLATILE, p, source, fx, Val::E(Eff::cn(id)));
+        if !r.truthy() {
+            return r;
+        }
+        let mut st = self.init_state(id, p);
+        st.source = source;
+        st.source_slot = self.slot_ix(source) + 1;
+        st.source_effect = fx.e;
+        st.duration = d.duration;
+        self.vol_set(p).insert(st);
+        self.touch();
+        if let Val::N(n) = self.callback(Eff::cn(id), ev::DURATION_CALLBACK, p, source, fx) {
+            if let Some(s) = self.vol_mut(p, id) {
+                s.duration = n as u8;
+            }
+        }
+        let r = self.single(ev::START, pre::ON, Eff::cn(id), self.vref(p, id), p, source, fx, Val::U);
+        if !r.truthy() {
+            self.delete_vol(p, id);
+            return r;
+        }
+        Val::T
+    }
+    /// `removeVolatile`.
+    pub fn remove_volatile(&mut self, p: P, id: u16) -> bool {
+        if self.p(p).hp == 0 || !self.has_vol(p, id) {
+            return false;
+        }
+        self.single(ev::END, pre::ON, Eff::cn(id), self.vref(p, id), p, NONE, Fx::NONE, Val::U);
+        self.delete_vol(p, id);
+        true
+    }
+    /// `copyVolatileFrom` (Baton Pass).
+    pub fn copy_volatile_from(&mut self, p: P, from: P, shed_tail: bool) {
+        self.clear_volatile(p, true);
+        if !shed_tail {
+            self.pm(p).boosts = self.p(from).boosts;
+        }
+        let n = self.vols(from).len();
+        for i in 0..n {
+            let v = self.vols(from)[i];
+            if (shed_tail && v.id != cn::SUBSTITUTE) || self.dex.conds[v.id as usize].no_copy {
+                continue;
+            }
+            let st = self.init_state(v.id, p);
+            self.vol_set(p).insert(EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
+        }
+        self.clear_volatile(from, true);
+        for i in 0..self.vols(p).len() {
+            let id = self.vols(p)[i].id;
+            self.single(ev::COPY, pre::ON, Eff::cn(id), self.vref(p, id), p, NONE, Fx::NONE, Val::U);
+        }
+        self.touch();
+    }
+    /// `clearVolatile`.
+    pub fn clear_volatile(&mut self, p: P, switch_flags: bool) {
+        self.drop_vols(p);
+        let k = self.pm(p);
+        k.boosts = [0; 7];
+        k.own_slots = None;
+        k.transformed = false;
+        k.ability = k.base_ability;
+        if switch_flags {
+            k.switch_flag = SW_NO;
+            k.force_switch_flag = false;
+        }
+        k.last_move = 0;
+        k.last_move_used = 0;
+        k.move_this_turn = 0;
+        k.move_last_turn_result = Tri::U;
+        k.move_this_turn_result = Tri::U;
+        k.last_damage = 0;
+        k.n_attacked = 0;
+        k.hurt_this_turn = -1;
+        k.newly_switched = true;
+        k.being_called_back = false;
+        k.volatile_staleness = 0;
+        k.ability_state.started = false;
+        k.item_state.started = false;
+        let s = k.base_species;
+        self.touch();
+        self.set_species(p, s, false);
+    }
+    /// `setSpecies`.
+    pub fn set_species(&mut self, p: P, species: u16, is_transform: bool) {
+        let species = match self.run_event(ev::MODIFY_SPECIES, p, NONE, self.effect, Val::E(Eff::sp(species))) {
+            Val::E(e) => e.id(),
+            _ => return,
+        };
+        let d = &self.dex.species[species as usize];
+        let k = self.pm(p);
+        k.species = species;
+        k.types = d.types;
+        k.added_type = 0;
+        k.known_type = true;
+        k.weighthg = d.weighthg;
+        let s = stats(&d.base, k);
+        if k.maxhp == 0 {
+            let hp = if d.max_hp != 0 { d.max_hp } else { s[0] };
+            k.base_maxhp = hp;
+            k.maxhp = hp;
+            k.hp = hp;
+        }
+        let rest = [s[1], s[2], s[3], s[4], s[5]];
+        if !is_transform {
+            k.base_stored = rest;
+        }
+        k.stored = rest;
+        k.speed = rest[SPE] as f32;
+    }
+
+    // ---- moves ----
+
+    /// `deductPP`: the PP taken.
+    pub fn deduct_pp(&mut self, p: P, id: u16, amount: u8) -> u8 {
+        let Some(s) = self.pm(p).slots_mut().iter_mut().find(|s| s.id == id) else { return 0 };
+        s.used = true;
+        let n = amount.max(1).min(s.pp);
+        s.pp -= n;
+        n
+    }
+    /// `moveUsed`.
+    pub fn move_used(&mut self, p: P, id: u16, loc: i8) {
+        let k = self.pm(p);
+        k.last_move = id;
+        k.last_move_target_loc = loc;
+        k.move_this_turn = id;
+    }
+    pub fn got_attacked(&mut self, p: P, id: u16, damage: Val, source: P) {
+        let slot = self.slot_ix(source);
+        let k = self.pm(p);
+        if k.n_attacked as usize == k.attacked_by.len() {
+            k.attacked_by.copy_within(1.., 0);
+            k.n_attacked -= 1;
+        }
+        k.attacked_by[k.n_attacked as usize] = Attacker { source, slot, mv: id, damage: damage.num().map_or(-1, |d| d as i16), this_turn: true };
+        k.n_attacked += 1;
+    }
+    pub fn age_attacked_by(&mut self, p: P) {
+        let k = *self.p(p);
+        let mut n = 0;
+        for a in &k.attacked_by[..k.n_attacked as usize] {
+            if self.p(a.source).is_active {
+                self.pm(p).attacked_by[n] = Attacker { this_turn: false, ..*a };
+                n += 1;
+            }
+        }
+        self.pm(p).n_attacked = n as u8;
+    }
+    /// `disableMove`.
+    pub fn disable_move(&mut self, p: P, id: u16, hidden: bool, fx: Fx) {
+        let by = if fx.is_none() { self.effect.e } else { fx.e };
+        for s in self.pm(p).slots_mut() {
+            if s.id == id && s.disabled != 2 {
+                s.disabled = if hidden { 1 } else { 2 };
+                s.disabled_source = by;
+            }
+        }
+    }
+    /// `getLockedMove`: a move id, or 0. `mv::NONE` from a lock without a move is Recharge.
+    pub fn locked_move(&mut self, p: P) -> Option<u16> {
+        match self.priority_event(ev::LOCK_MOVE, p, NONE, Fx::NONE, Val::U) {
+            Val::E(e) => Some(e.id()),
+            _ => None,
+        }
+    }
+    pub fn semi_locked_move(&mut self, p: P, restrict: bool) -> Option<u16> {
+        if restrict && self.p(p).maybe_locked {
+            return None;
+        }
+        match self.priority_event(ev::SEMI_LOCK_MOVE, p, NONE, Fx::NONE, Val::U) {
+            Val::E(e) => Some(e.id()),
+            _ => None,
+        }
+    }
+    /// `getMoves(lockedMove, restrictData)`; no moves when none can be used.
+    pub fn get_moves(&mut self, p: P, locked: Option<u16>, restrict: bool) -> MoveReq {
+        let mut r = MoveReq::default();
+        if let Some(id) = locked {
+            r.moves[0] = ReqMove { id, ..Default::default() };
+            r.n = 1;
+            r.locked = true;
+            return r;
+        }
+        let ghost_curse = self.p(p).has_move(mv::CURSE) && !self.has_type(p, ty::GHOST);
+        let mut valid = false;
+        for (i, s) in self.p(p).slots().iter().enumerate() {
+            let disabled = s.pp == 0 || s.disabled == 2 || (s.disabled == 1 && !restrict);
+            valid |= !disabled;
+            let tg = if s.id == mv::CURSE && ghost_curse { Tg::Self_ } else { self.md(s.id).tg };
+            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, disabled_source: s.disabled_source, tg };
+            r.n += 1;
+        }
+        if valid { r } else { MoveReq::default() }
+    }
+    /// `isLastActive`.
+    fn is_last_active(&self, p: P) -> bool {
+        let k = self.p(p);
+        k.is_active && self.sides[k.side as usize].active[k.position as usize + 1..self.per_half as usize].iter().all(|&q| q == NONE || self.p(q).fainted)
+    }
+    /// `getMoveRequestData`.
+    pub fn move_request(&mut self, p: P) -> MoveReq {
+        let mut locked = self.locked_move(p);
+        let hard = locked.is_some();
+        if hard {
+            self.pm(p).trapped = TRAPPED;
+        } else if !self.p(p).maybe_locked {
+            locked = self.semi_locked_move(p, true);
+        }
+        let last = self.is_last_active(p);
+        let can_switch = self.can_switch(self.p(p).side) > 0;
+        let mut r = self.get_moves(p, locked, last);
+        if r.n == 0 {
+            r.moves[0] = ReqMove { id: mv::STRUGGLE, tg: Tg::RandomNormal, ..Default::default() };
+            r.n = 1;
+            r.struggle = true;
+        }
+        let k = self.pm(p);
+        if hard || !last {
+            k.maybe_disabled = false;
+            k.maybe_locked = false;
+            k.maybe_trapped = false;
+            r.trapped = (hard || can_switch) && k.trapped != 0;
+        } else {
+            k.maybe_locked = k.maybe_locked || k.maybe_disabled;
+            r.maybe_disabled = k.maybe_disabled;
+            r.maybe_locked = k.maybe_locked;
+            if can_switch {
+                r.trapped = k.trapped == TRAPPED;
+                r.maybe_trapped = !r.trapped && k.maybe_trapped;
+            }
+        }
+        r
+    }
+
+    /// `isSemiInvulnerable`.
+    pub fn is_semi_invulnerable(&self, p: P) -> bool {
+        self.vols(p).iter().any(|v| {
+            matches!(v.id, cn::FLY | cn::BOUNCE | cn::DIVE | cn::DIG | cn::PHANTOMFORCE | cn::SHADOWFORCE | cn::SKYDROP)
+        })
+    }
+    /// `getMoveTargets`: (targets, pressure targets).
+    pub fn move_targets(&mut self, p: P, m: u8, target: P) -> (Mons, Mons) {
+        let mut t = Mons::EMPTY;
+        let tg = self.m(m).tg;
+        match tg {
+            Tg::All | Tg::FoeSide | Tg::AllySide | Tg::AllyTeam => {
+                if tg != Tg::FoeSide {
+                    self.allies(self.p(p).side, false).into_iter().for_each(|x| t.push(x));
+                }
+                if matches!(tg, Tg::All | Tg::FoeSide) {
+                    self.foes(p, true).into_iter().for_each(|x| t.push(x));
+                }
+                if t.n > 0 && !t.has(target) {
+                    self.retarget_last_move(t.v[t.n - 1]);
+                }
+            }
+            Tg::AllAdjacent | Tg::AllAdjacentFoes => {
+                if tg == Tg::AllAdjacent {
+                    self.allies(self.p(p).side, false).into_iter().filter(|&a| self.is_adjacent(p, a)).for_each(|x| t.push(x));
+                }
+                self.foes(p, false).into_iter().for_each(|x| t.push(x));
+                if t.n > 0 && !t.has(target) {
+                    self.retarget_last_move(t.v[t.n - 1]);
+                }
+            }
+            Tg::Allies => t = self.allies(self.p(p).side, false),
+            _ => {
+                let mut to = target;
+                if to == NONE || (self.p(to).fainted && !self.is_ally(to, p)) {
+                    to = self.random_target(p, tg);
+                    if to == NONE {
+                        return (Mons::EMPTY, Mons::EMPTY);
+                    }
+                }
+                if self.per_half > 1 && !self.m(m).is(mp::TRACKS_TARGET) {
+                    if let Val::P(x) = self.priority_event(ev::REDIRECT_TARGET, p, p, self.mfx(m), Val::P(to)) {
+                        to = x;
+                    }
+                }
+                t.push(to);
+                if self.p(to).fainted && !self.m(m).flag(mf::FUTUREMOVE) {
+                    return (Mons::EMPTY, Mons::EMPTY);
+                }
+                if to != target {
+                    self.retarget_last_move(to);
+                }
+            }
+        }
+        let mut pressure = if tg == Tg::FoeSide { Mons::EMPTY } else { t };
+        if self.m(m).flag(mf::MUSTPRESSURE) {
+            pressure = self.foes(p, false);
+        }
+        (t, pressure)
+    }
+}
+
+/// `spreadModify`: HP, then the five stats.
+fn stats(base: &[u8; 6], k: &Pokemon) -> [u16; 6] {
+    let lv = k.level as u32;
+    std::array::from_fn(|i| {
+        let x = 2 * base[i] as u32 + k.ivs[i] as u32 + k.evs[i] as u32 / 4;
+        if i == 0 {
+            return ((x + 100) * lv / 100 + 10) as u16;
+        }
+        let s = x * lv / 100 + 5;
+        // Natures by index: plus = n / 5, minus = n % 5, in the order atk, def, spe, spa, spd.
+        const ORDER: [usize; 5] = [1, 2, 5, 3, 4];
+        let (plus, minus) = (ORDER[k.nature as usize / 5], ORDER[k.nature as usize % 5]);
+        (match (plus == i, minus == i) {
+            (true, false) => s * 110 / 100,
+            (false, true) => s * 90 / 100,
+            _ => s,
+        }) as u16
+    })
+}
+pub static NATURES: [&str; 25] = [
+    "hardy", "lonely", "brave", "adamant", "naughty", "bold", "docile", "relaxed", "impish", "lax", "timid", "hasty", "serious", "jolly",
+    "naive", "modest", "mild", "quiet", "bashful", "rash", "calm", "gentle", "sassy", "careful", "quirky",
+];

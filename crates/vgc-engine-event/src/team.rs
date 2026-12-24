@@ -1,0 +1,147 @@
+//! Building a battle from two teams (`new Pokemon`, sim/pokemon.ts).
+
+use crate::battle::Battle;
+use crate::dex::{Dex, FormatData, Gender, mp};
+use crate::ids::{ab, it, mv, sp};
+use crate::log::Log;
+use crate::prng::Prng;
+use crate::state::*;
+use crate::val::*;
+use vgc_engine_core::ps_json::Json;
+use vgc_engine_core::ps_teams::{display_name, to_id};
+
+fn find(names: &[&str], id: &str, what: &str) -> Result<u16, String> {
+    names.iter().position(|n| *n == id).map(|i| i as u16).ok_or_else(|| format!("Unidentified {what}: {id}"))
+}
+
+/// A battle ready to `start()`. Without player names it keeps no log.
+pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams: [&[Json]; 2], names: Option<[&str; 2]>) -> Result<Battle, String> {
+    let mut b = Battle {
+        dex,
+        format,
+        gen_: dex.gen_,
+        per_half: if format.doubles { 2 } else { 1 },
+        field: Field { weather_state: EffectState { target: NONE, source: NONE, ..Default::default() }, terrain_state: EffectState { target: NONE, source: NONE, ..Default::default() }, ..Default::default() },
+        sides: [Side { order: [NONE; PARTY], active: [NONE; 2], fainted_this_turn: NONE, fainted_last_turn: NONE, ..Default::default() }; SIDES],
+        pokes: [Pokemon { vols: NONE, hurt_this_turn: -1, ..Default::default() }; MONS],
+        vols: [Vols::default(); VOL_SETS],
+        vols_used: 0,
+        queue: Queue::new(),
+        faint_queue: [FaintData { target: NONE, source: NONE, fx: Fx::NONE, event_done: false }; MONS],
+        n_faint: 0,
+        moves: [ActiveMove::blank(); ACTIVE_MOVES],
+        next_move: 0,
+        prng: Prng::from_seed(seed)?,
+        req: Req::None,
+        turn: 0,
+        switch_requests: 0,
+        mid_turn: false,
+        started: false,
+        ended: false,
+        winner: NONE,
+        effect: Fx::NONE,
+        state: StRef::default(),
+        event: Event::NONE,
+        depth: 0,
+        active_move: NOMV,
+        active_pokemon: NONE,
+        active_target: NONE,
+        last_move: 0,
+        last_successful_move: 0,
+        effect_order: 0,
+        serial: 0,
+        speed_order: [0xFF; 4],
+        scratch: EffectState { target: NONE, source: NONE, ..Default::default() },
+        mask: 0,
+        mask_dirty: true,
+        new_requests: false,
+        hit_missing: 0,
+        log: names.map(|n| {
+            Box::new(Log { names: vec![String::new(); MONS], balls: vec![String::new(); MONS], sides: n.map(str::to_string), ..Default::default() })
+        }),
+    };
+    // Showdown initialises the field before the teams join: rules with handlers become pseudo-weathers.
+    for &r in &format.rules {
+        if !dex.rules[r as usize].h.is_empty() {
+            let mut st = b.init_state(crate::battle::RULE0 + r, NONE);
+            st.effect_order = 0;
+            b.field.pseudo.insert(st);
+        }
+    }
+    for (s, team) in teams.into_iter().enumerate() {
+        for (i, set) in team.iter().take(PARTY).enumerate() {
+            let p = (s * PARTY + i) as P;
+            mon(&mut b, p, set)?;
+            b.sides[s].order[i] = p;
+            b.sides[s].n_pokemon += 1;
+            b.sides[s].pokemon_left += 1;
+        }
+    }
+    Ok(b)
+}
+
+fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
+    let name = |k: &str| to_id(set.str_of(k));
+    let key = if set.str_of("species").is_empty() { name("name") } else { name("species") };
+    let species = find(&sp::NAMES, &key, "species")?;
+    let d = &b.dex.species[species as usize];
+    if !d.eff.exists {
+        return Err(format!("{key} does not exist in gen {}", b.gen_));
+    }
+    let gender = match set.str_of("gender") {
+        "M" => Gender::M,
+        "F" => Gender::F,
+        "N" => Gender::None,
+        _ => match d.gender {
+            Some(g) => g,
+            None => [Gender::M, Gender::F][b.prng.random(2) as usize],
+        },
+    };
+    let table = |k: &str| -> [u8; 6] {
+        ["hp", "atk", "def", "spa", "spd", "spe"].map(|s| set.get(k).and_then(|e| e.get(s)).and_then(Json::as_f64).unwrap_or(0.0).clamp(0.0, 255.0) as u8)
+    };
+    let nature = crate::pokemon::NATURES.iter().position(|n| *n == name("nature")).unwrap_or(12) as u8;
+    let ability = find(&ab::NAMES, &name("ability"), "ability")?;
+    let item = find(&it::NAMES, &name("item"), "item")?;
+    let k = &mut b.pokes[p as usize];
+    k.side = p / PARTY as u8;
+    k.position = p % PARTY as u8;
+    k.level = set.get("level").and_then(Json::as_f64).unwrap_or(100.0).clamp(1.0, 255.0) as u8;
+    k.gender = gender;
+    k.shiny = set.get("shiny").is_some_and(Json::truthy);
+    k.nature = nature;
+    k.evs = table("evs");
+    k.ivs = table("ivs");
+    k.species = species;
+    k.base_species = species;
+    k.ability = ability;
+    k.base_ability = ability;
+    k.item = item;
+    k.known_type = true;
+    if let Some(Json::Arr(l)) = set.get("moves") {
+        for m in l.iter().filter_map(Json::as_str).take(4) {
+            let mut id = to_id(m);
+            if id.starts_with("hiddenpower") {
+                id = "hiddenpower".into();
+            }
+            let id = find(&mv::NAMES, &id, "move")?;
+            let d = &b.dex.moves[id as usize];
+            let pp = if d.is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { d.pp } else { (d.pp as u16 * 8 / 5) as u8 };
+            k.base_slots[k.n_base_slots as usize] = MoveSlot { id, pp, maxpp: pp, ..Default::default() };
+            k.n_base_slots += 1;
+        }
+    }
+    let st = b.init_state(ability, p);
+    b.pm(p).ability_state = st;
+    let st = b.init_state(item, p);
+    b.pm(p).item_state = st;
+    let st = b.init_state(0, NONE);
+    b.pm(p).status_state = st;
+    b.clear_volatile(p, true);
+    if let Some(l) = b.log.as_mut() {
+        l.names[p as usize] = display_name(set);
+        let ball = to_id(set.str_of("pokeball"));
+        l.balls[p as usize] = if ball.is_empty() { "pokeball".into() } else { ball };
+    }
+    Ok(())
+}
