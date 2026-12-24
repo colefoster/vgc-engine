@@ -972,3 +972,316 @@ pub fn smackdown_restart(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+// ---- the others ----
+
+//= 816f91ae move:sappyseed.onHit
+pub fn sappyseed_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.has_type(a.target, ty::GRASS) {
+        return Val::Null;
+    }
+    b.add_volatile(a.target, cn::LEECHSEED, a.source, Fx::NONE);
+    Val::U
+}
+/// The heal of Shore Up: `fail` is what it returns when there is nothing to heal.
+fn shoreup(b: &mut Battle, a: &Args, fail: Val) -> Val {
+    let part = if b.effective_weather() == cn::SANDSTORM { 0.667 } else { 0.5 };
+    if b.heal_t(modify(b.p(a.target).maxhp as f64, part)).truthy() {
+        return Val::T;
+    }
+    add!(b, "|-fail|{}|heal", b.nm(a.target));
+    fail
+}
+//= a4608800 move:shoreup.onHit
+pub fn shoreup_hit(b: &mut Battle, a: &Args) -> Val {
+    shoreup(b, a, Val::NotFail)
+}
+//= 843616d4 move:shoreup.onHit
+pub fn shoreup_hit_g7(b: &mut Battle, a: &Args) -> Val {
+    shoreup(b, a, Val::Null)
+}
+//= 9def1f93 move:simplebeam.onTryHit
+pub fn simplebeam_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target).ability;
+    let fixed = b.dex.abilities[k as usize].flags & crate::ids::af::CANTSUPPRESS != 0;
+    if fixed || k == ab::SIMPLE || k == ab::TRUANT { Val::F } else { Val::U }
+}
+//= 1a5e777d move:simplebeam.onHit
+pub fn simplebeam_hit(b: &mut Battle, a: &Args) -> Val {
+    let old = b.set_ability(a.target, ab::SIMPLE, NONE, Fx::NONE, false, false);
+    if old.truthy() { Val::U } else { old }
+}
+/// `moveSlots[i] = baseMoveSlots[i] = sketchedMove`
+fn learn_for_good(b: &mut Battle, p: P, i: usize, id: u16, no_target: bool) {
+    // Gens 3 and 4 count the slot's PP Ups, and Sketch takes none.
+    let pp = b.md(id).pp;
+    let new = MoveSlot { id, pp, maxpp: pp, no_target, ..Default::default() };
+    let k = b.pm(p);
+    k.base_slots[i] = new;
+    k.sketched |= 1 << i;
+    k.slots_mut()[i] = new;
+}
+//= 9666b611 move:sketch.onHit
+pub fn sketch_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    let id = b.p(t).last_move;
+    if b.p(p).transformed || id == 0 || b.p(p).has_move(id) {
+        return Val::F;
+    }
+    let d = b.md(id);
+    if d.flag(mf::NOSKETCH) || b.p(t).last_move_z || d.is(mp::IS_MAX) {
+        return Val::F;
+    }
+    let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::SKETCH) else { return Val::F };
+    learn_for_good(b, p, i, id, false);
+    add!(b, "|-activate|{}|move: Sketch|{}", b.nm(p), b.name(Eff::mv(id)));
+    Val::U
+}
+//= f9e18539 move:sketch.onHit
+pub fn sketch_hit_g4(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    let id = b.p(t).last_move;
+    if b.p(p).transformed || id == 0 || b.has_vol(t, cn::SUBSTITUTE) || b.md(id).flag(mf::NOSKETCH) || b.p(p).has_move(id) {
+        return Val::F;
+    }
+    let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::SKETCH) else { return Val::F };
+    learn_for_good(b, p, i, id, true);
+    add!(b, "|-activate|{}|move: Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
+    Val::U
+}
+//= 5513018b move:sleeptalk.onHit
+pub fn sleeptalk_hit_g3(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let mut l = [(0u16, 0u8); 4];
+    let mut n = 0;
+    for s in b.p(p).slots() {
+        if s.id != 0 && !b.md(s.id).flag(mf::NOSLEEPTALK | mf::CHARGE) {
+            l[n] = (s.id, s.pp);
+            n += 1;
+        }
+    }
+    if n == 0 {
+        return Val::F;
+    }
+    let (id, pp) = l[b.prng.random(n as u32) as usize];
+    if pp == 0 {
+        add!(b, "|cant|{}|nopp|{}", b.nm(p), Eff::mv(id).slug());
+    } else {
+        b.use_move_id(id, p, None, Fx::NONE);
+    }
+    Val::U
+}
+//= 6a8f1df2 move:smellingsalts.basePowerCallback
+pub fn smellingsalts_base_power(b: &mut Battle, a: &Args) -> Val {
+    let bp = b.m(a.fx.m).bp as f64;
+    Val::N(if b.p(a.source).status == cn::PAR { bp * 2.0 } else { bp })
+}
+//= 62d0d1e7 move:smellingsalts.onHit
+pub fn smellingsalts_hit(b: &mut Battle, a: &Args) -> Val {
+    cure_if(b, a, cn::PAR)
+}
+/// `setType('Water')` and its line.
+fn soak(b: &mut Battle, t: P) -> Val {
+    if !b.set_type(t, Types::of(&[ty::WATER]), false) {
+        add!(b, "|-fail|{}", b.nm(t));
+        return Val::Null;
+    }
+    add!(b, "|-start|{}|typechange|Water", b.nm(t));
+    Val::U
+}
+//= 25daa1f9 move:soak.onHit
+pub fn soak_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.types(a.target).list() == [ty::WATER] {
+        add!(b, "|-fail|{}", b.nm(a.target));
+        return Val::Null;
+    }
+    soak(b, a.target)
+}
+//= 3e7f7e62 move:soak.onHit
+pub fn soak_hit_g5(b: &mut Battle, a: &Args) -> Val {
+    soak(b, a.target)
+}
+//= fa25e0df move:solarbeam.onBasePower
+pub fn solarbeam_base_power(b: &mut Battle, a: &Args) -> Val {
+    let weak = matches!(b.weather_of(a.target), cn::RAINDANCE | cn::PRIMORDIALSEA | cn::SANDSTORM | cn::HAIL | cn::SNOWSCAPE);
+    if weak { b.chain_modify(0.5, 1.0) } else { Val::U }
+}
+//= cd789a56 move:sparklingaria.onAfterMove
+/// `onAfterMove(source, target, move)`
+pub fn sparklingaria_after_move(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let k = b.m(a.fx.m);
+    let (hit, sheer) = (k.hit_targets, k.sheer_force);
+    if b.p(p).fainted || hit.n == 0 || sheer {
+        for t in b.all_active(false) {
+            b.delete_vol(t, cn::SPARKLINGARIA);
+        }
+        return Val::U;
+    }
+    let n = hit.n;
+    for t in hit {
+        if t != p && b.p(t).is_active && (b.remove_volatile(t, cn::SPARKLINGARIA) || n > 1) && b.p(t).status == cn::BRN {
+            b.cure_status(t, false);
+        }
+    }
+    Val::U
+}
+//= 6a4a6841 move:sparklyswirl.self.onHit
+/// `onHit(pokemon, source, move)`
+pub fn sparklyswirl_self_hit(b: &mut Battle, a: &Args) -> Val {
+    let p = a.source;
+    add!(b, "|-activate|{}|move: Aromatherapy", b.nm(p));
+    for t in b.party(b.p(p).side) {
+        if t == p || !b.has_vol(t, cn::SUBSTITUTE) || b.m(a.fx.m).infiltrates {
+            b.cure_status(t, false);
+        }
+    }
+    Val::U
+}
+//= 9d0eac8b move:speedswap.onHit
+pub fn speedswap_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    let (x, y) = (b.p(t).stored[SPE], b.p(p).stored[SPE]);
+    b.pm(t).stored[SPE] = y;
+    b.pm(p).stored[SPE] = x;
+    add!(b, "|-activate|{}|move: Speed Swap|[of] {}", b.nm(p), b.nm(t));
+    Val::U
+}
+//= aed1432c move:spite.onHit
+pub fn spite_hit(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    let mut id = k.last_move;
+    if id == 0 || k.last_move_z {
+        return Val::F;
+    }
+    if b.md(id).is(mp::IS_MAX) && k.last_move_base != 0 {
+        id = k.last_move_base;
+    }
+    let n = b.deduct_pp(a.target, id, 4);
+    if n == 0 {
+        return Val::F;
+    }
+    add!(b, "|-activate|{}|move: Spite|{}|{n}", b.nm(a.target), b.name(Eff::mv(id)));
+    Val::U
+}
+//= 44503979 move:steelbeam.onMoveFail
+pub fn steelbeam_move_fail(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).multihit == Multihit::None {
+        let p = a.source;
+        b.damage((b.p(p).maxhp as f64 / 2.0 + 0.5).floor(), p, p, Fx::of(Eff::cn(cn::STEELBEAM)));
+    }
+    Val::U
+}
+//= 1f9cea37 move:steelroller.onTry
+pub fn steelroller_try(b: &mut Battle, _: &Args) -> Val {
+    Val::b(!b.is_terrain(0))
+}
+//= fed120a1 move:stompingtantrum.basePowerCallback
+pub fn stompingtantrum_base_power(b: &mut Battle, a: &Args) -> Val {
+    let bp = b.m(a.fx.m).bp as f64;
+    Val::N(if b.p(a.target).move_last_turn_result == Tri::F { bp * 2.0 } else { bp })
+}
+//= 7df188f1 move:strengthsap.onHit
+pub fn strengthsap_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    if b.p(t).boosts[ATK] == -6 {
+        return Val::F;
+    }
+    let atk = b.get_stat(t, ATK, false, true);
+    let lowered = b.boost(Boosts::of(&[(ATK, -1)]), t, p, Fx::NONE, false, true);
+    let healed = b.heal(atk, p, t, Fx::NONE);
+    Val::b(healed.truthy() || lowered.truthy())
+}
+fn holds_berry(b: &Battle, p: P) -> bool {
+    b.dex.items[b.p(p).item as usize].is_berry
+}
+//= d46538ad move:stuffcheeks.onDisableMove
+pub fn stuffcheeks_disable(b: &mut Battle, a: &Args) -> Val {
+    if !holds_berry(b, a.target) {
+        b.disable_move(a.target, mv::STUFFCHEEKS, false, Fx::NONE);
+    }
+    Val::U
+}
+//= a10f4c7e move:stuffcheeks.onTry
+pub fn stuffcheeks_try(b: &mut Battle, a: &Args) -> Val {
+    Val::b(holds_berry(b, a.target))
+}
+//= a9030d3f move:stuffcheeks.onHit
+pub fn stuffcheeks_hit(b: &mut Battle, a: &Args) -> Val {
+    if !b.boost(Boosts::of(&[(DEF, 2)]), NONE, NONE, Fx::NONE, false, false).truthy() {
+        return Val::Null;
+    }
+    b.eat_item(a.target, true, NONE, Fx::NONE);
+    Val::U
+}
+//= 25221e91 move:suckerpunch.onTry
+/// `onTry(source, target)`
+pub fn suckerpunch_try(b: &mut Battle, a: &Args) -> Val {
+    let t = a.source;
+    let id = b.will_move(t).map(|i| b.queue[i].mv);
+    let attacks = id.is_some_and(|id| b.md(id).cat != Cat::Status || id == mv::MEFIRST);
+    if !attacks || b.has_vol(t, cn::MUSTRECHARGE) { Val::F } else { Val::U }
+}
+//= 9c3b4abe move:suckerpunch.onTry
+pub fn suckerpunch_try_g4(b: &mut Battle, a: &Args) -> Val {
+    let t = a.source;
+    let attacks = b.will_move(t).is_some_and(|i| b.md(b.queue[i].mv).cat != Cat::Status);
+    if attacks && !b.has_vol(t, cn::MUSTRECHARGE) {
+        return Val::U;
+    }
+    add!(b, "|-fail|{}", b.nm(a.target));
+    Val::Null
+}
+//= fed827f8 move:switcheroo.onTryImmunity
+pub fn switcheroo_try_immunity(b: &mut Battle, a: &Args) -> Val {
+    Val::b(!b.has_ability(a.target, ab::STICKYHOLD))
+}
+//= d1acca08 move:switcheroo.onHit
+pub fn switcheroo_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    let had = (b.p(t).item, b.p(p).item);
+    let (yours, mine) = (b.take_item(t, p), b.take_item(p, NONE));
+    // `takeItem` gives `false` when the item stays, `undefined` when there is none.
+    let kept = (had.0 != 0 && yours == 0) || (had.1 != 0 && mine == 0);
+    swap_items(b, a, yours, mine, kept, "Switcheroo")
+}
+//= daeb289c move:switcheroo.onHit
+pub fn switcheroo_hit_g7(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    let (yours, mine) = (b.take_item(t, p), b.take_item(p, NONE));
+    let kept = b.p(t).item != 0 || b.p(p).item != 0;
+    swap_items(b, a, yours, mine, kept, "Switcheroo")
+}
+/// The rest of Trick and Switcheroo, with both items taken. `kept`: one of them stayed.
+pub fn swap_items(b: &mut Battle, a: &Args, yours: u16, mine: u16, kept: bool, name: &str) -> Val {
+    let (t, p) = (a.target, a.source);
+    let may = |b: &mut Battle, item: u16, from: P, to: P| {
+        let e = Eff::it(item);
+        item == 0 || b.single(ev::TAKE_ITEM, crate::dex::pre::ON, e, b.iref(from), to, from, a.fx, Val::E(e)).truthy()
+    };
+    if kept || (yours == 0 && mine == 0) || !may(b, mine, p, t) || !may(b, yours, t, p) {
+        for (who, item) in [(t, yours), (p, mine)] {
+            if item != 0 {
+                b.pm(who).item = item;
+                b.touch_poke(who);
+            }
+        }
+        return Val::F;
+    }
+    add!(b, "|-activate|{}|move: Trick|[of] {}", b.nm(p), b.nm(t));
+    for (who, new, old) in [(t, mine, yours), (p, yours, mine)] {
+        if new != 0 {
+            b.set_item(who, new, NONE, Fx::NONE);
+            add!(b, "|-item|{}|{}|[from] move: {name}", b.nm(who), b.name(Eff::it(new)));
+        } else {
+            add!(b, "|-enditem|{}|{}|[silent]|[from] move: {name}", b.nm(who), b.name(Eff::it(old)));
+        }
+    }
+    Val::U
+}
+//= 03663b0c move:synchronoise.onTryImmunity
+pub fn synchronoise_try_immunity(b: &mut Battle, a: &Args) -> Val {
+    let mine = b.types(a.source);
+    let theirs = b.types(a.target);
+    Val::b(mine.list().iter().any(|&x| x != ty::UNKNOWN && theirs.has(x)))
+}
