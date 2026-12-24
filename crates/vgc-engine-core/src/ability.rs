@@ -1052,9 +1052,6 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 let of = battle.p_ident(side, slot);
                 let name = crate::battle_protocol::ability_name(ability_id);
                 battle.p_push(format!("|-weather|{}|[from] ability: {name}|[of] {of}", crate::battle_protocol::weather_id(w)));
-                if ability_id == data::ability_id::ORICHALCUMPULSE {
-                    pmon!(battle, "-activate", side, slot, "|Orichalcum Pulse|[source]");
-                }
             }
             // PR-LC1: weather field changed — refresh cache.
             battle.sync_weather_terrain_cache();
@@ -1081,6 +1078,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             // A weather-setting ability (Drought / Drizzle / Sand Stream /
             // Snow Warning) flips Forecast Castforms on either side.
             battle.refresh_forecast_formes();
+            // setWeather has run WeatherChange (Protosynthesis) by now (data/abilities.ts
+            // orichalcumpulse onStart).
+            if ability_id == data::ability_id::ORICHALCUMPULSE && battle.plog() {
+                pmon!(battle, "-activate", side, slot, "|Orichalcum Pulse|[source]");
+            }
         }
     }
 
