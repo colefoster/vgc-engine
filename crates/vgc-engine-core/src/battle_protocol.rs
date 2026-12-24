@@ -2857,7 +2857,41 @@ impl Battle {
             SyncKind::Move => RequestKind::Move,
             SyncKind::MidTurn(f) | SyncKind::Replace(f) => RequestKind::Switch(f),
         };
+        // onBattleStart crowns Zacian and Zamazenta after the preview
+        // (data/conditions.ts zacian): its request shows the set as brought.
+        let mut crowned = Vec::new();
+        let mut details = Vec::new();
+        if matches!(kind, SyncKind::TeamPreview) {
+            for side in [SideRef::P1, SideRef::P2] {
+                for (i, m) in self.side_mut(side).team.iter_mut().enumerate() {
+                    let set = m.set_species_id;
+                    if m.species_id != set && matches!(set, data::species_id::ZACIAN | data::species_id::ZAMAZENTA) {
+                        crowned.push((side, i, m.clone()));
+                        details.push((side, i, set));
+                        m.change_forme(set, true);
+                        if let Some(k) = m.moves.iter().position(|&x| matches!(x, data::move_id::BEHEMOTHBLADE | data::move_id::BEHEMOTHBASH)) {
+                            m.moves[k] = data::move_id::IRONHEAD;
+                            m.pp[k] = crate::team::boosted_max_pp(data::move_id::IRONHEAD);
+                        }
+                    }
+                }
+            }
+        }
+        let mut swap_details = |b: &mut Self| {
+            if let Some(l) = b.protocol.log_mut() {
+                for (side, i, sp) in &mut details {
+                    if let Some(d) = l.details_species[*side as usize].get_mut(*i) {
+                        std::mem::swap(d, sp);
+                    }
+                }
+            }
+        };
+        swap_details(self);
         let reqs = self.ps_requests(rk);
+        swap_details(self);
+        for (side, i, m) in crowned {
+            self.side_mut(side).team[i] = m;
+        }
         let mut reseed = None;
         if let Some(l) = self.protocol.log_mut() {
             l.add_sync(kind, reqs);
