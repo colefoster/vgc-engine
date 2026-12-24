@@ -862,6 +862,12 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Unnerve (onSwitchInPriority 1) runs ahead of the hazards (priority 0):
     // sim/battle.ts fieldEvent's sort, data/abilities.ts unnerve.
     recompute_neutralizing_gas(battle);
+    // Neutralizing Gas (onSwitchInPriority 2) comes ahead of both.
+    let gas = battle.side(side).active_mon(slot as usize)
+        .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS);
+    if gas {
+        neutralizing_gas_start(battle, side, slot);
+    }
     battle.p_pre_announce_once(side, slot);
     // The mon's runSwitch: its held hazard lines come first.
     if let Some(l) = battle.protocol.log_mut() {
@@ -923,6 +929,31 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     }
 }
 
+/// neutralizinggas onSwitchIn (data/abilities.ts): announced ahead of the holder's own
+/// hazards. Each active's Ability Shield blocks it, an Illusion ends, and so do the strong
+/// weathers' abilities (the weather clears unless another unsuppressed holder keeps it).
+/// <https://bulbapedia.bulbagarden.net/wiki/Neutralizing_Gas_(Ability)>
+#[cold]
+#[inline(never)]
+fn neutralizing_gas_start(battle: &mut Battle, side: SideRef, slot: u8) {
+    battle.p_ability_announce(side, slot, data::ability_id::NEUTRALIZINGGAS);
+    let n = battle.format().active_count() as u8;
+    for s in [SideRef::P1, SideRef::P2] {
+        for sl in 0..n {
+            let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
+            if has_ability_shield(m) {
+                pmon!(battle, "-block", s, sl, "|item: Ability Shield");
+                continue;
+            }
+            if m.commanding {
+                continue;
+            }
+            battle.p_illusion_break(s, sl);
+            battle.primal_weather_end(s, sl);
+        }
+    }
+}
+
 /// The ability's `onStart`, which PS also runs when a move hands a mon a
 /// new ability (`Pokemon.setAbility`, sim/pokemon.ts:1943).
 pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
@@ -937,38 +968,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             m.unnerved = true;
         }
     }
-    battle.p_ability_announce(side, slot, ability_id);
-    // neutralizinggas onSwitchIn: each active's Ability Shield blocks it, and
-    // an Illusion ends, with or without a log (data/abilities.ts neutralizinggas).
-    if ability_id == data::ability_id::NEUTRALIZINGGAS {
-        let n = battle.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for sl in 0..n {
-                let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
-                if has_ability_shield(m) {
-                    pmon!(battle, "-block", s, sl, "|item: Ability Shield");
-                    continue;
-                }
-                if m.commanding {
-                    continue;
-                }
-                battle.p_illusion_break(s, sl);
-            }
-        }
-    }
-    // ...and ends the strong weathers' abilities (their End: the weather clears
-    // unless another unsuppressed holder keeps it).
-    if ability_id == data::ability_id::NEUTRALIZINGGAS {
-        let n = battle.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for sl in 0..n {
-                let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
-                if has_ability_shield(m) || m.commanding {
-                    continue;
-                }
-                battle.primal_weather_end(s, sl);
-            }
-        }
+    if ability_id != data::ability_id::NEUTRALIZINGGAS {
+        battle.p_ability_announce(side, slot, ability_id);
     }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
