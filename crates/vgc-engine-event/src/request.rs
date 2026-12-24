@@ -49,8 +49,11 @@ impl Battle {
                 let t = ty::NAMES[k.hp_type as usize].to_lowercase();
                 if self.gen_ < 6 { t } else { format!("{t}{}", k.hp_power) }
             }
-            mv::RETURN => crate::pokemon::happiness_power(k.happiness).to_string(),
-            mv::FRUSTRATION => crate::pokemon::happiness_power(255 - k.happiness).to_string(),
+            mv::RETURN | mv::FRUSTRATION => {
+                let h = if id == mv::RETURN { k.happiness } else { 255 - k.happiness };
+                // Gen 2's callback returns null for 0, and Showdown prints that.
+                if self.gen_ == 2 && h < 3 { "null".into() } else { crate::pokemon::happiness_power(h).to_string() }
+            }
             _ => String::new(),
         }
     }
@@ -67,6 +70,9 @@ impl Battle {
                     let k = self.p(p);
                     let t = ty::NAMES[k.hp_type as usize];
                     name = if self.gen_ < 6 { format!("\"Hidden Power {t} {}\"", k.hp_power) } else { format!("\"Hidden Power {t}\"") };
+                }
+                if matches!(m.id, mv::RETURN | mv::FRUSTRATION) && !r.locked {
+                    name = quote(&format!("{} {}", self.name(Eff::mv(m.id)), self.move_suffix(self.p(p), m.id)));
                 }
                 let id = mv::NAMES[m.id as usize];
                 if r.struggle {

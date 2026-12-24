@@ -366,6 +366,21 @@ impl Battle {
         Ok(())
     }
     fn choose_move_text(&mut self, s: u8, data: &str) -> Result<(), Refused> {
+        const EVENTS: [(&str, &str); 9] = [
+            ("mega", "not ported: engine.Mega Evolution"),
+            ("megax", "not ported: engine.Mega Evolution"),
+            ("megay", "not ported: engine.Mega Evolution"),
+            ("ultra", "not ported: engine.Ultra Burst"),
+            ("zmove", "not ported: engine.Z-Moves"),
+            ("dynamax", "not ported: engine.Dynamax"),
+            ("max", "not ported: engine.Dynamax"),
+            ("gigantamax", "not ported: engine.Dynamax"),
+            ("terastallize", "not ported: engine.Terastallization"),
+        ];
+        if let Some((_, why)) = data.rsplit(' ').next().and_then(|w| EVENTS.iter().find(|e| e.0 == w)) {
+            self.stop(why);
+            return Ok(());
+        }
         let (mut text, mut loc) = (data, 0i8);
         if let Some((a, b)) = data.rsplit_once(' ') {
             let digits = b.trim_start_matches(['+', '-']);

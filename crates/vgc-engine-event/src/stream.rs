@@ -146,6 +146,7 @@ impl BattleStream {
         } else {
             (b.choose(s, message), false)
         };
+        check(b)?;
         let lines = b.log.as_mut().map(|l| std::mem::take(&mut l.side_lines)).unwrap_or_default();
         for (s, l) in lines {
             self.push("sideupdate", &format!("p{}\n{l}", s + 1));

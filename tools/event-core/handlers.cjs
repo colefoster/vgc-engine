@@ -118,7 +118,9 @@ function run(hashes, { has, val, arg, PS, CRATE }) {
 
 	if (has('--todo')) {
 		const [gen, kind, match] = [+val('--gen') || 0, val('--kind'), val('--match')];
-		const list = rows.filter(r => (has('--all') || !r.done) && r.gens.some(g => g < 9) && (!gen || r.gens.includes(gen)) &&
+		// Commander is a Gen 9 ability: `commanded` and `commanding` can't come up earlier.
+		const late = r => r.users.every(u => /^condition:command(ed|ing)\./.test(u));
+		const list = rows.filter(r => !late(r) && (has('--all') || !r.done) && r.gens.some(g => g < 9) && (!gen || r.gens.includes(gen)) &&
 			(!kind || r.users.some(u => u.startsWith(`${kind}:`))) && (!match || r.users.some(u => u.includes(match))) && (!has('--free') || !owner(r)));
 		// Gen 9 only shares; it is not counted.
 		const n = r => r.gens.filter(g => g < 9).length;
