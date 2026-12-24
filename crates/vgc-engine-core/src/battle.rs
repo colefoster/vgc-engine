@@ -31077,13 +31077,14 @@ self.trigger_emergency_exits();
                 // magicroom onFieldStart / onFieldEnd (data/moves.ts magicroom).
                 if self.plog() {
                     let of = self.p_ident(actor_side, actor_slot);
+                    let idx = self.side(actor_side).active[actor_slot as usize];
                     if active {
-                        let src = self.protocol.log().map(|l| l.magic_room_source.clone()).unwrap_or_default();
-                        let src = self.p_current_ident(&src);
+                        let src = self.p_magic_room_source();
                         self.p_push(format!("|-fieldend|move: Magic Room|[of] {src}"));
                     } else {
                         if let Some(l) = self.protocol.log_mut() {
                             l.magic_room_source = of.clone();
+                            l.magic_room_holder = Some((actor_side as u8, idx));
                         }
                         self.p_push(format!("|-fieldstart|move: Magic Room|[of] {of}"));
                     }

@@ -368,6 +368,8 @@ pub struct ProtocolLog {
     pub(crate) faint_chain: Vec<((u8, u8), (u8, u8), String)>,
     /// Magic Room's setter, named again at its end.
     pub(crate) magic_room_source: String,
+    /// That source as (side, team index), when this log saw the move.
+    pub(crate) magic_room_holder: Option<(u8, u8)>,
     /// The status move being resolved: (user side, user slot, target).
     pub(crate) status_ctx: Option<(u8, u8, Option<(u8, u8)>)>,
     /// Lines written since the current `|move|` was announced.
@@ -659,6 +661,7 @@ impl ProtocolLog {
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),
             magic_room_source: String::new(),
+            magic_room_holder: None,
             status_ctx: None,
             since_move: 0,
             res_hp_before: 0,

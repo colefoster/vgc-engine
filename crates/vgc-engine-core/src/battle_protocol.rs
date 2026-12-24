@@ -204,6 +204,17 @@ impl Battle {
         format!("{}: {name}", &pos[..2])
     }
 
+    /// Magic Room's source as it stands now: another mon of its name is not it.
+    pub(crate) fn p_magic_room_source(&self) -> String {
+        let Some(l) = self.protocol.log() else { return String::new() };
+        let Some((s, idx)) = l.magic_room_holder else { return self.p_current_ident(&l.magic_room_source) };
+        let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
+        match self.side(side).active.iter().position(|&i| i == idx) {
+            Some(slot) => self.p_ident(side, slot as u8),
+            None => format!("p{}: {}", s + 1, l.magic_room_source.get(5..).unwrap_or_default()),
+        }
+    }
+
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
         if self.p_faint_logged(side, idx) {
@@ -1925,8 +1936,7 @@ impl Battle {
         }
         if self.magic_room_turns == 1 {
             self.p_res(27, 6, None);
-            let src = self.protocol.log().map(|l| l.magic_room_source.clone()).unwrap_or_default();
-            let src = self.p_current_ident(&src);
+            let src = self.p_magic_room_source();
             self.p_push(format!("|-fieldend|move: Magic Room|[of] {src}"));
         }
         if self.terrain_turns == 1 && self.terrain != crate::terrain::Terrain::None {
