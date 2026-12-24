@@ -5657,7 +5657,7 @@ self.trigger_emergency_exits();
             data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
         );
         self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
-            d.item_id == data::item_id::COVERTCLOAK
+            d.effective_item_id() == data::item_id::COVERTCLOAK
                 || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
         })
     }
@@ -36638,7 +36638,7 @@ fn apply_move_secondary(
     let defender_has_covert_cloak = battle
         .side(target_side)
         .active_mon(target_slot as usize)
-        .map(|m| m.is_alive() && m.item_id == data::item_id::COVERTCLOAK)
+        .map(|m| m.is_alive() && m.effective_item_id() == data::item_id::COVERTCLOAK)
         .unwrap_or(false);
     if defender_has_covert_cloak {
         return;
