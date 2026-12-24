@@ -31075,8 +31075,7 @@ self.trigger_emergency_exits();
                     let sub_blocks = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
                     // Clear Body and kin delete the drop (boost returns null,
                     // so the move's `success` stays false).
-                    let drop_blocked = ts != actor_side
-                        && !sub_blocks
+                    let drop_blocked = !sub_blocks
                         && self.side(ts).active_mon(tslot as usize).is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 6));
                     if drop_blocked {
                         self.p_drop_blocked(ts, tslot, &[6]);
@@ -31084,9 +31083,7 @@ self.trigger_emergency_exits();
                         let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                         self.apply_boosts(ts, tslot, &[(6, -1)], actor_side, actor_slot);
                         defog_success |= self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.boosts != before);
-                        if ts != actor_side {
-                            self.after_foe_drop(ts, tslot, before);
-                        }
+                        self.after_drop(ts, tslot, before, ts != actor_side);
                     }
                     // removeTarget, in data/moves.ts defog onHit order.
                     let sid = self.p_side_ident(ts);
@@ -32158,7 +32155,7 @@ self.trigger_emergency_exits();
                 let Some((ts, tslot)) = opp_target else { return };
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
-                let blocked = ts != actor_side && self.side(ts).active_mon(tslot as usize)
+                let blocked = self.side(ts).active_mon(tslot as usize)
                     .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 4));
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
@@ -32166,9 +32163,7 @@ self.trigger_emergency_exits();
                     self.apply_boosts(ts, tslot, &[(4, -1)], actor_side, actor_slot);
                 }
                 let dropped = self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.boosts != before);
-                if ts != actor_side {
-                    self.after_foe_drop(ts, tslot, before);
-                }
+                self.after_drop(ts, tslot, before, ts != actor_side);
                 let had = self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.volatiles.has(V::Tarshot));
                 if !had {
                     self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
@@ -32252,9 +32247,7 @@ self.trigger_emergency_exits();
                 }
                 let deltas: &[(u8, i8)] = if def_blocked { &[(0, 2)] } else { &[(0, 2), (1, -2)] };
                 self.apply_boosts(ts, tslot, deltas, actor_side, actor_slot);
-                if ts != actor_side {
-                    self.after_foe_drop(ts, tslot, before);
-                }
+                self.after_drop(ts, tslot, before, ts != actor_side);
             }
             data::move_id::SWALLOW => {
                 // data/moves.ts swallow onTry + onHit.
@@ -32521,7 +32514,7 @@ self.trigger_emergency_exits();
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                 // boosts: { spe: -1 } run TryBoost's Clear Body and kin (data/abilities.ts clearbody).
-                let blocked = ts != actor_side && self.side(ts).active_mon(tslot as usize)
+                let blocked = self.side(ts).active_mon(tslot as usize)
                     .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 4));
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
@@ -32530,9 +32523,7 @@ self.trigger_emergency_exits();
                     let stages = if self.champions { -2 } else { -1 };
                     self.apply_boosts(ts, tslot, &[(4, stages)], actor_side, actor_slot);
                 }
-                if ts != actor_side {
-                    self.after_foe_drop(ts, tslot, before);
-                }
+                self.after_drop(ts, tslot, before, ts != actor_side);
                 self.apply_status_to_target(ts, tslot, Status::Poison, actor_side, actor_slot);
             }
             data::move_id::TOPSYTURVY => {
@@ -34159,11 +34150,7 @@ self.trigger_emergency_exits();
                 if k > 0 {
                     let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                     self.apply_boosts(ts, tslot, &buf[..k], actor_side, actor_slot);
-                    if ts != actor_side {
-                        self.after_foe_drop(ts, tslot, before);
-                    } else {
-                        crate::item::try_consume_white_herb(self, ts, tslot);
-                    }
+                    self.after_drop(ts, tslot, before, ts != actor_side);
                 }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = 0;
@@ -35318,7 +35305,7 @@ self.trigger_emergency_exits();
                                 k += 1;
                             }
                         }
-                        if k < fd.boosts.len() && ts != actor_side {
+                        if k < fd.boosts.len() {
                             let mut stats = [0u8; 7];
                             for (st, b) in stats.iter_mut().zip(fd.boosts) { *st = b.0; }
                             self.p_drop_blocked(ts, tslot, &stats[..fd.boosts.len()]);
@@ -35330,12 +35317,7 @@ self.trigger_emergency_exits();
                                 any_moved = true;
                                 res[i] = SpreadHit::True;
                             }
-                            if ts != actor_side {
-                                self.after_foe_drop(ts, tslot, before);
-                            } else {
-                                // Defiant / Competitive ignore an ally's drop.
-                                crate::item::try_consume_white_herb(self, ts, tslot);
-                            }
+                            self.after_drop(ts, tslot, before, ts != actor_side);
                         }
                     }
                     let _ = any_moved;
