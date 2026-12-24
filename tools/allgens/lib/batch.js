@@ -25,6 +25,7 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 	const total = { games: 0, identical: 0, showdownCrashes: 0, toolErrors: 0, turns: 0, writes: 0, refused: 0, crash: 0, timeout: 0 };
 	const buckets = {};
 	const coverage = {};
+	const files = {}; // how often each line of Showdown ran, with options.lines
 	const started = Date.now();
 	const reported = new Set();
 	let next = from;
@@ -37,7 +38,7 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 			reject(e);
 		};
 		for (let j = 0; j < jobs; j++) {
-			const w = fork(path.join(__dirname, 'worker.js'), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+			const w = fork(path.join(__dirname, 'worker.js'), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, ALLGENS_LINES: options.lines ? '1' : '' } });
 			workers.push(w);
 			if (onWorker) onWorker(w, dir);
 			w.on('message', m => {
@@ -45,7 +46,13 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 					const games = [];
 					while (games.length < 10 && next < from + count) games.push(next++);
 					if (games.length) w.send({ games });
+					else if (options.lines) w.send({ end: true });
 					else w.disconnect();
+					return;
+				}
+				if (m.lines) {
+					require('./lines.js').addLines(files, m.lines);
+					w.disconnect();
 					return;
 				}
 				const { rec } = m;
@@ -82,6 +89,7 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 					if (options.seal) fs.writeFileSync(path.join(dir, 'results.sealed'), seal(text, options.seal));
 					else fs.writeFileSync(path.join(dir, 'results.jsonl'), text);
 					fs.writeFileSync(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 1)}\n`);
+					if (options.lines) fs.writeFileSync(path.join(dir, 'lines.json'), JSON.stringify(files));
 					fs.writeFileSync(path.join(dir, 'coverage.json'), `${JSON.stringify(coverage)}\n`);
 					resolve(summary);
 				}
@@ -105,12 +113,12 @@ function readResults(dir, salt) {
 async function runFinal(game, salt) {
 	const summary = await runGames({ ...game, options: { ...game.options, seal: salt } });
 	const again = `${game.dir}-coverage`;
-	const second = await runGames({ ...game, dir: again, options: { ...game.options, handlers: true, coverageOnly: true, seal: salt } }).catch(e => ({ error: e.message }));
+	const second = await runGames({ ...game, dir: again, options: { ...game.options, handlers: true, lines: true, coverageOnly: true, seal: salt } }).catch(e => ({ error: e.message }));
 	summary.coverageErrors = game.count;
 	if (!second.error) {
 		const shas = new Map(readResults(game.dir, salt).map(r => [r.n, r.sha]));
 		summary.coverageErrors = readResults(again, salt).filter(r => !r.sha || r.sha !== shas.get(r.n)).length;
-		fs.copyFileSync(path.join(again, 'coverage.json'), path.join(game.dir, 'coverage.json'));
+		for (const f of ['coverage.json', 'lines.json']) fs.copyFileSync(path.join(again, f), path.join(game.dir, f));
 	}
 	fs.rmSync(again, { recursive: true, force: true });
 	fs.writeFileSync(path.join(game.dir, 'summary.json'), `${JSON.stringify(summary, null, 1)}\n`);

@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 // Runs the recorded scenarios on an engine. Needs Node and the engine, not Showdown.
 //
-//   node tools/allgens/lib/gate.js --engine <vgc> [--sets gen9,champions] [--match move:surf] [--jobs N] [--update --commit <sha>]
+//   node tools/allgens/lib/gate.js --engine <vgc> [--sets gen9,champions] [--match move:surf] [--jobs N] [--update]
 //   node tools/allgens/lib/gate.js --engine showdown    checks the recordings (this one does need Showdown)
 //
 // Each scenario stores a hash of what Showdown answered to every write. docs/accuracy/scenarios.json lists the ones that
 // fail today, with the hash of the scenario file and the engine commit they were run on; the gate fails when any other one
-// does, or when a listed one passes. --update rewrites that list. `allgens.js scenario ROW TARGET` shows a failure next to
+// does, or when a listed one passes. --update rewrites that list; the commit comes from the engine.json that `build` put next
+// to the binary, and Showdown's own answers are never recorded. `allgens.js scenario ROW TARGET` shows a failure next to
 // Showdown's text.
 'use strict';
 const { createHash } = require('crypto');
@@ -18,7 +19,9 @@ const { segmentHash } = require('./compare.js');
 const { runEngine } = require('./engine.js');
 
 const DIR = path.join(__dirname, '../scenarios');
-const STATUS = path.join(__dirname, '../../../docs/accuracy/scenarios.json');
+const RESULTS = path.join(__dirname, '../../../docs/accuracy/scenarios.json');
+// A throwaway ledger has results of its own.
+const STATUS = process.env.ALLGENS_LEDGER ? path.join(path.dirname(path.resolve(process.env.ALLGENS_LEDGER)), 'docs/scenarios.json') : RESULTS;
 
 const EXT = '.jsonl.br';
 const fileOf = set => path.join(DIR, `${set}${EXT}`);
@@ -34,7 +37,10 @@ function store(set, header, scenarios) {
 	fs.writeFileSync(fileOf(set), zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: text.length } }));
 }
 const recorded = () => (fs.existsSync(DIR) ? fs.readdirSync(DIR).filter(f => f.endsWith(EXT)).map(f => f.replace(EXT, '')).sort() : []);
-const status = () => (fs.existsSync(STATUS) ? JSON.parse(fs.readFileSync(STATUS, 'utf8')) : {});
+const status = () => {
+	const file = [STATUS, RESULTS].find(f => fs.existsSync(f));
+	return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+};
 /** What the last recorded run says about a set as it is now: { engine, failing: Set }, or null when it says nothing. */
 function result(set, { scenarios, sha }, all = status()) {
 	const st = all[set];
@@ -79,16 +85,28 @@ async function gate({ header, scenarios }, command, jobs) {
 	return { ran, failing };
 }
 
+/** The commit that a binary was built from, as `build` recorded it. */
+function builtFrom(engine) {
+	if (engine === 'showdown') throw new Error("Showdown's own answers are not a result of any engine: they can't be recorded");
+	const file = path.join(path.dirname(engine), 'engine.json');
+	if (!fs.existsSync(file)) throw new Error(`no engine.json next to ${engine}: only an engine made by \`allgens.js build\` can be recorded`);
+	const info = JSON.parse(fs.readFileSync(file, 'utf8'));
+	if (!info.from || createHash('sha256').update(fs.readFileSync(engine)).digest('hex') !== info.sha256) throw new Error(`${engine} is not the binary its engine.json describes`);
+	return info.commit + (info.dirty ? '-dirty' : '');
+}
+
 async function main() {
 	const arg = (name, fallback) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : fallback);
 	const sets = arg('sets') ? arg('sets').split(',') : recorded();
-	const [engine, match, commit] = [arg('engine', process.env.VGC_BIN), arg('match'), arg('commit', null)];
+	const [engine, match] = [arg('engine', process.env.VGC_BIN), arg('match')];
 	const update = process.argv.includes('--update');
 	if (!engine) throw new Error('--engine <vgc>');
 	// `--engine showdown` runs them on Showdown itself, to check the recording.
 	const command = engine === 'showdown' ? [process.execPath, path.join(__dirname, 'ps-stdio.js')] : [engine, 'sim'];
 	fs.accessSync(command[0], fs.constants.X_OK);
-	if (update && (match || !commit)) throw new Error('--update records whole sets, with the --commit the engine was built from');
+	if (process.argv.includes('--commit')) throw new Error('--commit is gone: the commit is the one in the engine.json next to the binary');
+	if (update && match) throw new Error('--update records whole sets');
+	const commit = update ? builtFrom(engine) : null;
 	const known = status();
 	let bad = 0;
 	let total = 0;
@@ -110,6 +128,7 @@ async function main() {
 		known[set] = { engine: commit, file: file.sha, ran, date: new Date().toISOString().slice(0, 10), failing: names.length === ran ? 'all' : names.join(' ') };
 	}
 	if (!total) throw new Error('no scenario ran');
+	if (update) fs.mkdirSync(path.dirname(STATUS), { recursive: true });
 	if (update) fs.writeFileSync(STATUS, `{\n${Object.keys(known).sort().map(k => ` ${JSON.stringify(k)}: ${JSON.stringify(known[k])}`).join(',\n')}\n}\n`);
 	else if (bad) {
 		console.log('not as docs/accuracy/scenarios.json has it');
