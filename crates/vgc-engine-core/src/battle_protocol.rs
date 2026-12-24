@@ -639,7 +639,16 @@ impl Battle {
         }
         let from = mark.0.min(l.lines.len());
         let n = l.lines.len() - from;
-        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else { return };
+        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else {
+            // Perish Song's faint waits for the faintMessages after `|upkeep|`.
+            let me = (side as u8, idx);
+            if l.res_hold_faints && l.faint_queue.contains(&me) && !l.sync.last().is_some_and(|sp| sp.line > from) {
+                for x in l.lines.drain(from..) {
+                    l.faint_chain.push((me, (255, 255), x));
+                }
+            }
+            return;
+        };
         // Never across an input stop.
         if n == 0 || at + 1 == from || l.sync.last().is_some_and(|sp| sp.line > at) || l.cuts.last().is_some_and(|&c| c > at) {
             return;
@@ -737,6 +746,10 @@ impl Battle {
             }
             // faintMessages runs the ability's End while still active.
             if let Some(slot) = self.side(side).active.iter().position(|&a| a == idx).filter(|&s| s < self.format().active_count()) {
+                // The last KO's End comes before the win: no later sweep runs it.
+                if (self.p1.is_defeated() || self.p2.is_defeated()) {
+                    self.last_gas_end(side, slot as u8);
+                }
                 self.p_ability_end_lines(side, slot as u8, true);
             }
             // A formeRegression forme returns to the set species, shown on the

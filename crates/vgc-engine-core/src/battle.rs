@@ -2598,6 +2598,20 @@ impl Battle {
         }
     }
 
+    /// Neutralizing Gas's onEnd for a holder whose faint ends the battle: before
+    /// checkWin (sim/battle.ts faintMessages, data/abilities.ts neutralizinggas).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn last_gas_end(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        if self.gas_ended & bit == 0
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS)
+        {
+            self.gas_ended |= bit;
+            crate::ability::neutralizing_gas_end(self, side, slot, true);
+        }
+    }
+
     /// A residual handler's resolveFaints (sim/battle.ts fieldEvent): the
     /// Faint event of each mon it took to 0 HP runs before the next handler,
     /// so a Receiver's new Intimidate still reaches a foe that a later handler
