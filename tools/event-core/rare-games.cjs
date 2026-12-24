@@ -147,4 +147,7 @@ game(1, "Metronome's extra PP wraps on the slot under Transform", [mon('Mew', ['
 game(2, 'Outrage behind Safeguard', [mon('Dragonite', ['Outrage', 'Safeguard'])], [mon('Blissey', ['Soft-Boiled'])], [['move safeguard', 'move 1'], ...times(5, ['move outrage', 'move 1'])], ['Safeguard', '|Outrage|']);
 game(2, 'Conversion 2 after Hidden Power', [mon('Porygon2', ['Conversion 2', 'Recover'])], [mon('Skarmory', ['Hidden Power', 'Rest'], { ivs: { atk: 26 } })], times(6, ['move conversion2', 'move hiddenpower']), [/(Hidden Power[^]*typechange[^]*){4}/], { illegal: true });
 
+game(1, 'Bide that stored 1 damage', [mon('Onix', ['Bide', 'Harden'])], [mon('Magikarp', ['Splash', 'Tackle'], { level: 15, evs: LITTLE })],
+	[['move bide', 'move splash'], ['move bide', 'move tackle'], ['move bide', 'move tackle']], [/-damage\|p1a: Onix\|(\d+)[^]*-end\|p1a: Onix\|Bide\n((?!-fail)[^])*-damage\|p2a/]);
+
 module.exports = cases;
