@@ -18833,11 +18833,17 @@ self.trigger_emergency_exits();
         }
         let total_dealt = ctx.any_damage_dealt;
         let (ats, atsl, attacker_snapshot) = (ctx.actor_side, ctx.actor_slot, &ctx.attacker);
-        if ctx.move_id == data::move_id::DOUBLESHOCK && !self.double_shock_hit {
+        // selfDrops runs self.onHit before DamagingHit, so Spicy Spray burns a user
+        // whose Burn Up has just spent its Fire type (sim/battle-actions.ts selfDrops).
+        if matches!(ctx.move_id, data::move_id::DOUBLESHOCK | data::move_id::BURNUP) && !self.double_shock_hit {
             self.double_shock_hit = true;
             let saved = self.p_key_save();
             self.p_tag_step(crate::protocol::step::SELF_DROP);
-            self.double_shock_self_hit(ats, atsl);
+            if ctx.move_id == data::move_id::BURNUP {
+                self.burn_up_self_hit(ats, atsl);
+            } else {
+                self.double_shock_self_hit(ats, atsl);
+            }
             self.p_key_restore(saved);
         }
         let user_hp = self.side(ats).active_mon(atsl as usize).map_or(0, |a| a.current_hp);
@@ -19070,6 +19076,13 @@ self.trigger_emergency_exits();
     /// type becomes '???'. It runs in the hit's selfDrops step, ahead of the
     /// DamagingHit event (data/mods/champions/scripts.ts spreadMoveHit), so Static
     /// can paralyse the user that same hit.
+    fn burn_up_self_hit(&mut self, side: SideRef, slot: u8) {
+        self.p_lose_type_line(side, slot, 1, "Burn Up");
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.lose_fire_type();
+        }
+    }
+
     fn double_shock_self_hit(&mut self, actor_side: SideRef, actor_slot: u8) {
             // setType(types with Electric -> "???") (data/moves.ts doubleshock).
             let shown = self.plog().then(|| {
@@ -22552,11 +22565,8 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Final_Gambit_(move)>.
         // Burn Up — PS data/moves.ts:2092 `self.onHit`: once the move has
         // hit, the user's Fire type becomes '???'.
-        if move_id == data::move_id::BURNUP && move_hit {
-            self.p_lose_type_line(actor_side, actor_slot, 1, "Burn Up");
-            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                a.lose_fire_type();
-            }
+        if move_id == data::move_id::BURNUP && move_hit && !std::mem::take(&mut self.double_shock_hit) {
+            self.burn_up_self_hit(actor_side, actor_slot);
         }
         // Double Shock's self.onHit: Electric becomes '???'. A hit that reached
         // the DamagingHit event already ran it there.
