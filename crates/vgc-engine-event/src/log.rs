@@ -120,7 +120,8 @@ impl Battle {
             return if matches!(base, "Xerneas" | "Zacian" | "Zamazenta") { format!("{base}-*{rest}") } else { d };
         }
         let hidden = matches!(base, "Greninja" | "Gourgeist" | "Pumpkaboo" | "Xerneas" | "Silvally" | "Urshifu" | "Dudunsparce")
-            || (matches!(base, "Arceus" | "Genesect") && self.gen_ <= 7)
+            || (base == "Arceus" && self.gen_ <= 8)
+            || (base == "Genesect" && self.gen_ <= 7)
             || (matches!(base, "Zacian" | "Zamazenta") && !name.ends_with("-Crowned"));
         if hidden && !(name == "Greninja-Ash" && self.gen_ <= 7) { format!("{base}-*{rest}") } else { d }
     }

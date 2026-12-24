@@ -114,11 +114,14 @@ function table(rowId, given = {}) {
 	const wrongMode = scenarios.find(s => !row.clauses && loadRow(s.r).doubles !== row.doubles);
 	if (wrongMode) throw new Error(`${from} has ${wrongMode.t} from ${wrongMode.r}, which says nothing about ${rowId}`);
 	const extra = scenarios.filter(s => s.t.includes('.') && (!s.t.startsWith('line:') || s.r === rowId));
-	const excused = at(1).filter(t => names.has(t));
-	const shown = [...at(3), ...at(2), ...excused];
+	// A listed name can have shown an effect in another row of the set, by means that this row bans.
+	const only = t => names.has(t) && (by.get(t).p === 1 || by.get(t).r !== rowId);
+	const excused = all.filter(t => by.has(t) && only(t));
+	const own = p => at(p).filter(t => !only(t));
+	const shown = [...own(3), ...own(2), ...excused];
 	return {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
-		proven: at(3), workedOnly: at(2), idle: at(1).filter(t => !names.has(t)), listed: excused,
+		proven: own(3), workedOnly: own(2), idle: own(1), listed: excused,
 		listedPass: excused.filter(passing).length,
 		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
 	};

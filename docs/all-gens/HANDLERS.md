@@ -145,17 +145,18 @@ The game ends with an error that the scorer's triage counts by name:
 
 | Buffer | Most seen | Limit |
 |---|---|---|
-| volatiles on one Pokemon | 5 | 16 |
-| Pokemon with volatiles at once | 4 | 6 |
-| conditions on one side | 3 | 16 |
-| conditions on one slot | 2 | 5 (all that exist) |
+| volatiles on one Pokemon | 5 | 17 in a legal game (`limits.cjs`); all Pokemon share 160 |
+| conditions on one side | 3 | 24 (22 exist; 17 in a legal game) |
+| conditions on one slot | 2 | 6 (all that exist) |
 | field conditions | 3 | 9 (all that exist) |
-| action queue | 11 | 16 |
-| handlers of one event | 4 | 48 |
-| handlers of one field event | 14 | 96 |
-| moves in use at once | 4 | 8 |
-| secondaries of one move | 2 | 5 |
+| action queue | 11 | 16 (at most 14: `beforeTurn`, `residual`, and for each of four Pokemon a move, its callback and a forme change) |
+| handlers of one event | 4 | 48 (at most 45) |
+| handlers of one field event | 14 | 255 (the 160 volatiles and at most 95 others) |
+| moves in use at once | 4 | 8 (at most 5 held: `ACTIVE_MOVES`) |
+| secondaries of one move | 2 | 5 (at most 4: two of its own, one from an item, one from an ability) |
 | choices of one side | 6 (Team Preview) | 6 |
-| attackers of one Pokemon | 7 | 12 |
+| attackers of one Pokemon | 7 | 22 (two for each of the 11 others) |
+
+The counts of all that exist, and the lists of lasting and timed volatiles behind the 160: `node tools/event-core/limit-counts.cjs --kinds`.
 
 Random games are not a proof. Going over a limit ends the game with an `overflow` error, so the scorer would show it.

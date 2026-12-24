@@ -157,6 +157,10 @@ fn forewarn(b: &mut Battle, p: P, ohko: u16, one_is_80: bool) -> Option<(u16, P)
             if matches!(s.id, mv::COUNTER | mv::METALBURST | mv::MIRRORCOAT) {
                 bp = 120;
             }
+            // `moves.get('Hidden Power Fire')`, the name Transform gives a copy, lists a power in gens 4 and 5 too.
+            if s.id == mv::HIDDENPOWER && b.gen_ <= 5 && b.p(t).transformed {
+                bp = 70;
+            }
             if (bp == 1 && one_is_80) || (bp == 0 && d.cat != Cat::Status) {
                 bp = 80;
             }
@@ -191,14 +195,14 @@ pub fn forecast_weather_change(b: &mut Battle, a: &Args) -> Val {
 //= e31314be ability:forewarn.onStart
 pub fn forewarn_start(b: &mut Battle, a: &Args) -> Val {
     if let Some((m, t)) = forewarn(b, a.target, 150, true) {
-        add!(b, "|-activate|{}|ability: Forewarn|{}|[of] {}", b.nm(a.target), b.name(Eff::mv(m)), b.nm(t));
+        add!(b, "|-activate|{}|ability: Forewarn|{}|[of] {}", b.nm(a.target), b.slot_name(t, m), b.nm(t));
     }
     Val::U
 }
 //= f583c45e ability:forewarn.onStart
 pub fn forewarn_start_g4(b: &mut Battle, a: &Args) -> Val {
-    if let Some((m, _)) = forewarn(b, a.target, 160, false) {
-        add!(b, "|-activate|{}|ability: Forewarn|{}", b.nm(a.target), b.name(Eff::mv(m)));
+    if let Some((m, t)) = forewarn(b, a.target, 160, false) {
+        add!(b, "|-activate|{}|ability: Forewarn|{}", b.nm(a.target), b.slot_name(t, m));
     }
     Val::U
 }

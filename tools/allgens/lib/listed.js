@@ -3,7 +3,7 @@
 // built code:
 //   nothing  it has no handler, no flag, and no code outside its own entry names it, in sim/ or in the data tables of the
 //            row's mod and those it builds on. `mentions` are the exceptions, each with why it does not matter.
-//   fails    the row is a singles row and `code`, still in its own code, keeps it from doing anything there.
+//   fails    the row is a singles row and `code`, still in its own code, keeps it from doing anything there. Not where the move does something as a Z-Move or Max Move.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -71,6 +71,9 @@ function check(list = LIST) {
 					if (!(l.mentions || []).some(([f, text, why]) => f === file && line.includes(text) && why)) say(`${file} names it: ${line.slice(0, 100)}`);
 				}
 			} else if (l.reason === 'fails') {
+				const rules = row.dex.formats.getRuleTable(row.dex.formats.get(row.format));
+				if (kind === 'move' && row.gen === 8 && !rules.has('dynamaxclause')) say('a Dynamax Pokemon uses it as a Max Move');
+				if (kind === 'move' && data.zMove && !rules.has('zmoveclause') && row.dex.items.all().some(i => i.zMove && row.allows(i))) say(`its Z-Move does something: ${JSON.stringify(data.zMove)}`);
 				if (row.doubles) say('not a singles row');
 				const code = [];
 				const visit = (d, depth = 0) => Object.values(d).forEach(v => (typeof v === 'function' ? code.push(`${v}`) : v && typeof v === 'object' && depth < 4 && visit(v, depth + 1)));

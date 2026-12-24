@@ -178,40 +178,7 @@ pub fn triattack_secondary(b: &mut Battle, a: &Args) -> Val {
 }
 //= 8d10ac92 move:trick.onHit
 pub fn trick_hit(b: &mut Battle, a: &Args) -> Val {
-    swap_items(b, a, "Trick")
-}
-/// Trick and Switcheroo.
-pub fn swap_items(b: &mut Battle, a: &Args, name: &str) -> Val {
-    let (t, p) = (a.target, a.source);
-    let yours = try_take(b, t, p);
-    let mine = try_take(b, p, p);
-    let (y, m) = (yours.unwrap_or(0), mine.unwrap_or(0));
-    let ok = yours.is_ok() && mine.is_ok() && (y != 0 || m != 0) && {
-        let mut may = |i: u16, from: P, to: P| {
-            let e = Eff::it(i);
-            i == 0 || b.single(ev::TAKE_ITEM, crate::dex::pre::ON, e, b.iref(from), to, from, a.fx, Val::E(e)).truthy()
-        };
-        may(m, p, t) && may(y, t, p)
-    };
-    if !ok {
-        for (p, i) in [(t, y), (p, m)] {
-            if i != 0 {
-                b.pm(p).item = i;
-                b.touch_poke(p);
-            }
-        }
-        return Val::F;
-    }
-    add!(b, "|-activate|{}|move: {name}|[of] {}", b.nm(p), b.nm(t));
-    for (to, got, lost) in [(t, m, y), (p, y, m)] {
-        if got != 0 {
-            b.set_item(to, got, NONE, Fx::NONE);
-            add!(b, "|-item|{}|{}|[from] move: {name}", b.nm(to), b.name(Eff::it(got)));
-        } else {
-            add!(b, "|-enditem|{}|{}|[silent]|[from] move: {name}", b.nm(to), b.name(Eff::it(lost)));
-        }
-    }
-    Val::U
+    super::s::trade_items(b, a, "Trick")
 }
 //= e1ca6346 condition:tailwind.durationCallback
 pub fn tailwind_duration(b: &mut Battle, a: &Args) -> Val {

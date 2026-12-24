@@ -19,25 +19,48 @@ const EVS = { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 };
 // Champions formats want points in some stat, and a draft six Pokemon.
 const POINTS = { hp: 32, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 const BENCH = [['Snorlax', 'Thick Fat'], ['Blastoise', 'Torrent'], ['Pikachu', 'Static'], ['Gengar', 'Cursed Body'], ['Machamp', 'Guts']].map(([s, a]) => mon(s, a, '', ['Protect'], { evs: POINTS }));
+// As Z-Moves these do something in singles too, before they fail. The foe's Growl is there for those that undo it.
+const zCase = (id, move, crystal, species, ability, effect) => ({
+	row: 'champnddraft', target: `move:${id}`, line: `|-${effect.replace('@', `p1a: ${species}`)}|[zeffect]`, turns: 2,
+	teams: [[mon(species, ability, crystal, [move, 'Rest'], { evs: POINTS }), ...BENCH.filter(b => b.species !== species)], [mon('Persian', 'Limber', '', ['Growl'], { evs: POINTS }), ...BENCH]],
+	choose: (battle, side) => (side.id === 'p2' ? 'move 1' : battle.turn === 1 ? 'move 2' : 'move 1 zmove'),
+});
 const CASES = {
 	// Up to gen 4 Pickup only matters to the Endless Battle Clause (sim/battle.ts, maybeTriggerEndlessBattleClause). After turn
 	// 100 it ends a battle in which every active Pokemon is stale, one of them because of a foe, and a team that began with a
 	// restorative berry and Pickup loses it. Slowbro eats a berry it was given; Linoone's ability was swapped by its foe.
-	...Object.fromEntries(['gen3', 'gen4'].map(set => [set, [{
-		row: `${set}singles`, target: 'ability:pickup',
-		line: "|-message|Player 1's team started with the rudimentary means to perform restorative berry-cycling and thus loses.",
-		teams: [
-			[mon('Linoone', 'Pickup', 'Oran Berry', ['Growl', 'Tail Whip', 'Cut', 'Trick'], { evs: EVS })],
-			[mon('Slowbro', 'Oblivious', '', ['Skill Swap', 'Growl', 'Amnesia', 'Safeguard'], { evs: EVS })],
-		],
-		choose: (battle, side) => {
+	// In doubles the partners first go down with Memento, since a side with a Pokemon that is not stale is safe.
+	...Object.fromEntries(['gen3', 'gen4', 'gen3-doubles', 'gen4-doubles'].map(set => {
+		const doubles = set.endsWith('doubles');
+		const partner = doubles ? [mon('Weezing', 'Levitate', '', ['Memento'], { evs: EVS })] : [];
+		const plan = (battle, side) => {
 			const foe = side.foe.active[0];
 			if (side.id === 'p1') return battle.turn === 1 ? 'move trick' : foe.staleness ? first(side, 'growl', 'tailwhip') : first(side, 'cut');
 			return foe.volatileStaleness ? first(side, 'amnesia', 'safeguard', 'growl') : first(side, 'skillswap');
-		},
-	}]])),
+		};
+		return [set, [{
+			row: `${set.slice(0, 4)}${doubles ? 'doubles' : 'singles'}`, target: 'ability:pickup',
+			line: "|-message|Player 1's team started with the rudimentary means to perform restorative berry-cycling and thus loses.",
+			teams: [
+				[mon('Linoone', 'Pickup', 'Oran Berry', ['Growl', 'Tail Whip', 'Cut', 'Trick'], { evs: EVS }), ...partner],
+				[mon('Slowbro', 'Oblivious', '', ['Skill Swap', 'Growl', 'Amnesia', 'Safeguard'], { evs: EVS }), ...partner],
+			],
+			choose: (battle, side) => {
+				const own = plan(battle, side);
+				return doubles ? `${own}${/trick|cut|skillswap/.test(own) ? ' 1' : ''}, ${side.active[1].fainted ? 'pass' : 'move memento 2'}` : own;
+			},
+		}]];
+	})),
 	// In singles Flower Veil only helps a holder that was made a Grass type.
-	'champions-natdex': [{
+	'champions-natdex': [
+		zCase('helpinghand', 'Helping Hand', 'Normalium Z', 'Venusaur', 'Overgrow', 'clearnegativeboost|@'),
+		zCase('followme', 'Follow Me', 'Normalium Z', 'Clefable', 'Cute Charm', 'clearnegativeboost|@'),
+		zCase('ragepowder', 'Rage Powder', 'Buginium Z', 'Butterfree', 'Compound Eyes', 'clearnegativeboost|@'),
+		zCase('holdhands', 'Hold Hands', 'Normalium Z', 'Raichu', 'Static', 'boost|@|spe|1'),
+		zCase('aromaticmist', 'Aromatic Mist', 'Fairium Z', 'Aromatisse', 'Healer', 'boost|@|spd|2'),
+		zCase('afteryou', 'After You', 'Normalium Z', 'Clefable', 'Cute Charm', 'boost|@|spe|1'),
+		zCase('spotlight', 'Spotlight', 'Normalium Z', 'Lanturn', 'Volt Absorb', 'boost|@|spd|1'),
+	{
 		row: 'champnddraft', target: 'ability:flowerveil', line: '|-block|p1a: Florges|ability: Flower Veil|[of] p1a: Florges', turns: 2,
 		teams: [[mon('Florges', 'Flower Veil', '', ['Calm Mind'], { evs: POINTS }), ...BENCH], [mon('Trevenant', 'Natural Cure', '', ["Forest's Curse", 'Will-O-Wisp'], { evs: POINTS }), ...BENCH]],
 		choose: (battle, side) => (side.id === 'p2' && battle.turn === 2 ? 'move willowisp' : 'move 1'),

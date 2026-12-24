@@ -351,6 +351,11 @@ impl Battle {
         if self.p(p).last_used_m == m {
             self.pm(p).last_used_ty = self.m(m).ty;
         }
+        if self.p(p).last_move_m == m {
+            let tg = self.m(m).tg;
+            let k = self.pm(p);
+            (k.last_move_tg, k.last_move_m) = (tg, NOMV);
+        }
         self.held = held;
         if self.p(p).move_this_turn_result == Tri::U {
             self.pm(p).move_this_turn_result = r.into();
@@ -435,7 +440,10 @@ impl Battle {
         }
         let ok = self.run_event(ev::MODIFY_TYPE, p, target, self.mfx(m), Val::M(m)).truthy()
             && self.run_event(ev::MODIFY_MOVE, p, target, self.mfx(m), Val::M(m)).truthy();
-        if self.m(m).tg != base_tg {
+        if !ok {
+            // `move` is `false` now, whose target is another one too: in doubles that draws a foe (sim/battle-actions.ts:503).
+            self.random_target(p, Tg::Normal);
+        } else if self.m(m).tg != base_tg {
             target = self.random_target(p, self.m(m).tg);
         }
         if !ok || self.p(p).fainted {

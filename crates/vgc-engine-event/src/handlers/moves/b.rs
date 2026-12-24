@@ -388,7 +388,7 @@ pub fn steal_eat(b: &mut Battle, a: &Args, name: &str) -> Val {
             b.pm(t).staleness = 2;
         }
     }
-    if b.dex.items[i as usize].eff.has(ev::EAT, crate::dex::pre::ON) {
+    if b.dex.items[i as usize].eff.truthy(ev::EAT, crate::dex::pre::ON) {
         b.pm(p).ate_berry = true;
     }
     Val::U

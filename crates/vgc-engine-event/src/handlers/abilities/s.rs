@@ -10,7 +10,6 @@ pub fn serenegrace_modify_move(b: &mut Battle, a: &Args) -> Val {
         if let Some(s) = k.secs.as_mut() {
             s.e.iter_mut().for_each(|x| x.chance *= 2);
         }
-        k.self_chance *= 2;
     }
     Val::U
 }
@@ -186,17 +185,11 @@ pub fn screencleaner_start(b: &mut Battle, a: &Args) -> Val {
 }
 //= 8e4f50c9 ability:serenegrace.onModifyMove
 pub fn serenegrace_modify_move_g9(b: &mut Battle, a: &Args) -> Val {
-    // The one `self` with a chance in gens 6-8 is Diamond Storm's.
-    static SELF: std::sync::LazyLock<HitFx> =
-        std::sync::LazyLock::new(|| HitFx { boosts: Boosts::of(&[(DEF, 2)]), chance: 100, ..Default::default() });
     let k = b.mm(a.fx.m);
     if let Some(s) = k.secs.as_mut() {
         s.e.iter_mut().for_each(|x| x.chance *= 2);
     }
-    if let Some(s) = k.self_.filter(|s| s.chance != 0) {
-        debug_assert!(s.chance == 50 && s.boosts == SELF.boosts);
-        k.self_ = Some(&SELF);
-    }
+    k.self_chance *= 2;
     Val::U
 }
 //= 325dafdf ability:shadowshield.onSourceModifyDamage

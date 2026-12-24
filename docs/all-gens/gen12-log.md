@@ -20,10 +20,12 @@ Showdown handlers no game ran, in any batch or probe:
 
 `node tools/event-core/gate-rare.cjs` records Showdown alone, so no game is chosen because the engine agrees with it.
 
-- `scripts`: 60 fixed games in `rare-games.cjs`, each with the lines it must reach. `mine GEN`: 3,000 games that lean on odd
+- `scripts`: 65 fixed games in `rare-games.cjs`, each with the lines it must reach. `mine GEN`: 3,000 games that lean on odd
   mechanics, of which 39 (gen 1) and 57 (gen 2) together run every block of `data/mods/genN` that any of them ran.
 - `uncovered GEN`: blocks no recorded game runs. By reading, those left cannot be reached (throws, fields no move of the
-  generation has, boost clamps the caller has already applied). Conversion 2's empty type list was not settled.
+  generation has, boost clamps the caller has already applied). Conversion 2's empty type list is covered: a
+  typeless Curse as the last move (`['curse', '???']`) makes it fail. What never runs there is `setType` refusing a type, which
+  only Arceus, Silvally and terastallized Pokemon can cause.
 - 30 bugs were planted one at a time in rare branches. First 13: 8 caught; with games added for the other 5, all 13 are caught.
   Then 17 more, written before any game for them: 8 caught, 9 not. Five of the nine are caught by games added since (Substitute at
   a quarter, PP wrapping under Transform, Outrage behind Safeguard, Conversion 2 after Hidden Power, Bide on 1 damage).

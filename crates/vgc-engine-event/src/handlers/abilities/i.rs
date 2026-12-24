@@ -155,7 +155,10 @@ pub fn innardsout_damaging_hit(b: &mut Battle, a: &Args) -> Val {
         return Val::U;
     }
     let mut d = a.relay.n0();
-    if !k.is(mp::SMART_TARGET) {
+    if k.id == mv::BIDE {
+        // Bide hits with an object that has no `totalDamage`: NaN, for which `getUndynamaxedHP` takes the holder's HP, 0.
+        d = 0.0;
+    } else if !k.is(mp::SMART_TARGET) {
         d += k.total_damage as f64;
     }
     if b.has_vol(t, cn::DYNAMAX) {

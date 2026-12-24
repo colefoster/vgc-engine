@@ -2,7 +2,7 @@ Gen 9 doubles: Showdown code that none of 2000 games and none of the scenarios r
 1718 functions are in use; 1177 places in them never ran, and 83 more are for other generations.
 calls = how often the function around it ran. "whole" = the function itself never ran.
 
-1. Ran in other rows of this game type, so it can happen (210)
+1. Ran in other rows of this generation and game type, so it can happen (210)
 sim/pokemon.ts:628-631  pokemon.getStat  calls 1379470  if (statName === "def") { statName = "spd"; } else if (statName === "spd") { statName = "def";
 sim/pokemon.ts:883  pokemon.ignoringAbility  calls 1212501  return true;
 sim/pokemon.ts:1592  pokemon.hasType  calls 980534  return true;
@@ -214,7 +214,7 @@ data/moves.ts:18092-18095  move stoneaxe.onAfterSubDamage  whole  onAfterSubDama
 data/moves.ts:21016-21017  move wonderroom.condition.onFieldRestart  whole  onFieldRestart(target, source) { this.field.removePseudoWeather("wonderroom");
 sim/battle-queue.ts:301-304  queue.changeAction  whole  changeAction(pokemon, action) { this.cancelAction(pokemon); if (!action.pokemon) action.pokemon = pokemon; thi
 
-2. Moves, abilities, items and conditions: no row has run it (331)
+2. Moves, abilities, items and conditions: no row of this generation and game type has run it (331)
 data/conditions.ts:860  condition arceus.onType  calls 35264  && this.gen >= 8
 data/conditions.ts:860  condition arceus.onType  calls 35264  return types;
 data/abilities.ts:3147-3148  ability owntempo.onUpdate  calls 17393  this.add("-activate", pokemon, "ability: Own Tempo"); pokemon.removeVolatile("confusion");
@@ -547,7 +547,9 @@ data/moves.ts:18963-18965  move tarshot.condition.onStart  whole  onStart(pokemo
 data/moves.ts:20581-20588  move waterpledge.condition.onModifyMove  whole  onModifyMove(move, pokemon) { if (move.secondaries && move.id !== "secretpower") { this.debug("doubling second
 data/moves.ts:20578-20579  move waterpledge.condition.onSideEnd  whole  onSideEnd(targetSide) { this.add("-sideend", targetSide, "Water Pledge");
 
-3. The simulator, other conditions and errors: no row of this game type has run it (636)
+3. The simulator: ran in other generations, some of it for things this one does not have (0)
+
+4. The simulator, other conditions and errors: no row of this game type has run it (636)
 sim/battle.ts:1159  battle.findPokemonEventHandlers  calls 89690379  end()
 sim/side.ts:400  side.activeTeam  calls 20073232  return this.battle.sides[this.n % 2].active.concat(this.battle.sides[this.n % 2 + 2].active);
 sim/battle.ts:1216  battle.findFieldEventHandlers  calls 12417139  ? null

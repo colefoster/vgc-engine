@@ -2,12 +2,16 @@
 // `want` is in Showdown's output, so a case that stops reaching its branch is an error, not a silent pass.
 'use strict';
 const LITTLE = { hp: 4, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
+const BULK = { hp: 252, atk: 0, def: 252, spa: 0, spd: 4, spe: 0 };
 const FULL = { hp: 252, atk: 252, def: 252, spa: 252, spd: 252, spe: 252 };
 const mon = (species, moves, o = {}) => ({
-	name: species, species, item: o.item || '', ability: 'No Ability', moves, evs: o.evs || FULL, level: o.level || 100, gender: '',
+	name: species, species, item: o.item || '', ability: o.ability || 'No Ability', moves, evs: o.evs || FULL, level: o.level || 100, gender: '',
 	ivs: { hp: 30, atk: 30, def: 30, spa: 30, spd: 30, spe: 30, ...o.ivs },
 });
-const FORMAT = { 1: 'gen1ubers@@@!Standard,Standard AG', 2: 'gen2ubers@@@!Standard,Standard AG' };
+const FORMAT = {
+	1: 'gen1ubers@@@!Standard,Standard AG', 2: 'gen2ubers@@@!Standard,Standard AG', 3: 'gen3draft@@@!Standard Draft,Standard AG,+Assist', 4: 'gen4anythinggoes',
+	5: 'gen5ubers@@@!Standard,!Sleep Clause Mod,Standard AG', 6: 'gen6anythinggoes', 7: 'gen7anythinggoes', 8: 'gen8anythinggoes',
+};
 const cases = [];
 const game = (gen, name, p1, p2, turns, want, o = {}) => cases.push({ name: `gen${gen} ${name}`, format: FORMAT[gen], teams: [p1, p2], turns, want, ...o });
 const times = (n, pair) => Array(n).fill(pair);
@@ -149,5 +153,11 @@ game(2, 'Conversion 2 after Hidden Power', [mon('Porygon2', ['Conversion 2', 'Re
 
 game(1, 'Bide that stored 1 damage', [mon('Onix', ['Bide', 'Harden'])], [mon('Magikarp', ['Splash', 'Tackle'], { level: 15, evs: LITTLE })],
 	[['move bide', 'move splash'], ['move bide', 'move tackle'], ['move bide', 'move tackle']], [/-damage\|p1a: Onix\|(\d+)[^]*-end\|p1a: Onix\|Bide\n((?!-fail)[^])*-damage\|p2a/]);
+
+// Leppa Berry prints the name of the copied slot (data/items.ts:3392). Hidden Power Dark comes from IVs of 30, or 31 with the last bits set.
+for (const gen of [3, 4, 5, 6, 7]) {
+	game(gen, 'Leppa Berry on a copied Hidden Power', [mon('Ditto', ['Transform'], { item: 'Leppa Berry', ability: 'Limber', evs: BULK })], [mon('Blissey', ['Hidden Power', 'Soft-Boiled'], { ability: 'Natural Cure', evs: BULK })],
+		[['move 1', 'move softboiled'], ...times(7, ['move hiddenpower', 'move softboiled'])], [/item: Leppa Berry\|Hidden Power [A-Z]/]);
+}
 
 module.exports = cases;

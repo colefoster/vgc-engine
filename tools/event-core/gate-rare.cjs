@@ -3,10 +3,12 @@
 //
 //   node tools/event-core/gate-rare.cjs mine 1 --count 1500     random games that lean on odd mechanics; keeps a small set that
 //                                                               together runs every block of data/mods/gen1 any of them ran
-//   node tools/event-core/gate-rare.cjs scripts                 the fixed games of rare-games.cjs
+//   node tools/event-core/gate-rare.cjs scripts [NAME]          the fixed games of rare-games.cjs, or of rare-games-NAME.cjs
+//        [--only TEXT] [--debug]                                games whose name has TEXT, written nowhere; Showdown's log
+//        [--engine 'vgc sim']                                   also plays them on an engine and prints what differs
 //   node tools/event-core/gate-rare.cjs uncovered 1             blocks of data/mods/gen1 that no recorded game runs
 //
-// `mine` writes tests/gate/rare1.txt and `scripts` writes tests/gate/scripted.txt. `cargo test --test gate` replays both, and
+// `mine` writes tests/gate/rare1.txt and `scripts` writes tests/gate/scripted.txt or scripted-NAME.txt. `cargo test --test gate` replays both, and
 // `gate.cjs --show KEY` prints Showdown's side. Only Showdown decides what is recorded; no engine is asked.
 'use strict';
 const fs = require('fs');
@@ -184,8 +186,10 @@ function play(c, seed) {
 	}
 	return { writes, segments, all: segments.flat().join('\n') };
 }
-function scripts() {
-	const cases = require('./rare-games.cjs');
+async function scripts(name, engine) {
+	const only = process.argv.indexOf('--only');
+	const own = name && !name.startsWith('--') ? `-${name}` : '';
+	const cases = require(`./rare-games${own}.cjs`).filter(c => only < 0 || c.name.includes(process.argv[only + 1]));
 	const out = [];
 	let failed = 0;
 	for (const c of cases) {
@@ -195,18 +199,33 @@ function scripts() {
 		}
 		let g = null;
 		let missing = [];
-		for (let n = 0; n < (c.seeds || 400) && !g; n++) {
+		for (let n = c.from || 0; n < (c.from || 0) + (c.seeds || 400) && !g; n++) {
 			const x = play(c, `sodium,${n.toString(16).padStart(32, '0')}`);
 			missing = c.want.filter(w => !(w instanceof RegExp ? w.test(x.all) : x.all.includes(w)));
 			if (!missing.length) g = x;
-			else if (n === 0 && process.argv.includes('--debug')) console.log(x.all.split('\n').filter(l => l.startsWith('|') && !/^\|(request|t:|split|player|teamsize|gen|tier|rule|gametype|sentchoice)/.test(l)).join('\n'));
+			else if (n === (c.from || 0) && process.argv.includes('--debug')) console.log(x.all.split('\n').filter(l => l.startsWith('|') && !/^\|(request|t:|split|player|teamsize|gen|tier|rule|gametype|sentchoice)/.test(l)).join('\n'));
 		}
 		if (!g) { console.log(`${c.name}: never saw ${missing.join(' / ')}`); failed++; continue; }
-		out.push(record(`scripted|${c.name}`, g.writes, g.segments));
+		out.push(record(`scripted${own}|${c.name}`, g.writes, g.segments));
+		if (engine) failed += await differs(c, g, engine);
 	}
-	fs.writeFileSync(path.join(DIR, 'scripted.txt'), out.join(''));
+	if (only < 0) fs.writeFileSync(path.join(DIR, `scripted${own}.txt`), out.join(''));
 	console.log(`scripted: ${out.length} of ${cases.length} games`);
 	process.exitCode = failed ? 1 : 0;
+}
+/** Plays a recorded game on an engine: 1, and the first lines that differ, if it does not answer as Showdown did. */
+async function differs(c, g, engine) {
+	const { segments, failure } = await require(`${LIB}/engine.js`).runEngine(g.writes, engine);
+	for (let i = 0; i < g.writes.length; i++) {
+		const [a, b] = [g.segments[i], segments[i] || []].map(s => text(s).split('\n'));
+		const at = a.findIndex((l, k) => l !== b[k]);
+		if (at < 0 && a.length === b.length) continue;
+		const k = at < 0 ? a.length : at;
+		console.log(`${c.name}: write ${i} ${g.writes[i].slice(0, 60)}\n  Showdown: ${a.slice(Math.max(0, k - 2), k + 3).join('\n            ')}\n  engine:   ${b.slice(Math.max(0, k - 2), k + 3).join('\n            ')}`);
+		if (failure) console.log(`  ${failure.kind}: ${failure.text}`);
+		return 1;
+	}
+	return 0;
 }
 function uncovered(gen) {
 	startCoverage();
@@ -229,7 +248,9 @@ function uncovered(gen) {
 const arg = process.argv.slice(2);
 const val = (k, d) => +(arg.includes(k) ? arg[arg.indexOf(k) + 1] : d);
 if (arg[0] === 'mine') mine(+arg[1], val('--count', 1500), val('--from', 0));
-else if (arg[0] === 'scripts') scripts();
-else if (arg[0] === 'uncovered') uncovered(+arg[1]);
-else throw new Error('mine GEN, scripts, or uncovered GEN');
+else if (arg[0] === 'scripts') {
+	const e = arg.indexOf('--engine');
+	return scripts(arg[1] && !arg[1].startsWith('--') ? arg[1] : '', e < 0 ? null : words(arg[e + 1])).then(() => process.exit());
+} else if (arg[0] === 'uncovered') uncovered(+arg[1]);
+else throw new Error('mine GEN, scripts [NAME], or uncovered GEN');
 process.exit();

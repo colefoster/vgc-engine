@@ -31,7 +31,6 @@ pub struct EffectState {
     pub mv: u16,
     /// Per-effect numbers; each handler file names its own indexes.
     pub d: [i16; 4],
-    pub types: Types,
 }
 
 /// Where an effect's state lives.
@@ -109,9 +108,83 @@ impl<const N: usize> Set<N> {
     }
 }
 
-pub type Vols = Set<16>;
-/// Volatile sets: one per active slot, and spares for a switch that copies them (Baton Pass).
-pub const VOL_SETS: usize = 6;
+/// Room for the volatiles of all Pokemon together. Showdown has no limit, and one Pokemon can have 17 in a legal game
+/// (tests/gate/limits.txt). For gens 1-8: at most 29 kinds last until something ends them, so 116 on four active Pokemon.
+/// The timed ones take a move each to keep up: four moves a turn hold up at most 26, and items, abilities and extra moves
+/// add at most 4 a Pokemon. National Dex has more kinds, but it is singles only: two active Pokemon, so 80 each.
+pub const VOLS: usize = 160;
+/// The volatiles of every Pokemon, each one's together and in insertion order, with no gaps.
+#[derive(Clone, Copy, Debug)]
+pub struct Vols {
+    n: u8,
+    at: [u8; MONS],
+    len: [u8; MONS],
+    v: [EffectState; VOLS],
+}
+impl Default for Vols {
+    fn default() -> Self {
+        Vols { n: 0, at: [0; MONS], len: [0; MONS], v: [EffectState::default(); VOLS] }
+    }
+}
+impl Vols {
+    #[inline(always)]
+    pub fn list(&self, p: P) -> &[EffectState] {
+        let at = self.at[p as usize] as usize;
+        &self.v[at..at + self.len[p as usize] as usize]
+    }
+    pub fn get_mut(&mut self, p: P, id: u16) -> Option<&mut EffectState> {
+        let at = self.at[p as usize] as usize;
+        self.v[at..at + self.len[p as usize] as usize].iter_mut().find(|s| s.id == id)
+    }
+    /// False when there is no room; the caller reports it (`Battle::fits`).
+    #[must_use]
+    pub fn insert(&mut self, p: P, s: EffectState) -> bool {
+        if let Some(x) = self.get_mut(p, s.id) {
+            *x = s;
+            return true;
+        }
+        let (n, i) = (self.n as usize, p as usize);
+        if n == VOLS {
+            return false;
+        }
+        if self.len[i] == 0 {
+            self.at[i] = self.n;
+        }
+        let end = self.at[i] + self.len[i];
+        self.v.copy_within(end as usize..n, end as usize + 1);
+        self.v[end as usize] = s;
+        for q in (0..MONS).filter(|&q| q != i) {
+            self.at[q] += (self.len[q] > 0 && self.at[q] >= end) as u8;
+        }
+        self.len[i] += 1;
+        self.n += 1;
+        true
+    }
+    /// Takes out `count` entries of `p`'s from place `from` on.
+    fn cut(&mut self, p: P, from: usize, count: u8) {
+        self.v.copy_within(from + count as usize..self.n as usize, from);
+        for q in 0..MONS {
+            if self.len[q] > 0 && self.at[q] as usize > from {
+                self.at[q] -= count;
+            }
+        }
+        self.len[p as usize] -= count;
+        self.n -= count;
+    }
+    pub fn remove(&mut self, p: P, id: u16) -> bool {
+        let Some(i) = self.list(p).iter().position(|s| s.id == id) else { return false };
+        self.cut(p, self.at[p as usize] as usize + i, 1);
+        true
+    }
+    /// False when there were none.
+    pub fn clear(&mut self, p: P) -> bool {
+        let n = self.len[p as usize];
+        if n > 0 {
+            self.cut(p, self.at[p as usize] as usize, n);
+        }
+        n > 0
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MoveSlot {
@@ -122,8 +195,8 @@ pub struct MoveSlot {
     pub disabled: u8,
     pub used: bool,
     pub virtual_: bool,
-    /// Mimic of gens 2-4 leaves out the slot's `target`.
-    pub no_target: bool,
+    /// `target`: Mimic and Sketch take it from the active move they copy. Those of gens 2-4 leave it out.
+    pub tg: Option<Tg>,
     pub disabled_source: Eff,
 }
 
@@ -210,13 +283,14 @@ pub struct Pokemon {
     pub status_state: EffectState,
     pub ability_state: EffectState,
     pub item_state: EffectState,
-    /// Index into the battle's volatile sets, or `NONE`.
-    pub vols: u8,
     pub switch_flag: u16,
     pub last_move: u16,
     /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
     pub last_move_base: u16,
     pub last_move_z: bool,
+    /// `lastMove.target`, which the move's use may change, and that active move's number until its use is over.
+    pub last_move_tg: Tg,
+    pub last_move_m: u8,
     pub last_move_used: u16,
     /// `lastMoveUsed.type`, which the move's use may change, and that active move's number.
     pub last_used_ty: u8,
@@ -228,8 +302,9 @@ pub struct Pokemon {
     /// HP after this turn's damage; -1 = not hurt.
     pub hurt_this_turn: i16,
     pub last_damage: i32,
-    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`.
-    pub attacked_by: [Attacker; 12],
+    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`. At most two
+    /// for each other Pokemon.
+    pub attacked_by: [Attacker; 2 * (MONS - 1)],
     pub n_attacked: u8,
     pub times_attacked: u8,
     pub active_turns: u16,
@@ -652,10 +727,17 @@ impl ActiveMove {
         self.flags & f != 0
     }
 }
+/// At most five are held at once. In gen 3 three moves that call a move can follow each other (tools/event-core/limit-counts.cjs),
+/// then come the called move and the copy that Magic Coat sends back. From gen 5 on it is one such move, the called one, and
+/// its Z-Move or bounced copy; a damaging Z-Move holds three by itself but calls none. That leaves three for moves made in
+/// passing, like the one a King's Shield hands to its boost.
 pub const ACTIVE_MOVES: usize = 8;
 
-pub type SideConds = Set<16>;
-pub type SlotConds = Set<5>;
+/// Every kind there is: 5, 9, 14, 17, 18 and 22 in gens 3-8, 23 in National Dex. A legal game had 17 (tests/gate/limits.txt).
+pub type SideConds = Set<24>;
+/// Every kind there is: Wish, a delayed attack, Healing Wish, Lunar Dance and the heal of a Z-Move in gens 3-8, and Revival
+/// Blessing in National Dex.
+pub type SlotConds = Set<6>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Req {

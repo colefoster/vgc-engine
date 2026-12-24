@@ -80,13 +80,13 @@ pub fn mirrormove_hit_g2(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 /// `source.moveSlots[i] = {...}`: the other slots stay the base ones.
-fn learn(b: &mut Battle, p: P, i: usize, id: u16, pp: u8) {
+fn learn(b: &mut Battle, p: P, i: usize, id: u16, pp: u8, tg: Option<crate::dex::Tg>) {
     let maxpp = b.slot_pp(p, i, id);
     let k = b.pm(p);
     if k.own_slots.is_none() {
         k.own_slots = Some((k.base_slots, k.n_base_slots));
     }
-    k.slots_mut()[i] = MoveSlot { id, pp, maxpp, virtual_: true, ..Default::default() };
+    k.slots_mut()[i] = MoveSlot { id, pp, maxpp, virtual_: true, tg, ..Default::default() };
 }
 //= 194474cf move:mimic.onHit
 pub fn mimic_hit_g4(b: &mut Battle, a: &Args) -> Val {
@@ -96,8 +96,7 @@ pub fn mimic_hit_g4(b: &mut Battle, a: &Args) -> Val {
         return Val::F;
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::MIMIC) else { return Val::F };
-    learn(b, p, i, id, b.md(id).pp.min(5));
-    b.pm(p).slots_mut()[i].no_target = true;
+    learn(b, p, i, id, b.md(id).pp.min(5), None);
     add!(b, "|-activate|{}|move: Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }
@@ -111,7 +110,7 @@ pub fn mimic_hit_g1(b: &mut Battle, a: &Args) -> Val {
     }
     let j = b.prng.random(n as u32) as usize;
     let id = b.p(t).slots()[j].id;
-    learn(b, p, i, id, b.p(p).slots()[i].pp);
+    learn(b, p, i, id, b.p(p).slots()[i].pp, Some(b.md(id).tg));
     add!(b, "|-start|{}|Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }
@@ -467,7 +466,7 @@ pub fn mimic_hit(b: &mut Battle, a: &Args) -> Val {
         return Val::F;
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::MIMIC) else { return Val::F };
-    learn(b, p, i, id, b.md(id).pp);
+    learn(b, p, i, id, b.md(id).pp, Some(b.p(t).last_move_tg));
     b.pm(p).slots_mut()[i].maxpp = b.md(id).pp;
     add!(b, "|-start|{}|Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U

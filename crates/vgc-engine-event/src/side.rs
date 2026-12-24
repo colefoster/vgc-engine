@@ -141,9 +141,15 @@ impl Battle {
         let test = slot == TESTFIGHT;
         let m = if test { ReqMove::default() } else { r.moves[slot] };
         let cant = |b: &Battle, what: &str| no(format!("Can't move: {} can't {what}", b.mon_name(p)));
+        // What a recharging Pokemon has, and the Fight button, are no moves in the data: their name is their id.
+        let name = match m.id {
+            0 if test => "testfight",
+            0 => "recharge",
+            id => self.name(Eff::mv(id)),
+        };
         let zmove = if extra == Extra::Z { self.z_move(m.id, p, false) } else { 0 };
         if extra == Extra::Z && zmove == 0 {
-            return cant(self, &format!("use {} as a Z-move", self.name(Eff::mv(m.id))));
+            return cant(self, &format!("use {} as a Z-move", name));
         }
         if zmove != 0 && self.sides[si].choice.zmove {
             return no("Can't move: You can't Z-move more than once per battle");
@@ -151,7 +157,7 @@ impl Battle {
         let on = self.has_vol(p, cn::DYNAMAX);
         let max = if extra == Extra::Dynamax || on { self.max_move(m.id, p) } else { 0 };
         if extra == Extra::Dynamax && max == 0 {
-            return cant(self, &format!("use {} as a Max Move", self.name(Eff::mv(m.id))));
+            return cant(self, &format!("use {} as a Max Move", name));
         }
         // A locked move's request entry has no target type, nor has gen 2-4's Mimic; Showdown takes `normal` for it when the move was named.
         let tg = match (max, zmove) {
@@ -164,13 +170,13 @@ impl Battle {
             loc = 0;
         } else if choosable {
             if loc == 0 && self.per_half >= 2 {
-                return no(format!("Can't move: {} needs a target", self.name(Eff::mv(m.id))));
+                return no(format!("Can't move: {} needs a target", name));
             }
             if !tg.is_some_and(|t| self.valid_target_loc(loc, p, t)) {
-                return no(format!("Can't move: Invalid target for {}", self.name(Eff::mv(m.id))));
+                return no(format!("Can't move: Invalid target for {}", name));
             }
         } else if loc != 0 && !test {
-            return no(format!("Can't move: You can't choose a target for {}", self.name(Eff::mv(m.id))));
+            return no(format!("Can't move: You can't choose a target for {}", name));
         }
         let loc = if test { 0 } else { loc };
         let original = Some((if test { u16::MAX } else { m.id }, loc, extra));

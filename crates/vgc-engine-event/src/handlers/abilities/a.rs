@@ -104,6 +104,7 @@ pub fn angerpoint_after_sub_damage(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+/// `hidden_power`: the source asks for `target.hpType`. A copied Hidden Power has its type in its name, so it counts without that too.
 fn anticipate(b: &mut Battle, p: P, hidden_power: bool) -> Val {
     for t in b.foes(p, false) {
         for i in 0..b.p(t).slots().len() {
@@ -111,7 +112,7 @@ fn anticipate(b: &mut Battle, p: P, hidden_power: bool) -> Val {
             if d.cat == Cat::Status {
                 continue;
             }
-            let mt = if hidden_power && b.p(t).slots()[i].id == mv::HIDDENPOWER { b.p(t).hp_type } else { d.ty };
+            let mt = if (hidden_power || b.p(t).transformed) && b.p(t).slots()[i].id == mv::HIDDENPOWER { b.p(t).hp_type } else { d.ty };
             let own = b.types(p);
             let strong = !b.dex.type_immune(mt, own) && own.list().iter().map(|&x| b.dex.effectiveness(mt, x)).sum::<i32>() > 0;
             if strong || d.is(mp::OHKO) {
