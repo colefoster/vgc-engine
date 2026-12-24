@@ -22531,7 +22531,15 @@ self.trigger_emergency_exits();
         // request (if any) to the unprocessed tail `(idx..]` before
         // advancing — a no-op when the target already acted.
         if let Some((rside, rslot, to_front)) = self.pending_queue_reorder.take() {
-            order.reorder_remaining(idx, rside, rslot, to_front);
+            // Quash only sets `order`: the action keeps its place in the queue, where a
+            // later tie between two quashed ones starts from (data/moves.ts quash).
+            #[cfg(feature = "ps-rng")]
+            let moves = to_front || !self.rng.is_ps();
+            #[cfg(not(feature = "ps-rng"))]
+            let moves = true;
+            if moves {
+                order.reorder_remaining(idx, rside, rslot, to_front);
+            }
             // PS gives the action order 3 (After You) or 201 (Quash), which
             // the gen-8+ re-sort keeps (sim/battle-queue.ts:290).
             self.turn_keys.bias[rside as usize][(rslot as usize).min(1)] = if to_front { -1 } else { 1 };
