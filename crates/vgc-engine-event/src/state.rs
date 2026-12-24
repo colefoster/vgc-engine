@@ -277,6 +277,8 @@ pub struct Pokemon {
     /// `illusion`: the Pokemon it looks like, or `NONE`.
     pub illusion: P,
     pub bond_triggered: bool,
+    /// `truantTurn` (gen 3).
+    pub truant_turn: bool,
 }
 impl Pokemon {
     pub fn slots(&self) -> &[MoveSlot] {

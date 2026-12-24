@@ -672,7 +672,7 @@ impl Battle {
         if source == NONE {
             source = p;
         }
-        let move_status = if fx.e.kind() == Kind::Move { self.md(fx.e.id()).hit.status } else { 0 };
+        let move_status = if fx.e.kind() == Kind::Move { self.md(fx.e.id()).hit.status } else { fx.e.synchronized() };
         if self.p(p).status == status {
             if move_status != 0 && move_status == status {
                 add!(self, "|-fail|{}|{}", self.nm(p), cn::NAMES[status as usize]);

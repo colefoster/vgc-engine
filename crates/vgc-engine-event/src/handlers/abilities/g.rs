@@ -26,7 +26,7 @@ pub fn gluttony_set(b: &mut Battle, a: &Args) -> Val {
 //= 9b7d3edb ability:gooey.onDamagingHit
 pub fn gooey_damaging_hit(b: &mut Battle, a: &Args) -> Val {
     if b.makes_contact_aloud(a.fx.m, a.source, a.target) {
-        add!(b, "|-ability|{}|Gooey", b.nm(a.target));
+        add!(b, "|-ability|{}|{}", b.nm(a.target), b.name(b.effect.e));
         b.boost(Boosts::of(&[(SPE, -1)]), a.source, a.target, Fx::NONE, true, false);
     }
     Val::U

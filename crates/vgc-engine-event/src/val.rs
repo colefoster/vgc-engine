@@ -62,6 +62,14 @@ impl Eff {
     pub const fn ru(id: u16) -> Eff {
         Eff(6 << 12 | id)
     }
+    /// What Synchronize passes as the effect from gen 5 on: `{status, id: 'synchronize'}`, without a name or a type.
+    pub const fn synchronize(status: u16) -> Eff {
+        Eff(7 << 12 | status)
+    }
+    /// The `status` of [`Eff::synchronize`]; 0 for any other effect.
+    pub fn synchronized(self) -> u16 {
+        if self.kind() == Kind::Anon { self.id() } else { 0 }
+    }
     #[inline(always)]
     pub fn id(self) -> u16 {
         self.0 & 0xFFF
@@ -92,7 +100,7 @@ impl Eff {
             Kind::Cond => &cn::NAMES,
             Kind::Species => &sp::NAMES,
             Kind::Rule => &ru::NAMES,
-            _ => return "",
+            _ => return if self.synchronized() != 0 { "synchronize" } else { "" },
         };
         t[self.id() as usize]
     }

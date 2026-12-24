@@ -173,7 +173,7 @@ pub fn innerfocus_try_boost(b: &mut Battle, a: &Args) -> Val {
     }
     x.delete(ATK);
     let n = b.nm(a.target);
-    add!(b, "|-fail|{n}|unboost|atk|[from] ability: Inner Focus|[of] {n}");
+    add!(b, "|-fail|{n}|unboost|atk|[from] ability: {}|[of] {n}", b.name(b.effect.e));
     Val::B(x)
 }
 //= 0a142c55 ability:insomnia.onSetStatus
