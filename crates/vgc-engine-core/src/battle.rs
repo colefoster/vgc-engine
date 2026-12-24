@@ -1253,6 +1253,10 @@ pub struct Battle {
     /// which Forecast and Flower Gift react in; read within the step.
     #[serde(skip)]
     pub(crate) ps_weather_change_order: ([u8; 4], u8),
+    /// The order `ps_update_ties_for_trace` drew, as `side << 4 | slot`, until
+    /// the Traces of that Update have run. Empty between steps.
+    #[serde(skip)]
+    pub(crate) ps_trace_order: ([u8; 4], u8),
     /// The last setStatus's SetStatus sort, its ability handlers in run
     /// order as `ally << 4 | slot` (onAllySetStatus vs the target's own
     /// onSetStatus), for the protocol's block line; read within the step.
@@ -1562,6 +1566,7 @@ impl Battle {
             db_deferred: [None; 2],
             ps_set_status_order: ([0; 6], 0),
             ps_weather_change_order: ([0; 4], 0),
+            ps_trace_order: ([0; 4], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
@@ -4894,6 +4899,33 @@ self.trigger_emergency_exits();
         let _ = self.ps_shuffle_ties(&keys[..n], op);
     }
 
+    /// [`Self::ps_active_ties`] for an Update a seeking Trace may act in: it keeps
+    /// the order drawn for [`Self::trace_updates_cold`] (sim/battle.ts eachEvent).
+    #[cfg(feature = "ps-rng")]
+    fn ps_update_ties_for_trace(&mut self) {
+        let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
+        if !(self.p1.any_active(trace) || self.p2.any_active(trace)) {
+            self.ps_active_ties(false, "shuffle");
+            return;
+        }
+        let mut keys = [0i64; 4];
+        let mut items = [0u8; 4];
+        let mut n = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let up = self.side(side).active_mon(slot).is_some_and(|m| m.is_alive())
+                    || self.ps_entry_ko & (1 << (side as usize * 2 + slot)) != 0;
+                if let Some(k) = self.ps_speed(side, slot).filter(|_| up) {
+                    keys[n] = -k;
+                    items[n] = (side as u8) << 4 | slot as u8;
+                    n += 1;
+                }
+            }
+        }
+        crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+        self.ps_trace_order = (items, n as u8);
+    }
+
     /// `ps-rng` only: the `eachEvent('WeatherChange' / 'TerrainChange')` speed
     /// sort (sim/field.ts setWeather / setTerrain). With `in_hit` (a hit's
     /// DamagingHit set the field), a mon that hit took to 0 HP is not
@@ -7945,7 +7977,12 @@ self.trigger_emergency_exits();
 
     #[inline(never)]
     fn trace_updates_cold(&mut self, unstarted: &[(u16, SideRef, u8)]) {
-        let (order, k) = self.update_event_order();
+        // Traces at one Speed run in the order that Update's own sort drew.
+        let (rec, n) = std::mem::replace(&mut self.ps_trace_order, ([0; 4], 0));
+        let (order, k) = match n {
+            0 => self.update_event_order(),
+            n => (rec.map(|e| (if e >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, e & 0xF)), n as usize),
+        };
         for &(side, slot) in &order[..k] {
             if !unstarted.iter().any(|u| (u.1, u.2) == (side, slot)) && self.side(side).active_mon(slot as usize).is_some_and(|m| {
                 m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
@@ -8863,7 +8900,7 @@ self.trigger_emergency_exits();
                 // and a Berry that mon's Unnerve held back is eaten.
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
-                    self.ps_active_ties(false, "shuffle");
+                    self.ps_update_ties_for_trace();
                     self.ps_update_volatile_ties();
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
@@ -9045,7 +9082,7 @@ self.trigger_emergency_exits();
                 queue[idx] = spe;
                 len += 1;
             }
-            self.ps_active_ties(false, "shuffle");
+            self.ps_update_ties_for_trace();
             self.ps_update_volatile_ties();
             self.trace_updates(&entered[..n]);
             speed_order = self.ps_run_switch_order();
