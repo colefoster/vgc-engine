@@ -3618,7 +3618,8 @@ impl Battle {
             .active_mon(target_slot as usize)
             .map(|m| m.effective_ability_id());
         // Both are breakable (data/abilities.ts contrary, simple; sim/battle.ts suppressingAbility).
-        let boost_breaks_mold = (source_side, source_slot) != (target_side, target_slot) && self.move_breaks_mold(source_side, source_slot);
+        let boost_breaks_mold = self.hit_update_mold
+            || (source_side, source_slot) != (target_side, target_slot) && self.move_breaks_mold(source_side, source_slot);
         let target_contrary = !boost_breaks_mold && target_ability == Some(data::ability_id::CONTRARY);
         let target_simple = !boost_breaks_mold && target_ability == Some(data::ability_id::SIMPLE);
         let mut contrary_buf = [(0u8, 0i8); 7];
@@ -19945,7 +19946,11 @@ self.trigger_emergency_exits();
                     busted = true;
                 }
                 let mut rng = self.lend_rng();
+                // The move is still the active one: a Petaya Berry's boost() passes the
+                // Contrary its user's Mold Breaker ignores (sim/battle.ts suppressingAbility).
+                self.hit_update_mold = ctx.attacker_breaks_mold && (s, sl) != (ctx.actor_side, ctx.actor_slot);
                 crate::item::on_after_damage(self, s, sl, &mut rng);
+                self.hit_update_mold = false;
                 self.restore_rng(rng);
                 if self.plog() {
                     self.p_downed_ability_update(s, sl);
