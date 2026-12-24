@@ -27863,11 +27863,10 @@ self.trigger_emergency_exits();
         self.terrain_turns = 0;
         self.terrain = crate::terrain::Terrain::None;
         self.sync_weather_terrain_cache();
-        let n = self.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                crate::ability::refresh_paradox_booster(self, s, slot);
-            }
+        // eachEvent('TerrainChange') goes by Speed (sim/battle.ts eachEvent).
+        let (order, k) = self.actives_by_speed();
+        for &(s, slot) in &order[..k] {
+            crate::ability::refresh_paradox_booster(self, s, slot);
         }
     }
 
