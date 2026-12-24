@@ -21929,9 +21929,8 @@ self.trigger_emergency_exits();
         //     specific slot via the action target field — see below.
         //     Fails still tick PP (PS behavior).
         if matches!(move_id, data::move_id::SUCKERPUNCH | data::move_id::THUNDERCLAP) {
-            let opp = actor_side.opposing() as usize;
-            // If the action specifies a target slot, check ONLY that
-            // slot's pending action. Otherwise (single-target moves
+            // If the action specifies a target slot, an ally's included,
+            // check ONLY that slot's pending action. Otherwise (single-target moves
             // sometimes pass target: None when target: "normal" auto-
             // resolves), check whether any opposing actor is queued
             // with a damaging move.
@@ -21942,14 +21941,16 @@ self.trigger_emergency_exits();
             // A target that must recharge also fails it (PS
             // data/moves.ts:18408 `target.volatiles['mustrecharge']`).
             let foe = actor_side.opposing();
-            let attacking = |s: usize| {
-                pending_kind[opp][s] == 1
-                    && !self.side(foe).active_mon(s).is_some_and(|t| t.must_recharge)
+            let attacking = |side: SideRef, s: usize| {
+                pending_kind[side as usize][s] == 1
+                    // A mon that came in this turn has no action (sim/battle-queue.ts willMove).
+                    && !self.replaced_mid_turn[side as usize][s.min(1)]
+                    && !self.side(side).active_mon(s).is_some_and(|t| t.must_recharge)
             };
             let ok = self.force_move_gate_ok
                 || match self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target) {
-                    Some((side, slot)) if side == foe => attacking(slot as usize & 1),
-                    _ => (0..pending_kind[opp].len()).any(attacking),
+                    Some((side, slot)) => attacking(side, slot as usize & 1),
+                    None => (0..pending_kind[foe as usize].len()).any(|s| attacking(foe, s)),
                 };
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
@@ -21972,15 +21973,15 @@ self.trigger_emergency_exits();
         // priority (after ModifyPriority) is above 0.1. Fails after PP.
         if move_id == data::move_id::UPPERHAND && !self.force_move_gate_ok {
             let opp = actor_side.opposing();
-            let tslot = match self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target) {
-                Some((side, slot)) if side == opp => Some(slot),
-                _ => (0..self.format().active_count() as u8)
-                    .find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|p| p.is_alive())),
-            };
-            let ok = tslot.is_some_and(|ts| {
+            let at = self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target).or_else(|| {
+                (0..self.format().active_count() as u8)
+                    .find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|p| p.is_alive()))
+                    .map(|s| (opp, s))
+            });
+            let ok = at.is_some_and(|(side, ts)| {
                 let k = (ts as usize).min(1);
-                pending_kind[opp as usize][k] == 1
-                    && crate::order::state_priority(self, opp, ts, self.queued_move_slot[opp as usize][k]) > 0
+                pending_kind[side as usize][k] == 1
+                    && crate::order::state_priority(self, side, ts, self.queued_move_slot[side as usize][k]) > 0
             });
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
                 self.p_try_fail(actor_side, actor_slot);
