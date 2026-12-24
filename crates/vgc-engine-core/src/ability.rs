@@ -3521,6 +3521,10 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
         let saved = battle.p_key_save();
         battle.p_set_hit(255);
         battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
+        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTBUTTON) {
+            // ejectbutton onAfterMoveSecondaryPriority 2 (data/items.ts).
+            battle.p_sub(15);
+        }
         // Berserk self-boost (+1 SpA) on crossing 50%.
         battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
         battle.p_key_restore(saved);
