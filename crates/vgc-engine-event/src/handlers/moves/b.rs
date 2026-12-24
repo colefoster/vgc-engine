@@ -140,6 +140,7 @@ pub fn bide_before_move_g1(b: &mut Battle, a: &Args) -> Val {
     Val::F
 }
 //= 675d8890 condition:bounce.onSourceBasePower
+//= fbea7559 condition:fly.onSourceModifyDamage
 pub fn fly_source_base_power(b: &mut Battle, a: &Args) -> Val {
     if matches!(b.m(a.fx.m).id, mv::GUST | mv::TWISTER) { b.chain_modify(2.0, 1.0) } else { Val::U }
 }
@@ -152,6 +153,7 @@ pub fn block_hit(b: &mut Battle, a: &Args) -> Val {
     b.add_linked_volatile(a.target, cn::TRAPPED, a.source, a.fx, cn::TRAPPER)
 }
 //= 067c3e96 move:bounce.onTryMove
+//= 0b316178 move:fly.onTryMove
 pub fn charge_try_move(b: &mut Battle, a: &Args) -> Val {
     let id = b.m(a.fx.m).id;
     if b.end_charge(a.target, id) {
@@ -343,6 +345,7 @@ pub fn bestow_hit(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= 0f82de80 move:boltbeak.basePowerCallback
+//= 645b221a move:fishiousrend.basePowerCallback
 pub fn boltbeak_base_power(b: &mut Battle, a: &Args) -> Val {
     super::a::double_if(b, a, b.p(a.source).newly_switched || b.will_move(a.source).is_some())
 }

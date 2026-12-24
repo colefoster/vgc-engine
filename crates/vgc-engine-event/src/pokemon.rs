@@ -198,7 +198,7 @@ impl Battle {
         self.set_type(p, types, true);
         let ally = self.is_ally(p, t);
         // `this.ppUps[i] || 0`: those of the user's own moves.
-        let ups: [u8; 4] = std::array::from_fn(|i| if i < me.n_base_slots as usize { self.pp_ups(me.base_slots[i].id) } else { 0 });
+        let ups: [u8; 4] = std::array::from_fn(|i| self.slot_ups(p, i));
         let slots = std::array::from_fn(|i| {
             k.slots().get(i).map_or(MoveSlot::default(), |s| {
                 let d = self.md(s.id);
@@ -264,11 +264,20 @@ impl Battle {
         true
     }
     /// The PP Ups a move has on its set.
-    pub fn pp_ups(&self, id: u16) -> u8 {
+    fn pp_ups(&self, id: u16) -> u8 {
         if self.md(id).is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { 0 } else { 3 }
     }
+    /// `pokemon.ppUps[i] || 0`: set when the battle starts, so Sketch leaves its slot at 0.
+    fn slot_ups(&self, p: P, i: usize) -> u8 {
+        let k = self.p(p);
+        if i < k.n_base_slots as usize && k.sketched >> i & 1 == 0 { self.pp_ups(k.base_slots[i].id) } else { 0 }
+    }
+    /// `calculatePP(move, pokemon.ppUps[i] || 0)`: the most PP a move learned into slot `i` can have.
+    pub fn slot_pp(&self, p: P, i: usize, id: u16) -> u8 {
+        self.pp_with(id, self.slot_ups(p, i))
+    }
     /// `calculatePP(move, ppUps)`.
-    pub fn pp_with(&self, id: u16, ups: u8) -> u8 {
+    fn pp_with(&self, id: u16, ups: u8) -> u8 {
         let d = self.md(id);
         if d.is(mp::NO_PP_BOOSTS) {
             return d.pp;
@@ -590,7 +599,7 @@ impl Battle {
         if matches!(fx.e, e if e == Eff::ab(ab::MUMMY) || e == Eff::ab(ab::LINGERINGAROMA)) && !from_forme && !is_transform {
             add!(self, "|-activate|{}|{}|{}|[ability] {}", self.nm(source), self.fullname(fx.e), self.nm(p), self.name(Eff::ab(old)));
         } else if !fx.is_none() && !from_forme && !is_transform {
-            let of = if source != NONE { format!("|[of] {}", self.nm(source)) } else { String::new() };
+            let of = if source != NONE && self.log.is_some() { format!("|[of] {}", self.nm(source)) } else { String::new() };
             add!(self, "|-ability|{}|{}|{}|[from] {}{of}", self.nm(p), self.name(Eff::ab(a)), self.name(Eff::ab(old)), self.fullname(fx.e));
         }
         if a != 0 && self.gen_ > 3 && (!is_transform || old != a || self.gen_ <= 4) {
@@ -680,7 +689,12 @@ impl Battle {
         if source == NONE {
             source = p;
         }
-        let move_status = if fx.e.kind() == Kind::Move { self.md(fx.e.id()).hit.status } else { fx.e.synchronized() };
+        // Psycho Shift gets its status only when used.
+        let move_status = match fx.e.kind() {
+            Kind::Move if fx.m != NOMV => self.m(fx.m).main.status,
+            Kind::Move => self.md(fx.e.id()).hit.status,
+            _ => fx.e.synchronized(),
+        };
         if self.p(p).status == status {
             if move_status != 0 && move_status == status {
                 add!(self, "|-fail|{}|{}", self.nm(p), cn::NAMES[status as usize]);
