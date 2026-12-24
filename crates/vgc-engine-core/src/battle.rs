@@ -12640,7 +12640,8 @@ self.trigger_emergency_exits();
             }
         }
         if targets.is_empty() {
-            // `[notarget]` + `-fail` (sim/battle-actions.ts:510-513).
+            // `[notarget]` + `-fail` (sim/battle-actions.ts:510-513), ahead of Round's onTry.
+            self.round_on_try = false;
             self.p_attr("[notarget]");
             pmon!(self, "-fail", actor_side, actor_slot);
             // useMoveInner faints the user before it looks for targets.
