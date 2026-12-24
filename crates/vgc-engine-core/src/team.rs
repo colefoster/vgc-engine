@@ -104,7 +104,11 @@ pub fn slugify(s: &str) -> String {
 }
 
 fn lookup_species(name: &str) -> Result<u16, TeamLoadError> {
-    let slug = slugify(name);
+    let mut slug = slugify(name);
+    // toID drops a precomposed é, and aliases bring Flabébé back (data/aliases.ts).
+    if let Some(forme) = slug.strip_prefix("flabb").filter(|f| matches!(*f, "" | "orange" | "yellow" | "blue" | "white")) {
+        slug = format!("flabebe{forme}");
+    }
     data::SPECIES
         .iter()
         .position(|s| s.slug == slug)
