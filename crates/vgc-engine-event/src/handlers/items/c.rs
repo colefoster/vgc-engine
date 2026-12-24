@@ -65,3 +65,55 @@ pub fn custapberry_custap(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 65f58808 item:cellbattery.onDamagingHit
+pub fn cellbattery_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    use_when_hit(b, a, ty::ELECTRIC)
+}
+//= 104bbca0 item:charcoal.onBasePower
+pub fn charcoal_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::FIRE)
+}
+//= 1e1c3d20 item:charcoal.onModifySpA
+pub fn charcoal_modify_spa(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::FIRE)
+}
+//= 31f2c09b item:chartiberry.onSourceModifyDamage
+pub fn chartiberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::ROCK)
+}
+//= b3c4b20a item:cheriberry.onUpdate
+pub fn cheriberry_update(b: &mut Battle, a: &Args) -> Val {
+    eat_for(b, a, cn::PAR)
+}
+//= eb6d747c item:cheriberry.onEat
+pub fn cheriberry_eat(b: &mut Battle, a: &Args) -> Val {
+    cure_if(b, a, cn::PAR)
+}
+//= 20be1228 item:chestoberry.onUpdate
+pub fn chestoberry_update(b: &mut Battle, a: &Args) -> Val {
+    eat_for(b, a, cn::SLP)
+}
+//= b9dbe0c3 item:chestoberry.onEat
+pub fn chestoberry_eat(b: &mut Battle, a: &Args) -> Val {
+    cure_if(b, a, cn::SLP)
+}
+//= c8ff615d item:chilanberry.onSourceModifyDamage
+pub fn chilanberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    if b.mt(a) == ty::NORMAL { weaken(b, a) } else { Val::U }
+}
+//= a2b92343 item:chopleberry.onSourceModifyDamage
+pub fn chopleberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::FIGHTING)
+}
+//= 80ef5a44 item:chopleberry.onSourceModifyDamage
+pub fn chopleberry_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).crash_damage { a.relay } else { resist_berry(b, a, ty::FIGHTING) }
+}
+//= 9df18933 item:cobaberry.onSourceModifyDamage
+pub fn cobaberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::FLYING)
+}
+//= 4ba9b7ee item:colburberry.onSourceModifyDamage
+pub fn colburberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::DARK)
+}
