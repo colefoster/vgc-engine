@@ -21846,8 +21846,9 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Stance_Change_(Ability)>.
         if attacker.effective_ability_id() == data::ability_id::STANCECHANGE {
             let cur = attacker.species_id;
-            let is_aegislash =
-                cur == data::species_id::AEGISLASH || cur == data::species_id::AEGISLASHBLADE;
+            // `attacker.transformed` keeps the forme it copied.
+            let is_aegislash = attacker.transform_base.is_none()
+                && (cur == data::species_id::AEGISLASH || cur == data::species_id::AEGISLASHBLADE);
             let target_species = if !is_aegislash {
                 None
             } else if move_id == data::move_id::KINGSSHIELD {
