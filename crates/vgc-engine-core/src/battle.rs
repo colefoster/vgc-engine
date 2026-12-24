@@ -11973,6 +11973,19 @@ self.trigger_emergency_exits();
             ),
             PreMoveOutcome::Abort
         ) {
+            // The event's sort: Destiny Bond, Charge and a two-turn move all listen,
+            // with the same Speed and subOrder (data/moves.ts, data/conditions.ts).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && self.pending_yield.is_none() {
+                let listeners = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| {
+                    a.volatiles.has(crate::pokemon::VolatileKind::DestinyBond) as u32
+                        + a.volatiles.has(crate::pokemon::VolatileKind::Charge) as u32
+                        + (a.charging_turns > 0) as u32
+                });
+                for i in 0..listeners.saturating_sub(1) {
+                    let _ = self.rng.ps_random_range("shuffle", i, listeners);
+                }
+            }
             // destinybond onMoveAborted (data/moves.ts:3517): asleep, flinched or fully
             // paralysed, the bond ends.
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
