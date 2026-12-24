@@ -8,7 +8,7 @@ Counts are Showdown source lines that contain `.gen`, in the files with a table 
 
 | ported | to do | in the handler | not reachable | all |
 |---|---|---|---|---|
-| 102 | 41 | 36 | 7 | 186 |
+| 117 | 26 | 36 | 7 | 186 |
 
 Not in the counts, and not reachable in a battle: `sim/team-validator.ts` (77 lines), `data/rulesets.ts` and `data/mods/gen8/rulesets.ts` (validators, other metagames, rule text), and `sim/dex-*.ts` apart from `dex.ts:331/356`. The `dex-*.ts` lines decide which data exists in a generation, so the generator already bakes in their result.
 
@@ -19,7 +19,7 @@ Ordered by how many generations and games each one probably touches. The order i
 | # | gens | what is wrong or missing | Rust change |
 |---|---|---|---|
 | 1 | 2-7 | **Hidden Power is always Water, 70 power.** `dex.moves.all()` gives 17 entries with the id `hiddenpower`, and the generator keeps the last one (Hidden Power Water). See gen4.json and gen5.json. No missing-handler error appears, because that entry has no handlers | **Done.** |
-| 2 | 1-3 | The gen 1, 2 and 3 scripts are not ported; those gens run on `BASE` | One `Scripts` table each (see "Script overrides"). `Scripts` has 4 entries today and needs about 12 |
+| 2 | 1-3 | The gen 1, 2 and 3 scripts are not ported; those gens run on `BASE` | **The tables exist** (`gens/gen1.rs` to `gen4.rs`), with a place for every function those scripts replace. Gens 1-3 still hold the next newer table's functions, so their games *differ* where a script matters; they do not stop |
 | 3 | 1-3 | Turn flow: Quick Claw roll, faint handling, gen 3 weather abilities on turn 0, last-move resets, PP and DVs | battle.ts 1049, 1676, 1831-1842, 2164-2254, 2410, 2644-2658; battle-actions.ts 167-170; pokemon.ts 423, 926 |
 | 4 | 6-8 | A queued move loses its changed priority and its Prankster mark, so Quick Guard, Psychic Terrain, Dazzling and Dark immunity will get wrong answers | **Done.** |
 | 5 | 8 | Dynamax and Max Moves | Choice, `runDynamax` action, request fields, `getMaxMove`, `maxMove` data |
@@ -33,7 +33,7 @@ Ordered by how many generations and games each one probably touches. The order i
 | 13 | 5-8 | `ModifyWeight` is never fired: Heavy Metal, Light Metal, Float Stone, Autotomize | **`get_weight` exists; the handlers that read it must call it.** |
 | 14 | 3 | `take_item` applies gen 4's Knock Off rule to gen 3 | **Done.** |
 | 15 | 2 | Using the active weather's move again should restart it | **Done.** |
-| 16 | 6-8 | Parental Bond's second hit | `multihitType` on the active move, and the modifier in `modify_damage` |
+| 16 | 6-8 | Parental Bond's second hit | `ActiveMove::parental_bond` and `multihit` exist; the ability sets them, and `modify_damage` needs the modifier |
 | 17 | 7-8 | Dancer is not run after a move | **Done (`dancers`), not run in a game yet.** |
 | 18 | 8 | Dragon Darts' `smartTarget` is only partly there | `hit_step_loop`, the hit steps and the miss messages |
 | 19 | 7-8 | Mind Blown and Steel Beam log `[from] Recoil`, not the move's name | **Done, not run in a game yet.** |
@@ -57,7 +57,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 1735 | being attacked reveals the type, gens ≥7 | ported | battle.rs:1641 |
 | 1746 | silent `-start typechange` (and `typeadd`) when the real type differs from the shown one, gens ≥7 | ported | pokemon.rs `show_types` |
 | 1767 | `FoeMaybeTrapPokemon` by possible abilities, gens ≥3 | ported | battle.rs:1652 |
-| 1831, 1832 | Quick Claw roll at end of turn: 60/256 (gen 2), 1/5 (gen 3) | to do | no roll and no field for it; one PRNG draw per turn is missing. Gens 2-3 |
+| 1831, 1832 | Quick Claw roll at end of turn: 60/256 (gen 2), 1/5 (gen 3) | ported | `end_turn`: `Battle::quick_claw_roll`. Its readers come with the gens 2-3 scripts |
 | 1842 | gen 1 endless battle: no progress possible | to do | `endless_battle` (battle.rs:1694) covers gens ≥2 only. Gen 1 |
 | 1970 | `|gen|` line | ported | battle.rs:1984 |
 | 2065 | `boost` fails with no foe left, gens ≥6 | ported | battle.rs:1219 |
@@ -68,11 +68,11 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 2505 | fainted ally target: Acupressure falls back to the user, except gen 5 | ported | battle.rs:1150 |
 | 2589 | pivot faints stay pending, gens ≤4 | ported | battle.rs:1447 |
 | 2613, 2619 | `Faint` event before (≤4) or after (≥5) the faint line | ported | battle.rs:1476, 1486 |
-| 2644 | gen 2: Destiny Bond during Pursuit stops the faint loop | to do | battle.rs:1497 has no `break`. Gen 2 |
+| 2644 | gen 2: Destiny Bond during Pursuit stops the faint loop | ported | `resolve_faints`: `break` |
 | 2646 | no win check for that case, gens ≤4 | ported | battle.rs:1497 |
-| 2651 | gen 1: a faint clears the queue | to do | after the faint loop (battle.rs:1501). Gen 1 |
+| 2651 | gen 1: a faint clears the queue | ported | `resolve_faints` |
 | 2655 | singles, gens ≤3: a faint skips to the residuals | ported | battle.rs:1501, but it tests gen 3 only: widen with 2658 |
-| 2658 | gen 2: only moves are cancelled | to do | battle.rs:1501. Gen 2 |
+| 2658 | gen 2: only moves are cancelled | ported | `resolve_faints`: `cancel_move` |
 | 2678 | last faint decides a double KO, gens ≥5 | ported | battle.rs:1521 |
 | 2719 | the queued move carries the modified priority, gens ≥6 | ported | queue.rs `action_speed`, actions.rs `run_move` |
 | 2725 | negative fractional priority sorts by reverse speed, gens ≤4 | ported | queue.rs:33 |
@@ -96,7 +96,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 127 | gen 4: the switched-in Pokemon keeps the last move | ported | actions.rs:68 |
 | 147 | last item stays with the slot, gens ≤4 | ported | actions.rs:93 |
 | 162 | a knocked-off item is lost on switching in, gens ≤4 | ported | actions.rs:108 |
-| 167 | a switch resets everyone's last move, gens ≤2 | to do | actions.rs:108, after the item check. Gens 1-2 |
+| 167 | a switch resets everyone's last move, gens ≤2 | ported | actions.rs, after the item check |
 | 170 | gen 1: last selected slot, Metronome with partial trapping | to do | same place. Gen 1 |
 | 195, 198, 202 | `EntryHazard`, `AfterSwitchInSelf` (≤2), `AfterEntryHazard` (3) | ported | actions.rs:123, 125, 131 |
 | 243 | gen 4 `substitutebroken` | ported | actions.rs:176 |
@@ -145,7 +145,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 1120 | gen 1 `Fight` request when asleep, frozen or trapped | to do | request.rs. Gen 1 |
 | 1201 | `ability` in the request, gens ≥7 | ported | request.rs:37 |
 | 1202, 1206 | `commanding`, `reviving`, Tera fields | not reachable | gen 9 only |
-| 1294, 1295, 1327, 1328, 1341, 1352, 1373, 1374, 1378 | `transformInto` | to do | no function. Gens 1-8 |
+| 1294, 1295, 1327, 1328, 1341, 1352, 1373, 1374, 1378 | `transformInto` | ported | `transform_into` for gens 5-8 and, without items, gen 4. Gens 1-3, Giratina and Arceus in gen 4 stop the game |
 | 1435 | gen 1: a new species keeps the burn and paralysis drops | to do | `set_species` (pokemon.rs). Gen 1 |
 | 1458 | `formeChange` is silent, gens ≤2 | to do | no `formeChange` function at all. Needed in gens 3-8 (Castform, Giratina, Darmanitan, Megas...) |
 | 1876 | gen 4 only: a knocked-off item blocks `takeItem` | ported | pokemon.rs `take_item` |

@@ -67,6 +67,8 @@ const COMMON = ['duration', 'counterMax', 'noCopy', 'affectsFainted'];
 function hitEffect(m, user) {
 	const o = {};
 	for (const k of ['boosts', 'status', 'volatileStatus', 'sideCondition', 'slotCondition', 'pseudoWeather', 'terrain', 'weather', 'heal', 'chance', 'forceStatus']) put(o, k, m[k]);
+	// Their order shows in the log, and the reader sorts keys.
+	if (o.boosts) o.boosts = Object.entries(o.boosts).flat();
 	if (m.dustproof) o.dustproof = true;
 	if (m.ability) o.ability = m.ability.id || m.ability;
 	const h = handlers(m, user);
@@ -129,6 +131,7 @@ function gen(g) {
 	for (const i of dex.items.all()) {
 		if (i.gen > g || g < 2) continue;
 		const o = d.items[i.id] = effect(i, `item:${i.id}`, ['isBerry', 'isGem', 'isChoice', 'isPokeball', 'ignoreKlutz', 'onPlate', 'onMemory', 'onDrive', 'boosts', 'megaStone', 'zMove', 'zMoveType', 'zMoveFrom', 'itemUser', 'forcedForme', 'isPrimalOrb', 'isNonstandard']);
+		if (o.boosts) o.boosts = Object.entries(o.boosts).flat();
 		if (i.fling) o.fling = [i.fling.basePower, i.fling.status || 0, i.fling.volatileStatus || 0, i.fling.effect ? hash(i.fling.effect, `item:${i.id}.fling.effect`) : 0];
 		if (i.naturalGift) o.ng = [i.naturalGift.basePower, i.naturalGift.type];
 	}

@@ -567,8 +567,9 @@ impl Loader {
     }
     fn boosts(v: &Value) -> Boosts {
         let mut b = Boosts::EMPTY;
-        for (k, x) in v.as_object().into_iter().flatten() {
-            b.set(BOOST_NAMES.iter().position(|n| n == k).expect("boost"), x.as_i64().unwrap_or(0) as i8);
+        for p in v.as_array().map_or(&[][..], |a| a).chunks(2) {
+            let (k, x) = (&p[0], &p[1]);
+            b.set(BOOST_NAMES.iter().position(|n| k == n).expect("boost"), x.as_i64().unwrap_or(0) as i8);
         }
         b
     }

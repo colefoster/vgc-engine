@@ -198,3 +198,45 @@ fn every_generation_loads() {
     let m = |g: u8, id: u16| &Dex::get(g).unwrap().moves[id as usize];
     assert_eq!((m(4, mv::TACKLE).bp, m(5, mv::TACKLE).bp, m(7, mv::TACKLE).bp), (35, 50, 40));
 }
+
+/// A move's boosts are applied, and shown, in the order Showdown's data has them.
+#[test]
+fn boosts_keep_their_order() {
+    let b = fight("gen5ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
+    let order = |id: u16| b.dex.moves[id as usize].hit.boosts.iter().map(|x| x.0).collect::<Vec<_>>();
+    assert_eq!(order(mv::SHELLSMASH), [1, 3, 0, 2, 4]);
+    assert_eq!(order(mv::HONECLAWS), [0, 5]);
+    assert_eq!(order(mv::SHIFTGEAR), [4, 0]);
+}
+
+/// `pokemon.details` is still the Pokemon's own after Transform.
+#[test]
+fn details_after_transform() {
+    let mut b = fight("gen5ubers", ["Mew", "Synchronize", ""], ["Snorlax", "Guts", ""]);
+    let (p, t) = foe_pair(&b);
+    assert!(b.transform_into(p, t, Fx::NONE));
+    assert_eq!(b.details(p), "Mew, M");
+}
+
+/// A set with too many Pokemon is refused.
+#[test]
+fn seven_pokemon_are_refused() {
+    let (dex, f) = Dex::format("gen5ubers").expect("a format");
+    let set = Json::parse(r#"{"species":"Mew","ability":"Synchronize","moves":["tackle"],"gender":"N"}"#).expect("a set");
+    let team = vec![set; 7];
+    assert!(vgc_engine_event::team::battle(dex, f, SEED, [&team, &team], None).is_err());
+}
+
+/// Trapping with a linked volatile ends when either side leaves.
+#[test]
+fn linked_volatiles_go_together() {
+    let mut b = fight("gen5ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
+    let (p, t) = foe_pair(&b);
+    b.add_linked_volatile(t, cn::TRAPPED, p, Fx::of(Eff::mv(mv::MEANLOOK)), cn::TRAPPER);
+    assert!(b.has_vol(t, cn::TRAPPED) && b.has_vol(p, cn::TRAPPER));
+    let mut c = b.clone();
+    c.clear_volatile(p, true);
+    assert!(!c.has_vol(t, cn::TRAPPED));
+    b.remove_volatile(t, cn::TRAPPED);
+    assert!(!b.has_vol(p, cn::TRAPPER));
+}

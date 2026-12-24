@@ -109,6 +109,14 @@ impl Battle {
             self.hint("In Gens 3-4, Knock Off makes a Pokémon lose its held item every time it switches in.", false, NONE);
             self.pm(p).item = 0;
         }
+        if self.gen_ <= 2 {
+            // Mirror Move sees this.
+            for q in self.all_active(false) {
+                self.pm(q).last_move = 0;
+            }
+            // Gen 1: a trapper's Metronome, `lastSelectedMove`: with the gen 1 scripts.
+            self.sides[side].last_selected_slot = 0;
+        }
         let (a, i) = (self.p(p).ability, self.p(p).item);
         let st = self.init_state(a, p);
         self.pm(p).ability_state = st;

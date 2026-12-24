@@ -1,3 +1,13 @@
+# gen4doubles|gate|17 9/43
+a35841ee ">start {\"formatid\":\"gen4vgc2010@@@!Flat Rules,Standard AG,+Soul Dew\",\"seed\":\"sodium,31d26c54118c52ce78a0d849efcddcf9\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Zubat|||InnerFocus|Curse,Uproar,Return,GigaDrain|Naughty|,105,83,,70,252|F|9,20,7,23,5,19||60|58]Charmeleon||NetBall|Blaze|NaturalGift,ThunderPunch,BodySlam,Strength|Adamant|252,,,252,,6||18,2,6,20,9,12|||]Arceus|ArceusGround|EarthPlate|Multitype|MudSlap,FireBlast,Hail,SludgeBomb|Bold|,,,50,,|N|,,,0,2,|||101]Weavile||ChilanBerry|Pressure|Hail,Assist,PoisonJab,FalseSwipe|Relaxed|101,92,65,,,252|||||]Weezing||BlukBerry|Levitate|Taunt,Thunder,DestinyBond,Spite|Rash|252,,6,,252,|F||||]Muk||SpellTag|StickyHold|Strength,Taunt,PoisonJab,Fling|Mild|,209,,49,,252||||52|101\"}"
+f791f180 ">player p2 {\"name\":\"Player 2\",\"team\":\"Gligar||HeavyBall|HyperCutter|RockPolish,RainDance,Return,DoubleEdge|Hasty|,26,,252,30,202|||||]Lucario|||Steadfast|Psychic,FuryCutter,RockClimb,Return|Serious|118,,252,140,,||,0,,,,|||]Magby||DuskBall|FlameBody|FireBlast,RockSmash,FireSpin,MudSlap|Docile|26,124,197,37,59,67|F||||]Sentret||FistPlate|RunAway|SuperFang,RainDance,WaterPulse,Uturn|Mild|,252,116,,,142|||S||]Treecko||MachoBrace|Overgrow|Snore,GrassKnot,Facade,SeismicToss|Modest|,111,31,,116,252||5,22,25,18,24,19||69|234]Masquerain||OranBerry|Intimidate|HiddenPowerGrass,SweetScent,Attract,Return|Lax|,63,119,252,76,||,30,,30,,|||199,Grass,,,,\"}"
+811c9dc5 ">p1 move 3 1, move 3 -1"
+b6a153a2 ">p2 move 3 1, move 4 1"
+989a6232 ">p1 switch 4, pass"
+811c9dc5 ">p1 move 3 1, move 2 2"
+b6b059b7 ">p2 move 2, move 1 1"
+811c9dc5 ">p2 move 3 -2, move 3 2"
 # gen4doubles|gate|6 6/54
 a35841ee ">start {\"formatid\":\"gen4vgc2010@@@!Flat Rules,Standard AG,+Soul Dew\",\"seed\":\"sodium,646caacbc3dcc4a8a4e2fc1fbb40788b\"}"
 28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Masquerain||DiveBall|Intimidate|OminousWind,AirSlash,WaterSport,DoubleEdge|Naive|23,252,70,,165,|||||]Gengar||ChoiceBand|Levitate|Headbutt,HyperBeam,HiddenPowerPsychic,SuckerPunch|Lonely|39,252,,91,78,50||,30,,,,30|||,Psychic,,,,]Absol||LaxIncense|Pressure|Frustration,ThunderWave,NightSlash,RockSmash|Calm|45,252,,,111,102|||||]Happiny||ZapPlate|NaturalCure|LastResort,SunnyDay,Endure,Rest|Bashful|,192,,198,94,26|F||||182]Marowak||ThickClub|RockHead|GigaImpact,Counter,Sandstorm,Sing|Rash|1,,,17,,23||,,,25,,0||50|]Munchlax||OranBerry|Pickup|RockTomb,Stockpile,Uproar,Thunder|Relaxed|,,66,,,|M||S||\"}"
@@ -5,8 +15,3 @@ a35841ee ">start {\"formatid\":\"gen4vgc2010@@@!Flat Rules,Standard AG,+Soul Dew
 811c9dc5 ">p2 move 4 2, move 2 2"
 ba1191d0 ">p1 move 2 1, move 2 2"
 811c9dc5 ">p1 move 3, move 1"
-# gen4doubles|gate|2 4/63
-a35841ee ">start {\"formatid\":\"gen4vgc2010@@@!Flat Rules,Standard AG,+Soul Dew\",\"seed\":\"sodium,0be2ddecae1b08482398515a46fd8bb4\"}"
-28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Seviper||DuskStone|ShedSkin|NightSlash,GigaDrain,Payback,Taunt|Naughty|,13,,147,,33|F||||]Chingling||NeverMeltIce|Levitate|Attract,SunnyDay,Astonish,Rollout|Impish|,96,36,210,52,116|F|22,30,15,29,18,3|||]Slowbro||ClawFossil|OwnTempo|HyperBeam,Strength,Substitute,ZenHeadbutt|Impish|172,,252,,,86|||||]Moltres||StarfBerry|Pressure|FireSpin,MudSlap,Defog,RainDance|Calm|,252,92,123,13,|N|0,3,24,6,6,25|||]Poliwrath||LuckyPunch|Damp|Endeavor,IceBeam,Headbutt,Bubble|Naive|109,,,149,,252|F|||50|]Whiscash||HealBall|Anticipation|Rest,Mimic,Toxic,Swagger|Timid|,252,165,,93,|||||\"}"
-9f41e505 ">player p2 {\"name\":\"Player 2\",\"team\":\"Burmy|BurmySandy|AdamantOrb|ShedSkin|Protect,StringShot,HiddenPowerDark,BugBite|Calm|98,,252,,123,||||85|,Dark,,,,]Mothim||BlukBerry|Swarm|Toxic,Attract,Snore,OminousWind|Bashful|20,252,3,126,,109|M||||]Gengar||IcyRock|Levitate|Snatch,PsychUp,SecretPower,SuckerPunch|Relaxed|,6,,,252,252|||||]Metagross|||ClearBody|FuryCutter,HyperBeam,Cut,HiddenPowerFlying|Adamant|94,,223,,,|N|30,30,30,30,30,|||241,Flying,,,,]Sealeo||TimerBall|IceBody|Surf,Blizzard,SignalBeam,Captivate|Rash|118,,140,252,,|M||||]Poliwrath||Charcoal|Damp|VacuumWave,Swagger,RockSlide,Snore|Adamant|26,,,106,252,|M|9,,,,,0|||\"}"
-811c9dc5 ">p1 move taunt 2, move attract -1"

@@ -47,6 +47,9 @@ Files: `handlers/{moves,abilities,items}/<first letter>.rs`; a condition defined
 | `this.chainModify([5325, 4096])` | `b.chain_modify(5325.0, 4096.0)`; it returns `Val::U` as Showdown's does |
 | `this.add('-x', pokemon, 'y')` | `add!(b, "\|-x\|{}\|y", b.nm(p))`; HP lines through `b.add_hp` |
 | `this.random(n)`, `randomChance(a, b)`, `sample(list)` | `b.prng.random(n)`, `b.random_chance(a, b)`, `list[b.prng.random(len)]` |
+| `move.x = y` in a handler | `b.mm(a.fx.m)`: see `ActiveMove` in state.rs. What the move does itself is in `main`, `self_`, `on_hit` and `secs`, never written to the data |
+| `move.secondaries.push({chance, volatileStatus})` | `b.mm(m).secs`, with a `static LazyLock<HitFx>` for what it does |
+| `addVolatile(a, source, effect, linked)` | `b.add_linked_volatile(p, a, source, fx, linked)` |
 | `throw`, or a case you leave out | `b.stop("not ported: move:x.onHit, the case")` ends the game with that error |
 
 Return values are JavaScript's, and the differences matter:
@@ -72,6 +75,11 @@ After changing a field by hand, call `b.touch()` if it changes *which effects ar
 weather). The core's own setters already do. Without it `run_event` may skip a handler, because it keeps a mask of the events
 anything listens to.
 
+## The rule on gaps
+
+Port every branch, for every generation that has the source. If one has to wait, call `b.stop("not ported: ...")` in it. A comment is not enough:
+the game would go on and be wrong.
+
 ## Traps
 
 - **Draws.** Showdown draws first and tests later in many places. Keep the order of every `random` call, also when the result is unused.
@@ -82,15 +90,17 @@ anything listens to.
 - **`onStart` of a status, weather or side condition** may return `false` and undo itself. Log lines come from `onStart`, so the order counts.
 - **Copies.** `let k = *b.p(p)` is a snapshot. Read again after any call that can change the Pokemon.
 - **Rounding.** Use `f64` as JavaScript does, `trunc` for `this.trunc`, `.floor()` for `Math.floor` and `(x + 0.5).floor()` for `Math.round`.
-- **Active moves live in 8 slots.** A move being run is held, any other is reused. Do not keep a slot across `use_move`.
+- **Active moves live in 8 slots.** A move being run is held, any other is reused. The number you hold names one use of a slot. Reading it after the slot
+  was used again, or reading `NOMV`, panics. Call `b.hold(m)` to keep a move across `use_move`, and put `b.held` back.
 - **No allocation.** Build strings only inside `add!`, or after checking `b.log.is_some()`.
 - **Requests, choices and formes** are core work. Not there yet: Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, `formeChange`,
-  Parental Bond's second hit, Dragon Darts, and the scripts of gens 1-3.
+  Parental Bond's second hit, Dragon Darts, and the scripts of gens 1-3 (`gens/genN.rs`: name your function in that generation's table).
 
 ## When something is missing
 
 The game ends with an error that the scorer's triage counts by name:
-`gen 6 not ported: ability:drizzle.onStart (9940e3c1)`. A full buffer says `overflow: ...` in the same way. Neither ever passes silently.
+`gen 6 not ported: ability:drizzle.onStart (9940e3c1)`. A full buffer says `overflow: ...` in the same way. `commit_choices` returns the same error.
+These do *not* stop the game, and show as differences instead: the scripts of gens 1-3, and requests that lack `canMegaEvo`, `canZMove` or `canDynamax`.
 
 ## Testing one handler
 
@@ -114,7 +124,7 @@ The game ends with an error that the scorer's triage counts by name:
 | handlers of one event | 4 | 48 |
 | handlers of one field event | 14 | 96 |
 | moves in use at once | 4 | 8 |
-| secondaries of one move | 2 | 3 |
+| secondaries of one move | 2 | 5 |
 | choices of one side | 6 (Team Preview) | 6 |
 | attackers of one Pokemon | 7 | 12 |
 

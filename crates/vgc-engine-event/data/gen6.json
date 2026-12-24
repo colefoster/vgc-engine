@@ -130,7 +130,7 @@
 "copycat":{"fl":["noassist","failcopycat","nosleeptalk"]},
 "darkvoid":{"h":null,"a":80},
 "destinybond":{"h":[["onPrepareHit","ee97a98c"]]},
-"diamondstorm":{"self":null,"sec":[{"chance":50,"self":{"boosts":{"def":1}}}]},
+"diamondstorm":{"self":null,"sec":[{"chance":50,"self":{"boosts":["def",1]}}]},
 "fellstinger":{"bp":30,"h":[["onAfterMoveSecondarySelf","74712dc1"]],"maxMove":{"basePower":90}},
 "flyingpress":{"bp":80},
 "heavyslam":{"fl":["contact","protect","mirror","nonsky","metronome"]},

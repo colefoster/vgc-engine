@@ -75,7 +75,7 @@ impl Battle {
     /// `getUpdatedDetails`.
     pub fn details(&self, p: P) -> String {
         let k = self.p(p);
-        let d = &self.dex.species[k.species as usize];
+        let d = &self.dex.species[k.base_species as usize];
         let mut s = if matches!(d.eff.name, "Greninja-Bond" | "Rockruff-Dusk") { d.base_name } else { d.eff.name }.to_string();
         if k.level != 100 {
             s += &format!(", L{}", k.level);

@@ -117,7 +117,9 @@ Not in the count: engine overrides in `data/mods/genN/scripts.ts` (gen 1 1,032 l
 1. **Pursuit on a switch, Custap Berry, Focus Punch**: ordinary handlers and queue actions. No special case in the turn loop.
 2. **Order and random draws**: Speed ties, residual order and shuffles come from one `speed_sort`. No draw was ever chased.
 3. **The next generation**: 118 of the 192 Gen 5 functions this pool needs were already there by hash. 71 of the other 74 (the rest cannot run
-   from this pool), Team Preview and the doubles case took five minutes. An unported function is named in the error, not silently wrong.
+   from this pool), Team Preview and the doubles case took five minutes. A function that is not ported at all is named in the error.
+   Correction (review of 513d0adf): branches left out *inside* a ported function were not reported and could be silently wrong. Since stage 1 each
+   is ported or stops the game. The handler files named here have moved: see [HANDLERS.md](HANDLERS.md).
 
 ## Where it fought
 
