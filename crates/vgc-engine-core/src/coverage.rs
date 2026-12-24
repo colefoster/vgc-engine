@@ -14,12 +14,12 @@ use crate::battle::Battle;
 use crate::side::SideRef;
 
 /// Status moves with no effect in either ruleset. No legal set has one: all are `Past`
-/// in standard gen 9, and Champions' own Power Shift has no species to learn it.
+/// in standard gen 9.
 const UNIMPLEMENTED: &[&str] = &[
     "assist", "camouflage", "captivate", "embargo", "extremeevoboost", "flowershield", "foresight",
     "gearup", "geomancy", "grasswhistle", "grudge", "hail", "healblock", "healorder", "iondeluge",
     "laserfocus", "lovelykiss", "luckychant", "magiccoat", "maxguard", "mefirst", "mindreader",
-    "miracleeye", "mirrormove", "mudsport", "naturepower", "odorsleuth", "powder", "powershift",
+    "miracleeye", "mirrormove", "mudsport", "naturepower", "odorsleuth", "powder",
     "psychoshift", "purify", "refresh", "rototiller", "snatch", "spiderweb", "spotlight",
     "telekinesis", "venomdrench", "watersport",
 ];
