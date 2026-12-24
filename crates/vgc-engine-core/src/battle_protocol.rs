@@ -2465,6 +2465,8 @@ impl Battle {
             l.move_target = display.map(|(s, sl)| (s as u8, sl));
             l.last_target = None;
             l.since_move = 0;
+            // One a status that never landed left behind.
+            l.status_fx = crate::protocol::StatusFx::Plain;
             l.cur_user = Some((side as u8, slot));
             l.active_move = move_id;
             l.last_move[side as usize][(slot as usize).min(1)] = move_id;
