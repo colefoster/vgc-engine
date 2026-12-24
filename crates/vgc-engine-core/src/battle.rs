@@ -12721,6 +12721,17 @@ self.trigger_emergency_exits();
             m
         };
 
+        // Echoed Voice — PS data/moves.ts echoedvoice onTryMove: the field's
+        // pseudo-weather starts, or grows once per turn, whether or not the move hits,
+        // or has a target (sim/battle-actions.ts useMoveInner: TryMove, then `[notarget]`).
+        if move_id == data::move_id::ECHOEDVOICE && !self.champions {
+            self.echoed_voice = match self.echoed_voice {
+                EchoedVoice { turns: 0, .. } => EchoedVoice { turns: 2, multiplier: 1 },
+                EchoedVoice { turns: 1, multiplier } => EchoedVoice { turns: 2, multiplier: (multiplier + 1).min(5) },
+                same => same,
+            };
+        }
+
         // 5. Enumerate targets (spread or single).
         let mut targets = enumerate_targets(self, actor_side, actor_slot, m, ps_pick.or(target));
         // A fainted ally kept as the target: only a redirect (Follow Me ...)
@@ -12931,16 +12942,6 @@ self.trigger_emergency_exits();
                 return;
             }
         }
-        // Echoed Voice — PS data/moves.ts echoedvoice onTryMove: the field's
-        // pseudo-weather starts, or grows once per turn, whether or not the move hits.
-        if move_id == data::move_id::ECHOEDVOICE && !self.champions {
-            self.echoed_voice = match self.echoed_voice {
-                EchoedVoice { turns: 0, .. } => EchoedVoice { turns: 2, multiplier: 1 },
-                EchoedVoice { turns: 1, multiplier } => EchoedVoice { turns: 2, multiplier: (multiplier + 1).min(5) },
-                same => same,
-            };
-        }
-
         // Variable-BP moves carry `basePower: 0` in PS and compute the
         // real BP in damage.rs via per-slug branches. They must NOT bail
         // out of the damaging-move path here.
