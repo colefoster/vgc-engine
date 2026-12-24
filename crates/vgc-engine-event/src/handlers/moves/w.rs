@@ -60,26 +60,26 @@ pub fn wish_end_g4(b: &mut Battle, a: &Args) -> Val {
 }
 //= 8a10e403 move:waterpledge.onPrepareHit
 pub fn waterpledge_prepare_hit(b: &mut Battle, a: &Args) -> Val {
-    pledge_prepare(b, a, [mv::FIREPLEDGE, mv::GRASSPLEDGE])
+    super::f::pledge_prepare_hit(b, a, [mv::FIREPLEDGE, mv::GRASSPLEDGE])
 }
 //= 1e82880f move:waterpledge.onModifyMove
 pub fn waterpledge_modify_move(b: &mut Battle, a: &Args) -> Val {
     let by = b.m(a.fx.m).source_effect;
     if by == Eff::mv(mv::GRASSPLEDGE) {
-        pledge_combine(b, a, ty::GRASS, cn::GRASSPLEDGE);
+        super::f::pledge_combine(b, a, ty::GRASS, cn::GRASSPLEDGE, false);
     }
     if by == Eff::mv(mv::FIREPLEDGE) {
-        pledge_combine(b, a, ty::WATER, cn::WATERPLEDGE);
+        super::f::pledge_combine(b, a, ty::WATER, cn::WATERPLEDGE, true);
     }
     Val::U
 }
 //= b6edefd0 move:waterpledge.basePowerCallback
 pub fn waterpledge_base_power(b: &mut Battle, a: &Args) -> Val {
-    pledge_power(b, a, [mv::FIREPLEDGE, mv::GRASSPLEDGE], b.m(a.fx.m).bp as f64)
+    super::f::pledge_base_power(b, a, [mv::FIREPLEDGE, mv::GRASSPLEDGE], b.m(a.fx.m).bp as f64)
 }
 //= 85489776 move:waterpledge.basePowerCallback
 pub fn waterpledge_base_power_g5(b: &mut Battle, a: &Args) -> Val {
-    pledge_power(b, a, [mv::FIREPLEDGE, mv::GRASSPLEDGE], 50.0)
+    super::f::pledge_base_power(b, a, [mv::FIREPLEDGE, mv::GRASSPLEDGE], 50.0)
 }
 //= 57bed876 condition:waterpledge.onSideStart
 pub fn waterpledge_side_start(b: &mut Battle, a: &Args) -> Val {

@@ -7,7 +7,7 @@ one Rust function for each distinct handler *source text*. Generations and effec
 ## Interface changes (newest first)
 
 - **2026-12-24, moves T to Z.** Shared helpers in `handlers/util.rs`: `try_take` (`takeItem` where refused and no item differ), `guarded` (Wide
-  and Quick Guard's line), `persistent_duration`, and `pledge_prepare`, `pledge_combine`, `pledge_power`. `t::swap_items(b, a, name)` is Trick and
+  and Quick Guard's line), and `persistent_duration`. The pledge helpers are in `moves/f.rs`. `t::swap_items(b, a, name)` is Trick and
   Switcheroo. All three pledges are done, in `f.rs`, `g.rs` and `w.rs`.
 - `b.m(m).self_chance` is `move.self.chance` and `b.m(m).off_stat` is `move.overrideOffensiveStat`: change those, not the move's data.
 - `b.run_immunity_to(p, type)` is `runImmunity(type)`. A queued action's `source_effect` now reaches `run_move` as its source.

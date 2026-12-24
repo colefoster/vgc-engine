@@ -114,12 +114,15 @@ fn spin(b: &mut Battle, p: P, steel: bool, alive: bool) {
     }
 }
 //= e30ed4b0 move:rollout.basePowerCallback
-/// The volatile's `d[0]`: hitCount; `d[1]`: contactHitCount.
 pub fn rollout_base_power(b: &mut Battle, a: &Args) -> Val {
+    rolling_base_power(b, a, cn::ROLLOUT)
+}
+/// Rollout and Ice Ball. The volatile's `d[0]`: hitCount; `d[1]`: contactHitCount.
+pub fn rolling_base_power(b: &mut Battle, a: &Args, c: u16) -> Val {
     let p = a.target;
     let mut bp = b.m(a.fx.m).bp as f64;
     let asleep = b.p(p).status == cn::SLP;
-    if let Some(s) = b.vol_mut(p, cn::ROLLOUT) {
+    if let Some(s) = b.vol_mut(p, c) {
         if s.d[0] != 0 {
             bp *= (1 << s.d[1]) as f64;
         }
@@ -138,11 +141,14 @@ pub fn rollout_base_power(b: &mut Battle, a: &Args) -> Val {
 }
 //= 3804fe43 move:rollout.onModifyMove
 pub fn rollout_modify_move(b: &mut Battle, a: &Args) -> Val {
+    rolling_modify_move(b, a, cn::ROLLOUT)
+}
+pub fn rolling_modify_move(b: &mut Battle, a: &Args, c: u16) -> Val {
     let (p, t) = (a.target, a.source);
-    if b.has_vol(p, cn::ROLLOUT) || b.p(p).status == cn::SLP || t == NONE {
+    if b.has_vol(p, c) || b.p(p).status == cn::SLP || t == NONE {
         return Val::U;
     }
-    b.add_volatile(p, cn::ROLLOUT, NONE, Fx::NONE);
+    b.add_volatile(p, c, NONE, Fx::NONE);
     if !b.m(a.fx.m).source_effect.is_none() {
         b.pm(p).last_move_target_loc = b.loc_of(p, t);
     }
@@ -150,7 +156,10 @@ pub fn rollout_modify_move(b: &mut Battle, a: &Args) -> Val {
 }
 //= d740874c move:rollout.onAfterMove
 pub fn rollout_after_move(b: &mut Battle, a: &Args) -> Val {
-    if let Some(s) = b.vol(a.target, cn::ROLLOUT).copied().filter(|s| s.d[0] == 5 && s.d[1] < 5) {
+    rolling_after_move(b, a, cn::ROLLOUT)
+}
+pub fn rolling_after_move(b: &mut Battle, a: &Args, c: u16) -> Val {
+    if let Some(s) = b.vol(a.target, c).copied().filter(|s| s.d[0] == 5 && s.d[1] < 5) {
         b.add_volatile(a.target, cn::ROLLOUTSTORAGE, NONE, Fx::NONE);
         if let Some(x) = b.vol_mut(a.target, cn::ROLLOUTSTORAGE) {
             x.d[0] = s.d[1];
@@ -160,8 +169,11 @@ pub fn rollout_after_move(b: &mut Battle, a: &Args) -> Val {
 }
 //= 6032715e condition:rollout.onResidual
 pub fn rollout_residual(b: &mut Battle, a: &Args) -> Val {
+    rolling_residual(b, a, cn::ROLLOUT)
+}
+pub fn rolling_residual(b: &mut Battle, a: &Args, c: u16) -> Val {
     if b.p(a.target).last_move == mv::STRUGGLE {
-        b.delete_vol(a.target, cn::ROLLOUT);
+        b.delete_vol(a.target, c);
     }
     Val::U
 }
