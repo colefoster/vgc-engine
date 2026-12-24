@@ -21525,8 +21525,10 @@ self.trigger_emergency_exits();
         //     the status-counter volatile with Sleep (see `set_sleep_turns`);
         //     a freeze set without one counts as fresh.
         //     PS keys the thaw roll to this mon's move use.
+        let mut thaws_by_move = false;
         if matches!(attacker.status, Status::Freeze) {
             let thaws_self = move_is_defrost(m.slug);
+            thaws_by_move = thaws_self;
             let ctx_actor = (match actor_side { SideRef::P1 => 0u8, SideRef::P2 => 2 }) + actor_slot;
             let ctx_target = match target {
                 Some(tt) => (match tt.side { SideRef::P1 => 0u8, SideRef::P2 => 2 }) + tt.slot,
@@ -21556,12 +21558,7 @@ self.trigger_emergency_exits();
                 // (data/conditions.ts:98-110).
                 if lucky_thaw {
                     pmon!(self, "-curestatus", actor_side, actor_slot, "|frz|[msg]");
-                } else if let Some(l) = self.protocol.log_mut() {
-                    l.defrost_pending = true;
-                }
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    a.status = Status::None;
-                    a.set_sleep_turns(0);
+                    self.end_freeze(actor_side, actor_slot);
                 }
             } else {
                 pmon!(self, "cant", actor_side, actor_slot, "|frz");
@@ -21834,8 +21831,24 @@ self.trigger_emergency_exits();
                 a.set_locked_move_slot(255);
             }
         }
+        // frz onModifyMove comes after every BeforeMove check: a user its confusion or
+        // infatuation stops stays frozen (data/conditions.ts frz).
+        if thaws_by_move {
+            if let Some(l) = self.protocol.log_mut() {
+                l.defrost_pending = true;
+            }
+            self.end_freeze(actor_side, actor_slot);
+        }
 
         PreMoveOutcome::Proceed
+    }
+
+    #[inline(never)]
+    fn end_freeze(&mut self, side: SideRef, slot: u8) {
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.status = Status::None; // AUDIT-OK: a freeze has no residual bit
+            a.set_sleep_turns(0);
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
