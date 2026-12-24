@@ -23756,6 +23756,13 @@ self.trigger_emergency_exits();
         if !fired && self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.item_id == data::item_id::CUSTAPBERRY) {
             let from = self.protocol.log().map_or(0, |l| l.line_count());
             fired = crate::item::eat_custap(self, side, actor_slot, move_id);
+            // cudchew onEatItem reads an empty queue when this is the first action
+            // resolved (commitChoices adds p1's first): the re-eat comes this turn.
+            let first = side == SideRef::P1
+                && !(0..actor_slot as usize).any(|s| self.p1.active_mon(s).is_some_and(|m| m.is_alive()));
+            if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize).filter(|m| fired && first && m.cud_chew_counter == 2) {
+                m.cud_chew_counter = 1;
+            }
             if let Some(l) = self.protocol.log_mut() {
                 l.move_before_turn_start(from);
             }
