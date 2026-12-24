@@ -27241,7 +27241,10 @@ self.trigger_emergency_exits();
             let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x as usize == src_idx)
                 .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
                 .map_or(255u8, |sl| sl as u8);
+            // Berserk waits for the AfterMoveSecondary below.
+            self.multihit_now = true;
             self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, capped, capped, lost);
+            self.multihit_now = false;
             // The hit's eachEvent('Update'), as after any hit: the target eats the HP
             // Berry the damage brought into range right here, not after `|upkeep|`
             // (data/mods/champions/scripts.ts hitStepMoveHitLoop; data/items.ts oranberry).
