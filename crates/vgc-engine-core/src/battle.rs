@@ -3378,7 +3378,7 @@ impl Battle {
             .side(target_side)
             .active_mon(target_slot as usize)
             .filter(|m| m.is_alive())
-            .map(|m| (m.species_id, current_ability(m), m.stats, m.boosts, m.moves, m.type_override, m.added_type, m.times_attacked));
+            .map(|m| (m.species_id, current_ability(m), m.stats, m.boosts, m.own_moves(), m.type_override, m.added_type, m.times_attacked));
         let Some((sp, ab, st, boosts, moves, types, added_type, times_attacked)) = payload else { return false };
         // transformInto's other refusals: a target behind a Substitute, either
         // side already transformed or under an Illusion, Ogerpon / Terapagos when either side is Terastallized, and a Tera

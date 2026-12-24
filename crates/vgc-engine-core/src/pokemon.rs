@@ -1949,6 +1949,15 @@ impl Pokemon {
     }
 
     /// Slot 3 goes back to its real move once a called move's lock has ended.
+    /// The mon's own four moves, without the one a called lock lent to slot 3.
+    pub(crate) fn own_moves(&self) -> [u16; 4] {
+        let mut m = self.moves;
+        if self.borrowed_slot.0 != u16::MAX {
+            m[3] = self.real_slot3().0;
+        }
+        m
+    }
+
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX
             && !(self.lockin_turns > 0 && self.lockin_move_slot == 3)
