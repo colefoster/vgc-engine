@@ -2161,6 +2161,10 @@ impl Battle {
         v[..k].sort_by(|a, b| b.0.cmp(&a.0));
         for &(_, side, slot) in &v[..k] {
             self.apply_mimicry(side, slot);
+            // quarkdrive onTerrainChange (data/abilities.ts), ahead of the mon's seed.
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_id == data::ability_id::QUARKDRIVE) {
+                crate::ability::refresh_paradox_booster(self, side, slot);
+            }
             if seeds {
                 crate::item::try_consume_terrain_seed(self, side, slot);
             }
@@ -9950,6 +9954,11 @@ self.trigger_emergency_exits();
             self.refresh_flower_gift(side, slot);
             if ice_face {
                 self.refresh_ice_face(side, slot);
+            }
+            // protosynthesis onWeatherChange (data/abilities.ts), in the same event:
+            // Air Lock's and Cloud Nine's onStart / onEnd reach it too.
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_id == data::ability_id::PROTOSYNTHESIS) {
+                crate::ability::refresh_paradox_booster(self, side, slot);
             }
         }
     }
