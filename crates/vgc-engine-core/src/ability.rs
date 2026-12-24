@@ -1005,6 +1005,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         (w, _) => w,
     };
     if let Some(w) = new_weather {
+        // orichalcumpulse onStart with the sun already up (data/abilities.ts).
+        if ability_id == data::ability_id::ORICHALCUMPULSE && battle.weather == w && battle.effective_weather() == w {
+            pmon!(battle, "-activate", side, slot, "|ability: Orichalcum Pulse");
+        }
         // Replace the current weather.
         if battle.weather != w {
             battle.weather = w;
