@@ -24259,7 +24259,14 @@ self.trigger_emergency_exits();
                     // runAction's phazing loop has no ended check: a Red Card drag
                     // after runMove's checkWin still prints (sim/battle.ts runAction).
                     let past = self.protocol.log_mut().map(|l| std::mem::replace(&mut l.past_end, l.ended));
+                    // Its own move's user dragged out (Red Card) is no longer active: nothing
+                    // is suppressed (sim/battle.ts suppressingAbility).
+                    let breaks = self.drag_breaks_mold;
+                    if mover.is_some_and(|a| (a.side, a.actor_slot as usize) == (side, slot)) {
+                        self.drag_breaks_mold = false;
+                    }
                     self.force_switch_random(side, slot as u8);
+                    self.drag_breaks_mold = breaks;
                     if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
                         l.past_end = p;
                     }
