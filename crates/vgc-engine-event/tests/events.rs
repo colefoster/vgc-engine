@@ -141,6 +141,19 @@ fn overflows_are_errors_with_a_name() {
     assert_eq!(b.stop, "overflow: volatiles");
 }
 
+/// As many as one residual can have.
+#[test]
+fn speed_sort_takes_255() {
+    let b = fight("gen4ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
+    for n in [16u32, 17, 255] {
+        let mut l: Vec<u32> = (0..n).map(|i| i * 101 % 257).collect();
+        let mut want = l.clone();
+        want.sort_unstable();
+        vgc_engine_event::battle::speed_sort(&mut b.prng.clone(), &mut l, |a, b| *a as f64 - *b as f64);
+        assert_eq!(l, want);
+    }
+}
+
 /// All Pokemon share one list of volatiles: each keeps its own, in the order they came.
 #[test]
 fn volatiles_of_different_pokemon_do_not_mix() {

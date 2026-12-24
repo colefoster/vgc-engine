@@ -143,11 +143,13 @@ The game ends with an error that the scorer's triage counts by name:
 | conditions on one slot | 2 | 6 (all that exist) |
 | field conditions | 3 | 9 (all that exist) |
 | action queue | 11 | 16 |
-| handlers of one event | 4 | 48 |
-| handlers of one field event | 14 | 96 |
+| handlers of one event | 4 | 48 (at most 45) |
+| handlers of one field event | 14 | 255 (the 160 volatiles and at most 95 others) |
 | moves in use at once | 4 | 8 |
 | secondaries of one move | 2 | 5 |
 | choices of one side | 6 (Team Preview) | 6 |
 | attackers of one Pokemon | 7 | 12 |
+
+The counts of all that exist, and the lists of lasting and timed volatiles behind the 160: `node tools/event-core/limit-counts.cjs --kinds`.
 
 Random games are not a proof. Going over a limit ends the game with an `overflow` error, so the scorer would show it.

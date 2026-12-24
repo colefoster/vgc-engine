@@ -54,6 +54,14 @@ const NO_HDL: Hdl = Hdl {
     end: false,
 };
 
+/// The most handlers of one event: 45 (`tools/event-core/limit-counts.cjs`: every kind there is on every active Pokemon at
+/// once, and three targets for the events that take several).
+const EVENT_HDLS: usize = 48;
+/// The most handlers of one field event: a residual has one for each volatile (`VOLS`) and at most 95 others (same count).
+const FIELD_HDLS: usize = VOLS + 95;
+// `speed_sort` numbers them with a u8.
+const _: () = assert!(FIELD_HDLS <= 256 && EVENT_HDLS <= FIELD_HDLS);
+
 /// Handlers in a fixed buffer.
 pub struct Hdls<const N: usize> {
     pub n: usize,
@@ -108,8 +116,12 @@ pub fn speed_sort<T: Copy>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl 
         }
         return;
     }
+    // Clearing room for the most there can be would cost more than sorting the usual few.
+    if l.len() <= 16 { sort_in::<T, 16>(prng, l, cmp) } else { sort_in::<T, FIELD_HDLS>(prng, l, cmp) }
+}
+fn sort_in<T: Copy, const N: usize>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
     let mut sorted = 0;
-    let mut next = [0u8; 96];
+    let mut next = [0u8; N];
     while sorted + 1 < l.len() {
         next[0] = sorted as u8;
         let mut n = 1;
@@ -826,7 +838,7 @@ impl Battle {
     ) -> Val {
         // Nearly every event has at most three handlers. Clearing room for all that fit costs more than running them.
         let few = self.run_event_in::<3>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi);
-        few.unwrap_or_else(|| self.run_event_in::<48>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
+        few.unwrap_or_else(|| self.run_event_in::<EVENT_HDLS>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
     }
     /// `None`, with nothing done, when there are more than `N` handlers.
     #[allow(clippy::too_many_arguments)]
@@ -858,7 +870,7 @@ impl Battle {
             None => self.find(&mut l, target, e, source),
         }
         if l.full {
-            if N < 48 {
+            if N < EVENT_HDLS {
                 return None;
             }
             self.stop("overflow: handlers of one event");
@@ -1071,8 +1083,8 @@ impl Battle {
 
     /// `fieldEvent` ('Residual' and 'SwitchIn').
     pub fn field_event(&mut self, e: u8, targets: Option<&Mons>) {
-        if !self.field_event_in::<12>(e, targets) {
-            self.field_event_in::<96>(e, targets);
+        if !self.field_event_in::<12>(e, targets) && !self.field_event_in::<48>(e, targets) {
+            self.field_event_in::<FIELD_HDLS>(e, targets);
         }
     }
     /// `false`, with nothing done, when there are more than `N` handlers.
@@ -1099,7 +1111,7 @@ impl Battle {
             }
         }
         if l.full {
-            if N < 96 {
+            if N < FIELD_HDLS {
                 return false;
             }
             self.stop("overflow: handlers of one field event");
