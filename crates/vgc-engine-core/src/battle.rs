@@ -27742,7 +27742,9 @@ self.trigger_emergency_exits();
             for slot in 0..n {
                 let before = self.side(side).active_mon(slot).map_or(0, |m| m.current_hp);
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot) {
-                    if m.is_alive() && m.effective_ability_id() == heal_ability && m.heal_block_turns() == 0 {
+                    // effectiveWeather: Utility Umbrella keeps the rain off (sim/pokemon.ts).
+                    let dry = matches!(weather, crate::weather::Weather::Rain) && m.effective_item_id() == data::item_id::UTILITYUMBRELLA;
+                    if m.is_alive() && m.effective_ability_id() == heal_ability && m.heal_block_turns() == 0 && !dry {
                         m.current_hp = m.current_hp.saturating_add((m.stats.hp / 16).max(1)).min(m.stats.hp);
                     }
                 }
