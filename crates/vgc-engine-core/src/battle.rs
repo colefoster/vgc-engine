@@ -14748,6 +14748,10 @@ self.trigger_emergency_exits();
             // roll (data/moves.ts present onModifyMove, sim/battle-actions.ts
             // runMoveEffects). `infiltrates` takes it past a Substitute.
             if present == Some(0) {
+                // The gift is a Normal hit all the same (data/items.ts normalgem onSourceTryPrimaryHit).
+                if attacker.effective_item_id() == data::item_id::NORMALGEM {
+                    self.use_normal_gem(actor_side, actor_slot, tside, tslot, m.name, defender.substitute_hp() == 0);
+                }
                 let (full, blocked) = (defender.current_hp >= defender.stats.hp, defender.is_heal_blocked());
                 if full {
                     pmon!(self, "-fail", tside, tslot, "|heal");
