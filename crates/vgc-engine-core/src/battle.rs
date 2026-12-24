@@ -3853,6 +3853,17 @@ impl Battle {
         self.flush_foe_boost_copies_cold();
     }
 
+    /// Every living benched mon is the target of a switch still queued (sim/battle.ts possibleSwitches).
+    #[inline(never)]
+    fn bench_all_queued(&self, side: SideRef) -> bool {
+        let sd = self.side(side);
+        sd.team.iter().enumerate().all(|(i, m)| {
+            !m.is_alive()
+                || sd.active.iter().any(|&a| a as usize == i)
+                || self.queued_switch_ins[side as usize] & 1u8.checked_shl(i as u32).unwrap_or(0) != 0
+        })
+    }
+
     /// ejectpack onAfterBoost: a drop marks the holder, but not one from Parting
     /// Shot (data/items.ts ejectpack `this.activeMove?.id === 'partingshot'`).
     /// <https://bulbapedia.bulbagarden.net/wiki/Eject_Pack>.
@@ -3883,6 +3894,7 @@ impl Battle {
                 })
                 || self.commander_pair_due(side)
                 || self.first_bench_index(side).is_none()
+                || (self.queued_switch_ins[side as usize] != 0 && self.bench_all_queued(side))
                 || self.p1.any_active(|m| m.is_alive() && m.pending_switch_is_forced())
                 || self.p2.any_active(|m| m.is_alive() && m.pending_switch_is_forced())
             {
@@ -9181,6 +9193,11 @@ self.trigger_emergency_exits();
         }
         let leaving = acts.map(|(_, side, slot, _)| self.side(side).active.get(slot as usize).copied());
         for (i, &(_, side, actor_slot, team_index)) in acts[..n].iter().enumerate() {
+            // The mons still to come in can't answer an Eject Pack (sim/battle.ts possibleSwitches).
+            self.queued_switch_ins = [0; 2];
+            for &(_, s, _, team_index) in &acts[i + 1..n] {
+                self.queued_switch_ins[s as usize] |= 1u8.checked_shl(team_index as u32).unwrap_or(0);
+            }
             // An Eject Pack took the leaver out first, and its own switch with it
             // (sim/battle-actions.ts switchIn, queue.cancelAction).
             if self.side(side).active.get(actor_slot as usize).copied() != leaving[i] {
@@ -9242,14 +9259,11 @@ self.trigger_emergency_exits();
                     || self.p1.any_active(ejected)
                     || self.p2.any_active(ejected)
                 {
-                    for &(_, s, _, team_index) in &acts[i + 1..n] {
-                        self.queued_switch_ins[s as usize] |= 1u8.checked_shl(team_index as u32).unwrap_or(0);
-                    }
                     self.apply_self_switches(p1_choices, p2_choices);
-                    self.queued_switch_ins = [0; 2];
                 }
             }
         }
+        self.queued_switch_ins = [0; 2];
     }
 
     /// Faint replacements. PS commits them as `instaswitch` actions (order
