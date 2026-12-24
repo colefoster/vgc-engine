@@ -9325,6 +9325,7 @@ self.trigger_emergency_exits();
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
+                self.entry_update_cures(side, actor_slot);
                 self.unnerve_unstarted = 1 << (side as u8 * 2 + actor_slot.min(1));
                 self.update_hp_berries();
                 self.unnerve_unstarted = 0;
@@ -9477,6 +9478,9 @@ self.trigger_emergency_exits();
             if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                 m.set_switched_in_this_turn(false);
             }
+        }
+        for &(_, side, slot) in &entered[..n] {
+            self.entry_update_cures(side, slot);
         }
         let mut speed_order = ([(SideRef::P1, 0u8); 4], 0usize);
         // Each instaswitch's switchIn queues its runSwitch with insertChoice,
@@ -10186,6 +10190,15 @@ self.trigger_emergency_exits();
         // `step()` and via per-mutation syncs in the ability dispatcher.
         self.sync_weather_terrain_cache();
         true
+    }
+
+    /// The switch action's own eachEvent('Update') (sim/battle.ts runAction): Limber, Insomnia
+    /// and their kin cure a newcomer's status ahead of its runSwitch, so of its hazards.
+    #[inline]
+    fn entry_update_cures(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.status != Status::None) {
+            crate::item::on_update_cures(self, side, slot);
+        }
     }
 
     /// data/moves.ts healingwish condition onSwitchIn / onSwap: the slot's wish waits
