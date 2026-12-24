@@ -1,4 +1,6 @@
-// Uniform random legal teams. Species are uniform over the pool; each set then draws one anchor move uniformly from
+// Random legal teams. In games of the 'uniform' part, species, ability, moves and item are each uniform over what is legal
+// for the Pokemon. The 'mechanics' part leans on items that go with the species, so that Megas, Z-Moves and signature
+// items get played. Species are uniform over the pool in both; each set then draws one anchor move uniformly from
 // that species' legal moves, the other moves, the ability, item, nature, EVs, IVs, level, gender, shininess and
 // happiness, and is kept only if Showdown's validator accepts it. A refused draw is redrawn around the same anchor, ever
 // closer to the anchor's witness (pool.js), so a move that only an event Pokemon can have is as likely as any other.
@@ -6,6 +8,7 @@
 const { dvs, STATS, unownIvs, witnessSet } = require('./pool.js');
 
 const HP_TYPES = ['Bug', 'Dark', 'Dragon', 'Electric', 'Fighting', 'Fire', 'Flying', 'Ghost', 'Grass', 'Ground', 'Ice', 'Poison', 'Psychic', 'Rock', 'Steel', 'Water'];
+const NICKNAMES = ['Sparky', 'bob', 'X', '12345', "O'Malley", 'Mr. Fluff', 'a-b_c!', 'Sir Bites-a-Lot', 'The Last Straw', 'ÉCLAIR', 'Ñandú', 'ニャンコ', '달콤이', 'Blaze🔥', 'p2a: Fake', '100/100'];
 const zero = () => Object.fromEntries(STATS.map(s => [s, 0]));
 
 function randomEvs(row, rng) {
@@ -76,7 +79,7 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 	const held = force.ability && entry.abilities.find(a => a[0] === force.ability);
 	let anchor = rng.pick(own);
 	// A signature Z-Move needs one species, move and item at once, so now and then the set is built around it.
-	const signature = gen === 7 && !options.force && rng.chance(0.25) ? pool.itemData.filter(i => i.zMoveFrom && i.itemUser &&
+	const signature = gen === 7 && !options.uniform && !options.force && rng.chance(0.25) ? pool.itemData.filter(i => i.zMoveFrom && i.itemUser &&
 		i.itemUser.some(u => dex.species.get(u).baseSpecies === dex.species.get(entry.name).baseSpecies) && entry.moves.some(m => pool.moves[m[0]] === i.zMoveFrom)) : [];
 	const crystal = signature.length ? rng.pick(signature) : null;
 	if (crystal) anchor = entry.moves.find(m => pool.moves[m[0]] === crystal.zMoveFrom);
@@ -95,6 +98,7 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 		if (entry.items) item = rng.pick(entry.items);
 		else if (force.item) item = force.item;
 		else if (crystal && !strict) item = crystal.name;
+		else if (options.uniform) item = bare ? '' : pool.items[rng.int(pool.items.length + 1)] || ''; // one of them is no item
 		else if (pool.items.length && !bare && !rng.chance(0.04)) {
 			const made = rng.chance(0.4) ? relevantItems(row, pool, entry, moves) : [];
 			item = rng.pick(made.length ? made : pool.items);
@@ -112,6 +116,7 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 			if (!row.level && set.level === 50 && Object.values(set.evs).reduce((a, b) => a + b) % 4 === 0) set.evs.hp += set.evs.hp ? -1 : 1;
 			if (gen >= 6 || (gen >= 3 && rng.chance(0.5))) set.gender = rng.pick(['', 'M', 'F']);
 			if (gen >= 3 && !options.plain && rng.chance(0.03)) set.shiny = true;
+			if (!options.plain && !options.force && rng.chance(0.1)) set.name = rng.pick(NICKNAMES);
 			if (gen >= 2 && gen <= 7 && rng.chance(0.2)) set.happiness = rng.int(256);
 		}
 		if (!strict) {
@@ -133,7 +138,7 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 			if (d === 10 && s === 10 && c === 10 && a % 4 >= 2) set.shiny = true;
 		}
 		if (gen === 8) {
-			if (entry.gmax && (force.gmax || rng.chance(0.6))) set.gigantamax = true;
+			if (entry.gmax && (force.gmax || rng.chance(options.uniform ? 0.5 : 0.6))) set.gigantamax = true;
 			set.dynamaxLevel = rng.chance(0.7) ? 10 : rng.int(11);
 		}
 		if (gen === 9 && !row.champions) set.teraType = dex.species.get(entry.name).requiredTeraType || rng.pick(pool.teraTypes);
@@ -146,10 +151,12 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 
 /**
  * options.want (want.js) draws a wanted mechanic for a team slot with probability options.wantP; options.lead makes the
- * first slot one. options.size is the team size. None of them is for scoring: games are uniform without them.
+ * first slot one. options.size is the team size. None of them is for scoring.
  */
 function randomTeam(row, pool, rng, options) {
-	const size = options.size || 6;
+	// One team in ten is smaller, where the format allows it.
+	const least = Math.max(row.rules.minTeamSize || 1, row.rules.pickedTeamSize || 1);
+	const size = options.size || (least < 6 && rng.chance(0.1) ? least + rng.int(6 - least) : 6);
 	for (let tries = 0; tries < 200; tries++) {
 		const team = [];
 		const nums = new Set();

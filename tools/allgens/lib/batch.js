@@ -14,7 +14,8 @@ const add = (into, from) => {
 	}
 };
 
-function runGames({ row, space, from, count, command, dir, jobs, options = {}, quiet, onWorker }) {
+/** Plays games prefix + from ... of a row. options.part is how they are drawn; see want.js for the rest. */
+function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, quiet, onWorker }) {
 	const pool = loadPool(loadRow(row)); // built once, before the workers want it
 	fs.rmSync(dir, { recursive: true, force: true });
 	fs.mkdirSync(path.join(dir, 'misses'), { recursive: true });
@@ -55,7 +56,7 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 				total.turns += rec.turns || 0;
 				total.writes += rec.writes || 0;
 				if (rec.identical === true) total.identical++;
-				else {
+				else if (rec.identical === false) {
 					if (rec.toolError) total.toolErrors++;
 					else if (rec.showdownCrash) total.showdownCrashes++;
 					else if (rec.failure) total[rec.failure.kind]++;
@@ -72,7 +73,7 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 					if (reported.size !== count) return fail(new Error(`${reported.size} of ${count} games were reported; the batch has no score`));
 					const seconds = (Date.now() - started) / 1000;
 					const summary = {
-						row, space, from, count, ...total, seconds: +seconds.toFixed(1), jobs, gamesPerSecond: +(count / seconds).toFixed(1),
+						row, prefix, from, count, ...total, seconds: +seconds.toFixed(1), jobs, gamesPerSecond: +(count / seconds).toFixed(1),
 						showdown: PIN, pool: pool.sha, options, buckets: Object.fromEntries(Object.entries(buckets).sort((a, b) => b[1] - a[1])),
 					};
 					results.end(() => {
@@ -82,7 +83,7 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 					});
 				}
 			});
-			w.send({ rowId: row, space, command, dir, options });
+			w.send({ rowId: row, prefix, command, dir, options });
 		}
 	});
 }

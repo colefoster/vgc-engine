@@ -1,42 +1,90 @@
 # Accuracy in every generation
 
-Written by `node tools/allgens/allgens.js scoreboard` from `docs/accuracy/seeds.jsonl`. Do not edit by hand.
+Written by `node tools/allgens/allgens.js scoreboard` from the seeds ledger. Do not edit by hand.
 
-Random legal games played on the pinned Pokemon Showdown and replayed on the engine. A game counts only if every log line, request, error and the end record match. Crashes, timeouts and refused games count as misses. A row passes with at most 12 misses in 20,000 games on seeds nobody has used; a `dev` score comes from a smaller batch whose misses may be read. Passing also needs a passing scenario for every legal move and ability, on the same engine commit: the Scenarios column, with details in `SCENARIOS.md`. A final batch that someone has read no longer counts.
+Random legal games played on the pinned Pokemon Showdown and replayed on the engine. A game counts only if every message matches, in order, with the input log. Every game asked for is in the score: crashes, timeouts, refused games and failures of the tool or of Showdown itself count as misses.
 
-Coverage is species, moves, abilities and items actually played in that batch, out of those legal.
+A row has two scores, and passes only if both do:
 
-| Row | Score | Batch | Games | Showdown | Engine | Scenarios | Coverage | Top remaining causes | Date |
-|---|---:|---|---:|---|---|---:|---|---|---|
-| Gen 1 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/164 (not run) | 151/151, 162/164 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 2 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/250 (not run) | 251/251, 246/250, 62/62 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 3 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/429 (not run) | 389/389, 341/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 4 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/589 (not run) | 526/526, 440/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 5 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/722 (not run) | 691/695, 512/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 6 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/808 (not run) | 796/801, 555/617, 185/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 7 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/941 (not run) | 943/950, 590/673, 227/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 8 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/938 (not run) | 762/767, 542/643, 240/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 9 singles | 63.00% | dev | 200 | `fffbaec2` | `2c00b598` | not recorded (957) | 823/895, 505/684, 248/267, 249/249 | request: side.pokemon[].details: 65; log: \|poke\| differs: 4; log: \|move\| differs (Trick): 3 | 2026-12-24 |
-| Gen 3 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (429) | 389/389, 339/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 4 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (589) | 526/526, 442/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 5 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (722) | 693/695, 516/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 6 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (808) | 796/801, 554/617, 183/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 7 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (941) | 942/950, 579/673, 225/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 8 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (938) | 765/767, 543/643, 242/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 9 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (957) | 885/895, 560/684, 259/267, 249/249 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Champions Reg M-B VGC | 64.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (695) | 264/264, 441/495, 183/186, 148/148 | log: \|poke\| differs: 138; log: \|split\| vs \|\|: 2; log: \|move\| differs (Sucker Punch): 2 | 2026-12-24 |
-| Champions Reg M-C VGC | 67.50% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (725) | 293/293, 457/510, 202/202, 166/166 | log: \|poke\| differs: 120; log: \|move\| differs (Sucker Punch): 6; log: \|move\| differs (Trick): 2 | 2026-12-24 |
-| Champions Reg M-D VGC | 59.00% | dev | 200 | `fffbaec2` | `2c00b598` | not recorded (748) | 313/319, 420/520, 204/213, 178/178 | log: \|poke\| differs: 77; log: \|move\| differs (Future Sight): 1; log: \|move\| differs (Hyper Beam): 1 | 2026-12-24 |
-| Champions Reg M-C BSS | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (725) | 293/293, 444/510, 198/202, 166/166 | log: \|poke\| differs: 124 | 2026-12-24 |
-| Champions Reg M-D BSS | 67.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 443/520, 209/213, 178/178 | log: \|poke\| differs: 129 | 2026-12-24 |
-| Champions OU | 66.25% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (724) | 315/315, 457/502, 206/207, 173/173 | log: \|poke\| differs: 132; log: \|move\| differs (Fling): 3 | 2026-12-24 |
-| Champions UU | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (664) | 258/258, 441/468, 182/182, 173/173 | log: \|poke\| differs: 124 | 2026-12-24 |
-| Champions Draft | 62.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (739) | 319/319, 475/513, 211/211, 177/177 | log: \|poke\| differs: 145; log: \|-message\| vs \|-status\| (move: Sleep Powder): 1; log: \|move\| differs (Rest): 1 | 2026-12-24 |
-| Champions National Dex | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (1102) | 1152/1172, 603/809, 268/276, 490/490 | request: side.pokemon[].condition: 267; log: \|poke\| differs: 132; request: side.pokemon[].stats.atk: 1 | 2026-12-24 |
-| Champions NatDex Draft | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (1137) | 1196/1234, 637/821, 289/296, 526/528 | request: active[].canZMove: 187; log: \|poke\| differs: 138; request: side.pokemon[].moves[]: 45 | 2026-12-24 |
-| Champions Doubles OU | 60.50% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (736) | 315/316, 470/511, 209/209, 178/178 | log: \|poke\| differs: 144; log: \|split\| vs \|\|: 7; log: \|move\| differs (Sucker Punch): 4 | 2026-12-24 |
-| Champions 4v4 Doubles Draft | 62.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 467/520, 211/213, 178/178 | log: \|poke\| differs: 141; log: \|move\| differs (Sucker Punch): 4; log: \|move\| differs (Baby-Doll Eyes): 1 | 2026-12-24 |
-| Champions 4v4 Doubles UU | 68.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (668) | 241/242, 436/478, 176/176, 144/144 | log: \|poke\| differs: 120; log: \|move\| differs (Fling): 1; log: \|move\| differs (Expanding Force): 1 | 2026-12-24 |
+- **Uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and choices are uniform over everything Showdown accepts.
+- **Mechanics:** teams lean on items that go with the species, and players use Megas, Z-Moves, Dynamax and so on at set rates, because uniform games rarely get to them.
+
+Each needs at most 12 misses in 20,000 games on seeds nobody has used or read. The row also needs a passing scenario for every legal move and ability on the same engine commit; `SCENARIOS.md` has the details. A `dev` score comes from a smaller batch whose misses may be read, and never passes.
+
+| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | Notes |
+|---|---:|---:|---|---|---|---:|---|---|---|
+| Gen 1 singles | not run | not run |  |  |  | none of 164 | no |  |  |
+| Gen 2 singles | not run | not run |  |  |  | none of 250 | no |  |  |
+| Gen 3 singles | not run | not run |  |  |  | none of 429 | no |  |  |
+| Gen 4 singles | not run | not run |  |  |  | none of 589 | no |  |  |
+| Gen 5 singles | not run | not run |  |  |  | none of 722 | no |  |  |
+| Gen 6 singles | not run | not run |  |  |  | none of 808 | no |  |  |
+| Gen 7 singles | not run | not run |  |  |  | none of 941 | no |  |  |
+| Gen 8 singles | not run | not run |  |  |  | none of 938 | no |  |  |
+| Gen 9 singles | not run | not run |  |  |  | none of 957 | no |  |  |
+| Gen 3 doubles | not run | not run |  |  |  | none of 429 | no |  |  |
+| Gen 4 doubles | not run | not run |  |  |  | none of 589 | no |  |  |
+| Gen 5 doubles | not run | not run |  |  |  | none of 722 | no |  |  |
+| Gen 6 doubles | not run | not run |  |  |  | none of 808 | no |  |  |
+| Gen 7 doubles | not run | not run |  |  |  | none of 941 | no |  |  |
+| Gen 8 doubles | not run | not run |  |  |  | none of 938 | no |  |  |
+| Gen 9 doubles | not run | not run |  |  |  | none of 957 | no |  |  |
+| Champions Reg M-B VGC | not run | not run |  |  |  | none of 695 | no |  |  |
+| Champions Reg M-C VGC | not run | not run |  |  |  | none of 725 | no |  |  |
+| Champions Reg M-D VGC | not run | not run |  |  |  | none of 748 | no |  |  |
+| Champions Reg M-C BSS | not run | not run |  |  |  | none of 725 | no |  |  |
+| Champions Reg M-D BSS | not run | not run |  |  |  | none of 748 | no |  |  |
+| Champions OU | not run | not run |  |  |  | none of 724 | no |  |  |
+| Champions UU | not run | not run |  |  |  | none of 664 | no |  |  |
+| Champions Draft | not run | not run |  |  |  | none of 739 | no |  |  |
+| Champions National Dex | not run | not run |  |  |  | none of 1102 | no |  |  |
+| Champions NatDex Draft | not run | not run |  |  |  | none of 1137 | no |  |  |
+| Champions Doubles OU | not run | not run |  |  |  | none of 736 | no |  |  |
+| Champions 4v4 Doubles Draft | not run | not run |  |  |  | none of 748 | no |  |  |
+| Champions 4v4 Doubles UU | not run | not run |  |  |  | none of 668 | no |  |  |
+
+## Top causes
+
+First differences in the newest development batches. The causes of a final are not listed: reading them would spend its seeds.
+
+| Row | Uniform | Mechanics |
+|---|---|---|
+| Gen 1 singles |  |  |
+| Gen 2 singles |  |  |
+| Gen 3 singles |  |  |
+| Gen 4 singles |  |  |
+| Gen 5 singles |  |  |
+| Gen 6 singles |  |  |
+| Gen 7 singles |  |  |
+| Gen 8 singles |  |  |
+| Gen 9 singles |  |  |
+| Gen 3 doubles |  |  |
+| Gen 4 doubles |  |  |
+| Gen 5 doubles |  |  |
+| Gen 6 doubles |  |  |
+| Gen 7 doubles |  |  |
+| Gen 8 doubles |  |  |
+| Gen 9 doubles |  |  |
+| Champions Reg M-B VGC |  |  |
+| Champions Reg M-C VGC |  |  |
+| Champions Reg M-D VGC |  |  |
+| Champions Reg M-C BSS |  |  |
+| Champions Reg M-D BSS |  |  |
+| Champions OU |  |  |
+| Champions UU |  |  |
+| Champions Draft |  |  |
+| Champions National Dex |  |  |
+| Champions NatDex Draft |  |  |
+| Champions Doubles OU |  |  |
+| Champions 4v4 Doubles Draft |  |  |
+| Champions 4v4 Doubles UU |  |  |
+
+## Coverage
+
+Out of what is legal in the row, how much the batch above exercised: species seen on the field, moves used, abilities and items whose code had an effect or that the log named. Then formes that exist only in battle, Z-Moves and Max Moves by name, and how often each mechanic was used.
+
+| Row | Part | Species, moves, abilities, items | Mechanics |
+|---|---|---|---|
 
 ## Formats
 

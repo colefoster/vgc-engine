@@ -23,13 +23,17 @@ const sha256 = data => createHash('sha256').update(data).digest('hex');
 const dexDir = () => process.env.VGC_DEX_DIR || path.join(os.homedir(), 'Dev/localdex/data');
 const dexText = hashes => sha256(DEX_FILES.map((f, i) => `${hashes[i]}  ${f}\n`).join('')).slice(0, 12);
 
-/** Copies what is to be built into an empty folder: the commit, or for uncommitted changes the files as they are now. */
-function exportSource(src, to) {
+/** The last commit that changed the engine, when HEAD has just what it had: a new tool commit is not a new engine. */
+function engineCommit(src) {
 	const top = git(src, 'rev-parse', '--show-toplevel').trim();
 	const head = git(top, 'rev-parse', 'HEAD').trim();
-	// The last commit that changed the engine, when HEAD has just what it had: a new tool commit is not a new engine.
 	const last = git(top, 'log', '-1', '--format=%H', 'HEAD', '--', ...INPUTS).trim();
-	const commit = last && !git(top, 'diff', '--name-only', last, head, '--', ...INPUTS) ? last : head;
+	return { top, commit: last && !git(top, 'diff', '--name-only', last, head, '--', ...INPUTS) ? last : head };
+}
+
+/** Copies what is to be built into an empty folder: the commit, or for uncommitted changes the files as they are now. */
+function exportSource(src, to) {
+	const { top, commit } = engineCommit(src);
 	const dirty = git(top, 'status', '--porcelain', '--', ...INPUTS) !== '';
 	fs.rmSync(to, { recursive: true, force: true });
 	fs.mkdirSync(to, { recursive: true });
@@ -87,4 +91,4 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 	}
 }
 
-module.exports = { build, DEX, ENGINES, UNRAID };
+module.exports = { build, DEX, engineCommit, ENGINES, UNRAID };

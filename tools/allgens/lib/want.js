@@ -82,8 +82,8 @@ function wanted(row, pool, names) {
 }
 
 /** A batch's options as playGame takes them. */
-function gameOptions(row, pool, { plain, want }) {
-	return { plain, ...(want ? { ...wanted(row, pool, want), wantP: 0.6 } : {}) };
+function gameOptions(row, pool, { plain, want, part }) {
+	return { plain, uniform: part === 'uniform', ...(want ? { ...wanted(row, pool, want), wantP: 0.6 } : {}) };
 }
 
 module.exports = { gameOptions, wanted };
