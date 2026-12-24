@@ -1203,7 +1203,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         let partner_slot = if slot == 0 { 1 } else { 0 };
         let mut healed = false;
         if let Some(ally) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
-            if ally.is_alive() && ally.current_hp < ally.stats.hp {
+            if ally.is_alive() && ally.current_hp < ally.stats.hp && !ally.is_heal_blocked() {
                 let heal = (ally.stats.hp / 4).max(1);
                 ally.current_hp = ally.current_hp.saturating_add(heal).min(ally.stats.hp);
                 healed = true;
