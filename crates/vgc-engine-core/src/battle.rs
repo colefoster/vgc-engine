@@ -24670,12 +24670,14 @@ self.trigger_emergency_exits();
                 // A drop Mirror Armor bounced failed on the target: the user's moved
                 // stages, and Memento's faint, are not the move succeeding
                 // (data/abilities.ts mirrorarmor onTryBoost deletes it from the table).
-                let mirrored = target.is_some_and(|t| {
-                    (t.side, t.slot) != (side, slot)
-                        && !self.move_breaks_mold(side, slot)
-                        && self.side(t.side).active_mon(t.slot as usize)
-                            .is_some_and(|d| d.effective_ability_id() == data::ability_id::MIRRORARMOR)
-                });
+                let bounces = |s: SideRef, sl: usize| {
+                    self.side(s).active_mon(sl).is_some_and(|d| d.effective_ability_id() == data::ability_id::MIRRORARMOR)
+                };
+                let mirrored = !self.move_breaks_mold(side, slot)
+                    && match m.target {
+                        5 | 6 => (0..self.format().active_count()).any(|sl| bounces(side.opposing(), sl)),
+                        _ => target.is_some_and(|t| (t.side, t.slot) != (side, slot) && bounces(t.side, t.slot as usize)),
+                    };
                 if mirrored {
                     let (si, sl) = (side as usize, (slot as usize).min(1));
                     now.mons[si][sl].boosts = before.mons[si][sl].boosts;
@@ -24684,6 +24686,14 @@ self.trigger_emergency_exits();
                 // fail it (sim/battle-actions.ts spreadMoveHit, data/moves.ts memento).
                 if m.slug == "memento" {
                     now.mons[side as usize][slot as usize].hp = before.mons[side as usize][slot as usize].hp;
+                }
+                // Life Dew on a partner whose Water Absorb took it: a TryHit null, not a heal.
+                if m.slug == "lifedew" {
+                    use data::ability_id as A;
+                    let p = (slot as usize ^ 1).min(1);
+                    if self.side(side).active_mon(p).is_some_and(|d| matches!(d.effective_ability_id(), A::WATERABSORB | A::DRYSKIN | A::STORMDRAIN)) {
+                        now.mons[side as usize][p] = before.mons[side as usize][p];
+                    }
                 }
                 // Protean's PrepareHit type change isn't the move's effect.
                 if matches!(user.effective_ability_id(), data::ability_id::PROTEAN | data::ability_id::LIBERO)
