@@ -563,6 +563,10 @@ impl Battle {
     /// `getChoice()`, for the input log.
     pub fn choice_string(&self, s: u8) -> String {
         let c = &self.sides[s as usize].choice;
+        if c.n > 1 && c.acts[..c.n as usize].iter().all(|x| x.a.ch == Ch::Team) {
+            let l: Vec<String> = c.acts[..c.n as usize].iter().map(|x| (self.p(x.a.pokemon).position + 1).to_string()).collect();
+            return format!("team {}", l.join(", "));
+        }
         let l: Vec<String> = c.acts[..c.n as usize]
             .iter()
             .map(|x| match x.a.ch {
