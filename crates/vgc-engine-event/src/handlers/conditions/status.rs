@@ -162,3 +162,13 @@ pub fn frz_start(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= a7cfb016 condition:par.onModifySpe
+pub fn par_modify_spe_g8(b: &mut Battle, a: &Args) -> Val {
+    let x = b.final_modify(a.relay.n0());
+    Val::N(if b.has_ability(a.target, ab::QUICKFEET) { x } else { (x * 50.0 / 100.0).floor() })
+}
+//= 87fcb3a4 condition:brn.onResidual
+pub fn brn_residual(b: &mut Battle, a: &Args) -> Val {
+    b.dmg(b.base_maxhp(a.target) / 16.0);
+    Val::U
+}
