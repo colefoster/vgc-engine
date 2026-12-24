@@ -770,7 +770,7 @@ fn after_berry_eaten(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16)
     // in PS doesn't apply here (those steal-and-eat off the holder, a
     // different path). The re-eat fires in `ability::on_residual`.
     if item_id != u16::MAX && data::ITEMS[item_id as usize].is_berry {
-        let in_residual = battle.in_residual;
+        let in_residual = battle.in_residual || battle.between_turns;
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             if m.item_id == u16::MAX && m.effective_ability_id() == data::ability_id::CUDCHEW {
                 m.cud_chew_berry = item_id;
@@ -970,7 +970,7 @@ fn eat_heal(battle: &mut Battle, side: SideRef, slot: u8, amount: u16, name: &st
 /// the re-eat, Cheek Pouch heals (data/abilities.ts cudchew, cheekpouch).
 pub(crate) fn on_eat_item_event(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, of: Option<(SideRef, u8)>) {
     ripen_on_eat_item(battle, side, slot, berry_id);
-    let in_residual = battle.in_residual;
+    let in_residual = battle.in_residual || battle.between_turns;
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         if m.effective_ability_id() == data::ability_id::CUDCHEW {
             m.cud_chew_berry = berry_id;
@@ -1979,7 +1979,7 @@ pub(crate) fn try_consume_mental_herb(battle: &mut Battle, side: SideRef, slot: 
     // The residual action's closing Update comes after Taunt, Encore and
     // Disable ran out (onResidualOrder 15-17; their `-end` is printed then, the
     // engine drops them at nextTurn): a timer ending this turn is already gone.
-    let in_residual = battle.in_residual;
+    let in_residual = battle.in_residual || battle.between_turns;
     let ending = |m: &crate::pokemon::Pokemon, k: VK| {
         in_residual
             && match k {

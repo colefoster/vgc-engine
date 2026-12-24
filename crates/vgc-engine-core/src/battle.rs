@@ -513,6 +513,28 @@ pub struct Battle {
     /// The move's user still stood at the hit loop's resolveFaints ([`Battle::note_user_up`]).
     #[serde(skip)]
     pub(crate) user_up_after_loop: bool,
+    /// The replacements between turns are coming in.
+    #[serde(skip)]
+    pub(crate) between_turns: bool,
+    /// `move.hasSheerForce`, set at ModifyMove: a Mummy the hit touched doesn't undo it.
+    #[serde(skip)]
+    pub(crate) move_sheer_force: bool,
+    /// The user's Emergency Exit fired inside a hit: its switchFlag stays, whatever it heals
+    /// after (data/abilities.ts emergencyexit). Bit `side * 2 + slot`.
+    #[serde(skip)]
+    pub(crate) user_exit_set: u8,
+    /// This move's selfDrops ran ahead of its faintMessages.
+    #[serde(skip)]
+    pub(crate) self_drops_done: bool,
+    /// `trace_updates` follows and samples for this Update.
+    #[serde(skip)]
+    pub(crate) trace_later: bool,
+    /// Tera Shell took this hit as resisted.
+    #[serde(skip)]
+    pub(crate) hit_shelled: bool,
+    /// BeforeMove stopped the action: no AfterMove event (sim/battle-actions.ts runMove).
+    #[serde(skip)]
+    pub(crate) move_stopped: bool,
     /// An Enigma Berry holder's status before the hit under way.
     #[serde(skip)]
     pub(crate) enigma_status_before: Option<Status>,
@@ -1470,6 +1492,13 @@ impl Battle {
             grass_before_protean: None,
             user_up_after_loop: false,
             enigma_status_before: None,
+            between_turns: false,
+            move_stopped: false,
+            hit_shelled: false,
+            trace_later: false,
+            move_sheer_force: false,
+            user_exit_set: 0,
+            self_drops_done: false,
             mycelium_slow: 0,
             yawn_from_foe: false,
             ally_targets: false,
@@ -4731,7 +4760,10 @@ impl Battle {
                 if let Some(w) = self.ended {
                     cursor.phase = StepPhase::Done(StepResult::Ended { winner: w });
                 } else if self.decision_phases && self.needs_replacements() {
+                    // The queue is empty but for these switches (data/abilities.ts cudchew).
+                    self.between_turns = true;
                     self.apply_replacement_switches(p1, p2);
+                    self.between_turns = false;
                     // The replacement switch actions' faintMessages: a mon
                     // can faint to hazards on entry.
                     self.faint_forme_cleanup();
