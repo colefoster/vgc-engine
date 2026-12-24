@@ -325,14 +325,14 @@ impl Battle {
         if m.accuracy == 255 {
             return;
         }
-        self.ps_event_ties(PsEvent::ModifyBoost, user, None);
+        self.ps_event_ties_as(PsEvent::ModifyBoost, user, None, "acc_sort");
         use data::ability_id as A;
         let ignore_evasion = matches!(m.slug, "chipaway" | "darkestlariat" | "nihillight" | "sacredsword")
             || self.side(user.0).active_mon(user.1 as usize).is_some_and(|u| {
                 matches!(u.effective_ability_id(), A::KEENEYE | A::ILLUMINATE | A::MINDSEYE)
             });
         if !ignore_evasion {
-            self.ps_event_ties(PsEvent::ModifyBoost, target, None);
+            self.ps_event_ties_as(PsEvent::ModifyBoost, target, None, "acc_sort");
         }
     }
 
