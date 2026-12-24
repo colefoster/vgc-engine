@@ -474,10 +474,10 @@ pub struct Battle {
     /// Champions' copy keeps it).
     #[serde(default)]
     pub(crate) eject_cancel_self_switch: bool,
-    /// Per active seat (side * 2 + slot): the seats that damaged it this turn
-    /// (Pokemon.attackedBy, for Avalanche and Revenge).
+    /// Per active seat (side * 2 + slot): the Pokemon that damaged it this turn, one
+    /// bit each (`damager_bit`; Pokemon.attackedBy, for Avalanche and Revenge).
     #[serde(default)]
-    pub(crate) ps_damaged_by: [u8; 4],
+    pub(crate) ps_damaged_by: [u16; 4],
     /// Damage a Substitute absorbed during the current move, which Shell Bell's
     /// move.totalDamage doesn't count.
     #[serde(default)]
@@ -8853,16 +8853,20 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// The Pokemon in a seat as a bit of `ps_damaged_by`.
+    #[inline]
+    fn damager_bit(&self, side: SideRef, slot: u8) -> u16 {
+        1 << (side as u32 * 8 + (self.side(side).active[(slot as usize).min(1)] as u32 & 7))
+    }
+
     /// Execute the physical swap for one (side, actor_slot, team_index).
     /// Returns true if the swap actually fired. Shared by the pre-turn
     /// switch path and the post-move self-switch sweep.
     fn do_switch(&mut self, side: SideRef, actor_slot: u8, team_index: u8) -> bool {
-        // attackedBy belongs to the mon, and a source that left no longer counts.
-        let seat = side as usize * 2 + (actor_slot as usize).min(1);
-        self.ps_damaged_by[seat] = 0;
-        for m in self.ps_damaged_by.iter_mut() {
-            *m &= !(1u8 << seat);
-        }
+        // attackedBy belongs to the mon that leaves. One that hit it, left and came back
+        // the same turn still counts: endTurn drops a source, not its switch
+        // (sim/battle.ts endTurn).
+        self.ps_damaged_by[side as usize * 2 + (actor_slot as usize).min(1)] = 0;
         let champions = self.champions;
         // PS fires the leaving mon's `onSwitchOut` BEFORE the active
         // slot is swapped — the hook reads the outgoing mon's current
@@ -12483,7 +12487,7 @@ self.trigger_emergency_exits();
             // target only (data/moves.ts).
             if matches!(move_id, data::move_id::AVALANCHE | data::move_id::REVENGE) {
                 let seat = |sd: SideRef, sl: u8| sd as usize * 2 + (sl as usize).min(1);
-                attacker.set_damaged_this_turn(self.ps_damaged_by[seat(actor_side, actor_slot)] & (1 << seat(tside, tslot)) != 0);
+                attacker.set_damaged_this_turn(self.ps_damaged_by[seat(actor_side, actor_slot)] & self.damager_bit(tside, tslot) != 0);
             }
             self.p_set_hit(0);
             self.p_tag(crate::protocol::step::INVULN, tside, tslot);
@@ -17640,7 +17644,7 @@ self.trigger_emergency_exits();
         let disguised = self.check_disguise_negate(ctx, hit_sub, effective_dmg, m.category);
         if !hit_sub && effective_dmg > 0 && !disguised {
             let seat = |sd: SideRef, sl: u8| sd as usize * 2 + (sl as usize).min(1);
-            self.ps_damaged_by[seat(ctx.tside, ctx.tslot)] |= 1 << seat(ctx.actor_side, ctx.actor_slot);
+            self.ps_damaged_by[seat(ctx.tside, ctx.tslot)] |= self.damager_bit(ctx.actor_side, ctx.actor_slot);
         }
         if hit_sub {
             self.move_sub_absorbed = self.move_sub_absorbed.saturating_add(sub_absorbed);
@@ -29002,6 +29006,7 @@ self.trigger_emergency_exits();
                 // swapPosition's `|swap|` (sim/battle.ts:1595).
                 pmon!(self, "swap", actor_side, actor_slot, "|{partner_slot}|[from] move: Ally Switch");
                 self.side_mut(actor_side).active.swap(actor_slot as usize, partner_slot);
+                self.ps_damaged_by.swap(actor_side as usize * 2, actor_side as usize * 2 + 1);
                 // swapPosition also swaps the two in `side.pokemon`
                 // (sim/battle.ts:1585-1593): the request's team order, and
                 // the order random switch-ins draw from (`Side::ps_order`).
