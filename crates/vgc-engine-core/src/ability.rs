@@ -1973,6 +1973,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             }
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.item_id = item;
+                m.stale |= crate::endless::ITEM_GAINED;
                 m.sync_item();
                 m.sync_can_mega_evolve();
             }
@@ -2057,6 +2058,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 let last = m.consumed_item;
                 if m.is_alive() && m.item_id == u16::MAX && last != u16::MAX && data::ITEMS[last as usize].is_berry {
                     m.item_id = last;
+                    m.stale |= crate::endless::ITEM_GAINED;
                     m.sync_item();
                     m.consumed_item = u16::MAX;
                     m.sync_can_mega_evolve();
@@ -3363,6 +3365,7 @@ pub(crate) fn on_damaging_hit_parts(
             }
             battle.stamp_ability_order(attacker_side, attacker_slot);
             battle.stamp_ability_order(target_side, target_slot);
+            battle.skill_swap_staleness((attacker_side, attacker_slot), (target_side, target_slot));
             // battle.skillSwap(source = attacker, target = holder)
             // (sim/battle.ts:1325-1332).
             if battle.plog() {

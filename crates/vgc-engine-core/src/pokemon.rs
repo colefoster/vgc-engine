@@ -1268,6 +1268,9 @@ pub struct Pokemon {
     /// Mod doesn't count. Only kept in a format with that rule.
     #[serde(default)]
     pub slept_by_ally: bool,
+    /// Endless Battle Clause's staleness, as the bits of `endless.rs`.
+    #[serde(default)]
+    pub(crate) stale: u8,
     /// The move this mon is making has `ignoreAbility` (Moongeist Beam, Photon Geyser, Sunsteel Strike): it hits as a
     /// Mold Breaker's would ([`Pokemon::breaks_mold`]). Cleared once the move is over.
     #[serde(default)]
@@ -1500,6 +1503,7 @@ impl Pokemon {
             pledge_type: 0,
             ignore_ability_move: false,
             slept_by_ally: false,
+            stale: 0,
             ripen_weaken: false,
             defense_curl: false,
             unnerved: false,
@@ -1956,6 +1960,10 @@ impl Pokemon {
         self.consumed_item = self.item_id;
         if self.item_id != u16::MAX && data::ITEMS[self.item_id as usize].is_berry {
             self.ate_berry = true;
+            // eatItem turns pendingStaleness into staleness (sim/pokemon.ts eatItem).
+            if self.stale & crate::endless::ITEM_GAINED != 0 && crate::endless::is_restorative(self.item_id) {
+                self.stale |= crate::endless::INTERNAL;
+            }
         }
         self.used_item_this_turn = true;
         self.item_id = u16::MAX;
@@ -1978,6 +1986,7 @@ impl Pokemon {
     /// ...): a Mega Stone gained this way never enables Mega Evolution.
     pub fn gain_item(&mut self, item: u16) {
         self.item_id = item;
+        self.stale |= crate::endless::ITEM_GAINED;
         self.sync_item();
         // A Choice item's onStart ends the choicelock (data/items.ts choiceband,
         // choicespecs, choicescarf): one Tricked onto a locked holder frees it.

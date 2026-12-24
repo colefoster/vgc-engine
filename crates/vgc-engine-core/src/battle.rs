@@ -495,6 +495,9 @@ pub struct Battle {
     /// Sleep Clause Mod: a side puts one foe to sleep at a time.
     #[serde(default)]
     pub(crate) sleep_clause_mod: bool,
+    /// Endless Battle Clause ([`crate::endless`]).
+    #[serde(default)]
+    pub(crate) endless: crate::endless::EndlessClause,
     /// Team indices the side's turn switches still queued will bring in (a bit each),
     /// while an earlier one's Eject Pack or Emergency Exit asks for a replacement.
     #[serde(skip)]
@@ -1448,6 +1451,7 @@ impl Battle {
             sub_recoil_done: 0,
             ps_no_maybe_trap: false,
             sleep_clause_mod: false,
+            endless: Default::default(),
             queued_switch_ins: [0; 2],
             yawn_from_foe: false,
             ally_targets: false,
@@ -1657,6 +1661,7 @@ impl Battle {
                     }
                 }
             }
+            b.set_endless_clause(format_id);
             b.illusion_leads();
             b.p_start();
         } else if switch_ins {
@@ -2129,6 +2134,7 @@ impl Battle {
         self.apply_champions_mb_pp();
         self.ps_no_maybe_trap = crate::format_rules::lacks_obtainable_abilities(id);
         self.sleep_clause_mod = crate::format_rules::has_sleep_clause_mod(id);
+        self.set_endless_clause(id);
     }
 
     /// Sleep Clause Mod's onSetStatus (data/rulesets.ts sleepclausemod): a foe can't put a
@@ -4684,7 +4690,11 @@ impl Battle {
                         // The replacements' Updates end an Attract whose source left.
                         self.attract_update();
                         self.p_type_unseen_lines();
-                    plog!(self, "|turn|{}", self.turn + 1);
+                        if self.end_turn_clauses() {
+                            cursor.phase = StepPhase::Done(StepResult::Ended { winner: self.ended.flatten() });
+                        } else {
+                            plog!(self, "|turn|{}", self.turn + 1);
+                        }
                     }
                 } else {
                     let (order, pending_kind) = self.turn_prologue(p1, p2);
@@ -4794,12 +4804,16 @@ self.trigger_emergency_exits();
                 StepProgress::Continue
             }
             StepPhase::Epilogue { p1, p2 } => {
-                let r = self.turn_epilogue(p1, p2);
+                let mut r = self.turn_epilogue(p1, p2);
                 // endTurn's `|turn|` (sim/battle.ts:1785), unless faint
                 // replacements are requested first.
                 if matches!(r, StepResult::Continue) && !(self.decision_phases && self.needs_replacements()) {
                     self.p_type_unseen_lines();
-                    plog!(self, "|turn|{}", self.turn + 1);
+                    if self.end_turn_clauses() {
+                        r = StepResult::Ended { winner: self.ended.flatten() };
+                    } else {
+                        plog!(self, "|turn|{}", self.turn + 1);
+                    }
                 }
                 cursor.phase = StepPhase::Done(r);
                 StepProgress::Continue
@@ -9798,6 +9812,7 @@ self.trigger_emergency_exits();
             // blanket reset below.
             let outgoing_idx = s.active[actor_slot as usize] as usize;
             if let Some(outgoing) = s.team.get_mut(outgoing_idx) {
+                outgoing.stale &= !crate::endless::VOLATILE;
                 outgoing.ability_override = u16::MAX;
                 outgoing.sync_ability();
                 outgoing.apparent_tera = false;
@@ -12583,9 +12598,9 @@ self.trigger_emergency_exits();
             let item = attacker.item_id;
             let in_residual = self.in_residual;
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                let ate = a.ate_berry;
+                let (ate, stale) = (a.ate_berry, a.stale);
                 a.consume_item();
-                a.ate_berry = ate;
+                (a.ate_berry, a.stale) = (ate, stale);
                 // fling onPrepareHit runs the user's own Cud Chew EatItem on a
                 // flung Berry (data/moves.ts fling, data/abilities.ts cudchew).
                 if data::ITEMS[item as usize].is_berry && a.effective_ability_id() == data::ability_id::CUDCHEW {
@@ -16750,6 +16765,9 @@ self.trigger_emergency_exits();
         if data::ITEMS[item as usize].is_berry {
             if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                 t.ate_berry = true;
+                if item == data::item_id::LEPPABERRY {
+                    t.stale |= crate::endless::EXTERNAL;
+                }
             }
             // singleEvent('Eat') is skipped for a Klutz or Embargoed eater (sim/battle.ts).
             if !self.ignores_items(ts, tslot) {
@@ -18522,6 +18540,9 @@ self.trigger_emergency_exits();
                     t.sync_item();
                     if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
                         t.unburden_active = true;
+                    }
+                    if berry == data::item_id::LEPPABERRY {
+                        t.stale |= crate::endless::EXTERNAL;
                     }
                 }
                 // bugbite / pluck onHit: `-enditem|[from] stealeat`, then the
@@ -32571,6 +32592,9 @@ self.trigger_emergency_exits();
                     let max = t.stats.hp as u32;
                     let heal = if grassy { (max * 2732 + 2047) / 4096 } else { max.div_ceil(2) }.max(1);
                     t.current_hp = (t.current_hp as u32 + heal).min(max) as u16;
+                    if ts != actor_side {
+                        t.stale |= crate::endless::EXTERNAL;
+                    }
                     self.p_heal(ts, tslot, "");
                 } else if t.is_alive() {
                     pmon!(self, "-fail", ts, tslot, "|heal");
@@ -33197,6 +33221,7 @@ self.trigger_emergency_exits();
                         // skillSwap: the source's abilityState, then the target's.
                         self.stamp_ability_order(actor_side, actor_slot);
                         self.stamp_ability_order(ts, tslot);
+                        self.skill_swap_staleness((actor_side, actor_slot), (ts, tslot));
                         self.status_effect_done = true;
                         // battle.skillSwap's `-activate` (sim/battle.ts:1325-1332).
                         if self.plog() {
@@ -33795,6 +33820,7 @@ self.trigger_emergency_exits();
                     if a.item_id == u16::MAX && a.consumed_item != u16::MAX {
                         let item = a.consumed_item;
                         a.item_id = item;
+                        a.stale |= crate::endless::ITEM_GAINED;
                         a.sync_item();
                         a.consumed_item = u16::MAX;
                         a.sync_can_mega_evolve();
@@ -33884,6 +33910,9 @@ self.trigger_emergency_exits();
                 if behind_sub || !self.set_ability_by_move(ts, tslot, src) {
                     self.ps_status_failed();
                     return;
+                }
+                if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize).filter(|_| ts != actor_side) {
+                    t.stale |= crate::endless::VOLATILE;
                 }
                 self.p_ability_change(ts, tslot, src, cur, move_id, Some((actor_side, actor_slot)));
                 crate::ability::on_start(self, ts, tslot);
@@ -35193,6 +35222,9 @@ self.trigger_emergency_exits();
                                 max.div_ceil(2).max(1)
                             } as u16;
                             r.current_hp = (r.current_hp as u32 + heal as u32).min(max) as u16;
+                            if rside != actor_side {
+                                r.stale |= crate::endless::EXTERNAL;
+                            }
                         }
                     }
                     if self.plog() {

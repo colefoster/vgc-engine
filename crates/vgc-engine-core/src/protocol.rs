@@ -397,6 +397,8 @@ pub struct ProtocolLog {
     pub(crate) oracle_shuffles: Vec<(u32, u8, u32, u32, u32)>,
     /// The last `|turn|` number printed.
     pub(crate) cur_turn: u32,
+    /// The turn a turn-count clause ended the battle on, whose `|turn|` never came; else 0.
+    pub(crate) clause_turn: u32,
     /// Zero to Hero's `heroMessageDisplayed` per (side, team index) bit.
     pub(crate) hero_shown: u16,
     /// Wish's wisher (team index) per [side][slot], for `[wisher]`.
@@ -671,6 +673,7 @@ impl ProtocolLog {
             res_hold_faints: false,
             oracle_shuffles: Vec::new(),
             cur_turn: 0,
+            clause_turn: 0,
             hero_shown: 0,
             wishers: [[255; 2]; 2],
             hold_for: None,

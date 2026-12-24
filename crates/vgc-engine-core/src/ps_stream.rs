@@ -677,7 +677,8 @@ impl BattleStream {
             Some(l) if l.starts_with("|win|") => l[5..].to_string(),
             _ => String::new(),
         };
-        let turns = s.raw_lines().iter().rev().find_map(|l| l.strip_prefix("|turn|").and_then(|t| t.parse::<f64>().ok())).unwrap_or(0.0);
+        let clause_turn = b.protocol_log().map_or(0, |l| l.clause_turn) as f64;
+        let turns = s.raw_lines().iter().rev().find_map(|l| l.strip_prefix("|turn|").and_then(|t| t.parse::<f64>().ok())).unwrap_or(0.0).max(clause_turn);
         // `side.pokemonLeft` drops with each printed faint (sim/battle.ts
         // faintMessages): the residual handlers PS never ran after the win
         // don't lower it.

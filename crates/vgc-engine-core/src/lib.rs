@@ -78,6 +78,7 @@ pub mod ps_rng;
 #[cfg(feature = "ps-rng")]
 mod ps_events;
 mod secondary;
+mod endless;
 mod snapshot_check;
 pub mod step_machine;
 pub mod terrain;

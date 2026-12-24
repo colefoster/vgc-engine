@@ -1307,6 +1307,7 @@ pub fn on_attacker_contact_hit(
                 .active_mon_mut(attacker_slot as usize)
             {
                 a.item_id = barb_id;
+                a.stale |= crate::endless::ITEM_GAINED;
                 a.sync_item();
                 a.sync_can_mega_evolve();
             }
