@@ -648,3 +648,123 @@ pub fn secretpower_modify_move(b: &mut Battle, a: &Args) -> Val {
     b.mm(a.fx.m).secs = Some(l);
     Val::U
 }
+
+// ---- Stockpile, Spit Up, Swallow ----
+
+fn stockpiled(b: &Battle, p: P) -> i16 {
+    b.vol(p, cn::STOCKPILE).map_or(0, |s| s.d[0])
+}
+//= e5c93ce3 move:stockpile.onTry
+pub fn stockpile_try(b: &mut Battle, a: &Args) -> Val {
+    if stockpiled(b, a.target) >= 3 { Val::F } else { Val::U }
+}
+/// One more layer; false at 3. `d[0]`: layers. `d[1]`, `d[2]`: Defense and Special Defense stages to take back, from gen 7 on.
+fn stockpile_layer(b: &mut Battle, a: &Args) -> bool {
+    if b.st().d[0] >= 3 {
+        return false;
+    }
+    b.stm().d[0] += 1;
+    add!(b, "|-start|{}|stockpile{}", b.nm(a.target), b.st().d[0]);
+    true
+}
+fn stockpile_boost(b: &mut Battle, a: &Args, n: (i8, i8)) {
+    b.boost(Boosts::of(&[(DEF, n.0), (SPD, n.1)]), a.target, a.target, Fx::NONE, false, false);
+}
+//= 9cff5c02 condition:stockpile.onStart
+//= 16c172b5 condition:stockpile.onRestart
+pub fn stockpile_start(b: &mut Battle, a: &Args) -> Val {
+    if !stockpile_layer(b, a) {
+        return Val::F;
+    }
+    let was = b.p(a.target).boosts;
+    stockpile_boost(b, a, (1, 1));
+    let now = b.p(a.target).boosts;
+    for (i, s) in [(1, DEF), (2, SPD)] {
+        if was[s] != now[s] {
+            b.stm().d[i] -= 1;
+        }
+    }
+    Val::U
+}
+//= 4040dd82 condition:stockpile.onEnd
+pub fn stockpile_end(b: &mut Battle, a: &Args) -> Val {
+    let d = b.st().d;
+    if d[1] != 0 || d[2] != 0 {
+        let mut x = Boosts::EMPTY;
+        for (i, s) in [(1, DEF), (2, SPD)] {
+            if d[i] != 0 {
+                x.set(s, d[i] as i8);
+            }
+        }
+        b.boost(x, a.target, a.target, Fx::NONE, false, false);
+    }
+    add!(b, "|-end|{}|Stockpile", b.nm(a.target));
+    if d[1] != -d[0] || d[2] != -d[0] {
+        b.hint("In Gen 7, Stockpile keeps track of how many times it successfully altered each stat individually.", false, NONE);
+    }
+    Val::U
+}
+//= c10fe98d condition:stockpile.onStart
+//= f6ccf298 condition:stockpile.onRestart
+pub fn stockpile_start_g6(b: &mut Battle, a: &Args) -> Val {
+    if !stockpile_layer(b, a) {
+        return Val::F;
+    }
+    stockpile_boost(b, a, (1, 1));
+    Val::U
+}
+//= cc2d73ab condition:stockpile.onEnd
+pub fn stockpile_end_g6(b: &mut Battle, a: &Args) -> Val {
+    let n = -b.st().d[0] as i8;
+    b.stm().d[0] = 0;
+    stockpile_boost(b, a, (n, n));
+    add!(b, "|-end|{}|Stockpile", b.nm(a.target));
+    Val::U
+}
+//= 863fa8fa condition:stockpile.onStart
+//= 2a4db392 condition:stockpile.onRestart
+pub fn stockpile_start_g3(b: &mut Battle, a: &Args) -> Val {
+    if stockpile_layer(b, a) { Val::U } else { Val::F }
+}
+//= 48976e49 condition:stockpile.onEnd
+pub fn stockpile_end_g3(b: &mut Battle, a: &Args) -> Val {
+    b.stm().d[0] = 0;
+    add!(b, "|-end|{}|Stockpile", b.nm(a.target));
+    Val::U
+}
+//= 9ae5924d move:spitup.basePowerCallback
+pub fn spitup_base_power(b: &mut Battle, a: &Args) -> Val {
+    let n = stockpiled(b, a.target);
+    if n == 0 { Val::F } else { Val::N(n as f64 * 100.0) }
+}
+//= 98abb105 move:spitup.onTry
+pub fn spitup_try(b: &mut Battle, a: &Args) -> Val {
+    Val::b(b.has_vol(a.target, cn::STOCKPILE))
+}
+//= 2b34a787 move:spitup.onAfterMove
+pub fn spitup_after_move(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::STOCKPILE);
+    Val::U
+}
+//= c1c0ade7 move:swallow.onTry
+pub fn swallow_try(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).source_effect.slug() == "snatch" { Val::U } else { spitup_try(b, a) }
+}
+//= 5bdeef41 move:swallow.onHit
+pub fn swallow_hit(b: &mut Battle, a: &Args) -> Val {
+    if swallow_heals(b, a) { Val::T } else { Val::NotFail }
+}
+//= b80228d0 move:swallow.onHit
+pub fn swallow_hit_g7(b: &mut Battle, a: &Args) -> Val {
+    if swallow_heals(b, a) { Val::T } else { Val::Null }
+}
+fn swallow_heals(b: &mut Battle, a: &Args) -> bool {
+    let p = a.target;
+    let part = [0.25, 0.25, 0.5, 1.0][stockpiled(b, p) as usize];
+    let done = b.heal_t(modify(b.p(p).maxhp as f64, part)).truthy();
+    if !done {
+        add!(b, "|-fail|{}|heal", b.nm(p));
+    }
+    b.remove_volatile(p, cn::STOCKPILE);
+    done
+}
