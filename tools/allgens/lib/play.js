@@ -104,6 +104,7 @@ class Coverage {
 			const id = `${p.side.id}${p.position}${p.set.species}`;
 			// The forme it was built as, the one it is now (Terapagos-Terastal, a Mega) and the one a Transform shows.
 			for (const s of new Set([battle.dex.species.get(p.set.species).name, p.baseSpecies.name, p.species.name])) this.seen.species.add(`${id}|${s}`);
+			if (p.gigantamax && p.volatiles.dynamax) this.seen.species.add(`${id}|${p.species.name}-Gmax`);
 			// What it came in with counts too: Trace, Tera Shift or a seed can be gone before the first decision.
 			for (const a of new Set([p.set.ability, p.ability].map(x => battle.dex.abilities.get(x)))) if (a.exists && a.id !== 'noability') this.seen.abilities.add(`${id}|${a.name}`);
 			for (const i of new Set([p.set.item, p.item].map(x => battle.dex.items.get(x)))) if (i.exists) this.seen.items.add(`${id}|${i.name}`);

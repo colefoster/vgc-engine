@@ -48,7 +48,7 @@ A game depends only on its key, `<row>|<space>|<number>`, the pool and this code
   only an event Pokemon can have are kept with that event's fixed nature, IVs and so on.
 - **Teams** (`lib/team.js`): species uniform over formes; one anchor move uniform over the species' legal moves, then three
   more; ability uniform; 4% no item, about 40% an item made for the species or its moves when there is one, otherwise
-  uniform. Levels are 100 (three in four), 50 or random. EVs, IVs, natures, gender, shininess, happiness, Tera type,
+  uniform. In gen 7, a quarter of the species with a signature Z-Move are built around it. Levels are 100 (three in four), 50 or random. EVs, IVs, natures, gender, shininess, happiness, Tera type,
   Dynamax level and Gigantamax are random.
 - **Players** (`lib/play.js`): moves and targets are uniform, allies are targeted about one time in eight, and `RATES` holds
   how often a side switches and uses each mechanic. A third of the games name moves by id instead of by slot.

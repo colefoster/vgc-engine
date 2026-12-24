@@ -70,7 +70,12 @@ function prepare(row, pool) {
 
 function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 	const { gen, dex, validator } = row;
-	const anchor = rng.pick(entry.moves);
+	let anchor = rng.pick(entry.moves);
+	// A signature Z-Move needs one species, move and item at once, so now and then the set is built around it.
+	const signature = gen === 7 && rng.chance(0.25) ? pool.itemData.filter(i => i.zMoveFrom && i.itemUser &&
+		i.itemUser.some(u => dex.species.get(u).baseSpecies === dex.species.get(entry.name).baseSpecies) && entry.moves.some(m => pool.moves[m[0]] === i.zMoveFrom)) : [];
+	const crystal = signature.length ? rng.pick(signature) : null;
+	if (crystal) anchor = entry.moves.find(m => pool.moves[m[0]] === crystal.zMoveFrom);
 	const must = entry.must || [];
 	for (let attempt = 0; attempt < 24; attempt++) {
 		const strict = attempt >= 10; // the anchor's witness, with random extra moves
@@ -83,6 +88,7 @@ function randomSet(row, pool, rng, entry, itemsLeft, options = {}) {
 		const ability = strict ? entry.abilityNames[anchor[2]] : rng.pick(entry.abilities)[0];
 		let item = '';
 		if (entry.items) item = rng.pick(entry.items);
+		else if (crystal && !strict) item = crystal.name;
 		else if (pool.items.length && !bare && !rng.chance(0.04)) {
 			const own = rng.chance(0.4) ? relevantItems(row, pool, entry, moves) : [];
 			item = rng.pick(own.length ? own : pool.items);
