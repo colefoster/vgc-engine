@@ -14205,6 +14205,14 @@ self.trigger_emergency_exits();
                 self.zero_hit_this_move = true;
                 move_hit = true;
                 landed |= 1 << (tside as u8 * 2 + tslot);
+                // The hit loop ran, so its Updates do too.
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_loop_hits = self.ps_loop_hits.max(1);
+                    if self.ps_inline_hit_updates {
+                        self.ps_hit_update();
+                    }
+                }
                 continue;
             }
             // Fling's Flower Sweet has 0 power: getDamage returns undefined, so the hit
