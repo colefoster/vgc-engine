@@ -62,7 +62,7 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
   opened with its attempt number.
 - After a final that failed, was read or never finished, the next needs a newer engine commit whose code differs
   (`lib/rust.js`: comments, tests and white space do not count), on which one of the games the last final missed now
-  matches (`batch` replays them, on the Mac), and before it a development batch of 20,000 games on that engine with at most 12 misses.
+  matches, and before it a development batch of 20,000 games on that engine with at most 12 misses.
 - A final that broke or was cut off can be finished: `finish BATCH` plays the same games on the same engine.
 - A final that passed can be played again on its engine once the tool, the pool or Showdown's build has changed. Then all
   finals on that engine have to pass.
@@ -70,8 +70,14 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 - The keys of its games hold a salt drawn when its range is taken, so nobody can play them before.
 - Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`. They
   refuse a final that did not fail, unless `--give-up-final`.
-- A development batch can be voided, but a bad one still counts against a row that passed, and the scoreboard lists it with
-  the reason.
+- For that, scoring a final keeps up to 50 of its missed games, sealed, in `.git/allgens/finals/`, and `batch` replays
+  them on the Mac. With `--where unraid` it needs a Mac build of the same commit too. Timeouts and errors of the tool are
+  played once more when the final is played, and are kept only if they miss again. If nothing is left to replay, another
+  final needs `reopen FINAL --why CAUSE --approved-by NAME`. The scoreboard shows it.
+- A final that was cut off has to be finished before there is another, also when it was read.
+- A bad development batch counts against a row that passed until a full clean one follows it, on an engine that has the bad
+  one's changes. Voiding it does not help; the scoreboard lists it with the reason. For a branch that was given up there is
+  `dismiss BATCH --why TEXT --approved-by NAME`, which ends when an engine with those changes is used again.
 
 ## Rows
 
