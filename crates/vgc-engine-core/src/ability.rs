@@ -608,9 +608,19 @@ fn recompute_neutralizing_gas_cold(battle: &mut Battle, ending: Option<(SideRef,
 /// live holder, `-end`, then every other active's ability restarts in Speed
 /// order (cantsuppress abilities and Ability Shield holders skipped). A
 /// holder whose gas already ended (Gastro Acid) only prints the line again.
-/// `guard` (the faint path, which may run more than once) skips it unless
-/// some other active is still gassed.
-pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8, guard: bool) {
+/// With `faint` (faintMessages, sim/battle.ts) the lines go right behind the
+/// holder's `|faint|`, ahead of the next mon's.
+pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8, faint: bool) {
+    if !faint {
+        neutralizing_gas_end_inner(battle, side, slot, false);
+        return;
+    }
+    let mark = battle.p_faint_event_mark();
+    neutralizing_gas_end_inner(battle, side, slot, true);
+    battle.p_faint_event_place(mark, side, slot);
+}
+
+fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, faint: bool) {
     let Some(src) = battle.side(side).active_mon(slot as usize) else { return };
     if src.transform_base.is_some() {
         return;
@@ -624,21 +634,18 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
             }
         }
     }
-    let gassed = |b: &Battle, s: SideRef, sl: u8| {
-        b.side(s).active_mon(sl as usize).is_some_and(|o| {
-            o.is_alive() && o.ability_suppressed && !o.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
-        })
-    };
-    if guard && ![SideRef::P1, SideRef::P2].into_iter().any(|s| (0..n).any(|sl| (s, sl) != (side, slot) && gassed(battle, s, sl))) {
-        return;
+    if faint {
+        battle.p_gas_end_line(side, slot);
+    } else {
+        pmon!(battle, "-end", side, slot, "|ability: Neutralizing Gas");
     }
-    pmon!(battle, "-end", side, slot, "|ability: Neutralizing Gas");
     if ended {
         return;
     }
     recompute_neutralizing_gas_without(battle, Some((side, slot)));
     battle.sync_weather_terrain_cache();
-    let (order, k) = battle.alive_speed_order();
+    // A fainting holder isn't `fainted` before its End: getAllActive has it.
+    let (order, k) = battle.alive_speed_order_with(faint.then_some((side, slot)));
     for &(s, sl) in &order[..k] {
         if (s, sl) == (side, slot) {
             continue;

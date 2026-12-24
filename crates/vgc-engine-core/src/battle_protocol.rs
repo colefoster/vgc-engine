@@ -1268,6 +1268,17 @@ impl Battle {
         pmon!(self, "-ability", side, slot, "|{}|{}|[from] move: {}{of}", ability_name(new), ability_name(old), move_name(move_id));
     }
 
+    /// neutralizinggas onEnd's line for a fainting holder, still in its slot when
+    /// faintMessages runs it (data/abilities.ts neutralizinggas).
+    pub(crate) fn p_gas_end_line(&mut self, side: SideRef, slot: u8) {
+        if self.plog() {
+            let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+            let tag = slot_tag(side, slot);
+            let id = format!("{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+            self.p_push(format!("|-end|{id}|ability: Neutralizing Gas"));
+        }
+    }
+
     /// Silent `-end` lines an ability's End prints when its holder leaves
     /// (switch-out or faint): Flash Fire's boost, Supreme Overlord's count
     /// (data/abilities.ts flashfire onEnd, supremeoverlord onEnd).

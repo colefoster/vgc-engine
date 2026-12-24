@@ -537,6 +537,10 @@ pub struct Battle {
     /// or switch-in, a Mega Evolution, the residual (data/items.ts ejectpack).
     #[serde(skip)]
     eject_pack_due: u8,
+    /// Bit `side * 2 + slot`: a downed Neutralizing Gas holder still in the slot
+    /// whose End already ran.
+    #[serde(skip)]
+    gas_ended: u8,
     /// Bit `side * 2 + slot`: a Berserk holder a single-hit move has just
     /// damaged. Its `checkedBerserk` is false until the move's
     /// AfterMoveSecondary, and its onTryEatItem keeps the healing berries
@@ -1353,6 +1357,7 @@ impl Battle {
             spin_cleared: false,
             white_herb_move_defer: false,
             eject_pack_due: 0,
+            gas_ended: 0,
             berserk_unchecked: 0,
             #[cfg(feature = "ps-rng")]
             ps_disguise_speed_due: 0,
@@ -1643,13 +1648,18 @@ impl Battle {
     /// `speedSort(getAllActive())`: the living actives, fastest first, ties
     /// shuffled (PS's selection sort, `order::ps_speed_sort`).
     pub(crate) fn alive_speed_order(&mut self) -> ([(SideRef, u8); 4], usize) {
+        self.alive_speed_order_with(None)
+    }
+
+    /// [`Battle::alive_speed_order`] with `also` counted although it is down.
+    pub(crate) fn alive_speed_order_with(&mut self, also: Option<(SideRef, u8)>) -> ([(SideRef, u8); 4], usize) {
         let n_active = self.format().active_count();
         let mut keys = [0i64; 4];
         let mut items = [(SideRef::P1, 0u8); 4];
         let mut n = 0usize;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n_active.min(2) {
-                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive()) else { continue };
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive() || also == Some((side, slot as u8))) else { continue };
                 #[cfg(feature = "ps-rng")]
                 let spe = if self.rng.is_ps() { self.ps_speed(side, slot) } else { None };
                 #[cfg(not(feature = "ps-rng"))]
@@ -2693,9 +2703,12 @@ impl Battle {
                     self.forme_regression(side, slot);
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
-                    // With `guard`, neutralizing_gas_end does nothing unless
-                    // another active is gassed: skip it when none is.
-                    if self.any_active_gassed() {
+                    // This sweep runs again before the slot refills: once per faint.
+                    let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+                    if self.gas_ended & bit == 0
+                        && self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS)
+                    {
+                        self.gas_ended |= bit;
                         crate::ability::neutralizing_gas_end(self, side, slot, true);
                     }
                     self.shields_down_leave_field(side, slot);
@@ -8904,6 +8917,7 @@ self.trigger_emergency_exits();
         // attackedBy belongs to the mon, and a source that left no longer counts.
         let seat = side as usize * 2 + (actor_slot as usize).min(1);
         self.eject_pack_due &= !(1 << seat);
+        self.gas_ended &= !(1 << seat);
         self.ps_damaged_by[seat] = 0;
         for m in self.ps_damaged_by.iter_mut() {
             *m &= !(1u8 << seat);
@@ -8923,7 +8937,7 @@ self.trigger_emergency_exits();
                 crate::ability::on_switch_out(self, side, actor_slot);
                 // The leaving mon's ability End: Neutralizing Gas lifts, a strong
                 // weather it is the source of ends or passes on.
-                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
+                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive() && current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
                     crate::ability::neutralizing_gas_end(self, side, actor_slot, false);
                 }
                 self.primal_weather_end(side, actor_slot);
@@ -27832,20 +27846,6 @@ self.trigger_emergency_exits();
             }
         }
         Some((out, m))
-    }
-
-    /// Whether a living active has its ability suppressed by something other
-    /// than Gastro Acid (the gas): `neutralizing_gas_end`'s `gassed` test.
-    #[inline]
-    fn any_active_gassed(&self) -> bool {
-        let n = self.format().active_count();
-        [SideRef::P1, SideRef::P2].into_iter().any(|s| {
-            (0..n).any(|sl| {
-                self.side(s).active_mon(sl).is_some_and(|o| {
-                    o.ability_suppressed && o.is_alive() && !o.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
-                })
-            })
-        })
     }
 
     /// Whether a live active has an effective ability `f` accepts.
