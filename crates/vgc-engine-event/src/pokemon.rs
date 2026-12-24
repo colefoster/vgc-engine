@@ -1141,8 +1141,8 @@ impl Battle {
     /// `isSemiInvulnerable`.
     pub fn is_semi_invulnerable(&self, p: P) -> bool {
         self.vols(p).iter().any(|v| {
-            matches!(v.id, cn::FLY | cn::BOUNCE | cn::DIVE | cn::DIG | cn::PHANTOMFORCE | cn::SHADOWFORCE | cn::SKYDROP)
-        })
+            matches!(v.id, cn::FLY | cn::BOUNCE | cn::DIVE | cn::DIG | cn::PHANTOMFORCE | cn::SHADOWFORCE)
+        }) || self.is_sky_dropped(p)
     }
     /// `getMoveTargets`: (targets, pressure targets).
     pub fn move_targets(&mut self, p: P, m: u8, target: P) -> (Mons, Mons) {
