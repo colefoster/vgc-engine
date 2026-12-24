@@ -177,6 +177,8 @@ pub struct Battle {
     pub scratch: EffectState,
     /// Events some effect in play has a handler for; valid unless `mask_dirty`.
     pub mask: u128,
+    /// The same for each active Pokemon alone, by `side * 2 + position`.
+    pub poke_mask: [u128; 4],
     pub mask_dirty: bool,
     /// Requests are new since they were last sent.
     pub new_requests: bool,
@@ -240,15 +242,17 @@ impl Battle {
         if self.mask_dirty {
             let d = self.dex;
             let mut m = 0u128;
+            let mut each = [0u128; 4];
             for s in self.field.pseudo.list() {
                 m |= d.eff(pseudo_eff(s.id)).mask;
             }
             m |= d.conds[self.field.weather as usize].mask | d.conds[self.field.terrain as usize].mask;
-            for s in &self.sides {
+            for (si, s) in self.sides.iter().enumerate() {
                 for c in s.conds.list() {
                     m |= d.conds[c.id as usize].mask;
                 }
                 for (i, &p) in s.active[..self.per_half as usize].iter().enumerate() {
+                    let mut m = 0u128;
                     for c in s.slot_conds[i].list() {
                         m |= d.conds[c.id as usize].mask;
                     }
@@ -263,9 +267,11 @@ impl Battle {
                             m |= d.conds[v.id as usize].mask;
                         }
                     }
+                    each[si * 2 + i] = m;
                 }
             }
-            self.mask = m;
+            self.poke_mask = each;
+            self.mask = each.iter().fold(m, |a, x| a | x);
             self.mask_dirty = false;
         }
         self.mask
@@ -482,6 +488,9 @@ impl Battle {
         if e == ev::SWITCH_IN {
             bits |= 1 << ev::START;
         }
+        if !dur && !self.mask_dirty && k.is_active && self.poke_mask[(k.side * 2 + k.position) as usize] & bits == 0 {
+            return;
+        }
         let want = |x: &EffData, st: &EffectState| x.mask & bits != 0 || (dur && st.duration != 0);
         if k.status != 0 {
             let x = &d.conds[k.status as usize];
@@ -662,6 +671,7 @@ impl Battle {
         mut multi: Option<(&[P], &mut [Val])>,
     ) -> Val {
         let target = if target == NONE { BATTLE } else { target };
+        self.refresh_mask();
         let mut l = Hdls::<48>::new();
         if on_effect {
             let d = self.dex.eff(fx.e);

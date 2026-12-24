@@ -53,6 +53,7 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         speed_order: [0xFF; 4],
         scratch: EffectState { target: NONE, source: NONE, ..Default::default() },
         mask: 0,
+        poke_mask: [0; 4],
         mask_dirty: true,
         new_requests: false,
         hit_missing: 0,
