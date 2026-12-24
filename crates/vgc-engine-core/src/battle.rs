@@ -18968,6 +18968,9 @@ self.trigger_emergency_exits();
         // Likewise each hit's getDamage reads the abilities live: an earlier hit's
         // Wandering Spirit or Mummy has replaced them (data/abilities.ts).
         let snap_abilities = (ctx.attacker.ability_override, ctx.defender.ability_override);
+        self.enigma_status_before = self.side(ctx.tside).active_mon(ctx.tslot as usize)
+            .filter(|t| t.item_id == data::item_id::ENIGMABERRY)
+            .map(|t| t.status);
         // Tera Shell keeps the later hits of a move whose first hit it
         // resisted resisted (sim/pokemon.ts runEffectiveness).
         let shell = ctx.defender.species_id == data::species_id::TERAPAGOSTERASTAL

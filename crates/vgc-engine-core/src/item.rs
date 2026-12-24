@@ -1525,7 +1525,16 @@ pub(crate) fn enigma_berry(
     let heal = battle.side(side).active_mon(slot as usize).map_or(1, |t| (t.stats.hp / 4).max(1));
     // `[of]` the attacker: heal() takes its source from the Hit event (sim/battle.ts heal).
     let of = ((side, slot) != (attacker_side, attacker_slot)).then_some((attacker_side, attacker_slot));
+    // onHit runs in runMoveEffects, before the hit's secondaries give a status.
+    let given = battle.enigma_status_before.take();
+    let shown = battle.side(side).active_mon(slot as usize).map(|t| t.status);
+    if let (Some(old), Some(t)) = (given, battle.side_mut(side).active_mon_mut(slot as usize)) {
+        t.status = old; // AUDIT-OK: put back below, for the line only.
+    }
     eat_heal(battle, side, slot, heal, "Enigma Berry", of);
+    if let (Some(_), Some(now), Some(t)) = (given, shown, battle.side_mut(side).active_mon_mut(slot as usize)) {
+        t.status = now; // AUDIT-OK: as it was.
+    }
 }
 
 /// Kee Berry (+1 Def after a physical move) and Maranga Berry (+1 Sp. Def after a
