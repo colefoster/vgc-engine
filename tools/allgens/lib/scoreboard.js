@@ -6,11 +6,11 @@ const { ALLOWED, finalsOf, misses, NEED, verdict } = require('./finals.js');
 const { batches, PARTS, tests } = require('./ledger.js');
 const { loadPool } = require('./pool.js');
 const { DIST_SHA, PIN } = require('./ps.js');
-const { ROWS, REPO, loadRow } = require('./rows.js');
+const { DOCS, ROWS, loadRow } = require('./rows.js');
 const { table } = require('./scenarios.js');
 const { toolVersion } = require('./version.js');
 
-const FILE = path.join(REPO, 'docs/accuracy/ALL-GENS.md');
+const FILE = path.join(DOCS, 'ALL-GENS.md');
 
 // Out of the games asked for, not those that got a result: a crash or a tool error on any side is a miss.
 const percent = b => {
@@ -44,15 +44,17 @@ function write() {
 		'- **Uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and choices are uniform over everything Showdown accepts.',
 		'- **Mechanics:** teams lean on items that go with the species, and players use Megas, Z-Moves, Dynamax and so on at set rates, because uniform games rarely get to them.', '',
 		`Each needs a final: ${NEED.toLocaleString('en-US')} games on seeds nobody has used or read, with at most ${ALLOWED} misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:`, '',
-		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`)',
-		'- the full test suite', '',
+		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"',
+		'- the full test suite, with the Python wheel\'s', '',
 		'A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.', '',
 		'| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |',
 		'|---|---:|---:|---|---|---|---:|---|---|---|',
 	];
-	const finals = ['', '## Finals', '', 'Every final ever opened, whatever became of it.', '', '| Row | Part | Attempt | Engine | Opened | Result | Misses |', '|---|---|---:|---|---|---|---:|'];
+	const finals = ['', '## Finals', '', 'Every final ever opened, whatever became of it.', '', '| Row | Part | Attempt | Engine | Opened | Result | Misses | Fixed before it |', '|---|---|---:|---|---|---|---:|---|'];
+	const voids = all.filter(b => b.void).map(b => `| ${b.batch} | ${short(b.engine)} | ${b.scored ? `${misses(b)} of ${b.count}` : 'no score'} | ${b.voidedAt.slice(0, 10)} | ${cell(`${b.why}`)} |`);
 	const causes = ['', '## Top causes', '', 'First differences in the newest development batches. The causes of a final are not listed: reading them would spend its seeds.', '', '| Row | Uniform | Mechanics |', '|---|---|---|'];
 	const coverage = ['', '## Coverage', '', 'Out of what is legal in the row, how much the batch above exercised: species seen on the field, moves used, abilities and items whose code had an effect or that the log named. Then formes that exist only in battle, Z-Moves and Max Moves by name, and how often each mechanic was used.', '', '| Row | Part | Species, moves, abilities, items | Mechanics |', '|---|---|---|---|'];
+	if (!all.some(b => b.space === 'final')) finals.splice(4, Infinity, 'None yet.');
 	for (const row of rows) {
 		const t = table(row.id);
 		const parts = scores(all, row.id);
@@ -66,14 +68,16 @@ function write() {
 		const each = f => [...new Set(some.map(f))].join(', ');
 		const current = { showdown: PIN, dist: DIST_SHA, version: toolVersion(), pool: loadPool(loadRow(row.id)).sha };
 		const { state, why } = verdict({ all, row: row.id, parts: PARTS, scenarios: t, tests: suite, current });
-		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}` : `none of ${t.all.length}`;
+		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}` : `none of ${t.all.length}`;
 		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
-		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} |`);
+		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? short(b.fixes) : ''} |`);
 		causes.push(`| ${row.label} | ${parts.map(p => ((p.dev || {}).causes || []).slice(0, 3).map(([k, n]) => `${cell(k)}: ${n}`).join('; ')).join(' | ')} |`);
 		PARTS.forEach((p, i) => { if (shown[i]) coverage.push(`| ${row.label} | ${p} | ${ofLegal(shown[i].coverage)} | ${special(shown[i])} |`); });
 	}
 	const formats = ['', '## Formats', '', 'The exact `formatid` of each row, with Showdown custom rules after `@@@`. `tools/allgens/README.md` says why each was chosen.', '', '| Row | Format |', '|---|---|', ...rows.map(r => `| ${r.label} | \`${r.format}\` |`)];
-	fs.writeFileSync(FILE, `${[...lines, ...(finals.length > 7 ? finals : [...finals.slice(0, 4), 'None yet.']), ...causes, ...coverage, ...formats].join('\n')}\n`);
+	if (voids.length) finals.push('', '## Voided batches', '', 'Development batches that were voided. A bad one still counts against a row that passed.', '', '| Batch | Engine | Misses | Voided | Why |', '|---|---|---:|---|---|', ...voids);
+	fs.mkdirSync(DOCS, { recursive: true });
+	fs.writeFileSync(FILE, `${[...lines, ...finals, ...causes, ...coverage, ...formats].join('\n')}\n`);
 	console.log(FILE);
 }
 

@@ -11,47 +11,139 @@ A row has two scores, and passes only if both do:
 
 Each needs a final: 20,000 games on seeds nobody has used or read, with at most 12 misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:
 
-- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`)
-- the full test suite
+- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"
+- the full test suite, with the Python wheel's
 
 A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.
 
 | Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |
 |---|---:|---:|---|---|---|---:|---|---|---|
-| Gen 1 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 164/164 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Gen 2 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 250/250 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Gen 3 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/429 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
-| Gen 4 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/589 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
-| Gen 5 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/722 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
-| Gen 6 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/808 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
-| Gen 7 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/941 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
-| Gen 8 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/938 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
-| Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
-| Gen 3 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/429 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
-| Gen 4 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/589 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
-| Gen 5 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/722 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
-| Gen 6 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/808 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
-| Gen 7 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/941 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
-| Gen 8 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/938 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
-| Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
+| Gen 1 singles | 100.00% dev | 100.00% dev | 20000 | `fffbaec2` | `452789ec` | 164/164 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Gen 2 singles | 100.00% dev | 100.00% dev | 20000 | `fffbaec2` | `452789ec` | 250/250 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Gen 3 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/429 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/589 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/722 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/808 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/941 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 singles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/938 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | 0/957 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/957 |
+| Gen 3 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 doubles | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `3c839cd4` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | 0/957 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/957 |
 | Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 695/695 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions Reg M-D VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 724/724 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 664/664 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 739/739 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | 278/1102 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 278/1102 |
-| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | 290/1137 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 290/1137 |
-| Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 736/736 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/725 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/725 |
+| Champions Reg M-D VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/748 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/748 |
+| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/725 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/725 |
+| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/748 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/748 |
+| Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/724 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/724 |
+| Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/664 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/664 |
+| Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/739 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/739 |
+| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | 0/1102 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1102 |
+| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | 0/1137 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1137 |
+| Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/736 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/736 |
+| Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/748 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/748 |
 | Champions 4v4 Doubles UU | 100.00% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 668/668 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 
 ## Finals
 
 Every final ever opened, whatever became of it.
 None yet.
+
+## Voided batches
+
+Development batches that were voided. A bad one still counts against a row that passed.
+
+| Batch | Engine | Misses | Voided | Why |
+|---|---|---:|---|---|
+| regmd-dev-0 | `2c00b598` | 8 of 400 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| regi-dev-0 | `2c00b598` | 11 of 400 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| gen9singles-dev-0 | `2c00b598` | 8 of 400 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| bssmd-dev-0 | `2c00b598` | 1 of 400 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| gen1singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen2singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen3singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen4singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen5singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen6singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen7singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen8singles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9singles-dev-400 | `2c00b598` | 144 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen3doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen4doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen5doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen6doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen7doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen8doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9doubles-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmb-dev-0 | `2c00b598` | 150 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmc-dev-0 | `2c00b598` | 141 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmd-dev-400 | `2c00b598` | 148 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| bssmc-dev-0 | `2c00b598` | 133 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| bssmd-dev-400 | `2c00b598` | 143 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9singles-dev-800 | `2c00b598` | 52 of 2000 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| gen9du-dev-0 | `2c00b598` | 111 of 2000 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| regmd-dev-800 | `2c00b598` | 37 of 2000 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| bssmd-dev-800 | `2c00b598` | 5 of 2000 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| gen1singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen2singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen3singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen4singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen5singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen6singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen7singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen8singles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9singles-dev-2800 | `2c00b598` | 128 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen3doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen4doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen5doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen6doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen7doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen8doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9doubles-dev-400 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmb-dev-400 | `2c00b598` | 137 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmc-dev-400 | `2c00b598` | 140 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmd-dev-2800 | `2c00b598` | 134 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| bssmc-dev-400 | `2c00b598` | 128 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| bssmd-dev-2800 | `2c00b598` | 131 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen1singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen2singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen3singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen4singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen5singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen6singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen7singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen8singles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9singles-dev-3200 | `2c00b598` | 121 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen3doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen4doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen5doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen6doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen7doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen8doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9doubles-dev-800 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmb-dev-800 | `2c00b598` | 144 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmc-dev-800 | `2c00b598` | 130 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmd-dev-3200 | `2c00b598` | 134 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| bssmc-dev-800 | `2c00b598` | 124 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| bssmd-dev-3200 | `2c00b598` | 129 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champou-dev-0 | `2c00b598` | 0 of 60 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| champnd-dev-0 | `2c00b598` | 60 of 60 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| champdou-dev-0 | `2c00b598` | 5 of 60 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| regmdbo3-dev-0 | `2c00b598` | 60 of 60 | 2026-12-24 | diagnostic: played without shiny Pokemon and cosmetic formes |
+| champou-dev-60 | `2c00b598` | 135 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champuu-dev-0 | `2c00b598` | 124 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champdraft-dev-0 | `2c00b598` | 149 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champnd-dev-60 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champnddraft-dev-0 | `2c00b598` | 400 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champdou-dev-60 | `2c00b598` | 158 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champ4v4draft-dev-0 | `2c00b598` | 149 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| champ4v4uu-dev-0 | `2c00b598` | 128 of 400 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| gen9singles-dev-3600 | `2c00b598` | 74 of 200 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
+| regmd-dev-3600 | `2c00b598` | 82 of 200 | 2026-12-24 | made with the old comparer, which left out the input log and message order; games had no parts |
 
 ## Top causes
 
@@ -95,10 +187,10 @@ Out of what is legal in the row, how much the batch above exercised: species see
 
 | Row | Part | Species, moves, abilities, items | Mechanics |
 |---|---|---|---|
-| Gen 1 singles | uniform | 151/151, 161/164 |  |
-| Gen 1 singles | mechanics | 151/151, 162/164 |  |
-| Gen 2 singles | uniform | 251/251, 243/250, 33/62 |  |
-| Gen 2 singles | mechanics | 250/251, 239/250, 33/62 |  |
+| Gen 1 singles | uniform | 151/151, 164/164 |  |
+| Gen 1 singles | mechanics | 151/151, 164/164 |  |
+| Gen 2 singles | uniform | 251/251, 250/250, 62/62 |  |
+| Gen 2 singles | mechanics | 251/251, 250/250, 62/62 |  |
 | Gen 3 singles | uniform | 389/389, 350/353, 74/76, 90/106 | formes 3/3 |
 | Gen 3 singles | mechanics | 389/389, 350/353, 75/76, 89/106 | formes 3/3 |
 | Gen 4 singles | uniform | 526/526, 458/466, 117/123, 200/210 | formes 4/4 |

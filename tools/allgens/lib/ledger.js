@@ -14,7 +14,7 @@ const { execFileSync } = require('child_process');
 const { randomBytes } = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { mayOpen } = require('./finals.js');
+const { mayOpen, state } = require('./finals.js');
 const { REPO } = require('./rows.js');
 
 const COPY = path.join(REPO, 'docs/accuracy/seeds.jsonl');
@@ -92,7 +92,7 @@ function batches() {
 			if (b.scored) throw new Error(`the ledger has two scores for ${rest.batch}`);
 			Object.assign(b, { status: b.status === 'read' ? 'read' : 'scored', scored: at });
 		}
-		if (event === 'void') b.void = b.space !== 'final';
+		if (event === 'void') Object.assign(b, { void: b.space !== 'final', voidedAt: at });
 		if (event === 'read') Object.assign(b, { status: 'read', read: at });
 		out.set(rest.batch, Object.assign(b, rest));
 	}
@@ -133,8 +133,12 @@ function scored(batch, result) {
 		append({ event: 'scored', batch, ...result });
 	});
 }
-function markRead(batch) {
+/** Marks a batch as read by someone. A final loses its pass by that, so one that did not fail has to be given up in words. */
+function markRead(batch, giveUp = false) {
 	const b = batches().find(x => x.batch === batch);
+	if (b && b.space === 'final' && !giveUp && !['read', 'failed'].includes(state(b))) {
+		throw new Error(`${batch} is a final that ${state(b)}. Reading its games spends them, and it will not count as passed again; --give-up-final does it anyway`);
+	}
 	if (b && b.status !== 'read') locked(append => append({ event: 'read', batch }));
 	return b;
 }
