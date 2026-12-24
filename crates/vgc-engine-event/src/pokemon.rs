@@ -264,11 +264,11 @@ impl Battle {
         true
     }
     /// The PP Ups a move has on its set.
-    fn pp_ups(&self, id: u16) -> u8 {
+    pub fn pp_ups(&self, id: u16) -> u8 {
         if self.md(id).is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { 0 } else { 3 }
     }
     /// `calculatePP(move, ppUps)`.
-    fn pp_with(&self, id: u16, ups: u8) -> u8 {
+    pub fn pp_with(&self, id: u16, ups: u8) -> u8 {
         let d = self.md(id);
         if d.is(mp::NO_PP_BOOSTS) {
             return d.pp;
