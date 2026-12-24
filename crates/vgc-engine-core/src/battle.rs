@@ -828,6 +828,9 @@ pub struct Battle {
     /// status move with `null`: the move failed, whatever the absorb changed.
     #[serde(skip)]
     status_try_hit_absorbed: bool,
+    /// A Quick Guard stopped this status move: NOT_FAIL, as for Protect.
+    #[serde(skip)]
+    status_quick_guarded: bool,
     /// A secondary's onHit sets the status (Tri Attack, Dire Claw): its
     /// trySetStatus carries no move, so no `infiltrates` against Safeguard.
     #[serde(skip)]
@@ -1514,6 +1517,7 @@ impl Battle {
             encore_charge: None,
             status_effect_done: false,
             status_try_hit_absorbed: false,
+            status_quick_guarded: false,
             status_from_secondary_hook: false,
             turn_keys: crate::order::TurnKeys::default(),
             quick_frac: None,
@@ -12615,6 +12619,7 @@ self.trigger_emergency_exits();
             };
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
+            self.status_quick_guarded = false;
             self.called_result = None;
             let before = self.status_effect_snapshot();
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
@@ -12627,6 +12632,7 @@ self.trigger_emergency_exits();
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
+            self.status_quick_guarded = false;
             // The called move's useMove set moveThisTurnResult and the caller's
             // useMove keeps it: Sleep Talk into a failing Rest is a failed move,
             // though Sleep Talk's own hit went through (sim/battle-actions.ts useMove).
@@ -17372,6 +17378,7 @@ self.trigger_emergency_exits();
                     && self.side(tside).conditions.quick_guard_this_turn
                 {
                     pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
+                    self.status_quick_guarded = true;
                     return;
                 }
             }
@@ -23994,7 +24001,7 @@ self.trigger_emergency_exits();
         }
         // Protect & co. return NOT_FAIL: no target left and no failure
         // gives a null result (sim/battle-actions.ts:616).
-        if self.status_move_protected(side, slot, m, target) {
+        if self.status_quick_guarded || self.status_move_protected(side, slot, m, target) {
             return MoveResult::Skipped;
         }
         // The type absorbers' onTryHit returns null, a failure, though the
@@ -30119,6 +30126,8 @@ self.trigger_emergency_exits();
                 if self.status_target_dodges(actor_side, actor_slot, move_id, m, ts, tslot) {
                     self.p_miss(actor_side, actor_slot, ts, tslot);
                     self.ps_status_failed();
+                    // A failure for Stomping Tantrum, whatever the move (Psych Up).
+                    self.status_try_hit_absorbed = true;
                     return;
                 }
             }
