@@ -27039,6 +27039,10 @@ self.trigger_emergency_exits();
         if !triggered || self.last_move_any == data::move_id::FINALGAMBIT {
             return;
         }
+        // Nor to one an Explosion, Aftermath or Rough Skin already took to 0 HP (`!source?.hp`).
+        if !self.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive()) {
+            return;
+        }
         if let Some(a) = self.side_mut(attacker_side).active_mon_mut(attacker_slot as usize) {
             if a.is_alive() {
                 a.current_hp = 0;
