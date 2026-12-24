@@ -24835,7 +24835,7 @@ self.trigger_emergency_exits();
         }
         // runEvent('TryHit', targets) sorts every target's handlers by priority
         // first (sim/battle.ts compareLeftToRightOrder): Psychic Terrain / Wide Guard (4),
-        // Protect (3), Magic Bounce / Overcoat (1), then the rest, each across the targets.
+        // Protect (3), Magic Bounce / Overcoat / Sap Sipper (1), then the rest, each across the targets.
         for pass in 0..4u8 {
             for (i, &(ts, tsl)) in tgts.iter().enumerate() {
                 if !hit[i] {
@@ -24852,7 +24852,7 @@ self.trigger_emergency_exits();
                     0
                 } else if m.blocked_by_protect && t.protect_stops(m) {
                     1
-                } else if matches!(ab, data::ability_id::MAGICBOUNCE | data::ability_id::OVERCOAT) {
+                } else if matches!(ab, data::ability_id::MAGICBOUNCE | data::ability_id::OVERCOAT | data::ability_id::SAPSIPPER) {
                     2
                 } else {
                     3
