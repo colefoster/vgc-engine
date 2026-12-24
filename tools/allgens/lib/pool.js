@@ -9,9 +9,8 @@ const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PIN } = require('./ps.js');
-const { REPO } = require('./rows.js');
+const { REPO, ROWS } = require('./rows.js');
 
-const VERSION = 2;
 const DIR = process.env.ALLGENS_CACHE || path.join(REPO, '.cache/allgens');
 const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 const all = n => Object.fromEntries(STATS.map(s => [s, n]));
@@ -37,8 +36,8 @@ function witnessSet(row, species, template, ability, moves, item = '') {
 	return Object.assign(set, structuredClone(template));
 }
 
-/** The fixed parts of every event of the species or anything it evolves from, plus a few generic ones. */
-function templates(row, species) {
+/** The fixed parts of every event of the species (also as the validator sees it) or anything it evolves from, plus a few generic ones. */
+function templates(row, species, as) {
 	const { dex } = row;
 	const out = [{}];
 	const add = t => {
@@ -47,7 +46,7 @@ function templates(row, species) {
 	if (row.gen === 2) add({ shiny: true, ivs: dvs({ atk: 14, def: 10, spe: 10, spc: 10 }) });
 	if (!species.gender && row.gen >= 3) for (const gender of ['M', 'F']) add({ gender });
 	const chain = [];
-	for (let s = species; s && s.exists; s = s.prevo ? dex.species.get(s.prevo) : null) {
+	for (const one of as) for (let s = one; s && s.exists; s = s.prevo ? dex.species.get(s.prevo) : null) {
 		chain.push(s);
 		if (s.changesFrom || s.baseSpecies !== s.name) chain.push(dex.species.get(s.changesFrom || s.baseSpecies));
 	}
@@ -84,11 +83,14 @@ function build(row) {
 		if (!row.allows(s) || s.battleOnly || s.isMega || s.isPrimal || s.name.endsWith('-Gmax')) continue;
 		const abilities = gen <= 2 ? ['No Ability'] : [...new Set(Object.values(s.abilities))];
 		const items = s.requiredItems || [''];
-		const temps = templates(row, s);
+		const as = [...new Set([s, ...abilities.map(a => validator.getValidationSpecies(witnessSet(row, s.name, {}, a, [])).outOfBattleSpecies)])];
+		const temps = templates(row, s, as);
 		if (s.id.startsWith('unown') && gen === 2) temps.splice(0, temps.length, { ivs: unownIvs(s.forme || 'A') });
-		// Sketch can copy nearly anything, and the validator is quick to refuse what a species can't learn.
-		const learn = dex.species.getMovePool(s.id, row.natdex);
-		const candidates = learn.has('sketch') ? allMoves : allMoves.filter(m => learn.has(m.id));
+		// The validator's own learnset check picks what to try, for each species it checks the set as: Rockruff with Own Tempo
+		// counts as Dusk Rockruff. Showdown's list, getMovePool, leaves out some legal moves (Alolan Raichu's Volt Tackle).
+		const forms = as.map(x => [x, dex.species.getMovePool(x.id, row.natdex)]);
+		const plain = witnessSet(row, s.name, {}, abilities[0], []);
+		const candidates = allMoves.filter(m => forms.some(([x, learn]) => learn.has(m.id) || learn.has('sketch') || !validator.checkCanLearn(m, x, validator.allSources(x), plain)));
 		if (s.requiredMove) candidates.sort((a, b) => (b.name === s.requiredMove) - (a.name === s.requiredMove));
 		const must = s.requiredMove ? [s.requiredMove] : [];
 		const legalMoves = [];
@@ -134,7 +136,7 @@ function build(row) {
 		});
 	}
 	const items = gen === 1 ? [] : legalItems(row, species, moveNames);
-	return { version: VERSION, row: row.id, format: row.format, showdown: PIN, moves: moveNames, items, species, rejected };
+	return { made: made(row), row: row.id, format: row.format, showdown: PIN, moves: moveNames, items, species, rejected };
 }
 
 /** DVs that give an Unown letter in gen 2 (sim/team-validator.ts, validateForme). */
@@ -164,7 +166,13 @@ function legalItems(row, species, moveNames) {
 	}).map(i => i.name);
 }
 
-const file = row => path.join(DIR, `pool-${row.id}-${PIN.slice(0, 8)}-v${VERSION}.json`);
+/** What a pool depends on: the pin, this file, rows.js and the row. */
+const made = row => {
+	const hash = createHash('sha256').update(PIN).update(JSON.stringify(ROWS.find(r => r.id === row.id)));
+	for (const f of ['pool.js', 'rows.js']) hash.update(fs.readFileSync(path.join(__dirname, f)));
+	return hash.digest('hex').slice(0, 12);
+};
+const file = row => path.join(DIR, `pool-${row.id}-${made(row)}.json`);
 
 function loadPool(row) {
 	const f = file(row);
@@ -176,7 +184,7 @@ function loadPool(row) {
 	}
 	const text = fs.readFileSync(f, 'utf8');
 	const pool = JSON.parse(text);
-	if (pool.format !== row.format || pool.showdown !== PIN || pool.version !== VERSION) throw new Error(`${f} was built for something else; delete it`);
+	if (pool.made !== made(row)) throw new Error(`${f} was built for something else; delete it`);
 	pool.sha = createHash('sha256').update(text).digest('hex').slice(0, 12);
 	return pool;
 }

@@ -74,6 +74,13 @@ const MACHINERY = {
 		const common = execFileSync('git', ['-C', __dirname, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
 		return here.startsWith(common) ? null : here;
 	},
+	'the pool has the moves that getMovePool leaves out': () => {
+		const has = (id, species, move) => {
+			const pool = loadPool(loadRow(id));
+			return pool.species.find(s => s.name === species).moves.some(m => pool.moves[m[0]] === move);
+		};
+		return has('gen7singles', 'Rockruff', 'Happy Hour') && has('gen9singles', 'Raichu-Alola', 'Volt Tackle') ? null : 'a legal move is missing';
+	},
 	'two commits build two engines, each its own': () => scratch(dir => {
 		// A small crate with the engine's build, the older commit built last: its files look old to a shared target.
 		const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=x', '-c', 'user.email=x@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
