@@ -15586,7 +15586,10 @@ self.trigger_emergency_exits();
                     // addVolatile's TryAddVolatile sort, before the durationCallback.
                     #[cfg(feature = "ps-rng")]
                     self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
-                    let dur = 5 + self.rng.range(2) as u32; // timer 5 or 6
+                    // The source's Grip Claw makes it 8, without a draw (data/conditions.ts).
+                    let claw = self.side(actor_side).active_mon(actor_slot as usize)
+                        .is_some_and(|a| a.effective_item_id() == data::item_id::GRIPCLAW);
+                    let dur = if claw { 8 } else { 5 + self.rng.range(2) as u32 }; // timer 5 or 6
                     let src_team = self.side(actor_side).active[actor_slot as usize] as u32;
                     // partiallytrapped onStart: boundDivisor is fixed here, from
                     // the source's Binding Band (data/conditions.ts).
