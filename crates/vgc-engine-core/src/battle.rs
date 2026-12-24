@@ -1207,6 +1207,10 @@ pub struct Battle {
     /// DamagingHit handlers still see it standing. Cleared as a move starts.
     #[serde(skip)]
     pub(crate) destiny_bond_downed: u8,
+    /// runMove's hint after a `cantusetwice` move used twice running
+    /// (sim/battle-actions.ts runMove). Log only.
+    #[serde(skip)]
+    pub(crate) twice_hint: bool,
     /// Destiny Bond counter-faints the move's hits set off, as (attacker side,
     /// slot, holder side, slot): they run after the last target, at the hit
     /// loop's faintMessages, so the user still drains from the later targets.
@@ -1508,6 +1512,7 @@ impl Battle {
             commit_switch_order: None,
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
+            twice_hint: false,
             db_deferred: [None; 2],
             ps_set_status_order: ([0; 6], 0),
             ps_weather_change_order: ([0; 4], 0),
@@ -15440,6 +15445,12 @@ self.trigger_emergency_exits();
     /// lockedmove onAfterMove: a lock on its last turn ends.
     fn locked_move_after_move(&mut self) {
         let Some((side, slot, idx)) = self.after_move_user.take() else { return };
+        if std::mem::take(&mut self.twice_hint) {
+            if let Some(m) = self.side(side).team.get(idx as usize) {
+                let name = crate::battle_protocol::move_name(m.last_move_id);
+                self.p_push(format!("|-hint|Some effects can force a Pokemon to use {name} again in a row."));
+            }
+        }
         // Ally Switch may have moved the user.
         let Some(slot) = self.side(side).active.iter().position(|&i| i == idx).map(|p| p as u8).or(Some(slot)) else { return };
         let ends = self.side(side).active_mon(slot as usize).is_some_and(|a| {
@@ -20834,6 +20845,15 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Gigaton_Hammer_(move)>
         //             <https://bulbapedia.bulbagarden.net/wiki/Blood_Moon_(move)>
         if matches!(move_id, data::move_id::GIGATONHAMMER | data::move_id::BLOODMOON)
+            && attacker.last_move_id == move_id
+            && self.called_from == u16::MAX
+            && attacker.encore_turns() > 0
+            && attacker.encored_move_slot() == move_slot
+        {
+            // An Encore this turn turned another choice into it: nothing at the
+            // move's own time stops it (sim/battle-actions.ts runMove).
+            self.twice_hint = self.plog();
+        } else if matches!(move_id, data::move_id::GIGATONHAMMER | data::move_id::BLOODMOON)
             && attacker.last_move_id == move_id
             && self.called_from == u16::MAX
         {
