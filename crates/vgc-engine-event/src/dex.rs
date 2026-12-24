@@ -587,7 +587,9 @@ impl Loader {
     fn key(&self, cb: &str) -> u16 {
         if let Some(rest) = cb.strip_prefix("on") {
             for (p, name) in [(1, "Ally"), (2, "Foe"), (3, "Source"), (4, "Any"), (5, "Side"), (6, "Field")] {
-                if let Some(e) = rest.strip_prefix(name).filter(|e| e.starts_with(|c: char| c.is_ascii_uppercase())) {
+                // `SideConditionStart` is an event of its own.
+                let e = rest.strip_prefix(name).filter(|e| e.starts_with(|c: char| c.is_ascii_uppercase()) && rest != "SideConditionStart");
+                if let Some(e) = e {
                     return self.ev.get(e).unwrap_or_else(|| panic!("event {cb}")) << 3 | p;
                 }
             }

@@ -181,6 +181,10 @@ fn every_generation_loads() {
     assert!(Dex::format("gen9ou").is_none(), "gen 9 belongs to the other core");
     let row = |id: &str| Dex::format(id).map(|(d, f)| (d.gen_, f.doubles));
     assert_eq!(row("gen6anythinggoes"), Some((6, false)));
+    for id in ["gen9championsnationaldex", "gen9championsnatdexdraft"] {
+        let (d, _) = Dex::format(id).expect(id);
+        assert_eq!((d.gen_, d.champions), (9, true), "{id}");
+    }
     // Data that only some generations have.
     let m = |g: u8, id: u16| &Dex::get(g).unwrap().moves[id as usize];
     assert_eq!((m(4, mv::TACKLE).bp, m(5, mv::TACKLE).bp, m(7, mv::TACKLE).bp), (35, 50, 40));

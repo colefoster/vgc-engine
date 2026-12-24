@@ -250,7 +250,8 @@ function ids() {
 	}
 	// Events: the callback name without `on` and its prefix; data callbacks keep their name.
 	const evs = new Set(['Start', 'End', 'Residual', 'SwitchIn', 'Update', 'Type', 'NegateImmunity', 'EmergencyExit']);
-	const PRE = /^on(Ally|Foe|Source|Any|Side|Field)(?=[A-Z])/;
+	// `SideConditionStart` is an event of its own (sim/side.ts:434), not ConditionStart for a side.
+	const PRE = /^on(Ally|Foe|Source|Any|Side(?!ConditionStart)|Field)(?=[A-Z])/;
 	for (const c of cb) evs.add(c.startsWith('on') ? c.replace(PRE, 'on').slice(2) : c);
 	const src = ['battle', 'battle-actions', 'pokemon', 'side', 'field', 'battle-queue'].map(f => fs.readFileSync(path.join(PS_DIST, f + '.js'), 'utf8')).join('\n');
 	for (const m of src.matchAll(/(?:runEvent|singleEvent|eachEvent|priorityEvent|fieldEvent)\("([A-Za-z]+[0-9]?)"/g)) evs.add(m[1].replace(/^(Side|Field)/, ''));
