@@ -23647,12 +23647,9 @@ self.trigger_emergency_exits();
                         pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
                         return true;
                     }
-                    (K::SideCondition, _) if side != src_side => {
-                        let infiltrates = self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| s.effective_ability_id() == a::INFILTRATOR);
-                        if !infiltrates {
-                            pmon!(self, "-activate", side, slot, "|move: Safeguard");
-                            return true;
-                        }
+                    (K::SideCondition, _) if self.safeguard_stops((side, slot), (src_side, src_slot)) => {
+                        pmon!(self, "-activate", side, slot, "|move: Safeguard");
+                        return true;
                     }
                     _ => {}
                 }
@@ -23697,12 +23694,9 @@ self.trigger_emergency_exits();
             pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
             return true;
         }
-        if self.side(side).conditions.safeguard_turns > 0 && side != src_side {
-            let infiltrates = self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| s.effective_ability_id() == a::INFILTRATOR);
-            if !infiltrates {
-                pmon!(self, "-activate", side, slot, "|move: Safeguard");
-                return true;
-            }
+        if self.safeguard_stops((side, slot), (src_side, src_slot)) {
+            pmon!(self, "-activate", side, slot, "|move: Safeguard");
+            return true;
         }
         false
     }
@@ -24228,6 +24222,16 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Whether the target's Safeguard stops a status or volatile a move of `source` gives it: anyone's but
+    /// its own, a partner's too. Only a foe's Infiltrator gets through (data/moves.ts safeguard onSetStatus,
+    /// onTryAddVolatile).
+    pub(crate) fn safeguard_stops(&self, target: (SideRef, u8), source: (SideRef, u8)) -> bool {
+        self.side(target.0).conditions.safeguard_turns > 0
+            && target != source
+            && (target.0 == source.0
+                || !self.side(source.0).active_mon(source.1 as usize).is_some_and(|s| s.effective_ability_id() == data::ability_id::INFILTRATOR))
+    }
+
     fn status_blocked_by_substitute(&self, ts: SideRef, tslot: u8, us: SideRef, uslot: u8) -> bool {
         (ts, tslot) != (us, uslot)
             && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.substitute_hp() > 0)
@@ -24269,9 +24273,7 @@ self.trigger_emergency_exits();
             .is_some_and(|a| a.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
         let tempo = t.effective_ability_id() == data::ability_id::OWNTEMPO && !breaks;
         let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0;
-        let guarded = self.side(ts).conditions.safeguard_turns > 0
-            && (ts, tslot) != (us, uslot)
-            && self.side(us).active_mon(uslot as usize).is_none_or(|u| ts == us || u.effective_ability_id() != data::ability_id::INFILTRATOR);
+        let guarded = self.safeguard_stops((ts, tslot), (us, uslot));
         if t.volatiles.has(V::Confusion) {
             return SpreadHit::False;
         }
@@ -37218,14 +37220,7 @@ fn apply_move_secondary(
                         // targets.
                         || (matches!(battle.terrain, crate::terrain::Terrain::Misty)
                             && t.is_grounded())
-                        // Safeguard — PS safeguard `onTryAddVolatile` vetoes
-                        // opponent-inflicted confusion. This secondary's
-                        // source is the attacker (opposing side), so the
-                        // target's Safeguard blocks it, unless the move infiltrates.
-                        || (attacker_side != target_side
-                            && battle.side(target_side).conditions.safeguard_turns > 0
-                            && !battle.side(attacker_side).active_mon(attacker_slot as usize)
-                                .is_some_and(|a| a.effective_ability_id() == data::ability_id::INFILTRATOR))
+                        || battle.safeguard_stops((target_side, target_slot), (attacker_side, attacker_slot))
                 })
                 .unwrap_or(true);
             if !blocked {

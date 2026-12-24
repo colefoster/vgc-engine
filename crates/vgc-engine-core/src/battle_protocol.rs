@@ -1777,13 +1777,7 @@ impl Battle {
                 return true;
             }
         }
-        // Infiltrator gets through (data/moves.ts safeguard onSetStatus: !effect.infiltrates).
-        if self.side(side).conditions.safeguard_turns > 0
-            && user.is_some_and(|(us, usl)| {
-                us != side
-                    && !self.side(us).active_mon(usl as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::INFILTRATOR)
-            })
-        {
+        if user.is_some_and(|u| self.safeguard_stops((side, slot), u)) {
             pmon!(self, "-activate", side, slot, "|move: Safeguard");
             return true;
         }
