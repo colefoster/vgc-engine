@@ -35764,10 +35764,13 @@ self.trigger_emergency_exits();
                             p.is_alive() && matches!(p.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
                         });
                     // Dig or Fly: hitStepInvulnerabilityEvent's `-miss` comes first.
+                    // No Guard on either finds it (data/abilities.ts noguard onAnyInvulnerability).
+                    let no_guard = |sl: u8| self.side(actor_side).active_mon(sl as usize).is_some_and(|p| p.effective_ability_id() == data::ability_id::NOGUARD);
+                    let howl_no_guard = move_id == data::move_id::HOWL && (no_guard(actor_slot) || no_guard(actor_slot ^ 1));
                     let howl_ally_missed = move_id == data::move_id::HOWL
                         && self.format().active_count() >= 2
                         && self.listed_target(actor_side, actor_slot ^ 1)
-                        && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| p.semi_invuln != 0 || p.commanding);
+                        && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| (p.semi_invuln != 0 && !howl_no_guard) || p.commanding);
                     let howl_ally_blocked = howl_ally_blocked && !howl_ally_missed;
                     if howl_ally_missed {
                         // Two targets make it a spreadHit: `-miss` without `[miss]`
