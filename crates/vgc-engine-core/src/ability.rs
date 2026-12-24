@@ -3517,8 +3517,11 @@ fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, targe
 /// `!target.side.foePokemonLeft()` at a move's AfterMoveSecondary: the hit
 /// loop's resolveFaints already took every foe down, so boost() returns false
 /// before the ability announces (sim/battle.ts boost).
+///
+/// A user its own recoil took down after that still counts (sim/battle.ts faintMessages).
 pub(crate) fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
     battle.side(side.opposing()).team.iter().all(|m| !m.is_alive())
+        && !(battle.user_up_after_loop && battle.after_move_user.is_some_and(|u| u.0 != side))
 }
 
 fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {

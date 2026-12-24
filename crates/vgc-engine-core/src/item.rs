@@ -1567,9 +1567,8 @@ fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16
     if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
         t.consume_item();
     }
-    // The last foe is gone when the partner's spread move sets it off: boost() returns false.
-    // An attacker its own recoil took down still counts (sim/battle.ts faintMessages).
-    if !crate::ability::foes_all_down(battle, side) || battle.after_move_user.is_some_and(|u| u.0 != side) {
+    // boost() returns false once the last foe is gone (sim/battle.ts boost).
+    if !crate::ability::foes_all_down(battle, side) {
         battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
         let n = ripened(battle, side, slot);
         battle.apply_boosts(side, slot, &[(stat, n)], side, slot);

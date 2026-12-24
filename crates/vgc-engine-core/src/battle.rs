@@ -510,6 +510,12 @@ pub struct Battle {
     /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
     #[serde(skip)]
     pub(crate) mycelium_slow: u8,
+    /// The move's user still stood at the hit loop's resolveFaints ([`Battle::note_user_up`]).
+    #[serde(skip)]
+    pub(crate) user_up_after_loop: bool,
+    /// An Enigma Berry holder's status before the hit under way.
+    #[serde(skip)]
+    pub(crate) enigma_status_before: Option<Status>,
     /// The Yawn whose sleep is being set came from a foe.
     #[serde(skip)]
     pub(crate) yawn_from_foe: bool,
@@ -1462,6 +1468,8 @@ impl Battle {
             endless: Default::default(),
             queued_switch_ins: [0; 2],
             grass_before_protean: None,
+            user_up_after_loop: false,
+            enigma_status_before: None,
             mycelium_slow: 0,
             yawn_from_foe: false,
             ally_targets: false,
@@ -2732,8 +2740,21 @@ impl Battle {
         }
     }
 
+    /// Whether the user is up as the hit loop's resolveFaints runs, ahead of its recoil.
+    #[inline(always)]
+    fn note_user_up(&mut self) {
+        self.user_up_after_loop = self.after_move_user.is_some_and(|(s, sl, _)| {
+            // The self-destructing user is marked down only once the move is over.
+            !matches!(
+                self.last_move_any,
+                data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION | data::move_id::FINALGAMBIT
+            ) && self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive())
+        });
+    }
+
     #[inline(always)]
     fn hit_loop_end(&mut self) {
+        self.note_user_up();
         // Weather up but suppressed: a Cloud Nine holder this loop knocked out ends it now.
         if self.cached_weather != self.weather {
             self.suppressor_down_at_loop_end();
@@ -22173,6 +22194,7 @@ self.trigger_emergency_exits();
             }
         }
         self.after_move_user = Some((actor_side, actor_slot, self.side(actor_side).active[actor_slot as usize]));
+        self.user_up_after_loop = false;
         self.p_move_announce(actor_side, actor_slot, move_id, attacker, target);
         // getTarget's null (sim/battle.ts): useMoveInner's `[notarget]` and `-fail`
         // right after the `|move|` line (sim/battle-actions.ts:525-529). runMove
@@ -23558,6 +23580,9 @@ self.trigger_emergency_exits();
                     self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id, true);
                 }
             }
+        }
+        if !loop_ended {
+            self.note_user_up();
         }
         for (rank, i) in target_order.into_iter().map(usize::from).enumerate() {
             if let Some((ts, tsl, hit_sub, dmg, _)) = self.after_secondary_pending[i].take() {
