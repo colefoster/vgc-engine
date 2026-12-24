@@ -32463,6 +32463,12 @@ self.trigger_emergency_exits();
                         // Overlord's fallen count, Flash Fire's boost.
                         self.p_swap_end_lines(actor_side, actor_slot, source_eff_id);
                         self.p_swap_end_lines(ts, tslot, target_eff_id);
+                        // Cloud Nine and Air Lock's onEnd sorts the field as their onStart does.
+                        #[cfg(feature = "ps-rng")]
+                        {
+                            self.ps_weather_suppressor_ties(source_eff_id);
+                            self.ps_weather_suppressor_ties(target_eff_id);
+                        }
                         crate::ability::on_start(self, ts, tslot);
                         crate::ability::on_start(self, actor_side, actor_slot);
                     }
