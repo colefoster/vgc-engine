@@ -139,7 +139,7 @@ fn main() {
             pick(&mut b, 1, &mut r);
             assert!(b.all_choices_done(), "both sides chose");
             let a = ALLOCS.load(Ordering::Relaxed);
-            b.commit_choices();
+            b.commit_choices().expect("all ported");
             stepped += ALLOCS.load(Ordering::Relaxed) - a;
             decisions += 1;
         }

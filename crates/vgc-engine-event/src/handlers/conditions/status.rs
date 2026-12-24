@@ -1,6 +1,7 @@
 //! Handlers on the status conditions.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 2fb7266c condition:slp.onStart
 /// `d[0]`: time; `d[1]`: startTime.
@@ -56,8 +57,7 @@ pub fn frz_before_move(b: &mut Battle, a: &Args) -> Val {
 }
 //= b35e69bc condition:par.onStart
 //= 93b5e516 condition:psn.onStart
-//= 9bef19d5 condition:frz.onStart
-/// Paralysis, poison and freeze. (Freeze also reverts Shaymin-Sky, not ported: forme changes.)
+/// Paralysis and poison.
 pub fn status_start(b: &mut Battle, a: &Args) -> Val {
     let s = by_ability(b, a);
     log_status(b, a, &s)
@@ -151,6 +151,14 @@ pub fn frz_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
 pub fn frz_damaging_hit(b: &mut Battle, a: &Args) -> Val {
     if b.mt(a) == ty::FIRE && b.mc(a) != Cat::Status && b.m(a.fx.m).id != mv::POLARFLARE {
         b.cure_status(a.target, false);
+    }
+    Val::U
+}
+//= 9bef19d5 condition:frz.onStart
+pub fn frz_start(b: &mut Battle, a: &Args) -> Val {
+    status_start(b, a);
+    if b.p(a.target).species == sp::SHAYMINSKY {
+        b.stop("not ported: condition:frz.onStart of Shaymin-Sky (formeChange)");
     }
     Val::U
 }

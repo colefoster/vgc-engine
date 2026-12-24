@@ -72,7 +72,8 @@ pub fn sleeptalk_hit(b: &mut Battle, a: &Args) -> Val {
     let mut l = [0u16; 4];
     let mut n = 0;
     for s in b.p(a.target).slots() {
-        if s.id != 0 && !b.md(s.id).flag(mf::NOSLEEPTALK | mf::CHARGE) {
+        let d = b.md(s.id);
+        if s.id != 0 && !d.flag(mf::NOSLEEPTALK | mf::CHARGE) && !(d.is(mp::IS_Z) && d.bp != 1) && !d.is(mp::IS_MAX) {
             l[n] = s.id;
             n += 1;
         }

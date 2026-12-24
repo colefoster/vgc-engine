@@ -126,7 +126,12 @@ impl Battle {
                 Some(x) => x,
                 None => return no(""),
             },
-            None => r.list().iter().position(|m| !m.disabled).unwrap_or(0),
+            // A move the request must not call disabled is passed over all the same.
+            None => {
+                let slots = self.p(p).slots();
+                let shut = |i: usize, id: u16| slots.get(i).is_some_and(|x| x.id == id && (x.disabled != 0 || x.pp == 0));
+                r.list().iter().enumerate().position(|(i, m)| !m.disabled && !shut(i, m.id)).unwrap_or(0)
+            }
         };
         let m = r.moves[slot];
         // A locked move's request entry has no target type.
@@ -158,7 +163,8 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
-        if r.struggle {
+        // `!moves.length`: no usable move, even if the request could not say so (Imprison).
+        if self.get_moves(p, None, false).n == 0 {
             if self.gen_ <= 4 && self.log.is_some() {
                 let line = format!("|-activate|{}|move: Struggle", self.nm(p));
                 if let Some(l) = self.log.as_mut() {
@@ -171,14 +177,19 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
-        let k = self.p(p).slots().iter().find(|x| x.id == m.id).copied().unwrap_or_default();
-        if k.disabled != 0 || k.pp == 0 {
+        let mut source = Eff::NONE;
+        let mut open = false;
+        for x in self.p(p).slots().iter().filter(|x| x.id == m.id) {
+            open |= x.disabled == 0 && x.pp > 0;
+            source = if x.disabled_source.is_none() { source } else { x.disabled_source };
+        }
+        if !open {
             let mut updated = self.update_disabled(s, i, p);
             let q = &mut self.sides[si].move_req[i];
             if let Some(x) = q.moves[..q.n as usize].iter_mut().find(|x| x.id == m.id) {
-                updated |= !x.disabled || x.disabled_source != k.disabled_source;
+                updated |= !x.disabled || x.disabled_source != Some(source);
                 x.disabled = true;
-                x.disabled_source = k.disabled_source;
+                x.disabled_source = Some(source);
             }
             return Err(Refused { message: format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(m.id))), update: updated });
         }

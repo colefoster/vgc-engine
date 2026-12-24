@@ -75,7 +75,10 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         }
     }
     for (s, team) in teams.into_iter().enumerate() {
-        for (i, set) in team.iter().take(PARTY).enumerate() {
+        if team.len() > PARTY {
+            return Err(format!("a team of {} Pokemon: this core holds {PARTY}", team.len()));
+        }
+        for (i, set) in team.iter().enumerate() {
             let p = (s * PARTY + i) as P;
             mon(&mut b, p, set)?;
             b.sides[s].order[i] = p;
@@ -135,7 +138,12 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     if let Some(Json::Arr(l)) = set.get("moves") {
         for m in l.iter().filter_map(Json::as_str).take(4) {
             let mut id = to_id(m);
-            if id.starts_with("hiddenpower") {
+            if let Some(t) = id.strip_prefix("hiddenpower") {
+                // `hiddenpowerfire70`: the type, unless the set names one.
+                let t = ty::NAMES.iter().position(|n| !n.is_empty() && t.trim_end_matches(|c: char| c.is_ascii_digit()) == n.to_lowercase());
+                if let Some(t) = t.filter(|_| set.str_of("hpType").is_empty()) {
+                    k.base_hp.0 = t as u8;
+                }
                 id = "hiddenpower".into();
             }
             let id = find(&mv::NAMES, &id, "move")?;

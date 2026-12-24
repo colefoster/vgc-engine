@@ -69,6 +69,8 @@ impl Battle {
                 Ch::BeforeTurnMove => 5,
                 Ch::RunSwitch => 101,
                 Ch::Switch => 103,
+                Ch::MegaEvo => 104,
+                Ch::Dynamax => 105,
                 Ch::PriorityCharge => 107,
                 Ch::Residual => 300,
                 Ch::Move | Ch::Event | Ch::Pass => 200,

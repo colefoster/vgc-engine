@@ -12,7 +12,8 @@ pub fn taunt_start(b: &mut Battle, a: &Args) -> Val {
 }
 //= 871cc528 condition:taunt.onBeforeMove
 pub fn taunt_before_move(b: &mut Battle, a: &Args) -> Val {
-    if taunted(b, b.m(a.fx.m).id) {
+    let k = *b.m(a.fx.m);
+    if !(k.is(mp::IS_Z) && k.z_or_max) && taunted(b, k.id) {
         add!(b, "|cant|{}|move: Taunt|{}", b.nm(a.target), b.name(a.fx.e));
         return Val::F;
     }

@@ -9,12 +9,21 @@ pub fn wish_start(b: &mut Battle, a: &Args) -> Val {
     let t = b.overflowed_turn();
     b.stm().d = [hp, t, 0, 0];
     if b.gen_ >= 8 && t == 255 {
-        b.stop("not ported: condition:wish.onStart on turn 256");
+        // 255 comes round every 256 turns, and a battle has at most 1000.
+        let text = match b.turn {
+            256 => "In Gen 8+, Wish will never resolve when used on the 256th turn.",
+            512 => "In Gen 8+, Wish will never resolve when used on the 512th turn.",
+            _ => "In Gen 8+, Wish will never resolve when used on the 768th turn.",
+        };
+        b.hint(text, false, NONE);
     }
     Val::U
 }
 //= 789d9ce6 condition:wish.onRestart
-pub fn wish_restart(_: &mut Battle, _: &Args) -> Val {
+pub fn wish_restart(b: &mut Battle, _: &Args) -> Val {
+    if b.gen_ >= 8 && b.st().d[1] == 255 {
+        b.hint("A previous Wish is stuck on this slot and will never resolve.", false, NONE);
+    }
     Val::F
 }
 //= f7270ba7 condition:wish.onResidual

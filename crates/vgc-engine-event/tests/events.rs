@@ -27,7 +27,7 @@ fn fight(format: &str, a: [&str; 3], b: [&str; 3]) -> Battle {
         for s in 0..2 {
             assert!(b.choose(s, "team 1").is_ok());
         }
-        b.commit_choices();
+        b.commit_choices().expect("all ported");
     }
     assert_eq!(b.stop, "");
     b

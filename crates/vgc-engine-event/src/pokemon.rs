@@ -543,7 +543,9 @@ impl Battle {
         self.pm(p).ability = a;
         self.pm(p).ability_state = st;
         self.touch();
-        if !fx.is_none() && !from_forme && !is_transform {
+        if matches!(fx.e, e if e == Eff::ab(ab::MUMMY) || e == Eff::ab(ab::LINGERINGAROMA)) && !from_forme && !is_transform {
+            add!(self, "|-activate|{}|{}|{}|[ability] {}", self.nm(source), self.fullname(fx.e), self.nm(p), self.name(Eff::ab(old)));
+        } else if !fx.is_none() && !from_forme && !is_transform {
             let of = if source != NONE { format!("|[of] {}", self.nm(source)) } else { String::new() };
             add!(self, "|-ability|{}|{}|{}|[from] {}{of}", self.nm(p), self.name(Eff::ab(a)), self.name(Eff::ab(old)), self.fullname(fx.e));
         }
@@ -993,13 +995,18 @@ impl Battle {
             r.locked = true;
             return r;
         }
+        let healblock = self.has_vol(p, cn::HEALBLOCK);
         let ghost_curse = self.p(p).has_move(mv::CURSE) && !self.has_type(p, ty::GHOST);
         let mut valid = false;
         for (i, s) in self.p(p).slots().iter().enumerate() {
             let disabled = s.pp == 0 || s.disabled == 2 || (s.disabled == 1 && !restrict);
             valid |= !disabled;
-            let tg = if s.id == mv::CURSE && ghost_curse { Tg::Self_ } else { self.md(s.id).tg };
-            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, disabled_source: s.disabled_source, tg };
+            let tg = match s.id {
+                mv::CURSE if ghost_curse => Tg::Self_,
+                mv::POLLENPUFF if healblock => Tg::AdjacentFoe,
+                _ => self.md(s.id).tg,
+            };
+            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, disabled_source: None, tg };
             r.n += 1;
         }
         if valid { r } else { MoveReq::default() }

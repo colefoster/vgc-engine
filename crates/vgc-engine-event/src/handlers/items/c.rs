@@ -3,10 +3,15 @@
 use super::super::prelude::*;
 
 //= 58c8fe4a item:custapberry.onFractionalPriority
-/// Gluttony's own state is not ported (no Gluttony in the pool).
+/// `pokemon.abilityState.gluttony` is `ability_state.d[0]`; Gluttony's own handlers set it.
 pub fn custapberry_fractional_priority(b: &mut Battle, a: &Args) -> Val {
     let k = *b.p(a.target);
-    if a.relay.n0() <= 0.0 && k.hp as f64 <= k.maxhp as f64 / 4.0 && b.eat_item(a.target, false, NONE, Fx::NONE) {
+    if b.mc(a) == Cat::Status && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
+        return Val::U;
+    }
+    let (hp, max) = (k.hp as f64, k.maxhp as f64);
+    let low = hp <= max / 4.0 || (hp <= max / 2.0 && b.has_ability(a.target, ab::GLUTTONY) && k.ability_state.d[0] != 0);
+    if a.relay.n0() <= 0.0 && low && b.eat_item(a.target, false, NONE, Fx::NONE) {
         add!(b, "|-activate|{}|item: Custap Berry|[consumed]", b.nm(a.target));
         return Val::N(0.1);
     }

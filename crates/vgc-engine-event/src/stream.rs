@@ -146,7 +146,7 @@ impl BattleStream {
         } else {
             (b.choose(s, message), false)
         };
-        check(b)?;
+        b.verdict()?;
         let lines = b.log.as_mut().map(|l| std::mem::take(&mut l.side_lines)).unwrap_or_default();
         for (s, l) in lines {
             self.push("sideupdate", &format!("p{}\n{l}", s + 1));
@@ -160,8 +160,7 @@ impl BattleStream {
             Ok(()) if message != "undo" => {
                 let b = self.live()?;
                 if b.all_choices_done() {
-                    b.commit_choices();
-                    check(b)?;
+                    b.commit_choices()?;
                     self.pull();
                 }
             }
@@ -251,7 +250,7 @@ impl BattleStream {
             l.lines = std::mem::take(&mut self.early);
         }
         b.start();
-        check(&b)?;
+        b.verdict()?;
         self.battle = Some(b);
         Ok(())
     }
@@ -296,11 +295,6 @@ impl BattleStream {
         r.set("inputLog", Json::Arr(self.input.iter().map(|l| s(l)).collect()));
         r.stringify()
     }
-}
-
-/// An error naming what this core lacks, once a battle ran into it.
-fn check(b: &Battle) -> Result<(), String> {
-    if b.stop.is_empty() { Ok(()) } else { Err(format!("gen {} {}", b.gen_, b.stop)) }
 }
 
 /// `simulate-battle`: this core for the formats it has, the engine's for the rest.

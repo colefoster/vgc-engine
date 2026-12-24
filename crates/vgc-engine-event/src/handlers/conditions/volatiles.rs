@@ -101,9 +101,8 @@ pub fn lockedmove_end(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= af434ebf condition:lockedmove.onLockMove
-/// `return this.effectState.move`
-pub fn state_move(b: &mut Battle, _: &Args) -> Val {
-    Val::E(Eff::mv(b.st().mv))
+pub fn lockedmove_lock_move(b: &mut Battle, a: &Args) -> Val {
+    if b.has_vol(a.target, cn::DYNAMAX) { Val::U } else { Val::E(Eff::mv(b.st().mv)) }
 }
 //= 91036fef condition:choicelock.onStart
 pub fn choicelock_start_g4(b: &mut Battle, a: &Args) -> Val {

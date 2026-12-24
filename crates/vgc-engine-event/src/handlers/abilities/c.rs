@@ -31,7 +31,7 @@ pub fn clearbody_try_boost(b: &mut Battle, a: &Args) -> Val {
         return Val::U;
     }
     x.iter().filter(|e| e.1 < 0).for_each(|(s, _)| x.delete(s));
-    if !has_secondaries(b, a) {
+    if !has_secondaries(b, a) && a.fx.e != Eff::cn(cn::OCTOLOCK) {
         let n = b.nm(a.target);
         add!(b, "|-fail|{n}|unboost|[from] ability: Clear Body|[of] {n}");
     }

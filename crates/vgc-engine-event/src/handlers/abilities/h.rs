@@ -22,7 +22,7 @@ pub fn hustle_modify_accuracy(b: &mut Battle, a: &Args) -> Val {
 }
 //= e81cf420 ability:hydration.onResidual
 pub fn hydration_residual(b: &mut Battle, a: &Args) -> Val {
-    if b.p(a.target).status != 0 && matches!(b.effective_weather(), cn::RAINDANCE | cn::PRIMORDIALSEA) {
+    if b.p(a.target).status != 0 && (weather_on(b, a.target, cn::RAINDANCE) || weather_on(b, a.target, cn::PRIMORDIALSEA)) {
         add!(b, "|-activate|{}|ability: Hydration", b.nm(a.target));
         b.cure_status(a.target, false);
     }

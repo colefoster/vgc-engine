@@ -6,7 +6,11 @@ use super::super::prelude::*;
 pub fn encore_start(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
     let id = b.p(p).last_move;
-    if id == 0 || b.has_vol(p, cn::DYNAMAX) || b.md(id).flag(mf::FAILENCORE) || b.p(p).slot(id).is_none_or(|s| s.pp == 0) {
+    // `move.baseMove` of a Max Move is run-time state that `lastMove` would have to keep: part of Dynamax.
+    if b.md(id).is(mp::IS_MAX) {
+        b.stop("not ported: condition:encore.onStart after a Max Move");
+    }
+    if id == 0 || b.has_vol(p, cn::DYNAMAX) || b.md(id).is(mp::IS_Z) || b.md(id).flag(mf::FAILENCORE) || b.p(p).slot(id).is_none_or(|s| s.pp == 0) {
         return Val::F;
     }
     b.stm().mv = id;

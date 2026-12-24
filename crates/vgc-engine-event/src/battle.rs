@@ -278,6 +278,10 @@ impl Battle {
             self.stop = why;
         }
     }
+    /// Whether the battle ran into something this core lacks, and what.
+    pub fn verdict(&self) -> Result<(), String> {
+        if self.stop.is_empty() { Ok(()) } else { Err(format!("gen {} {}", self.gen_, self.stop)) }
+    }
     fn fits(&mut self, ok: bool, why: &'static str) {
         if !ok {
             self.stop(why);
@@ -927,6 +931,10 @@ impl Battle {
         self.state = ps;
         self.event = pv;
         if r == Val::U { relay_out } else { r }
+    }
+    /// `runMegaEvo`, `runDynamax`.
+    pub fn run_forme(&mut self, a: Action) {
+        self.stop(if a.ch == Ch::Dynamax { "not ported: engine.Dynamax" } else { "not ported: engine.Mega Evolution" });
     }
     /// `singleEvent('Hit')` of a move whose `onHit` a handler replaced.
     pub fn hit_call(&mut self, h: &'static Hd, eff: Eff, target: P, source: P, fx: Fx) -> Val {
@@ -1872,6 +1880,7 @@ impl Battle {
                 }
                 self.callback(Eff::mv(a.mv), ev::BEFORE_TURN_CALLBACK, p, t, Fx::NONE);
             }
+            Ch::MegaEvo | Ch::Dynamax => self.run_forme(a),
             Ch::PriorityCharge => {
                 if !self.p(p).is_active || self.p(p).fainted {
                     return false;
@@ -2045,8 +2054,8 @@ impl Battle {
         self.queue.n = 0;
     }
 
-    /// `commitChoices`.
-    pub fn commit_choices(&mut self) {
+    /// `commitChoices`. The error names a function that is not ported, or a full buffer: the game is worthless from there.
+    pub fn commit_choices(&mut self) -> Result<(), String> {
         self.update_speed();
         let old = self.queue;
         self.queue.n = 0;
@@ -2079,6 +2088,7 @@ impl Battle {
             self.queue.push(a);
         }
         self.turn_loop();
+        self.verdict()
     }
 
     /// `start()`, after both teams are in.

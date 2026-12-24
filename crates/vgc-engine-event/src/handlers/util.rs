@@ -3,6 +3,13 @@
 use super::prelude::*;
 
 impl Battle {
+    /// Pursuit: the attacker's queued Mega Evolution comes first.
+    pub fn forme_before_pursuit(&mut self, p: P) {
+        if let Some(i) = self.queue.list().iter().position(|a| a.pokemon == p && a.ch == Ch::MegaEvo) {
+            let a = self.queue.remove(i);
+            self.run_forme(a);
+        }
+    }
     /// `checkMoveMakesContact(move, attacker, defender)`.
     pub fn makes_contact(&self, m: u8, attacker: P) -> bool {
         self.m(m).flag(mf::CONTACT) && !self.has_item(attacker, it::PROTECTIVEPADS)

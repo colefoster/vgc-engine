@@ -287,6 +287,8 @@ pub enum Ch {
     BeforeTurnMove,
     /// `team`: a party place filled at Team Preview (`target_loc` is its index).
     Team,
+    MegaEvo,
+    Dynamax,
     PriorityCharge,
     RunSwitch,
     Switch,
@@ -546,7 +548,8 @@ pub struct ReqMove {
     pub pp: u8,
     pub maxpp: u8,
     pub disabled: bool,
-    pub disabled_source: Eff,
+    /// Not in a new request: only a refused choice adds it.
+    pub disabled_source: Option<Eff>,
     pub tg: Tg,
 }
 /// `getMoveRequestData`.

@@ -3,7 +3,6 @@
 use super::super::prelude::*;
 
 //= 65a6e9d0 condition:pursuit.onFoeBeforeSwitchOut
-/// Mega Evolution and Terastallization before Pursuit are not ported.
 pub fn pursuit_before_switch_out(b: &mut Battle, a: &Args) -> Val {
     let st = b.st();
     let (p, t) = (st.source, a.target);
@@ -14,6 +13,7 @@ pub fn pursuit_before_switch_out(b: &mut Battle, a: &Args) -> Val {
         add!(b, "|-activate|{}|move: Pursuit", b.nm(t));
         b.pm(t).pursuit_activated = true;
     }
+    b.forme_before_pursuit(p);
     b.remove_volatile(t, cn::DESTINYBOND);
     let loc = b.loc_of(p, t);
     b.run_move(mv::PURSUIT, p, loc, Fx::of(st.source_effect), false, NONE);
@@ -24,7 +24,11 @@ pub fn protect_try_hit(b: &mut Battle, a: &Args) -> Val {
     if b.bypasses_protect(a.fx, a.source, a.target) {
         return Val::U;
     }
-    add!(b, "|-activate|{}|move: Protect", b.nm(a.target));
+    if b.m(a.fx.m).is(mp::SMART_TARGET) {
+        b.mm(a.fx.m).props &= !mp::SMART_TARGET;
+    } else {
+        add!(b, "|-activate|{}|move: Protect", b.nm(a.target));
+    }
     if b.vol(a.source, cn::LOCKEDMOVE).is_some_and(|s| s.duration == 2) {
         b.delete_vol(a.source, cn::LOCKEDMOVE);
     }
@@ -79,6 +83,7 @@ pub fn pursuit_before_switch_out_g4(b: &mut Battle, a: &Args) -> Val {
         add!(b, "|-activate|{}|move: Pursuit", b.nm(t));
         b.pm(t).pursuit_activated = true;
     }
+    b.forme_before_pursuit(p);
     b.deduct_pp(p, mv::PURSUIT, 1);
     b.move_used(p, mv::PURSUIT, b.p(t).position as i8);
     if b.use_move_id(mv::PURSUIT, p, Some(t), Fx::of(st.source_effect)).truthy() && b.dex.items[b.p(p).item as usize].is_choice {
