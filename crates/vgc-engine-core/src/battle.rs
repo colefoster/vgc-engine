@@ -17075,6 +17075,8 @@ self.trigger_emergency_exits();
                     | data::move_id::POPULATIONBOMB
             )
             || ctx.attacker_item_id == data::item_id::LOADEDDICE
+            // skilllink onModifyMove deletes it too (data/abilities.ts).
+            || ctx.attacker_ability_id == data::ability_id::SKILLLINK
         {
             return false;
         }
