@@ -24358,7 +24358,8 @@ self.trigger_emergency_exits();
         // is the mon whose move is running.
         let breaks = self.after_move_user.is_some_and(|(s, sl, _)| {
             s == actor_side && self.side(s).active_mon(sl as usize).is_some_and(|a| {
-                matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+                // Every reflectable move is a status move, Mycelium Might's kind.
+                matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE | data::ability_id::MYCELIUMMIGHT)
             })
         });
         if breaks {
