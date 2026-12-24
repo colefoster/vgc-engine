@@ -12343,12 +12343,18 @@ self.trigger_emergency_exits();
                 target = Some(Target { side: sd, slot: sl });
                 self.p_retarget(sd, sl);
             } else if !attacker_present {
-                // onRedirectTarget names the fainted slot: getMoveTargets finds nobody,
-                // and the line keeps its first target (data/moves.ts counter,
+                // Follow Me's onRedirectTarget runs before counter's own (priority -1),
+                // which names the fainted slot: getMoveTargets then finds nobody, and
+                // the line keeps its first target (data/moves.ts counter,
                 // sim/pokemon.ts getMoveTargets).
-                self.p_attr("[notarget]");
-                pmon!(self, "-fail", actor_side, actor_slot);
-                return;
+                let (sd, sl) = redirect(self, scr_side, scr_slot);
+                if (sd, sl) == (scr_side, scr_slot) || !self.listed_target(sd, sl) {
+                    self.p_attr("[notarget]");
+                    pmon!(self, "-fail", actor_side, actor_slot);
+                    return;
+                }
+                target = Some(Target { side: sd, slot: sl });
+                self.p_retarget(sd, sl);
             } else {
                 let (sd, sl) = redirect(self, scr_side, scr_slot);
                 target = Some(Target { side: sd, slot: sl });
