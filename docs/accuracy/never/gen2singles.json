@@ -1,16 +1,16 @@
 {
  "uniform": {
-  "batch": "gen2singles-dev-uniform-2400",
-  "games": 2000,
-  "species": "",
-  "moves": "Sketch",
-  "items": "Dragon Fang, Level Ball, Love Ball, Metal Powder, Stick, Thick Club, Mail, Friend Ball, Master Ball, Moon Stone, Ultra Ball, Water Stone"
- },
- "mechanics": {
-  "batch": "gen2singles-dev-mechanics-2400",
-  "games": 2000,
+  "batch": "gen2singles-dev-uniform-4400",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "items": "Level Ball, Lure Ball, Metal Powder, Moon Ball, Sport Ball, Mail, Friend Ball, Great Ball, Leaf Stone, Moon Stone, Thunder Stone, Ultra Ball"
+  "items": ""
+ },
+ "mechanics": {
+  "batch": "gen2singles-dev-mechanics-4400",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "items": ""
  }
 }
