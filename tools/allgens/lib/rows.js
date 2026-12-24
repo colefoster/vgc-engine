@@ -2,7 +2,7 @@
 const path = require('path');
 const { Dex, TeamValidator } = require('./ps.js');
 
-const ROWS = require('../rows.json').rows;
+const { rows: ROWS, scenarioSets: SETS } = require('../rows.json');
 
 /** A row with its Showdown format, dex, rule table and validator. */
 function loadRow(id) {
@@ -27,4 +27,4 @@ function loadRow(id) {
 	};
 }
 
-module.exports = { ROWS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO: path.resolve(__dirname, '../../..') };
+module.exports = { ROWS, SETS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO: path.resolve(__dirname, '../../..') };

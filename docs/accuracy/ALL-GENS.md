@@ -16,18 +16,18 @@ Each needs at most 12 misses in 20,000 games on seeds nobody has used or read. T
 | Gen 1 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 164 | no | 2026-12-24 |  |
 | Gen 2 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 250 | no | 2026-12-24 |  |
 | Gen 3 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 429 | no | 2026-12-24 |  |
-| Gen 4 singles | 0.00% dev | 0.33% dev | 300 | `fffbaec2` | `795b2dfd` | none of 589 | no | 2026-12-24 |  |
-| Gen 5 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 722 | no | 2026-12-24 |  |
-| Gen 6 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 808 | no | 2026-12-24 |  |
-| Gen 7 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 941 | no | 2026-12-24 |  |
-| Gen 8 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 938 | no | 2026-12-24 |  |
+| Gen 4 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 589 | no | 2026-12-24 |  |
+| Gen 5 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 722 | no | 2026-12-24 |  |
+| Gen 6 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 808 | no | 2026-12-24 |  |
+| Gen 7 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 941 | no | 2026-12-24 |  |
+| Gen 8 singles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 938 | no | 2026-12-24 |  |
 | Gen 9 singles | 68.00% dev | 68.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 957 | no | 2026-12-24 |  |
-| Gen 3 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 429 | no | 2026-12-24 |  |
-| Gen 4 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 589 | no | 2026-12-24 |  |
-| Gen 5 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 722 | no | 2026-12-24 |  |
-| Gen 6 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 808 | no | 2026-12-24 |  |
-| Gen 7 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 941 | no | 2026-12-24 |  |
-| Gen 8 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 938 | no | 2026-12-24 |  |
+| Gen 3 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 429 | no | 2026-12-24 |  |
+| Gen 4 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 589 | no | 2026-12-24 |  |
+| Gen 5 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 722 | no | 2026-12-24 |  |
+| Gen 6 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 808 | no | 2026-12-24 |  |
+| Gen 7 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 941 | no | 2026-12-24 |  |
+| Gen 8 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 938 | no | 2026-12-24 |  |
 | Gen 9 doubles | 0.00% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 957 | no | 2026-12-24 |  |
 | Champions Reg M-B VGC | 17.75% dev | 19.75% dev | 400 | `fffbaec2` | `b7d9c679` | none of 695 | no | 2026-12-24 |  |
 | Champions Reg M-C VGC | 18.50% dev | 20.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 725 | no | 2026-12-24 |  |
@@ -52,18 +52,18 @@ First differences in the newest development batches. The causes of a final are n
 | Gen 1 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
 | Gen 2 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
 | Gen 3 singles | refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 31; refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 19; refused: exit #: error: gen # not ported: ability:pressure.onStart (dc#a#b): 17 | refused: exit #: error: gen # not ported: ability:pressure.onStart (dc#a#b): 25; refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 25; refused: exit #: error: gen # not ported: ability:intimidate.onStart (f#dd#bc#): 24 |
-| Gen 4 singles | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 17; refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 13; refused: exit #: error: gen # not ported: ability:oblivious.onUpdate (beb#e#cc): 11 | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 18; refused: exit #: error: gen # not ported: ability:anticipation.onStart (#a#cd#): 12; refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 12 |
-| Gen 5 singles | crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 24; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 17; crash: exit #: error: gen # not ported: ability:oblivious.onUpdate (beb#e#cc): 13 | crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 13; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 12; crash: exit #: error: gen # not ported: ability:oblivious.onUpdate (beb#e#cc): 8 |
-| Gen 6 singles | crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 21; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 19; crash: exit #: error: gen # not ported: ability:frisk.onStart (#bd#e#): 8 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 12; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 10; crash: exit #: error: gen # not ported: engine.Mega Evolution: 8 |
-| Gen 7 singles | crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 18; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 14; crash: exit #: error: gen # not ported: ability:limber.onUpdate (#e#e#e#): 7 | crash: exit #: error: gen # not ported: engine.Z-Moves: 42; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 11; crash: exit #: error: gen # not ported: ability:oblivious.onUpdate (e#ea#): 11 |
-| Gen 8 singles | crash: exit #: error: gen # not ported: engine.Dynamax: 107; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 13; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 7 | crash: exit #: error: gen # not ported: engine.Dynamax: 55; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 11; crash: exit #: error: gen # not ported: ability:owntempo.onUpdate (#e#f#a): 8 |
+| Gen 4 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 5 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 6 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 7 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 8 singles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
 | Gen 9 singles | request: side.pokemon[].details: 108; log: \|poke\| differs: 7; log: \|move\| differs (Trick): 4 | request: side.pokemon[].details: 109; log: \|poke\| differs: 11; log: \|-damage\| differs: 2 |
-| Gen 3 doubles | refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 56; refused: exit #: error: gen # not ported: ability:pressure.onStart (dc#a#b): 34; refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 29 | refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 52; refused: exit #: error: gen # not ported: ability:pressure.onStart (dc#a#b): 34; refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 30 |
-| Gen 4 doubles | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 38; refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 27; refused: exit #: error: gen # not ported: ability:anticipation.onStart (#a#cd#): 10 | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 34; refused: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 24; refused: exit #: error: gen # not ported: ability:insomnia.onUpdate (#d#): 11 |
-| Gen 5 doubles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 30; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 28; crash: exit #: error: gen # not ported: ability:oblivious.onUpdate (beb#e#cc): 13 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 29; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 24; crash: exit #: error: gen # not ported: ability:oblivious.onUpdate (beb#e#cc): 7 |
-| Gen 6 doubles | crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 27; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 19; crash: exit #: error: gen # not ported: ability:frisk.onStart (#bd#e#): 16 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 26; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 23; crash: exit #: error: gen # not ported: ability:frisk.onStart (#bd#e#): 10 |
-| Gen 7 doubles | crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 24; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 14; crash: exit #: error: gen # not ported: ability:shieldsdown.onStart (#c#c#): 8 | crash: exit #: error: gen # not ported: engine.Z-Moves: 37; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 27; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 18 |
-| Gen 8 doubles | crash: exit #: error: gen # not ported: engine.Dynamax: 62; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 20; crash: exit #: error: gen # not ported: ability:chlorophyll.onModifySpe (#fde#): 16 | crash: exit #: error: gen # not ported: engine.Dynamax: 43; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 15; crash: exit #: error: gen # not ported: ability:download.onStart (#b#c#): 11 |
+| Gen 3 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 4 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 5 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 6 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 7 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
+| Gen 8 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
 | Gen 9 doubles | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 |
 | Champions Reg M-B VGC | end: inputLog[]: 163; log: \|poke\| differs: 148; log: \|move\| differs (Sucker Punch): 6 | end: inputLog[]: 172; log: \|poke\| differs: 143; log: \|move\| differs (Sucker Punch): 2 |
 | Champions Reg M-C VGC | end: inputLog[]: 173; log: \|poke\| differs: 137; log: \|move\| differs (Sucker Punch): 7 | end: inputLog[]: 184; log: \|poke\| differs: 131; log: \|move\| differs (Sucker Punch): 2 |
@@ -91,30 +91,30 @@ Out of what is legal in the row, how much the batch above exercised: species see
 | Gen 2 singles | mechanics | 250/251, 245/250, 35/62 |  |
 | Gen 3 singles | uniform | 389/389, 332/353, 67/76, 60/106 | formes 3/3 |
 | Gen 3 singles | mechanics | 389/389, 337/353, 63/76, 68/106 | formes 0/3 |
-| Gen 4 singles | uniform | 526/526, 425/466, 107/123, 160/210 | formes 2/4 |
-| Gen 4 singles | mechanics | 525/526, 438/466, 96/123, 163/210 | formes 3/4 |
-| Gen 5 singles | uniform | 693/695, 503/558, 138/164, 187/239 | formes 2/6 |
-| Gen 5 singles | mechanics | 689/695, 504/558, 130/164, 167/239 | formes 3/6 |
-| Gen 6 singles | uniform | 790/801, 543/617, 148/186, 210/284 | formes 5/57 |
-| Gen 6 singles | mechanics | 785/801, 525/617, 144/186, 188/284 | formes 34/57, mega 68, primal 1 |
-| Gen 7 singles | uniform | 911/950, 566/673, 178/227, 224/339 | formes 12/64, Z-Moves 8/35, zmove 22, mega 1 |
-| Gen 7 singles | mechanics | 913/950, 580/673, 169/227, 161/339 | formes 20/64, Z-Moves 24/35, zmove 471, mega 10, primal 1 |
-| Gen 8 singles | uniform | 758/767, 528/643, 198/243, 253/354 | formes 23/47, Max Moves 21/52, dynamax 583, gigantamax 14 |
-| Gen 8 singles | mechanics | 752/767, 529/643, 183/243, 195/354 | formes 21/47, Max Moves 26/52, dynamax 570, gigantamax 19 |
+| Gen 4 singles | uniform | 526/526, 433/466, 112/123, 178/210 | formes 4/4 |
+| Gen 4 singles | mechanics | 524/526, 441/466, 104/123, 169/210 | formes 3/4 |
+| Gen 5 singles | uniform | 694/695, 513/558, 144/164, 207/239 | formes 4/6 |
+| Gen 5 singles | mechanics | 694/695, 515/558, 137/164, 192/239 | formes 3/6 |
+| Gen 6 singles | uniform | 794/801, 556/617, 161/186, 236/284 | formes 7/57, mega 3 |
+| Gen 6 singles | mechanics | 794/801, 536/617, 151/186, 218/284 | formes 46/57, mega 76, primal 1 |
+| Gen 7 singles | uniform | 941/950, 582/673, 180/227, 243/339 | formes 12/64, Z-Moves 10/35, zmove 27, mega 1 |
+| Gen 7 singles | mechanics | 941/950, 580/673, 166/227, 186/339 | formes 30/64, Z-Moves 26/35, zmove 593, mega 25, ultraburst 3 |
+| Gen 8 singles | uniform | 760/767, 552/643, 203/243, 271/354 | formes 26/47, Max Moves 24/52, dynamax 774, gigantamax 26 |
+| Gen 8 singles | mechanics | 762/767, 551/643, 192/243, 237/354 | formes 26/47, Max Moves 27/52, dynamax 762, gigantamax 30 |
 | Gen 9 singles | uniform | 890/895, 544/684, 199/267, 229/249 | formes 10/16, tera 797 |
 | Gen 9 singles | mechanics | 888/895, 546/684, 191/267, 207/249 | formes 12/16, tera 788 |
-| Gen 3 doubles | uniform | 389/389, 329/353, 68/76, 61/106 | formes 2/3 |
-| Gen 3 doubles | mechanics | 389/389, 327/353, 64/76, 72/106 | formes 3/3 |
-| Gen 4 doubles | uniform | 526/526, 423/466, 106/123, 172/210 | formes 2/4 |
-| Gen 4 doubles | mechanics | 526/526, 436/466, 103/123, 146/210 | formes 3/4 |
-| Gen 5 doubles | uniform | 690/695, 496/558, 137/164, 197/239 | formes 2/6 |
-| Gen 5 doubles | mechanics | 685/695, 500/558, 133/164, 170/239 | formes 2/6, swap 3 |
-| Gen 6 doubles | uniform | 785/801, 526/617, 146/186, 230/284 | formes 6/57, mega 2, swap 3 |
-| Gen 6 doubles | mechanics | 790/801, 538/617, 155/186, 210/284 | formes 42/57, mega 61, primal 4, swap 4 |
-| Gen 7 doubles | uniform | 924/950, 548/673, 180/227, 218/339 | formes 7/64, Z-Moves 11/35, zmove 23, swap 18 |
-| Gen 7 doubles | mechanics | 924/950, 561/673, 178/227, 171/339 | formes 23/64, Z-Moves 26/35, zmove 463, swap 48, mega 12, primal 3 |
-| Gen 8 doubles | uniform | 757/767, 519/643, 198/243, 228/354 | formes 18/47, Max Moves 22/52, dynamax 585, gigantamax 15, swap 24 |
-| Gen 8 doubles | mechanics | 753/767, 526/643, 193/243, 226/354 | formes 29/47, Max Moves 25/52, gigantamax 27, dynamax 569, swap 69 |
+| Gen 3 doubles | uniform | 389/389, 333/353, 70/76, 66/106 | formes 2/3 |
+| Gen 3 doubles | mechanics | 389/389, 334/353, 66/76, 72/106 | formes 3/3 |
+| Gen 4 doubles | uniform | 526/526, 438/466, 110/123, 176/210 | formes 4/4 |
+| Gen 4 doubles | mechanics | 526/526, 433/466, 107/123, 176/210 | formes 3/4 |
+| Gen 5 doubles | uniform | 691/695, 512/558, 142/164, 200/239 | formes 3/6, swap 1 |
+| Gen 5 doubles | mechanics | 695/695, 516/558, 138/164, 213/239 | formes 5/6, swap 1 |
+| Gen 6 doubles | uniform | 798/801, 550/617, 152/186, 238/284 | formes 6/57, mega 1, swap 7 |
+| Gen 6 doubles | mechanics | 796/801, 555/617, 156/186, 235/284 | formes 42/57, mega 75, primal 8, swap 4 |
+| Gen 7 doubles | uniform | 943/950, 572/673, 184/227, 257/339 | formes 12/64, Z-Moves 15/35, swap 46, zmove 34, mega 1 |
+| Gen 7 doubles | mechanics | 940/950, 584/673, 181/227, 219/339 | formes 24/64, Z-Moves 24/35, zmove 635, swap 79, mega 16, ultraburst 2 |
+| Gen 8 doubles | uniform | 761/767, 540/643, 209/243, 272/354 | formes 19/47, Max Moves 22/52, dynamax 784, swap 48, gigantamax 16 |
+| Gen 8 doubles | mechanics | 766/767, 546/643, 201/243, 261/354 | formes 23/47, Max Moves 24/52, dynamax 770, swap 69, gigantamax 19 |
 | Gen 9 doubles | uniform | 888/895, 540/684, 214/267, 223/249 | formes 8/16, tera 800, swap 10 |
 | Gen 9 doubles | mechanics | 885/895, 549/684, 217/267, 207/249 | formes 13/16, tera 787, swap 9 |
 | Champions Reg M-B VGC | uniform | 264/264, 447/495, 150/186, 138/148 | formes 7/83, mega 2, swap 7 |
