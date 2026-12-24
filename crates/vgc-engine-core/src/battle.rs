@@ -3969,9 +3969,23 @@ impl Battle {
         }
     }
 
+    /// Whether a single-target move aimed at `target` has a living mon to go for: with
+    /// every foe down, or at a fainted ally, useMoveInner stops before onPrepareHit
+    /// (sim/battle-actions.ts useMoveInner, sim/pokemon.ts getMoveTargets).
+    #[cold]
+    #[inline(never)]
+    fn hits_somebody(&self, side: SideRef, slot: u8, target: Option<Target>) -> bool {
+        let up = |s: SideRef, sl: u8| self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive());
+        match target {
+            Some(t) if t.side == side => t.slot != slot && up(side, t.slot),
+            _ => (0..self.format().active_count() as u8).any(|s| up(side.opposing(), s)),
+        }
+    }
+
     /// Rollout's onModifyMove: the volatile that locks the user in (data/moves.ts
     /// rollout; `duration: 1` until a hit renews it).
-    fn start_rollout(&mut self, side: SideRef, slot: u8, move_id: u16) {
+    /// A called one (`aimed`) also keeps its target's location for the turns to come.
+    fn start_rollout(&mut self, side: SideRef, slot: u8, move_id: u16, aimed: Option<Target>) {
         use crate::pokemon::{Volatile, VolatileKind as V};
         let new = self.side(side).active_mon(slot as usize)
             .is_some_and(|a| a.is_alive() && a.status != Status::Sleep && !a.volatiles.has(V::Rollout));
@@ -11784,7 +11798,7 @@ self.trigger_emergency_exits();
             }
             // onPrepareHit: `attrLastMove('[anim] Shell Side Arm ' + category)`
             // unless aimed at an ally (data/moves.ts shellsidearm).
-            if target.is_none_or(|t| t.side != actor_side) {
+            if target.is_none_or(|t| t.side != actor_side) && self.hits_somebody(actor_side, actor_slot, target) {
                 let cat = if m_owned.category == 0 { "Physical" } else { "Special" };
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
@@ -11798,12 +11812,12 @@ self.trigger_emergency_exits();
         }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
-        if move_id == data::move_id::TERABLAST && attacker.terastallized {
+        if move_id == data::move_id::TERABLAST && attacker.terastallized && self.hits_somebody(actor_side, actor_slot, target) {
             self.p_attr(&format!("[anim] Tera Blast {}", crate::battle_protocol::tera_name(attacker.tera_type)));
         }
         // ivycudgel onPrepareHit: a non-Grass Ivy Cudgel names its type
         // (data/moves.ts ivycudgel).
-        if move_id == data::move_id::IVYCUDGEL {
+        if move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
             let t = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
             if t != 4 {
                 self.p_attr(&format!("[anim] Ivy Cudgel {}", crate::battle_protocol::type_name(t)));
