@@ -1420,7 +1420,10 @@ fn hit_is_super_effective(
                 ..crate::damage::DamageContext::default()
             });
             use crate::damage::TypeEff;
-            move_type < 18
+            // Stellar is super effective on a Terastallized target (sim/battle-actions.ts
+            // runEffectiveness).
+            (move_type < 18
+                || (a.terastallized && matches!(move_id, data::move_id::TERABLAST | data::move_id::TERASTARSTORM)))
                 && matches!(
                     crate::damage::effectiveness_for_attack(a, move_id, move_type, d),
                     TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
