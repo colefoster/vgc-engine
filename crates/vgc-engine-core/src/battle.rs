@@ -1848,7 +1848,12 @@ impl Battle {
         for &(side, slot) in &leads[..k] {
             self.tera_shift(side, slot);
             if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS) {
-                gas_done |= 1 << (side as u8 * 2 + slot.min(1));
+                let bit = 1 << (side as u8 * 2 + slot.min(1));
+                gas_done |= bit;
+                // Its Air Balloon waits for its place by Speed.
+                if let Some(l) = self.protocol.log_mut() {
+                    l.balloon_announced |= bit;
+                }
                 self.batch_switch_in_one(side, slot);
             }
         }
@@ -1857,11 +1862,12 @@ impl Battle {
         let mut shields_due = true;
         for i in 0..k {
             self.shields_down_before(&mut shields_due, &leads[..k], i);
-            self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
             let (side, slot) = leads[i];
-            if gas_done & (1 << (side as u8 * 2 + slot.min(1))) == 0 {
-                self.batch_switch_in_one(side, slot);
+            if gas_done & (1 << (side as u8 * 2 + slot.min(1))) != 0 {
+                continue;
             }
+            self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
+            self.batch_switch_in_one(side, slot);
         }
         self.batch_balloons_end(&speed_order[..k]);
         self.defer_white_herb = false;
