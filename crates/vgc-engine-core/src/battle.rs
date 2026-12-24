@@ -9148,7 +9148,13 @@ self.trigger_emergency_exits();
             crate::order::ps_speed_sort(&mut keys[..n], &mut acts[..n], |a, b| rng.speed_sort_draw(a, b));
             self.restore_rng(rng);
         }
-        for &(_, side, actor_slot, team_index) in &acts[..n] {
+        let leaving = acts.map(|(_, side, slot, _)| self.side(side).active.get(slot as usize).copied());
+        for (i, &(_, side, actor_slot, team_index)) in acts[..n].iter().enumerate() {
+            // An Eject Pack took the leaver out first, and its own switch with it
+            // (sim/battle-actions.ts switchIn, queue.cancelAction).
+            if self.side(side).active.get(actor_slot as usize).copied() != leaving[i] {
+                continue;
+            }
             let opp_choices = match side {
                 SideRef::P1 => p2_choices,
                 SideRef::P2 => p1_choices,
@@ -9198,7 +9204,12 @@ self.trigger_emergency_exits();
                     self.ps_active_ties(false, "shuffle");
                     self.ps_update_volatile_ties();
                 }
-                if self.switch_in_emergency_exit(&[(side, actor_slot, hp_in)]) {
+                // An Emergency Exit, or an Eject Pack this one's Intimidate set off, asks
+                // for its replacement before the next switch.
+                let ejected = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
+                if self.switch_in_emergency_exit(&[(side, actor_slot, hp_in)])
+                    || (i + 1 < n && (self.p1.any_active(ejected) || self.p2.any_active(ejected)))
+                {
                     self.apply_self_switches(p1_choices, p2_choices);
                 }
             }
