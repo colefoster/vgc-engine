@@ -3464,9 +3464,10 @@ impl Battle {
                 let slot = moves.iter().position(|&x| x != u16::MAX && x == id).map_or(crate::pokemon::DISABLE_NO_SLOT, |k| k as u8);
                 m.set_disable_move(m.disable_turns(), slot, id);
             }
-            // moveSlots: the target's moves at min(5, pp) PP
+            // moveSlots: the target's moves at min(5, pp) PP, none used yet
             // (sim/pokemon.ts:1305-1326).
             m.moves = moves;
+            m.moves_used = 0;
             for i in 0..4 {
                 m.pp[i] = if moves[i] == u16::MAX { 0 } else { data::MOVES[moves[i] as usize].pp.min(5) };
             }
