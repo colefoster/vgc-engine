@@ -24301,7 +24301,8 @@ self.trigger_emergency_exits();
         };
         let foe = side.opposing();
         match m.target {
-            0 | 4 | 10 | 13 => target.filter(|t| t.side == foe).is_some_and(protected),
+            // An ally's Protect stops a move aimed at it just as well.
+            0 | 4 | 10 | 13 => target.filter(|t| (t.side, t.slot) != (side, slot)).is_some_and(protected),
             5 | 6 => {
                 let mut any = false;
                 let mut all_protected = true;
