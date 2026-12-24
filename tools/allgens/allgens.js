@@ -9,15 +9,17 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 const { checkDist, DIST_SHA, PIN, PS_DIR } = require('./lib/ps.js');
-const { ROWS, REPO, loadRow } = require('./lib/rows.js');
+const { ROWS, REPO, SETS, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
-const { runGames } = require('./lib/batch.js');
+const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const ledger = require('./lib/ledger.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
+const { unseal } = require('./lib/seal.js');
 const { toolVersion } = require('./lib/version.js');
-const { gameOptions, wanted } = require('./lib/want.js');
+const { gameOptions } = require('./lib/play.js');
+const { wanted } = require('./lib/want.js');
 
 const HELP = `node tools/allgens/allgens.js <command>
 
@@ -26,8 +28,11 @@ const HELP = `node tools/allgens/allgens.js <command>
   pool [ROWS]                                build the legal pools and print their sizes
   batch ROWS --count N [--space dev|final] [--part uniform|mechanics] [--engine DIR] [--where mac|unraid] [--jobs N]
         [--from N]                           take fresh seeds in the ledger, N games for each part, play and score them
-  probe ROWS --count N [--from N] [--part P] [--want LIST] [--plain] [--engine DIR] [--jobs N]
-                                             games for finding bugs, never a score and not in the ledger. --want leans on
+  finish BATCH [--where mac|unraid] [--jobs N]
+                                             play a batch that broke or was cut off: the same games on the same engine
+  tests [--src DIR]                          run the full test suite of a commit on unraid and record the result
+  probe ROWS --count N [--from N] [--part P] [--want LIST] [--plain] [--engine DIR] [--where mac|unraid]
+        [--jobs N]                           games for finding bugs, never a score and not in the ledger. --want leans on
                                              mechanics: move:surf,ability:drizzle,item:sitrusberry or any handler name;
                                              --plain leaves out shiny Pokemon and cosmetic formes
   handlers BATCH [--called] [--match TEXT]   Showdown effect handlers a batch never ran (or ran to no effect)
@@ -38,8 +43,10 @@ const HELP = `node tools/allgens/allgens.js <command>
   coverage BATCH [--all]                     what the batch exercised and never did
   clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
-  scenarios mine [ROWS] [--budget N] [--jobs N]  find and record scenarios for every move, ability and handler
-  scenarios gate [ROWS] [--engine DIR] [--update]  run them on an engine (lib/gate.js does it without Showdown)
+  scenarios mine [SETS] [--budget N] [--jobs N] [--where mac|unraid]
+                                             find and record scenarios for every move, ability and handler
+  scenarios gate [SETS] [--engine DIR] [--match TEXT] [--update]
+                                             run them on an engine (lib/gate.js does it without Showdown)
   scenarios report                           rewrite docs/accuracy/SCENARIOS.md
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
@@ -142,32 +149,63 @@ const commands = {
 			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), showdown: PIN, dist: DIST_SHA, version: toolVersion(), engine: engine.commit + (engine.dirty ? '-dirty' : ''),
 			engineSha: engine.sha256.slice(0, 12), tool: git(REPO, 'rev-parse', '--short=12', 'HEAD') + (toolDirty ? '-dirty' : ''), pool: loadPool(loadRow(row)).sha,
 		})));
-		if (where === 'unraid') runOnUnraid(opened, engine, jobs);
-		else for (const b of opened) await runBatch(b, path.join(engine.dir, 'vgc'), jobs);
-		for (const b of opened) score(b);
-		commands.scoreboard();
-		prune();
+		await playOpened(opened, engine, where, jobs);
+	},
+
+	async finish() {
+		const where = flag('where', 'mac');
+		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
+		const b = ledger.batches().find(x => x.batch === argv[1]);
+		if (!b || b.scored) throw new Error(b ? `${b.batch} already has a score` : `no batch ${argv[1]}`);
+		const engine = findEngine(flag('engine') || `${b.engine.slice(0, 12)}-${where === 'unraid' ? 'linux' : process.platform}`, where);
+		if (engine.commit !== b.engine) throw new Error(`${b.batch} is for engine ${b.engine}`);
+		for (const [k, now] of [['showdown', PIN], ['dist', DIST_SHA], ['version', toolVersion()], ['pool', loadPool(loadRow(b.row)).sha]]) {
+			if (b[k] !== now) throw new Error(`${b.batch} was opened with ${k} ${b[k]}, and it is ${now} now: its games would be others`);
+		}
+		heavy(where === 'mac' && b.count > 2000);
+		await playOpened([b], engine, where, jobs);
 	},
 
 	async probe() {
+		const where = flag('where', 'mac');
+		const inside = flag('vgc'); // in the unraid container
 		const count = +flag('count', 500);
 		const from = +flag('from', 0);
-		const jobs = +flag('jobs', 6);
-		const engine = findEngine(flag('engine'), 'mac');
+		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
 		const [want, part] = [flag('want'), flag('part', 'mechanics')];
-		const options = { part, plain: has('plain'), handlers: true, ...(want ? { want: want.split(',') } : {}) };
+		const plain = has('plain');
 		const rows = rowList(argv[1]);
-		heavy(rows.length * count > 2000);
-		for (const row of rows) {
-			if (want) {
-				const { problems } = wanted(loadRow(row), prepare(loadRow(row), loadPool(loadRow(row))), options.want);
-				if (problems.length) throw new Error(`${row} can't have ${problems.join(', ')}`);
-			}
-			const id = `${row}-probe-${part}-${from}`;
-			const s = await runGames({ row, prefix: `${row}|probe|${part}|`, from, count, command: [path.join(engine.dir, 'vgc'), 'sim'], dir: batchDir(id), jobs, options });
+		const options = { part, plain, handlers: true, ...(want ? { want: want.split(',') } : {}) };
+		for (const row of want ? rows : []) {
+			const { problems } = wanted(loadRow(row), prepare(loadRow(row), loadPool(loadRow(row))), options.want);
+			if (problems.length) throw new Error(`${row} can't have ${problems.join(', ')}`);
+		}
+		const ids = rows.map(row => `${row}-probe-${part}-${from}`);
+		if (inside || where === 'mac') {
+			const vgc = inside || path.join(findEngine(flag('engine'), 'mac').dir, 'vgc');
+			heavy(rows.length * count > 2000);
+			for (const [i, row] of rows.entries()) await runGames({ row, prefix: `${row}|probe|${part}|`, from, count, command: [vgc, 'sim'], dir: batchDir(ids[i]), jobs, options });
+		} else {
+			onUnraid({
+				rows, engine: findEngine(flag('engine'), where), jobs, get: ids.map(id => `.cache/allgens/batches/${id}`),
+				args: ['probe', rows.join(','), '--count', String(count), '--from', String(from), '--part', part, ...(plain ? ['--plain'] : []), ...(want ? ['--want', want] : [])],
+			});
+		}
+		if (inside) return;
+		for (const id of ids) {
+			const s = readJson(path.join(batchDir(id), 'summary.json'));
 			console.log(`${id}: ${s.identical}/${s.games} identical (a probe, not a score)${s.toolErrors ? `, ${s.toolErrors} TOOL ERRORS` : ''}`);
 		}
 		prune();
+	},
+
+	/** What CI's test job runs, on a clean export of the commit. */
+	tests() {
+		const { commit, results } = require('./lib/build.js').testSuite(path.resolve(flag('src', REPO)));
+		const ok = results.every(r => r.status === 0);
+		ledger.tested({ engine: commit, ok, results });
+		for (const r of results) console.log(`${r.status ? 'FAIL' : 'ok  '}  ${r.command}: ${r.passed} passed, ${r.failed} failed, ${r.ignored} ignored`);
+		if (!ok) process.exitCode = 1;
 	},
 
 	handlers() {
@@ -190,11 +228,7 @@ const commands = {
 	// Inside the unraid container: plays batches the ledger already opened. Not for use by hand.
 	async 'run-opened'() {
 		const [vgc, jobs] = [flag('vgc'), +flag('jobs')];
-		for (const id of argv.slice(1)) {
-			const b = ledger.batches().find(x => x.batch === id);
-			if (!b || b.status !== 'open') throw new Error(`batch ${id} is ${b ? b.status : 'not in the ledger'}`);
-			await runBatch(b, vgc, jobs);
-		}
+		for (const id of argv.slice(1)) await runBatch(ledger.batches().find(x => x.batch === id), vgc, jobs);
 	},
 
 	triage() {
@@ -225,10 +259,11 @@ const commands = {
 		if (!r) throw new Error(`game ${n} of ${id} is not a miss`);
 		console.log(`${r.bucket}, turn ${r.turn}`);
 		print(r);
-		const saved = path.join(batchDir(id), 'misses', `${n}.json.gz`);
+		const { salt } = ledger.batches().find(b => b.batch === id) || {};
+		const saved = path.join(batchDir(id), 'misses', `${n}.json.gz${salt ? '.sealed' : ''}`);
 		console.log(fs.existsSync(saved) ? `saved: ${saved} (key, diff, writes, showdown, engine)` : 'its text was not saved; use replay');
 		if (full && fs.existsSync(saved)) {
-			const g = JSON.parse(zlib.gunzipSync(fs.readFileSync(saved)));
+			const g = JSON.parse(zlib.gunzipSync(salt ? unseal(fs.readFileSync(saved), salt) : fs.readFileSync(saved)));
 			g.writes.slice(0, r.write + 1).forEach((w, i) => console.log(`${w}\n${g.showdown[i].filter(m => m.startsWith('update')).join('\n').split('\n').map(l => `    ${l}`).join('\n')}`));
 		}
 	},
@@ -282,17 +317,28 @@ const commands = {
 
 	async scenarios() {
 		const { mine, report } = require('./lib/scenarios.js');
-		const { recorded } = require('./lib/gate.js');
+		const { fileOf, recorded } = require('./lib/gate.js');
 		const what = argv[1];
 		const jobs = +flag('jobs', 6);
 		if (what === 'mine') {
-			const budget = +flag('budget', 600);
-			const own = ROWS.filter(r => !r.scenariosFrom && (r.scoreboard !== false || r.clauses)).map(r => r.id);
-			for (const id of argv[2] ? rowList(argv[2]) : own) await mine(id, { budget, jobs });
+			const [budget, where, inside] = [+flag('budget', 600), flag('where', 'mac'), flag('vgc')];
+			const sets = argv[2] ? argv[2].split(',') : Object.keys(SETS);
+			const unknown = sets.find(s => !SETS[s]);
+			if (unknown) throw new Error(`no scenario set ${unknown}; sets: ${Object.keys(SETS).join(', ')}`);
+			if (where === 'unraid' && !inside) {
+				onUnraid({
+					rows: sets.flatMap(s => SETS[s].mine), engine: null, jobs, args: ['scenarios', 'mine', sets.join(','), '--budget', String(budget)],
+					get: sets.map(s => path.relative(REPO, fileOf(s))),
+				});
+				return;
+			}
+			heavy(!inside);
+			for (const set of sets) await mine(set, { budget, jobs });
 		} else if (what === 'gate') {
 			const engine = findEngine(flag('engine'), 'mac');
+			const match = flag('match');
 			const status = run(process.execPath, [path.join(__dirname, 'lib/gate.js'), '--engine', path.join(engine.dir, 'vgc'), '--jobs', String(jobs),
-				'--commit', engine.commit + (engine.dirty ? '-dirty' : ''), ...(has('update') ? ['--update'] : []), '--rows', argv[2] || recorded().join(',')]);
+				'--commit', engine.commit + (engine.dirty ? '-dirty' : ''), ...(has('update') ? ['--update'] : []), ...(match ? ['--match', match] : []), '--sets', argv[2] || recorded().join(',')]);
 			if (status) process.exitCode = status;
 		} else if (what === 'report') report();
 		else throw new Error('scenarios mine, gate or report');
@@ -300,9 +346,9 @@ const commands = {
 
 	async scenario() {
 		const { load, writes } = require('./lib/gate.js');
-		const { source } = require('./lib/scenarios.js');
-		const { header, scenarios } = load(source(argv[1]));
-		const s = scenarios.find(x => x.t === argv[2]);
+		const { setOf } = require('./lib/scenarios.js');
+		const { header, scenarios } = load(setOf(argv[1]));
+		const s = scenarios.find(x => x.t === argv[2] || x.t === `${argv[2]}@${argv[1]}`);
 		if (!s) throw new Error(`${argv[1]} has no scenario for ${argv[2]}`);
 		const engine = findEngine(flag('engine'), 'mac');
 		await compareWrites(writes(header, s), engine);
@@ -377,7 +423,7 @@ function prune(limit = LIMIT * 0.9) {
 		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, keep ? -keep : undefined);
 	const batches = path.join(CACHE, 'batches');
 	const victims = () => [
-		...oldest(batches, limit ? 6 : 0).map(d => path.join(d, 'misses')), path.join(CACHE, 'stage'), ...oldest(batches, limit ? 6 : 0),
+		...oldest(batches, limit ? 6 : 0).map(d => path.join(d, 'misses')), ...oldest(batches, limit ? 6 : 0),
 		...oldest(ENGINES, 4), ...oldest(batches, 0),
 	];
 	let total = size(CACHE);
@@ -397,69 +443,112 @@ function print(r) {
 }
 
 function misses(id) {
-	const f = path.join(batchDir(id || ''), 'results.jsonl');
-	if (!id || !fs.existsSync(f)) throw new Error(`no batch ${id} here; batches: ${ledger.batches().map(b => b.batch).join(', ')}`);
-	ledger.markRead(id);
-	return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).map(JSON.parse).filter(r => r.identical === false);
+	const dir = batchDir(id || '');
+	if (!id || !fs.existsSync(path.join(dir, 'summary.json'))) throw new Error(`no batch ${id} here; batches: ${ledger.batches().map(b => b.batch).join(', ')}`);
+	const b = ledger.markRead(id);
+	return readResults(dir, b && b.salt).filter(r => r.identical === false);
 }
 
 async function runBatch(b, vgc, jobs) {
 	if (!b.part) throw new Error(`${b.batch} is from before games had parts`);
-	const play = (dir, options) => runGames({ row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: [vgc, 'sim'], dir, jobs, options: { part: b.part, ...options } });
-	const dir = batchDir(b.batch);
-	const s = await play(dir, { handlers: b.space !== 'final' });
-	if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
-	if (b.space !== 'final') return;
-	// A final is scored against an untouched Showdown. Its games are then played again with the handler recorder, for
-	// coverage, and have to come out the same.
-	const again = `${dir}-coverage`;
-	await play(again, { handlers: true, coverageOnly: true });
-	const shas = d => fs.readFileSync(path.join(d, 'results.jsonl'), 'utf8').split('\n').filter(Boolean).map(JSON.parse).map(r => `${r.n} ${r.sha}`).sort().join();
-	if (shas(dir) !== shas(again)) throw new Error(`${b.batch}: recording coverage changed a game`);
-	fs.copyFileSync(path.join(again, 'coverage.json'), path.join(dir, 'coverage.json'));
-	fs.rmSync(again, { recursive: true });
+	const game = { row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: { part: b.part } };
+	try {
+		const s = await (b.space === 'final' ? runFinal(game, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true } }));
+		if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
+	} catch (e) {
+		// One batch's trouble is no reason to leave the others without a score.
+		fs.rmSync(batchDir(b.batch), { recursive: true, force: true });
+		fs.mkdirSync(batchDir(b.batch), { recursive: true });
+		fs.writeFileSync(path.join(batchDir(b.batch), 'broke.txt'), e.message);
+	}
+}
+
+/** Plays batches the ledger has opened, and gives each its score or the reason it has none. */
+async function playOpened(opened, engine, where, jobs) {
+	if (where === 'unraid') {
+		onUnraid({
+			rows: opened.map(b => b.row), engine, jobs, get: opened.map(b => `.cache/allgens/batches/${b.batch}`), args: ['run-opened', ...opened.map(b => b.batch)],
+		});
+	} else for (const b of opened) await runBatch(b, path.join(engine.dir, 'vgc'), jobs);
+	for (const b of opened) {
+		if (fs.existsSync(path.join(batchDir(b.batch), 'summary.json'))) {
+			score(b);
+			continue;
+		}
+		const why = path.join(batchDir(b.batch), 'broke.txt');
+		const text = fs.existsSync(why) ? fs.readFileSync(why, 'utf8') : 'it did not come back';
+		ledger.failed(b.batch, text);
+		console.log(`${b.batch}: NO SCORE: ${text}. \`finish ${b.batch}\` plays the same games again`);
+		process.exitCode = 1;
+	}
+	commands.scoreboard();
+	prune();
 }
 
 function score(b) {
 	const s = readJson(path.join(batchDir(b.batch), 'summary.json'));
 	const { kinds, mechanics } = summarize(b.row, readJson(path.join(batchDir(b.batch), 'coverage.json')));
 	const coverage = Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, [c.exercised, c.legal]]));
-	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns } = s;
+	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors } = s;
 	// A final batch's causes stay out of the ledger: reading them would make it a development batch.
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
-	ledger.scored(b.batch, { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes });
+	ledger.scored(b.batch, { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
+	writeNever(b, kinds);
 	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
 }
 
-/** Copies the tool, the pinned Showdown, the pools and the engine to a stage folder and plays the batches in one container. */
-function runOnUnraid(opened, engine, jobs) {
-	const stage = path.join(CACHE, 'stage');
+/** docs/accuracy/never/<row>.json: what the newest batch of each part never exercised, by name. */
+function writeNever(b, kinds) {
+	const dir = path.join(REPO, 'docs/accuracy/never');
+	const file = path.join(dir, `${b.row}.json`);
+	const all = fs.existsSync(file) ? readJson(file) : {};
+	all[b.part] = { batch: b.batch, games: b.count, ...Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c.never.join(', ')])) };
+	fs.mkdirSync(dir, { recursive: true });
+	fs.writeFileSync(file, `${JSON.stringify(Object.fromEntries(ledger.PARTS.filter(p => all[p]).map(p => [p, all[p]])), null, 1)}\n`);
+}
+
+/**
+ * Runs this tool in a container on unraid with `args`, and brings back `get`. It gets a copy of the tool, the pinned
+ * Showdown, the rows' pools, the ledger and the engine. Every run has its own name, folder and stage, because several
+ * worktrees share the machine; its folder there is removed once the results are here.
+ */
+function onUnraid({ rows, engine, jobs, args, get }) {
+	const name = `ag-oracle-${args[0]}-${Date.now().toString(36)}${process.pid.toString(36)}`;
+	const stage = path.join(CACHE, 'stage', name);
 	const sync = (from, to, ...more) => {
 		fs.mkdirSync(path.dirname(path.join(stage, to)), { recursive: true });
-		const status = run('rsync', ['-a', '--delete', ...more, from, path.join(stage, to)]);
+		const status = run('rsync', ['-a', ...more, from, path.join(stage, to)]);
 		if (status) throw new Error(`rsync ${from} exited ${status}`);
 	};
-	sync(`${REPO}/tools/allgens/`, 'tools/allgens/');
-	sync(ledger.file(), 'seeds.jsonl');
-	for (const d of ['sim', 'lib', 'data', 'config']) sync(`${PS_DIR}/dist/${d}/`, `ps/dist/${d}/`, '--exclude=*.map');
-	// unraid-run leaves node_modules out, so Showdown's one runtime dependency goes under another name, on NODE_PATH.
-	sync(`${PS_DIR}/node_modules/ts-chacha20/`, 'ps/modules/ts-chacha20/');
-	fs.writeFileSync(path.join(stage, 'ps/COMMIT'), `${PIN}\n`);
-	sync(path.join(engine.dir, 'vgc'), 'vgc');
-	fs.rmSync(path.join(stage, '.cache'), { recursive: true, force: true });
-	for (const b of opened.filter((x, i) => opened.findIndex(y => y.row === x.row) === i)) sync(poolFile(loadRow(b.row)), `.cache/allgens/${path.basename(poolFile(loadRow(b.row)))}`);
-	const out = '.cache/allgens/batches';
-	const status = run(UNRAID, [`ag-oracle-play`, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', '4', '--minutes', '600', '--wait', '60',
-		'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...opened.flatMap(b => ['--get', `${out}/${b.batch}`]), '--',
-		'node', 'tools/allgens/allgens.js', 'run-opened', '--vgc', '/w/vgc', '--jobs', String(jobs), ...opened.map(b => b.batch)]);
-	for (const b of opened) {
-		const from = path.join(stage, out, b.batch);
-		if (!fs.existsSync(path.join(from, 'summary.json'))) continue;
-		fs.rmSync(batchDir(b.batch), { recursive: true, force: true });
-		fs.mkdirSync(path.dirname(batchDir(b.batch)), { recursive: true });
-		fs.renameSync(from, batchDir(b.batch));
+	try {
+		sync(`${REPO}/tools/allgens/`, 'tools/allgens/');
+		if (fs.existsSync(ledger.file())) sync(ledger.file(), 'seeds.jsonl');
+		for (const d of ['sim', 'lib', 'data', 'config']) sync(`${PS_DIR}/dist/${d}/`, `ps/dist/${d}/`, '--exclude=*.map');
+		// unraid-run leaves node_modules out, so Showdown's one runtime dependency goes under another name, on NODE_PATH.
+		sync(`${PS_DIR}/node_modules/ts-chacha20/`, 'ps/modules/ts-chacha20/');
+		fs.writeFileSync(path.join(stage, 'ps/COMMIT'), `${PIN}\n`);
+		if (engine) sync(path.join(engine.dir, 'vgc'), 'vgc');
+		for (const row of new Set(rows)) {
+			loadPool(loadRow(row));
+			sync(poolFile(loadRow(row)), `.cache/allgens/${path.basename(poolFile(loadRow(row)))}`);
+		}
+		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', '4', '--minutes', '600', '--wait', '60',
+			'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...(process.env.ALLGENS_NEED ? ['--env', `ALLGENS_NEED=${process.env.ALLGENS_NEED}`] : []),
+			...get.flatMap(g => ['--get', g]), '--', 'node', 'tools/allgens/allgens.js', ...args, '--vgc', '/w/vgc', '--jobs', String(jobs)]);
+		let back = 0;
+		for (const g of get) {
+			const [from, to] = [path.join(stage, g), g.startsWith('.cache/allgens/') ? path.join(CACHE, g.slice('.cache/allgens/'.length)) : path.join(REPO, g)];
+			if (!fs.existsSync(from)) continue;
+			fs.rmSync(to, { recursive: true, force: true });
+			fs.mkdirSync(path.dirname(to), { recursive: true });
+			fs.renameSync(from, to);
+			back++;
+		}
+		if (back === get.length) run(UNRAID, ['--clean', name, '--apply']);
+		else console.error(`${back} of ${get.length} results came back from ${name} (exit ${status}); its folder on unraid is still there`);
+	} finally {
+		fs.rmSync(stage, { recursive: true, force: true });
 	}
-	if (status) throw new Error(`unraid-run exited ${status}`);
 }
 
 (async () => {

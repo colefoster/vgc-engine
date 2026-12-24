@@ -4,9 +4,10 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const { execFile, execFileSync, spawnSync } = require('child_process');
 const { build } = require('./build.js');
-const { runGames } = require('./batch.js');
+const { readResults, runFinal, runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
 const { file } = require('./ledger.js');
@@ -14,6 +15,8 @@ const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
 const { NEED, state, verdict } = require('./finals.js');
+const { PIN } = require('./ps.js');
+const { table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
 const { prepare } = require('./team.js');
 
@@ -106,6 +109,30 @@ const MACHINERY = {
 		const seen = execFileSync(process.execPath, ['-e', `const f = require(${JSON.stringify(path.join(__dirname, 'finals.js'))}), l = require(${JSON.stringify(path.join(__dirname, 'ledger.js'))}); console.log(f.finalsOf(l.batches(), 'x', 'uniform').map(b => b.attempt + b.state).join())`], { env, encoding: 'utf8' }).trim();
 		return seen === '1failed,2unfinished' ? null : `the finals listed are ${seen}`;
 	}),
+	'a tool error in a final is one miss, and its causes stay sealed': row => scratch(async dir => {
+		const salt = '00112233';
+		const s = await runFinal({ row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 2, quiet: true, options: { part: 'mechanics', breakAt: 3 } }, salt);
+		if (s.games !== 6 || s.toolErrors !== 1 || s.refused !== 5 || s.coverageErrors !== 1) return `${s.games} games, ${s.toolErrors} tool errors, ${s.refused} refused, ${s.coverageErrors} without coverage`;
+		const text = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => {
+			const data = fs.readFileSync(path.join(e.parentPath, e.name));
+			return data[0] === 0x1f && data[1] === 0x8b ? zlib.gunzipSync(data).toString() : data.toString('latin1');
+		}).join('\n');
+		if (/refused: exit|"bucket"|\|request\||planted/.test(text)) return 'its causes are there to read';
+		return readResults(dir, salt).filter(r => /refused/.test(r.bucket)).length === 5 ? null : 'the seal does not open';
+	}),
+	'scenarios only count when they had an effect, in a run on this file': () => {
+		const { all } = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
+		const scenarios = all.map((t, i) => ({ t, r: 'gen1singles', p: i ? 3 : 1 }));
+		const count = (list, st) => {
+			const t = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
+			return t.engine ? t.pass.length : 0;
+		};
+		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit']];
+		const wrong = cases.find(([right, got]) => right !== got);
+		if (wrong) return `${wrong[1]} count, not ${wrong[0]}: ${wrong[2]}`;
+		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', 'x', '--sets', ''], { encoding: 'utf8' });
+		return none.status ? null : 'the gate passes without running anything';
+	},
 	'recording handlers changes nothing Showdown writes': async row => {
 		const run = handlers => scratch(async dir => {
 			await runGames({ row, prefix: `${row}|selfcheck|`, from: 0, count: 20, command: PS, dir, jobs: 2, quiet: true, options: { part: 'mechanics', handlers, coverageOnly: true } });
