@@ -1140,6 +1140,27 @@ impl Battle {
         }
     }
 
+    /// The hit loop's `-hitcount` line.
+    #[inline(never)]
+    pub(crate) fn p_loop_hitcount(&mut self, count: Option<(u8, u8, u8)>) {
+        self.p_tag_step(crate::protocol::step::HITCOUNT);
+        if let Some((s, sl, n)) = count {
+            let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                // The loop's resolveFaints just ended the battle (the user went
+                // down too): PS still adds the `-hitcount`, after `|win|`
+                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
+                // ended check).
+                let id = self.p_ident(side, sl);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
+                }
+            } else {
+                pmon!(self, "-hitcount", side, sl, "|{n}");
+            }
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_loop_end_cold(&mut self) {
@@ -1158,22 +1179,8 @@ impl Battle {
             .and_then(|l| l.cur_user)
             .is_some_and(|(s, sl)| !self.side(if s == 0 { SideRef::P1 } else { SideRef::P2 }).active_mon(sl as usize).is_some_and(|m| m.is_alive()));
         self.p_faint_messages_win(user_down);
-        self.p_tag_step(crate::protocol::step::HITCOUNT);
-        if let Some((s, sl, n)) = self.protocol.log_mut().and_then(|l| l.hitcount.take()) {
-            let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
-            if self.protocol.log().is_some_and(|l| l.ended) {
-                // The loop's resolveFaints just ended the battle (the user went
-                // down too): PS still adds the `-hitcount`, after `|win|`
-                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
-                // ended check).
-                let id = self.p_ident(side, sl);
-                if let Some(l) = self.protocol.log_mut() {
-                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
-                }
-            } else {
-                pmon!(self, "-hitcount", side, sl, "|{n}");
-            }
-        }
+        let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
+        self.p_loop_hitcount(count);
         // `if (move.ohko && !targets[0].hp) this.battle.add('-ohko')`, after the
         // loop's resolveFaints, `-hitcount` and recoil; `add` has no ended check
         // (sim/battle-actions.ts hitStepMoveHitLoop).

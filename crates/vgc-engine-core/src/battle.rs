@@ -2586,9 +2586,35 @@ impl Battle {
 
     #[inline(always)]
     fn hit_loop_end(&mut self) {
+        // Weather up but suppressed: a Cloud Nine holder this loop knocked out ends it now.
+        if self.cached_weather != self.weather {
+            self.suppressor_down_at_loop_end();
+        }
         self.p_loop_end();
         if self.receiver_possible != Some(false) {
             self.faint_events();
+        }
+    }
+
+    /// The hit loop's resolveFaints runs a fainted Cloud Nine or Air Lock holder's End:
+    /// its eachEvent('WeatherChange') reaches Forecast ahead of `-hitcount`
+    /// (sim/battle.ts resolveFaints, data/abilities.ts cloudnine, forecast).
+    /// https://bulbapedia.bulbagarden.net/wiki/Cloud_Nine_(Ability)
+    #[inline(never)]
+    fn suppressor_down_at_loop_end(&mut self) {
+        let down = |m: &Pokemon| m.fainted && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK);
+        if !self.p1.any_active(down) && !self.p2.any_active(down) {
+            return;
+        }
+        self.sync_weather_terrain_cache();
+        let forecast = |m: &Pokemon| m.is_alive() && m.effective_ability_id() == data::ability_id::FORECAST;
+        if self.cached_weather == self.weather && (self.p1.any_active(forecast) || self.p2.any_active(forecast)) {
+            // After the loop's `|faint|` lines, which this prints first.
+            let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
+            self.p_loop_end();
+            self.p_tag_step(crate::protocol::step::LOOP_FAINT);
+            self.refresh_weather_formes(false);
+            self.p_loop_hitcount(count);
         }
     }
 
@@ -5596,6 +5622,20 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// [`Self::ps_hit_loop_faint_ends`] for the mons the residual took down.
+    #[cfg(feature = "ps-rng")]
+    fn ps_residual_faint_ends(&mut self, hp_before: &[[(u8, u16); 2]; 2]) {
+        let mut live = 0u8;
+        for (si, s) in hp_before.iter().enumerate() {
+            for (sl, &(_, hp)) in s.iter().enumerate() {
+                live |= u8::from(hp > 0) << (si * 2 + sl);
+            }
+        }
+        let saved = std::mem::replace(&mut self.ps_action_live, live);
+        self.ps_hit_loop_faint_ends();
+        self.ps_action_live = saved;
+    }
+
     /// `ps-rng` only: how many `random(100)` rolls PS's `secondaries` makes
     /// for a move's target-affecting secondaries (sim/battle-actions.ts:1336):
     /// one per entry of `move.secondaries` without `self` (two for the fangs
@@ -8076,6 +8116,12 @@ self.trigger_emergency_exits();
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
             self.resolve_end_of_turn();
+            // A Cloud Nine / Air Lock holder a residual took down: its End sorts the
+            // actives, itself still among them (sim/battle.ts faintMessages).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_residual_faint_ends(&hp_before);
+            }
             self.locked_move_residual();
             // `|upkeep|` (sim/battle.ts:2817) precedes the action's Update.
             self.p_upkeep();
@@ -9471,8 +9517,9 @@ self.trigger_emergency_exits();
                 }
                 // cloudnine onEnd's WeatherChange, with its abilityState.ending set
                 // (data/abilities.ts cloudnine, sim/field.ts suppressingWeather).
+                // A fainted holder's ran in faintMessages: switchIn's part is for an unfainted one.
                 if self.side(side).active_mon(actor_slot as usize)
-                    .is_some_and(|m| matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK))
+                    .is_some_and(|m| m.is_alive() && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK))
                 {
                     let saved = self.side(side).active_mon(actor_slot as usize).map_or(false, |m| m.ability_suppressed);
                     if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
