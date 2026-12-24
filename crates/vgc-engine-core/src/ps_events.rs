@@ -438,6 +438,13 @@ impl Battle {
         if !self.rng.is_ps() {
             return;
         }
+        // A Trace whose sample was Gulp Missile samples again (data/abilities.ts trace onUpdate).
+        let has = |a: u16| move |m: &crate::pokemon::Pokemon| m.effective_ability_id() == a;
+        for (side, foe) in [(SideRef::P1, SideRef::P2), (SideRef::P2, SideRef::P1)] {
+            if self.side(side).any_active(has(data::ability_id::TRACE)) && self.side(foe).any_active(has(data::ability_id::GULPMISSILE)) {
+                self.trace_seek(side);
+            }
+        }
         use crate::pokemon::VolatileKind as V;
         let gone = std::mem::take(&mut self.ps_update_gone);
         for side in [SideRef::P1, SideRef::P2] {

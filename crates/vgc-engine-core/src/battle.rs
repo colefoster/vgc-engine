@@ -8274,6 +8274,18 @@ self.trigger_emergency_exits();
     /// The Update after an action that changed an ability (Skill Swap, Entrainment,
     /// Mega Evolution): a Trace that found nothing to copy looks again.
     #[inline(never)]
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    pub(crate) fn trace_seek(&mut self, side: SideRef) {
+        for slot in 0..self.format().active_count() as u8 {
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
+            }) {
+                crate::ability::trace_update(self, side, slot);
+            }
+        }
+    }
+
     fn trace_after_ability_change(&mut self) {
         if std::mem::take(&mut self.ability_restamped) {
             self.trace_updates(&[]);

@@ -72,7 +72,9 @@ pub(crate) fn trace_update(battle: &mut Battle, side: SideRef, slot: u8) {
             Some((cands[pick.min(n_cands - 1)], cand_slots[pick.min(n_cands - 1)]))
         }
     };
-    if let Some((new_id, src)) = found {
+    // setAbility refuses a cantsuppress ability with no notrace flag (Gulp Missile): Trace
+    // goes on seeking at every Update (sim/pokemon.ts setAbility, data/abilities.ts trace).
+    if let Some((new_id, src)) = found.filter(|f| f.0 != data::ability_id::GULPMISSILE) {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.ability_override = new_id;
             m.sync_ability();
