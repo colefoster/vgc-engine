@@ -3404,6 +3404,11 @@ impl Battle {
         } else {
             deltas
         };
+        // A user's boost of its own stats runs TryBoost's sort too.
+        #[cfg(feature = "ps-rng")]
+        if (source_side, source_slot) == (target_side, target_slot) && !crate::ability::foes_all_down(self, target_side) {
+            self.ps_try_boost_ties((target_side, target_slot));
+        }
         // Mirror Armor — PS `data/abilities.ts:2612` `onTryBoost`:
         //   if (!source || target === source || effect.name === 'Mirror Armor') return;
         //   for (b in boost) if (boost[b] < 0) {

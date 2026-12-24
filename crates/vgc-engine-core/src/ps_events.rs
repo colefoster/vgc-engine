@@ -35,6 +35,7 @@ pub(crate) enum PsEvent {
     SetStatus,
     BeforeMove,
     AfterBoost,
+    TryBoost,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -275,7 +276,7 @@ impl Battle {
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // uproar's onAnySetStatus is a prefixed handler (below).
                 E::SetStatus => [(false, 0), (false, 0), (false, 0)],
-                E::BeforeMove | E::AfterBoost => [(false, 0), (false, 0), (false, 0)],
+                E::BeforeMove | E::AfterBoost | E::TryBoost => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
                     (matches!(m.semi_invuln, 1 | 2), 0),
@@ -407,6 +408,15 @@ impl Battle {
         std::mem::swap(&mut self.rng, rng);
     }
 
+    /// boost()'s runEvent('TryBoost', target) (sim/battle.ts boost): Clear Body and its
+    /// like tie with a Flower Veil of equal Speed.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_try_boost_ties(&mut self, target: (SideRef, u8)) {
+        if self.rng.is_ps() && self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            self.ps_event_ties(PsEvent::TryBoost, target, None);
+        }
+    }
+
     /// boost()'s closing runEvent('AfterBoost', target) (sim/battle.ts boost),
     /// which runs whether or not a stage moved: the target's Adrenaline Orb and
     /// each foe's Mirror Herb tie at equal Speed.
@@ -512,6 +522,16 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::AfterBoost, P::Foe) => match id {
             X::OPPORTUNIST => 0,
+            _ => return None,
+        },
+        (E::TryBoost, P::On) => match id {
+            X::GUARDDOG => 2,
+            X::BIGPECKS | X::CLEARBODY | X::FULLMETALBODY | X::HYPERCUTTER | X::ILLUMINATE | X::INNERFOCUS | X::KEENEYE
+            | X::MINDSEYE | X::MIRRORARMOR | X::OBLIVIOUS | X::OWNTEMPO | X::SCRAPPY | X::WHITESMOKE => 0,
+            _ => return None,
+        },
+        (E::TryBoost, P::Ally) => match id {
+            X::FLOWERVEIL => 0,
             _ => return None,
         },
         (E::Damage, P::Any) => match id {
