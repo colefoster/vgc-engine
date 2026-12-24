@@ -284,7 +284,8 @@ impl Battle {
 
     /// `getMaxMove`: the Max Move, or 0.
     pub fn max_move(&self, id: u16, p: P) -> u16 {
-        if id == mv::STRUGGLE {
+        // 0: Recharge, which is no move and has no Max Move.
+        if id == mv::STRUGGLE || id == 0 {
             return id;
         }
         let (k, d) = (self.p(p), self.md(id));
