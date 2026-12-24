@@ -25676,7 +25676,7 @@ self.trigger_emergency_exits();
             // (sunnyday / desolateland on a freeze; sim/pokemon.ts setStatus).
             #[cfg(feature = "ps-rng")]
             let sun_freeze = matches!(status, Status::Freeze)
-                && (matches!(self.effective_weather(), crate::weather::Weather::Sun)
+                && (matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun)
                     || self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::MAGMAARMOR));
             #[cfg(feature = "ps-rng")]
             if !sun_freeze && self.rng.is_ps() {
@@ -25734,8 +25734,9 @@ self.trigger_emergency_exits();
         }
         // Leaf Guard blanks ALL status under harsh sun (computed up front to
         // avoid borrowing `self` inside the active-mon match below).
+        // `target.effectiveWeather()`: a Utility Umbrella keeps the sun off the target.
         let leaf_guard_sun =
-            matches!(self.effective_weather(), crate::weather::Weather::Sun);
+            matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun);
         // Corrosion (Salazzle) — PS data/abilities.ts:corrosion: a poisoning
         // SOURCE ignores the target's Steel/Poison TYPE immunity (it does NOT
         // bypass ability immunity like Immunity / Pastel Veil). Computed up
