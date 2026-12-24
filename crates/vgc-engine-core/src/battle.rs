@@ -6261,7 +6261,7 @@ self.trigger_emergency_exits();
                             let _ = self.rng.ps_random_range("random_target", 0, n as u32);
                         }
                     }
-                    self.ps_get_target_draw(side, actor_slot, data::move_id::HYPERBEAM, None);
+                    self.ps_get_target_draw_with(side, actor_slot, data::move_id::HYPERBEAM, None, false);
                     self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
                     continue;
                 }
@@ -33611,7 +33611,7 @@ self.trigger_emergency_exits();
                     }
                     if last_slot_unheld {
                         // resolveAction's getActionSpeed -> getTarget for the move itself.
-                        self.ps_get_target_draw(ts, tslot, last_move_id, dec_target(last_tgt_enc));
+                        self.ps_get_target_draw_with(ts, tslot, last_move_id, dec_target(last_tgt_enc), false);
                         self.ps_get_stat_ties(ts, tslot, crate::ps_events::PsEvent::ModifySpe);
                         self.ps_instruct_unheld = last_move_id;
                     } else {
