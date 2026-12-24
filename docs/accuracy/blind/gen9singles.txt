@@ -2,10 +2,8 @@ Gen 9 singles: Showdown code that none of 2000 games and none of the scenarios r
 1718 functions are in use; 1174 places in them never ran, and 82 more are for other generations.
 calls = how often the function around it ran. "whole" = the function itself never ran.
 
-1. Ran in other rows of this game type, so it can happen (167)
+1. Ran in other rows of this generation and game type, so it can happen (106)
 sim/pokemon.ts:2091-2096  pokemon.getHealth  calls 1610967  const percentage = Math.floor(100 * this.hp / this.maxhp) || 1; shared = `${percentage}/100`; if (percentage =
-sim/pokemon.ts:1192-1193  pokemon.getSwitchRequestData  calls 1431294  const basePowerCallback = this.battle.dex.moves.get(move).basePowerCallback; return `${move}${basePowerCallbac
-sim/battle.ts:2599  battle.resolveFaints  calls 831460  return true;
 sim/battle-queue.ts:212  queue.resolveAction  calls 551532  && !action.pokemon.isSkyDropped()
 sim/battle-queue.ts:213-216  queue.resolveAction  calls 551532  actions.unshift(...this.resolveAction({ choice: "megaEvo", pokemon: action.pokemon }));
 sim/battle-queue.ts:263-264  queue.resolveAction  calls 551532  && action.move.id === "curse"
@@ -13,29 +11,9 @@ sim/battle-queue.ts:264  queue.resolveAction  calls 551532  && !action.pokemon.h
 sim/battle-queue.ts:265  queue.resolveAction  calls 551532  action.move.target = "self";
 sim/battle.ts:2783-2785  battle.runAction  calls 544927  case "megaEvo": this.actions.runMegaEvo(action.pokemon); break;
 sim/battle.ts:2838-2855  battle.runAction  calls 544927  case "revivalblessing": action.pokemon.side.pokemonLeft++; if (action.target.position < action.pokemon.side.ac
-sim/battle.ts:2898  battle.runAction  calls 544927  && isSwitch
-sim/battle.ts:2898-2899  battle.runAction  calls 544927  && !!nextAction
-sim/battle.ts:2899  battle.runAction  calls 544927  && ["switch", "instaswitch"].includes(nextAction.choice)
-sim/battle.ts:2921  battle.runAction  calls 544927  && !!nextAction
-sim/battle.ts:2921  battle.runAction  calls 544927  && ["move", "residual"].includes(nextAction.choice)
-sim/pokemon.ts:1015-1016  pokemon.getMoves  calls 517596  const basePowerCallback = this.battle.dex.moves.get(moveSlot.id).basePowerCallback; moveName += ` ${basePowerC
-sim/pokemon.ts:982  pokemon.getSemiLockedMove  calls 500672  : lockedMove
 sim/pokemon.ts:1159  pokemon.getMoveRequestData  calls 364642  data.canMegaEvo = true;
 sim/side.ts:327  side.getChoice  calls 248052  details += action.pokemon.item === "ultranecroziumz" ? ` ultra` : ` mega`;
-sim/pokemon.ts:2261  pokemon.runImmunity  calls 248015  : source
-sim/pokemon.ts:2277  pokemon.runImmunity  calls 248015  return false;
 sim/side.ts:1236-1238  side.choose  calls 232334  if (event) return error(); event = "mega"; data = data.slice(0, -5);
-sim/side.ts:1297-1299  side.choose  calls 232334  case "default": if (!this.autoChoose()) return false; break;
-sim/battle.ts:3163-3164  battle.addSplit  calls 179673  else { this.log.push("");
-sim/side.ts:567  side.chooseMove  calls 152954  moveText = 1;
-sim/side.ts:590  side.chooseMove  calls 152954  && ["", "dynamax"].includes(event)
-sim/side.ts:590  side.chooseMove  calls 152954  && request.maxMoves
-sim/side.ts:601  side.chooseMove  calls 152954  && ["", "zmove"].includes(event)
-sim/side.ts:601  side.chooseMove  calls 152954  && request.canZMove
-sim/side.ts:614-615  side.chooseMove  calls 152954  if (moveid !== "testfight") { return this.emitChoiceError(`Can't move: Your ${pokemon.name} doesn't have a mov
-sim/side.ts:622-628  side.chooseMove  calls 152954  for (const [i, move2] of request.moves.entries()) { if (move2.disabled) continue; if (i < moves.length && move
-sim/side.ts:654  side.chooseMove  calls 152954  targetLoc = 0;
-sim/side.ts:681  side.chooseMove  calls 152954  this.choice.cantUndo = true;
 sim/side.ts:704  side.chooseMove  calls 152954  this.choice.cantUndo = true;
 sim/side.ts:773  side.chooseMove  calls 152954  && !pokemon.canMegaEvo
 sim/side.ts:782  side.chooseMove  calls 152954  && this.choice.mega
@@ -44,42 +22,20 @@ sim/battle-actions.ts:340-343  actions.runMove  calls 145379  this.battle.add("c
 sim/battle.ts:1426  battle.makeRequest  calls 125387  ? `|${pickedTeamSize}`
 sim/battle-actions.ts:745  actions.hitStepTryImmunity  calls 108809  && !this.dex.getImmunity(move.status, target)
 sim/battle.ts:1787  battle.endTurn  calls 105845  continue;
-sim/battle.ts:1874-1876  battle.maybeTriggerEndlessBattleClause  calls 105845  this.add("message", `It is turn 1000. You have hit the turn limit!`); this.tie(); return true;
-sim/battle.ts:1879  battle.maybeTriggerEndlessBattleClause  calls 105845  && this.turn % 100 === 0
-sim/battle.ts:1880  battle.maybeTriggerEndlessBattleClause  calls 105845  && this.turn % 10 === 0
-sim/battle.ts:1883-1885  battle.maybeTriggerEndlessBattleClause  calls 105845  const turnsLeft = 1e3 - this.turn; const turnsLeftText = turnsLeft === 1 ? `1 turn` : `${turnsLeft} turns`; th
-sim/pokemon.ts:1433  pokemon.setSpecies  calls 105520  this.modifiedStats[statName] = stats[statName];
 sim/battle-actions.ts:832  actions.hitStepBreakProtect  calls 104756  broke = true;
-sim/battle-actions.ts:111-116  actions.switchIn  calls 79977  if (this.battle.gen >= 5) { this.battle.hint("A Pokemon can't switch between when it runs out of HP and when i
-sim/side.ts:931-940  side.chooseSwitch  calls 72648  if (this.requestState !== "switch") { return this.emitChoiceError(`Can't switch: You need to select a Pok\xE9m
 sim/side.ts:968-979  side.chooseSwitch  calls 72648  if (!targetPokemon.fainted) { return this.emitChoiceError(`Can't switch: You have to pass to a fainted Pok\xE9
-sim/battle-actions.ts:69  actions.runPursuitActivation  calls 58536  this.battle.resolveFaints({ checkWin: this.battle.gen >= 5 });
 sim/pokemon.ts:2216  pokemon.effectiveWeather  calls 43560  && sourceEffect
 sim/pokemon.ts:2216-2217  pokemon.effectiveWeather  calls 43560  && (sourceEffect.id === "megasol" || sourceEffect.effectType === "Move" || sourceEffect.effectType === "Weathe
-sim/battle-actions.ts:1933-1934  actions.canMegaEvo  calls 28590  && altForme?.isMega
-sim/battle-actions.ts:1934  actions.canMegaEvo  calls 28590  && altForme?.requiredMove
-sim/battle-actions.ts:1985  actions.canTerastallize  calls 28590  return null;
-sim/battle.ts:2088-2091  battle.boost  calls 26004  case "bellydrum2": this.add(msg, target, boostName, boostBy, "[silent]"); this.hint("In Gen 2, Belly Drum boos
 sim/battle.ts:2112  battle.boost  calls 26004  this.add(msg, target, boostName, boostBy);
-sim/battle.ts:3201-3204  battle.attrLastMove  calls 21448  if (args.includes("[still]")) { this.log.splice(this.lastMoveLine, 1); this.lastMoveLine = -1; return;
 sim/pokemon.ts:2174  pokemon.isGrounded  calls 15709  return true;
-sim/battle.ts:2306  battle.heal  calls 10937  return false;
 data/abilities.ts:2171-2172  ability insomnia.onUpdate  calls 10844  this.add("-activate", pokemon, "ability: Insomnia"); pokemon.cureStatus();
 data/items.ts:3936  item mentalherb.onUpdate  calls 4205  && secondCondition === "attract"
 data/items.ts:3937  item mentalherb.onUpdate  calls 4205  this.add("-end", pokemon, "move: Attract", "[from] item: Mental Herb");
 data/abilities.ts:2371-2372  ability limber.onUpdate  calls 3583  this.add("-activate", pokemon, "ability: Limber"); pokemon.cureStatus();
-sim/battle.ts:2025-2036  battle.runPickTeam  calls 3366  if (this.ruleTable.pickedTeamSize) { this.add("clearpoke"); for (const pokemon of this.getAllPokemon()) { cons
-sim/battle.ts:1994-1996  battle.start  calls 3366  const plural = format.customRules.length === 1 ? "" : "s"; const open = format.customRules.length <= 5 ? " ope
-sim/battle.ts:2002  battle.start  calls 3366  this.turnLoop();
 sim/pokemon.ts:1632  pokemon.tryTrap  calls 2439  && isHidden
-sim/pokemon.ts:1699  pokemon.cureStatus  calls 1881  ? "[silent]"
-sim/pokemon.ts:1701  pokemon.cureStatus  calls 1881  this.battle.add("-end", this, "Nightmare", "[silent]");
 data/abilities.ts:4686-4687  ability sturdy.onTryHit  calls 1654  this.add("-immune", pokemon, "[from] ability: Sturdy"); return null;
-sim/battle.ts:2284-2286  battle.directDamage  calls 1632  case "confusion": this.add("-damage", target, target.getHealth, "[from] confusion"); break;
 data/moves.ts:19328-19329  move thief.onAfterHit  calls 1022  target.item = yourItem.id; return;
-sim/battle.ts:3394  battle.getOverflowedTurnCount  calls 995  : this.turn - 1
 data/moves.ts:5749  move fling.onPrepareHit  calls 804  return false;
-data/conditions.ts:250  condition partiallytrapped.onTrapPokemon  calls 730  || gmaxEffect
 data/moves.ts:14126-14130  move psychicterrain.condition.onTryHit  calls 689  const baseMove = this.dex.moves.get(effect.id); if (baseMove.priority > 0) { this.hint("Psychic Terrain doesn'
 data/conditions.ts:334-335  condition choicelock.onBeforeMove  calls 669  pokemon.removeVolatile("choicelock"); return;
 data/conditions.ts:329  condition choicelock.onStart  calls 568  return false;
@@ -90,12 +46,10 @@ sim/pokemon.ts:1965  pokemon.setAbility  calls 523  || this.battle.gen <= 4
 data/moves.ts:20245-20246  move uproar.condition.onResidual  calls 516  target.removeVolatile("uproar"); return;
 data/items.ts:4191  item mirrorherb.onAnySwitchIn  calls 506  this.effectState.target.useItem();
 data/items.ts:4039-4040  item metronome.condition.onTryMove  calls 493  else { this.effectState.numConsecutive++;
-data/moves.ts:15399  move rollout.onModifyMove  calls 457  pokemon.lastMoveTargetLoc = pokemon.getLocOf(target);
 data/moves.ts:7694  move grassyterrain.condition.durationCallback  calls 409  return 8;
 data/moves.ts:4533-4534  move electricterrain.condition.onTryAddVolatile  calls 363  this.add("-activate", target, "move: Electric Terrain"); return null;
 data/conditions.ts:706  condition snowscape.durationCallback  calls 354  return 8;
 data/moves.ts:4518  move electricterrain.condition.durationCallback  calls 309  return 8;
-sim/pokemon.ts:1276-1280  pokemon.copyVolatileFrom  calls 301  delete pokemon.volatiles[i].linkedPokemon; delete pokemon.volatiles[i].linkedStatus; for (const linkedPoke of 
 data/items.ts:2774-2780  item habanberry.onSourceModifyDamage  calls 282  const hitSub = target.volatiles["substitute"] && !move.flags["bypasssub"] && !(move.infiltrates && this.gen >=
 data/abilities.ts:374  ability battlebond.onModifyMove  calls 232  && attacker.species.name === "Greninja-Ash"
 data/moves.ts:16981-16982  move smackdown.condition.onStart  calls 229  applies = true; delete pokemon.volatiles["magnetrise"];
@@ -107,15 +61,10 @@ data/moves.ts:7788-7790  move gravity.condition.onFieldStart  calls 208  applies
 data/moves.ts:7810  move gravity.condition.onFieldStart  calls 208  this.add("-activate", pokemon, "move: Gravity");
 data/abilities.ts:2979  ability noguard.onAnyAccuracy  calls 193  return accuracy;
 data/abilities.ts:4808-4811  ability sweetveil.onAllyTryAddVolatile  calls 171  this.debug("Sweet Veil blocking yawn"); const effectHolder = this.effectState.target; this.add("-block", targe
-sim/battle.ts:3147  battle.hint  calls 152  ? `${side.id}|${hint}`
-sim/battle.ts:3150  battle.hint  calls 152  this.addSplit(side.id, ["-hint", hint]);
-sim/battle.ts:3155  battle.hint  calls 152  this.hints.add(side ? `${side.id}|${hint}` : hint);
 data/abilities.ts:996  ability disguise.onEffectiveness  calls 139  && !move.flags["bypasssub"]
 data/abilities.ts:996  ability disguise.onEffectiveness  calls 139  && !(move.infiltrates && this.gen >= 6)
 data/moves.ts:3461  move defog.onHit  calls 137  || move.infiltrates
 data/moves.ts:12010  move mirrorcoat.onTry  calls 132  return false;
-sim/side.ts:524  side.emitChoiceError  calls 101  : null
-sim/side.ts:525  side.emitChoiceError  calls 101  : "Invalid"
 data/moves.ts:18667  move switcheroo.onHit  calls 98  target.item = yourItem.id;
 data/moves.ts:14720  move rapidspin.onAfterHit  calls 90  pokemon.removeVolatile("partiallytrapped");
 data/abilities.ts:3302  ability pixilate.onModifyType  calls 86  || this.activeMove?.isMax
@@ -123,12 +72,7 @@ data/moves.ts:18191  move strengthsap.onHit  calls 84  return false;
 data/abilities.ts:218  ability armortail.onFoeTryMove  calls 53  && !targetAllExceptions.includes(move.id)
 sim/pokemon.ts:1294  pokemon.transformInto  calls 53  && this.battle.gen >= 5
 sim/pokemon.ts:1295  pokemon.transformInto  calls 53  && this.battle.gen >= 2
-sim/pokemon.ts:1295  pokemon.transformInto  calls 53  && this.battle.gen >= 5
 sim/pokemon.ts:1300  pokemon.transformInto  calls 53  return false;
-sim/pokemon.ts:1324  pokemon.transformInto  calls 53  this.modifiedStats[statName] = pokemon.modifiedStats[statName];
-sim/pokemon.ts:1327  pokemon.transformInto  calls 53  : pokemon.hpType
-sim/pokemon.ts:1328  pokemon.transformInto  calls 53  : pokemon.hpPower
-sim/pokemon.ts:1341  pokemon.transformInto  calls 53  : this.battle.calculatePP(move, this.ppUps[i] || 0)
 data/moves.ts:12300  move morningsun.onHit  calls 49  case "sunnyday":
 data/moves.ts:12301-12303  move morningsun.onHit  calls 49  case "desolateland": factor = 0.667; break;
 data/moves.ts:12304  move morningsun.onHit  calls 49  case "raindance":
@@ -152,8 +96,6 @@ data/moves.ts:10755  move magicpowder.onHit  calls 2  return false;
 data/moves.ts:15147  move risingvoltage.basePowerCallback  calls 2  && target.isGrounded()
 data/moves.ts:15148-15149  move risingvoltage.basePowerCallback  calls 2  if (!source.isAlly(target)) this.hint(`${move.name}'s BP doubled on grounded target.`); return move.basePower 
 data/moves.ts:17383  move sparklingaria.onAfterMove  calls 2  || numberTargets > 1
-sim/battle-queue.ts:347  queue.cancelMove  calls 2  && action.pokemon === pokemon
-sim/battle-queue.ts:348-349  queue.cancelMove  calls 2  this.list.splice(i, 1); return true;
 data/moves.ts:3081-3084  move courtchange.onHitField  calls 1  if (!sideConditions.includes(id)) continue; targetTemp[id] = targetSideConditions[id]; delete targetSideCondit
 data/moves.ts:3091-3092  move courtchange.onHitField  calls 1  sourceSideConditions[id] = targetTemp[id]; sourceSideConditions[id].target = source.side;
 data/moves.ts:3095  move courtchange.onHitField  calls 1  return false;
@@ -166,12 +108,9 @@ data/items.ts:4193-4195  item mirrorherb.onAnyAfterMega  whole  onAnyAfterMega()
 data/items.ts:7689-7701  item whiteherb.fling.effect  whole  effect(pokemon) { let activate = false; const boosts = {}; let i; for (i in pokemon.boosts) { if (pokemon.boos
 data/items.ts:7722-7723  item whiteherb.onAnyAfterMega  whole  onAnyAfterMega() { this.effect.onStart.call(this, this.effectState.target);
 data/moves.ts:14724-14736  move rapidspin.onAfterSubDamage  whole  onAfterSubDamage(damage, target, pokemon, move) { if (!move.hasSheerForce) { if (pokemon.hp && pokemon.removeV
-sim/pokemon.ts:721-724  pokemon.getMoveSlot  whole  getMoveSlot(slotIndex) { if (slotIndex < 0 || slotIndex >= this.moveSlots.length) return null; return this.mov
 sim/battle-queue.ts:301-304  queue.changeAction  whole  changeAction(pokemon, action) { this.cancelAction(pokemon); if (!action.pokemon) action.pokemon = pokemon; thi
-sim/side.ts:1366-1384  side.autoChoose  whole  autoChoose() { if (this.requestState === "teampreview") { if (!this.isChoiceDone()) this.chooseTeam(); } else 
-sim/side.ts:506-511  side.send  whole  send(...parts) { const sideUpdate = "|" + parts.map((part) => { if (typeof part !== "function") return part; r
 
-2. Moves, abilities, items and conditions: no row has run it (376)
+2. Moves, abilities, items and conditions: no row of this generation and game type has run it (378)
 data/conditions.ts:860  condition arceus.onType  calls 33946  && this.gen >= 8
 data/conditions.ts:860  condition arceus.onType  calls 33946  return types;
 data/abilities.ts:3147-3148  ability owntempo.onUpdate  calls 17543  this.add("-activate", pokemon, "ability: Own Tempo"); pokemon.removeVolatile("confusion");
@@ -222,6 +161,7 @@ data/moves.ts:5757  move fling.onPrepareHit  calls 804  this.singleEvent("EatIte
 data/abilities.ts:4944  ability telepathy.onTryHit  calls 781  && move.category !== "Status"
 data/abilities.ts:4945-4946  ability telepathy.onTryHit  calls 781  this.add("-activate", target, "ability: Telepathy"); return null;
 data/moves.ts:20235  move uproar.onTryHit  calls 737  foeActive.cureStatus();
+data/conditions.ts:250  condition partiallytrapped.onTrapPokemon  calls 730  || gmaxEffect
 data/moves.ts:3283  move curse.onModifyMove  calls 702  move.target = "randomNormal";
 data/conditions.ts:342-346  condition choicelock.onBeforeMove  calls 669  this.addMove("move", pokemon, move.name); this.attrLastMove("[still]"); this.debug("Disabled by Choice item lo
 data/moves.ts:7573-7575  move grassknot.onTryHit  calls 628  this.add("-fail", source, "move: Grass Knot", "[from] Dynamax"); this.attrLastMove("[still]"); return null;
@@ -232,6 +172,7 @@ data/abilities.ts:2084  ability illusion.onEnd  calls 499  this.hint("Illusion L
 data/abilities.ts:2488-2489  ability magician.onAfterMoveSecondarySelf  calls 485  pokemon.item = yourItem.id; continue;
 data/abilities.ts:4249  ability shieldsdown.onStart  calls 476  pokemon.formeChange(pokemon.set.species);
 data/moves.ts:15409-15411  move rollout.onAfterMove  calls 457  source.addVolatile("rolloutstorage"); source.volatiles["rolloutstorage"].contactHitCount = rolloutData.contact
+data/moves.ts:15399  move rollout.onModifyMove  calls 457  pokemon.lastMoveTargetLoc = pokemon.getLocOf(target);
 data/moves.ts:20740  move weatherball.onModifyMove  calls 454  case "hail":
 data/moves.ts:20721  move weatherball.onModifyType  calls 454  case "hail":
 data/items.ts:1261  item custapberry.onFractionalPriority  calls 453  && pokemon.abilityState.gluttony
@@ -549,7 +490,68 @@ data/moves.ts:20581-20588  move waterpledge.condition.onModifyMove  whole  onMod
 data/moves.ts:20578-20579  move waterpledge.condition.onSideEnd  whole  onSideEnd(targetSide) { this.add("-sideend", targetSide, "Water Pledge");
 data/moves.ts:20573-20574  move waterpledge.condition.onSideStart  whole  onSideStart(targetSide) { this.add("-sidestart", targetSide, "Water Pledge");
 
-3. The simulator, other conditions and errors: no row of this game type has run it (631)
+3. The simulator: ran in other generations, some of it for things this one does not have (59)
+sim/pokemon.ts:1192-1193  pokemon.getSwitchRequestData  calls 1431294  const basePowerCallback = this.battle.dex.moves.get(move).basePowerCallback; return `${move}${basePowerCallbac
+sim/battle.ts:2599  battle.resolveFaints  calls 831460  return true;
+sim/battle.ts:2898  battle.runAction  calls 544927  && isSwitch
+sim/battle.ts:2898-2899  battle.runAction  calls 544927  && !!nextAction
+sim/battle.ts:2899  battle.runAction  calls 544927  && ["switch", "instaswitch"].includes(nextAction.choice)
+sim/battle.ts:2921  battle.runAction  calls 544927  && !!nextAction
+sim/battle.ts:2921  battle.runAction  calls 544927  && ["move", "residual"].includes(nextAction.choice)
+sim/pokemon.ts:1015-1016  pokemon.getMoves  calls 517596  const basePowerCallback = this.battle.dex.moves.get(moveSlot.id).basePowerCallback; moveName += ` ${basePowerC
+sim/pokemon.ts:982  pokemon.getSemiLockedMove  calls 500672  : lockedMove
+sim/pokemon.ts:2261  pokemon.runImmunity  calls 248015  : source
+sim/pokemon.ts:2277  pokemon.runImmunity  calls 248015  return false;
+sim/side.ts:1297-1299  side.choose  calls 232334  case "default": if (!this.autoChoose()) return false; break;
+sim/battle.ts:3163-3164  battle.addSplit  calls 179673  else { this.log.push("");
+sim/side.ts:567  side.chooseMove  calls 152954  moveText = 1;
+sim/side.ts:590  side.chooseMove  calls 152954  && ["", "dynamax"].includes(event)
+sim/side.ts:590  side.chooseMove  calls 152954  && request.maxMoves
+sim/side.ts:601  side.chooseMove  calls 152954  && ["", "zmove"].includes(event)
+sim/side.ts:601  side.chooseMove  calls 152954  && request.canZMove
+sim/side.ts:614-615  side.chooseMove  calls 152954  if (moveid !== "testfight") { return this.emitChoiceError(`Can't move: Your ${pokemon.name} doesn't have a mov
+sim/side.ts:622-628  side.chooseMove  calls 152954  for (const [i, move2] of request.moves.entries()) { if (move2.disabled) continue; if (i < moves.length && move
+sim/side.ts:654  side.chooseMove  calls 152954  targetLoc = 0;
+sim/side.ts:681  side.chooseMove  calls 152954  this.choice.cantUndo = true;
+sim/battle.ts:1874-1876  battle.maybeTriggerEndlessBattleClause  calls 105845  this.add("message", `It is turn 1000. You have hit the turn limit!`); this.tie(); return true;
+sim/battle.ts:1879  battle.maybeTriggerEndlessBattleClause  calls 105845  && this.turn % 100 === 0
+sim/battle.ts:1880  battle.maybeTriggerEndlessBattleClause  calls 105845  && this.turn % 10 === 0
+sim/battle.ts:1883-1885  battle.maybeTriggerEndlessBattleClause  calls 105845  const turnsLeft = 1e3 - this.turn; const turnsLeftText = turnsLeft === 1 ? `1 turn` : `${turnsLeft} turns`; th
+sim/pokemon.ts:1433  pokemon.setSpecies  calls 105520  this.modifiedStats[statName] = stats[statName];
+sim/battle-actions.ts:111-116  actions.switchIn  calls 79977  if (this.battle.gen >= 5) { this.battle.hint("A Pokemon can't switch between when it runs out of HP and when i
+sim/side.ts:931-940  side.chooseSwitch  calls 72648  if (this.requestState !== "switch") { return this.emitChoiceError(`Can't switch: You need to select a Pok\xE9m
+sim/battle-actions.ts:69  actions.runPursuitActivation  calls 58536  this.battle.resolveFaints({ checkWin: this.battle.gen >= 5 });
+sim/battle-actions.ts:1933-1934  actions.canMegaEvo  calls 28590  && altForme?.isMega
+sim/battle-actions.ts:1934  actions.canMegaEvo  calls 28590  && altForme?.requiredMove
+sim/battle-actions.ts:1985  actions.canTerastallize  calls 28590  return null;
+sim/battle.ts:2088-2091  battle.boost  calls 26004  case "bellydrum2": this.add(msg, target, boostName, boostBy, "[silent]"); this.hint("In Gen 2, Belly Drum boos
+sim/battle.ts:3201-3204  battle.attrLastMove  calls 21448  if (args.includes("[still]")) { this.log.splice(this.lastMoveLine, 1); this.lastMoveLine = -1; return;
+sim/battle.ts:2306  battle.heal  calls 10937  return false;
+sim/battle.ts:2025-2036  battle.runPickTeam  calls 3366  if (this.ruleTable.pickedTeamSize) { this.add("clearpoke"); for (const pokemon of this.getAllPokemon()) { cons
+sim/battle.ts:1994-1996  battle.start  calls 3366  const plural = format.customRules.length === 1 ? "" : "s"; const open = format.customRules.length <= 5 ? " ope
+sim/battle.ts:2002  battle.start  calls 3366  this.turnLoop();
+sim/pokemon.ts:1699  pokemon.cureStatus  calls 1881  ? "[silent]"
+sim/pokemon.ts:1701  pokemon.cureStatus  calls 1881  this.battle.add("-end", this, "Nightmare", "[silent]");
+sim/battle.ts:2284-2286  battle.directDamage  calls 1632  case "confusion": this.add("-damage", target, target.getHealth, "[from] confusion"); break;
+sim/battle.ts:3394  battle.getOverflowedTurnCount  calls 995  : this.turn - 1
+sim/pokemon.ts:1276-1280  pokemon.copyVolatileFrom  calls 301  delete pokemon.volatiles[i].linkedPokemon; delete pokemon.volatiles[i].linkedStatus; for (const linkedPoke of 
+sim/battle.ts:3147  battle.hint  calls 152  ? `${side.id}|${hint}`
+sim/battle.ts:3150  battle.hint  calls 152  this.addSplit(side.id, ["-hint", hint]);
+sim/battle.ts:3155  battle.hint  calls 152  this.hints.add(side ? `${side.id}|${hint}` : hint);
+sim/side.ts:524  side.emitChoiceError  calls 101  : null
+sim/side.ts:525  side.emitChoiceError  calls 101  : "Invalid"
+sim/pokemon.ts:1295  pokemon.transformInto  calls 53  && this.battle.gen >= 5
+sim/pokemon.ts:1324  pokemon.transformInto  calls 53  this.modifiedStats[statName] = pokemon.modifiedStats[statName];
+sim/pokemon.ts:1327  pokemon.transformInto  calls 53  : pokemon.hpType
+sim/pokemon.ts:1328  pokemon.transformInto  calls 53  : pokemon.hpPower
+sim/pokemon.ts:1341  pokemon.transformInto  calls 53  : this.battle.calculatePP(move, this.ppUps[i] || 0)
+sim/battle-queue.ts:347  queue.cancelMove  calls 2  && action.pokemon === pokemon
+sim/battle-queue.ts:348-349  queue.cancelMove  calls 2  this.list.splice(i, 1); return true;
+sim/pokemon.ts:721-724  pokemon.getMoveSlot  whole  getMoveSlot(slotIndex) { if (slotIndex < 0 || slotIndex >= this.moveSlots.length) return null; return this.mov
+sim/side.ts:1366-1384  side.autoChoose  whole  autoChoose() { if (this.requestState === "teampreview") { if (!this.isChoiceDone()) this.chooseTeam(); } else 
+sim/side.ts:506-511  side.send  whole  send(...parts) { const sideUpdate = "|" + parts.map((part) => { if (typeof part !== "function") return part; r
+
+4. The simulator, other conditions and errors: no row of this game type has run it (631)
 sim/battle.ts:1159  battle.findPokemonEventHandlers  calls 57179898  end()
 sim/side.ts:400  side.activeTeam  calls 21085536  return this.battle.sides[this.n % 2].active.concat(this.battle.sides[this.n % 2 + 2].active);
 sim/battle.ts:1216  battle.findFieldEventHandlers  calls 12773368  ? null

@@ -62,7 +62,7 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
   opened with its attempt number.
 - After a final that failed, was read or never finished, the next needs a newer engine commit whose code differs
   (`lib/rust.js`: comments, tests and white space do not count), on which one of the games the last final missed now
-  matches (`batch` replays them, on the Mac), and before it a development batch of 20,000 games on that engine with at most 12 misses.
+  matches, and before it a development batch of 20,000 games on that engine with at most 12 misses.
 - A final that broke or was cut off can be finished: `finish BATCH` plays the same games on the same engine.
 - A final that passed can be played again on its engine once the tool, the pool or Showdown's build has changed. Then all
   finals on that engine have to pass.
@@ -70,8 +70,14 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 - The keys of its games hold a salt drawn when its range is taken, so nobody can play them before.
 - Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`. They
   refuse a final that did not fail, unless `--give-up-final`.
-- A development batch can be voided, but a bad one still counts against a row that passed, and the scoreboard lists it with
-  the reason.
+- For that, scoring a final keeps up to 50 of its missed games, sealed, in `.git/allgens/finals/`, and `batch` replays
+  them on the Mac. With `--where unraid` it needs a Mac build of the same commit too. Timeouts and errors of the tool are
+  played once more when the final is played, and are kept only if they miss again. If nothing is left to replay, another
+  final needs `reopen FINAL --why CAUSE --approved-by NAME`. The scoreboard shows it.
+- A final that was cut off has to be finished before there is another, also when it was read.
+- A bad development batch counts against a row that passed until a full clean one follows it, on an engine that has the bad
+  one's changes. Voiding it does not help; the scoreboard lists it with the reason. For a branch that was given up there is
+  `dismiss BATCH --why TEXT --approved-by NAME`, which ends when an engine with those changes is used again.
 
 ## Rows
 
@@ -166,9 +172,11 @@ come from V8's block coverage of Showdown's build (`lib/lines.js`), so half a co
 Only code that the row's battles use is listed: the handlers of its legal moves, abilities and items, its conditions and
 rules, and the simulator as its mod left it. Code behind a check for another generation is left out.
 
-The order is by how likely the place can be reached: first what other rows of the same game type did run, then moves,
-abilities, items and conditions, then the simulator's own code that nobody ran, which is often impossible. Within each, the
-places whose function ran most often come first.
+The order is by how likely the place can be reached: first what other rows of the same generation and game type did
+run, then moves, abilities, items and conditions, then the simulator's own code that ran in other generations (often for
+things this one does not have), then what nobody ran. Within each, the
+places whose function ran most often come first. Being on the list means not reached so far. It does not mean that a place
+can't be reached, however many games were aimed at it.
 
 Scored batches add to the counts by themselves, in `.git/allgens/lines/`, which every worktree shares. A probe does not.
 More games, on Showdown alone, and recorded ones:

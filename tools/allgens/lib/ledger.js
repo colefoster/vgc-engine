@@ -149,6 +149,21 @@ function voided(batch, why) {
 		append({ event: 'void', batch, why });
 	});
 }
+/** What someone decided about a batch: { why, by }, kept in the ledger and shown on the scoreboard. */
+function decided(event, batch, { why, by }, check) {
+	if (!why || !by) throw new Error(`${event} needs --why and --approved-by`);
+	locked(append => {
+		const b = batches().find(x => x.batch === batch);
+		const no = b ? check(b) : `no batch ${batch}`;
+		if (no) throw new Error(no);
+		append({ event, batch, [event]: { why, by, at: new Date().toISOString() } });
+	});
+}
+/** Lets another final follow one that only had misses no game can show a fix for. */
+const reopen = (batch, words) => decided('reopened', batch, words, b => (b.space !== 'final' || !b.scored || state(b) === 'passed' ? `${batch} is not a final that was scored and did not pass`
+	: (b.missed || []).length ? `${batch} missed games that can be replayed: one of them has to match` : null));
+/** Leaves a bad development batch on an abandoned branch out of a row's verdict. */
+const dismiss = (batch, words) => decided('dismissed', batch, words, b => (b.space !== 'dev' || !b.scored ? `${batch} is not a development batch with a score` : null));
 const failed = (batch, why) => locked(append => append({ event: 'failed', batch, failed: `${why}`.slice(0, 300) }));
 /** The newest result of the full test suite, by engine commit. */
 const tests = () => Object.fromEntries(events().filter(e => e.event === 'tests').map(e => [e.engine, e]));
@@ -157,4 +172,4 @@ const tested = result => locked(append => append({ event: 'tests', ...result }))
 /** The keys of a batch's games start with this; the game's number follows. */
 const prefix = b => [b.row, b.space, b.part, ...(b.salt ? [b.salt] : []), ''].join('|');
 
-module.exports = { batches, failed, file, locked, markRead, open, PARTS, prefix, scored, tested, tests, voided };
+module.exports = { batches, dismiss, failed, file, locked, markRead, open, PARTS, prefix, reopen, scored, tested, tests, voided };

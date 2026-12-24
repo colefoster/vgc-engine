@@ -2,7 +2,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { ALLOWED, finalsOf, misses, NEED, verdict } = require('./finals.js');
+const { abandoned, ALLOWED, finalsOf, misses, NEED, verdict } = require('./finals.js');
 const { batches, PARTS, tests } = require('./ledger.js');
 const { loadPool } = require('./pool.js');
 const { DIST_SHA, PIN } = require('./ps.js');
@@ -70,12 +70,14 @@ function write() {
 		const { state, why } = verdict({ all, row: row.id, parts: PARTS, scenarios: t, tests: suite, current });
 		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}` : `none of ${t.all.length}`;
 		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
-		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? `game ${b.fixes.game} of ${b.fixes.batch}` : ''} |`);
+		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''}${b.reopened ? `; another was approved by ${cell(b.reopened.by)}: ${cell(b.reopened.why)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? `game ${b.fixes.game} of ${b.fixes.batch}` : ''} |`);
 		causes.push(`| ${row.label} | ${parts.map(p => ((p.dev || {}).causes || []).slice(0, 3).map(([k, n]) => `${cell(k)}: ${n}`).join('; ')).join(' | ')} |`);
 		PARTS.forEach((p, i) => { if (shown[i]) coverage.push(`| ${row.label} | ${p} | ${ofLegal(shown[i].coverage)} | ${special(shown[i])} |`); });
 	}
 	const formats = ['', '## Formats', '', 'The exact `formatid` of each row, with Showdown custom rules after `@@@`. `tools/allgens/README.md` says why each was chosen.', '', '| Row | Format |', '|---|---|', ...rows.map(r => `| ${r.label} | \`${r.format}\` |`)];
 	if (voids.length) finals.push('', '## Voided batches', '', 'Development batches that were voided. A bad one still counts against a row that passed.', '', '| Batch | Engine | Misses | Voided | Why |', '|---|---|---:|---|---|', ...voids);
+	const dismissed = all.filter(b => b.dismissed).map(b => `| ${b.batch} | ${short(b.engine)} | ${misses(b)} of ${b.count} | ${b.dismissed.at.slice(0, 10)} | ${cell(b.dismissed.by)} | ${cell(b.dismissed.why)} | ${abandoned(all, b) ? 'yes' : 'no: its changes are in use again'} |`);
+	if (dismissed.length) finals.push('', '## Dismissed batches', '', 'Bad development batches on branches that were given up. They do not count against a row, until an engine with their changes is used again.', '', '| Batch | Engine | Misses | Dismissed | By | Why | In force |', '|---|---|---:|---|---|---|---|', ...dismissed);
 	fs.mkdirSync(DOCS, { recursive: true });
 	fs.writeFileSync(FILE, `${[...lines, ...finals, ...causes, ...coverage, ...formats].join('\n')}\n`);
 	console.log(FILE);
