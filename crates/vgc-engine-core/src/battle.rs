@@ -18382,6 +18382,22 @@ self.trigger_emergency_exits();
                     && self.force_switch_flags.iter().flatten().any(|&f| f)))
         {
             self.ps_loop_hits = 1;
+            // gotAttacked: the target's type is known again (sim/battle.ts endTurn, getLastAttackedBy).
+            if !matches!(m.target, 1 | 3 | 7) {
+                for side in [SideRef::P1, SideRef::P2] {
+                    for slot in 0..self.format().active_count() as u8 {
+                        let hit = match (m.target, target) {
+                            (5, _) => (side, slot) != (actor_side, actor_slot),
+                            (6, _) => side != actor_side,
+                            (_, Some(t)) => (side, slot) != (actor_side, actor_slot) && (t.side, t.slot) == (side, slot),
+                            (_, None) => side != actor_side && self.format().active_count() == 1,
+                        };
+                        if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize).filter(|_| hit) {
+                            t.type_unknown = false;
+                        }
+                    }
+                }
+            }
             // Its closing Update follows a win its user's own faint gave (Curse, Memento).
             if let Some(l) = self.protocol.log_mut() {
                 l.status_loop = true;
