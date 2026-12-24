@@ -14716,6 +14716,9 @@ self.trigger_emergency_exits();
                         let heal = (ally.stats.hp / 2).max(1);
                         ally.current_hp = ally.current_hp.saturating_add(heal).min(ally.stats.hp);
                     }
+                    // Not a Status move: its Hit event breaks the ally's Focus Punch, healed
+                    // or not (data/moves.ts focuspunch onHit).
+                    ally.lost_focus = true;
                 }
                 if self.side(tside).active_mon(tslot as usize).is_some_and(|a| a.current_hp != before) {
                     self.p_heal(tside, tslot, "");
@@ -14787,6 +14790,7 @@ self.trigger_emergency_exits();
                     if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
                         let heal = ((t.stats.hp + 2) / 4).max(1);
                         t.current_hp = t.current_hp.saturating_add(heal).min(t.stats.hp);
+                        t.lost_focus = true;
                     }
                     self.p_heal(tside, tslot, "");
                     self.zero_hit_this_move = true;
