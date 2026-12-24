@@ -863,11 +863,11 @@ fn fast_key(b: &Battle) -> u64 {
     w.u8(b.weather_turns);
     w.u8(b.primal_weather_src);
     // Retaliate reads whether an ally fainted last turn.
-    for (side, seen) in [(&b.p1, b.fainted_seen[0]), (&b.p2, b.fainted_seen[1])] {
+    for (tag, side, seen) in [(1, &b.p1, b.fainted_seen[0]), (2, &b.p2, b.fainted_seen[1])] {
         if side.total_fainted() > seen
             && side.team.iter().any(|m| m.is_alive() && m.moves.contains(&crate::data::move_id::RETALIATE))
         {
-            w.bool(true);
+            w.u8(tag);
         }
     }
     w.u8(b.terrain as u8);
