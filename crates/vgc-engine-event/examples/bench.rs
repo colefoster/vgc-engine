@@ -108,8 +108,8 @@ fn pick(b: &mut Battle, s: u8, r: &mut Rnd) {
     let q = b.sides[s as usize].move_req[0];
     let ok = q.list().iter().filter(|m| !m.disabled).count();
     let k = r.n(ok.max(1));
-    let f = move |q: &MoveReq| q.list().iter().enumerate().filter(|m| !m.1.disabled).nth(k).map(|m| m.0);
-    b.choose_move(s, Some(&f), 0).expect("a legal move");
+    let f = move |q: &MoveReq| q.list().iter().enumerate().filter(|m| !m.1.disabled).nth(k).map(|m| (m.0, vgc_engine_event::state::Extra::None, false));
+    b.choose_move(s, Some(&f), 0, vgc_engine_event::state::Extra::None).expect("a legal move");
 }
 
 fn main() {
