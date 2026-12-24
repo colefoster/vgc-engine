@@ -23941,6 +23941,10 @@ self.trigger_emergency_exits();
         }
         let breaks = self.side(us).active_mon(uslot as usize)
             .is_some_and(|a| matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze"));
+        // These are all status moves: a Mycelium Might user's goes through too, and
+        // Own Tempo's onUpdate then ends it (data/abilities.ts myceliummight, owntempo).
+        let breaks = breaks || self.side(us).active_mon(uslot as usize)
+            .is_some_and(|a| a.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
         let tempo = t.effective_ability_id() == data::ability_id::OWNTEMPO && !breaks;
         let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0;
         let guarded = self.side(ts).conditions.safeguard_turns > 0
