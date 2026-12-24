@@ -25436,19 +25436,8 @@ self.trigger_emergency_exits();
     #[cfg(feature = "ps-rng")]
     #[inline(never)]
     fn requeue_fractional(&mut self, ts: SideRef, tslot: u8, mid: u16) {
-        let quick = self.requeue_quick_roll(ts, tslot, mid);
-        if quick || crate::order::fractional_key(self, ts, tslot, mid, false) != -1 {
-            return;
-        }
-        let ate = self.side_mut(ts).active_mon_mut(tslot as usize).is_some_and(|m| {
-            let custap = m.item_id == data::item_id::CUSTAPBERRY;
-            if custap {
-                m.consume_item();
-            }
-            custap
-        });
-        if ate {
-            crate::ability::on_item_consumed(self, ts, tslot);
+        if !self.requeue_quick_roll(ts, tslot, mid) {
+            crate::item::eat_custap(self, ts, tslot, mid);
         }
     }
 
