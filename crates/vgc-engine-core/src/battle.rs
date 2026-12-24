@@ -10522,6 +10522,11 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        // fieldEvent's faintMessages follow each handler: this one's `|faint|` comes before
+        // a slower newcomer's hazards or ability (sim/battle.ts fieldEvent).
+        if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| !m.is_alive()) {
+            self.faint_forme_cleanup();
+        }
     }
 
     /// Toxic Spikes poison on switch-in. PS data/moves.ts:toxicspikes
