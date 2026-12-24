@@ -481,7 +481,7 @@ impl Battle {
     pub fn take_item(&mut self, p: P, source: P) -> u16 {
         let k = *self.p(p);
         let source = if source == NONE { p } else { source };
-        if k.item == 0 || !k.is_active || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
+        if k.item == 0 || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
             return 0;
         }
         let item = Eff::it(k.item);
