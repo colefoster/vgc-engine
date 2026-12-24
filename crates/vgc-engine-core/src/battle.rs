@@ -37307,6 +37307,12 @@ fn pressure_extra_pp(
                 .find(|&id| id != u16::MAX && battle.moves()[id as usize].slug == m.slug)
                 .unwrap_or(data::move_id::STRUGGLE);
             match battle.final_single_target(actor_side, actor_slot, move_id, attacker, m, chosen) {
+                // Dragon Darts' two targets both count (sim/pokemon.ts getSmartTargets),
+                // unless a Follow Me drew it.
+                Some((side, slot)) if side == opp && m.slug == "dragondarts" && active_n > 1
+                    && !battle.side(opp).active_mon(slot as usize).is_some_and(|d| {
+                        d.redirecting_this_turn() && !(d.redirecting_is_powder() && battle.target_is_powder_immune(actor_side, actor_slot))
+                    }) => count_listed(),
                 Some((side, slot)) => (side == opp && is_pressure_foe(slot as usize)) as u8,
                 None => 0,
             }
