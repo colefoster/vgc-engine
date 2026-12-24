@@ -23345,7 +23345,15 @@ self.trigger_emergency_exits();
             // getTypes includes Forest's Curse's added Grass (sim/pokemon.ts).
             data::move_id::LEECHSEED => types.contains(&4) || (!t.terastallized && t.added_type == 4),
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
-            data::move_id::WORRYSEED => matches!(t.effective_ability_id(), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
+            // The move's own onTryHit runs ahead of TryPrimaryHit (sim/battle-actions.ts
+            // spreadMoveHit; data/moves.ts simplebeam, gastroacid).
+            data::move_id::SIMPLEBEAM => {
+                let ab = current_ability(t);
+                ps_cantsuppress(ab) || matches!(ab, data::ability_id::SIMPLE | data::ability_id::TRUANT)
+            }
+            data::move_id::GASTROACID => ps_cantsuppress(current_ability(t)),
+            data::move_id::YAWN => t.status != Status::None,
+            data::move_id::WORRYSEED => matches!(current_ability(t), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
             data::move_id::ATTRACT | data::move_id::CAPTIVATE => true,
             // onTryImmunity: runTrappingImmunity (data/moves.ts octolock, meanlook, block).
             data::move_id::OCTOLOCK | data::move_id::MEANLOOK | data::move_id::BLOCK => self.trap_immune(ts, tslot),
@@ -23468,7 +23476,11 @@ self.trigger_emergency_exits();
     /// (sim/battle-actions.ts hitStepTypeImmunity, hitStepTryImmunity).
     fn own_immunity_before_prankster(&self, move_id: u16, slug: &str, us: SideRef, usl: u8, ts: SideRef, tsl: u8) -> bool {
         self.gender_try_immunity_fails(slug, us, usl, ts, tsl)
-            || (!matches!(move_id, data::move_id::ATTRACT | data::move_id::CAPTIVATE) && self.status_gate_has_own_immunity(move_id, ts, tsl))
+            // Not an onTryHit, which comes after it (Simple Beam, Gastro Acid, Yawn).
+            || (!matches!(
+                move_id,
+                data::move_id::ATTRACT | data::move_id::CAPTIVATE | data::move_id::SIMPLEBEAM | data::move_id::GASTROACID | data::move_id::YAWN
+            ) && self.status_gate_has_own_immunity(move_id, ts, tsl))
     }
 
     /// attract / captivate onTryImmunity (data/moves.ts): false unless the user and
@@ -31511,13 +31523,11 @@ self.trigger_emergency_exits();
                     // intact; the engine had swapped Intimidate onto it).
                     let target_protected = self.side(ts).active_mon(tslot as usize)
                         .is_some_and(|t| t.protect_stops(m));
-                    let source_ability = self.side(actor_side)
-                        .active_mon(actor_slot as usize)
-                        .map(|s| s.effective_ability_slug())
-                        .unwrap_or("");
-                    let target_ability = self.side(ts).active_mon(tslot as usize)
-                        .map(|t| t.effective_ability_slug())
-                        .unwrap_or("");
+                    // skillSwap reads getAbility().flags, suppressed or not
+                    // (sim/battle.ts skillSwap).
+                    let slug = |m: Option<&Pokemon>| m.map(current_ability).and_then(|id| data::ABILITIES.get(id as usize)).map_or("", |a| a.slug);
+                    let source_ability = slug(self.side(actor_side).active_mon(actor_slot as usize));
+                    let target_ability = slug(self.side(ts).active_mon(tslot as usize));
                     if target_alive
                         && !target_protected
                         && !ability_fails_skill_swap(source_ability)
