@@ -115,3 +115,11 @@ pub fn starfberry_eat(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 405bb0dd item:stick.onModifyCritRatio
+pub fn stick_modify_crit_ratio(b: &mut Battle, a: &Args) -> Val {
+    if b.base_base(a.target) == sp::FARFETCHD { Val::N(a.relay.n0() + 2.0) } else { Val::U }
+}
+//= b29d00e9 item:stick.onModifyCritRatio
+pub fn stick_modify_crit_ratio_g4(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == sp::FARFETCHD { Val::N(a.relay.n0() + 2.0) } else { Val::U }
+}

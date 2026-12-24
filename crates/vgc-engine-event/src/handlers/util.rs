@@ -336,6 +336,11 @@ pub fn raise(b: &mut Battle, stat: usize) -> Val {
     b.boost(Boosts::of(&[(stat, 1)]), NONE, NONE, Fx::NONE, false, false);
     Val::U
 }
+/// Metal Powder and Quick Powder: `species.name === 'Ditto' && !transformed`.
+pub fn untransformed_ditto(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if k.species == crate::ids::sp::DITTO && !k.transformed { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
 /// `this.damage(source.baseMaxhp / part, source, target, null, true)`: the attacker faints at once.
 pub fn hurt_and_faint(b: &mut Battle, a: &Args, part: f64) {
     let mut v = [Val::N(b.base_maxhp(a.source) / part)];

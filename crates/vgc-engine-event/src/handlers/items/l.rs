@@ -70,6 +70,22 @@ pub fn lansatberry_eat(b: &mut Battle, a: &Args) -> Val {
     b.add_volatile(a.target, cn::FOCUSENERGY, NONE, Fx::NONE);
     Val::U
 }
+//= 4ed06ca0 item:laxincense.onModifyAccuracy
+pub fn laxincense_modify_accuracy(b: &mut Battle, a: &Args) -> Val {
+    if matches!(a.relay, Val::N(_)) { b.chain_modify(3686.0, 4096.0) } else { Val::U }
+}
+//= 5ab410a5 item:laxincense.onModifyAccuracy
+pub fn laxincense_modify_accuracy_g4(_: &mut Battle, a: &Args) -> Val {
+    if let Val::N(x) = a.relay { Val::N(x * 0.9) } else { Val::U }
+}
+//= 1bc428a1 item:laxincense.onModifyAccuracy
+pub fn laxincense_modify_accuracy_g3(_: &mut Battle, a: &Args) -> Val {
+    if let Val::N(x) = a.relay { Val::N(x * 0.95) } else { Val::U }
+}
+//= de439f68 item:leek.onModifyCritRatio
+pub fn leek_modify_crit_ratio(b: &mut Battle, a: &Args) -> Val {
+    if matches!(b.base_base(a.target), sp::FARFETCHD | sp::SIRFETCHD) { Val::N(a.relay.n0() + 2.0) } else { Val::U }
+}
 //= e2bbbf02 item:leppaberry.onUpdate
 pub fn leppaberry_update(b: &mut Battle, a: &Args) -> Val {
     let k = b.p(a.target);
@@ -96,10 +112,23 @@ pub fn leppaberry_eat(b: &mut Battle, a: &Args) -> Val {
 pub fn liechiberry_eat(b: &mut Battle, _: &Args) -> Val {
     raise(b, ATK)
 }
+//= 23abfc46 item:lightball.onModifyAtk
+//= c3c21e6d item:lightball.onModifySpA
+pub fn lightball_modify_attack(b: &mut Battle, a: &Args) -> Val {
+    if b.base_base(a.target) == sp::PIKACHU { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
 //= 790d5368 item:lightball.onBasePower
 //= fe753e3b item:lightball.onModifySpA
 pub fn lightball_g4(b: &mut Battle, a: &Args) -> Val {
     if b.p(a.target).species == sp::PIKACHU { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= 13dc0e7f item:luckypunch.onModifyCritRatio
+pub fn luckypunch_modify_crit_ratio(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).base_species == sp::CHANSEY { Val::N(a.relay.n0() + 2.0) } else { Val::U }
+}
+//= 3ca1eec2 item:luckypunch.onModifyCritRatio
+pub fn luckypunch_modify_crit_ratio_g4(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == sp::CHANSEY { Val::N(a.relay.n0() + 2.0) } else { Val::U }
 }
 //= 18ac0194 item:lustrousglobe.onBasePower item:lustrousorb.onBasePower
 pub fn lustrousorb_base_power(b: &mut Battle, a: &Args) -> Val {

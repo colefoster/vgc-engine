@@ -28,3 +28,8 @@ pub fn enigmaberry_hit(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 6f14e220 item:eviolite.onModifyDef
+//= b43207df item:eviolite.onModifySpD
+pub fn eviolite_modify_defenses(b: &mut Battle, a: &Args) -> Val {
+    if b.dex.species[b.p(a.target).base_species as usize].nfe { b.chain_modify(1.5, 1.0) } else { Val::U }
+}

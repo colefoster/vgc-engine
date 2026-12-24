@@ -100,6 +100,71 @@ pub fn marangaberry_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= f9d3ddb1 item:metalpowder.onModifyDef
+pub fn metalpowder_modify_def(b: &mut Battle, a: &Args) -> Val {
+    untransformed_ditto(b, a)
+}
+//= 98d18b51 item:metronome.onStart
+pub fn metronome_item_start(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::METRONOME, NONE, Fx::NONE);
+    Val::U
+}
+//= d566f135 condition:metronome.onStart
+/// `mv`: `lastMove`; `d[0]`: `numConsecutive`.
+pub fn metronome_start(b: &mut Battle, _: &Args) -> Val {
+    let s = b.stm();
+    s.mv = 0;
+    s.d[0] = 0;
+    Val::U
+}
+//= c0b3c2d9 condition:metronome.onTryMove
+pub fn metronome_try_move(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.has_item(p, it::METRONOME) {
+        b.remove_volatile(p, cn::METRONOME);
+        return Val::U;
+    }
+    let k = b.m(a.fx.m);
+    if k.is(mp::CALLS_MOVE) {
+        return Val::U;
+    }
+    let id = k.id;
+    let s = b.st();
+    let n = if s.mv == id && b.p(p).move_last_turn_result == Tri::T {
+        s.d[0] + 1
+    } else if b.has_vol(p, cn::TWOTURNMOVE) {
+        if s.mv != id { 1 } else { s.d[0] + 1 }
+    } else {
+        0
+    };
+    let s = b.stm();
+    s.d[0] = n;
+    s.mv = id;
+    Val::U
+}
+//= 850009ce condition:metronome.onTryMove
+pub fn metronome_try_move_g4(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.has_item(p, it::METRONOME) {
+        b.remove_volatile(p, cn::METRONOME);
+        return Val::U;
+    }
+    let id = b.m(a.fx.m).id;
+    let again = b.st().mv == id && b.p(p).move_last_turn_result == Tri::T;
+    let s = b.stm();
+    s.d[0] = if again { s.d[0] + 1 } else { 0 };
+    s.mv = id;
+    Val::U
+}
+//= 32ccc62d condition:metronome.onModifyDamage
+pub fn metronome_modify_damage(b: &mut Battle, _: &Args) -> Val {
+    let n = b.st().d[0].min(5) as usize;
+    b.chain_modify([4096.0, 4915.0, 5734.0, 6553.0, 7372.0, 8192.0][n], 4096.0)
+}
+//= 6a75154e condition:metronome.onModifyDamagePhase2
+pub fn metronome_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
+    Val::N(a.relay.n0() * (1.0 + b.st().d[0] as f64 / 10.0))
+}
 //= 2c621330 item:micleberry.onResidual
 pub fn micleberry_residual(b: &mut Battle, a: &Args) -> Val {
     if b.pinch_berry(a.target) {
