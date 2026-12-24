@@ -20224,7 +20224,8 @@ self.trigger_emergency_exits();
             let innards = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                 d.current_hp == 0 && d.effective_ability_id() == data::ability_id::INNARDSOUT
             });
-            if innards {
+            // (Nothing to hit when a Future Sight's source has left the field.)
+            if innards && self.side(actor_side).active_mon(actor_slot as usize).is_some() {
                 self.ps_damage_event((actor_side, actor_slot));
                 let guarded = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && crate::ability::has_magic_guard(a));
                 let dmg = if guarded { 0 } else { innards_dmg };
