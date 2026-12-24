@@ -10,20 +10,17 @@
 //    the gate (Showdown retires abilities from the Champions data as regulations change):
 //      PS_DIST=<ps>/dist/sim VGC_BIN=<vgc> node tools/protocol/ps-suite.js /tmp/raw.jsonl
 //    A scenario the engine doesn't match yet goes to known-gaps.jsonl instead of the gate.
+//    The output ends with the captured battles left out, and what they used.
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
 
 const PS_DIST = process.env.PS_DIST;
 if (!PS_DIST) throw new Error('set PS_DIST');
-const { BattleStream, Dex, Teams } = require(path.join(PS_DIST, 'index.js'));
+const { Dex, Teams } = require(path.join(PS_DIST, 'index.js'));
+const { flat, runEngine, runShowdown } = require('./ps-run.js');
 const OUT = path.join(__dirname, 'ps-suite');
-const VGC = process.env.VGC_BIN;
-if (!VGC) throw new Error('set VGC_BIN');
 
-const MESSAGE_BREAK = /\n\n(?=(?:update|sideupdate|end|requesteddata)\n)/;
-const norm = s => s.replace(/\|t:\|\d+/g, '|t:|');
 const dex = Dex.forFormat(Dex.formats.get('gen9championsvgc2026regmc'));
 const available = x => x && x.exists && !x.isNonstandard;
 
@@ -36,62 +33,19 @@ function formatFor(row) {
 		(doubles ? 'gen9doublescustomgame' : 'gen9customgame');
 }
 
-function inReg(log) {
+const OUTSIDE = 'uses something outside Reg M-C';
+
+/** The abilities, items and moves in a battle that Reg M-C doesn't have. */
+function outsideReg(log) {
+	const outside = new Set();
 	for (const line of log.filter(x => x.startsWith('>player '))) {
 		for (const set of Teams.unpack(JSON.parse(line.slice(line.indexOf('{'))).team) || []) {
-			if (set.ability && set.ability !== 'No Ability' && !available(dex.abilities.get(set.ability))) return false;
-			if (set.item && !available(dex.items.get(set.item))) return false;
-			for (const move of set.moves || []) if (!available(dex.moves.get(move))) return false;
+			if (set.ability && set.ability !== 'No Ability' && !available(dex.abilities.get(set.ability))) outside.add(set.ability);
+			if (set.item && !available(dex.items.get(set.item))) outside.add(set.item);
+			for (const move of set.moves || []) if (!available(dex.moves.get(move))) outside.add(dex.moves.get(move).name);
 		}
 	}
-	return true;
-}
-
-function runShowdown(log) {
-	const stream = new BattleStream();
-	const messages = [];
-	stream.push = m => messages.push(m);
-	for (const line of log) stream.write(line);
-	return messages.map(m => norm(m).replace(/\n+$/, ''));
-}
-
-function runEngine(log) {
-	return new Promise(resolve => {
-		const child = spawn(VGC, ['sim']);
-		let out = '';
-		let barriers = 0;
-		let scanned = 0;
-		let wake = null;
-		child.stdout.setEncoding('utf8');
-		child.stdout.on('data', d => {
-			out += d;
-			for (;;) {
-				const at = out.indexOf('requesteddata\n', scanned);
-				if (at < 0) break;
-				if (at === 0 || out.startsWith('\n\n', at - 2)) barriers++;
-				scanned = at + 1;
-			}
-			if (wake) wake();
-		});
-		child.stdin.on('error', () => {});
-		child.on('close', () => {
-			if (wake) wake();
-			resolve(out.split(MESSAGE_BREAK).map(m => norm(m).replace(/\n+$/, '')).filter(m => m && !m.startsWith('requesteddata')));
-		});
-		(async () => {
-			for (let i = 0; i < log.length; i++) {
-				child.stdin.write(`${log[i]}\n${i ? '>requestteam p1' : ''}\n`);
-				const started = Date.now();
-				while (i && barriers < i && child.exitCode === null && !out.includes('\nend\n') && Date.now() - started < 3000) {
-					await new Promise(r => {
-						wake = r;
-						setTimeout(r, 20);
-					});
-				}
-			}
-			child.stdin.end();
-		})();
-	});
+	return [...outside];
 }
 
 function fromCapture(row) {
@@ -113,26 +67,6 @@ function fromCapture(row) {
 	};
 }
 
-// The same battle facts on both sides, without message boundaries: all writes to `vgc sim` wait
-// for a reply, but a chunk can still group lines differently.
-function flat(messages) {
-	const log = [];
-	const requests = { p1: [], p2: [] };
-	let end = null;
-	for (const m of messages) {
-		const [kind, ...rest] = m.split('\n');
-		if (kind === 'update') {
-			log.push(...rest.filter(l => l && l !== '|' && !l.startsWith('|debug|')));
-		} else if (kind === 'sideupdate') {
-			if (rest[1] && rest[1].startsWith('|request|')) requests[rest[0]].push(rest[1]);
-		} else if (kind === 'end') {
-			end = JSON.parse(rest.join('\n'));
-			delete end.inputLog;
-		}
-	}
-	return { log, requests, end };
-}
-
 function reproduces(scenario, capturedLog) {
 	const body = lines => {
 		const shown = lines.filter(l => l && l !== '|' && !l.startsWith('|t:|') && !l.startsWith('|debug|') && !l.startsWith('|split|'));
@@ -149,12 +83,17 @@ function reproduces(scenario, capturedLog) {
 	const kept = new Set(fs.existsSync(gate) ? fs.readFileSync(gate, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).game) : []);
 	const scenarios = [];
 	const skipped = {};
-	const skip = why => { skipped[why] = (skipped[why] || 0) + 1; };
+	const skip = (why, names) => {
+		const s = skipped[why] || (skipped[why] = { count: 0, for: {} });
+		s.count++;
+		for (const name of names || []) s.for[name] = (s.for[name] || 0) + 1;
+	};
 	for (const row of rows) {
 		const s = fromCapture(row);
 		if (!s) { skip('format'); continue; }
 		if (seen.has(s.game)) { skip('duplicate'); continue; }
-		if (!kept.has(s.game) && !inReg(s.input_log)) { skip('outside Reg M-C'); continue; }
+		const outside = kept.has(s.game) ? [] : outsideReg(s.input_log);
+		if (outside.length) { skip(OUTSIDE, outside); continue; }
 		seen.add(s.game);
 		let ok = false;
 		try { ok = reproduces(s, row.log); } catch {}
@@ -190,5 +129,12 @@ function reproduces(scenario, capturedLog) {
 	}
 	fs.writeFileSync(path.join(OUT, 'scenarios.jsonl'), pass.map(x => JSON.stringify(x)).join('\n') + '\n');
 	fs.writeFileSync(path.join(OUT, 'known-gaps.jsonl'), gaps.map(x => JSON.stringify({ game: x.game, format: x.format })).join('\n') + '\n');
-	console.log(`${pass.length} scenarios in the gate, ${gaps.length} known gaps`, skipped);
+	console.log(`${pass.length} scenarios in the gate, ${gaps.length} known gaps`);
+	console.log(`${rows.length} battles captured; not in the gate:`);
+	for (const [why, { count, for: names }] of Object.entries(skipped)) {
+		console.log(`  ${count} ${why}`);
+		const top = Object.entries(names).sort((a, b) => b[1] - a[1]);
+		if (top.length) console.log(`    ${top.map(([name, n]) => `${name} ${n}`).join(', ')}`);
+	}
+	if (skipped[OUTSIDE]) console.log('  Standard gen 9 moves outside Reg M-C are checked by tools/protocol/ps-moves.js instead.');
 })();
