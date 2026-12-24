@@ -4201,18 +4201,23 @@ impl Battle {
         let (Choice::Move { actor_slot, .. } | Choice::Terastallize { actor_slot, .. } | Choice::MegaEvolve { actor_slot, .. }) = c else {
             return c;
         };
+        // The user's own location (a self move Encore swapped for the charging one)
+        // fails validTargetLoc, so getTarget picks a foe (sim/battle.ts getTarget).
+        // In doubles that draw comes later (`ps_get_target_draw`).
+        let singles = self.format().active_count() == 1;
+        let aim = |m: &Pokemon| dec_target(m.last_used_move_target).filter(|t| !singles || (t.side, t.slot) != (side, actor_slot));
         match self.side(side).active_mon(actor_slot as usize) {
             Some(m) if m.charging_turns > 0 && m.charging_move_slot != 255 => Choice::Move {
                 actor_slot,
                 move_slot: m.charging_move_slot,
-                target: dec_target(m.last_used_move_target),
+                target: aim(m),
             },
             // Rollout keeps its target's location too (sim/side.ts chooseMove
             // lockedMoveTargetLoc); a lockedmove picks a new foe.
             Some(m) if m.volatiles.has(crate::pokemon::VolatileKind::Rollout) && m.lockin_move_slot != 255 => Choice::Move {
                 actor_slot,
                 move_slot: m.lockin_move_slot,
-                target: dec_target(m.last_used_move_target),
+                target: aim(m),
             },
             _ => c,
         }
