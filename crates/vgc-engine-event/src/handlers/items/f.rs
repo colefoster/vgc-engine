@@ -46,3 +46,7 @@ pub fn focusband_damage_g2(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= a42a3338 item:fairyfeather.onBasePower item:pixieplate.onBasePower
+pub fn fairyfeather_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::FAIRY)
+}

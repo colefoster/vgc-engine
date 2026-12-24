@@ -23,3 +23,15 @@ pub fn redorb_switch_in(b: &mut Battle, a: &Args) -> Val {
 pub fn redorb_take_item(b: &mut Battle, a: &Args) -> Val {
     Val::b(b.base_base(a.target) != sp::GROUDON)
 }
+//= 376f1ba9 item:rockincense.onBasePower item:stoneplate.onBasePower
+pub fn rockincense_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::ROCK)
+}
+//= a9164fb8 item:rustedshield.onTakeItem
+pub fn rustedshield_take(b: &mut Battle, a: &Args) -> Val {
+    bound_to(b, a, 889)
+}
+//= 3645b4bd item:rustedsword.onTakeItem
+pub fn rustedsword_take(b: &mut Battle, a: &Args) -> Val {
+    bound_to(b, a, 888)
+}

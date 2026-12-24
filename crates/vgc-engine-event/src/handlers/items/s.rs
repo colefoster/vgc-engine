@@ -1,6 +1,7 @@
 //! Handlers on items, and on their conditions: S.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 8de95f03 item:sitrusberry.onEat
 pub fn sitrusberry_eat(b: &mut Battle, a: &Args) -> Val {
@@ -32,5 +33,62 @@ pub fn eighth_residual(b: &mut Battle, a: &Args) -> Val {
 
 //= 8035ebe5 item:stick.onModifyCritRatio
 pub fn stick_modify_crit_ratio_g2(b: &mut Battle, a: &Args) -> Val {
-    if b.p(a.target).species == crate::ids::sp::FARFETCHD { Val::N(3.0) } else { Val::U }
+    if b.p(a.target).species == sp::FARFETCHD { Val::N(3.0) } else { Val::U }
+}
+//= a8f91dd6 item:seaincense.onBasePower
+pub fn seaincense_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::WATER)
+}
+//= 9f539d50 item:sharpbeak.onBasePower
+pub fn sharpbeak_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::FLYING)
+}
+//= 15695095 item:silkscarf.onBasePower
+pub fn silkscarf_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::NORMAL)
+}
+//= 6300e827 item:skyplate.onBasePower
+pub fn skyplate_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::FLYING)
+}
+//= 498aefda item:softsand.onBasePower
+pub fn softsand_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::GROUND)
+}
+//= 99f94c28 item:spelltag.onBasePower item:spookyplate.onBasePower
+pub fn spelltag_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::GHOST)
+}
+//= e7eba665 item:sharpbeak.onModifyAtk
+pub fn sharpbeak_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::FLYING)
+}
+//= 18e506c8 item:silkscarf.onModifyAtk
+pub fn silkscarf_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::NORMAL)
+}
+//= ff615e45 item:silverpowder.onModifyAtk
+pub fn silverpowder_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::BUG)
+}
+//= c4d54ff8 item:softsand.onModifyAtk
+pub fn softsand_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::GROUND)
+}
+//= 966c497e item:spelltag.onModifyAtk
+pub fn spelltag_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::GHOST)
+}
+//= 515e1c4c item:seaincense.onModifySpA
+pub fn seaincense_modify_spa(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.m != NOMV && b.mt(a) == ty::WATER { b.chain_modify(1.05, 1.0) } else { Val::U }
+}
+//= cb7cfc82 item:souldew.onBasePower
+pub fn souldew_base_power(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.m != NOMV && matches!(base_num(b, a.target), 380 | 381) { orb_power(b, a, [ty::PSYCHIC, ty::DRAGON]) } else { Val::U }
+}
+//= 53eea474 item:souldew.onModifySpA
+//= b6931479 item:souldew.onModifySpD
+pub fn souldew_modify_special(b: &mut Battle, a: &Args) -> Val {
+    if matches!(base_num(b, a.target), 380 | 381) { b.chain_modify(1.5, 1.0) } else { Val::U }
 }

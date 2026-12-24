@@ -1,6 +1,7 @@
 //! Handlers on items, and on their conditions: L.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= e7b9fde3 item:lifeorb.onModifyDamage
 pub fn lifeorb_modify_damage(b: &mut Battle, _: &Args) -> Val {
@@ -62,5 +63,23 @@ pub fn lifeorb_after_move_secondary_self_g4(b: &mut Battle, a: &Args) -> Val {
 
 //= f7d8dc8b item:luckypunch.onModifyCritRatio
 pub fn luckypunch_modify_crit_ratio_g2(b: &mut Battle, a: &Args) -> Val {
-    if b.p(a.target).species == crate::ids::sp::CHANSEY { Val::N(3.0) } else { Val::U }
+    if b.p(a.target).species == sp::CHANSEY { Val::N(3.0) } else { Val::U }
+}
+//= 790d5368 item:lightball.onBasePower
+//= fe753e3b item:lightball.onModifySpA
+pub fn lightball_g4(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == sp::PIKACHU { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= 18ac0194 item:lustrousglobe.onBasePower item:lustrousorb.onBasePower
+pub fn lustrousorb_base_power(b: &mut Battle, a: &Args) -> Val {
+    if base_num(b, a.target) == 484 { orb_power(b, a, [ty::WATER, ty::DRAGON]) } else { Val::U }
+}
+//= cec62f61 item:lustrousorb.onBasePower
+pub fn lustrousorb_base_power_g4(b: &mut Battle, a: &Args) -> Val {
+    let own = a.fx.m != NOMV && b.p(a.target).species == sp::PALKIA;
+    if own && matches!(b.mt(a), ty::WATER | ty::DRAGON) { b.chain_modify(1.2, 1.0) } else { Val::U }
+}
+//= 40a88cef item:lustrousglobe.onTakeItem
+pub fn lustrousglobe_take(b: &mut Battle, a: &Args) -> Val {
+    bound_to(b, a, 484)
 }

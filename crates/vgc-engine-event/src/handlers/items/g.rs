@@ -11,3 +11,16 @@ pub fn goldberry_eat(b: &mut Battle, _: &Args) -> Val {
     b.heal_t(30.0);
     Val::U
 }
+//= 216dba73 item:griseouscore.onBasePower item:griseousorb.onBasePower
+pub fn griseousorb_base_power(b: &mut Battle, a: &Args) -> Val {
+    if base_num(b, a.target) == 487 { orb_power(b, a, [ty::GHOST, ty::DRAGON]) } else { Val::U }
+}
+//= 0bb0098c item:griseousorb.onBasePower
+pub fn griseousorb_base_power_g4(b: &mut Battle, a: &Args) -> Val {
+    let own = b.dex.species[b.p(a.target).species as usize].num == 487;
+    if own && matches!(b.mt(a), ty::GHOST | ty::DRAGON) { b.chain_modify(1.2, 1.0) } else { Val::U }
+}
+//= 665e0b28 item:griseouscore.onTakeItem item:griseousorb.onTakeItem
+pub fn griseousorb_take(b: &mut Battle, a: &Args) -> Val {
+    bound_to(b, a, 487)
+}

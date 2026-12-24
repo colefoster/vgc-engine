@@ -323,3 +323,11 @@ pub fn cure_of_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
     }
     Val::U
 }
+/// `pokemon.baseSpecies.num`.
+pub fn base_num(b: &Battle, p: P) -> u16 {
+    b.dex.species[b.p(p).base_species as usize].num
+}
+/// `onBasePower` of an item that strengthens two types of its own species' moves (gens 5 and later).
+pub fn orb_power(b: &mut Battle, a: &Args, l: [u8; 2]) -> Val {
+    if l.contains(&b.mt(a)) { b.chain_modify(4915.0, 4096.0) } else { Val::U }
+}

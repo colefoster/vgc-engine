@@ -22,3 +22,15 @@ pub fn persimberry_eat(b: &mut Battle, a: &Args) -> Val {
     b.remove_volatile(a.target, cn::CONFUSION);
     Val::U
 }
+//= f80a9991 item:poisonbarb.onBasePower item:toxicplate.onBasePower
+pub fn poisonbarb_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::POISON)
+}
+//= 96af3034 item:poisonbarb.onModifyAtk
+pub fn poisonbarb_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::POISON)
+}
+//= 1a674760 item:pinkbow.onBasePower item:polkadotbow.onBasePower
+pub fn pinkbow_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.mt(a) == ty::NORMAL { Val::N(a.relay.n0() * 1.1) } else { Val::U }
+}

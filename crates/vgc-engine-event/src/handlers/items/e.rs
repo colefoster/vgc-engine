@@ -12,3 +12,7 @@ pub fn sitrusberry_try_eat(b: &mut Battle, a: &Args) -> Val {
 pub fn expertbelt_modify_damage(b: &mut Battle, a: &Args) -> Val {
     if b.hit_data(a, a.source).type_mod > 0 { b.chain_modify(4915.0, 4096.0) } else { Val::U }
 }
+//= 417e801b item:earthplate.onBasePower
+pub fn earthplate_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::GROUND)
+}

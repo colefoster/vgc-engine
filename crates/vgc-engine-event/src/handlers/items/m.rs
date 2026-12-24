@@ -49,3 +49,39 @@ pub fn mysteryberry_eat(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-activate|{}|item: Mystery Berry|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }
+//= 9ae7dfc9 item:magnet.onBasePower item:zapplate.onBasePower
+pub fn magnet_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::ELECTRIC)
+}
+//= 86216c53 item:meadowplate.onBasePower item:miracleseed.onBasePower item:roseincense.onBasePower
+pub fn meadowplate_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::GRASS)
+}
+//= fa78efc6 item:mindplate.onBasePower item:oddincense.onBasePower item:twistedspoon.onBasePower
+pub fn mindplate_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::PSYCHIC)
+}
+//= 007de915 item:mysticwater.onBasePower item:splashplate.onBasePower item:waveincense.onBasePower
+pub fn mysticwater_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::WATER)
+}
+//= 60afcd61 item:magnet.onModifySpA
+pub fn magnet_modify_spa(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::ELECTRIC)
+}
+//= 4b1eefbd item:metalcoat.onModifyAtk
+pub fn metalcoat_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::STEEL)
+}
+//= f668a516 item:miracleseed.onModifySpA
+pub fn miracleseed_modify_spa(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::GRASS)
+}
+//= 43c7f30b item:mysticwater.onModifySpA
+pub fn mysticwater_modify_spa(b: &mut Battle, a: &Args) -> Val {
+    typed_item_g3(b, a, ty::WATER)
+}
+//= 31e9d5cf item:muscleband.onBasePower
+pub fn muscleband_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.mc(a) == Cat::Physical { b.chain_modify(4505.0, 4096.0) } else { Val::U }
+}
