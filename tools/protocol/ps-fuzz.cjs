@@ -16,6 +16,15 @@
 // species' added moves (moves no species of the older format can learn) with that probability.
 // FUZZ_LEADS=Dondozo,Tatsugiri:Commander puts those species (with that ability) first in every team, so
 // they lead; the rest of the team and all sets stay random.
+// FUZZ_MOVES, FUZZ_ABILITIES and FUZZ_ITEMS (comma-separated names) make chosen mechanics meet often:
+// with probability FUZZ_BIAS_P (default 0.6) a team slot is a species that has one of them, and an
+// ability, item or move slot is one from the list when the species can have it.
+// FUZZ_TIE=1 gives each game one base Speed: every Pokemon shares it, with no Speed training and a
+// nature that leaves Speed alone, so nearly every order is a tie.
+// FUZZ_SWITCH=0.2 is the chance a player switches when it could move (default 0), and FUZZ_STATUS=0.6
+// the chance it picks among its status moves only; both make games longer.
+// FUZZ_ANY=1 (custom game formats) draws every ability and move from the whole format instead of the
+// species' own.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -64,6 +73,13 @@ class TeraPlayerAI extends RandomPlayerAI {
 		this.request = request;
 		super.receiveRequest(request);
 	}
+	chooseMove(active, moves) {
+		if (STATUS_P > 0 && this.prng.random() < STATUS_P) {
+			const status = moves.filter(m => dex.moves.get(m.move.move).category === 'Status');
+			if (status.length) moves = status;
+		}
+		return super.chooseMove(active, moves);
+	}
 	choose(choice) {
 		const active = this.request && !this.request.wait && !this.request.forceSwitch && this.request.active;
 		if (active && TERA > 0) {
@@ -91,6 +107,25 @@ function statPoints(prng) {
 	return evs;
 }
 
+const list = name => (process.env[name] || '').split(',').map(x => x.trim()).filter(Boolean);
+const WANT = { moves: new Set(list('FUZZ_MOVES')), abilities: new Set(list('FUZZ_ABILITIES')), items: new Set(list('FUZZ_ITEMS')) };
+const WANTED = WANT.moves.size + WANT.abilities.size;
+const BIAS_P = parseFloat(process.env.FUZZ_BIAS_P || '0.6');
+const TIE = process.env.FUZZ_TIE === '1';
+const SWITCH_P = parseFloat(process.env.FUZZ_SWITCH || '0');
+const STATUS_P = parseFloat(process.env.FUZZ_STATUS || '0');
+const ANY = process.env.FUZZ_ANY === '1';
+// A misspelled or missing name would silently test nothing.
+function checkWanted(pool) {
+	for (const kind of ['moves', 'abilities']) {
+		const have = new Set(pool.flatMap(s => s[kind]));
+		const missing = [...WANT[kind]].filter(x => !have.has(x));
+		if (missing.length) throw new Error(`no ${kind} in ${FORMAT}: ${missing.join(', ')}`);
+	}
+	const missing = [...WANT.items].filter(x => !ITEMS.some(i => i.name === x));
+	if (missing.length) throw new Error(`no items in ${FORMAT}: ${missing.join(', ')}`);
+}
+
 // Species that validate alone, with the moves each one can legally carry.
 function legalPool() {
 	const pool = [];
@@ -105,6 +140,11 @@ function legalPool() {
 			.filter(m => !CP || inChampions('moves', m.name))
 			.filter(m => !validator.validateSet({ ...base, ability: abilities[0], moves: [m.id] }, {})).map(m => m.name);
 		if (moves.length) pool.push({ name: s.name, abilities, moves });
+	}
+	if (ANY) {
+		const all = table => dex[table].all().filter(x => x.exists && !x.isNonstandard).map(x => x.name);
+		const [abilities, moves] = [all('abilities'), all('moves').filter(m => m !== 'Struggle')];
+		for (const s of pool) Object.assign(s, { abilities, moves });
 	}
 	return pool;
 }
@@ -135,13 +175,24 @@ function checkLeads(pool) {
 }
 
 function randomTeam(pool, prng, focus) {
+	const biased = (all, want) => {
+		const some = want.size ? all.filter(x => want.has(x)) : [];
+		return some.length && prng.random() < BIAS_P ? prng.sample(some) : prng.sample(all);
+	};
+	// The wanted mechanic is drawn first, so one that few species have still comes up.
+	const wantedSpecies = () => {
+		const want = prng.sample([...WANT.moves, ...WANT.abilities]);
+		const some = pool.filter(s => s.moves.includes(want) || s.abilities.includes(want));
+		return prng.sample(some.length ? some : pool);
+	};
 	for (;;) {
 		const used = new Set();
 		const items = new Set();
 		const team = [];
 		while (team.length < 6) {
 			const lead = LEADS[team.length];
-			const s = lead ? pool.find(x => x.name === lead[0]) : focus && focus.species.length && prng.random() < NEW_P ? prng.sample(focus.species) : prng.sample(pool);
+			const s = lead ? pool.find(x => x.name === lead[0]) : focus && focus.species.length && prng.random() < NEW_P ? prng.sample(focus.species) :
+				WANTED && prng.random() < BIAS_P ? wantedSpecies() : prng.sample(pool);
 			const dexNum = dex.species.get(s.name).num;
 			if (used.has(dexNum)) continue;
 			used.add(dexNum);
@@ -149,16 +200,20 @@ function randomTeam(pool, prng, focus) {
 			const fresh = focus ? s.moves.filter(m => focus.moves.has(m)) : [];
 			while (moves.length < Math.min(4, s.moves.length)) {
 				const left = fresh.filter(m => !moves.includes(m));
-				const m = left.length && prng.random() < NEW_P ? prng.sample(left) : prng.sample(s.moves);
+				const m = left.length && prng.random() < NEW_P ? prng.sample(left) : biased(s.moves, WANT.moves);
 				if (!moves.includes(m)) moves.push(m);
 			}
 			const stones = ITEMS.filter(i => i.megaStone && Object.keys(i.megaStone).includes(s.name) && !items.has(i.name));
 			const newItems = focus ? NEW_ITEMS.filter(i => !items.has(i.name)) : [];
 			const held = stones.length && prng.random(2) ? prng.sample(stones) :
 				newItems.length && prng.random() < NEW_P ? prng.sample(newItems) :
-				prng.sample(ITEMS.filter(i => !items.has(i.name) && !i.megaStone));
+				dex.items.get(biased(ITEMS.filter(i => !items.has(i.name) && !i.megaStone).map(i => i.name), WANT.items));
 			items.add(held.name);
-			const set = { name: s.name, species: s.name, item: held.name, ability: (lead && lead[1]) || prng.sample(s.abilities), moves, nature: prng.sample(NATURES), evs: evs(prng), ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, level: 50, gender: '' };
+			const set = { name: s.name, species: s.name, item: held.name, ability: (lead && lead[1]) || biased(s.abilities, WANT.abilities), moves, nature: prng.sample(NATURES), evs: evs(prng), ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 }, level: 50, gender: '' };
+			if (TIE) {
+				set.nature = prng.sample(NATURES.filter(n => ![dex.natures.get(n).plus, dex.natures.get(n).minus].includes('spe')));
+				set.evs.spe = 0;
+			}
 			if (!CHAMPIONS) {
 				const species = dex.species.get(s.name);
 				set.teraType = species.requiredTeraType || prng.sample(TERA_TYPES);
@@ -172,8 +227,8 @@ function randomTeam(pool, prng, focus) {
 async function play(p1, p2, seed, aiSeeds) {
 	const stream = new BattleStreams.BattleStream();
 	const streams = BattleStreams.getPlayerStreams(stream);
-	new TeraPlayerAI(streams.p1, { seed: aiSeeds[0], mega: 0.5 }).start();
-	new TeraPlayerAI(streams.p2, { seed: aiSeeds[1], mega: 0.5 }).start();
+	new TeraPlayerAI(streams.p1, { seed: aiSeeds[0], mega: 0.5, move: 1 - SWITCH_P }).start();
+	new TeraPlayerAI(streams.p2, { seed: aiSeeds[1], mega: 0.5, move: 1 - SWITCH_P }).start();
 	streams.omniscient.write(`>start ${JSON.stringify({ formatid: FORMAT, seed })}\n>player p1 ${JSON.stringify({ name: 'p1', team: Teams.pack(p1) })}\n>player p2 ${JSON.stringify({ name: 'p2', team: Teams.pack(p2) })}`);
 	// The stream drops its battle when the game ends, so keep a reference from the first chunk.
 	let battle = null;
@@ -208,12 +263,20 @@ function fixLockedChoice(line) {
 	const prng = new PRNG([seed, seed + 1, seed + 2, seed + 3]);
 	const pool = legalPool();
 	checkLeads(pool);
+	checkWanted(pool);
 	const focus = NEW_VS ? { species: pool.filter(isNewSpecies), moves: newMoves(pool) } : null;
 	if (focus) console.log(`new: ${focus.species.map(s => s.name).join(', ')}; moves ${[...focus.moves].join(', ')}; items ${NEW_ITEMS.map(i => i.name).join(', ')}`);
+	const bySpeed = new Map();
+	for (const s of pool) {
+		const spe = dex.species.get(s.name).baseStats.spe;
+		bySpeed.set(spe, [...(bySpeed.get(spe) || []), s]);
+	}
+	const ties = [...bySpeed.values()].filter(group => new Set(group.map(s => dex.species.get(s.name).num)).size >= 8);
 	const seen = { moves: new Set(), abilities: new Set(), items: new Set() };
 	const file = fs.createWriteStream(out);
 	for (let game = 0; game < games; game++) {
-		const [p1, p2] = [randomTeam(pool, prng, focus), randomTeam(pool, prng, focus)];
+		const teamPool = TIE ? prng.sample(ties) : pool;
+		const [p1, p2] = [randomTeam(teamPool, prng, focus), randomTeam(teamPool, prng, focus)];
 		for (const set of [...p1, ...p2]) {
 			set.moves.forEach(m => seen.moves.add(m));
 			seen.abilities.add(set.ability);

@@ -410,6 +410,40 @@ pub struct ProtocolLog {
     /// `>player p1` (one `sendUpdates` per input line,
     /// sim/battle-stream.ts:58-67).
     pub(crate) cuts: Vec<usize>,
+    /// PS `>reseed` sent at a stop the session replays through (team
+    /// preview, a mid-turn switch request): `(sync index, rng)`. When the
+    /// battle reaches that stop, `p_sync_cold` swaps in the new RNG, so
+    /// draws before the stop keep the old stream and draws after it use the
+    /// new one, as in PS (sim/battle.ts:371-374 at 4d52ec0f).
+    pub(crate) reseeds: Vec<(usize, crate::Rng)>,
+}
+
+thread_local! {
+    /// Reseeds for the log the next `p_init` on this thread creates: the
+    /// PS session rebuilds the battle when team preview ends, and a reseed
+    /// sent at preview must reach that rebuilt battle's preview stop.
+    static BUILD_RESEEDS: std::cell::RefCell<Vec<(usize, crate::Rng)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Run `f` (a battle build) with `reseeds` handed to the protocol log it
+/// creates; reseeds the build never takes are dropped.
+pub(crate) fn build_with_reseeds<R>(reseeds: Vec<(usize, crate::Rng)>, f: impl FnOnce() -> R) -> R {
+    // Dropped on a panic in `f` too: a caller that catches it (Python does)
+    // must not have the next battle on this thread start on these.
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            BUILD_RESEEDS.with(|r| r.borrow_mut().clear());
+        }
+    }
+    let _clear = Clear;
+    BUILD_RESEEDS.with(|r| *r.borrow_mut() = reseeds);
+    f()
+}
+
+/// The reseeds [`build_with_reseeds`] set for this build (once).
+pub(crate) fn take_build_reseeds() -> Vec<(usize, crate::Rng)> {
+    BUILD_RESEEDS.with(|r| std::mem::take(&mut *r.borrow_mut()))
 }
 
 /// One input stop: PS's update/request boundary.
@@ -626,6 +660,7 @@ impl ProtocolLog {
             exact_hp: false,
             sync: Vec::new(),
             cuts: Vec::new(),
+            reseeds: Vec::new(),
         }
     }
 
@@ -775,6 +810,19 @@ impl ProtocolLog {
             self.lines.insert(n - 2, line);
         } else {
             self.push(line);
+        }
+    }
+
+    pub(crate) fn line_count(&self) -> usize {
+        self.lines.len()
+    }
+
+    /// [`Self::push_before_turn_start`] for the lines written since `from`.
+    pub(crate) fn move_before_turn_start(&mut self, from: usize) {
+        if self.window.is_none() && self.pending_move.is_none() && from >= 2 && self.lines.len() > from
+            && self.lines[from - 2] == "|" && self.lines[from - 1].starts_with("|t:|")
+        {
+            self.lines[from - 2..].rotate_left(2);
         }
     }
 
@@ -1084,5 +1132,19 @@ mod tests {
         l.push_move("|move|p1b: Gallade|Protect|p1b: Gallade".into());
         l.attr_last_move("[still]");
         assert_eq!(l.lines[0], "|move|p1b: Gallade|Protect||[still]");
+    }
+}
+
+#[cfg(test)]
+mod build_reseed_tests {
+    use super::*;
+
+    #[test]
+    fn a_build_that_panics_leaves_no_reseeds_behind() {
+        let r = std::panic::catch_unwind(|| {
+            build_with_reseeds(vec![(0, crate::Rng::new(5))], || panic!("a build that fails"));
+        });
+        assert!(r.is_err());
+        assert!(take_build_reseeds().is_empty(), "the next build on this thread would start on the old reseed");
     }
 }

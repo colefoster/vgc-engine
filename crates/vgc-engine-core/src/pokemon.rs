@@ -447,7 +447,9 @@ pub enum VolatileKind {
     /// dropped when the source switches out, ignored once it has fainted.
     /// Payload: `side << 16 | team index` of the source.
     Trapped,
-    /// Power Trick (data/moves.ts powertrick): Atk and Def swapped in `stats`.
+    /// Power Trick (data/moves.ts powertrick): Atk and Def swapped in `stats`. Power
+    /// Shift does the same with a volatile of its own. Payload: 0 = Power Trick,
+    /// 1 = Power Shift, 2 = both (swapped back).
     PowerTrick,
     /// Lock-On (data/moves.ts lockon), duration 2. Payload: `side << 1 | slot`
     /// of the locked target.
@@ -458,6 +460,9 @@ pub enum VolatileKind {
     /// residuals. The move itself is locked through `lockin_turns`.
     Uproar,
 }
+
+/// `VolatileSet::present` has 64 bits: a new kind past that needs a wider mask.
+const _: () = assert!((VolatileKind::Uproar as u8) < 64);
 
 fn no_metronome_move() -> u16 {
     u16::MAX
@@ -594,14 +599,26 @@ impl VolatileSet {
         true
     }
 
+    /// Close the gap at `i`, keeping the others' order: PS's `volatiles` is an
+    /// object, whose keys stay in insertion order, and that is the order a tied
+    /// residual sort starts from (sim/battle.ts findPokemonEventHandlers).
+    #[inline(always)]
+    fn take_out(&mut self, i: usize) {
+        let last = (self.len as usize - 1).min(self.items.len() - 1);
+        let mut j = i;
+        while j < last {
+            self.items[j] = self.items[j + 1];
+            j += 1;
+        }
+        self.items[last] = Volatile::default();
+        self.len -= 1;
+    }
+
     /// Remove a volatile by kind. No-op if absent.
     #[inline(always)]
     pub fn remove(&mut self, k: VolatileKind) {
         if let Some(i) = self.position(k) {
-            let last = self.len as usize - 1;
-            self.items[i] = self.items[last];
-            self.items[last] = Volatile::default();
-            self.len -= 1;
+            self.take_out(i);
             self.present &= !(1u64 << (k as u8));
         }
     }
@@ -625,10 +642,7 @@ impl VolatileSet {
                 self.items[i].turns_remaining -= 1;
                 if self.items[i].turns_remaining == 0 {
                     let dropped_kind = self.items[i].kind;
-                    let last = self.len as usize - 1;
-                    self.items[i] = self.items[last];
-                    self.items[last] = Volatile::default();
-                    self.len -= 1;
+                    self.take_out(i);
                     self.present &= !(1u64 << (dropped_kind as u8));
                     continue;
                 }
@@ -651,6 +665,25 @@ fn unknown_set_species() -> u16 {
 /// Serde default for [`Pokemon::happiness`]: PS's default of 255.
 fn full_happiness() -> u8 {
     255
+}
+
+/// A Zacian with a Rusted Sword or a Zamazenta with a Rusted Shield starts the
+/// battle Crowned, and its Iron Head is Behemoth Blade / Bash (data/conditions.ts
+/// zacian, zamazenta onBattleStart).
+/// <https://bulbapedia.bulbagarden.net/wiki/Rusted_Sword>.
+pub(crate) fn crown_at_battle_start(mon: &mut Pokemon) {
+    let (crowned, signature) = match (mon.species_id, mon.item_id) {
+        (data::species_id::ZACIAN, data::item_id::RUSTEDSWORD) => (data::species_id::ZACIANCROWNED, data::move_id::BEHEMOTHBLADE),
+        (data::species_id::ZAMAZENTA, data::item_id::RUSTEDSHIELD) => (data::species_id::ZAMAZENTACROWNED, data::move_id::BEHEMOTHBASH),
+        _ => return,
+    };
+    mon.change_forme(crowned, true);
+    mon.ability_id = data::SPECIES[crowned as usize].legal_abilities[0];
+    mon.sync_ability();
+    if let Some(i) = mon.moves.iter().position(|&m| m == data::move_id::IRONHEAD) {
+        mon.moves[i] = signature;
+        mon.pp[i] = crate::team::boosted_max_pp(signature);
+    }
 }
 
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
@@ -728,7 +761,8 @@ fn supreme_overlord_unset() -> u8 {
 /// One Pokémon. Phase 2 carries the minimum a damage calc needs.
 // `remote = "Self"` keeps the derived (de)serializers as inherent functions;
 // the `Deserialize` impl below wraps them to fill the skipped caches.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+// `Copy` makes `clone` one memcpy; field by field it cost five times as much.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub struct Pokemon {
     pub species_id: u16,
@@ -1150,6 +1184,9 @@ pub struct Pokemon {
     /// move (in the accuracy block). Reset to `false` on switch-out
     /// alongside the other single-turn volatiles.
     pub micle_next_move: bool,
+    /// Residuals left before that volatile ends unused (its `duration: 2`).
+    #[serde(default)]
+    pub micle_turns: u8,
     /// Unburden (PS `data/abilities.ts:unburden`) — `true` once this mon's
     /// held item has been used up or taken away. While set AND the mon is
     /// currently itemless, `order::effective_speed` doubles its Speed
@@ -1222,6 +1259,11 @@ pub struct Pokemon {
     /// by every Shell Side Arm; read only for that move.
     #[serde(default)]
     pub ssa_contact: bool,
+    /// This mon's last Pledge was a combined one of this type (1 Fire, 2 Water,
+    /// 4 Grass), with STAB; 0 = not combined. Rewritten by every Pledge and read
+    /// only for one (data/moves.ts firepledge onModifyMove).
+    #[serde(default)]
+    pub pledge_type: u8,
     /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
     /// the holder ate a resist Berry, by any route, and the next damage calc
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
@@ -1430,6 +1472,7 @@ impl Pokemon {
             disguise_busted: false,
             syrup_triggered: false,
             micle_next_move: false,
+            micle_turns: 0,
             unburden_active: false,
             commanding: false,
             commanded: false,
@@ -1444,6 +1487,7 @@ impl Pokemon {
             used_item_this_turn: false,
             ate_berry: false,
             ssa_contact: false,
+            pledge_type: 0,
             ripen_weaken: false,
             defense_curl: false,
             unnerved: false,
@@ -1535,7 +1579,7 @@ impl Pokemon {
     /// Levitate ability, or Air Balloon holder. Magnet Rise /
     /// Telekinesis / Roost / Gravity edge cases deferred.
     pub fn is_grounded(&self) -> bool {
-        self.is_grounded_internal(false)
+        self.is_grounded_internal(false, false)
     }
 
     /// Variant used by Mold Breaker / Teravolt / Turboblaze: the
@@ -1544,7 +1588,14 @@ impl Pokemon {
     /// when set. Caller asserts that the attacker is currently breaking
     /// abilities on damaging moves.
     pub fn is_grounded_for_mold_breaker(&self) -> bool {
-        self.is_grounded_internal(true)
+        self.is_grounded_internal(true, false)
+    }
+
+    /// runImmunity('Ground'): isGrounded with the holder's Ring Target taking the
+    /// Flying type out of it. Terrain, hazards and the rest call isGrounded without
+    /// (sim/pokemon.ts runImmunity, isGrounded).
+    pub fn ground_hits(&self, ignore_levitate: bool) -> bool {
+        self.is_grounded_internal(ignore_levitate, self.negates_type_immunity())
     }
 
     /// Effective types after Tera. Returns the species' types unless
@@ -2031,11 +2082,13 @@ impl Pokemon {
     /// Trick ...): a Mega Stone this mon Mega Evolves with, or has Mega
     /// Evolved with. PS data/items.ts mega stones `onTakeItem`: blocked when
     /// the holder's species is a key or a value of `item.megaStone`.
+    /// It reads baseSpecies: a transformed mon's own species counts.
     pub fn holds_own_mega_stone(&self) -> bool {
+        let own = self.mega_check_species();
         self.item_id != u16::MAX
             && data::MEGA_STONES.iter().any(|m| {
                 m.item_id == self.item_id
-                    && (m.base_species_id == self.species_id || m.mega_species_id == self.species_id)
+                    && (m.base_species_id == own || m.mega_species_id == own)
             })
     }
 
@@ -2081,6 +2134,22 @@ impl Pokemon {
             b |= MOVE_LOCK_HEAL_BLOCK;
         }
         self.move_locks = b;
+    }
+
+    /// Whether an intact Disguise, or against a Physical hit an intact Ice Face,
+    /// takes the next hit's damage, crit and effectiveness (data/abilities.ts
+    /// disguise, iceface). Both are breakable: the caller checks Mold Breaker.
+    /// <https://bulbapedia.bulbagarden.net/wiki/Ice_Face_(Ability)>.
+    #[inline]
+    pub(crate) fn intact_shield_forme(&self, category: u8) -> bool {
+        if self.disguise_busted {
+            return false;
+        }
+        match self.effective_ability_id() {
+            data::ability_id::DISGUISE => matches!(self.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM),
+            data::ability_id::ICEFACE => category == 0 && self.species_id == data::species_id::EISCUE,
+            _ => false,
+        }
     }
 
     /// `true` while `VolatileKind::PendingSelfSwitch` is on this mon.
@@ -2992,6 +3061,14 @@ impl Pokemon {
         self.volatiles.has(VolatileKind::HelpingHand)
     }
 
+    /// Another Helping Hand on this mon this turn: ×1.5 more, held as a count
+    /// (data/moves.ts helpinghand onRestart `multiplier *= 1.5`; Instruct
+    /// repeats the move).
+    pub fn stack_helping_hand(&mut self) {
+        let n = self.volatiles.get(VolatileKind::HelpingHand).map_or(0, |v| v.payload);
+        self.volatiles.add(Volatile { kind: VolatileKind::HelpingHand, turns_remaining: 0, payload: n + 1 });
+    }
+
     /// Set or clear the Helping Hand volatile. Setting to `true` adds a
     /// duration-1 entry (PS clears it at end of turn via the per-turn
     /// volatile reset, which calls this with `false`).
@@ -3008,7 +3085,7 @@ impl Pokemon {
         }
     }
 
-    fn is_grounded_internal(&self, ignore_levitate: bool) -> bool {
+    fn is_grounded_internal(&self, ignore_levitate: bool, negate_type_immunity: bool) -> bool {
         // Iron Ball — PS `data/items.ts:ironball` `onEffectiveness` and
         // `gravity`-style ground override: the holder ALWAYS counts as
         // grounded, suppressing Flying-type immunity, Levitate, Magnet
@@ -3044,7 +3121,6 @@ impl Pokemon {
         // Balloon — those are checked after the Flying branch in PS and are
         // unaffected. So a Flying-type Ring Target holder grounds out, while
         // a Levitate / Air Balloon Ring Target holder stays airborne.
-        let negate_type_immunity = self.effective_item_id() == data::item_id::RINGTARGET;
         // PS isGrounded reads hasType('Flying'): the current types (Tera,
         // Soak, Roost), not the species'.
         let (types, n) = self.effective_types();

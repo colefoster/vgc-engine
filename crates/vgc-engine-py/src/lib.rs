@@ -951,8 +951,46 @@ impl PyBattle {
     /// Deep-copy the battle into an independent `Battle`. Mutating the
     /// clone (or the original) never affects the other — for MCTS-style
     /// state branching in mimikyu.
-    fn clone(&self) -> Self {
-        Self { inner: self.inner.clone(), session: None, report: self.report.clone() }
+    ///
+    /// The clone copies the PRNG state too, so stepping it with the same
+    /// choices rolls the same dice as the original. Pass `seed` to give the
+    /// clone its own stream (same as `clone()` then `reseed(seed)` on the
+    /// clone), which is what a search that rolls out from the current
+    /// position wants. The clone's `seed` property stays the source's
+    /// construction seed either way.
+    #[pyo3(signature = (seed = None))]
+    fn clone(&self, seed: Option<u64>) -> Self {
+        let mut inner = self.inner.clone();
+        if let Some(s) = seed {
+            inner.reseed(s);
+        }
+        Self { inner, session: None, report: self.report.clone() }
+    }
+
+    /// Replace the battle's PRNG with a fresh stream from `seed`. A plain
+    /// Splitmix battle restarts at `seed`; a `ps_seed` battle stays on PS's
+    /// PRNG with the same backend (Sodium: `sodium,<seed as 32 hex digits>`,
+    /// Gen5: the four big-endian 16-bit words of `seed`), like Showdown's
+    /// `Battle.resetRNG`. The `seed` property keeps the construction seed.
+    /// Same seed on equal states gives the same playout.
+    ///
+    /// On a `ps_session` battle this is Showdown's `>reseed`: it works at any
+    /// stop, every draw from that point on uses the new stream, and each
+    /// stream gets `|message|The battle's RNG was reset.`. At team preview the
+    /// battle that starts after preview uses it. At a mid-turn switch request
+    /// (U-turn, Eject Button, ...) the draws already shown stay; the battle
+    /// object is the turn start there, so its PRNG (and `ps_seed`) changes
+    /// once the turn is through.
+    fn reseed(&mut self, seed: u64) -> PyResult<()> {
+        if let Some(sess) = self.session.as_mut() {
+            let mut rng = sess.battle().rng().clone();
+            rng.reseed(seed);
+            sess.reseed(rng);
+            self.inner = sess.battle().clone_with_log();
+            return Ok(());
+        }
+        self.inner.reseed(seed);
+        Ok(())
     }
 
     /// `copy.deepcopy(battle)` support — same as `clone()`. The `_memo`

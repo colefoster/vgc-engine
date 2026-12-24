@@ -12,6 +12,11 @@
 //!   rand-s   the same, singles
 //!   all-d    random teams from the full dex, doubles
 //!   log-d    rand-d teams with the protocol log on (digests the log text too)
+//!   md-d     random legal Reg M-B teams under Reg M-D rules, with Megas
+//!   std-d    full-dex teams with random Tera types under standard gen 9 rules
+//!   md-log, std-log   the same two with the protocol log on
+//! `rand-d` and `rand-s` play Champions teams by standard rules; md-d is the
+//! Champions check.
 //! The last line is a digest over every battle.
 
 use vgc_engine_core::{
@@ -104,6 +109,27 @@ fn main() {
         let opts = ProtocolOptions { timestamp: Some(0), ..ProtocolOptions::default() };
         let battle = Battle::with_protocol(cfg, Rng::new(seed), a, b, &opts, "gen9championsvgc2026regmb", None);
         emit("log-d", i, play(battle, seed, Format::Doubles, true));
+    }
+    for (name, champions, id) in [("md", true, "gen9championsvgc2026regmd"), ("std", false, "gen9vgc2025regi")] {
+        for i in 0..battles {
+            let seed = 9_000_000 + i as u64;
+            let (mut a, mut b) = rand_teams(&mut cache, seed, champions);
+            if !champions {
+                let mut tera = Rng::new(seed ^ 0x7E4A);
+                for m in a.iter_mut().chain(b.iter_mut()) {
+                    m.tera_type = tera.range(18) as u8;
+                }
+            }
+            let cfg = BattleConfig { format: Format::Doubles, seed };
+            let mut battle = Battle::new(cfg.clone(), a.clone(), b.clone());
+            battle.set_format_id(id);
+            emit(&format!("{name}-d"), i, play(battle, seed, Format::Doubles, false));
+            if i % 4 == 0 {
+                let opts = ProtocolOptions { timestamp: Some(0), ..ProtocolOptions::default() };
+                let battle = Battle::with_protocol(cfg, Rng::new(seed), a, b, &opts, id, None);
+                emit(&format!("{name}-log"), i, play(battle, seed, Format::Doubles, true));
+            }
+        }
     }
     println!("TOTAL {:016x}", total.0);
 }

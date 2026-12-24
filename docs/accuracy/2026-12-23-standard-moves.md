@@ -39,6 +39,8 @@ limited to standard rules.
 
 ## What is left
 
+Most of this was fixed the next day: see [2026-12-24-rare-cases.md](2026-12-24-rare-cases.md).
+
 - **Matcha Gotcha** differs in one log line. The code is shared with Champions, so it was left.
 - **Abilities and items outside Champions.** In the random games the largest groups are Shields Down's switch-in
   forme change, the Rowap, Jaboca, Micle, Starf and Kee Berries, the items that halve Speed (Power Anklet and the

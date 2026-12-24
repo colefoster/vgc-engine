@@ -35,6 +35,7 @@ pub(crate) enum PsEvent {
     SetStatus,
     BeforeMove,
     AfterBoost,
+    TryBoost,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -141,6 +142,9 @@ impl Battle {
         if (ev == PsEvent::ModifySpe && c.tailwind_turns > 0)
             || (matches!(ev, PsEvent::TryAddVolatile | PsEvent::SetStatus) && c.safeguard_turns > 0)
         {
+            h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
+        }
+        if ev == PsEvent::ModifySpe && c.grass_pledge_turns > 0 {
             h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
         }
         // Field: weather (effectType Weather, subOrder 5) and terrain
@@ -272,7 +276,7 @@ impl Battle {
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // uproar's onAnySetStatus is a prefixed handler (below).
                 E::SetStatus => [(false, 0), (false, 0), (false, 0)],
-                E::BeforeMove | E::AfterBoost => [(false, 0), (false, 0), (false, 0)],
+                E::BeforeMove | E::AfterBoost | E::TryBoost => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
                     (matches!(m.semi_invuln, 1 | 2), 0),
@@ -325,14 +329,14 @@ impl Battle {
         if m.accuracy == 255 {
             return;
         }
-        self.ps_event_ties(PsEvent::ModifyBoost, user, None);
+        self.ps_event_ties_as(PsEvent::ModifyBoost, user, None, "acc_sort");
         use data::ability_id as A;
         let ignore_evasion = matches!(m.slug, "chipaway" | "darkestlariat" | "nihillight" | "sacredsword")
             || self.side(user.0).active_mon(user.1 as usize).is_some_and(|u| {
                 matches!(u.effective_ability_id(), A::KEENEYE | A::ILLUMINATE | A::MINDSEYE)
             });
         if !ignore_evasion {
-            self.ps_event_ties(PsEvent::ModifyBoost, target, None);
+            self.ps_event_ties_as(PsEvent::ModifyBoost, target, None, "acc_sort");
         }
     }
 
@@ -402,6 +406,15 @@ impl Battle {
         std::mem::swap(&mut self.rng, rng);
         self.ps_damage_event(target);
         std::mem::swap(&mut self.rng, rng);
+    }
+
+    /// boost()'s runEvent('TryBoost', target) (sim/battle.ts boost): Clear Body and its
+    /// like tie with a Flower Veil of equal Speed.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_try_boost_ties(&mut self, target: (SideRef, u8)) {
+        if self.rng.is_ps() && self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            self.ps_event_ties(PsEvent::TryBoost, target, None);
+        }
     }
 
     /// boost()'s closing runEvent('AfterBoost', target) (sim/battle.ts boost),
@@ -509,6 +522,16 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::AfterBoost, P::Foe) => match id {
             X::OPPORTUNIST => 0,
+            _ => return None,
+        },
+        (E::TryBoost, P::On) => match id {
+            X::GUARDDOG => 2,
+            X::BIGPECKS | X::CLEARBODY | X::FULLMETALBODY | X::HYPERCUTTER | X::ILLUMINATE | X::INNERFOCUS | X::KEENEYE
+            | X::MINDSEYE | X::MIRRORARMOR | X::OBLIVIOUS | X::OWNTEMPO | X::SCRAPPY | X::WHITESMOKE => 0,
+            _ => return None,
+        },
+        (E::TryBoost, P::Ally) => match id {
+            X::FLOWERVEIL => 0,
             _ => return None,
         },
         (E::Damage, P::Any) => match id {

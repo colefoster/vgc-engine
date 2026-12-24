@@ -200,11 +200,15 @@ pub mod phase {
     /// The hit loop's per-hit and closing Updates
     /// (data/mods/champions/scripts.ts hitStepMoveHitLoop), which the engine
     /// draws once the move resolved.
-    pub const LOOP_UPDATE: u8 = 6;
+    pub const LOOP_SORT: u8 = 6;
+    /// What the per-hit Update's handlers draw, after its sort (Starf Berry).
+    pub const LOOP_UPDATE: u8 = 7;
+    /// The closing Update.
+    pub const LOOP_END: u8 = 8;
     /// afterMoveSecondaryEvent's speedSort across the targets.
-    pub const AFTER_SECONDARY: u8 = 7;
+    pub const AFTER_SECONDARY: u8 = 9;
     /// Everything after it: EmergencyExit, AfterMoveSecondarySelf (Life Orb).
-    pub const POST: u8 = 8;
+    pub const POST: u8 = 10;
 }
 
 /// A reorder window over the next draws: the engine's i-th draw inside it
@@ -290,6 +294,25 @@ impl PsRng {
         } else {
             Err(err())
         }
+    }
+
+    /// Restart the stream from `seed`, like PS `Battle.resetRNG(seed)`
+    /// (sim/battle.ts:371-374 at 4d52ec0f, `this.prng = new PRNG(seed)`;
+    /// PS also logs `|message|The battle's RNG was reset.`). The backend kind
+    /// stays: a Sodium stream restarts as `sodium,<seed as 32 hex digits>`,
+    /// a Gen5 one as the four big-endian u16s of `seed`. The draw count
+    /// restarts at 0; the trace (if on) and its turn label carry over.
+    pub fn reseed(&mut self, seed: u64) {
+        self.backend = match self.backend {
+            PsBackend::Gen5(_) => PsBackend::Gen5(seed),
+            PsBackend::Sodium(_) => {
+                let mut key = [0u8; 32];
+                key[8..16].copy_from_slice(&seed.to_be_bytes());
+                PsBackend::Sodium(key)
+            }
+        };
+        self.draws = 0;
+        self.window = None;
     }
 
     /// PS `getSeed()` string for the current state.

@@ -123,6 +123,14 @@ draws no random numbers and changes no state: a logged and an unlogged
 battle with the same seed and choices stay identical (unit test
 `logging_does_not_change_the_battle_or_its_snapshots`).
 
+A clone copies the PRNG state, so a clone stepped with the same choices
+rolls the same dice as the original. `Battle::reseed(seed)` (Python
+`b.reseed(seed)` or `b.clone(seed=seed)`) gives a battle a fresh stream:
+Splitmix restarts at `seed`, and a `ps_seed` battle stays on PS's PRNG with
+the same backend, like Showdown's `Battle.resetRNG`. The construction `seed`
+and `canonical_hash()` stay the same. On a `ps_session` battle, Python
+`reseed` is the stream's `>reseed` (below).
+
 ## Ordering
 
 The engine resolves some things in a different order from PS. The log puts
@@ -469,7 +477,7 @@ then one update goes out):
 | `>chat text` / `>chat-inputlogonly text` | `|chat|text` in the log / input log only |
 | `>eval code` | logged like PS, answered `||<<< error: vgc-engine has no JavaScript to evaluate` |
 | `>requestlog` / `>requestexport` / `>requestteam p1` | `requesteddata` |
-| `>reseed <seed>` | the battle draws from the new seed |
+| `>reseed <seed>` | every draw from this point on uses the new seed, at any stop, and each stream gets `\|message\|The battle's RNG was reset.` as its own update (sim/battle.ts:371-374). At team preview the battle that starts after preview uses it. At a mid-turn switch request the session records it at that stop and applies it when the turn's replay reaches the stop, so the draws already shown stay. The message is in the streams, not in the battle's own protocol log. |
 
 Output: `update\n<log lines>` (with `|split|pN` pairs, `|t:|` wall-clock
 seconds), `sideupdate\npN\n|request|<json>` / `|error|...`, and at the end

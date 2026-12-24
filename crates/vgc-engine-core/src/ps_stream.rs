@@ -345,8 +345,16 @@ impl BattleStream {
             }
             "reseed" => {
                 let seed = if message.is_empty() { generate_seed() } else { message.to_string() };
-                let rng = make_rng(&seed)?;
+                #[allow(unused_mut)]
+                let mut rng = make_rng(&seed)?;
+                #[cfg(feature = "ps-rng")]
+                if self.opts.trace {
+                    if let Some(p) = rng.ps_mut() {
+                        p.enable_trace();
+                    }
+                }
                 self.session_mut()?.reseed(rng);
+                self.pull_session();
                 self.input_log.push(format!(">reseed {seed}"));
             }
             "tiebreak" => self.tiebreak()?,
@@ -788,6 +796,7 @@ pub fn player_stream_chunks(message: &str) -> Vec<(usize, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::protocol::ProtocolView;
 
     const TEAM: &str = "Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,PartingShot,Protect||252,,,,,||||50|]Amoonguss||RockyHelmet|Regenerator|Spore,RagePowder,PollenPuff,Protect||||||50|]Rillaboom||AssaultVest|GrassySurge|FakeOut,GrassyGlide,WoodHammer,Uturn||||||50|]Urshifu-Rapid-Strike||MysticWater|UnseenFist|SurgingStrikes,CloseCombat,AquaJet,Protect||||||50|";
 
@@ -825,6 +834,88 @@ mod tests {
         assert!(m[1].starts_with("end\n{\"winner\":\"\",\"seed\":\"sodium,00000000000000000000000000000001\",\"turns\":1,\"p1\":\"A\",\"p2\":\"B\",\"p1team\":[{\"name\":\"Incineroar\""));
         assert!(m[1].ends_with(r#""score":[4,4],"inputLog":[">start {\"formatid\":\"gen9vgc2025regi\",\"seed\":\"sodium,00000000000000000000000000000001\"}",">player p1 {\"name\":\"A\",\"team\":\"Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,PartingShot,Protect||252,,,,,||||50|]Amoonguss||RockyHelmet|Regenerator|Spore,RagePowder,PollenPuff,Protect||||||50|]Rillaboom||AssaultVest|GrassySurge|FakeOut,GrassyGlide,WoodHammer,Uturn||||||50|]Urshifu-Rapid-Strike||MysticWater|UnseenFist|SurgingStrikes,CloseCombat,AquaJet,Protect||||||50|\"}",">player p2 {\"name\":\"B\",\"team\":\"Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,PartingShot,Protect||252,,,,,||||50|]Amoonguss||RockyHelmet|Regenerator|Spore,RagePowder,PollenPuff,Protect||||||50|]Rillaboom||AssaultVest|GrassySurge|FakeOut,GrassyGlide,WoodHammer,Uturn||||||50|]Urshifu-Rapid-Strike||MysticWater|UnseenFist|SurgingStrikes,CloseCombat,AquaJet,Protect||||||50|\"}",">p1 team 1, 2, 3, 4",">p2 team 2, 1, 3, 4",">forcetie"]}"#), "{}", m[1]);
         assert!(s.is_closed());
+    }
+
+    const SEED5: &str = "sodium,00000000000000000000000000000005";
+
+    /// The session's raw log without the reseed messages, and the committed
+    /// battle's log.
+    fn raw_and_committed(s: &BattleStream) -> (Vec<String>, Vec<String>) {
+        let sess = s.session().unwrap();
+        let raw = sess.raw_lines().iter().filter(|l| *l != crate::ps_session::RESEED_MESSAGE).cloned().collect();
+        (raw, sess.battle().protocol_log().unwrap().raw_lines().to_vec())
+    }
+
+    /// Rillaboom U-turns turn 1 and the turn stops for p1's switch;
+    /// `reseed` is sent there (if any), then `switch 3`.
+    fn uturn(reseed: Option<&str>) -> (BattleStream, Vec<String>) {
+        let mut s = stream();
+        s.write(">p1 team 3124\n>p2 team 1234").unwrap();
+        s.write(">p1 move 4 1, move 4\n>p2 move 2 1, move 4").unwrap();
+        let m = s.drain();
+        assert!(m.iter().any(|c| c.starts_with("sideupdate\np1\n|request|{\"forceSwitch\":[true,false]")), "{m:?}");
+        let mut out = Vec::new();
+        if let Some(seed) = reseed {
+            s.write(&format!(">reseed {seed}")).unwrap();
+            out = s.drain();
+        }
+        s.write(">p1 switch 3").unwrap();
+        (s, out)
+    }
+
+    #[test]
+    fn reseed_at_a_mid_turn_stop_keeps_the_draws_already_shown() {
+        let (plain, _) = uturn(None);
+        let (mut s, out) = uturn(Some(SEED5));
+        // PS: resetRNG's message goes out at once as its own update to every
+        // channel (sim/battle.ts:371-374, sim/battle-stream.ts:46); no new
+        // request, the switch request is still open.
+        assert_eq!(out, vec!["update\n|message|The battle's RNG was reset.".to_string()]);
+        let sess = s.session().unwrap();
+        for v in [ProtocolView::P1, ProtocolView::P2, ProtocolView::Spectator, ProtocolView::Omniscient] {
+            assert!(sess.stream(v).iter().any(|c| c == crate::ps_session::RESEED_MESSAGE), "{v:?}");
+        }
+        // The committed battle played the turn the streams showed: same
+        // U-turn damage before the stop, same lines after it.
+        let (raw, committed) = raw_and_committed(&s);
+        assert_eq!(raw[..], committed[..raw.len()]);
+        // Everything up to the switch request matches the unreseeded run;
+        // the draws after it come from the new stream.
+        let (plain_raw, _) = raw_and_committed(&plain);
+        let stop = plain.session().unwrap().battle().protocol_log().unwrap().sync_points().iter().find(|p| matches!(p.kind, crate::protocol::SyncKind::MidTurn(_))).unwrap().line;
+        assert_eq!(raw[..stop], plain_raw[..stop]);
+        assert_ne!(raw, plain_raw, "the reseed changed nothing after the stop");
+        let (again, _) = uturn(Some(SEED5));
+        assert_eq!(raw_and_committed(&again).0, raw);
+        assert!(s.input_log().iter().any(|l| l == &format!(">reseed {SEED5}")));
+        s.write(">forcetie").unwrap();
+    }
+
+    #[test]
+    fn reseed_at_team_preview_reaches_the_battle_after_preview() {
+        let run = |reseed: bool| {
+            let mut s = stream();
+            s.drain();
+            if reseed {
+                s.write(&format!(">reseed {SEED5}")).unwrap();
+                assert_eq!(s.drain(), vec!["update\n|message|The battle's RNG was reset.".to_string()]);
+            }
+            s.write(">p1 team 3124\n>p2 team 1234").unwrap();
+            s.write(">p1 move 4 1, move 4\n>p2 move 2 1, move 4").unwrap();
+            s.write(">p1 switch 3").unwrap();
+            s.write(">p1 move 1 1, move 2 1\n>p2 move 2 1, move 3 1").unwrap();
+            s
+        };
+        let (plain, a, b) = (run(false), run(true), run(true));
+        let (pa, _) = raw_and_committed(&plain);
+        let (ra, ca) = raw_and_committed(&a);
+        assert_eq!(ra, raw_and_committed(&b).0);
+        assert_eq!(ra[..], ca[..ra.len()]);
+        // The preview (built before the reseed) is the same; the battle
+        // after it draws from the new stream.
+        let preview = pa.iter().position(|l| l.starts_with("|teampreview")).unwrap();
+        assert_eq!(ra[..=preview], pa[..=preview]);
+        assert_ne!(ra, pa, "the preview reseed was dropped");
     }
 
     #[test]

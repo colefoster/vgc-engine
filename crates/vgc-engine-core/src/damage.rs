@@ -46,6 +46,14 @@ pub(crate) fn move_is_sheer_force_boosted(m: &data::MoveDef) -> bool {
 /// helper rather than reading `MoveDef::makes_contact` directly when an
 /// attacker is in hand.
 pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
+    // Protective Pads stop only checkMoveMakesContact (sim/battle.ts): the flag stays.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protective_Pads>.
+    contact_flag(m, attacker) && attacker.effective_item_id() != data::item_id::PROTECTIVEPADS
+}
+
+/// The move's `flags.contact` in this use, which Tough Claws and Fluffy
+/// read (data/abilities.ts).
+pub fn contact_flag(m: &data::MoveDef, attacker: &Pokemon) -> bool {
     // A Physical Shell Side Arm has the contact flag for that use
     // (data/moves.ts shellsidearm onModifyMove: `move.flags.contact = 1`).
     if !m.makes_contact && !(attacker.ssa_contact && m.slug == "shellsidearm") {
@@ -58,30 +66,17 @@ pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
     if attacker.effective_ability_id() == data::ability_id::LONGREACH {
         return false;
     }
-    // Protective Pads — PS `data/items.ts:protectivepads`
-    //   onModifyMove(move, pokemon) {
-    //     delete move.flags['contact'];
-    //   } // (actually implemented via a per-event `protectivePads` flag
-    //     // checked by `checkMoveMakesContact`; same net effect for our
-    //     // contact-trigger consumers — Rocky Helmet, Iron Barbs, Rough
-    //     // Skin, Static, Cute Charm, Sticky Barb-transfer, Flame Body,
-    //     // Effect Spore, Mummy, etc.)
-    // Critically PS still RECORDS the contact flag for the purposes of
-    // moves like Triage / Long Reach — those would be PA-affected too —
-    // but the engine path that reads `move_makes_contact` is exclusively
-    // the "should the contact-triggered defender effect fire?" question,
-    // which Protective Pads canonically answers "no". Damage modifiers
-    // gated on contact (Fluffy, Tough Claws etc.) read the FLAG, not
-    // `move_makes_contact`, in PS — but our impl currently reads
-    // `move_makes_contact` for everything. Mismatch is acceptable for
-    // now: holders of Protective Pads also "self-cancel" Tough Claws,
-    // which is a strict negative for the attacker, so PS users mostly
-    // pair the item with non-contact-incentivized abilities.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protective_Pads>.
-    if attacker.effective_item_id() == data::item_id::PROTECTIVEPADS {
-        return false;
-    }
     true
+}
+
+/// Unseen Fist (its onModifyMove, or onHitProtect in Champions) and Piercing Drill get a move
+/// with the contact flag past Protect and the side guards (data/abilities.ts unseenfist,
+/// piercingdrill, data/mods/champions/abilities.ts, sim/battle.ts checkMoveBypassesProtect).
+#[inline]
+pub(crate) fn pierces_protect(m: &data::MoveDef, attacker: &Pokemon) -> bool {
+    matches!(attacker.effective_ability_id(), data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST)
+        && m.category != 2
+        && contact_flag(m, attacker)
 }
 
 /// Boost-stage ignore policy. Selects which signed boost stages are
@@ -682,6 +677,14 @@ pub(crate) fn effectiveness_inner(
         3 if !defender.negates_type_immunity() && !ignore_ghost => return TypeEff::Immune,
         _ => {}
     }
+    // Flying Press's onEffectiveness adds Flying's matchup on this type too.
+    if move_id == data::move_id::FLYINGPRESS {
+        match data::TYPE_CHART[defender.added_type as usize][9] {
+            1 => net += 1,
+            2 => net -= 1,
+            _ => {}
+        }
+    }
     match net {
         n if n <= -3 => TypeEff::EighthX,
         -2 => TypeEff::QuarterX,
@@ -1013,6 +1016,9 @@ fn base_move_type_in_ctx(
         } else {
             m.type_
         }
+    } else if attacker.pledge_type != 0 && crate::battle::is_pledge(move_id) {
+        // onModifyMove and basePowerCallback of a combined Pledge (data/moves.ts firepledge).
+        attacker.pledge_type
     } else if move_id == data::move_id::RAGINGBULL {
         // Raging Bull — PS data/moves.ts:ragingbull `onModifyType`: the move's
         // type follows the user's Tauros-Paldea breed (granting STAB). Any
@@ -1149,6 +1155,9 @@ pub(crate) fn calculate_damage_with_bp(
             Weather::Snow => (5u8, 100),
             Weather::None | Weather::DeltaStream => (m.type_, m.base_power as u32),
         }
+    } else if attacker.pledge_type != 0 && crate::battle::is_pledge(move_id) {
+        // onModifyMove and basePowerCallback of a combined Pledge (data/moves.ts firepledge).
+        (attacker.pledge_type, 150)
     } else if move_id == data::move_id::RAGINGBULL {
         // Raging Bull — PS data/moves.ts:ragingbull `onModifyType`: type follows
         // the user's Tauros-Paldea breed (granting STAB). BP unchanged (60).
@@ -1196,6 +1205,9 @@ pub(crate) fn calculate_damage_with_bp(
         // PS data/moves.ts venoshock onBasePower: doubled against psn / tox.
         let poisoned = matches!(defender.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic);
         (m.type_, m.base_power as u32 * if poisoned { 2 } else { 1 })
+    } else if move_id == data::move_id::BRINE {
+        // PS data/moves.ts brine onBasePower: doubled at half HP or less.
+        (m.type_, m.base_power as u32 * if defender.current_hp * 2 <= defender.stats.hp { 2 } else { 1 })
     } else if move_id == data::move_id::SPITUP {
         // PS data/moves.ts spitup basePowerCallback: 100 per Stockpile layer.
         let layers = attacker.volatiles.get(crate::pokemon::VolatileKind::Stockpile).map_or(0, |v| v.payload & 3);
@@ -1464,13 +1476,15 @@ pub(crate) fn calculate_damage_with_bp(
         // doubles its own hit.) Surfaced by the conformance harness as a tight
         // engine under-damage cluster vs poisoned targets.
         (m.type_, (m.base_power as u32) * 2)
-    } else if move_id == data::move_id::PURSUIT && ctx.pursuit_doubled {
+    } else if ctx.pursuit_doubled {
         // PS data/moves.ts:pursuit:14379 `basePowerCallback`:
         //   if (target.beingCalledBack || target.switchFlag)
         //     return move.basePower * 2;
         // BP doubles (40 → 80) when Pursuit hits a target that is
         // switching out. The switch-interception path sets
         // `ctx.pursuit_doubled`; a normal move-phase Pursuit keeps 40.
+        // Retaliate, Fusion Bolt and Fusion Flare set it too
+        // (`Battle::history_doubles_power`).
         (m.type_, (m.base_power as u32) * 2)
     } else {
         (m.type_, m.base_power as u32)
@@ -1728,11 +1742,11 @@ pub(crate) fn calculate_damage_with_bp(
     // PS data/moves.ts:helpinghand condition `onBasePower` priority 10:
     // `chainModify(this.effectState.multiplier)` (multiplier = 1.5).
     // Volatile is set by `Battle::resolve_status_move` "helpinghand"
-    // and cleared at end of turn. Stacking (multiple allies helping
-    // the same target in one turn) is not modelled — Doubles only
-    // has one ally.
-    if attacker.helping_handed_this_turn() {
-        bp_mod = chain_modify(bp_mod, 3, 2);
+    // and cleared at end of turn. A repeat (Instruct) multiplies it by 1.5
+    // again (onRestart); `payload` counts the uses.
+    if let Some(v) = attacker.volatiles.get(crate::pokemon::VolatileKind::HelpingHand) {
+        let n = (v.payload.max(1) as u32).min(8);
+        bp_mod = chain_modify(bp_mod, 3u32.pow(n) as _, 1 << n);
     }
 
     // Charge — ×2 BP on the holder's next Electric move. PS
@@ -1926,12 +1940,12 @@ pub(crate) fn calculate_damage_with_bp(
     // `chainModify(2)`); Reg M-B inherits that too.
     let boost_ab = attacker.effective_ability_id();
     if boost_ab == data::ability_id::TOXICBOOST
-        && m.category == 0
+        && physical
         && matches!(attacker.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic)
     {
         bp_mod = if ctx.champions { chain_modify(bp_mod, 8192, 4096) } else { chain_modify(bp_mod, 6144, 4096) };
     }
-    if boost_ab == data::ability_id::FLAREBOOST && m.category == 1 && matches!(attacker.status, crate::pokemon::Status::Burn) {
+    if boost_ab == data::ability_id::FLAREBOOST && !physical && m.category != 2 && matches!(attacker.status, crate::pokemon::Status::Burn) {
         bp_mod = chain_modify(bp_mod, 6144, 4096);
     }
 
@@ -1940,7 +1954,7 @@ pub(crate) fn calculate_damage_with_bp(
     // contact (`move.flags['contact']`). Mega Charizard-X / Aerodactyl-Mega
     // / Crawdaunt / Binacle line. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Tough_Claws_(Ability)>.
-    if move_makes_contact(m, attacker)
+    if contact_flag(m, attacker)
         && attacker.effective_ability_id() != u16::MAX
         && attacker.effective_ability_id() == data::ability_id::TOUGHCLAWS
     {
@@ -2010,7 +2024,8 @@ pub(crate) fn calculate_damage_with_bp(
     // Battery — PS `data/abilities.ts:332`: identical to Power Spot but
     // additionally gated on `move.category === 'Special'`. Special = 1.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Battery_(Ability)>.
-    if ctx.ally_battery && m.category == 1 {
+    // move.category is read after onModifyMove: not for a physical Tera Blast.
+    if ctx.ally_battery && !physical && m.category != 2 {
         bp_mod = chain_modify(bp_mod, 5325, 4096);
     }
     // Steely Spirit — PS `data/abilities.ts:4581`:
@@ -2772,7 +2787,10 @@ pub(crate) fn calculate_damage_with_bp(
     // getTypes includes Forest's Curse's or Trick-or-Treat's added type
     // (sim/pokemon.ts getTypes; hasType in getDamage's STAB check).
     let added_has_move_type = !attacker.terastallized && attacker.added_type == move_type;
-    let is_stab = (base_has_move_type || eff_has_move_type || added_has_move_type) && move_id != data::move_id::STRUGGLE;
+    // A combined Pledge's `forceSTAB` (data/moves.ts firepledge onModifyMove).
+    let is_stab = (base_has_move_type || eff_has_move_type || added_has_move_type
+        || (attacker.pledge_type != 0 && crate::battle::is_pledge(move_id)))
+        && move_id != data::move_id::STRUGGLE;
     // Stellar STAB. PS sim/battle-actions.ts:1781:
     //   if (pokemon.terastallized === 'Stellar') {
     //     stab = isSTAB ? 2 : [4915, 4096];   // ×2 or ×1.2
@@ -2963,14 +2981,15 @@ pub(crate) fn calculate_damage_with_bp(
         dmg_mod = chain_modify(dmg_mod, 3, 4); // 3072/4096
     }
 
-    // PS data/abilities.ts:310: Aura Guard halves contact damage; Mold Breaker bypasses.
-    if def_ab == data::ability_id::AURAGUARD && m.makes_contact && !attacker_breaks_mold {
+    // Aura Guard halves the damage of a move with the contact flag, so not for Long Reach or a
+    // punch with Punching Glove (data/abilities.ts auraguard); Mold Breaker bypasses.
+    if def_ab == data::ability_id::AURAGUARD && contact_flag(m, attacker) && !attacker_breaks_mold {
         dmg_mod = chain_modify(dmg_mod, 1, 2);
     }
 
     // Ice Scales — ×0.5 incoming Special. PS `:icescales`
-    // onSourceModifyDamage; NOT breakable. Frosmoth.
-    if def_ab == data::ability_id::ICESCALES && !physical {
+    // onSourceModifyDamage; `breakable: 1`. Frosmoth.
+    if def_ab == data::ability_id::ICESCALES && !physical && !attacker_breaks_mold {
         dmg_mod = chain_modify(dmg_mod, 1, 2);
     }
 
@@ -2988,7 +3007,7 @@ pub(crate) fn calculate_damage_with_bp(
     // Stufful / Bewear.
     if def_ab == data::ability_id::FLUFFY && !attacker_breaks_mold {
         let fire = move_type == 1;
-        let contact = move_makes_contact(m, attacker);
+        let contact = contact_flag(m, attacker);
         if fire && !contact {
             dmg_mod = chain_modify(dmg_mod, 2, 1);
         } else if contact && !fire {
@@ -3702,10 +3721,10 @@ mod tests {
         flyer.sync_item();
         assert!(!effectiveness_for_move_type(eq, 8, &flyer).is_immune(),
             "Ring Target: Ground should now hit a Flying holder");
-        // is_grounded should also report the Flying Ring Target holder as
-        // grounded so the battle.rs Ground gate lets the hit through.
-        assert!(flyer.is_grounded(),
-            "Ring Target Flying holder must count as grounded");
+        // The battle.rs Ground gate lets the hit through, but terrain and
+        // hazards still find the holder airborne.
+        assert!(flyer.ground_hits(false), "Ground moves must hit a Flying Ring Target holder");
+        assert!(!flyer.is_grounded(), "Ring Target must not ground its holder");
     }
 
     #[test]

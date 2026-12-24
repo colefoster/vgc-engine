@@ -261,6 +261,15 @@ impl Battle {
         }
     }
 
+    /// illusion onDamagingHit: a holder that Mega Evolved in disguise has another
+    /// ability, and keeps the disguise (sim/pokemon.ts formeChange).
+    #[inline(always)]
+    pub(crate) fn p_illusion_hit(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.illusion != 255 && m.ability_id == crate::data::ability_id::ILLUSION) {
+            self.p_illusion_break(side, slot);
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_illusion_break_cold(&mut self, side: SideRef, slot: u8) {
@@ -273,6 +282,21 @@ impl Battle {
         }
         self.p_push(format!("|replace|{id}|{det}"));
         self.p_push(format!("|-end|{id}|Illusion"));
+    }
+
+    /// `-mustrecharge` in selfDrops, before the DamagingHit that can end the user's
+    /// Illusion (Mummy): the name is the one its `|move|` line gave.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_must_recharge(&mut self, side: SideRef, slot: u8) {
+        let tag = slot_tag(side, slot);
+        let tag = std::str::from_utf8(&tag).unwrap_or("p1a");
+        let named = self.protocol.log().and_then(|l| {
+            let id = l.lines.get(l.last_move_line?)?.strip_prefix("|move|")?.split('|').next()?;
+            id.starts_with(tag).then(|| id.to_string())
+        });
+        let id = named.unwrap_or_else(|| self.p_ident(side, slot));
+        self.p_push(format!("|-mustrecharge|{id}"));
     }
 
     /// `|tag|<ident>{rest}` for the mon in active `slot`.
@@ -308,9 +332,12 @@ impl Battle {
         // Illusion shows the disguise's details at the holder's level (sim/pokemon.ts:544-551).
         let shown = self.p_disguise(side, team_idx);
         let d = self.side(side).team.get(shown as usize).unwrap_or(m);
+        // The disguise's details are read live, a Hangry Morpeko's forme included
+        // (sim/pokemon.ts getDetails: illusion.getUpdatedDetails).
         let species = self
             .protocol
             .log()
+            .filter(|_| shown == team_idx)
             .and_then(|l| l.details_species[side as usize].get(shown as usize).copied())
             .unwrap_or(d.species_id);
         let mut s = String::with_capacity(32);
@@ -402,7 +429,20 @@ impl Battle {
         let Some(m) = self.side(side).team.get(idx as usize) else { return };
         let (maxhp, status, now) = (m.stats.hp, status_id(m.status), m.current_hp);
         let head = format!("|-heal|{}|", self.p_ident_idx(side, idx));
-        let (sec, shr) = self.p_health_idx(side, idx);
+        let (mut sec, mut shr) = self.p_health_idx(side, idx);
+        // Every target's drain comes before the first reaction to the hit (sim/battle.ts
+        // spreadDamage), so a burn from Spicy Spray is not in these lines yet.
+        let status = match self.protocol.log().and_then(|l| l.window.as_deref()).and_then(|w| w.drains.first()) {
+            Some(first) if first.side == side as u8 && first.status != status => {
+                for text in [&mut sec, &mut shr] {
+                    if let Some(hp) = text.split(' ').next().map(str::to_string) {
+                        *text = if first.status.is_empty() { hp } else { format!("{hp} {}", first.status) };
+                    }
+                }
+                first.status
+            }
+            _ => status,
+        };
         let written = (hp_before < now).then(|| format!("{head}{sec}{suffix}"));
         let shared = written.is_some().then(|| format!("{head}{shr}{suffix}"));
         let champions = self.protocol_champions();
@@ -595,6 +635,16 @@ impl Battle {
         self.protocol.log().map_or((0, 0), |l| (l.lines.len(), l.window.as_deref().map_or(0, |w| w.entries.len())))
     }
 
+    /// `pokemon.speed` while its Faint event runs: clearVolatile, which resets it, comes after.
+    fn faint_event_speed(&self, side: SideRef, slot: u8) -> i64 {
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            let idx = self.side(side).active.get(slot as usize).map_or(usize::MAX, |&i| i as usize);
+            return self.ps_speed_cache[side as usize].get(idx).copied().unwrap_or(0);
+        }
+        self.p_res_speed(side, slot)
+    }
+
     /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line
     /// (sim/battle.ts:2555); the engine runs it once the batch of faints has
     /// printed. Move the lines written since `mark` up behind the mon's line.
@@ -603,11 +653,20 @@ impl Battle {
     pub(crate) fn p_faint_event_place(&mut self, mark: (usize, usize), side: SideRef, slot: u8) {
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
         let tag = slot_tag(side, slot);
-        let faint = format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let who = format!("{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+        let faint = format!("|faint|{who}");
+        // Destiny Bond's onFaint sorts with the ally's onAllyFaint (Receiver) by Speed, and
+        // ahead of it on a tie: a volatile's subOrder (sim/battle.ts resolvePriority;
+        // data/moves.ts destinybond; data/abilities.ts receiver).
+        let bond = if self.faint_event_speed(side, slot) >= self.faint_event_speed(side, 1 - slot.min(1)) {
+            format!("|-activate|{who}|move: Destiny Bond")
+        } else {
+            String::new()
+        };
         let Some(l) = self.protocol.log_mut() else { return };
         if let Some(w) = l.window.as_deref_mut() {
             let from = mark.1.min(w.entries.len());
-            let Some(at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
+            let Some(mut at) = w.entries[..from].iter().rposition(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == faint)) else {
                 // A residual faint still queued (Perish Song's count ran out with
                 // no resolveFaints after it): its Faint event's lines follow its
                 // `|faint|` whenever that prints.
@@ -625,6 +684,9 @@ impl Battle {
                 }
                 return;
             };
+            if at + 1 < from && matches!(&w.entries[at + 1].1, crate::protocol::WinEntry::Line(x) if *x == bond) {
+                at += 1;
+            }
             if from == w.entries.len() || at + 1 == from {
                 let key = w.entries[at].0;
                 for e in &mut w.entries[from..] {
@@ -639,7 +701,19 @@ impl Battle {
         }
         let from = mark.0.min(l.lines.len());
         let n = l.lines.len() - from;
-        let Some(at) = l.lines[..from].iter().rposition(|x| *x == faint) else { return };
+        let Some(mut at) = l.lines[..from].iter().rposition(|x| *x == faint) else {
+            // Perish Song's faint waits for the faintMessages after `|upkeep|`.
+            let me = (side as u8, idx);
+            if l.res_hold_faints && l.faint_queue.contains(&me) && !l.sync.last().is_some_and(|sp| sp.line > from) {
+                for x in l.lines.drain(from..) {
+                    l.faint_chain.push((me, (255, 255), x));
+                }
+            }
+            return;
+        };
+        if at + 1 < from && l.lines[at + 1] == bond {
+            at += 1;
+        }
         // Never across an input stop.
         if n == 0 || at + 1 == from || l.sync.last().is_some_and(|sp| sp.line > at) || l.cuts.last().is_some_and(|&c| c > at) {
             return;
@@ -737,6 +811,18 @@ impl Battle {
             }
             // faintMessages runs the ability's End while still active.
             if let Some(slot) = self.side(side).active.iter().position(|&a| a == idx).filter(|&s| s < self.format().active_count()) {
+                // The last KO's End comes before the win: no later sweep runs it.
+                if self.p1.is_defeated() || self.p2.is_defeated() {
+                    self.last_gas_end(side, slot as u8);
+                    // So does Cloud Nine and Air Lock's: the weather is back
+                    // (data/abilities.ts airlock onEnd).
+                    if self.side(side).active_mon(slot).is_some_and(|m| {
+                        matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                    }) {
+                        self.sync_weather_terrain_cache();
+                        self.refresh_weather_formes(false);
+                    }
+                }
                 self.p_ability_end_lines(side, slot as u8, true);
             }
             // A formeRegression forme returns to the set species, shown on the
@@ -828,6 +914,7 @@ impl Battle {
             .enumerate()
             .filter(|(i, m)| !(m.fainted && logged & (1 << (bit_base + *i as u16)) != 0))
             .count()
+            + self.side(s).conditions.revive_waits as usize
     }
 
     /// PS `checkWin` by the faints already printed (`pokemonLeft`):
@@ -982,6 +1069,10 @@ impl Battle {
             self.p_push("|-fieldactivate|Delta Stream".to_string());
             eff = eff.step_down();
         }
+        // basePowerCallback of a combined Pledge (data/moves.ts firepledge).
+        if self.pledge_combo != 0 && crate::battle::is_pledge(move_id) {
+            self.p_push("|-combine".to_string());
+        }
         // An intact Disguise makes the hit neutral and never a crit
         // (data/abilities.ts:979-1001; breakable).
         let mut crit = crit;
@@ -990,9 +1081,7 @@ impl Battle {
             data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
         );
         if !breaks_mold
-            && !defender.disguise_busted
-            && defender.effective_ability_id() == data::ability_id::DISGUISE
-            && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+            && defender.intact_shield_forme(self.moves()[move_id as usize].category)
             // hitSub: a Substitute stops it unless the move bypasses or
             // infiltrates (data/abilities.ts disguise onEffectiveness).
             && (defender.substitute_hp() == 0
@@ -1077,6 +1166,27 @@ impl Battle {
         }
     }
 
+    /// The hit loop's `-hitcount` line.
+    #[inline(never)]
+    pub(crate) fn p_loop_hitcount(&mut self, count: Option<(u8, u8, u8)>) {
+        self.p_tag_step(crate::protocol::step::HITCOUNT);
+        if let Some((s, sl, n)) = count {
+            let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
+            if self.protocol.log().is_some_and(|l| l.ended) {
+                // The loop's resolveFaints just ended the battle (the user went
+                // down too): PS still adds the `-hitcount`, after `|win|`
+                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
+                // ended check).
+                let id = self.p_ident(side, sl);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
+                }
+            } else {
+                pmon!(self, "-hitcount", side, sl, "|{n}");
+            }
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_loop_end_cold(&mut self) {
@@ -1095,22 +1205,8 @@ impl Battle {
             .and_then(|l| l.cur_user)
             .is_some_and(|(s, sl)| !self.side(if s == 0 { SideRef::P1 } else { SideRef::P2 }).active_mon(sl as usize).is_some_and(|m| m.is_alive()));
         self.p_faint_messages_win(user_down);
-        self.p_tag_step(crate::protocol::step::HITCOUNT);
-        if let Some((s, sl, n)) = self.protocol.log_mut().and_then(|l| l.hitcount.take()) {
-            let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
-            if self.protocol.log().is_some_and(|l| l.ended) {
-                // The loop's resolveFaints just ended the battle (the user went
-                // down too): PS still adds the `-hitcount`, after `|win|`
-                // (data/mods/champions/scripts.ts hitStepMoveHitLoop; `add` has no
-                // ended check).
-                let id = self.p_ident(side, sl);
-                if let Some(l) = self.protocol.log_mut() {
-                    l.push_past_end(format!("|-hitcount|{id}|{n}"));
-                }
-            } else {
-                pmon!(self, "-hitcount", side, sl, "|{n}");
-            }
-        }
+        let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
+        self.p_loop_hitcount(count);
         // `if (move.ohko && !targets[0].hp) this.battle.add('-ohko')`, after the
         // loop's resolveFaints, `-hitcount` and recoil; `add` has no ended check
         // (sim/battle-actions.ts hitStepMoveHitLoop).
@@ -1270,6 +1366,26 @@ impl Battle {
         pmon!(self, "-ability", side, slot, "|{}|{}|[from] move: {}{of}", ability_name(new), ability_name(old), move_name(move_id));
     }
 
+    /// Team preview comes before onBattleStart crowns a Zacian or Zamazenta
+    /// (data/conditions.ts zacian): `det` with the forme its set names.
+    pub(crate) fn p_preview_forme(&self, side: SideRef, idx: u8, det: String) -> String {
+        match self.side(side).team.get(idx as usize).map(|m| m.set_species_id) {
+            Some(data::species_id::ZACIAN | data::species_id::ZAMAZENTA) => det.replacen("-Crowned", "", 1),
+            _ => det,
+        }
+    }
+
+    /// neutralizinggas onEnd's line for a fainting holder, still in its slot when
+    /// faintMessages runs it (data/abilities.ts neutralizinggas).
+    pub(crate) fn p_gas_end_line(&mut self, side: SideRef, slot: u8) {
+        if self.plog() {
+            let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+            let tag = slot_tag(side, slot);
+            let id = format!("{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
+            self.p_push(format!("|-end|{id}|ability: Neutralizing Gas"));
+        }
+    }
+
     /// Silent `-end` lines an ability's End prints when its holder leaves
     /// (switch-out or faint): Flash Fire's boost, Supreme Overlord's count
     /// (data/abilities.ts flashfire onEnd, supremeoverlord onEnd).
@@ -1297,9 +1413,10 @@ impl Battle {
                 pmon!(self, "-end", side, slot, "|Slow Start|[silent]");
             }
             // protosynthesis / quarkdrive onEnd: always a silent -end
-            // (data/abilities.ts).
-            data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE => {
-                let name = ability_name(m.effective_ability_id());
+            // (data/abilities.ts), a suppressed one too: singleEvent('End') doesn't
+            // ask ignoringAbility (sim/battle.ts singleEvent).
+            _ if matches!(crate::ability::current_ability(m), data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE) => {
+                let name = ability_name(crate::ability::current_ability(m));
                 pmon!(self, "-end", side, slot, "|{name}|[silent]");
             }
             // A switch-out sets beingCalledBack, which skips the line
@@ -1402,10 +1519,17 @@ impl Battle {
     /// for the move already.
     #[inline]
     pub(crate) fn p_status_fail_fallback(&mut self, side: SideRef, slot: u8) {
-        // Protean's type change from onPrepareHit doesn't explain anything.
+        // Protean's type change from onPrepareHit doesn't explain anything, nor does
+        // the Micle Berry its accuracy check used up (data/items.ts micleberry
+        // condition onSourceAccuracy).
         let explained = self.protocol.log().is_some_and(|l| {
-            l.since_move > 1
-                || (l.since_move == 1 && !l.lines.last().is_some_and(|x| x.contains("|typechange|") && x.contains("[from] ability: ")))
+            let n = l.since_move as usize;
+            n > 2
+                || n > l.lines.len()
+                || l.lines[l.lines.len() - n..].iter().any(|x| {
+                    !(x.contains("|typechange|") && x.contains("[from] ability: "))
+                        && !(x.starts_with("|-enditem|") && x.ends_with("|Micle Berry"))
+                })
         });
         if !self.plog() || explained {
             return;
@@ -1555,7 +1679,7 @@ impl Battle {
         let own_block = blocks || weather_block;
         let grass = {
             let (t, n) = m.effective_types();
-            t[..n as usize].contains(&4)
+            t[..n as usize].contains(&4) || m.added_type == 4
         };
         // The target's own handler and an ally's veil sort by their holders'
         // Speed (sim/battle.ts comparePriority); a tie keeps the veil first.
@@ -1751,6 +1875,9 @@ impl Battle {
                 (c.mist_turns, 4, "Mist"),
                 (c.tailwind_turns, 5, "move: Tailwind"),
                 (c.aurora_veil_turns, 10, "move: Aurora Veil"),
+                (c.water_pledge_turns, 7, "Water Pledge"),
+                (c.fire_pledge_turns, 8, "Fire Pledge"),
+                (c.grass_pledge_turns, 9, "Grass Pledge"),
             ] {
                 if turns == 1 {
                     self.p_res_side(side, sub);
@@ -1943,12 +2070,13 @@ impl Battle {
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         let ab = m.effective_ability_id();
-        let amulet = m.item_id == data::item_id::CLEARAMULET;
+        let amulet = m.effective_item_id() == data::item_id::CLEARAMULET;
         let mut blocked = [false; 8];
         for (b, &st) in blocked.iter_mut().zip(stats) {
             *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
         }
-        if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
+        if !blocked.contains(&true) {
+        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
             self.p_unboost_fail(side, slot, ab, 0);
         } else if amulet {
             let of = self.p_ident(side, slot);
@@ -2147,7 +2275,8 @@ impl Battle {
                 let r = self.resolve_targets(side, slot, move_id, attacker, m, crate::battle::TargetBuf::single(t));
                 if r.len() == 1 {
                     if r[0] != t {
-                        let ab = self.side(r[0].0).active_mon(r[0].1 as usize).map_or(0, |x| x.effective_ability_id());
+                        // A Follow Me user drew it for that, whatever its ability.
+                        let ab = self.side(r[0].0).active_mon(r[0].1 as usize).filter(|x| !x.redirecting_this_turn()).map_or(0, |x| x.effective_ability_id());
                         if matches!(ab, data::ability_id::LIGHTNINGROD | data::ability_id::STORMDRAIN) {
                             rod = Some((r[0].0, r[0].1, ab));
                         }
@@ -2234,6 +2363,8 @@ impl Battle {
             "|[from] lockedmove".to_string()
         } else if move_id == data::move_id::ROUND && self.round_chain[side as usize][(slot as usize).min(1)] {
             "|[from] move: Round".to_string()
+        } else if self.pledge_chain[side as usize][(slot as usize).min(1)] != 0 && crate::battle::is_pledge(move_id) {
+            format!("|[from] move: {}", move_name(self.pledge_chain[side as usize][(slot as usize).min(1)]))
         } else {
             String::new()
         };
@@ -2266,6 +2397,21 @@ impl Battle {
     pub(crate) fn p_action_end(&mut self) {
         if self.protocol.log().is_some() {
             self.p_action_end_cold();
+        }
+    }
+
+    /// An Unnerve user its own Life Orb took down faints before the Update that eats
+    /// the Berry it held back (sim/battle-actions.ts runMove's faintMessages).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_unnerve_user_down(&mut self) {
+        let down = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..self.format().active_count()).any(|sl| {
+                self.side(s).active_mon(sl).is_some_and(|m| m.current_hp == 0 && crate::ability::unnerves(m.effective_ability_id()))
+            })
+        });
+        if down {
+            self.p_action_end();
         }
     }
 
@@ -2734,6 +2880,7 @@ impl Battle {
     pub(crate) fn p_init(&mut self, opts: &ProtocolOptions, format_id: &str) {
         self.ps_no_maybe_trap = crate::format_rules::lacks_obtainable_abilities(format_id);
         let mut log = ProtocolLog::new(opts);
+        log.reseeds = crate::protocol::take_build_reseeds();
         log.champions_hp = crate::format_rules::is_champions_format(format_id) || self.champions;
         for side in [SideRef::P1, SideRef::P2] {
             let s = side as usize;
@@ -2771,7 +2918,7 @@ impl Battle {
             let reveal = pre.rules.iter().any(|r| r.starts_with("Species Reveal Clause"));
             for side in [SideRef::P1, SideRef::P2] {
                 for i in 0..self.side(side).team.len() as u8 {
-                    let det = preview_details(&self.p_details(side, i), champions, reveal);
+                    let det = preview_details(&self.p_preview_forme(side, i, self.p_details(side, i)), champions, reveal);
                     self.p_push(format!("|poke|p{}|{det}|", side as u8 + 1));
                 }
             }
@@ -2824,9 +2971,51 @@ impl Battle {
             SyncKind::Move => RequestKind::Move,
             SyncKind::MidTurn(f) | SyncKind::Replace(f) => RequestKind::Switch(f),
         };
+        // onBattleStart crowns Zacian and Zamazenta after the preview
+        // (data/conditions.ts zacian): its request shows the set as brought.
+        let mut crowned = Vec::new();
+        let mut details = Vec::new();
+        if matches!(kind, SyncKind::TeamPreview) {
+            for side in [SideRef::P1, SideRef::P2] {
+                for (i, m) in self.side_mut(side).team.iter_mut().enumerate() {
+                    let set = m.set_species_id;
+                    if m.species_id != set && matches!(set, data::species_id::ZACIAN | data::species_id::ZAMAZENTA) {
+                        crowned.push((side, i, m.clone()));
+                        details.push((side, i, set));
+                        m.change_forme(set, true);
+                        if let Some(k) = m.moves.iter().position(|&x| matches!(x, data::move_id::BEHEMOTHBLADE | data::move_id::BEHEMOTHBASH)) {
+                            m.moves[k] = data::move_id::IRONHEAD;
+                            m.pp[k] = crate::team::boosted_max_pp(data::move_id::IRONHEAD);
+                        }
+                    }
+                }
+            }
+        }
+        let mut swap_details = |b: &mut Self| {
+            if let Some(l) = b.protocol.log_mut() {
+                for (side, i, sp) in &mut details {
+                    if let Some(d) = l.details_species[*side as usize].get_mut(*i) {
+                        std::mem::swap(d, sp);
+                    }
+                }
+            }
+        };
+        swap_details(self);
         let reqs = self.ps_requests(rk);
+        swap_details(self);
+        for (side, i, m) in crowned {
+            self.side_mut(side).team[i] = m;
+        }
+        let mut reseed = None;
         if let Some(l) = self.protocol.log_mut() {
             l.add_sync(kind, reqs);
+            let at = l.sync.len() - 1;
+            if let Some(k) = l.reseeds.iter().position(|(i, _)| *i == at) {
+                reseed = Some(l.reseeds.swap_remove(k).1);
+            }
+        }
+        if let Some(rng) = reseed {
+            self.rng = rng;
         }
     }
 

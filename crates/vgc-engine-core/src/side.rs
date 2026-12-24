@@ -53,6 +53,11 @@ fn identity_order() -> [u8; 6] {
 /// add reflect/lightscreen/auroraveil/spikes/stickyweb here.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SideConditions {
+    /// A Revival Blessing's mon comes back after this residual: the side has it left
+    /// (pokemonLeft, sim/battle.ts runAction 'revivalblessing') while `fainted` keeps it
+    /// off the field. Off between steps.
+    #[serde(skip)]
+    pub(crate) revive_waits: bool,
     /// Tailwind: doubles speed of all mons on this side. PS duration 4
     /// (counted at end of step — so Tailwind used on turn N is active
     /// for turns N, N+1, N+2, N+3, gone end of N+3).
@@ -166,6 +171,15 @@ pub struct SideConditions {
     /// or unknown.
     #[serde(default)]
     pub hazard_order: [u8; 4],
+    /// The combined Pledges' 4-turn side conditions (data/moves.ts firepledge,
+    /// grasspledge, waterpledge `condition`): the sea of fire chips non-Fire types,
+    /// the swamp quarters Speed, the rainbow doubles secondary chances.
+    #[serde(default)]
+    pub fire_pledge_turns: u8,
+    #[serde(default)]
+    pub grass_pledge_turns: u8,
+    #[serde(default)]
+    pub water_pledge_turns: u8,
     /// Order the residual side conditions went up: PS's sideConditions key
     /// order, in which fieldEvent collects their handlers (a tie between the
     /// two sides' Light Screens sorts on it). [Reflect, Light Screen,
@@ -173,6 +187,10 @@ pub struct SideConditions {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub res_order: [u8; 6],
+    /// `res_order` for [Water, Fire, Grass Pledge], in the same count.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default)]
+    pub pledge_order: [u8; 3],
     /// True once this side has used Terastallize this battle. Gen-9
     /// rule: at most one mon per side may Terastallize per battle.
     /// PS `side.terastallized` mirror. Not on a `SideConditions` tick.
@@ -196,13 +214,23 @@ pub struct SideConditions {
 }
 
 impl SideConditions {
+    /// The side's onModifySpe conditions, for `order::effective_speed`.
+    #[inline(always)]
+    pub fn speed_mods(&self) -> crate::order::SideSpeed {
+        crate::order::SideSpeed((self.tailwind_turns > 0) as u8 | ((self.grass_pledge_turns > 0) as u8) << 1)
+    }
+
     /// A residual side condition (index as in `res_order`) started: its
     /// handler is collected after the ones already up.
     #[inline]
     pub(crate) fn note_res_cond(&mut self, _cond: usize) {
         #[cfg(feature = "ps-rng")]
         {
-            self.res_order[_cond] = self.res_order.iter().copied().max().unwrap_or(0).saturating_add(1);
+            let next = self.res_order.iter().chain(&self.pledge_order).copied().max().unwrap_or(0).saturating_add(1);
+            match _cond {
+                0..=5 => self.res_order[_cond] = next,
+                _ => self.pledge_order[_cond - 6] = next,
+            }
         }
     }
 
@@ -235,6 +263,12 @@ impl Side {
         self.team.get_mut(idx as usize)
     }
 
+    /// Whether any mon in an active slot, fainted or not, satisfies `f`.
+    #[inline(always)]
+    pub(crate) fn any_active(&self, f: impl Fn(&Pokemon) -> bool) -> bool {
+        self.active.iter().any(|&i| self.team.get(i as usize).is_some_and(&f))
+    }
+
     /// True if every Pokémon on the team has fainted.
     pub fn is_defeated(&self) -> bool {
         // A living active mon is the usual answer, and cheaper to find than
@@ -242,7 +276,7 @@ impl Side {
         if self.active.iter().any(|&i| self.team.get(i as usize).is_some_and(|m| m.is_alive())) {
             return false;
         }
-        self.team.iter().all(|m| !m.is_alive())
+        !self.conditions.revive_waits && self.team.iter().all(|m| !m.is_alive())
     }
 
     /// Cumulative count of this side's Pokémon that have fainted so far
@@ -278,26 +312,11 @@ impl Side {
 
     /// Indices of bench Pokémon that could be switched in.
     pub fn switch_candidates(&self, active_slot: usize) -> impl Iterator<Item = u8> + '_ {
-        let active = self.active;
-        let n = self.format.active_count();
-        self.team.iter().enumerate().filter_map(move |(idx, mon)| {
-            if !mon.is_alive() {
-                return None;
-            }
-            // Skip mons already in an active slot (any of them).
-            for (slot, &a) in active.iter().take(n).enumerate() {
-                if slot == active_slot {
-                    continue;
-                }
-                if a as usize == idx {
-                    return None;
-                }
-            }
-            // The mon currently in this slot is not a valid switch target.
-            if active[active_slot] as usize == idx {
-                return None;
-            }
-            Some(idx as u8)
+        // Every mon in an active slot is out, this slot's own included.
+        let own = self.active[active_slot];
+        let other = if self.format.active_count() > 1 { self.active[1 - active_slot] } else { own };
+        self.team.iter().zip(0u8..).filter_map(move |(mon, idx)| {
+            ((idx != own) & (idx != other) & mon.is_alive()).then_some(idx)
         })
     }
 }

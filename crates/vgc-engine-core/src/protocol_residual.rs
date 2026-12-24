@@ -95,7 +95,7 @@ impl Battle {
     /// `10000 - speed` under Trick Room (sim/pokemon.ts getActionSpeed).
     pub(crate) fn p_res_speed(&self, side: SideRef, slot: u8) -> i64 {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return 0 };
-        let tw = self.side(side).conditions.tailwind_turns > 0;
+        let tw = self.side(side).conditions.speed_mods();
         let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
         if self.trick_room_turns > 0 { 10000 - spe } else { spe }
     }
@@ -158,13 +158,16 @@ impl Battle {
                 (c.mist_turns, 4),
                 (c.tailwind_turns, 5),
                 (c.aurora_veil_turns, 10),
+                (c.water_pledge_turns, 7),
+                (c.fire_pledge_turns, 8),
+                (c.grass_pledge_turns, 9),
             ];
             // In the order they went up (PS sideConditions key order).
             #[cfg(feature = "ps-rng")]
             {
-                let mut keyed = [(0u8, 0usize); 6];
+                let mut keyed = [(0u8, 0usize); 9];
                 for (i, k) in keyed.iter_mut().enumerate() {
-                    *k = (c.res_order[i], i);
+                    *k = (if i < 6 { c.res_order[i] } else { c.pledge_order[i - 6] }, i);
                 }
                 keyed.sort();
                 let base = conds;
@@ -304,6 +307,13 @@ impl Battle {
                 if let Some((o, sub)) = item {
                     push(&mut e, (o as i64, 0, spe, sub as i64), mon(o, sub), false, skip);
                 }
+                // Micle Berry's onResidual has no order (data/items.ts micleberry).
+                if m.item_id == vgc_engine_data::item_id::MICLEBERRY {
+                    push(&mut e, (NONE, 0, spe, 8), mon(255, 8), false, skip);
+                }
+                if m.micle_next_move && !skip {
+                    push(&mut e, (NONE, 0, spe, 2), mon(255, 2), m.micle_turns <= 1, false);
+                }
                 // Slot conditions (Wish 4, Future Sight 3; subOrder 3) end
                 // by duration when they land; never skipped.
                 if let Some(f) = self.future_pending[side as usize][slot as usize] {
@@ -311,6 +321,10 @@ impl Battle {
                 }
                 if let Some(w) = self.wish_pending[side as usize][slot as usize] {
                     push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
+                }
+                // The Fire Pledge side condition's per-mon onResidual (5, subOrder 1).
+                if c.fire_pledge_turns > 0 {
+                    push(&mut e, (5, 0, spe, 1), mon(5, 1), false, skip);
                 }
                 // Grassy Terrain's per-mon onResidual (5, subOrder 2).
                 if grassy {
