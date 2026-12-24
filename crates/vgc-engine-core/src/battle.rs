@@ -2264,18 +2264,29 @@ impl Battle {
             return;
         }
         let (old, n_old) = m.effective_types();
-        match ty {
-            Some(t) => m.set_type_override(t, None),
-            None => m.clear_type_override(),
+        // getTypes counts an added type (Forest's Curse); setType removes it.
+        let added = std::mem::replace(&mut m.added_type, 255) != 255;
+        let own = m.transform_base.is_some().then(|| &data::SPECIES[m.mega_check_species() as usize]);
+        match (ty, own) {
+            (Some(t), _) => m.set_type_override(t, None),
+            // `pokemon.baseSpecies.types`: a transformed holder's own.
+            (None, Some(s)) => m.set_type_override(s.types[0], (s.num_types > 1).then_some(s.types[1])),
+            (None, None) => m.clear_type_override(),
         }
         let (new, n_new) = m.effective_types();
-        if old[..n_old as usize] == new[..n_new as usize] {
+        if !added && old[..n_old as usize] == new[..n_new as usize] {
             return;
         }
         // mimicry onTerrainChange (data/abilities.ts).
         match ty {
             Some(t) => {
                 pmon!(self, "-start", side, slot, "|typechange|{}|[from] ability: Mimicry", crate::battle_protocol::type_name(t));
+            }
+            None if own.is_some() => {
+                let (a, b) = (new[0], new[1]);
+                let types = crate::battle_protocol::type_name(a).to_string() + &if n_new > 1 { format!("/{}", crate::battle_protocol::type_name(b)) } else { String::new() };
+                pmon!(self, "-start", side, slot, "|typechange|{types}|[from] ability: Mimicry");
+                self.p_push("|-hint|Transform Mimicry changes you to your original un-transformed types.".to_string());
             }
             None => {
                 pmon!(self, "-activate", side, slot, "|ability: Mimicry");
