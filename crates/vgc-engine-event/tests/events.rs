@@ -128,14 +128,60 @@ fn cloud_nine_suppresses_weather() {
 #[test]
 fn overflows_are_errors_with_a_name() {
     let mut b = fight("gen4ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
-    let (p, _) = foe_pair(&b);
-    for id in 1..=17 {
+    let (p, t) = foe_pair(&b);
+    for id in 1..=80 {
         give(&mut b, p, id);
+        give(&mut b, t, id);
     }
-    assert_eq!(b.stop, "overflow: volatiles on one Pokemon");
+    assert_eq!(b.stop, "");
+    give(&mut b, t, 81);
+    assert_eq!(b.stop, "overflow: volatiles");
     // The first reason stays.
     b.stop("another");
-    assert_eq!(b.stop, "overflow: volatiles on one Pokemon");
+    assert_eq!(b.stop, "overflow: volatiles");
+}
+
+/// As many as one residual can have.
+#[test]
+fn speed_sort_takes_255() {
+    let b = fight("gen4ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
+    for n in [16u32, 17, 255] {
+        let mut l: Vec<u32> = (0..n).map(|i| i * 101 % 257).collect();
+        let mut want = l.clone();
+        want.sort_unstable();
+        vgc_engine_event::battle::speed_sort(&mut b.prng.clone(), &mut l, |a, b| *a as f64 - *b as f64);
+        assert_eq!(l, want);
+    }
+}
+
+/// All Pokemon share one list of volatiles: each keeps its own, in the order they came.
+#[test]
+fn volatiles_of_different_pokemon_do_not_mix() {
+    use vgc_engine_event::state::{EffectState, Vols};
+    let mut vols = Vols::default();
+    let mut want: [Vec<u16>; 12] = Default::default();
+    let mut x = 1u32;
+    for _ in 0..20_000 {
+        x = x.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        let (p, id, what) = ((x >> 8) as usize % 12, (x >> 12) as u16 % 13, (x >> 16) % 32);
+        let own = &mut want[p];
+        if what == 0 {
+            assert_eq!(vols.clear(p as u8), !own.is_empty());
+            own.clear();
+        } else if what < 18 {
+            assert!(vols.insert(p as u8, EffectState { id, serial: x, ..Default::default() }));
+            if !own.contains(&id) {
+                own.push(id);
+            }
+            assert_eq!(vols.get_mut(p as u8, id).map(|s| s.serial), Some(x));
+        } else {
+            assert_eq!(vols.remove(p as u8, id), own.contains(&id));
+            own.retain(|&i| i != id);
+        }
+        for (q, l) in want.iter().enumerate() {
+            assert!(vols.list(q as u8).iter().map(|s| s.id).eq(l.iter().copied()));
+        }
+    }
 }
 
 /// Moves in use are not overwritten by new ones.

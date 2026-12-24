@@ -859,10 +859,10 @@ impl Battle {
         if !shed_tail {
             self.pm(p).boosts = self.p(from).boosts;
         }
-        let n = self.vols(from).len();
-        for i in 0..n {
-            let v = self.vols(from)[i];
+        let mut i = 0;
+        while let Some(&v) = self.vols(from).get(i) {
             if (shed_tail && v.id != cn::SUBSTITUTE) || self.dex.conds[v.id as usize].no_copy {
+                i += 1;
                 continue;
             }
             let st = self.init_state(v.id, p);
@@ -872,14 +872,13 @@ impl Battle {
                     o.linked = o.linked & !(1 << from) | 1 << p;
                 }
             }
-            if let Some(o) = self.vol_mut(from, v.id) {
-                o.linked = 0;
-            }
+            // It moves over, so that the two never take room for both.
+            self.delete_vol(from, v.id);
             self.put_vol(p, EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
         }
         self.clear_volatile(from, true);
         // Gastro Acid's handler can remove its own volatile, so the list may shrink on the way.
-        let mut ids = [0u16; 16];
+        let mut ids = [0u16; VOLS];
         let n = self.vols(p).len();
         for (i, s) in ids.iter_mut().zip(self.vols(p)) {
             *i = s.id;

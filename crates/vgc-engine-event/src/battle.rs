@@ -54,6 +54,14 @@ const NO_HDL: Hdl = Hdl {
     end: false,
 };
 
+/// The most handlers of one event: 45 (`tools/event-core/limit-counts.cjs`: every kind there is on every active Pokemon at
+/// once, and three targets for the events that take several).
+const EVENT_HDLS: usize = 48;
+/// The most handlers of one field event: a residual has one for each volatile (`VOLS`) and at most 95 others (same count).
+const FIELD_HDLS: usize = VOLS + 95;
+// `speed_sort` numbers them with a u8.
+const _: () = assert!(FIELD_HDLS <= 256 && EVENT_HDLS <= FIELD_HDLS);
+
 /// Handlers in a fixed buffer.
 pub struct Hdls<const N: usize> {
     pub n: usize,
@@ -108,8 +116,12 @@ pub fn speed_sort<T: Copy>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl 
         }
         return;
     }
+    // Clearing room for the most there can be would cost more than sorting the usual few.
+    if l.len() <= 16 { sort_in::<T, 16>(prng, l, cmp) } else { sort_in::<T, FIELD_HDLS>(prng, l, cmp) }
+}
+fn sort_in<T: Copy, const N: usize>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
     let mut sorted = 0;
-    let mut next = [0u8; 96];
+    let mut next = [0u8; N];
     while sorted + 1 < l.len() {
         next[0] = sorted as u8;
         let mut n = 1;
@@ -189,8 +201,7 @@ pub struct Battle {
     pub field: Field,
     pub sides: [Side; SIDES],
     pub pokes: [Pokemon; MONS],
-    pub vols: [Vols; VOL_SETS],
-    pub vols_used: u8,
+    pub vols: Vols,
     pub queue: Queue,
     pub faint_queue: [FaintData; MONS],
     pub n_faint: u8,
@@ -348,8 +359,8 @@ impl Battle {
         }
     }
     pub fn put_vol(&mut self, p: P, s: EffectState) {
-        let ok = self.vol_set(p).insert(s);
-        self.fits(ok, "overflow: volatiles on one Pokemon");
+        let ok = self.vols.insert(p, s);
+        self.fits(ok, "overflow: volatiles");
         self.touch_poke(p);
     }
     pub fn put_pseudo(&mut self, s: EffectState) {
@@ -440,10 +451,8 @@ impl Battle {
                     add(&d.abilities[k.ability as usize]);
                     add(&d.items[k.item as usize].eff);
                     add(&d.species[k.base_species as usize].eff);
-                    if k.vols != NONE {
-                        for v in self.vols[k.vols as usize].list() {
-                            add(&d.conds[v.id as usize]);
-                        }
+                    for v in self.vols.list(p) {
+                        add(&d.conds[v.id as usize]);
                     }
                 }
                 self.poke_mask[at] = one;
@@ -460,10 +469,7 @@ impl Battle {
     }
 
     pub fn vols(&self, p: P) -> &[EffectState] {
-        match self.p(p).vols {
-            NONE => &[],
-            i => self.vols[i as usize].list(),
-        }
+        self.vols.list(p)
     }
     pub fn vol(&self, p: P, id: u16) -> Option<&EffectState> {
         self.vols(p).iter().find(|s| s.id == id)
@@ -472,37 +478,16 @@ impl Battle {
         self.vol(p, id).is_some()
     }
     pub fn vol_mut(&mut self, p: P, id: u16) -> Option<&mut EffectState> {
-        match self.p(p).vols {
-            NONE => None,
-            i => self.vols[i as usize].get_mut(id),
-        }
-    }
-    /// The volatile set of a Pokemon, given one if it has none.
-    pub fn vol_set(&mut self, p: P) -> &mut Vols {
-        if self.p(p).vols == NONE {
-            let i = (0..VOL_SETS as u8).find(|i| self.vols_used >> i & 1 == 0).unwrap_or_else(|| {
-                self.stop("overflow: volatile sets");
-                0
-            });
-            self.vols_used |= 1 << i;
-            self.vols[i as usize] = Vols::default();
-            self.pm(p).vols = i;
-        }
-        let i = self.p(p).vols as usize;
-        &mut self.vols[i]
+        self.vols.get_mut(p, id)
     }
     pub fn drop_vols(&mut self, p: P) {
-        let i = self.p(p).vols;
-        if i != NONE {
-            self.vols_used &= !(1 << i);
-            self.pm(p).vols = NONE;
+        if self.vols.clear(p) {
             self.touch_poke(p);
         }
     }
     /// `delete pokemon.volatiles[id]`.
     pub fn delete_vol(&mut self, p: P, id: u16) {
-        let i = self.p(p).vols;
-        if i != NONE && self.vols[i as usize].remove(id) {
+        if self.vols.remove(p, id) {
             self.touch_poke(p);
         }
     }
@@ -554,12 +539,10 @@ impl Battle {
     }
     pub fn lookup_mut(&mut self, r: StRef) -> &mut EffectState {
         let o = r.owner as usize;
-        let i = if r.loc == Loc::Vol { self.pokes[o].vols } else { NONE };
         let s = match r.loc {
             Loc::None | Loc::Format | Loc::Species => None,
             Loc::Status => Some(&mut self.pokes[o].status_state),
-            Loc::Vol if i == NONE => None,
-            Loc::Vol => self.vols[i as usize].get_mut(r.id),
+            Loc::Vol => self.vols.get_mut(r.owner, r.id),
             Loc::Ability => Some(&mut self.pokes[o].ability_state),
             Loc::Item => Some(&mut self.pokes[o].item_state),
             Loc::Slot => self.sides[o >> 1].slot_conds[o & 1].get_mut(r.id),
@@ -855,7 +838,7 @@ impl Battle {
     ) -> Val {
         // Nearly every event has at most three handlers. Clearing room for all that fit costs more than running them.
         let few = self.run_event_in::<3>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi);
-        few.unwrap_or_else(|| self.run_event_in::<48>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
+        few.unwrap_or_else(|| self.run_event_in::<EVENT_HDLS>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
     }
     /// `None`, with nothing done, when there are more than `N` handlers.
     #[allow(clippy::too_many_arguments)]
@@ -887,7 +870,7 @@ impl Battle {
             None => self.find(&mut l, target, e, source),
         }
         if l.full {
-            if N < 48 {
+            if N < EVENT_HDLS {
                 return None;
             }
             self.stop("overflow: handlers of one event");
@@ -1100,8 +1083,8 @@ impl Battle {
 
     /// `fieldEvent` ('Residual' and 'SwitchIn').
     pub fn field_event(&mut self, e: u8, targets: Option<&Mons>) {
-        if !self.field_event_in::<12>(e, targets) {
-            self.field_event_in::<96>(e, targets);
+        if !self.field_event_in::<12>(e, targets) && !self.field_event_in::<48>(e, targets) {
+            self.field_event_in::<FIELD_HDLS>(e, targets);
         }
     }
     /// `false`, with nothing done, when there are more than `N` handlers.
@@ -1128,7 +1111,7 @@ impl Battle {
             }
         }
         if l.full {
-            if N < 96 {
+            if N < FIELD_HDLS {
                 return false;
             }
             self.stop("overflow: handlers of one field event");
