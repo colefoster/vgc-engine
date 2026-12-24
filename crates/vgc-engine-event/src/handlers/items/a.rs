@@ -12,3 +12,12 @@ pub fn taunt_disable_move(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+//= dd34701a item:aspearberry.onUpdate
+pub fn aspearberry_update(b: &mut Battle, a: &Args) -> Val {
+    eat_for_status(b, a, &[cn::FRZ])
+}
+//= 1eeab3b4 item:aspearberry.onEat
+pub fn aspearberry_eat(b: &mut Battle, a: &Args) -> Val {
+    cure_of_status(b, a, &[cn::FRZ])
+}

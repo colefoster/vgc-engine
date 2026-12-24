@@ -85,3 +85,9 @@ pub fn sunnyday_immunity(b: &mut Battle, a: &Args) -> Val {
 pub fn sandstorm_modify_spd(b: &mut Battle, a: &Args) -> Val {
     if b.has_type(a.target, ty::ROCK) && weather_on(b, a.target, cn::SANDSTORM) { Val::N(modify(a.relay.n0(), 1.5)) } else { Val::U }
 }
+
+//= 458ba78e condition:sandstorm.onWeather
+pub fn eighth_weather_g2(b: &mut Battle, a: &Args) -> Val {
+    b.dmg(b.base_maxhp(a.target) / 8.0);
+    Val::U
+}

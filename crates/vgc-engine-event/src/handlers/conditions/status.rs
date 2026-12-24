@@ -162,3 +162,182 @@ pub fn frz_start(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+//= 065fcf5e condition:brn.onStart
+//= 6ef7d046 condition:psn.onStart
+//= 097378e8 condition:par.onStart
+//= 9cdef8b9 condition:frz.onStart
+pub fn status_start_g2(b: &mut Battle, a: &Args) -> Val {
+    log_status(b, a, "")
+}
+/// `residualdmg(battle, pokemon)` of gen 2.
+fn residual_g2(b: &mut Battle, p: P) -> Val {
+    let max = b.p(p).maxhp as f64;
+    if let Some(n) = b.vol(p, cn::RESIDUALDMG).map(|s| s.d[0]) {
+        b.damage(clamp(clamp(max / 16.0, 1.0, f64::MAX) * n as f64, 1.0, f64::MAX), p, NONE, Fx::NONE);
+        b.hint("In Gen 2, Toxic's counter is retained through Baton Pass/Heal Bell and applies to PSN/BRN.", true, NONE);
+    } else {
+        b.damage(clamp(max / 8.0, 1.0, f64::MAX), p, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 5943faaf condition:brn.onAfterMoveSelf
+//= a8dfaedc condition:brn.onAfterSwitchInSelf
+pub fn brn_after_g2(b: &mut Battle, a: &Args) -> Val {
+    residual_g2(b, a.target)
+}
+//= 911dc347 condition:par.onBeforeMove
+pub fn par_before_move_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.random_chance(63.0, 256) {
+        add!(b, "|cant|{}|par", b.nm(a.target));
+        return Val::F;
+    }
+    Val::U
+}
+//= 35bfafbb condition:slp.onStart
+pub fn slp_start_g2(b: &mut Battle, a: &Args) -> Val {
+    slp_begin(b, a, 2, 8)
+}
+//= 96e45236 condition:slp.onStart
+pub fn slp_start_g1(b: &mut Battle, a: &Args) -> Val {
+    slp_begin(b, a, 1, 8)
+}
+fn slp_begin(b: &mut Battle, a: &Args, from: u32, to: u32) -> Val {
+    let s = if b.log.is_some() && b.is_move(a.fx) { format!("|[from] move: {}", b.name(a.fx.e)) } else { String::new() };
+    add!(b, "|-status|{}|slp{s}", b.nm(a.target));
+    let n = b.prng.range(from, to) as i16;
+    b.stm().d = [n, n, 0, 0];
+    if b.remove_volatile(a.target, cn::NIGHTMARE) {
+        add!(b, "|-end|{}|Nightmare|[silent]", b.nm(a.target));
+    }
+    Val::U
+}
+//= f3ce4d01 condition:slp.onBeforeMove
+pub fn slp_before_move_g2(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    b.pm(p).status_state.d[0] -= 1;
+    if b.p(p).status_state.d[0] <= 0 {
+        b.cure_status(p, false);
+        return Val::U;
+    }
+    add!(b, "|cant|{}|slp", b.nm(p));
+    if b.m(a.fx.m).is(mp::SLEEP_USABLE) { Val::U } else { Val::F }
+}
+//= 20b4a0c9 condition:frz.onBeforeMove
+pub fn frz_before_move_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::DEFROST) {
+        return Val::U;
+    }
+    add!(b, "|cant|{}|frz", b.nm(a.target));
+    Val::F
+}
+/// `move.secondary?.status === 'brn'`: the move's own, so one that has exactly one.
+fn burns(b: &Battle, a: &Args) -> bool {
+    matches!(&b.md(b.m(a.fx.m).id).secs[..], [s] if s.status == cn::BRN)
+}
+//= dd87e6d4 condition:frz.onAfterMoveSecondary
+//= 8b428fa0 condition:frz.onAfterMoveSecondary
+pub fn frz_after_move_secondary_g2(b: &mut Battle, a: &Args) -> Val {
+    if burns(b, a) || b.m(a.fx.m).status_roll == cn::BRN {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
+//= d5788f78 condition:frz.onAfterMoveSecondarySelf
+pub fn frz_after_move_secondary_self_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::DEFROST) {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
+//= d858363a condition:frz.onResidual
+pub fn frz_residual_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.random_chance(25.0, 256) {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
+//= 1ce6dc32 condition:tox.onStart
+/// The counter is `residualdmg`'s `d[0]`.
+pub fn tox_start_g2(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    add!(b, "|-status|{}|tox", b.nm(p));
+    if !b.has_vol(p, cn::RESIDUALDMG) {
+        b.add_volatile(p, cn::RESIDUALDMG, NONE, Fx::NONE);
+    }
+    if let Some(s) = b.vol_mut(p, cn::RESIDUALDMG) {
+        s.d[0] = 0;
+    }
+    Val::U
+}
+//= b361f864 condition:tox.onAfterMoveSelf
+pub fn tox_after_move_self_g2(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let n = b.vol(p, cn::RESIDUALDMG).map_or(0, |s| s.d[0]) as f64;
+    b.damage(clamp(b.p(p).maxhp as f64 / 16.0, 1.0, f64::MAX) * n, p, p, Fx::NONE);
+    Val::U
+}
+//= 6a4c732c condition:tox.onSwitchOut
+pub fn tox_switch_out_g2(b: &mut Battle, a: &Args) -> Val {
+    b.pm(a.target).status = cn::PSN;
+    b.touch();
+    Val::U
+}
+//= 4f16ed0c condition:tox.onAfterSwitchInSelf
+pub fn tox_after_switch_in_g2(b: &mut Battle, a: &Args) -> Val {
+    b.dmg(clamp(b.p(a.target).maxhp as f64 / 16.0, 1.0, f64::MAX));
+    Val::U
+}
+//= bfd9180e condition:brn.onAfterMoveSelf
+pub fn brn_after_move_self_g1(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let n = b.vol(p, cn::RESIDUALDMG).map(|s| s.d[0]);
+    b.damage(clamp(b.p(p).maxhp as f64 / 16.0, 1.0, f64::MAX) * n.unwrap_or(1) as f64, p, NONE, Fx::NONE);
+    if b.has_vol(p, cn::RESIDUALDMG) {
+        b.hint("In Gen 1, Toxic's counter is retained after Rest and applies to PSN/BRN.", true, NONE);
+    }
+    Val::U
+}
+//= 46f1d90c condition:par.onBeforeMove
+pub fn par_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.random_chance(63.0, 256) {
+        return Val::U;
+    }
+    add!(b, "|cant|{}|par", b.nm(p));
+    b.remove_volatile(p, cn::BIDE);
+    if b.remove_volatile(p, cn::TWOTURNMOVE) && b.has_vol(p, cn::INVULNERABILITY) {
+        b.hint("In Gen 1, when a Dig/Fly user is fully paralyzed while semi-invulnerable, it will remain semi-invulnerable until it switches out or fully executes Dig/Fly", true, NONE);
+    }
+    b.remove_volatile(p, cn::PARTIALTRAPPINGLOCK);
+    b.remove_volatile(p, cn::LOCKEDMOVE);
+    Val::F
+}
+//= ff05d244 condition:slp.onBeforeMove
+pub fn slp_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    b.pm(p).status_state.d[0] -= 1;
+    if b.p(p).status_state.d[0] > 0 {
+        add!(b, "|cant|{}|slp", b.nm(p));
+    }
+    b.pm(p).last_move = 0;
+    Val::F
+}
+//= 3bc4b763 condition:slp.onAfterMoveSelf
+pub fn slp_after_move_self_g1(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).status_state.d[0] <= 0 {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
+//= a69ce070 condition:slp.onDisableMove
+pub fn slp_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
+    b.pm(a.target).maybe_locked = false;
+    Val::U
+}
+//= e6233525 condition:frz.onBeforeMove
+pub fn frz_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|cant|{}|frz", b.nm(a.target));
+    b.pm(a.target).last_move = 0;
+    Val::F
+}

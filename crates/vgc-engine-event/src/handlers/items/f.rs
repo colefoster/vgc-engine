@@ -36,3 +36,13 @@ pub fn focussash_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
     b.remove_volatile(a.target, cn::FOCUSSASH);
     Val::U
 }
+
+//= eea3077c item:focusband.onDamage
+pub fn focusband_damage_g2(b: &mut Battle, a: &Args) -> Val {
+    let hp = b.p(a.target).hp as f64;
+    if b.random_chance(30.0, 256) && a.relay.n0() >= hp && b.is_move(a.fx) {
+        add!(b, "|-activate|{}|item: Focus Band", b.nm(a.target));
+        return Val::N(hp - 1.0);
+    }
+    Val::U
+}

@@ -57,3 +57,8 @@ pub fn lifeorb_after_move_secondary_self_g4(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+//= f7d8dc8b item:luckypunch.onModifyCritRatio
+pub fn luckypunch_modify_crit_ratio_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == crate::ids::sp::CHANSEY { Val::N(3.0) } else { Val::U }
+}

@@ -54,3 +54,106 @@ pub fn focuspunch_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn frustration_base_power(b: &mut Battle, a: &Args) -> Val {
     Val::N(crate::pokemon::happiness_power(255 - b.p(a.target).happiness) as f64)
 }
+
+//= d41d9ba5 move:falseswipe.onDamage
+pub fn falseswipe_damage(b: &mut Battle, a: &Args) -> Val {
+    let hp = b.p(a.target).hp as f64;
+    if a.relay.n0() >= hp { Val::N(hp - 1.0) } else { Val::U }
+}
+//= 2a45571e move:flail.basePowerCallback
+pub fn flail_base_power(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    Val::N(match (k.hp as u32 * 48 / k.maxhp as u32).max(1) {
+        0..2 => 200.0,
+        2..5 => 150.0,
+        5..10 => 100.0,
+        10..17 => 80.0,
+        17..33 => 40.0,
+        _ => 20.0,
+    })
+}
+//= 07499b3e move:furycutter.basePowerCallback
+pub fn furycutter_base_power(b: &mut Battle, a: &Args) -> Val {
+    let k = *b.m(a.fx.m);
+    if !b.has_vol(a.target, cn::FURYCUTTER) || k.hit == 1 {
+        b.add_volatile(a.target, cn::FURYCUTTER, NONE, Fx::NONE);
+    }
+    let n = b.vol(a.target, cn::FURYCUTTER).map_or(1, |s| s.d[0]) as f64;
+    Val::N(clamp(k.bp as f64 * n, 1.0, 160.0))
+}
+//= c4245dc5 condition:furycutter.onStart
+/// `d[0]`: multiplier.
+pub fn furycutter_start(b: &mut Battle, _: &Args) -> Val {
+    b.stm().d[0] = 1;
+    Val::U
+}
+//= 89e81003 condition:furycutter.onRestart
+pub fn furycutter_restart_g4(b: &mut Battle, _: &Args) -> Val {
+    let s = b.stm();
+    if s.d[0] < 16 {
+        s.d[0] <<= 1;
+    }
+    s.duration = 2;
+    Val::U
+}
+//= 56c4b3e9 move:furycutter.onHit
+pub fn furycutter_hit_g3(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.source, cn::FURYCUTTER, NONE, Fx::NONE);
+    Val::U
+}
+//= 629c5fa6 condition:focusenergy.onStart
+pub fn focusenergy_start(b: &mut Battle, a: &Args) -> Val {
+    if b.has_vol(a.target, cn::DRAGONCHEER) {
+        return Val::F;
+    }
+    let e = a.fx.e;
+    let copied = [Eff::ab(ab::COSTAR), Eff::ab(ab::IMPOSTER), Eff::mv(mv::PSYCHUP), Eff::mv(mv::TRANSFORM)].contains(&e);
+    let tail = if copied { "|[silent]" } else if e.slug() == "zpower" { "|[zeffect]" } else { "" };
+    add!(b, "|-start|{}|move: Focus Energy{tail}", b.nm(a.target));
+    Val::U
+}
+//= 5879065c condition:foresight.onStart
+pub fn foresight_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-start|{}|Foresight", b.nm(a.target));
+    Val::U
+}
+//= a1ca19da condition:foresight.onNegateImmunity
+/// `onNegateImmunity(pokemon, type)`
+pub fn foresight_negate_immunity(b: &mut Battle, a: &Args) -> Val {
+    if (a.source == TYPE0 + ty::NORMAL || a.source == TYPE0 + ty::FIGHTING) && b.has_type(a.target, ty::GHOST) { Val::F } else { Val::U }
+}
+//= 470ba3d8 condition:foresight.onModifyBoost
+pub fn foresight_modify_boost(_: &mut Battle, a: &Args) -> Val {
+    if let Val::B(mut t) = a.relay {
+        if t.get(EVA).is_some_and(|x| x > 0) {
+            t.set(EVA, 0);
+            return Val::B(t);
+        }
+    }
+    Val::U
+}
+//= 200ce18d move:futuresight.onTry
+/// The state: `d[0]` the damage, `d[1]` the accuracy, `d[2]` endingTurn, `mv` the move.
+pub fn futuresight_try_g4(b: &mut Battle, a: &Args) -> Val {
+    let (p, t) = (a.target, a.source);
+    let (side, pos) = (b.p(t).side, b.p(t).position);
+    if !b.add_slot_condition(side, pos, cn::FUTUREMOVE, NONE, Fx::NONE).truthy() {
+        return Val::F;
+    }
+    let m = b.new_move(mv::NONE);
+    let k = b.mm(m);
+    k.bp = 80;
+    k.cat = Cat::Special;
+    k.will_crit = Some(false);
+    k.flags = mf::METRONOME | mf::FUTUREMOVE;
+    k.ty = ty::UNKNOWN;
+    let d = b.get_damage(p, t, m, true).n0();
+    if let Some(s) = b.sides[side as usize].slot_conds[pos as usize].get_mut(cn::FUTUREMOVE) {
+        s.duration = 3;
+        s.mv = mv::FUTURESIGHT;
+        s.source = p;
+        (s.d[0], s.d[1]) = (d as i16, 90);
+    }
+    add!(b, "|-start|{}|Future Sight", b.nm(p));
+    Val::Null
+}

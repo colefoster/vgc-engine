@@ -65,3 +65,20 @@ pub fn custapberry_custap(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+//= b3c4b20a item:cheriberry.onUpdate
+pub fn cheriberry_update(b: &mut Battle, a: &Args) -> Val {
+    eat_for_status(b, a, &[cn::PAR])
+}
+//= eb6d747c item:cheriberry.onEat
+pub fn cheriberry_eat(b: &mut Battle, a: &Args) -> Val {
+    cure_of_status(b, a, &[cn::PAR])
+}
+//= 20be1228 item:chestoberry.onUpdate
+pub fn chestoberry_update(b: &mut Battle, a: &Args) -> Val {
+    eat_for_status(b, a, &[cn::SLP])
+}
+//= b9dbe0c3 item:chestoberry.onEat
+pub fn chestoberry_eat(b: &mut Battle, a: &Args) -> Val {
+    cure_of_status(b, a, &[cn::SLP])
+}

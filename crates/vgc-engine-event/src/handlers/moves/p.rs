@@ -91,3 +91,126 @@ pub fn pursuit_before_switch_out_g4(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+//= db164805 move:painsplit.onHit
+/// `onHit(target, pokemon)`
+pub fn painsplit_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    let hp = b.p(t).hp as f64;
+    let mean = ((hp + b.p(p).hp as f64) / 2.0).floor().max(1.0);
+    b.set_hp(t, b.p(t).hp as f64 - (hp - mean));
+    b.add_hp("|-sethp", t, "|[from] move: Pain Split|[silent]");
+    b.set_hp(p, mean);
+    b.add_hp("|-sethp", p, "|[from] move: Pain Split");
+    Val::U
+}
+//= f3f8af16 move:perishsong.onHitField
+pub fn perishsong_hit_field(b: &mut Battle, a: &Args) -> Val {
+    let (mut result, mut message) = (false, false);
+    for p in b.all_active(false) {
+        if b.run_event(ev::INVULNERABILITY, p, a.source, a.fx, Val::U) == Val::F {
+            add!(b, "|-miss|{}|{}", b.nm(a.source), b.nm(p));
+            result = true;
+        } else if b.run_event(ev::TRY_HIT, p, a.source, a.fx, Val::U) == Val::Null {
+            result = true;
+        } else if !b.has_vol(p, cn::PERISHSONG) {
+            b.add_volatile(p, cn::PERISHSONG, NONE, Fx::NONE);
+            add!(b, "|-start|{}|perish3|[silent]", b.nm(p));
+            result = true;
+            message = true;
+        }
+    }
+    if !result {
+        return Val::F;
+    }
+    if message {
+        add!(b, "|-fieldactivate|move: Perish Song");
+    }
+    Val::U
+}
+//= 4b188e63 condition:perishsong.onEnd
+pub fn perishsong_end(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-start|{}|perish0", b.nm(a.target));
+    b.faint(a.target, NONE, Fx::NONE);
+    Val::U
+}
+//= 06cc8747 condition:perishsong.onResidual
+pub fn perishsong_residual(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-start|{}|perish{}", b.nm(a.target), b.st().duration);
+    Val::U
+}
+//= dd0e58fd move:present.onModifyMove
+pub fn present_modify_move(b: &mut Battle, a: &Args) -> Val {
+    let r = b.prng.random(10);
+    let k = b.mm(a.fx.m);
+    match r {
+        0..2 => {
+            k.main.heal = Some((1, 4));
+            k.infiltrates = true;
+        }
+        2..6 => k.bp = 40,
+        6..9 => k.bp = 80,
+        _ => k.bp = 120,
+    }
+    Val::U
+}
+//= 2782b24a move:psychup.onHit
+pub fn psychup_hit_g5(b: &mut Battle, a: &Args) -> Val {
+    b.pm(a.source).boosts = b.p(a.target).boosts;
+    add!(b, "|-copyboost|{}|{}|[from] move: Psych Up", b.nm(a.source), b.nm(a.target));
+    Val::U
+}
+//= 7bfe76f8 move:payday.onHit
+pub fn payday_hit_g4(b: &mut Battle, _: &Args) -> Val {
+    add!(b, "|-fieldactivate|move: Pay Day");
+    Val::U
+}
+//= 238cf3e3 move:pursuit.beforeTurnCallback
+pub fn pursuit_before_turn_g3(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    b.add_volatile(p, cn::PURSUIT, p, Fx::of(Eff::mv(mv::PURSUIT)));
+    let loc = b.loc_of(p, a.source);
+    if let Some(s) = b.vol_mut(p, cn::PURSUIT) {
+        s.target_loc = loc;
+    }
+    Val::U
+}
+//= c84ca266 condition:pursuit.onFoeBeforeSwitchOut
+pub fn pursuit_before_switch_out_g2(b: &mut Battle, a: &Args) -> Val {
+    let st = b.st();
+    let (p, t) = (st.source, a.target);
+    if st.target_loc != b.loc_of(p, t)
+        || !b.is_adjacent(p, t)
+        || b.p(p).hp == 0
+        || b.vol(p, cn::ENCORE).is_some_and(|s| s.mv != mv::PURSUIT)
+        || !b.cancel_move(p)
+    {
+        return Val::U;
+    }
+    if !b.p(t).pursuit_activated {
+        add!(b, "|-activate|{}|move: Pursuit", b.nm(t));
+        b.pm(t).pursuit_activated = true;
+    }
+    b.forme_before_pursuit(p);
+    let (x, y) = (b.p(p).speed, b.p(t).speed);
+    if x < y || (x == y && b.random_chance(1.0, 2)) {
+        b.remove_volatile(t, cn::DESTINYBOND);
+    }
+    let loc = b.loc_of(p, t);
+    b.run_move(mv::PURSUIT, p, loc, Fx::of(st.source_effect), false, NONE);
+    Val::U
+}
+//= ef7d64d4 move:psywave.damageCallback
+pub fn psywave_damage_g2(b: &mut Battle, a: &Args) -> Val {
+    let lv = b.p(a.target).level as u32;
+    Val::N(b.prng.range(1, lv + lv / 2) as f64)
+}
+//= 628e8c2a move:psywave.damageCallback
+pub fn psywave_damage_g1(b: &mut Battle, a: &Args) -> Val {
+    let lv = b.p(a.target).level as u32;
+    if (lv + (lv >> 1)) & 255 < 2 {
+        b.hint("In Gen 1, if a Pok\u{e9}mon at level 0, 1 or 171 uses Psywave, the game softlocks.", false, NONE);
+        return Val::F;
+    }
+    Val::N(b.prng.range(1, lv * 3 / 2) as f64)
+}

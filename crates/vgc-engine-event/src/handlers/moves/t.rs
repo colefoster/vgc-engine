@@ -79,3 +79,40 @@ pub fn trickroom_end(b: &mut Battle, _: &Args) -> Val {
 pub fn transform_hit(b: &mut Battle, a: &Args) -> Val {
     Val::b(b.transform_into(a.source, a.target, Fx::NONE))
 }
+
+//= 59ef678e move:triplekick.basePowerCallback
+pub fn triplekick_base_power(b: &mut Battle, a: &Args) -> Val {
+    Val::N(10.0 * b.m(a.fx.m).hit as f64)
+}
+//= e2e8658d move:thief.secondaries[0].onHit
+pub fn thief_hit_g2(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    if b.p(p).item != 0 || b.has_vol(p, cn::GEM) {
+        return Val::U;
+    }
+    let i = b.take_item(t, p);
+    if i == 0 {
+        return Val::U;
+    }
+    if !b.set_item(p, i, NONE, Fx::NONE) {
+        b.pm(t).item = i;
+        b.touch();
+        return Val::U;
+    }
+    add!(b, "|-item|{}|{}|[from] move: Thief|[of] {}", b.nm(p), b.name(Eff::it(i)), b.nm(t));
+    Val::U
+}
+//= ff315aff move:triattack.onHit
+pub fn triattack_hit_g2(b: &mut Battle, a: &Args) -> Val {
+    let s = [cn::PAR, cn::FRZ, cn::BRN][b.prng.random(3) as usize];
+    b.mm(a.fx.m).status_roll = s;
+    Val::U
+}
+//= 4e0bc892 move:triattack.secondaries[0].onHit
+pub fn triattack_secondary_g2(b: &mut Battle, a: &Args) -> Val {
+    let s = b.m(a.fx.m).status_roll;
+    if s != 0 {
+        b.try_set_status(a.target, s, a.source, Fx::NONE);
+    }
+    Val::U
+}
