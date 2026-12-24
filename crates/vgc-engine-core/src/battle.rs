@@ -10798,7 +10798,24 @@ self.trigger_emergency_exits();
             let n = self.format().active_count() as u8;
             let mut switched_slots: [u8; 2] = [0; 2];
             let mut n_switched = 0usize;
-            for slot in 0..n {
+            // Partners leaving at one request (Champions' Eject Button lets Volt Switch's
+            // user go too) sort by Speed like any switch actions (sim/battle-queue.ts sort).
+            let pair = n == 2 && (0..2).all(|s| self.side(side).active_mon(s).is_some_and(|m| m.pending_self_switch()));
+            let second_first = pair && {
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() && !ps_committed {
+                    ps_committed = true;
+                    self.ps_update_speed_all();
+                }
+                let (a, b) = (self.handler_speed(side, 0), self.handler_speed(side, 1));
+                #[cfg(feature = "ps-rng")]
+                let tie = a == b && self.rng.is_ps() && self.rng.ps_random_range("shuffle", 0, 2) == 1;
+                #[cfg(not(feature = "ps-rng"))]
+                let tie = false;
+                b > a || tie
+            };
+            for i in 0..n {
+                let slot = if second_first { n - 1 - i } else { i };
                 let pending = self
                     .side(side)
                     .active_mon(slot as usize)
