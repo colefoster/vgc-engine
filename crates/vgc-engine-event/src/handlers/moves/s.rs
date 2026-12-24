@@ -10,6 +10,13 @@ pub fn struggle_modify_move(b: &mut Battle, a: &Args) -> Val {
 }
 //= 0ba0d124 condition:substitute.onTryPrimaryHit
 pub fn substitute_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    substitute_takes(b, a, "Substitute")
+}
+//= c8c69dfb condition:substitute.onTryPrimaryHit
+pub fn substitute_try_primary_hit_g8(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).infiltrates { Val::U } else { substitute_takes(b, a, "move: Substitute") }
+}
+fn substitute_takes(b: &mut Battle, a: &Args, name: &str) -> Val {
     let (t, p, m) = (a.target, a.source, a.fx.m);
     if t == p || b.m(m).flag(mf::BYPASSSUB) {
         return Val::U;
@@ -32,7 +39,7 @@ pub fn substitute_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
         }
         b.remove_volatile(t, cn::SUBSTITUTE);
     } else {
-        add!(b, "|-activate|{}|Substitute|[damage]", b.nm(t));
+        add!(b, "|-activate|{}|{name}|[damage]", b.nm(t));
     }
     if d != 0.0 {
         b.apply_recoil(d, id, p);
