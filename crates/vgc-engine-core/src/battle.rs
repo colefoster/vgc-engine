@@ -19185,15 +19185,16 @@ self.trigger_emergency_exits();
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
                     continue;
                 }
+                // The ability's onUpdate precedes the item's: a Berry sees the bust's chip.
+                if disguised && !busted && (s, sl) == (ctx.tside, ctx.tslot) {
+                    self.disguise_bust(ctx);
+                    busted = true;
+                }
                 let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.restore_rng(rng);
                 if self.plog() {
                     self.p_downed_ability_update(s, sl);
-                }
-                if disguised && !busted && (s, sl) == (ctx.tside, ctx.tslot) {
-                    self.disguise_bust(ctx);
-                    busted = true;
                 }
             }
             self.p_tag(crate::protocol::step::UPDATE, ctx.tside, ctx.tslot);
