@@ -1,0 +1,27 @@
+'use strict';
+const path = require('path');
+const { Dex, TeamValidator } = require('./ps.js');
+
+const ROWS = require('../rows.json').rows;
+
+/** A row with its Showdown format, dex, rule table and validator. */
+function loadRow(id) {
+	const row = ROWS.find(r => r.id === id);
+	if (!row) throw new Error(`no row ${id}; rows: ${ROWS.map(r => r.id).join(', ')}`);
+	if (Dex.formats.validate(row.format) !== row.format) throw new Error(`${id}: Showdown normalizes the format to ${Dex.formats.validate(row.format)}`);
+	const format = Dex.formats.get(row.format, true);
+	const dex = Dex.forFormat(format);
+	const rules = dex.formats.getRuleTable(format);
+	const speciesClause = rules.has('speciesclause');
+	return {
+		...row, psFormat: format, dex, rules, gen: dex.gen, speciesClause,
+		champions: dex.currentMod.startsWith('champions'),
+		itemClause: rules.has('itemclause'),
+		doubles: format.gameType === 'doubles',
+		// A format that sets every level to 50 gets sets at 50, as players send them.
+		level: rules.adjustLevel || rules.adjustLevelDown || null,
+		validator: new TeamValidator(format),
+	};
+}
+
+module.exports = { ROWS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO: path.resolve(__dirname, '../../..') };

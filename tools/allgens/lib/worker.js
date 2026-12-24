@@ -1,0 +1,57 @@
+// A batch worker: plays the games it is handed on Showdown and the engine, compares them and reports each one.
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const zlib = require('zlib');
+const { compare } = require('./compare.js');
+const { runEngine } = require('./engine.js');
+const { playGame } = require('./play.js');
+const { loadPool } = require('./pool.js');
+const { loadRow } = require('./rows.js');
+const { prepare } = require('./team.js');
+
+const clip = s => (typeof s === 'string' && s.length > 1200 ? `${s.slice(0, 1200)}…` : s);
+
+process.once('message', async ({ rowId, space, command, dir, options }) => {
+	const row = loadRow(rowId);
+	const pool = prepare(row, loadPool(row));
+	process.on('message', async ({ games }) => {
+		for (const n of games) {
+			const key = `${rowId}|${space}|${n}`;
+			let rec = { n };
+			let coverage = null;
+			try {
+				const game = playGame(row, pool, key, options);
+				coverage = game.coverage.toJSON();
+				Object.assign(rec, { turns: game.turns, writes: game.writes.length });
+				if (game.rejected) rec.rejected = game.errors;
+				if (game.crash) {
+					rec.showdownCrash = game.crash.slice(0, 1500);
+					save(dir, n, { key, writes: game.writes, showdown: game.segments, crash: game.crash });
+				} else {
+					const engine = await runEngine(game.writes, command);
+					const diff = compare(game.segments, engine);
+					rec.identical = !diff;
+					if (diff) {
+						Object.assign(rec, diff, { ps: clip(diff.ps), vgc: clip(diff.vgc), context: diff.context.map(clip) });
+						save(dir, n, { key, diff, writes: game.writes, showdown: game.segments, engine: engine.segments, failure: engine.failure });
+					}
+				}
+			} catch (e) {
+				// The tool's own failure. It counts as neither side's; a batch with one is not a score.
+				rec = { n, toolError: `${e.stack || e}`.slice(0, 1500) };
+			}
+			process.send({ rec, coverage });
+		}
+		process.send({ idle: true });
+	});
+	process.send({ idle: true });
+});
+process.on('disconnect', () => process.exit(0));
+
+function save(dir, n, data) {
+	const at = path.join(dir, 'misses');
+	const limit = 1000; // any other miss can be made again from its key
+	if (fs.readdirSync(at).length >= limit) return;
+	fs.writeFileSync(path.join(at, `${n}.json.gz`), zlib.gzipSync(JSON.stringify(data)));
+}
