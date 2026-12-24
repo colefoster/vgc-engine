@@ -12761,6 +12761,8 @@ self.trigger_emergency_exits();
         //   <https://bulbapedia.bulbagarden.net/wiki/Queenly_Majesty_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Armor_Tail_(Ability)>
         if let Some(hs) = self.priority_block_holder(actor_side, &attacker, move_id, m, target) {
+            // TryMove comes before round's onTry (data/moves.ts round).
+            self.round_on_try = false;
             // dazzling onFoeTryMove: `[still]`, then the holder's `cant`.
             if self.plog() {
                 let opp = actor_side.opposing();
