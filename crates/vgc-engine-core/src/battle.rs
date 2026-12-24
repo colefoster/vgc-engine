@@ -6824,6 +6824,7 @@ self.trigger_emergency_exits();
     /// without drawing; Dragon Darts keeps a living target; Snipe Shot and
     /// Stalwart / Propeller Tail keep an active original target.
     #[cfg(feature = "ps-rng")]
+    #[track_caller]
     fn ps_get_target_draw(&mut self, side: SideRef, slot: u8, move_id: u16, target: Option<Target>) -> Option<Target> {
         self.ps_get_target_draw_with(side, slot, move_id, target, true)
     }
@@ -6832,6 +6833,7 @@ self.trigger_emergency_exits();
     /// originalTarget for Snipe Shot / Stalwart / Propeller Tail to track
     /// (runMove's call has one, getActionSpeed's has none).
     #[cfg(feature = "ps-rng")]
+    #[track_caller]
     fn ps_get_target_draw_with(&mut self, side: SideRef, slot: u8, move_id: u16, target: Option<Target>, original: bool) -> Option<Target> {
         let n_active = self.format().active_count();
         let alive_at = |b: &Self, t: Target| b.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive());
@@ -11653,8 +11655,14 @@ self.trigger_emergency_exits();
                 // runMove's getTarget ran for the queued move, before Encore's
                 // getRandomTarget (encore_override).
                 target
-            } else if called_curse {
-                // useMoveInner's one getRandomTarget, drawn above.
+            } else if called_curse
+                || (called
+                    && attacker.foe_hit_slot != 0
+                    && matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE))
+            {
+                // useMoveInner's one getRandomTarget, drawn above; a called Metal
+                // Burst needs none once onModifyTarget names a foe that has hit the
+                // user, on any turn (data/moves.ts metalburst).
                 None
             } else {
                 self.ps_get_target_draw(actor_side, actor_slot, move_id, target)
