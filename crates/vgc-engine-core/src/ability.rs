@@ -1427,6 +1427,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             .is_some_and(has_ability_shield);
         if !user_shielded {
             trace_update(battle, side, slot);
+        } else {
+            // trace onStart (data/abilities.ts).
+            pmon!(battle, "-block", side, slot, "|item: Ability Shield");
         }
     }
 
