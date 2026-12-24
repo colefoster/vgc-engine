@@ -2643,9 +2643,7 @@ pub(crate) fn on_damaging_hit_parts(
     // but not in Champions' copy of the loop (data/mods/champions/scripts.ts:575).
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
-    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force && !battle.multihit_now {
-        berserk_after_move_secondary(battle, target_side, target_slot);
-    }
+    // It runs at the end, after Poison Touch and Toxic Chain.
     // Justified — PS `data/abilities.ts:justified`:
     //   onDamagingHit(damage, target, source, move) {
     //     if (move.type === 'Dark') this.boost({atk: 1});
@@ -2788,35 +2786,7 @@ pub(crate) fn on_damaging_hit_parts(
     // fire (sheerforce sets `move.hasSheerForce` which the damage event
     // suppresses). Tatsugiri signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>.
-    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !foes_all_down(battle, target_side) {
-        let sheer_force_strip = battle
-            .side(attacker_side)
-            .active_mon(attacker_slot as usize)
-            .is_some_and(crate::damage::attacker_has_sheer_force)
-            && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize]);
-        if !sheer_force_strip {
-            if let Some(t) = battle.side(target_side).active_mon(target_slot as usize) {
-                let max = t.stats.hp as u32;
-                let post = t.current_hp as u32;
-                let dmg = t.last_damage_taken as u32;
-                let pre = post + dmg;
-                let half = max / 2;
-                if pre > half && post <= half && dmg > 0 {
-                    battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
-                    // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
-                    battle.apply_boosts_lent(
-                    rng,
-                    true,
-                        target_side,
-                        target_slot,
-                        &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)],
-                        target_side,
-                        target_slot,
-                    );
-                }
-            }
-        }
-    }
+    // It runs at the end, after Poison Touch and Toxic Chain.
     // Gulp Missile — PS a5df8274 data/abilities.ts:1746-1757 onDamagingHit:
     //   if (!source.hp || !source.isActive || target.isSemiInvulnerable()) return;
     //   if (loaded) { damage(source.baseMaxhp / 4); Gulping: boost def -1,
@@ -3459,6 +3429,41 @@ pub(crate) fn on_damaging_hit_parts(
         if !blocked && proc_chance(battle, rng, (attacker_side, attacker_slot), attacker_ability_id, 3, 10) {
             battle.p_status_fx(crate::protocol::StatusFx::Ability(attacker_ability_id, attacker_side as u8, attacker_slot));
             battle.try_set_status_from_src(target_side, target_slot, crate::pokemon::Status::Toxic, attacker_side, attacker_slot);
+        }
+    }
+
+    // berserk / angershell onAfterMoveSecondary come after every DamagingHit handler
+    // (sim/battle-actions.ts afterMoveSecondaryEvent).
+    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force && !battle.multihit_now {
+        berserk_after_move_secondary(battle, target_side, target_slot);
+    }
+    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !foes_all_down(battle, target_side) {
+        let sheer_force_strip = battle
+            .side(attacker_side)
+            .active_mon(attacker_slot as usize)
+            .is_some_and(crate::damage::attacker_has_sheer_force)
+            && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize]);
+        if !sheer_force_strip {
+            if let Some(t) = battle.side(target_side).active_mon(target_slot as usize) {
+                let max = t.stats.hp as u32;
+                let post = t.current_hp as u32;
+                let dmg = t.last_damage_taken as u32;
+                let pre = post + dmg;
+                let half = max / 2;
+                if pre > half && post <= half && dmg > 0 {
+                    battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+                    // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
+                    battle.apply_boosts_lent(
+                    rng,
+                    true,
+                        target_side,
+                        target_slot,
+                        &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)],
+                        target_side,
+                        target_slot,
+                    );
+                }
+            }
         }
     }
 
