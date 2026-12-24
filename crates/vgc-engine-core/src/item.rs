@@ -557,7 +557,7 @@ fn hp_berries_on_update(
                 | data::item_id::AGUAVBERRY
                 | data::item_id::IAPAPABERRY
         )
-        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::BERSERK)
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| matches!(m.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL))
     {
         return;
     }
