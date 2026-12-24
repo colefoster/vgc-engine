@@ -19843,9 +19843,9 @@ self.trigger_emergency_exits();
         // damage call's read above sees `bit == 0` on the first
         // use of that type. Subsequent Stellar hits of the same
         // move-type drop back to regular STAB / off-type.
-        if app.effective_dmg > 0 {
-            result.stellar_consumed = self.mark_stellar_boost(app.attacker_side, app.attacker_slot, app.move_type);
-        }
+        // A hit Endure or Sturdy held at 1 HP counts too (sim/battle-actions.ts
+        // modifyDamage runs before onDamage).
+        result.stellar_consumed = self.mark_stellar_boost(app.attacker_side, app.attacker_slot, app.move_type);
         result
     }
 
