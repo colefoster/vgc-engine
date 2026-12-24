@@ -3012,15 +3012,18 @@ impl Battle {
             .side(target_side)
             .active_mon(target_slot as usize)
             .filter(|m| m.is_alive())
-            .map(|m| (m.species_id, m.ability_id, m.stats, m.boosts, m.moves));
-        let Some((sp, ab, st, boosts, moves)) = payload else { return false };
-        // transformInto's other refusals: either side under an Illusion,
-        // Ogerpon / Terapagos when either side is Terastallized, and a Tera
+            .map(|m| (m.species_id, current_ability(m), m.stats, m.boosts, m.moves, m.type_override, m.added_type, m.times_attacked));
+        let Some((sp, ab, st, boosts, moves, types, added_type, times_attacked)) = payload else { return false };
+        // transformInto's other refusals: a target behind a Substitute, either
+        // side already transformed or under an Illusion, Ogerpon / Terapagos when either side is Terastallized, and a Tera
         // Stellar user (sim/pokemon.ts transformInto).
         {
             let (Some(u), Some(t)) = (self.side(user_side).active_mon(user_slot as usize), self.side(target_side).active_mon(target_slot as usize)) else { return false };
             if u.illusion != 255
                 || t.illusion != 255
+                || t.substitute_hp() > 0
+                || t.transform_base.is_some()
+                || u.transform_base.is_some()
                 || (matches!(t.species().num, 1017 | 1024) && (u.terastallized || t.terastallized))
                 || (u.terastallized && u.tera_type == 255)
             {
@@ -3047,8 +3050,7 @@ impl Battle {
         let old_ab = self
             .side(user_side)
             .active_mon(user_slot as usize)
-            .map(|m| m.ability_id)
-            .unwrap_or(u16::MAX);
+            .map_or(u16::MAX, current_ability);
         // Swap species via the shared forme primitive (no base-stat recompute —
         // Transform copies the target's *actual* stat values, not a spread
         // recompute). `set_forme` preserves current_hp / the HP stat / boosts /
@@ -3069,12 +3071,18 @@ impl Battle {
         }
         if let Some(m) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
             m.ability_id = ab;
+            // `ability` is one field in PS: an ability a move gave the user is gone.
+            m.ability_override = u16::MAX;
             m.sync_ability();
             let hp = m.stats.hp;
             m.stats = st;
             m.stats.hp = hp;
             // PS copies every boost stage from the target onto the transformer.
             m.boosts = boosts;
+            // ...and its present types (Soak, Trick-or-Treat) and `timesAttacked` (Rage Fist).
+            m.type_override = types;
+            m.added_type = added_type;
+            m.times_attacked = times_attacked;
             // choicelock names its move. A lock on one the copy doesn't have waits, like
             // Struggle's, for the next DisableMove to drop it (data/conditions.ts
             // choicelock onDisableMove).
@@ -3143,7 +3151,8 @@ impl Battle {
             pmon!(self, "-transform", user_side, user_slot, "|{tgt}{from}");
         }
         // The copied ability starts when it differs (Intimidate, Hospitality,
-        // weather and terrain setters ...).
+        // weather and terrain setters ...), after the old one's End.
+        self.p_swap_end_lines(user_side, user_slot, old_ab);
         if ab != old_ab {
             crate::ability::on_start(self, user_side, user_slot);
         }
