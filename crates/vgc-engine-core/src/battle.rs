@@ -33324,7 +33324,10 @@ self.trigger_emergency_exits();
                 let n_uproar = self.format().active_count() as u8;
                 // data/abilities.ts sweetveil onAllySetStatus (breakable: a Mold
                 // Breaker user's Rest skips an ally holder, sim/battle.ts suppressingAbility).
-                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL).filter(|&h| {
+                let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
+                #[cfg(feature = "ps-rng")]
+                let veil = veil.map(|h| self.ps_sweet_veil_tie(actor_side, h));
+                let veil = veil.filter(|&h| {
                     h == actor_slot
                         || !self.move_breaks_mold(actor_side, actor_slot)
                         || self.side(actor_side).active_mon(h as usize).is_some_and(crate::ability::has_ability_shield)
