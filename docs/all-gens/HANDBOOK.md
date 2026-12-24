@@ -32,7 +32,9 @@ is a development batch: final scores need new seeds. If Showdown has a bug, matc
 ## Machines
 
 - Heavy builds and batches: `~/Dev/headquarters/bin/unraid-run` (read `--help`). Prefix names with `ag-`. Ask for the
-  memory you need, 4 GB or less unless the CTO agreed more, always with `--wait 30`. No containers outside it. Touch no container,
+  memory you need: 2 GB for game batches and test runs of built code, 4 GB for builds and full suites, always with `--wait 60`.
+  Memory caps, not CPUs, are what makes others wait: run the slow vgc-solver tests as a job of their own at 2 GB.
+  Use at most 4 CPUs a run, and at most one heavy job on the Mac. No containers outside it. Touch no container,
   folder or job you did not start. Remove your own with `--clean NAME --apply` when done.
 - The dex JSON for `build.rs` is on unraid: `--mount /mnt/cache/share/vgc-parity/dex:/dex --env VGC_DEX_DIR=/dex/package/data`.
 - On the Mac, light builds only (`cargo check`, one crate). Before anything heavy run
