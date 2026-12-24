@@ -28820,6 +28820,13 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        #[cfg(feature = "ps-rng")]
+        if m.accuracy == 255 && self.rng.is_ps() && matches!(m.target, 0 | 2 | 3 | 4 | 10)
+            && move_id != data::move_id::CURSE
+            && !(matches!(move_id, data::move_id::MEANLOOK | data::move_id::BLOCK) && target.is_some_and(|t| self.trap_immune(t.side, t.slot)))
+        {
+            self.ps_sure_status_accuracy(actor_side, actor_slot, m, target);
+        }
         match move_id {
             data::move_id::PROTECT | data::move_id::DETECT | data::move_id::SPIKYSHIELD
             | data::move_id::BANEFULBUNKER | data::move_id::KINGSSHIELD
@@ -31938,6 +31945,12 @@ self.trigger_emergency_exits();
                     _ => opp_target,
                 };
                 if let Some((ts, tslot)) = tgt {
+                    // `accuracy: true` still runs ModifyAccuracy, whose handlers sort
+                    // (sim/battle-actions.ts hitStepAccuracy).
+                    if (ts, tslot) != (actor_side, actor_slot) {
+                        self.status_acc_pair = Some((actor_side, actor_slot, ts, tslot));
+                        let _ = self.rolled_accuracy_passed(m);
+                    }
                     // PS fails the whole move (no HP cost) if the target is
                     // already cursed.
                     let already = self
