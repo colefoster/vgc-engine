@@ -9997,7 +9997,7 @@ self.trigger_emergency_exits();
 
     /// `ice_face`: false when Cloud Nine or Air Lock ended, a change Ice Face's
     /// onWeatherChange ignores (`sourceEffect.suppressWeather`).
-    fn refresh_weather_formes(&mut self, ice_face: bool) {
+    pub(crate) fn refresh_weather_formes(&mut self, ice_face: bool) {
         // eachEvent('WeatherChange') runs the actives in speed order
         // (sim/battle.ts eachEvent; Trick Room reverses it).
         // Under ps-rng the field sync's WeatherChange sort, ties shuffled.

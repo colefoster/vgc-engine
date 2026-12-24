@@ -758,6 +758,14 @@ impl Battle {
                 // The last KO's End comes before the win: no later sweep runs it.
                 if (self.p1.is_defeated() || self.p2.is_defeated()) {
                     self.last_gas_end(side, slot as u8);
+                    // So does Cloud Nine and Air Lock's: the weather is back
+                    // (data/abilities.ts airlock onEnd).
+                    if self.side(side).active_mon(slot).is_some_and(|m| {
+                        matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                    }) {
+                        self.sync_weather_terrain_cache();
+                        self.refresh_weather_formes(false);
+                    }
                 }
                 self.p_ability_end_lines(side, slot as u8, true);
             }
