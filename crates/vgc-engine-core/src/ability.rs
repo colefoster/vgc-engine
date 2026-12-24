@@ -555,7 +555,23 @@ pub(crate) fn gas_suppresses(battle: &Battle, m: &crate::pokemon::Pokemon, lead:
 
 /// [`recompute_neutralizing_gas`] with `ending`'s gas already gone (its
 /// `abilityState.ending`, set by the ability's End).
+#[inline(always)]
 fn recompute_neutralizing_gas_without(battle: &mut Battle, ending: Option<(SideRef, u8)>) {
+    // Without a gas holder, a suppressed ability or Gastro Acid on the field,
+    // every flag is already false.
+    let due = |m: &crate::pokemon::Pokemon| {
+        m.ability_suppressed
+            | m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+            | (m.ability_id == data::ability_id::NEUTRALIZINGGAS)
+            | (m.ability_override == data::ability_id::NEUTRALIZINGGAS)
+    };
+    if battle.side(SideRef::P1).any_active(due) || battle.side(SideRef::P2).any_active(due) {
+        recompute_neutralizing_gas_cold(battle, ending);
+    }
+}
+
+#[inline(never)]
+fn recompute_neutralizing_gas_cold(battle: &mut Battle, ending: Option<(SideRef, u8)>) {
     let n = battle.format().active_count() as u8;
     let ng_active = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
         (0..n).any(|slot| {

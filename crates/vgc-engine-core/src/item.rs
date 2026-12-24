@@ -1618,7 +1618,7 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // onAnySwitchIn, its onStart is no SwitchIn handler, sim/battle.ts getCallback).
     if battle.defer_commander {
         try_consume_white_herb(battle, side, slot);
-    } else {
+    } else if battle.commander_or_white_herb_active() {
         let mut order = [(side, 0), (side, 1)];
         let n = battle.format().active_count().min(2);
         if n == 2 && battle.p_res_speed(side, 1) > battle.p_res_speed(side, 0) {

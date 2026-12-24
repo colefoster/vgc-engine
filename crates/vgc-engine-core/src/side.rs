@@ -235,6 +235,12 @@ impl Side {
         self.team.get_mut(idx as usize)
     }
 
+    /// Whether any mon in an active slot, fainted or not, satisfies `f`.
+    #[inline(always)]
+    pub(crate) fn any_active(&self, f: impl Fn(&Pokemon) -> bool) -> bool {
+        self.active.iter().any(|&i| self.team.get(i as usize).is_some_and(&f))
+    }
+
     /// True if every Pokémon on the team has fainted.
     pub fn is_defeated(&self) -> bool {
         // A living active mon is the usual answer, and cheaper to find than
@@ -278,26 +284,11 @@ impl Side {
 
     /// Indices of bench Pokémon that could be switched in.
     pub fn switch_candidates(&self, active_slot: usize) -> impl Iterator<Item = u8> + '_ {
-        let active = self.active;
-        let n = self.format.active_count();
-        self.team.iter().enumerate().filter_map(move |(idx, mon)| {
-            if !mon.is_alive() {
-                return None;
-            }
-            // Skip mons already in an active slot (any of them).
-            for (slot, &a) in active.iter().take(n).enumerate() {
-                if slot == active_slot {
-                    continue;
-                }
-                if a as usize == idx {
-                    return None;
-                }
-            }
-            // The mon currently in this slot is not a valid switch target.
-            if active[active_slot] as usize == idx {
-                return None;
-            }
-            Some(idx as u8)
+        // Every mon in an active slot is out, this slot's own included.
+        let own = self.active[active_slot];
+        let other = if self.format.active_count() > 1 { self.active[1 - active_slot] } else { own };
+        self.team.iter().zip(0u8..).filter_map(move |(mon, idx)| {
+            ((idx != own) & (idx != other) & mon.is_alive()).then_some(idx)
         })
     }
 }

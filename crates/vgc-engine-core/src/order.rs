@@ -674,6 +674,10 @@ pub(crate) fn resort_from(
         return 0;
     }
     let n = s.len() - start;
+    // One action left has nothing to sort against, and its key isn't used.
+    if n == 1 {
+        return move_slot_of(s[start].choice).is_some() as usize;
+    }
     let trick_room = battle.trick_room_turns > 0;
     for (k, a) in s[start..].iter().enumerate() {
         let Some(move_slot) = move_slot_of(a.choice) else { return 0 };

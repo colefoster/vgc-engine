@@ -707,6 +707,13 @@ impl Rng {
         }
     }
 
+    /// A generator that just draws: nothing reads the outcome space of its
+    /// damage rolls (`ko_split`, segments), so callers need not work it out.
+    #[inline(always)]
+    pub(crate) fn draws_plainly(&self) -> bool {
+        matches!(self, Rng::Splitmix(_)) || self.is_ps()
+    }
+
     /// True for the Showdown-compatible variant. Always false without the
     /// `ps-rng` feature, so gated call sites compile away.
     #[inline(always)]

@@ -728,7 +728,8 @@ fn supreme_overlord_unset() -> u8 {
 /// One Pokémon. Phase 2 carries the minimum a damage calc needs.
 // `remote = "Self"` keeps the derived (de)serializers as inherent functions;
 // the `Deserialize` impl below wraps them to fill the skipped caches.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+// `Copy` makes `clone` one memcpy; field by field it cost five times as much.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(remote = "Self")]
 pub struct Pokemon {
     pub species_id: u16,

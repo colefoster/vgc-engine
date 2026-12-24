@@ -1706,7 +1706,23 @@ impl Battle {
     /// Commander's and White Herb's onAnySwitchIn (data/abilities.ts commander,
     /// data/items.ts whiteherb). A Dondozo slower than its Tatsugiri keeps a drop
     /// out of Commander's boosts only until its own herb runs.
+    #[inline(always)]
     pub(crate) fn commanders_and_white_herbs(&mut self, order: &[(SideRef, u8)]) {
+        if self.commander_or_white_herb_active() {
+            self.commanders_and_white_herbs_cold(order);
+        }
+    }
+
+    /// Whether an active mon has Commander or holds a White Herb: without one,
+    /// [`Battle::commanders_and_white_herbs`] has nothing to do.
+    #[inline(always)]
+    pub(crate) fn commander_or_white_herb_active(&self) -> bool {
+        let has = |m: &Pokemon| (m.effective_ability_id() == data::ability_id::COMMANDER) | (m.item_id == data::item_id::WHITEHERB);
+        self.p1.any_active(has) || self.p2.any_active(has)
+    }
+
+    #[inline(never)]
+    fn commanders_and_white_herbs_cold(&mut self, order: &[(SideRef, u8)]) {
         for &(side, slot) in order {
             if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::COMMANDER) {
                 self.commander_update(side);
@@ -2598,8 +2614,26 @@ impl Battle {
     /// stays spent. That part sweeps the whole team: the engine still
     /// completes a Pursuit victim's switch (PS gen 5+ cancels it), leaving it
     /// fainted on the bench.
+    #[inline(always)]
     fn faint_forme_cleanup(&mut self) {
         self.p_faint_messages();
+        // This runs about a dozen times a turn and nearly always finds nothing:
+        // only a fainted or commanding active, a possible Receiver, or a side
+        // that Terastallized (a benched mon's Tera ends too) gives it work.
+        let due = |m: &Pokemon| m.fainted | m.commanding;
+        let tera = |s: &Side| s.conditions.tera_used && s.team.iter().any(|m| m.fainted & m.terastallized);
+        if self.receiver_possible != Some(false)
+            || tera(&self.p1)
+            || tera(&self.p2)
+            || self.p1.any_active(due)
+            || self.p2.any_active(due)
+        {
+            self.faint_forme_cleanup_cold();
+        }
+    }
+
+    #[inline(never)]
+    fn faint_forme_cleanup_cold(&mut self) {
         // commander onUpdate: a commanding Tatsugiri leaves the mouth once its
         // Dondozo has fainted, at the next Update, so before getTarget sees it
         // again this turn (data/abilities.ts commander).
@@ -3449,11 +3483,12 @@ impl Battle {
     #[inline(always)]
     pub(crate) fn flush_foe_boost_copies(&mut self) {
         // Nothing pending is the common case: skip the Speed sort (and the call).
-        let n = self.format().active_count().min(2);
-        let pending = |sd: &Side| {
-            sd.active[..n].iter().any(|&i| sd.team.get(i as usize).is_some_and(|m| m.foe_boosts_pending != [0; 7]))
+        // The seven bytes are tested as one word, not by an array compare.
+        let pending = |m: &Pokemon| {
+            let [a, b, c, d, e, f, g] = m.foe_boosts_pending.map(|x| x as u8);
+            u64::from_le_bytes([a, b, c, d, e, f, g, 0]) != 0
         };
-        if !pending(&self.p1) && !pending(&self.p2) {
+        if !self.p1.any_active(pending) && !self.p2.any_active(pending) {
             return;
         }
         self.flush_foe_boost_copies_cold();
@@ -3550,7 +3585,15 @@ impl Battle {
     /// Idempotent: the `commanding` / `commanded` flags guard against
     /// re-triggering, and the +2 boost is applied exactly once per pairing.
     /// Alloc-free.
+    #[inline(always)]
     pub(crate) fn commander_update(&mut self, side: SideRef) {
+        if self.side(side).any_active(|m| m.effective_ability_id() == data::ability_id::COMMANDER) {
+            self.commander_update_cold(side);
+        }
+    }
+
+    #[inline(never)]
+    fn commander_update_cold(&mut self, side: SideRef) {
         // Doubles-only (PS `if (this.gameType !== 'doubles') return;`).
         if self.format().active_count() < 2 {
             return;
@@ -7357,14 +7400,16 @@ self.trigger_emergency_exits();
         // defender. Conservative: over-counting (spread/redirect) only
         // forgoes collapse, never mis-collapses. See the same-target
         // coupling case in `crates/vgc-solver/tests/collapse_soundness.rs`.
-        let coupled = self.compute_coupled_targets(order);
-        self.multi_targeted_defenders = coupled;
+        // Only the damage roll's `ko_split_hp` reads the two masks, and only a
+        // recording or replaying generator reads that.
+        let plain = self.rng.draws_plainly();
+        self.multi_targeted_defenders = if plain { 0 } else { self.compute_coupled_targets(order) };
         // Phase 1 (coupling-graph plan §3): allow a spread hit on a
         // provably-independent (single-resolved-hit, no-redirect) defender to
         // receive per-site hp_bucket segmentation, lifting the blanket
         // `!is_spread` block for those defenders only.
         self.spread_segmentable_defenders =
-            self.compute_segmentable_spread_defenders(order);
+            if plain { 0 } else { self.compute_segmentable_spread_defenders(order) };
         #[cfg(feature = "ps-rng")]
         let windowed = {
             self.ps_loop_hits = 0;
@@ -7471,7 +7516,17 @@ self.trigger_emergency_exits();
 
     /// Every active Trace holder's onUpdate (data/abilities.ts trace), but
     /// those of `unstarted`, in eachEvent's Speed order.
+    #[inline(always)]
     fn trace_updates(&mut self, unstarted: &[(u16, SideRef, u8)]) {
+        // The Speed sort is the cost here, and few battles have a Trace.
+        let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
+        if self.p1.any_active(trace) || self.p2.any_active(trace) {
+            self.trace_updates_cold(unstarted);
+        }
+    }
+
+    #[inline(never)]
+    fn trace_updates_cold(&mut self, unstarted: &[(u16, SideRef, u8)]) {
         let (order, k) = self.update_event_order();
         for &(side, slot) in &order[..k] {
             if !unstarted.iter().any(|u| (u.1, u.2) == (side, slot)) && self.side(side).active_mon(slot as usize).is_some_and(|m| {
@@ -9777,6 +9832,17 @@ self.trigger_emergency_exits();
         self.p_mid_turn_resumed = false;
         // runAction's switch request comes before any pending switch runs.
         self.p_mid_turn_sync();
+        // No flagged mon: the sweep below would only refresh the field cache.
+        let flagged = |m: &Pokemon| m.pending_self_switch();
+        if !self.p1.any_active(flagged) && !self.p2.any_active(flagged) {
+            self.sync_weather_terrain_cache();
+            return;
+        }
+        self.run_self_switches(p1_choices, p2_choices);
+    }
+
+    #[inline(never)]
+    fn run_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
         #[cfg(feature = "ps-rng")]
         let mut ps_committed = false;
         // Both sides switching: the switch actions sort by Speed (sim/battle-queue.ts
@@ -14194,7 +14260,9 @@ self.trigger_emergency_exits();
             // downstream solver expands to the full 16-bucket uniform.
             // Multi-target spread, multi-hit, fixed-damage, and Beat Up are
             // all out of scope (documented in PR-D acceptance).
-            let ko_split_hp = {
+            let ko_split_hp = if self.rng.draws_plainly() {
+                None
+            } else {
                 let m = &self.moves()[move_id as usize];
                 let defender_full_hp = defender.stats.hp;
                 let sturdy_risk = defender.effective_ability_id() == data::ability_id::STURDY
