@@ -27,6 +27,7 @@
     { "id": "bssmc", "label": "Champions Reg M-C BSS", "format": "gen9championsbssregmc" },
     { "id": "bssmd", "label": "Champions Reg M-D BSS", "format": "gen9championsbssregmd" },
     { "id": "regi", "label": "Gen 9 VGC Reg I (check only)", "format": "gen9vgc2025regi", "scoreboard": false },
+    { "id": "gen9du", "label": "Gen 9 Doubles Ubers (check only)", "format": "gen9doublesubers", "scoreboard": false },
     { "id": "gen9ou", "label": "Gen 9 OU (check only)", "format": "gen9ou", "scoreboard": false }
   ]
 }

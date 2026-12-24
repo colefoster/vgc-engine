@@ -25,8 +25,10 @@ const HELP = `node tools/allgens/allgens.js <command>
   triage BATCH [--limit N]                   misses by first difference, biggest group first (marks the batch read)
   show BATCH GAME [--full]                   one miss, both sides (marks the batch read)
   replay KEY --engine DIR                    play one game again, e.g. 'gen9singles|dev|17'
+  inputs FILE --engine DIR                   compare saved games: input logs as ps-fuzz.cjs writes them (no ledger)
   coverage BATCH [--all]                     what the batch exercised and never did
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
+  formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
   selfcheck [ROWS] [--games N]               prove the comparer: Showdown against itself, and six planted faults
 
 ROWS is a comma-separated list of row ids, or 'all' (the scoreboard rows). An engine is a folder made by build.`;
@@ -219,6 +221,34 @@ const commands = {
 		console.log(`${out}/game.{in,ps,vgc}`);
 	},
 
+	async inputs() {
+		const engine = findEngine(flag('engine'), 'mac');
+		const { BattleStream } = require('./lib/ps.js');
+		const { runEngine } = require('./lib/engine.js');
+		const { compare } = require('./lib/compare.js');
+		const games = fs.readFileSync(argv[1], 'utf8').split('\n').filter(Boolean).map(JSON.parse);
+		let same = 0;
+		let next = 0;
+		await Promise.all(Array.from({ length: 6 }, async () => {
+			while (next < games.length) {
+				const g = games[next++];
+				const stream = new BattleStream({ keepAlive: true });
+				const segments = [];
+				stream.push = m => segments.at(-1).push(m);
+				for (const line of g.input_log) {
+					segments.push([]);
+					stream.write(line);
+					// Some logs go on after the end, and then only say that the game is over.
+					if (segments.at(-1).some(m => m.startsWith('end\n'))) break;
+				}
+				const diff = compare(segments, await runEngine(g.input_log.slice(0, segments.length), [path.join(engine.dir, 'vgc'), 'sim']));
+				if (!diff) same++;
+				else console.log(`game ${g.game}: ${diff.bucket}, turn ${diff.turn}`);
+			}
+		}));
+		console.log(`${same}/${games.length} identical`);
+	},
+
 	coverage() {
 		const id = argv[1];
 		const every = has('all');
@@ -227,6 +257,28 @@ const commands = {
 			console.log(`${kind}: ${c.played}/${c.legal} played${c.onTeams === undefined ? '' : `, ${c.onTeams} on teams`}`);
 			if (c.never.length) console.log(`  never: ${(every ? c.never : c.never.slice(0, 40)).join(', ')}${!every && c.never.length > 40 ? ` and ${c.never.length - 40} more` : ''}`);
 		}
+	},
+
+	formats() {
+		const { Battle } = require(path.join(PS_DIR, 'dist/sim/index.js'));
+		const { randomTeam, prepare } = require('./lib/team.js');
+		const { Rng } = require('./lib/rng.js');
+		const out = ROWS.map(({ id }) => {
+			const row = loadRow(id);
+			const pool = prepare(row, loadPool(row));
+			const battle = new Battle({ formatid: row.format, seed: 'sodium,00000000000000000000000000000001' });
+			for (const p of ['p1', 'p2']) battle.setPlayer(p, { name: p, team: randomTeam(row, pool, new Rng(p), {}) });
+			const from = battle.log.findIndex(l => l.startsWith('|gen|'));
+			const to = battle.log.findIndex((l, i) => i > from && !/^\|(gen|tier|rule|raw)\|/.test(l));
+			const request = battle.sides[0].activeRequest;
+			return {
+				row: id, id: row.format, name: row.psFormat.name, gen: row.gen, mod: row.dex.currentMod, gameType: battle.gameType,
+				teamPreview: !!request.teamPreview, pickedTeamSize: request.maxChosenTeamSize || 0, supportCancel: !!battle.supportCancel,
+				openTeamSheets: battle.log.some(l => l.startsWith('|uhtml|otsrequest|')), preamble: battle.log.slice(from, to),
+			};
+		});
+		fs.writeFileSync(path.join(__dirname, 'formats.json'), `${JSON.stringify(out, null, 1)}\n`);
+		console.log(`${out.length} formats`);
 	},
 
 	scoreboard: () => require('./lib/scoreboard.js').write(),

@@ -1,0 +1,460 @@
+[
+ {
+  "row": "gen1singles",
+  "id": "gen1ubers@@@!Standard,Standard AG",
+  "name": "[Gen 1] Ubers",
+  "gen": 1,
+  "mod": "gen1",
+  "gameType": "singles",
+  "teamPreview": false,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|1",
+   "|tier|[Gen 1] Ubers",
+   "|rule|Desync Clause Mod: Desyncs resolve to link battle behavior from the acting player's perspective.",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>2 custom rules:</strong></summary> !Standard, Standard AG</details></div>"
+  ]
+ },
+ {
+  "row": "gen2singles",
+  "id": "gen2ubers@@@!Standard,Standard AG",
+  "name": "[Gen 2] Ubers",
+  "gen": 2,
+  "mod": "gen2",
+  "gameType": "singles",
+  "teamPreview": false,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|2",
+   "|tier|[Gen 2] Ubers",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Beat Up Nicknames Mod: Beat Up will not reveal any party members",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>2 custom rules:</strong></summary> !Standard, Standard AG</details></div>"
+  ]
+ },
+ {
+  "row": "gen3singles",
+  "id": "gen3draft@@@!Standard Draft,Standard AG,+Assist",
+  "name": "[Gen 3] Draft",
+  "gen": 3,
+  "mod": "gen3",
+  "gameType": "singles",
+  "teamPreview": false,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|3",
+   "|tier|[Gen 3] Draft",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Beat Up Nicknames Mod: Beat Up will not reveal any party members",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>3 custom rules:</strong></summary> !Standard Draft, Standard AG, +Assist</details></div>"
+  ]
+ },
+ {
+  "row": "gen4singles",
+  "id": "gen4anythinggoes",
+  "name": "[Gen 4] Anything Goes",
+  "gen": 4,
+  "mod": "gen4",
+  "gameType": "singles",
+  "teamPreview": false,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|4",
+   "|tier|[Gen 4] Anything Goes",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Beat Up Nicknames Mod: Beat Up will not reveal any party members",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned"
+  ]
+ },
+ {
+  "row": "gen5singles",
+  "id": "gen5ubers@@@!Standard,!Sleep Clause Mod,Standard AG",
+  "name": "[Gen 5] Ubers",
+  "gen": 5,
+  "mod": "gen5",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|5",
+   "|tier|[Gen 5] Ubers",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>3 custom rules:</strong></summary> !Standard, !Sleep Clause Mod, Standard AG</details></div>"
+  ]
+ },
+ {
+  "row": "gen6singles",
+  "id": "gen6anythinggoes",
+  "name": "[Gen 6] Anything Goes",
+  "gen": 6,
+  "mod": "gen6",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|6",
+   "|tier|[Gen 6] Anything Goes",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned"
+  ]
+ },
+ {
+  "row": "gen7singles",
+  "id": "gen7anythinggoes",
+  "name": "[Gen 7] Anything Goes",
+  "gen": 7,
+  "mod": "gen7",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|7",
+   "|tier|[Gen 7] Anything Goes",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned"
+  ]
+ },
+ {
+  "row": "gen8singles",
+  "id": "gen8anythinggoes",
+  "name": "[Gen 8] Anything Goes",
+  "gen": 8,
+  "mod": "gen8",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|8",
+   "|tier|[Gen 8] Anything Goes",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned"
+  ]
+ },
+ {
+  "row": "gen9singles",
+  "id": "gen9anythinggoes",
+  "name": "[Gen 9] Anything Goes",
+  "gen": 9,
+  "mod": "base",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9] Anything Goes",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned"
+  ]
+ },
+ {
+  "row": "gen3doubles",
+  "id": "gen3doublesou@@@!Sleep Clause Mod,!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Items Clause,!Evasion Moves Clause,+Uber,+Quick Claw,+Soul Dew,+Explosion,+Self-Destruct,+Swagger",
+  "name": "[Gen 3] Doubles OU",
+  "gen": 3,
+  "mod": "gen3",
+  "gameType": "doubles",
+  "teamPreview": false,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|3",
+   "|tier|[Gen 3] Doubles OU",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Beat Up Nicknames Mod: Beat Up will not reveal any party members",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\"><summary><strong>12 custom rules:</strong></summary> !Sleep Clause Mod, !Species Clause, !Nickname Clause, !OHKO Clause, !Evasion Items Clause, !Evasion Moves Clause, +Uber, +Quick Claw, +Soul Dew, +Explosion, +Self-Destruct, +Swagger</details></div>"
+  ]
+ },
+ {
+  "row": "gen4doubles",
+  "id": "gen4vgc2010@@@!Flat Rules,Standard AG,+Soul Dew",
+  "name": "[Gen 4] VGC 2010",
+  "gen": 4,
+  "mod": "gen4",
+  "gameType": "doubles",
+  "teamPreview": false,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|4",
+   "|tier|[Gen 4] VGC 2010",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Beat Up Nicknames Mod: Beat Up will not reveal any party members",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>3 custom rules:</strong></summary> !Flat Rules, Standard AG, +Soul Dew</details></div>"
+  ]
+ },
+ {
+  "row": "gen5doubles",
+  "id": "gen5vgc2013@@@!Flat Rules,Standard AG,+Chatot,+Dark Void,+Sky Drop,+Soul Dew",
+  "name": "[Gen 5] VGC 2013",
+  "gen": 5,
+  "mod": "gen5",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|5",
+   "|tier|[Gen 5] VGC 2013",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\"><summary><strong>6 custom rules:</strong></summary> !Flat Rules, Standard AG, +Chatot, +Dark Void, +Sky Drop, +Soul Dew</details></div>"
+  ]
+ },
+ {
+  "row": "gen6doubles",
+  "id": "gen6battlespotdoubles@@@!Flat Rules,!Min Source Gen,Standard AG,+Soul Dew",
+  "name": "[Gen 6] Battle Spot Doubles",
+  "gen": 6,
+  "mod": "gen6",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|6",
+   "|tier|[Gen 6] Battle Spot Doubles",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>4 custom rules:</strong></summary> !Flat Rules, !Min Source Gen, Standard AG, +Soul Dew</details></div>"
+  ]
+ },
+ {
+  "row": "gen7doubles",
+  "id": "gen7battlespotdoubles@@@!Flat Rules,!Min Source Gen,Standard AG,+Battle Bond",
+  "name": "[Gen 7] Battle Spot Doubles",
+  "gen": 7,
+  "mod": "gen7",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|7",
+   "|tier|[Gen 7] Battle Spot Doubles",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>4 custom rules:</strong></summary> !Flat Rules, !Min Source Gen, Standard AG, +Battle Bond</details></div>"
+  ]
+ },
+ {
+  "row": "gen8doubles",
+  "id": "gen8doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause",
+  "name": "[Gen 8] Doubles Ubers",
+  "gen": 8,
+  "mod": "gen8",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|8",
+   "|tier|[Gen 8] Doubles Ubers",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>4 custom rules:</strong></summary> !Species Clause, !Nickname Clause, !OHKO Clause, !Evasion Moves Clause</details></div>"
+  ]
+ },
+ {
+  "row": "gen9doubles",
+  "id": "gen9doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause",
+  "name": "[Gen 9] Doubles Ubers",
+  "gen": 9,
+  "mod": "base",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9] Doubles Ubers",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|raw|<div class=\"infobox\"><details class=\"readmore\" open><summary><strong>4 custom rules:</strong></summary> !Species Clause, !Nickname Clause, !OHKO Clause, !Evasion Moves Clause</details></div>"
+  ]
+ },
+ {
+  "row": "regmb",
+  "id": "gen9championsvgc2026regmb",
+  "name": "[Gen 9 Champions] VGC 2026 Reg M-B",
+  "gen": 9,
+  "mod": "championsregmb",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 4,
+  "supportCancel": true,
+  "openTeamSheets": true,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9 Champions] VGC 2026 Reg M-B",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|Item Clause: Limit 1 of each item"
+  ]
+ },
+ {
+  "row": "regmc",
+  "id": "gen9championsvgc2026regmc",
+  "name": "[Gen 9 Champions] VGC 2026 Reg M-C",
+  "gen": 9,
+  "mod": "champions",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 4,
+  "supportCancel": true,
+  "openTeamSheets": true,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9 Champions] VGC 2026 Reg M-C",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|Item Clause: Limit 1 of each item"
+  ]
+ },
+ {
+  "row": "regmd",
+  "id": "gen9championsvgc2026regmd",
+  "name": "[Gen 9 Champions] VGC 2026 Reg M-D",
+  "gen": 9,
+  "mod": "champions",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 4,
+  "supportCancel": true,
+  "openTeamSheets": true,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9 Champions] VGC 2026 Reg M-D",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|Item Clause: Limit 1 of each item"
+  ]
+ },
+ {
+  "row": "bssmc",
+  "id": "gen9championsbssregmc",
+  "name": "[Gen 9 Champions] BSS Reg M-C",
+  "gen": 9,
+  "mod": "champions",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 3,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9 Champions] BSS Reg M-C",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|Item Clause: Limit 1 of each item"
+  ]
+ },
+ {
+  "row": "bssmd",
+  "id": "gen9championsbssregmd",
+  "name": "[Gen 9 Champions] BSS Reg M-D",
+  "gen": 9,
+  "mod": "champions",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 3,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9 Champions] BSS Reg M-D",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|Item Clause: Limit 1 of each item"
+  ]
+ },
+ {
+  "row": "regi",
+  "id": "gen9vgc2025regi",
+  "name": "[Gen 9] VGC 2025 Reg I",
+  "gen": 9,
+  "mod": "base",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 4,
+  "supportCancel": true,
+  "openTeamSheets": true,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9] VGC 2025 Reg I",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|Item Clause: Limit 1 of each item"
+  ]
+ },
+ {
+  "row": "gen9du",
+  "id": "gen9doublesubers",
+  "name": "[Gen 9] Doubles Ubers",
+  "gen": 9,
+  "mod": "base",
+  "gameType": "doubles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9] Doubles Ubers",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|OHKO Clause: OHKO moves are banned",
+   "|rule|Evasion Moves Clause: Evasion moves are banned"
+  ]
+ },
+ {
+  "row": "gen9ou",
+  "id": "gen9ou",
+  "name": "[Gen 9] OU",
+  "gen": 9,
+  "mod": "base",
+  "gameType": "singles",
+  "teamPreview": true,
+  "pickedTeamSize": 0,
+  "supportCancel": true,
+  "openTeamSheets": false,
+  "preamble": [
+   "|gen|9",
+   "|tier|[Gen 9] OU",
+   "|rule|HP Percentage Mod: HP is shown in percentages",
+   "|rule|Endless Battle Clause: Forcing endless battles is banned",
+   "|rule|Species Clause: Limit one of each Pokemon",
+   "|rule|OHKO Clause: OHKO moves are banned",
+   "|rule|Evasion Items Clause: Evasion items are banned",
+   "|rule|Evasion Moves Clause: Evasion moves are banned",
+   "|rule|Evasion Abilities Clause: Evasion abilities are banned",
+   "|rule|Sleep Moves Clause: Sleep-inducing moves are banned"
+  ]
+ }
+]
