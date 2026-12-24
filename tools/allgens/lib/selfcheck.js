@@ -162,7 +162,7 @@ const MACHINERY = {
 				fs.writeFileSync(path.join(at, 'coverage.json'), '{}');
 			}
 			const stub = path.join(dir, 'unraid-run');
-			fs.writeFileSync(stub, `#!/bin/sh\n${unraid.replaceAll('RESULT', `mkdir -p "$2/.cache/allgens/batches/${b.batch}" && printf '%s' '${result('gen1singles|final|uniform|rehearsal|')}' > "$2/.cache/allgens/batches/${b.batch}/summary.json"`)}\n`, { mode: 0o755 });
+			fs.writeFileSync(stub, `#!/bin/sh\n[ "$1" = --clean ] && exit 0\n${unraid.replaceAll('RESULT', `mkdir -p "$2/.cache/allgens/batches/${b.batch}" && printf '%s' '${result('gen1singles|final|uniform|rehearsal|')}' > "$2/.cache/allgens/batches/${b.batch}/summary.json"`)}\n`, { mode: 0o755 });
 			const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'finish', b.batch, '--where', 'unraid', '--engine', path.join(dir, 'engine-linux')], { env: { ...env, ALLGENS_UNRAID: stub }, encoding: 'utf8' });
 			const events = fs.readFileSync(env.ALLGENS_LEDGER, 'utf8').split('\n').filter(Boolean).map(JSON.parse).map(e => e.event);
 			return { said: `${r.stdout}${r.stderr}`, events };
@@ -325,7 +325,7 @@ function throwaway(use) {
 	try {
 		const env = { ...process.env, ALLGENS_LEDGER: path.join(dir, 'seeds.jsonl'), ALLGENS_CACHE: path.join(dir, 'cache'), ALLGENS_NEED: '40', ALLGENS_LOCKED: '1', ALLGENS_ANY_TOOL: '1' };
 		fs.mkdirSync(env.ALLGENS_CACHE);
-		for (const f of fs.readdirSync(CACHE)) if (/^pool-gen[12]singles-/.test(f)) fs.symlinkSync(path.join(CACHE, f), path.join(env.ALLGENS_CACHE, f));
+		for (const f of fs.readdirSync(CACHE)) if (f.startsWith('pool-')) fs.symlinkSync(path.join(CACHE, f), path.join(env.ALLGENS_CACHE, f));
 		const append = e => fs.appendFileSync(env.ALLGENS_LEDGER, `${JSON.stringify({ ...e, at: new Date().toISOString() })}\n`);
 		return use({
 			dir, env,
