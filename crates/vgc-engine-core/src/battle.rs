@@ -35662,18 +35662,19 @@ fn pressure_extra_pp(
                 "mirrorcoat" => (a.last_spec_attacker, if a.counter_armed & 2 != 0 { a.last_spec_damage } else { 0 }),
                 _ => (a.last_attacker, a.last_foe_damage),
             };
-            let slot = if dmg > 0 && by_side == opp as u8 {
-                by_slot as usize
-            } else if matches!(m.slug, "metalburst" | "comeuppance") && a.foe_hit_slot != 0 {
+            let hit_by = dmg > 0 && by_side == opp as u8;
+            let slot = if matches!(m.slug, "metalburst" | "comeuppance") && (hit_by || a.foe_hit_slot != 0) {
                 // onModifyTarget names the slot of the last foe hit from any turn; a
                 // fainted occupant makes getMoveTargets take another foe
                 // (data/moves.ts metalburst, sim/pokemon.ts getLastDamagedBy).
-                let stale = (a.foe_hit_slot - 1) as usize;
-                if battle.listed_target(opp, stale as u8) {
-                    stale
+                let named = if hit_by { by_slot } else { a.foe_hit_slot - 1 };
+                if battle.listed_target(opp, named) {
+                    named as usize
                 } else {
                     (0..active_n).find(|&s| battle.listed_target(opp, s as u8)).unwrap_or(usize::MAX)
                 }
+            } else if hit_by {
+                by_slot as usize
             } else if let Some(t) = chosen.filter(|t| t.side == opp) {
                 t.slot as usize
             } else {
