@@ -7273,6 +7273,10 @@ self.trigger_emergency_exits();
         if self.ps_move_used {
             self.ps_after_move_ties(action.side, action.actor_slot);
         }
+        // AfterMove comes first: a lock that ends with the battle still confuses its user.
+        if self.p1.is_defeated() || self.p2.is_defeated() {
+            self.locked_move_after_move();
+        }
         // runMove's closing faintMessages / checkWin (sim/battle-actions.ts:347-348).
         self.p_move_end_win_check();
         self.ps_inline_hit_updates = false;
@@ -16387,7 +16391,7 @@ self.trigger_emergency_exits();
     }
 
     /// lockedmove onAfterMove: a lock on its last turn ends.
-    fn locked_move_after_move(&mut self) {
+    pub(crate) fn locked_move_after_move(&mut self) {
         let Some((side, slot, idx)) = self.after_move_user.take() else { return };
         if let Some(m) = self.side_mut(side).team.get_mut(idx as usize) {
             m.ignore_ability_move = false;

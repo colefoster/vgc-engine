@@ -2436,6 +2436,9 @@ impl Battle {
             l.cur_user = None;
         }
         if was_move {
+            if self.p1.is_defeated() || self.p2.is_defeated() {
+                self.locked_move_after_move();
+            }
             self.p_move_end_win_check();
         }
     }
