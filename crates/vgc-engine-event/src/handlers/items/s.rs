@@ -29,3 +29,8 @@ pub fn eighth_residual(b: &mut Battle, a: &Args) -> Val {
     b.dmg(b.base_maxhp(a.target) / 8.0);
     Val::U
 }
+
+//= 8035ebe5 item:stick.onModifyCritRatio
+pub fn stick_modify_crit_ratio_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == crate::ids::sp::FARFETCHD { Val::N(3.0) } else { Val::U }
+}

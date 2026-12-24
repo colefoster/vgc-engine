@@ -122,6 +122,8 @@ pub struct MoveSlot {
     pub disabled: u8,
     pub used: bool,
     pub virtual_: bool,
+    /// Mimic of gens 2-4 leaves out the slot's `target`.
+    pub no_target: bool,
     pub disabled_source: Eff,
 }
 
@@ -288,6 +290,16 @@ impl Pokemon {
     /// `getMoveData`.
     pub fn slot(&self, id: u16) -> Option<&MoveSlot> {
         self.slots().iter().find(|s| s.id == id)
+    }
+    /// Mimic replaces one slot; Showdown's list still holds the base slots themselves in the other places, so PP spent
+    /// there is spent on the base moves. Call it after changing slot `i`.
+    pub fn share_slot(&mut self, i: usize) {
+        if let Some((s, n)) = &self.own_slots {
+            if i < *n as usize && !s[i].virtual_ {
+                self.base_slots[i].pp = s[i].pp;
+                self.base_slots[i].used = s[i].used;
+            }
+        }
     }
     pub fn has_move(&self, id: u16) -> bool {
         id != 0 && self.slot(id).is_some()
@@ -495,11 +507,11 @@ pub struct ActiveMove {
     pub status_roll: u16,
     /// The hit of Future Sight or Doom Desire two turns later: the move without its functions (`moveData`).
     pub delayed: bool,
-    /// `moveData.damage`, worked out when the move was used (gens 2-4).
-    pub damage: Option<u16>,
     /// `isZOrMaxPowered` and `baseMove`.
     pub z_or_max: bool,
     pub base_move: u16,
+    /// `damage` given on the move object itself (Bide, Future Sight).
+    pub damage: Option<i32>,
     pub hit: u8,
     pub last_hit: bool,
     pub total_damage: i32,
@@ -548,9 +560,9 @@ impl ActiveMove {
             crash_damage: false,
             status_roll: 0,
             delayed: false,
-            damage: None,
             z_or_max: false,
             base_move: 0,
+            damage: None,
             hit: 0,
             last_hit: false,
             total_damage: 0,
@@ -600,7 +612,8 @@ pub struct ReqMove {
     /// Not in a new request: only a refused choice adds it.
     /// Refused as disabled: the request then has an empty `disabledSource`.
     pub refused: bool,
-    pub tg: Tg,
+    /// None: `target: undefined`.
+    pub tg: Option<Tg>,
 }
 /// `getMoveRequestData`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -639,6 +652,8 @@ pub struct Chosen {
     pub a: Action,
     /// The move id the player sent, when a lock replaced it.
     pub original: Option<(u16, i8, Extra)>,
+    /// Gen 1: the move slot, unless a lock chose.
+    pub slot: Option<u8>,
 }
 /// The word after a move choice.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -677,7 +692,7 @@ pub struct Choice {
 impl Default for Choice {
     fn default() -> Self {
         Choice {
-            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None }; 6],
+            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None, slot: None }; 6],
             n: 0,
             cant_undo: false,
             error: false,
@@ -700,9 +715,13 @@ pub struct Side {
     pub active: [P; 2],
     pub pokemon_left: u8,
     pub total_fainted: u8,
-    /// Gen 1.
+    /// Gen 1 (sim/side.ts:205): the move and slot last selected, the same move as the opponent's game sees it, the last
+    /// move used, and that one as the opponent's game sees it.
     pub last_selected_move: u16,
     pub last_selected_slot: u8,
+    pub last_enemy_selected_move: u16,
+    pub last_move: u16,
+    pub last_enemy_move: u16,
     pub fainted_this_turn: P,
     pub fainted_last_turn: P,
     pub conds: SideConds,

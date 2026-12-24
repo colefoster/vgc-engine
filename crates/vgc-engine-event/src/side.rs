@@ -50,7 +50,7 @@ impl Battle {
     }
     fn push_choice(&mut self, s: u8, a: Action, original: Option<(u16, i8, Extra)>) {
         let c = &mut self.sides[s as usize].choice;
-        c.acts[c.n as usize] = Chosen { a, original };
+        c.acts[c.n as usize] = Chosen { a, original, slot: None };
         c.n += 1;
     }
     /// `getChoiceIndex()`: the next active slot that must choose, after passing for those that can't.
@@ -153,10 +153,9 @@ impl Battle {
         if extra == Extra::Dynamax && max == 0 {
             return cant(self, &format!("use {} as a Max Move", self.name(Eff::mv(m.id))));
         }
-        // A locked move's request entry has no target type; Showdown takes `normal` for it when the move was named.
+        // A locked move's request entry has no target type, nor has gen 2-4's Mimic; Showdown takes `normal` for it when the move was named.
         let tg = match (max, zmove) {
-            (0, 0) if r.locked => named.then_some(Tg::Normal),
-            (0, 0) => Some(m.tg),
+            (0, 0) => m.tg.filter(|_| !r.locked).or(named.then_some(Tg::Normal)),
             (0, id) | (id, _) => Some(self.md(id).tg),
         };
         let choosable = tg.is_some_and(Tg::choosable);
@@ -189,6 +188,12 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
+        if self.only_fight(p) {
+            a.mv = mv::FIGHT;
+            self.sides[si].choice.cant_undo |= self.p(p).maybe_locked;
+            self.push_choice(s, a, original);
+            return Ok(());
+        }
         // `!moves.length`: no usable move, even if the request could not say so (Imprison).
         if all.n == 0 {
             if self.gen_ <= 4 && self.log.is_some() {
@@ -210,10 +215,17 @@ impl Battle {
             self.update_disabled(s, i, p);
             return Err(Refused { message: String::new(), update: true });
         }
+        if self.gen_ == 1 {
+            // Disabled by slot, not by move.
+            let x = self.p(p).slots()[slot];
+            if x.pp == 0 || x.disabled != 0 {
+                return no(format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(m.id))));
+            }
+        }
         if max != 0 && self.max_move_disabled(m.id, p) {
             return no(format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(max))));
         }
-        let mut open = max != 0 || zmove != 0;
+        let mut open = self.gen_ == 1 || max != 0 || zmove != 0;
         for x in self.p(p).slots().iter().filter(|x| x.id == m.id) {
             open |= x.disabled == 0 && x.pp > 0;
         }
@@ -257,6 +269,7 @@ impl Battle {
         a.max_move = max;
         self.push_choice(s, a, None);
         let c = &mut self.sides[si].choice;
+        c.acts[c.n as usize - 1].slot = Some(slot as u8);
         c.mega |= extra == Extra::Mega;
         c.ultra |= extra == Extra::Ultra;
         c.zmove |= zmove != 0;
@@ -283,7 +296,7 @@ impl Battle {
             let k = *self.p(p);
             let q = &mut self.sides[s as usize].move_req[i];
             for m in &mut q.moves[..q.n as usize] {
-                if k.slot(m.id).is_some_and(|x| x.disabled != 0) && (self.gen_ >= 4 || m.tg.choosable()) {
+                if k.slot(m.id).is_some_and(|x| x.disabled != 0) && (self.gen_ >= 4 || m.tg.is_some_and(Tg::choosable)) {
                     m.disabled = true;
                     updated = true;
                 }

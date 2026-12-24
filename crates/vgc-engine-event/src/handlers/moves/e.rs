@@ -63,3 +63,32 @@ pub fn encore_disable_move(b: &mut Battle, a: &Args) -> Val {
 pub fn encore_duration(b: &mut Battle, _: &Args) -> Val {
     Val::N(b.prng.range(4, 9) as f64)
 }
+
+//= 2fc1cbeb condition:endure.onStart
+pub fn endure_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singleturn|{}|move: Endure", b.nm(a.target));
+    Val::U
+}
+//= 68f2791f condition:endure.onDamage
+pub fn endure_damage_g4(b: &mut Battle, a: &Args) -> Val {
+    let future = a.fx.m != NOMV && b.m(a.fx.m).flag(mf::FUTUREMOVE);
+    if b.is_move(a.fx) && !future && a.relay.n0() >= b.p(a.target).hp as f64 {
+        add!(b, "|-activate|{}|move: Endure", b.nm(a.target));
+        return Val::N(b.p(a.target).hp as f64 - 1.0);
+    }
+    Val::U
+}
+//= 9cca8c53 condition:encore.onStart
+pub fn encore_start_g2(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let id = b.p(p).last_move_encore;
+    if id == 0 || b.md(id).flag(mf::FAILENCORE) || b.p(p).slot(id).is_none_or(|s| s.pp == 0) {
+        return Val::F;
+    }
+    b.stm().mv = id;
+    add!(b, "|-start|{}|Encore", b.nm(p));
+    if id == mv::PURSUIT {
+        b.add_volatile(p, cn::PURSUIT, p, Fx::of(Eff::mv(mv::PURSUIT)));
+    }
+    Val::U
+}

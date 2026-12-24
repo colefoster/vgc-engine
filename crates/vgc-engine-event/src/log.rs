@@ -36,6 +36,10 @@ impl Battle {
         let name = &l.names[if k.illusion != NONE { k.illusion } else { p } as usize];
         if k.is_active { format!("p{}{}: {name}", k.side + 1, (b'a' + k.position) as char) } else { format!("p{}: {name}", k.side + 1) }
     }
+    /// `pokemon.name`.
+    pub fn nick(&self, p: P) -> &str {
+        self.log.as_ref().map_or("", |l| &l.names[p as usize])
+    }
     /// `${side}`.
     pub fn side_nm(&self, s: u8) -> String {
         self.log.as_ref().map_or(String::new(), |l| format!("p{}: {}", s + 1, l.sides[s as usize]))

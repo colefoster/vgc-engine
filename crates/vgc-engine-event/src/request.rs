@@ -65,6 +65,9 @@ impl Battle {
                 if m.id == 0 {
                     return "{\"move\":\"Recharge\",\"id\":\"recharge\"}".into();
                 }
+                if m.id == mv::FIGHT {
+                    return "{\"move\":\"Fight\",\"id\":\"fight\"}".into();
+                }
                 let mut name = quote(self.name(Eff::mv(m.id)));
                 if m.id == mv::HIDDENPOWER && !r.locked {
                     let k = self.p(p);
@@ -78,10 +81,11 @@ impl Battle {
                 if r.struggle {
                     return format!("{{\"move\":{name},\"id\":\"{id}\",\"target\":\"randomNormal\",\"disabled\":false}}");
                 }
+                let tg = m.tg.map_or(String::new(), |t| format!("\"target\":\"{}\",", t.name()));
                 if r.locked {
                     return format!("{{\"move\":{name},\"id\":\"{id}\"}}");
                 }
-                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},\"target\":\"{}\",\"disabled\":{}{}}}", m.pp, m.maxpp, m.tg.name(), m.disabled, if m.refused { ",\"disabledSource\":\"\"" } else { "" })
+                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},{tg}\"disabled\":{}{}}}", m.pp, m.maxpp, m.disabled, if m.refused { ",\"disabledSource\":\"\"" } else { "" })
             })
             .collect();
         let mut o = format!("{{\"moves\":[{}]", l.join(","));

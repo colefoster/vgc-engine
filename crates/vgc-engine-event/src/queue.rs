@@ -172,6 +172,11 @@ impl Battle {
         };
         r.v[..r.n].iter().rev().for_each(|&x| self.queue.insert(at, x));
     }
+    /// `changeAction`.
+    pub fn change_action(&mut self, p: P, a: Action) {
+        self.cancel_action(p);
+        self.insert_choice(a);
+    }
     pub fn sort_queue(&mut self) {
         let mut q = self.queue;
         self.speed_sort(&mut q.v[..q.n as usize], cmp);

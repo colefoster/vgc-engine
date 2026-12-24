@@ -10,3 +10,13 @@ pub fn sitrusberry_update(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+//= e1c0c672 item:oranberry.onTryEatItem
+pub fn oranberry_try_eat(b: &mut Battle, a: &Args) -> Val {
+    if b.run_event(ev::TRY_HEAL, a.target, NONE, b.effect, Val::N(10.0)).truthy() { Val::U } else { Val::F }
+}
+//= 78a1db9c item:oranberry.onEat
+pub fn oranberry_eat(b: &mut Battle, _: &Args) -> Val {
+    b.heal_t(10.0);
+    Val::U
+}

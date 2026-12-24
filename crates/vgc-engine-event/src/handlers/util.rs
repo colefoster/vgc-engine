@@ -301,3 +301,24 @@ pub fn on_foe_drop(b: &mut Battle, a: &Args, stat: usize, web: &'static str) -> 
     }
     Val::U
 }
+/// The end of a charging move's `onTryMove(attacker, defender, move)`: this turn is spent charging, unless an item skips that.
+pub fn charge(b: &mut Battle, a: &Args) -> Val {
+    if !b.run_event(ev::CHARGE_MOVE, a.target, a.source, a.fx, Val::U).truthy() {
+        return Val::U;
+    }
+    b.add_volatile(a.target, cn::TWOTURNMOVE, a.source, Fx::NONE);
+    Val::Null
+}
+/// Status berries: `onUpdate` and `onEat`.
+pub fn eat_for_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
+    if l.contains(&b.p(a.target).status) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+pub fn cure_of_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
+    if l.contains(&b.p(a.target).status) {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
