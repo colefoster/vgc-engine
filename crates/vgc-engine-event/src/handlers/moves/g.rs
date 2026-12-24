@@ -334,3 +334,263 @@ pub fn guardianofalola_damage(b: &mut Battle, a: &Args) -> Val {
     }
     Val::N(hp.max(1.0))
 }
+//= a425a340 move:gastroacid.onTryHit
+pub fn gastroacid_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let t = a.target;
+    if b.dex.abilities[b.p(t).ability as usize].flags & crate::ids::af::CANTSUPPRESS != 0 {
+        return Val::F;
+    }
+    if b.has_item(t, it::ABILITYSHIELD) {
+        add!(b, "|-block|{}|item: Ability Shield", b.nm(t));
+        return Val::Null;
+    }
+    Val::U
+}
+//= 97132019 condition:gastroacid.onStart
+pub fn gastroacid_start(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.has_item(p, it::ABILITYSHIELD) {
+        return Val::F;
+    }
+    add!(b, "|-endability|{}", b.nm(p));
+    b.single(ev::END, crate::dex::pre::ON, Eff::ab(b.p(p).ability), b.aref(p), p, p, Fx::NONE, Val::U);
+    Val::U
+}
+//= 9e35ab81 condition:gastroacid.onCopy
+pub fn gastroacid_copy(b: &mut Battle, a: &Args) -> Val {
+    if b.dex.abilities[b.p(a.target).ability as usize].flags & crate::ids::af::CANTSUPPRESS != 0 {
+        b.remove_volatile(a.target, cn::GASTROACID);
+    }
+    Val::U
+}
+//= 3140f04e move:gearup.onHitSide
+pub fn gearup_hit_side(b: &mut Battle, a: &Args) -> Val {
+    let mut l = crate::battle::Mons::EMPTY;
+    for p in b.allies(a.target - SIDE0, false) {
+        let fits = b.has_ability(p, ab::PLUS) || b.has_ability(p, ab::MINUS);
+        if fits && (!b.has_vol(p, cn::MAXGUARD) || b.run_event(ev::TRY_HIT, p, a.source, a.fx, Val::U).truthy()) {
+            l.push(p);
+        }
+    }
+    let mut did = Val::F;
+    for p in l {
+        let r = b.boost(Boosts::of(&[(ATK, 1), (SPA, 1)]), p, a.source, a.fx, false, true);
+        if r.truthy() {
+            did = r;
+        }
+    }
+    did
+}
+//= e21fe306 move:grassknot.basePowerCallback
+pub fn grassknot_base_power(b: &mut Battle, a: &Args) -> Val {
+    let w = b.get_weight(a.source);
+    let steps = [(2000.0, 120.0), (1000.0, 100.0), (500.0, 80.0), (250.0, 60.0), (100.0, 40.0)];
+    Val::N(steps.iter().find(|s| w >= s.0).map_or(20.0, |s| s.1))
+}
+//= 1601e1d7 move:grassknot.onTryHit
+pub fn grassknot_try_hit(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_vol(a.target, cn::DYNAMAX) {
+        return Val::U;
+    }
+    add!(b, "|-fail|{}|move: Grass Knot|[from] Dynamax", b.nm(a.source));
+    b.attr_last_move("[still]");
+    Val::Null
+}
+//= 7001e83c move:grasspledge.basePowerCallback
+pub fn grasspledge_base_power(b: &mut Battle, a: &Args) -> Val {
+    super::f::pledge_base_power(b, a, [mv::WATERPLEDGE, mv::FIREPLEDGE], b.m(a.fx.m).bp as f64)
+}
+//= f90cfedf move:grasspledge.basePowerCallback
+pub fn grasspledge_base_power_g5(b: &mut Battle, a: &Args) -> Val {
+    super::f::pledge_base_power(b, a, [mv::WATERPLEDGE, mv::FIREPLEDGE], 50.0)
+}
+//= bf7a84de move:grasspledge.onPrepareHit
+pub fn grasspledge_prepare_hit(b: &mut Battle, a: &Args) -> Val {
+    super::f::pledge_prepare_hit(b, a, [mv::WATERPLEDGE, mv::FIREPLEDGE])
+}
+//= b040253c move:grasspledge.onModifyMove
+pub fn grasspledge_modify_move(b: &mut Battle, a: &Args) -> Val {
+    let by = b.m(a.fx.m).source_effect;
+    if by == Eff::mv(mv::WATERPLEDGE) {
+        super::f::pledge_combine(b, a, ty::GRASS, cn::GRASSPLEDGE, false);
+    } else if by == Eff::mv(mv::FIREPLEDGE) {
+        super::f::pledge_combine(b, a, ty::FIRE, cn::FIREPLEDGE, false);
+    }
+    Val::U
+}
+//= 0ac02f32 condition:grasspledge.onSideStart
+pub fn grasspledge_side_start(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sidestart", "Grass Pledge")
+}
+//= d33e05d6 condition:grasspledge.onSideEnd
+pub fn grasspledge_side_end(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sideend", "Grass Pledge")
+}
+//= 6c2ee6fb condition:grasspledge.onModifySpe
+pub fn grasspledge_modify_speed(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(0.25, 1.0)
+}
+//= 40b2b0cc move:grassyglide.onModifyPriority
+pub fn grassyglide_priority(b: &mut Battle, a: &Args) -> Val {
+    if super::e::grounded_on(b, a.target, cn::GRASSYTERRAIN) { Val::N(a.relay.n0() + 1.0) } else { Val::U }
+}
+//= 8ea5fe40 move:gravapple.onBasePower
+pub fn gravapple_base_power(b: &mut Battle, _: &Args) -> Val {
+    if b.field.pseudo.get(cn::GRAVITY).is_some() { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+
+/// `source?.hasAbility('persistent')`
+fn persistent(b: &Battle, p: P) -> bool {
+    is_poke(p) && b.has_ability(p, ab::PERSISTENT)
+}
+/// 5 turns, or 7 with Persistent: `durationCallback` of Gravity and Heal Block.
+pub fn five_or_persistent(b: &mut Battle, p: P, name: &str) -> Val {
+    if persistent(b, p) {
+        add!(b, "|-activate|{}|ability: Persistent|[move] {name}", b.nm(p));
+        return Val::N(7.0);
+    }
+    Val::N(5.0)
+}
+//= fe4f4e8a condition:gravity.durationCallback
+/// `durationCallback(source, effect)`, called with the source twice.
+pub fn gravity_duration(b: &mut Battle, a: &Args) -> Val {
+    five_or_persistent(b, a.target, "Gravity")
+}
+//= f76ac054 condition:gravity.onFieldStart
+pub fn gravity_field_start(b: &mut Battle, a: &Args) -> Val {
+    let tail = if persistent(b, a.source) { "|[persistent]" } else { "" };
+    add!(b, "|-fieldstart|move: Gravity{tail}");
+    for p in b.all_active(false) {
+        let mut applies = false;
+        if b.remove_volatile(p, cn::BOUNCE) || b.remove_volatile(p, cn::FLY) {
+            applies = true;
+            b.cancel_move(p);
+            b.remove_volatile(p, cn::TWOTURNMOVE);
+        }
+        if b.has_vol(p, cn::SKYDROP) {
+            applies = true;
+            b.cancel_move(p);
+            if let Some(t) = b.vol(p, cn::TWOTURNMOVE).map(|s| s.source) {
+                add!(b, "|-end|{}|Sky Drop|[interrupt]", b.nm(t));
+            }
+            b.remove_volatile(p, cn::SKYDROP);
+            b.remove_volatile(p, cn::TWOTURNMOVE);
+        }
+        for v in [cn::MAGNETRISE, cn::TELEKINESIS] {
+            if b.has_vol(p, v) {
+                applies = true;
+                b.delete_vol(p, v);
+            }
+        }
+        if applies {
+            add!(b, "|-activate|{}|move: Gravity", b.nm(p));
+        }
+    }
+    Val::U
+}
+//= 74d366ca condition:gravity.onModifyAccuracy
+pub fn gravity_modify_accuracy(b: &mut Battle, a: &Args) -> Val {
+    if a.relay.num().is_some() { b.chain_modify(6840.0, 4096.0) } else { Val::U }
+}
+/// Disables the moves of `p` that have the flag.
+pub fn disable_flagged(b: &mut Battle, p: P, flag: u64) -> Val {
+    for i in 0..b.p(p).slots().len() {
+        let id = b.p(p).slots()[i].id;
+        if b.md(id).flag(flag) {
+            b.disable_move(p, id, false, Fx::NONE);
+        }
+    }
+    Val::U
+}
+//= d0afd9c8 condition:gravity.onDisableMove
+pub fn gravity_disable_move(b: &mut Battle, a: &Args) -> Val {
+    disable_flagged(b, a.target, mf::GRAVITY)
+}
+//= b796c77a condition:gravity.onBeforeMove
+//= 183ec42d condition:gravity.onModifyMove
+pub fn gravity_before_move(b: &mut Battle, a: &Args) -> Val {
+    let k = b.m(a.fx.m);
+    if !k.flag(mf::GRAVITY) || k.is(mp::IS_Z) {
+        return Val::U;
+    }
+    add!(b, "|cant|{}|move: Gravity|{}", b.nm(a.target), b.name(a.fx.e));
+    Val::F
+}
+//= c4cf7b42 condition:gravity.onFieldEnd
+pub fn gravity_field_end(b: &mut Battle, _: &Args) -> Val {
+    add!(b, "|-fieldend|move: Gravity");
+    Val::U
+}
+//= e56dc3c2 move:growth.onModifyMove
+pub fn growth_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if sun_on(b, a.target) {
+        b.mm(a.fx.m).main.boosts = Boosts::of(&[(ATK, 2), (SPA, 2)]);
+    }
+    Val::U
+}
+//= 5a7d39dd condition:grudge.onStart
+pub fn grudge_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singlemove|{}|Grudge", b.nm(a.target));
+    Val::U
+}
+//= 8cf43227 condition:grudge.onFaint
+pub fn grudge_faint(b: &mut Battle, a: &Args) -> Val {
+    let p = a.source;
+    if !is_poke(p) || b.p(p).hp == 0 || a.fx.is_none() || !b.is_move(a.fx) || b.md(a.fx.e.id()).flag(mf::FUTUREMOVE) {
+        return Val::U;
+    }
+    let k = b.p(p);
+    let mut id = k.last_move;
+    if b.md(id).is(mp::IS_MAX) && k.last_move_base != 0 {
+        id = k.last_move_base;
+    }
+    if id == 0 {
+        return Val::U;
+    }
+    for i in 0..k.slots().len() {
+        if b.p(p).slots()[i].id == id {
+            b.pm(p).slots_mut()[i].pp = 0;
+            b.pm(p).share_slot(i);
+            add!(b, "|-activate|{}|move: Grudge|{}", b.nm(p), b.name(Eff::mv(id)));
+        }
+    }
+    Val::U
+}
+//= d98249c6 condition:grudge.onBeforeMove
+pub fn grudge_before_move(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::GRUDGE);
+    Val::U
+}
+//= aa0c9960 move:guardsplit.onHit
+pub fn guardsplit_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    for s in [DEF, SPD] {
+        let mean = ((b.p(t).stored[s] as u32 + b.p(p).stored[s] as u32) / 2) as u16;
+        b.pm(t).stored[s] = mean;
+        b.pm(p).stored[s] = mean;
+    }
+    add!(b, "|-activate|{}|move: Guard Split|[of] {}", b.nm(p), b.nm(t));
+    Val::U
+}
+/// Swaps some stages of two Pokemon (`setBoost`).
+pub fn swap_boosts(b: &mut Battle, t: P, p: P, stats: std::ops::RangeInclusive<usize>) {
+    for s in stats {
+        let (x, y) = (b.p(t).boosts[s], b.p(p).boosts[s]);
+        b.pm(t).boosts[s] = y;
+        b.pm(p).boosts[s] = x;
+    }
+}
+//= 1c52e789 move:guardswap.onHit
+pub fn guardswap_hit(b: &mut Battle, a: &Args) -> Val {
+    swap_boosts(b, a.target, a.source, DEF..=DEF);
+    swap_boosts(b, a.target, a.source, SPD..=SPD);
+    add!(b, "|-swapboost|{}|{}|def, spd|[from] move: Guard Swap", b.nm(a.source), b.nm(a.target));
+    Val::U
+}
+//= c1c834f7 move:gyroball.basePowerCallback
+pub fn gyroball_base_power_g8(b: &mut Battle, a: &Args) -> Val {
+    let foe = b.get_stat(a.source, SPE, false, false);
+    let own = b.get_stat(a.target, SPE, false, false);
+    let bp = (25.0 * foe / own).floor() + 1.0;
+    Val::N(if bp.is_finite() { bp.min(150.0) } else { 1.0 })
+}
