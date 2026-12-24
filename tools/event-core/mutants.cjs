@@ -5,6 +5,11 @@
 //                                                           (places that do not compile are left out), and list.tsv naming them
 //   node tools/event-core/mutants.cjs games OUT ROWS|FILE.. the recorded games (gate files and scenarios) of those rows as the
 //                                                           runner reads them, with Showdown's answers played again
+//   node tools/event-core/mutants.cjs random OUT ROW N [FROM]
+//                                                           N new games of a row that lean on every mechanic, in the same form: what
+//                                                           to try on the survivors
+//   node tools/event-core/mutants.cjs keep GAMES RESULTS..  the fewest of those games that catch all that they caught, as a gate file
+//                                                           on stdout
 //   node tools/event-core/mutants.cjs report RESULTS..      catch rate and the survivors
 //
 // The runner is mutants/runner.rs: it first plays every game without a bug, which shows the mutants each game reaches, then
@@ -111,6 +116,39 @@ function games(out, sources) {
 	console.log(`${lines.length} games in ${out}`);
 }
 
+function random(out, rowId, count, from) {
+	const { playGame } = require('../allgens/lib/play.js');
+	const { loadPool } = require('../allgens/lib/pool.js');
+	const { loadRow } = require('../allgens/lib/rows.js');
+	const { prepare } = require('../allgens/lib/team.js');
+	const row = loadRow(rowId);
+	const pool = prepare(row, loadPool(row));
+	const fd = fs.openSync(out, 'w');
+	let crashed = 0;
+	for (let n = from; n < from + count; n++) {
+		const key = `mutants|${rowId}|${n}`;
+		const least = Math.max(row.rules.minTeamSize || 1, row.rules.pickedTeamSize || 1, row.doubles ? 3 : 1);
+		const size = Math.min(row.rules.maxTeamSize || 6, least + n % 3);
+		const rates = { mega: 0.5, ultra: 0.8, zmove: 0.4, dynamax: 0.4, switch: n % 2 ? 0.08 : 0.2 };
+		const g = playGame(row, pool, key, { size, rates, plain: true, stop: b => b.turn > 40 });
+		if (g.crash) { crashed++; continue; }
+		fs.writeSync(fd, `${key}\t${rowId}\t${g.segments.map(m => fnv(text(m))).join(',')}\t${JSON.stringify(g.writes)}\n`);
+	}
+	fs.closeSync(fd);
+	console.log(`${rowId}: ${count - crashed} games, Showdown crashed in ${crashed}`);
+}
+/** The runner stops at the first game that catches a mutant, so its answers already name one game each. */
+function keep(file, files) {
+	const need = new Set([...results(files).values()].filter(x => x.what === 'caught').map(x => x.by));
+	for (const l of fs.readFileSync(file, 'utf8').split('\n').filter(Boolean)) {
+		const [key, , hashes, writes] = l.split('\t');
+		if (!need.has(key)) continue;
+		const w = JSON.parse(writes);
+		const h = hashes.split(',');
+		process.stdout.write(`# ${key} ${w.length}/${w.length}\n${w.map((x, i) => `${h[i]} ${JSON.stringify(x)}\n`).join('')}`);
+	}
+}
+
 function results(files) {
 	const list = new Map(fs.readFileSync(path.join(STAGE, 'list.tsv'), 'utf8').split('\n').filter(Boolean).map(l => [l.split('\t')[0], l.split('\t').slice(1)]));
 	const best = new Map();
@@ -136,6 +174,8 @@ if (require.main === module) {
 	const [cmd, ...a] = process.argv.slice(2);
 	if (cmd === 'stage') stage();
 	else if (cmd === 'games') games(a[0], a.slice(1));
+	else if (cmd === 'random') random(a[0], a[1], +a[2], +(a[3] || 0));
+	else if (cmd === 'keep') keep(a[0], a.slice(1));
 	else if (cmd === 'report') report(a);
-	else throw new Error('stage, games or report');
+	else throw new Error('stage, games, random, keep or report');
 }
