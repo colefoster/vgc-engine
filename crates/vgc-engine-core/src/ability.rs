@@ -788,6 +788,26 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
             adrenaline_orb(battle);
             continue;
         }
+        // An ally's Flower Veil and the target's own ability both answer TryBoost, the
+        // faster holder first; Guard Dog has a priority (sim/battle.ts runEvent).
+        if blocks_intimidate(target_ability) && !floored && target_ability != data::ability_id::GUARDDOG && n > 1 {
+            let h = s ^ 1;
+            let grass = battle.side(opp).active_mon(s as usize).is_some_and(|m| {
+                let (t, k) = m.effective_types();
+                t[..k as usize].contains(&4) || m.added_type == 4
+            });
+            if grass
+                && battle.side(opp).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                && battle.handler_speed(opp, h) > battle.handler_speed(opp, s)
+            {
+                if battle.plog() {
+                    let of = battle.p_ident(opp, h);
+                    pmon!(battle, "-block", opp, s, "|ability: Flower Veil|[of] {of}");
+                }
+                adrenaline_orb(battle);
+                continue;
+            }
+        }
         // Every veto tests the capped `boost.atk`: 0 at the floor (sim/battle.ts boost).
         if blocks_intimidate(target_ability) && !floored {
             // Guard Dog (PS `data/abilities.ts:guarddog` onTryBoost) vetoes the
