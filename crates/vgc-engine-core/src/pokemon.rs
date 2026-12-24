@@ -2097,6 +2097,12 @@ impl Pokemon {
             })
     }
 
+    /// PS `setType` works (sim/pokemon.ts): not on Arceus or Silvally, whose first type is fixed, nor under
+    /// Terastallization.
+    pub(crate) fn can_set_type(&self) -> bool {
+        !self.terastallized && !matches!(self.species().num, 493 | 773)
+    }
+
     /// `move.ignoreAbility` of the move this mon is making, but for Mycelium Might's status moves: Mold Breaker,
     /// Teravolt, Turboblaze (data/abilities.ts onModifyMove), or the move's own (data/moves.ts moongeistbeam).
     #[inline(always)]

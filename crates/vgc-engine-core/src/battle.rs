@@ -2242,7 +2242,7 @@ impl Battle {
             crate::terrain::Terrain::None => None,
         };
         let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
-        if !m.is_alive() || m.terastallized || m.effective_ability_id() != data::ability_id::MIMICRY {
+        if !m.is_alive() || !m.can_set_type() || m.effective_ability_id() != data::ability_id::MIMICRY {
             return;
         }
         let (old, n_old) = m.effective_types();
@@ -2574,7 +2574,7 @@ impl Battle {
     fn protean_prepare_hit(&mut self, side: SideRef, slot: u8, move_id: u16, attacker: &Pokemon) -> Option<u8> {
         let a = self.side(side).active_mon(slot as usize)?;
         let ability = a.effective_ability_id();
-        if !matches!(ability, data::ability_id::PROTEAN | data::ability_id::LIBERO) || a.protean_used || a.terastallized {
+        if !matches!(ability, data::ability_id::PROTEAN | data::ability_id::LIBERO) || a.protean_used || !a.can_set_type() {
             return None;
         }
         // protean onPrepareHit skips `move.callsMove`; a move whose own onTry
@@ -32403,8 +32403,7 @@ self.trigger_emergency_exits();
                 // data/moves.ts reflecttype onHit.
                 let Some((ts, tslot)) = opp_target else { return };
                 let Some(u) = self.side(actor_side).active_mon(actor_slot as usize) else { return };
-                let num = data::SPECIES[u.species_id as usize].num;
-                if num == 493 || num == 773 || u.terastallized { return; }
+                if !u.can_set_type() { return; }
                 let Some(t) = self.side(ts).active_mon(tslot as usize) else { return };
                 let (types, n) = t.effective_types();
                 if n == 0 { return; }
@@ -32955,7 +32954,7 @@ self.trigger_emergency_exits();
                 let ty = self.moves()[first as usize].type_;
                 let (types, n) = u.effective_types();
                 let has = types[..n as usize].contains(&ty) || (!u.terastallized && u.added_type == ty);
-                if has || u.terastallized {
+                if has || !u.can_set_type() {
                     self.p_try_fail(actor_side, actor_slot);
                     self.ps_status_failed();
                     return;
@@ -33014,7 +33013,7 @@ self.trigger_emergency_exits();
                 #[cfg(not(feature = "ps-rng"))]
                 let k = self.rng.range(n_pool as u32);
                 let pick = pool[(k as usize).min(n_pool - 1)];
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| u.terastallized) {
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| !u.can_set_type()) {
                     self.p_try_fail(actor_side, actor_slot);
                     self.ps_status_failed();
                     return;
@@ -33470,7 +33469,7 @@ self.trigger_emergency_exits();
                 if let Some((opp, slot)) = opp_target {
                     let fails = self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         let (types, n) = t.effective_types();
-                        t.is_alive() && (t.terastallized || (n == 1 && types[0] == 2))
+                        t.is_alive() && (!t.can_set_type() || (n == 1 && types[0] == 2))
                     });
                     if fails {
                         pmon!(self, "-fail", opp, slot);
@@ -33631,7 +33630,7 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 let ok = self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                     let (types, n) = t.effective_types();
-                    t.is_alive() && t.substitute_hp() == 0 && !t.terastallized && !(n == 1 && types[0] == 10)
+                    t.is_alive() && t.substitute_hp() == 0 && t.can_set_type() && !(n == 1 && types[0] == 10)
                 });
                 if !ok {
                     self.ps_status_failed();

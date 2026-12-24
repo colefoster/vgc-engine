@@ -2352,7 +2352,7 @@ pub(crate) fn color_change_to(battle: &mut Battle, target_side: SideRef, target_
     }
     let (types, num) = m.effective_types();
     let has = (0..num as usize).any(|i| types[i] == move_type) || (!m.terastallized && m.added_type == move_type);
-    if has || m.terastallized {
+    if has || !m.can_set_type() {
         return;
     }
     if let Some(m) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
