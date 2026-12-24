@@ -1365,8 +1365,10 @@ impl<'de> Deserialize<'de> for Pokemon {
 
 impl Pokemon {
     pub fn max_pp(&self, slot: usize) -> u8 {
-        if self.max_pp_override[slot] != 0 { self.max_pp_override[slot] }
-        else { crate::team::boosted_max_pp(self.moves[slot]) }
+        let own = if self.max_pp_override[slot] != 0 { self.max_pp_override[slot] }
+        else { crate::team::boosted_max_pp(self.moves[slot]) };
+        // A copied move holds 5 (sim/pokemon.ts transformInto).
+        if self.transform_base.is_some() { own.min(5) } else { own }
     }
 
     /// Construct a `Pokemon` from its identity fields, with every
