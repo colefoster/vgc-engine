@@ -12513,12 +12513,10 @@ self.trigger_emergency_exits();
             // Room), the item's TakeItem (own Mega Stone), then `item.fling`.
             // No target left: useMoveInner fails before onPrepareHit.
             // A fainted partner is not replaced by a foe (sim/pokemon.ts getMoveTargets).
-            let foe = actor_side.opposing();
-            let up = |side: SideRef, s: usize| self.side(side).active_mon(s).is_some_and(|d| d.is_alive());
-            let gone = match target.filter(|t| t.side != foe) {
-                Some(t) => !up(t.side, t.slot as usize),
-                None => !(0..self.format().active_count()).any(|s| up(foe, s)),
-            };
+            // Rage Powder and Follow Me take the move from one first.
+            let gone = self
+                .final_single_target(actor_side, actor_slot, move_id, &attacker, m, target)
+                .is_none_or(|(s, sl)| !self.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive()));
             if gone {
                 self.p_attr("[notarget]");
                 pmon!(self, "-fail", actor_side, actor_slot);
