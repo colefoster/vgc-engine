@@ -13854,6 +13854,23 @@ self.trigger_emergency_exits();
                 n_landed = n_landed.saturating_add(1);
                 continue;
             }
+            // Fling's Flower Sweet has 0 power: getDamage returns undefined, so the hit
+            // lands with no crit or damage roll and only its Updates run
+            // (data/items.ts flowersweet, sim/battle-actions.ts getDamage).
+            if move_id == data::move_id::FLING && attacker.item_id != u16::MAX && data::ITEMS[attacker.item_id as usize].fling_bp == 0 {
+                self.zero_hit_this_move = true;
+                move_hit = true;
+                n_landed = n_landed.saturating_add(1);
+                self.flush_fling_item();
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_loop_hits = self.ps_loop_hits.max(1);
+                    if self.ps_inline_hit_updates {
+                        self.ps_hit_update();
+                    }
+                }
+                continue;
+            }
             // Present's gift: `heal: [1, 4]` with no base power, so no crit or damage
             // roll (data/moves.ts present onModifyMove, sim/battle-actions.ts
             // runMoveEffects). `infiltrates` takes it past a Substitute.
