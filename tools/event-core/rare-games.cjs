@@ -108,4 +108,22 @@ game(2, 'Mind Reader through Dig and Fly', [mon('Poliwrath', ['Mind Reader', 'Ea
 	[['move mindreader', 'move 1'], ['move earthquake', 'move 1'], ['move mindreader', 'move 1'], ['move bodyslam', 'move 1'], ['move mindreader', 'switch 2'], ['move mindreader', 'move 1'], ['move bodyslam', 'move 1'], ['move earthquake', 'move 1']],
 	['move: Mind Reader', '|Fly', '|Dig']);
 
+// Boosts that pass 6 and stop (gen 1 boostBy), with the stat below and at its limit.
+game(1, 'boosts past 6', [mon('Scyther', ['Swords Dance', 'Agility'], { level: 60 })], [mon('Clefable', ['Growl', 'Splash'].slice(0, 1))], [['move swordsdance', 'move growl'], ...times(5, ['move swordsdance', 'move growl'])], [/(-boost\|p1a: Scyther\|atk\|2[^]*){4}/]);
+game(1, 'drops past -6', [mon('Omastar', ['Withdraw', 'Rest'])], [mon('Persian', ['Screech', 'Growl'])], [['move withdraw', 'move growl'], ...times(7, ['move rest', 'move screech'])], [/(-unboost\|p1a: Omastar\|def\|2[^]*){4}/]);
+game(1, 'a boost past 6 at 999', [mon('Tauros', ['Leer', 'Body Slam']), mon('Kingler', ['Swords Dance', 'Rest'])].reverse(), [mon('Clefable', ['Growl'])], [['move swordsdance', 'move growl'], ...times(6, ['move swordsdance', 'move growl'])], ['boosting a stat at 999 will apply a -1 drop']);
+game(1, 'a drop past -6 at 1', [mon('Persian', ['Screech', 'Growl']), mon('Rattata', ['Tail Whip'])].reverse(), [mon('Chansey', ['Growl'], { level: 9, evs: LITTLE, ivs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 } })],
+	[['move tailwhip', 'move 1'], ['switch 2', 'move 1'], ...times(6, ['move screech', 'move 1'])], ['dropping a stat at 1 will apply a +1 boost'], { illegal: true });
+game(1, "Toxic's counter after Rest", [mon('Weezing', ['Toxic', 'Smog', 'Haze']), mon('Snorlax', ['Rest'])], [mon('Snorlax', ['Rest', 'Amnesia'])],
+	[['move toxic', 'move amnesia'], ['move toxic', 'move amnesia'], ['move toxic', 'move rest'], ...times(3, ['move toxic', 'move amnesia']), ...times(8, ['move smog', 'move amnesia'])], ["Toxic's counter is retained after Rest"]);
+
+game(2, 'boosts past 6', [mon('Scyther', ['Swords Dance', 'Agility'], { level: 60 })], [mon('Clefable', ['Growl', 'Metronome', 'Moonlight'])], [['move swordsdance', 'move growl'], ...times(5, ['move swordsdance', 'move moonlight'])], [/(-boost\|p1a: Scyther\|atk\|2[^]*){3}-boost\|p1a: Scyther\|atk\|1/]);
+game(2, 'drops past -6', [mon('Omastar', ['Withdraw', 'Rest'])], [mon('Persian', ['Screech', 'Growl'])], [['move withdraw', 'move growl'], ...times(7, ['move rest', 'move screech'])], [/(-unboost\|p1a: Omastar\|def\|2[^]*){3}-unboost\|p1a: Omastar\|def\|1/]);
+game(2, 'Flame Wheel thaws its user', [mon('Quilava', ['Flame Wheel'])], [mon('Lapras', ['Ice Beam', 'Rest'])], [['move 1', 'move icebeam'], ...times(6, ['move 1', 'move rest'])], [/-status\|p1a: Quilava\|frz[^]*-curestatus\|p1a: Quilava\|frz/], { seeds: 3000 });
+game(2, 'Sleep Talk with nothing to call', [mon('Snorlax', ['Rest', 'Sleep Talk'])], [mon('Machamp', ['Seismic Toss'])], [['move sleeptalk', 'move 1'], ['move rest', 'move 1'], ...times(3, ['move sleeptalk', 'move 1'])], [/move\|p1a: Snorlax\|Sleep Talk/]);
+game(2, 'Conversion 2 after a typeless Curse', [mon('Porygon2', ['Conversion 2', 'Recover'])], [mon('Snorlax', ['Curse', 'Body Slam'])], [['move conversion2', 'move curse'], ['move conversion2', 'move curse'], ['move conversion2', 'move bodyslam'], ['move conversion2', 'move bodyslam']], [/Conversion 2\|p2a[^\n]*\n[^]*-fail/, 'typechange']);
+game(2, 'a drop on a locked-on target in the air', [mon('Poliwrath', ['Mind Reader', 'Leer'])].map(m => ({ ...m, name: 'Smeargle', species: 'Smeargle', moves: ['Mind Reader', 'Leer', 'Rest'] })), [mon('Dragonite', ['Agility', 'Rest'])].map(m => ({ ...m, name: 'Charizard', species: 'Charizard', moves: ['Fly', 'Rest'] })),
+	[['move mindreader', 'move rest'], ['move leer', 'move fly'], ['move mindreader', 'move fly'], ['move mindreader', 'move fly'], ['move leer', 'move fly'], ['move leer', 'move fly'], ['move leer', 'move fly']], [/Leer\|p2a: Charizard\n\|-fail\|p2a/]);
+game(2, 'Pursuit at the same speed', [mon('Houndoom', ['Pursuit', 'Rest'])], [mon('Houndoom', ['Pursuit', 'Rest']), mon('Blissey', ['Soft-Boiled'])], [['move pursuit', 'switch 2'], ['move pursuit', 'switch 2'], ['move pursuit', 'switch 2']], ['move: Pursuit']);
+
 module.exports = cases;
