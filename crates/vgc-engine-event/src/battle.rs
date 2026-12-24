@@ -1231,7 +1231,8 @@ impl Battle {
         {
             return if d.flag(crate::ids::mf::FUTUREMOVE) { p } else { NONE };
         }
-        if tg != Tg::RandomNormal && self.valid_target_loc(loc, p, tg) {
+        // 'recharge' is no move, so it has no target type and aims anew each time it is asked.
+        if id != mv::NONE && tg != Tg::RandomNormal && self.valid_target_loc(loc, p, tg) {
             let t = self.at_loc(p, loc);
             if t != NONE && self.p(t).fainted && self.is_ally(t, p) {
                 return if tg == Tg::AdjacentAllyOrSelf && self.gen_ != 5 { p } else { t };
