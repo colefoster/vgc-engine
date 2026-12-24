@@ -12461,7 +12461,8 @@ self.trigger_emergency_exits();
                 Some(Target { side, slot }) if side == opp && self.listed_target(opp, slot) => slot,
                 // A fainted partner's slot too: getMoveTargets keeps a fallen target for a
                 // future move (sim/pokemon.ts).
-                Some(Target { side, slot }) if side == actor_side && slot != actor_slot
+                // Its own slot after an Ally Switch (sim/battle.ts getTarget).
+                Some(Target { side, slot }) if side == actor_side
                     && self.side(side).active_mon(slot as usize).is_some() =>
                 {
                     opp = actor_side;
@@ -24097,6 +24098,8 @@ self.trigger_emergency_exits();
             && self.format().active_count() >= 2
             && attacker.charging_turns == 0
             && attacker.lockin_turns == 0
+            // `move.flags['futuremove'] ? pokemon : null` (sim/battle.ts getTarget).
+            && !matches!(m.slug, "futuresight" | "doomdesire")
     }
 
     /// Record the actor's PS `moveThisTurnResult`.

@@ -2220,6 +2220,10 @@ impl Battle {
         let commanding = |b: &Battle, s: SideRef, sl: u8| champions && b.side(s).active_mon(sl as usize).is_some_and(|m| m.commanding);
         if matches!(tcode, 0 | 2 | 3 | 4 | 10) {
             if let Some(t) = chosen {
+                // futuremove at its own slot after an Ally Switch (sim/battle.ts getTarget).
+                if t.side == side && t.slot == slot && matches!(move_id, data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE) {
+                    return Some((side, slot));
+                }
                 if t.slot < n_active && !(t.side == side && t.slot == slot) {
                     if alive(self, t.side, t.slot) && !((t.side != side || tcode == 3) && commanding(self, t.side, t.slot)) {
                         return Some((t.side, t.slot));
