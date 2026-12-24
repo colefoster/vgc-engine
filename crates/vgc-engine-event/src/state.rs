@@ -720,7 +720,9 @@ pub const ACTIVE_MOVES: usize = 8;
 
 /// Every kind there is: 5, 9, 14, 17, 18 and 22 in gens 3-8, 18 in National Dex. A legal game had 17 (tests/gate/limits.txt).
 pub type SideConds = Set<24>;
-pub type SlotConds = Set<5>;
+/// Every kind there is: Wish, a delayed attack, Healing Wish, Lunar Dance and the heal of a Z-Move in gens 3-8, and Revival
+/// Blessing in National Dex.
+pub type SlotConds = Set<6>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Req {
