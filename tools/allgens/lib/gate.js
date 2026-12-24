@@ -2,6 +2,7 @@
 // Runs the recorded scenarios on an engine. Needs Node and the engine, not Showdown.
 //
 //   node tools/allgens/lib/gate.js --engine <vgc> [--sets gen9,champions] [--match move:surf] [--jobs N] [--update --commit <sha>]
+//   node tools/allgens/lib/gate.js --engine showdown    checks the recordings (this one does need Showdown)
 //
 // Each scenario stores a hash of what Showdown answered to every write. docs/accuracy/scenarios.json lists the ones that
 // fail today, with the hash of the scenario file and the engine commit they were run on; the gate fails when any other one
@@ -84,6 +85,9 @@ async function main() {
 	const [engine, match, commit] = [arg('engine', process.env.VGC_BIN), arg('match'), arg('commit', null)];
 	const update = process.argv.includes('--update');
 	if (!engine) throw new Error('--engine <vgc>');
+	// `--engine showdown` runs them on Showdown itself, to check the recording.
+	const command = engine === 'showdown' ? [process.execPath, path.join(__dirname, 'ps-stdio.js')] : [engine, 'sim'];
+	fs.accessSync(command[0], fs.constants.X_OK);
 	if (update && (match || !commit)) throw new Error('--update records whole sets, with the --commit the engine was built from');
 	const known = status();
 	let bad = 0;
@@ -91,7 +95,7 @@ async function main() {
 	for (const set of sets) {
 		const file = load(set);
 		const some = match ? { ...file, scenarios: file.scenarios.filter(s => s.t.includes(match)) } : file;
-		const { ran, failing } = await gate(some, [engine, 'sim'], +arg('jobs', Math.max(2, os.cpus().length - 6)));
+		const { ran, failing } = await gate(some, command, +arg('jobs', Math.max(2, os.cpus().length - 6)));
 		total += ran;
 		const names = Object.keys(failing).sort();
 		const before = result(set, file, known);
