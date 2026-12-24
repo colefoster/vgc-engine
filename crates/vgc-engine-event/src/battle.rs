@@ -99,6 +99,15 @@ pub fn speed_sort<T: Copy>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl 
     if l.len() < 2 {
         return;
     }
+    if let [a, b] = l {
+        let d = cmp(a, b);
+        if d > 0.0 {
+            l.swap(0, 1);
+        } else if d == 0.0 {
+            prng.shuffle(l);
+        }
+        return;
+    }
     let mut sorted = 0;
     let mut next = [0u8; 96];
     while sorted + 1 < l.len() {
@@ -1055,23 +1064,22 @@ impl Battle {
     /// `eachEvent`.
     pub fn each_event(&mut self, e: u8, fx: Fx, relay: Val) {
         let mut l = self.all_active(false);
-        // Nobody answers: only the ties draw random numbers.
-        let speed = |i: usize| self.p(l.v[i]).speed;
-        if e != ev::WEATHER && (1..l.n).all(|i| (0..i).all(|j| speed(i) != speed(j))) {
-            let mut quiet = true;
-            for p in l {
-                quiet &= self.no_handlers(e, p, NONE);
-            }
-            if quiet {
-                return;
-            }
-        }
-        let fx = if fx.is_none() { self.effect } else { fx };
         let mut k = [(NONE, 0.0f32); SIDES * 2];
         for (k, p) in k.iter_mut().zip(l) {
             *k = (p, self.p(p).speed);
         }
-        self.speed_sort(&mut k[..l.n], |a, b| (b.1 - a.1) as f64);
+        let k = &mut k[..l.n];
+        let ties = (1..k.len()).any(|i| k[..i].iter().any(|x| x.1 == k[i].1));
+        if ties {
+            self.speed_sort(k, |a, b| (b.1 - a.1) as f64);
+        } else {
+            // Only ties draw random numbers. When nobody answers either, that is all.
+            if e != ev::WEATHER && l.into_iter().all(|p| self.no_handlers(e, p, NONE)) {
+                return;
+            }
+            k.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+        }
+        let fx = if fx.is_none() { self.effect } else { fx };
         for (p, k) in l.v.iter_mut().zip(k) {
             *p = k.0;
         }
@@ -1995,6 +2003,9 @@ impl Battle {
         for f in self.foes(p, false) {
             let ill = self.p(f).illusion;
             let sp = self.species(if ill != NONE { ill } else { f });
+            if !sp.may_trap {
+                continue;
+            }
             // Showdown means to pass over the ability the foe has, but compares its name with an id.
             for (i, &a) in sp.abilities.iter().enumerate() {
                 if a == 0 || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {

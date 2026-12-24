@@ -50,11 +50,13 @@ impl Battle {
             };
         }
         if !unboosted {
-            let mut b = Boosts::full(&self.p(p).boosts);
-            if !unmodified {
-                b = self.modified_boosts(p, b);
-            }
-            x = boosted(x, b.get(stat).unwrap_or(0));
+            let b = self.p(p).boosts;
+            let b = if unmodified || self.no_handlers(ev::MODIFY_BOOST, p, NONE) {
+                b[stat]
+            } else {
+                self.modified_boosts(p, Boosts::full(&b)).get(stat).unwrap_or(0)
+            };
+            x = boosted(x, b);
         }
         if !unmodified {
             x = self.run_event(MODIFY_STAT[stat], p, NONE, Fx::NONE, Val::N(x)).n0();

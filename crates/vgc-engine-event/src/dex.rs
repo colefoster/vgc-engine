@@ -360,6 +360,8 @@ pub struct SpeciesData {
     pub gender: Option<Gender>,
     pub abilities: [u16; 4],
     pub unreleased_hidden: bool,
+    /// One of its abilities has `onFoeMaybeTrapPokemon`.
+    pub may_trap: bool,
     pub max_hp: u16,
     /// Not fully evolved (Eviolite).
     pub nfe: bool,
@@ -854,6 +856,7 @@ fn build(v: &Value) -> Dex {
                 _ => None,
             },
             abilities: [a("0"), a("1"), a("H"), a("S")],
+            may_trap: ["0", "1", "H", "S"].iter().any(|k| abilities[a(k) as usize].has(crate::ids::ev::MAYBE_TRAP_POKEMON, pre::FOE)),
             unreleased_hidden: x["uh"].as_bool().unwrap_or(false) || x["uh"].is_string(),
             max_hp: x["mhp"].as_u64().unwrap_or(0) as u16,
             nfe: x["nfe"].as_bool().unwrap_or(false),
