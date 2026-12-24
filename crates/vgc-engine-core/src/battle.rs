@@ -27191,6 +27191,14 @@ self.trigger_emergency_exits();
             src_mon.added_type = 255;
             src_mon.crit_stage_volatile = 0;
         }
+        // futuremove's onEnd calls trySpreadMoveHit without the user's ModifyMove, so Mold
+        // Breaker and its kin, which do nothing else, ignore no ability here
+        // (data/conditions.ts futuremove, data/abilities.ts moldbreaker).
+        src_mon.ignore_ability_move = false;
+        if src_mon.breaks_mold() {
+            src_mon.ability_suppressed = true;
+            src_mon.sync_ability();
+        }
         // hitStepInvulnerabilityEvent: a target in Fly or Phantom Force dodges, and
         // `[miss]` lands on the last move line (sim/battle-actions.ts).
         // A commanding Tatsugiri dodges whoever has No Guard.
