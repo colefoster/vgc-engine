@@ -1570,9 +1570,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // (Opposing-side Booster Energy is unaffected by our weather change
     // because Booster Energy only consumes when the trigger is ABSENT —
     // a fresh Sun would simply leave their item alone.)
+    // The ally's too (Hadron Engine beside a Quark Drive holder).
     let n = battle.format().active_count() as u8;
     let opp = side.opposing();
     for s in 0..n {
+        refresh_paradox_booster(battle, side, s);
         refresh_paradox_booster(battle, opp, s);
     }
 

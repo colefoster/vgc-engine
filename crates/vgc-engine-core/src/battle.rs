@@ -17317,6 +17317,15 @@ self.trigger_emergency_exits();
             self.terrain = crate::terrain::Terrain::None;
             self.terrain_turns = 0;
             self.sync_weather_terrain_cache();
+            // quarkdrive onTerrainChange (data/abilities.ts).
+            let saved = self.p_key_save();
+            self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
+            for s in [SideRef::P1, SideRef::P2] {
+                for slot in 0..self.format().active_count() as u8 {
+                    crate::ability::refresh_paradox_booster(self, s, slot);
+                }
+            }
+            self.p_key_restore(saved);
         }
         if hit_sub {
             return;
