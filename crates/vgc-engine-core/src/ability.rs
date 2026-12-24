@@ -3284,6 +3284,17 @@ pub(crate) fn on_damaging_hit_parts(
                     let src = battle.p_ident(attacker_side, attacker_slot);
                     pmon!(battle, "-activate", target_side, target_slot, "|ability: {}|{src}|[ability] {}", crate::battle_protocol::ability_name(rep), crate::battle_protocol::ability_name(attacker_curr_id));
                 }
+            } else if attacker_alive && attacker_shielded && attacker_curr_id != rep && !is_unsuppressable_ability(attacker_curr_id) {
+                // abilityshield onSetAbility names the ability it stops (data/items.ts).
+                pmon!(battle, "-ability", target_side, target_slot, "|{}", crate::battle_protocol::ability_name(rep));
+                pmon!(battle, "-block", attacker_side, attacker_slot, "|item: Ability Shield");
+            }
+        } else if battle.plog() && attacker_side != target_side {
+            // checkMoveMakesContact announces a foe's Protective Pads, once the
+            // attacker's ability is one it could replace (data/abilities.ts mummy).
+            let ab = battle.side(attacker_side).active_mon(attacker_slot as usize).map_or(u16::MAX, current_ability);
+            if ab != u16::MAX && ab != rep && !is_unsuppressable_ability(ab) {
+                announce_pads(battle, move_id, (attacker_side, attacker_slot), (target_side, target_slot));
             }
         }
     }
@@ -3331,9 +3342,9 @@ pub(crate) fn on_damaging_hit_parts(
         if attacker_alive
             && attacker_id != u16::MAX
             && target_id != u16::MAX
-            && !attacker_shielded
-            && !target_shielded
             && !crate::battle::ability_fails_skill_swap(data::ABILITIES[attacker_id as usize].slug)
+            && !((attacker_shielded || target_shielded)
+                && battle.skill_swap_shielded((target_side, target_slot), (attacker_side, attacker_slot)))
         {
             if let Some(a) = battle
                 .side_mut(attacker_side)

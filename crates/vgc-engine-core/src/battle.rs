@@ -23192,6 +23192,19 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// skillSwap's two SetAbility events, the target's first: an Ability Shield
+    /// prints its block and stops the swap (sim/battle.ts skillSwap, data/items.ts
+    /// abilityshield).
+    pub(crate) fn skill_swap_shielded(&mut self, target: (SideRef, u8), source: (SideRef, u8)) -> bool {
+        for (s, sl) in [target, source] {
+            if self.side(s).active_mon(sl as usize).is_some_and(crate::ability::has_ability_shield) {
+                pmon!(self, "-block", s, sl, "|item: Ability Shield");
+                return true;
+            }
+        }
+        false
+    }
+
     /// PS `Pokemon.setAbility` (sim/pokemon.ts:1908) for a move's onHit
     /// (Simple Beam, Entrainment, Worry Seed): fails on a fainted target,
     /// when either ability is `cantsuppress`, or when Ability Shield's
@@ -32336,6 +32349,7 @@ self.trigger_emergency_exits();
                         && !target_protected
                         && !ability_fails_skill_swap(source_ability)
                         && !ability_fails_skill_swap(target_ability)
+                        && !self.skill_swap_shielded((ts, tslot), (actor_side, actor_slot))
                     {
                         // The effective-ability id each mon currently
                         // presents (override if set, else base). Swapping
