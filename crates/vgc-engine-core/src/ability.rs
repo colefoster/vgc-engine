@@ -3306,8 +3306,11 @@ pub(crate) fn on_damaging_hit_parts(
             // skillSwap's End for the lost abilities (sim/battle.ts skillSwap).
             battle.p_swap_end_lines(attacker_side, attacker_slot, attacker_id);
             // battle.skillSwap ends with singleEvent('Start') for each new ability.
+            // The hit holds the PRNG: a Start that draws (Forewarn, Trace) needs it back.
+            std::mem::swap(battle.rng_mut(), rng);
             on_start(battle, target_side, target_slot);
             on_start(battle, attacker_side, attacker_slot);
+            std::mem::swap(battle.rng_mut(), rng);
             // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
             if attacker_id == data::ability_id::BERSERK && target_alive && !sheer_force {
                 berserk_after_move_secondary(battle, target_side, target_slot);
