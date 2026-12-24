@@ -36,4 +36,12 @@ for (const by of ['Mimic', 'Sketch']) {
 	}
 }
 
+// A Z-Move is looked up by the slot's name (sim/battle-actions.ts:1527): Transform puts the type in it (sim/pokemon.ts:1333), Mimic does not.
+for (const item of ['Normalium Z', 'Firium Z']) {
+	const hp = [mon('Shuckle', 'Sturdy', ['Hidden Power', 'Rest'], { evs: FAST, nature: 'Jolly' })];
+	const fire = { item, ivs: { atk: 30, spa: 30, spe: 30 }, set: { hpType: 'Fire' } };
+	game(7, `a mimicked Hidden Power with ${item}`, [mon('Snorlax', 'Immunity', ['Mimic', 'Rest'], { ...fire, evs: BULK, nature: 'Brave', ivs: { ...fire.ivs, spe: 0 } })], hp, [start(), ['move 1', 'move hiddenpower'], ['move 1 zmove', 'move rest'], ['move 1', 'move rest']], ['|Mimic|Hidden Power']);
+	game(7, `a Hidden Power had by Transform with ${item}`, [mon('Ditto', 'Limber', ['Transform'], fire)], hp, [start(), ['move 1', 'move hiddenpower'], ['move 1 zmove', 'move rest'], ['move 1', 'move rest']], ['|-transform|']);
+}
+
 module.exports = cases;
