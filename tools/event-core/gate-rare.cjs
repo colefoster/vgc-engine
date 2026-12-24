@@ -4,7 +4,8 @@
 //   node tools/event-core/gate-rare.cjs mine 1 --count 1500     random games that lean on odd mechanics; keeps a small set that
 //                                                               together runs every block of data/mods/gen1 any of them ran
 //   node tools/event-core/gate-rare.cjs scripts [NAME]          the fixed games of rare-games.cjs, or of rare-games-NAME.cjs
-//                                                               (--engine 'vgc sim': also plays them on an engine and prints what differs)
+//        [--only TEXT] [--debug]                                games whose name has TEXT, written nowhere; Showdown's log
+//        [--engine 'vgc sim']                                   also plays them on an engine and prints what differs
 //   node tools/event-core/gate-rare.cjs uncovered 1             blocks of data/mods/gen1 that no recorded game runs
 //
 // `mine` writes tests/gate/rare1.txt and `scripts` writes tests/gate/scripted.txt or scripted-NAME.txt. `cargo test --test gate` replays both, and
@@ -186,7 +187,9 @@ function play(c, seed) {
 	return { writes, segments, all: segments.flat().join('\n') };
 }
 async function scripts(name, engine) {
-	const cases = require(`./rare-games${name ? `-${name}` : ''}.cjs`);
+	const only = process.argv.indexOf('--only');
+	const own = name && !name.startsWith('--') ? `-${name}` : '';
+	const cases = require(`./rare-games${own}.cjs`).filter(c => only < 0 || c.name.includes(process.argv[only + 1]));
 	const out = [];
 	let failed = 0;
 	for (const c of cases) {
@@ -203,10 +206,10 @@ async function scripts(name, engine) {
 			else if (n === (c.from || 0) && process.argv.includes('--debug')) console.log(x.all.split('\n').filter(l => l.startsWith('|') && !/^\|(request|t:|split|player|teamsize|gen|tier|rule|gametype|sentchoice)/.test(l)).join('\n'));
 		}
 		if (!g) { console.log(`${c.name}: never saw ${missing.join(' / ')}`); failed++; continue; }
-		out.push(record(`scripted|${c.name}`, g.writes, g.segments));
+		out.push(record(`scripted${own}|${c.name}`, g.writes, g.segments));
 		if (engine) failed += await differs(c, g, engine);
 	}
-	fs.writeFileSync(path.join(DIR, `scripted${name ? `-${name}` : ''}.txt`), out.join(''));
+	if (only < 0) fs.writeFileSync(path.join(DIR, `scripted${own}.txt`), out.join(''));
 	console.log(`scripted: ${out.length} of ${cases.length} games`);
 	process.exitCode = failed ? 1 : 0;
 }
