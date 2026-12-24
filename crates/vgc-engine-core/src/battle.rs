@@ -32233,7 +32233,11 @@ self.trigger_emergency_exits();
                 let k = pending_kind[ts as usize][(tslot as usize).min(1)];
                 let Some(t) = self.side(ts).active_mon(tslot as usize) else { return };
                 let active = t.move_actions > 0 || !t.volatiles.has(V::JustSwitchedIn);
-                if k != 1 && k != 2 && active { return; }
+                if k != 1 && k != 2 && active {
+                    // onTryHit fails it before the hit loop.
+                    self.ps_status_failed();
+                    return;
+                }
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 if t.volatiles.has(V::Electrify) { return; }
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
