@@ -843,8 +843,11 @@ fn build(v: &Value) -> Dex {
         // A cosmetic forme is its base species under another name.
         let own = x;
         let x = own["co"].as_str().map_or(own, |b| &v["species"][b]);
-        // An effect only when the generation has a condition for the species (Arceus).
-        let c = &v["conditions"][id];
+        // An effect only when the generation has a condition for the species or, for a forme, its base (Arceus): sim/dex-species.ts:528.
+        let mut c = &v["conditions"][id];
+        if let (true, Some(b)) = (c.is_null(), x["bs"].as_str()) {
+            c = &v["conditions"][vgc_engine_core::ps_teams::to_id(b).as_str()];
+        }
         let mut eff = if c.is_null() { EffData { exists: true, ..Default::default() } } else { l.eff(c, &format!("species:{id}"), Et::Species, &[]) };
         eff.name = leak(own["n"].as_str().unwrap_or(""));
         eff.fullname = leak(&format!("pokemon: {}", eff.name));
