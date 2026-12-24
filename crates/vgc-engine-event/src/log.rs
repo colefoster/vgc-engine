@@ -76,14 +76,17 @@ impl Battle {
         }
         (secret, shared)
     }
-    /// `getUpdatedDetails`.
+    /// `pokemon.details`: set at the last permanent forme change.
     pub fn details(&self, p: P) -> String {
-        self.details_at(p, self.p(p).level)
+        self.details_as(p, self.p(p).base_species, self.p(p).level)
     }
-    /// `getUpdatedDetails(level)`.
-    fn details_at(&self, p: P, level: u8) -> String {
+    /// `getUpdatedDetails(level)`: the forme it has now.
+    pub fn updated_details(&self, p: P, level: u8) -> String {
+        self.details_as(p, self.p(p).species, level)
+    }
+    fn details_as(&self, p: P, species: u16, level: u8) -> String {
         let k = self.p(p);
-        let d = &self.dex.species[k.base_species as usize];
+        let d = &self.dex.species[species as usize];
         let mut s = if matches!(d.eff.name, "Greninja-Bond" | "Rockruff-Dusk") { d.base_name } else { d.eff.name }.to_string();
         if level != 100 {
             s += &format!(", L{level}");
@@ -130,7 +133,7 @@ impl Battle {
             let (a, b) = self.health(p);
             let ill = self.p(p).illusion;
             // Without the Illusion Level Mod the disguise has the holder's level.
-            let (n, d) = (self.nm(p), if ill != NONE { self.details_at(ill, self.p(p).level) } else { self.details(p) });
+            let (n, d) = (self.nm(p), if ill != NONE { self.updated_details(ill, self.p(p).level) } else { self.details(p) });
             self.split(self.p(p).side, format!("{head}|{n}|{d}|{a}{tail}"), format!("{head}|{n}|{d}|{b}{tail}"));
         }
     }

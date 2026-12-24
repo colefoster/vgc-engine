@@ -103,7 +103,7 @@ pub fn illusion_end(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
     if b.p(p).illusion != NONE && !b.p(p).being_called_back {
         b.pm(p).illusion = NONE;
-        add!(b, "|replace|{}|{}", b.nm(p), b.details(p));
+        add!(b, "|replace|{}|{}", b.nm(p), b.updated_details(p, b.p(p).level));
         add!(b, "|-end|{}|Illusion", b.nm(p));
     }
     Val::U
