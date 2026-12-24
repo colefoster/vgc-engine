@@ -25,6 +25,7 @@ is a development batch: final scores need new seeds. If Showdown has a bug, matc
   lines. Stage only your own files.
 - `step()` does not allocate on the heap. No `unsafe`.
 - Current formats keep identical results and stay within 5% instructions per step.
+  `step_digest` alone misses regressions: also run the `save_load` test and compare Gen 9 Showdown-mode games before and after.
 - pkmn/engine is a read-only reference. Do not copy its code.
 - Report failures, skipped checks and unverified claims plainly. Give the command behind every number.
 
