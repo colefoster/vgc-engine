@@ -17596,14 +17596,14 @@ self.trigger_emergency_exits();
                 .side(ctx.tside)
                 .active_mon(ctx.tslot as usize)
                 .is_some_and(|d| d.volatiles.has(crate::pokemon::VolatileKind::Endure));
-            // False Swipe and Hold Back's own onDamage comes before all of them
-            // (data/moves.ts falseswipe): the target keeps 1 HP.
-            if matches!(ctx.move_id, data::move_id::FALSESWIPE | data::move_id::HOLDBACK) && !self.champions && capped >= def_cur && def_cur > 0 {
-                capped = def_cur - 1;
-            }
             if target_endured && capped >= def_cur && def_cur > 0 {
                 capped = def_cur - 1;
                 pmon!(self, "-activate", ctx.tside, ctx.tslot, "|move: Endure");
+            }
+            // False Swipe and Hold Back's own onDamage (priority -20) comes after Endure
+            // and before Sturdy and the items (data/moves.ts falseswipe): the target keeps 1 HP.
+            if matches!(ctx.move_id, data::move_id::FALSESWIPE | data::move_id::HOLDBACK) && !self.champions && capped >= def_cur && def_cur > 0 {
+                capped = def_cur - 1;
             }
             if def_ability == data::ability_id::STURDY
                 && !ctx.attacker_breaks_mold
