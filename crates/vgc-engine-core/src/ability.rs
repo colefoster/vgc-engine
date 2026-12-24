@@ -3450,6 +3450,25 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
     }
 }
 
+/// onAlly handlers include the user's own (sim/battle.ts findPokemonEventHandlers):
+/// a recipient with Symbiosis too, slower than its donor, takes the item it just
+/// got from itself and gives it back (data/abilities.ts symbiosis).
+#[inline(never)]
+fn symbiosis_to_self(battle: &mut Battle, side: SideRef, slot: u8, donor: u8, item: u16) {
+    let own = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+        m.is_alive() && m.item_id == item && m.effective_ability_id() == data::ability_id::SYMBIOSIS
+    });
+    let (d, r) = (battle.handler_speed(side, donor), battle.handler_speed(side, slot));
+    if !own || d < r || (d == r && donor > slot) {
+        return;
+    }
+    battle.p_air_balloon(side, slot);
+    if battle.plog() {
+        let of = battle.p_ident(side, slot);
+        pmon!(battle, "-activate", side, slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[item as usize].name);
+    }
+}
+
 /// Item-loss ability triggers. Call **once** at a point where the mon at
 /// (`side`, `slot`) has just *used up* its held item (a berry eaten, an
 /// herb / seed / Focus Sash consumed). Drives the two abilities that key
@@ -3531,6 +3550,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);
             }
+            symbiosis_to_self(battle, side, slot, partner_slot, partner_item);
             break;
         }
     }
