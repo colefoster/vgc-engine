@@ -2119,7 +2119,12 @@ impl Battle {
                 add!(self, "|start");
                 for s in 0..SIDES as u8 {
                     for k in self.party(s) {
-                        self.single(ev::BATTLE_START, pre::ON, Eff::sp(self.p(k).species), StRef::default(), k, NONE, Fx::NONE, Val::U);
+                        // `conditions.getByID(species.id)`: a forme has none of its own.
+                        let species = self.p(k).species;
+                        if self.species(k).base_id != species {
+                            continue;
+                        }
+                        self.single(ev::BATTLE_START, pre::ON, Eff::sp(species), StRef::default(), k, NONE, Fx::NONE, Val::U);
                     }
                 }
                 for s in 0..SIDES {

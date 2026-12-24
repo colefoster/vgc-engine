@@ -38,7 +38,7 @@ pub fn choicelock_disable_move(b: &mut Battle, a: &Args) -> Val {
 //= ed9be500 condition:choicelock.onStart
 pub fn choicelock_start(b: &mut Battle, _: &Args) -> Val {
     let k = *b.m(b.active_move);
-    if k.id == 0 || k.has_bounced || k.source_effect == Eff::mv(mv::SNATCH) {
+    if k.id == 0 || k.has_bounced || k.source_effect.slug() == "snatch" {
         return Val::F;
     }
     b.stm().mv = k.id;
