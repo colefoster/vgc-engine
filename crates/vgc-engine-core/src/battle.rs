@@ -28868,9 +28868,14 @@ self.trigger_emergency_exits();
                 // addVolatile of the move's volatile, then onHit's addVolatile('stall'),
                 // which only restarts a stall volatile still up from last turn: each
                 // new one sorts TryAddVolatile (data/moves.ts protect, endure).
+                // An instructed repeat finds the volatile up, as Endure's below.
+                let up = self.side(actor_side).active_mon(actor_slot as usize)
+                    .is_some_and(|a| a.is_protected_this_turn());
                 #[cfg(feature = "ps-rng")]
                 if success {
-                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    if !up {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    }
                     if stall_counter == 0 {
                         self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                     }
@@ -28895,7 +28900,9 @@ self.trigger_emergency_exits();
                     } else {
                         "Protect"
                     };
-                    pmon!(self, "-singleturn", actor_side, actor_slot, "|{label}");
+                    if !up {
+                        pmon!(self, "-singleturn", actor_side, actor_slot, "|{label}");
+                    }
                 } else {
                     actor.set_stall(0, true);
                     // StallMove failed: onPrepareHit false (`-fail`, `[still]`).
@@ -28936,9 +28943,15 @@ self.trigger_emergency_exits();
                 // addVolatile of the move's volatile, then onHit's addVolatile('stall'),
                 // which only restarts a stall volatile still up from last turn: each
                 // new one sorts TryAddVolatile (data/moves.ts protect, endure).
+                // An instructed repeat finds the volatile up: no onRestart, so no
+                // event and no line, but the stall counter still climbs.
+                let up = self.side(actor_side).active_mon(actor_slot as usize)
+                    .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Endure));
                 #[cfg(feature = "ps-rng")]
                 if success {
-                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    if !up {
+                        self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                    }
                     if stall_counter == 0 {
                         self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                     }
@@ -28957,7 +28970,9 @@ self.trigger_emergency_exits();
                     });
                     let c = actor.stall_counter().saturating_add(1).min(6);
                     actor.set_stall(c, true);
-                    pmon!(self, "-singleturn", actor_side, actor_slot, "|move: Endure");
+                    if !up {
+                        pmon!(self, "-singleturn", actor_side, actor_slot, "|move: Endure");
+                    }
                 } else {
                     actor.set_stall(0, true);
                     self.p_try_fail(actor_side, actor_slot);
