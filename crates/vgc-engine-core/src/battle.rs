@@ -30980,12 +30980,16 @@ self.trigger_emergency_exits();
                 // reaches it, and onHit's `!suppressingAbility(ally)` gate
                 // cures it too (data/moves.ts healbell).
                 let sound_gated = move_id == data::move_id::HEALBELL && !self.move_breaks_mold(actor_side, actor_slot);
-                if sound_gated && self.format().active_count() > 1 {
-                    let ally = actor_slot ^ 1;
-                    if self.side(actor_side).active_mon(ally as usize).is_some_and(|t| {
-                        t.is_alive() && t.effective_ability_id() == data::ability_id::SOUNDPROOF
-                    }) {
-                        pmon!(self, "-immune", actor_side, ally, "|[from] ability: Soundproof");
+                // Its onAllyTryHitSide speaks up for a user with Soundproof too.
+                if sound_gated {
+                    for slot in [actor_slot, actor_slot ^ 1] {
+                        if (slot as usize) < self.format().active_count()
+                            && self.side(actor_side).active_mon(slot as usize).is_some_and(|t| {
+                                t.is_alive() && t.effective_ability_id() == data::ability_id::SOUNDPROOF
+                            })
+                        {
+                            pmon!(self, "-immune", actor_side, slot, "|[from] ability: Soundproof");
+                        }
                     }
                 }
                 pmon!(self, "-activate", actor_side, actor_slot, "|move: {}", m.name);
