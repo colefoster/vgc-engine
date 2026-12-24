@@ -67,7 +67,7 @@ A game depends only on its key, `<row>|<space>|<number>`, the pool and this code
   Dynamax level and Gigantamax are random.
 - **Players** (`lib/play.js`): moves and targets are uniform, allies are targeted about one time in eight, and `RATES` holds
   how often a side switches and uses each mechanic. A third of the games name moves by id instead of by slot.
-- Showdown's own crashes are counted and saved apart, never dropped. A batch with tool errors is not a score.
+- A game that Showdown or the tool fails on counts as a miss; none is dropped.
 
 ## Comparison
 

@@ -12,6 +12,7 @@ const { runEngine } = require('./engine.js');
 const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
+const { enough, percent } = require('./scoreboard.js');
 const { prepare } = require('./team.js');
 
 const PS = [process.execPath, path.join(__dirname, 'ps-stdio.js')];
@@ -40,6 +41,17 @@ const MACHINERY = {
 		} catch (e) {
 			return /no score/.test(e.message) ? null : e.message;
 		}
+	},
+	'a miss that can not be saved is still a miss': async row => {
+		const s = await scratch(dir => runGames({
+			row, space: 'selfcheck', from: 0, count: 4, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 1, quiet: true,
+			onWorker: (w, at) => fs.rmSync(path.join(at, 'misses'), { recursive: true }),
+		}));
+		return s.games === 4 && s.identical === 0 && s.refused === 4 && !s.toolErrors ? null : `${s.games} games, ${s.refused} refused, ${s.toolErrors} tool errors`;
+	},
+	'games without a result count against the score': () => {
+		const b = { space: 'final', status: 'scored', count: 20000, games: 19610, identical: 19610, toolErrors: 0, showdownCrashes: 390 };
+		return enough(b) || percent(b) !== '98.05%' ? `${percent(b)}${enough(b) ? ', pass' : ''}` : null;
 	},
 	'two commits build two engines, each its own': () => scratch(dir => {
 		// A small crate with the engine's build, the older commit built last: its files look old to a shared target.

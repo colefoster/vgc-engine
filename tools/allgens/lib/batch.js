@@ -50,17 +50,17 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 				reported.add(rec.n);
 				results.write(`${JSON.stringify(rec)}\n`);
 				if (m.coverage) add(coverage, m.coverage);
-				if (rec.toolError) total.toolErrors++;
-				else if (rec.showdownCrash) total.showdownCrashes++;
+				// Every game asked for counts. What isn't shown to be identical is a miss, whoever is to blame.
+				total.games++;
+				total.turns += rec.turns || 0;
+				total.writes += rec.writes || 0;
+				if (rec.identical === true) total.identical++;
 				else {
-					total.games++;
-					total.turns += rec.turns;
-					total.writes += rec.writes;
-					if (rec.identical) total.identical++;
-					else {
-						buckets[rec.bucket] = (buckets[rec.bucket] || 0) + 1;
-						if (rec.failure) total[rec.failure.kind]++;
-					}
+					if (rec.toolError) total.toolErrors++;
+					else if (rec.showdownCrash) total.showdownCrashes++;
+					else if (rec.failure) total[rec.failure.kind]++;
+					const bucket = rec.toolError ? 'the tool failed' : rec.showdownCrash ? 'Showdown crashed' : rec.bucket;
+					buckets[bucket] = (buckets[bucket] || 0) + 1;
 				}
 				if (!quiet && ++done % 1000 === 0) console.error(`${row} ${done}/${count}, ${total.identical} identical, ${(done / (Date.now() - started) * 1000).toFixed(1)} games/s`);
 			});
