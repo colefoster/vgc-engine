@@ -45,6 +45,7 @@ limited to standard rules.
   others), and turn order that follows from them.
 - **Moves that are not legal in standard gen 9** (Assist, Nature Power, Mirror Move ...) can still do nothing.
   `vgc_engine.unimplemented_moves(format)` and `Battle.unimplemented_moves()` report them.
-- **Found on the way, in code Champions uses, and not changed:** Pollen Puff healing a partner skips two PRNG draws when
-  Speeds tie; a Sleep Talk with nothing to call can pass for a success after another called move; a spread status move
-  that Magic Bounce sends back can print an extra `[miss]`.
+- **Not changed for Champions, which was out of scope:** Pollen Puff healing a partner skips two PRNG draws when Speeds
+  tie, so later rolls and turn order differ from Showdown. Two more are fixed for standard rules only, and were not
+  reproduced under Champions: a Sleep Talk with nothing to call can pass for a success after another called move, and a
+  spread status move that Magic Bounce sends back can print an extra `[miss]`.
