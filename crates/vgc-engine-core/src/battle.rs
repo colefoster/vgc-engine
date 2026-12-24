@@ -20260,7 +20260,7 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if inv.crit_immune
                     && inv.fixed_dmg_snapshot.is_none()
-                    && inv.move_id != data::move_id::SURGINGSTRIKES
+                    && !will_crit(inv.move_id)
                     && self.force_crit.is_none()
                     && self.rng.is_ps()
                 {
@@ -20268,8 +20268,8 @@ self.trigger_emergency_exits();
                 }
                 let hc = if inv.fixed_dmg_snapshot.is_some() || inv.crit_immune {
                     false
-                } else if inv.move_id == data::move_id::SURGINGSTRIKES {
-                    true // willCrit, as on the first hit
+                } else if will_crit(inv.move_id) {
+                    true // on every hit, Parental Bond's second too: no roll
                 } else if let Some(v) = self.force_crit {
                     v
                 } else {
@@ -34269,6 +34269,15 @@ fn ps_cantsuppress(a: u16) -> bool {
             | A::GULPMISSILE | A::ICEFACE | A::MULTITYPE | A::POWERCONSTRUCT | A::RKSSYSTEM
             | A::SCHOOLING | A::SHIELDSDOWN | A::STANCECHANGE | A::TERASHIFT | A::ZENMODE
             | A::ZEROTOHERO
+    )
+}
+
+/// PS `willCrit: true` (data/moves.ts): getDamage rolls no crit for these.
+fn will_crit(move_id: u16) -> bool {
+    matches!(
+        move_id,
+        data::move_id::STORMTHROW | data::move_id::FROSTBREATH | data::move_id::FLOWERTRICK
+            | data::move_id::WICKEDBLOW | data::move_id::SURGINGSTRIKES
     )
 }
 
