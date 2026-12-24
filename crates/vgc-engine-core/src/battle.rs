@@ -36506,7 +36506,7 @@ fn enumerate_targets(
                 // retargets instead (data/mods/champions/scripts.ts getTarget).
                 if t.side == opp
                     && !battle.champions
-                    && matches!(m.target, 0 | 4 | 10)
+                    && matches!(m.target, 0 | 4 | 10 | 13)
                     && battle.side(t.side).active_mon(t.slot as usize).is_some_and(|m| m.is_alive() && m.commanding)
                 {
                     return TargetBuf::single((t.side, t.slot));
