@@ -100,7 +100,7 @@ function compare(psSegments, engine) {
 		res.failure = engine.failure;
 		const text = engine.failure.text;
 		const why = engine.failure.kind === 'timeout' ? '' : (/panicked at ([^\n]*)\n?([^\n]*)/.exec(text) || [, ...[text.split('\n')[0]]]).slice(1).join(' ');
-		res.bucket = `${engine.failure.kind}: ${noNumbers(why).replace(/format: \S+/, 'format').slice(0, 160)}`;
+		res.bucket = `${engine.failure.kind}: ${noNumbers(why).replace(/format: .*? \(/, 'format (').slice(0, 160)}`;
 		return res;
 	}
 	if (res.kind === 'p1' || res.kind === 'p2' || res.kind === 'end') {

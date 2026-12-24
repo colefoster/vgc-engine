@@ -102,7 +102,8 @@ class Coverage {
 	look(battle) {
 		for (const p of battle.getAllActive()) {
 			const id = `${p.side.id}${p.position}${p.set.species}`;
-			this.seen.species.add(`${id}|${p.species.name}`);
+			// The forme it was built as, the one it is now (Terapagos-Terastal, a Mega) and the one a Transform shows.
+			for (const s of new Set([battle.dex.species.get(p.set.species).name, p.baseSpecies.name, p.species.name])) this.seen.species.add(`${id}|${s}`);
 			if (p.ability && p.ability !== 'noability') this.seen.abilities.add(`${id}|${battle.dex.abilities.get(p.ability).name}`);
 			if (p.item) this.seen.items.add(`${id}|${battle.dex.items.get(p.item).name}`);
 		}
