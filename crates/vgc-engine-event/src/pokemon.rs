@@ -320,6 +320,19 @@ impl Battle {
         }
         Val::b(item != it::AIRBALLOON)
     }
+    /// `runImmunity(type)`.
+    pub fn run_immunity_to(&mut self, p: P, t: u8) -> bool {
+        self.immunity_to(p, t).truthy()
+    }
+    /// `Null` when an ability is what lifts it off the ground.
+    fn immunity_to(&mut self, p: P, t: u8) -> Val {
+        let negate = !self.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + t, Fx::NONE, Val::U).truthy();
+        if t == ty::GROUND {
+            self.is_grounded(p, negate)
+        } else {
+            Val::b(negate || !self.dex.type_immune(t, self.types(p)))
+        }
+    }
     /// `runImmunity(move, message)`.
     pub fn run_immunity(&mut self, p: P, m: u8, message: bool) -> bool {
         let a = *self.m(m);
@@ -327,12 +340,7 @@ impl Battle {
         if a.ignore_immunity == Some(true) || a.ignore_immunity_types >> t & 1 != 0 || t == ty::UNKNOWN {
             return true;
         }
-        let negate = !self.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + t, Fx::NONE, Val::U).truthy();
-        let ok = if t == ty::GROUND {
-            self.is_grounded(p, negate)
-        } else {
-            Val::b(negate || !self.dex.type_immune(t, self.types(p)))
-        };
+        let ok = self.immunity_to(p, t);
         if ok.truthy() {
             return true;
         }

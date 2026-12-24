@@ -334,3 +334,39 @@ pub fn guardianofalola_damage(b: &mut Battle, a: &Args) -> Val {
     }
     Val::N(hp.max(1.0))
 }
+//= bf7a84de move:grasspledge.onPrepareHit
+pub fn grasspledge_prepare_hit(b: &mut Battle, a: &Args) -> Val {
+    pledge_prepare(b, a, [mv::WATERPLEDGE, mv::FIREPLEDGE])
+}
+//= b040253c move:grasspledge.onModifyMove
+pub fn grasspledge_modify_move(b: &mut Battle, a: &Args) -> Val {
+    let by = b.m(a.fx.m).source_effect;
+    if by == Eff::mv(mv::WATERPLEDGE) {
+        pledge_combine(b, a, ty::GRASS, cn::GRASSPLEDGE);
+    }
+    if by == Eff::mv(mv::FIREPLEDGE) {
+        pledge_combine(b, a, ty::FIRE, cn::FIREPLEDGE);
+    }
+    Val::U
+}
+//= 7001e83c move:grasspledge.basePowerCallback
+pub fn grasspledge_base_power(b: &mut Battle, a: &Args) -> Val {
+    pledge_power(b, a, [mv::WATERPLEDGE, mv::FIREPLEDGE], b.m(a.fx.m).bp as f64)
+}
+//= f90cfedf move:grasspledge.basePowerCallback
+pub fn grasspledge_base_power_g5(b: &mut Battle, a: &Args) -> Val {
+    pledge_power(b, a, [mv::WATERPLEDGE, mv::FIREPLEDGE], 50.0)
+}
+//= 0ac02f32 condition:grasspledge.onSideStart
+pub fn grasspledge_side_start(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sidestart", "Grass Pledge")
+}
+//= d33e05d6 condition:grasspledge.onSideEnd
+pub fn grasspledge_side_end(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sideend", "Grass Pledge")
+}
+
+//= 6c2ee6fb condition:grasspledge.onModifySpe
+pub fn grasspledge_modify_spe(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(0.25, 1.0)
+}

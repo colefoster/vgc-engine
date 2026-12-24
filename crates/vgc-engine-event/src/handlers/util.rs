@@ -94,6 +94,7 @@ pub fn weather_name(b: &Battle) -> &'static str {
         cn::DESOLATELAND => "DesolateLand",
         cn::PRIMORDIALSEA => "PrimordialSea",
         cn::DELTASTREAM => "DeltaStream",
+        cn::SNOWSCAPE => "Snowscape",
         _ => "Hail",
     }
 }
@@ -372,4 +373,74 @@ pub fn retaliation_berry_g6(b: &mut Battle, a: &Args, cat: Cat) -> Val {
         hurt_and_faint(b, a, 8.0);
     }
     Val::U
+}
+/// `takeItem(source)` where a refusal (`false`) and no item to take (`undefined`) differ: `Err` and `Ok(0)`.
+pub fn try_take(b: &mut Battle, p: P, source: P) -> Result<u16, ()> {
+    if b.gen_ == 4 && (b.p(p).item_knocked_off || b.p(source).item_knocked_off) {
+        return Err(());
+    }
+    if b.p(p).item == 0 {
+        return Ok(0);
+    }
+    match b.take_item(p, source) {
+        0 => Err(()),
+        i => Ok(i),
+    }
+}
+/// Wide Guard and Quick Guard stopped a move: the line, and a rampage in its last turn ends.
+pub fn guarded(b: &mut Battle, a: &Args, name: &str) {
+    add!(b, "|-activate|{}|move: {name}", b.nm(a.target));
+    if b.vol(a.source, cn::LOCKEDMOVE).is_some_and(|s| s.duration == 2) {
+        b.delete_vol(a.source, cn::LOCKEDMOVE);
+    }
+}
+/// `durationCallback` of the effects that Persistent makes two turns longer.
+pub fn persistent_duration(b: &mut Battle, p: P, name: &str, turns: f64) -> Val {
+    if is_poke(p) && b.has_ability(p, ab::PERSISTENT) {
+        add!(b, "|-activate|{}|ability: Persistent|[move] {name}", b.nm(p));
+        return Val::N(turns + 2.0);
+    }
+    Val::N(turns)
+}
+
+// ---- the pledge moves: one that finds its partner's in the queue waits for it ----
+
+/// `onPrepareHit`: `a.source` is the user.
+pub fn pledge_prepare(b: &mut Battle, a: &Args, partners: [u16; 2]) -> Val {
+    for i in 0..b.queue.n as usize {
+        let x = b.queue[i];
+        if x.ch != Ch::Move || !b.p(x.pokemon).is_active || b.p(x.pokemon).fainted || x.max_move != 0 || x.zmove != 0 {
+            continue;
+        }
+        if b.is_ally(x.pokemon, a.source) && partners.contains(&x.mv) {
+            // `queue.prioritizeAction(action, move)`
+            b.queue.remove(i);
+            let ignores = b.m(a.fx.m).is(mp::IGNORE_ABILITY);
+            b.queue.insert(0, Action { order: 3, source_effect: a.fx.e, source_ignores: ignores, ..x });
+            add!(b, "|-waiting|{}|{}", b.nm(a.source), b.nm(x.pokemon));
+            return Val::Null;
+        }
+    }
+    Val::U
+}
+/// The type of the combined move: the partner's when the two give a sea of fire or a rainbow.
+pub fn pledge_combine(b: &mut Battle, a: &Args, t: u8, cond: u16) {
+    static RAINBOW: std::sync::LazyLock<HitFx> = std::sync::LazyLock::new(|| HitFx { side_cond: cn::WATERPLEDGE, ..Default::default() });
+    let k = b.mm(a.fx.m);
+    k.ty = t;
+    k.props |= mp::FORCE_STAB;
+    if cond == cn::WATERPLEDGE {
+        (k.self_, k.self_chance) = (Some(&*RAINBOW), 0);
+    } else {
+        k.main.side_cond = cond;
+    }
+}
+/// `basePowerCallback`; `alone` is the power without a partner.
+pub fn pledge_power(b: &mut Battle, a: &Args, partners: [u16; 2], alone: f64) -> Val {
+    let by = b.m(a.fx.m).source_effect;
+    if partners.iter().any(|&m| by == Eff::mv(m)) {
+        add!(b, "|-combine");
+        return Val::N(150.0);
+    }
+    Val::N(alone)
 }

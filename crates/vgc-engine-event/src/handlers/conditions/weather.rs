@@ -70,6 +70,7 @@ pub fn weather_end(b: &mut Battle, _: &Args) -> Val {
 //= dc752b4b condition:sunnyday.onFieldResidual
 //= 5eeef6f6 condition:sandstorm.onFieldResidual
 //= 43d16023 condition:hail.onFieldResidual
+//= d83b476b condition:snowscape.onFieldResidual
 pub fn weather_residual(b: &mut Battle, _: &Args) -> Val {
     add!(b, "|-weather|{}|[upkeep]", weather_name(b));
     let w = b.effect.e.id();
@@ -82,6 +83,7 @@ pub fn weather_residual(b: &mut Battle, _: &Args) -> Val {
 //= bcedefce condition:sunnyday.onFieldStart
 //= 17f20811 condition:sandstorm.onFieldStart
 //= c73e915d condition:hail.onFieldStart
+//= def8fc0c condition:snowscape.onFieldStart
 pub fn weather_start(b: &mut Battle, a: &Args) -> Val {
     if b.et(a.fx.e) == Et::Ability && b.gen_ <= 5 {
         b.stm().duration = 0;
@@ -140,4 +142,8 @@ pub fn sunnyday_modify_damage(b: &mut Battle, a: &Args) -> Val {
         ty::WATER => b.chain_modify(0.5, 1.0),
         _ => Val::U,
     }
+}
+//= 72c1c953 condition:snowscape.onModifyDef
+pub fn snowscape_modify_def(b: &mut Battle, a: &Args) -> Val {
+    if b.has_type(a.target, ty::ICE) && weather_on(b, a.target, cn::SNOWSCAPE) { Val::N(modify(a.relay.n0(), 1.5)) } else { Val::U }
 }

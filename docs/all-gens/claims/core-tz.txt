@@ -17,3 +17,7 @@ condition:waterpledge*
 condition:wideguard*
 condition:wonderroom*
 condition:yawn*
+move:firepledge*
+condition:firepledge*
+move:grasspledge*
+condition:grasspledge*

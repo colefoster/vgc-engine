@@ -225,6 +225,8 @@ pub struct Battle {
     pub scratch: EffectState,
     /// The relay variable of `ModifySecondaries`: `Val::S`.
     pub secs: Secs,
+    /// `Queued::source_ignores`, for the next `use_move`.
+    pub source_ignores: bool,
     /// Events some effect in play has a handler for; valid unless `mask_dirty`.
     pub mask: u128,
     /// The same for each active Pokemon alone, by `side * 2 + position`.
@@ -2137,8 +2139,8 @@ impl Battle {
                 } else {
                     Power::None
                 };
-                self.queued = Some(Queued { prio: a.prio, prankster: a.prankster, power });
-                self.run_move(a.mv, p, a.target_loc, Fx::NONE, false, a.original_target);
+                self.queued = Some(Queued { source_ignores: a.source_ignores, prio: a.prio, prankster: a.prankster, power });
+                self.run_move(a.mv, p, a.target_loc, Fx::of(a.source_effect), false, a.original_target);
             }
             Ch::BeforeTurnMove => {
                 if !self.p(p).is_active || self.p(p).fainted {

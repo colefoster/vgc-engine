@@ -156,3 +156,42 @@ pub fn futuresight_try_g4(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-start|{}|Future Sight", b.nm(p));
     Val::Null
 }
+//= 6ca7c094 move:firepledge.onPrepareHit
+pub fn firepledge_prepare_hit(b: &mut Battle, a: &Args) -> Val {
+    pledge_prepare(b, a, [mv::GRASSPLEDGE, mv::WATERPLEDGE])
+}
+//= 3b0b573a move:firepledge.onModifyMove
+pub fn firepledge_modify_move(b: &mut Battle, a: &Args) -> Val {
+    let by = b.m(a.fx.m).source_effect;
+    if by == Eff::mv(mv::WATERPLEDGE) {
+        pledge_combine(b, a, ty::WATER, cn::WATERPLEDGE);
+    }
+    if by == Eff::mv(mv::GRASSPLEDGE) {
+        pledge_combine(b, a, ty::FIRE, cn::FIREPLEDGE);
+    }
+    Val::U
+}
+//= b74af419 move:firepledge.basePowerCallback
+pub fn firepledge_base_power(b: &mut Battle, a: &Args) -> Val {
+    pledge_power(b, a, [mv::GRASSPLEDGE, mv::WATERPLEDGE], b.m(a.fx.m).bp as f64)
+}
+//= a66d0299 move:firepledge.basePowerCallback
+pub fn firepledge_base_power_g5(b: &mut Battle, a: &Args) -> Val {
+    pledge_power(b, a, [mv::GRASSPLEDGE, mv::WATERPLEDGE], 50.0)
+}
+//= 4f6f7ece condition:firepledge.onSideStart
+pub fn firepledge_side_start(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sidestart", "Fire Pledge")
+}
+//= cdb9315e condition:firepledge.onSideEnd
+pub fn firepledge_side_end(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sideend", "Fire Pledge")
+}
+
+//= b16b80bb condition:firepledge.onResidual
+pub fn firepledge_residual(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_type(a.target, ty::FIRE) {
+        b.damage(b.base_maxhp(a.target) / 8.0, a.target, NONE, Fx::NONE);
+    }
+    Val::U
+}

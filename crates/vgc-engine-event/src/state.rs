@@ -347,6 +347,8 @@ pub struct Action {
     pub event: u8,
     /// The pivot move behind a switch.
     pub source_effect: Eff,
+    /// `sourceEffect.ignoreAbility`, for a pledge's partner.
+    pub source_ignores: bool,
     pub priority: f32,
     /// The move's priority and `pranksterBoosted` as `getActionSpeed` left them on the queued move.
     pub prio: i8,
@@ -370,6 +372,8 @@ pub enum Mega {
 /// What `run_move` takes over from a queued move: its priority and `pranksterBoosted`, and how it is powered up.
 #[derive(Clone, Copy, Debug)]
 pub struct Queued {
+    /// The pledge that called this move up ignored abilities.
+    pub source_ignores: bool,
     pub prio: i8,
     pub prankster: bool,
     pub power: crate::formes::Power,
@@ -386,6 +390,7 @@ impl Action {
             mv: 0,
             event: 0,
             source_effect: Eff::NONE,
+            source_ignores: false,
             priority: 0.0,
             prio: 0,
             prankster: false,
@@ -524,8 +529,11 @@ pub struct ActiveMove {
     pub main: Main,
     /// `delete move.onHit`, or another function in its place (Fling).
     pub on_hit: OnHit,
-    /// `move.self`.
+    /// `move.self`, and its `chance` (0 = always), which Serene Grace and the rainbow double.
     pub self_: Option<&'static HitFx>,
+    pub self_chance: u16,
+    /// `overrideOffensiveStat`, which Wonder Room changes.
+    pub off_stat: Option<u8>,
     pub self_boost: bool,
     pub secs: Option<Secs>,
     pub self_switch: SelfSwitch,
@@ -587,6 +595,8 @@ impl ActiveMove {
             main: Main { boosts: d.hit.boosts, heal: d.hit.heal, status: d.hit.status, volatile: d.hit.volatile, side_cond: d.hit.side_cond },
             on_hit: OnHit::Own,
             self_: d.hit.self_.as_deref(),
+            self_chance: d.hit.self_.as_deref().map_or(0, |s| s.chance.into()),
+            off_stat: d.off_stat,
             self_boost: true,
             self_switch: d.self_switch,
             multihit: d.multihit,

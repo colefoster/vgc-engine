@@ -282,6 +282,7 @@ impl Battle {
         }
         let old = m;
         self.power = power;
+        self.source_ignores = queued.is_some_and(|q| q.source_ignores);
         let did = self.use_move(base, p, Some(target), source);
         self.last_successful_move = if did.truthy() && self.active_move != NOMV { self.m(self.active_move).id } else { 0 };
         if self.active_move != NOMV {
@@ -365,6 +366,7 @@ impl Battle {
     }
     pub fn base_use_move_inner(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
         let power = std::mem::take(&mut self.power);
+        let called_by_breaker = std::mem::take(&mut self.source_ignores);
         let mut m = m;
         let mut source = source;
         if source.is_none() && !matches!(self.effect.e.kind(), Kind::None | Kind::Anon) {
@@ -422,7 +424,7 @@ impl Battle {
             target = p;
         }
         if !source.is_none() {
-            let ignore = source.m != NOMV && self.m(source.m).is(mp::IGNORE_ABILITY);
+            let ignore = called_by_breaker || source.m != NOMV && self.m(source.m).is(mp::IGNORE_ABILITY);
             let k = self.mm(m);
             k.source_effect = source.e;
             k.props = if ignore { k.props | mp::IGNORE_ABILITY } else { k.props & !mp::IGNORE_ABILITY };
@@ -1274,7 +1276,8 @@ impl Battle {
             }
             if !secondary && !s.boosts.is_empty() {
                 let roll = self.prng.random(100);
-                if s.chance == 0 || roll < s.chance as u32 {
+                let chance = self.m(m).self_chance as u32;
+                if chance == 0 || roll < chance {
                     self.move_hit(p, p, m, Some(s), secondary, true);
                 }
                 if self.m(m).multihit == Multihit::None {
@@ -1393,7 +1396,7 @@ impl Battle {
         let attacker = if k.is(mp::OFF_FROM_TARGET) { t } else { p };
         let defender = if k.is(mp::DEF_FROM_SOURCE) { p } else { t };
         let phys = k.cat == Cat::Physical;
-        let atk_stat = d.off_stat.map_or(if phys { ATK } else { SPA }, |s| s as usize);
+        let atk_stat = k.off_stat.map_or(if phys { ATK } else { SPA }, |s| s as usize);
         let def_stat = d.def_stat.map_or(if phys { DEF } else { SPD }, |s| s as usize);
         let mut ab_ = self.p(attacker).boosts[atk_stat];
         let mut db = self.p(defender).boosts[def_stat];
