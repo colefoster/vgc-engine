@@ -8753,10 +8753,17 @@ self.trigger_emergency_exits();
         for &(_, side, slot) in &entered[..n] {
             self.unnerve_unstarted |= 1 << (side as u8 * 2 + slot);
         }
-        for &(_, side, slot) in &entered[..n] {
-            let mut rng = self.lend_rng();
-            crate::item::on_after_damage(self, side, slot, &mut rng);
-            self.restore_rng(rng);
+        if entered[..n].iter().any(|&(_, s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS)) {
+            // The gas stops a foe's Unnerve from the switch on, before its own Start
+            // (sim/pokemon.ts ignoringAbility): any held-back Berry goes now.
+            crate::ability::recompute_neutralizing_gas(self);
+            self.update_hp_berries();
+        } else {
+            for &(_, side, slot) in &entered[..n] {
+                let mut rng = self.lend_rng();
+                crate::item::on_after_damage(self, side, slot, &mut rng);
+                self.restore_rng(rng);
+            }
         }
         self.unnerve_unstarted = 0;
         if speed_order.1 > 0 {
