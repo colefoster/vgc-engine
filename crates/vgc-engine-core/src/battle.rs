@@ -29276,7 +29276,7 @@ self.trigger_emergency_exits();
         }
         self.p_res(27, 7, None);
         self.terrain_turns = 0;
-        self.terrain = crate::terrain::Terrain::None;
+        self.terrain = crate::terrain::Terrain::None; // AUDIT-OK: sync_weather_terrain_cache_with runs below, after `queued`
         // A side condition or room that goes on ran its handler in between, and the
         // faintMessages after it took them.
         let goes_on = |s: &Side| {
