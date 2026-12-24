@@ -65,6 +65,9 @@ impl Battle {
                 if m.id == 0 {
                     return "{\"move\":\"Recharge\",\"id\":\"recharge\"}".into();
                 }
+                if m.id == mv::FIGHT {
+                    return "{\"move\":\"Fight\",\"id\":\"fight\"}".into();
+                }
                 let mut name = quote(self.name(Eff::mv(m.id)));
                 if m.id == mv::HIDDENPOWER && !r.locked {
                     let k = self.p(p);

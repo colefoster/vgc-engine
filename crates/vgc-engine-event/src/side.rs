@@ -46,7 +46,7 @@ impl Battle {
     }
     fn push_choice(&mut self, s: u8, a: Action, original: Option<(u16, i8)>) {
         let c = &mut self.sides[s as usize].choice;
-        c.acts[c.n as usize] = Chosen { a, original };
+        c.acts[c.n as usize] = Chosen { a, original, slot: None };
         c.n += 1;
     }
     /// `getChoiceIndex()`: the next active slot that must choose, after passing for those that can't.
@@ -163,6 +163,12 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
+        if self.only_fight(p) {
+            a.mv = mv::FIGHT;
+            self.sides[si].choice.cant_undo |= self.p(p).maybe_locked;
+            self.push_choice(s, a, original);
+            return Ok(());
+        }
         // `!moves.length`: no usable move, even if the request could not say so (Imprison).
         if self.get_moves(p, None, false).n == 0 {
             if self.gen_ <= 4 && self.log.is_some() {
@@ -177,8 +183,15 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
+        if self.gen_ == 1 {
+            // Disabled by slot, not by move.
+            let x = self.p(p).slots()[slot];
+            if x.pp == 0 || x.disabled != 0 {
+                return no(format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(m.id))));
+            }
+        }
         let mut source = Eff::NONE;
-        let mut open = false;
+        let mut open = self.gen_ == 1;
         for x in self.p(p).slots().iter().filter(|x| x.id == m.id) {
             open |= x.disabled == 0 && x.pp > 0;
             source = if x.disabled_source.is_none() { source } else { x.disabled_source };
@@ -194,6 +207,8 @@ impl Battle {
             return Err(Refused { message: format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(m.id))), update: updated });
         }
         self.push_choice(s, a, None);
+        let c = &mut self.sides[si].choice;
+        c.acts[c.n as usize - 1].slot = Some(slot as u8);
         if self.p(p).maybe_disabled && (self.per_half == 1 || (self.gen_ <= 3 && !choosable)) {
             self.sides[si].choice.cant_undo = true;
         }

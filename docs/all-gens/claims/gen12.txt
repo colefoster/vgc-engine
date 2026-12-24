@@ -273,3 +273,4 @@ ff05d244
 ff315aff
 ff392fa0
 ff671e95
+# Also claimed: gens/gen3.rs `check_fainted`, `action_speed_of`, `use_move_inner` (done). Gen 3's `tryMoveHit` and `modifyDamage` are not ported and free.

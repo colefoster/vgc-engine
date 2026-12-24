@@ -105,6 +105,13 @@ impl Battle {
         self.pm(p).hp = (hp - d) as u16;
         d
     }
+    /// `sethp`.
+    pub fn set_hp(&mut self, p: P, d: f64) {
+        let k = self.pm(p);
+        if k.hp > 0 {
+            k.hp = d.trunc().clamp(1.0, k.maxhp as f64) as u16;
+        }
+    }
     /// `pokemon.heal(d)`.
     pub fn heal_hp(&mut self, p: P, d: f64) -> Option<i32> {
         let k = self.pm(p);
@@ -182,9 +189,6 @@ impl Battle {
         if k.fainted || (g >= 5 && self.has_vol(t, cn::SUBSTITUTE)) || (k.transformed && g >= 2) || (me.transformed && g >= 5) {
             return false;
         }
-        if g <= 3 {
-            self.stop("not ported: engine.transformInto (gens 1-3)");
-        }
         if g == 4 && matches!(self.dex.species[k.species as usize].num, 487 | 493) {
             self.stop("not ported: engine.transformInto (forme by item)");
         }
@@ -206,6 +210,9 @@ impl Battle {
         o.known_type = ally && k.known_type;
         o.apparent = k.apparent;
         o.stored = k.stored;
+        if g == 1 {
+            o.modified = k.modified;
+        }
         if g < 5 {
             (o.hp_type, o.hp_power) = (k.hp_type, k.hp_power);
         }
@@ -232,7 +239,12 @@ impl Battle {
         } else {
             add!(self, "|-transform|{}|{}|[from] {}", self.nm(p), self.nm(t), self.fullname(fx.e));
         }
-        self.set_ability(p, k.ability, p, Fx::NONE, true, true);
+        if g > 2 {
+            self.set_ability(p, k.ability, p, Fx::NONE, true, true);
+        }
+        if g == 1 {
+            self.sides[me.side as usize].last_selected_slot = 0;
+        }
         true
     }
     /// `calculatePP(move, 3)`.
@@ -840,6 +852,7 @@ impl Battle {
             k.force_switch_flag = false;
         }
         k.last_move = 0;
+        k.last_move_encore = 0;
         k.last_move_used = 0;
         k.move_this_turn = 0;
         k.move_last_turn_result = Tri::U;
@@ -884,6 +897,14 @@ impl Battle {
         }
         k.stored = rest;
         k.speed = rest[SPE] as f32;
+        if self.gen_ == 1 {
+            self.pm(p).modified = rest;
+            match self.p(p).status {
+                cn::PAR => self.modify_stat(p, SPE, 0.25),
+                cn::BRN => self.modify_stat(p, ATK, 0.5),
+                _ => {}
+            }
+        }
     }
 
     // ---- moves ----
@@ -898,16 +919,26 @@ impl Battle {
     }
     /// `deductPP`: the PP taken.
     pub fn base_deduct_pp(&mut self, p: P, id: u16, amount: u8) -> u8 {
-        let Some(s) = self.pm(p).slots_mut().iter_mut().find(|s| s.id == id) else { return 0 };
+        let k = self.pm(p);
+        let Some(i) = k.slots().iter().position(|s| s.id == id) else { return 0 };
+        let s = &mut k.slots_mut()[i];
         s.used = true;
         let n = amount.max(1).min(s.pp);
         s.pp -= n;
+        k.share_slot(i);
         n
     }
     /// `moveUsed`.
     pub fn move_used(&mut self, p: P, id: u16, loc: i8) {
+        let gen2 = self.gen_ == 2;
         let k = self.pm(p);
         k.last_move = id;
+        if gen2 {
+            if matches!(id, mv::METRONOME | mv::MIMIC | mv::MIRRORMOVE | mv::SKETCH | mv::SLEEPTALK | mv::TRANSFORM) {
+                k.last_move = 0;
+            }
+            k.last_move_encore = k.last_move;
+        }
         k.last_move_target_loc = loc;
         k.move_this_turn = id;
     }
@@ -1028,7 +1059,9 @@ impl Battle {
         let last = self.is_last_active(p);
         let can_switch = self.can_switch(self.p(p).side) > 0;
         let mut r = self.get_moves(p, locked, last);
-        if r.n == 0 {
+        if locked.is_none() && self.only_fight(p) && (matches!(self.p(p).status, cn::FRZ | cn::SLP) || !self.p(p).maybe_locked) {
+            r = self.get_moves(p, Some(mv::FIGHT), last);
+        } else if r.n == 0 {
             r.moves[0] = ReqMove { id: mv::STRUGGLE, tg: Tg::RandomNormal, ..Default::default() };
             r.n = 1;
             r.struggle = true;

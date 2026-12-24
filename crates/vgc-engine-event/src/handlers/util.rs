@@ -104,3 +104,51 @@ pub fn side_line(b: &mut Battle, a: &Args, head: &str, what: &str) -> Val {
     add!(b, "|{head}|{}|{what}", b.side_nm(a.target - SIDE0));
     Val::U
 }
+
+/// The volatile a charging move adds under its own name.
+pub fn charge_volatile(b: &mut Battle, id: u16) -> u16 {
+    match id {
+        mv::BOUNCE => cn::BOUNCE,
+        mv::DIG => cn::DIG,
+        mv::DIVE => cn::DIVE,
+        mv::ELECTROSHOT => cn::ELECTROSHOT,
+        mv::FLY => cn::FLY,
+        mv::FREEZESHOCK => cn::FREEZESHOCK,
+        mv::GEOMANCY => cn::GEOMANCY,
+        mv::ICEBURN => cn::ICEBURN,
+        mv::METEORBEAM => cn::METEORBEAM,
+        mv::PHANTOMFORCE => cn::PHANTOMFORCE,
+        mv::RAZORWIND => cn::RAZORWIND,
+        mv::SHADOWFORCE => cn::SHADOWFORCE,
+        mv::SKULLBASH => cn::SKULLBASH,
+        mv::SKYATTACK => cn::SKYATTACK,
+        mv::SKYDROP => cn::SKYDROP,
+        mv::SOLARBEAM => cn::SOLARBEAM,
+        mv::SOLARBLADE => cn::SOLARBLADE,
+        _ => {
+            b.stop("not ported: condition:twoturnmove.onStart for a move without a volatile here");
+            0
+        }
+    }
+}
+/// The end of a charging move's `onTryMove(attacker, defender, move)`: this turn is spent charging, unless an item skips that.
+pub fn charge(b: &mut Battle, a: &Args) -> Val {
+    if !b.run_event(ev::CHARGE_MOVE, a.target, a.source, a.fx, Val::U).truthy() {
+        return Val::U;
+    }
+    b.add_volatile(a.target, cn::TWOTURNMOVE, a.source, Fx::NONE);
+    Val::Null
+}
+/// Status berries: `onUpdate` and `onEat`.
+pub fn eat_for_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
+    if l.contains(&b.p(a.target).status) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+pub fn cure_of_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
+    if l.contains(&b.p(a.target).status) {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}

@@ -1293,6 +1293,11 @@ impl Battle {
         if p != NONE { p } else if is_poke(self.event.source) { self.event.source } else { NONE }
     }
 
+    /// What `boost`, `damage` and the like fill in from `this.event`: target, source and effect.
+    pub fn event_defaults(&self, target: P, source: P, fx: Fx) -> (P, P, Fx) {
+        (self.or_event_target(target), self.or_event_source(source), if fx.is_none() { self.effect } else { fx })
+    }
+
     /// `this.boost(boosts, target, source, effect, isSecondary, isSelf)`; `Fx::NONE` is `this.effect`.
     pub fn base_boost(&mut self, boost: Boosts, target: P, source: P, fx: Fx, secondary: bool, is_self: bool) -> Val {
         let target = self.or_event_target(target);
@@ -1327,6 +1332,10 @@ impl Battle {
                 match fx.e {
                     e if e == Eff::mv(mv::BELLYDRUM) || e == Eff::ab(ab::ANGERPOINT) => {
                         add!(self, "|-setboost|{}|atk|{}|[from] {}", self.nm(target), self.p(target).boosts[ATK], self.fullname(e));
+                    }
+                    e if e == Eff::cn(cn::BELLYDRUM2) => {
+                        add!(self, "|{msg}|{}|{stat}|{by}|[silent]", self.nm(target));
+                        self.hint("In Gen 2, Belly Drum boosts by 2 when it fails.", false, NONE);
                     }
                     e => match et {
                         Et::Move => add!(self, "|{msg}|{}|{stat}|{by}", self.nm(target)),
@@ -1398,6 +1407,10 @@ impl Battle {
             if d != 0.0 {
                 d = clamp(d, 1.0, f64::MAX);
             }
+            let recovers = [cn::RECOIL, cn::DRAIN, cn::LEECHSEED].iter().any(|&c| fx.e == Eff::cn(c));
+            if self.gen_ == 1 && !recovers && et != Et::Status {
+                self.last_damage = d as i32;
+            }
             let dealt = self.damage_hp(t, d, source, fx);
             *v = Val::N(dealt as f64);
             if dealt != 0 {
@@ -1428,6 +1441,9 @@ impl Battle {
                 if let Some((a, b)) = self.md(fx.e.id()).drain {
                     let x = dealt as f64 * a as f64 / b as f64;
                     let x = if self.gen_ <= 4 { clamp(x, 1.0, f64::MAX) } else { (x + 0.5).floor() };
+                    if self.gen_ == 1 {
+                        self.last_damage = x as i32;
+                    }
                     self.heal(x, source, t, Fx::of(Eff::cn(cn::DRAIN)));
                 }
             }
@@ -1436,6 +1452,12 @@ impl Battle {
             for (v, &t) in dmg.iter().zip(targets) {
                 if v.truthy() && is_poke(t) && self.p(t).hp == 0 {
                     self.resolve_faints(true, false, true);
+                    if self.gen_ <= 2 {
+                        self.faint(t, NONE, Fx::NONE);
+                        if self.gen_ == 1 {
+                            self.queue.n = 0;
+                        }
+                    }
                 }
             }
         }
@@ -1457,7 +1479,27 @@ impl Battle {
         if target == NONE || self.p(target).hp == 0 || d == 0.0 {
             return 0;
         }
-        let d = self.damage_hp(target, clamp(d, 1.0, f64::MAX), source, fx);
+        let d = clamp(d, 1.0, f64::MAX);
+        if self.gen_ == 1 && [Eff::cn(cn::CONFUSION), Eff::mv(mv::JUMPKICK), Eff::mv(mv::HIGHJUMPKICK)].contains(&fx.e) {
+            self.last_damage = d as i32;
+            if self.has_vol(target, cn::SUBSTITUTE) {
+                let foe = self.sides[self.p(target).side as usize ^ 1].active[0];
+                let Some(s) = self.vol_mut(foe, cn::SUBSTITUTE) else {
+                    self.hint("In Gen 1, if a Pokemon with a Substitute hurts itself due to confusion or Jump Kick/Hi Jump Kick recoil and the target does not have a Substitute there is no damage dealt.", false, NONE);
+                    return 0;
+                };
+                s.d[0] -= d as i16;
+                if s.d[0] <= 0 {
+                    self.remove_volatile(foe, cn::SUBSTITUTE);
+                    self.pm(foe).sub_fainted = true;
+                } else {
+                    add!(self, "|-activate|{}|Substitute|[damage]", self.nm(foe));
+                }
+                self.hint("In Gen 1, if a Pokemon with a Substitute hurts itself due to confusion or Jump Kick/Hi Jump Kick recoil and the target has a Substitute, the target's Substitute takes the damage.", false, NONE);
+                return d as i32;
+            }
+        }
+        let d = self.damage_hp(target, d, source, fx);
         let tail = match fx.e {
             e if e == Eff::cn(cn::STRUGGLERECOIL) => "|[from] recoil",
             e if e == Eff::cn(cn::CONFUSION) => "|[from] confusion",
@@ -1702,6 +1744,9 @@ impl Battle {
         self.turn += 1;
         self.switch_requests = 0;
         self.last_successful_move = 0;
+        if self.gen_ == 1 {
+            self.end_partial_trapping();
+        }
         let mut trapped_by = [true; SIDES];
         let mut stale_by = [0u8; SIDES];
         for s in 0..SIDES {
@@ -1798,6 +1843,11 @@ impl Battle {
     }
     /// `maybeTriggerEndlessBattleClause` (gens 2 and later).
     fn endless_battle(&mut self, trapped: [bool; SIDES], stale: [u8; SIDES]) -> bool {
+        if self.gen_ == 1 && self.no_progress() {
+            add!(self, "|-message|This battle cannot progress. Endless Battle Clause activated!");
+            self.win(NONE);
+            return true;
+        }
         let t = self.turn;
         if t <= 100 {
             return false;
@@ -2070,8 +2120,11 @@ impl Battle {
             }
         }
         for s in 0..SIDES {
-            let c = self.sides[s].choice;
-            for x in &c.acts[..c.n as usize] {
+            let mut c = self.sides[s].choice;
+            for x in &mut c.acts[..c.n as usize] {
+                if self.gen_ == 1 {
+                    self.commit_gen1(s, x);
+                }
                 if x.a.ch != Ch::Pass {
                     self.add_choice(x.a);
                 }
@@ -2094,6 +2147,9 @@ impl Battle {
     /// `start()`, after both teams are in.
     pub fn start(&mut self) {
         (self.dex.scripts.init)(self);
+        for s in &mut self.sides {
+            (s.last_selected_move, s.last_enemy_selected_move) = (mv::NOMOVE, mv::NOMOVE);
+        }
         self.started = true;
         add!(self, "|gen|{}", self.gen_);
         add!(self, "|tier|{}", self.format.name);

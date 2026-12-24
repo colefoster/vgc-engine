@@ -114,8 +114,20 @@ impl Battle {
             for q in self.all_active(false) {
                 self.pm(q).last_move = 0;
             }
-            // Gen 1: a trapper's Metronome, `lastSelectedMove`: with the gen 1 scripts.
-            self.sides[side].last_selected_slot = 0;
+            if self.gen_ == 1 {
+                self.sides[side].last_selected_slot = 0;
+                for q in self.foes(p, false) {
+                    let s = &self.sides[side ^ 1];
+                    let slot = self.p(q).slots().get(s.last_selected_slot as usize).map(|m| m.id);
+                    if self.has_vol(q, cn::PARTIALTRAPPINGLOCK) && slot == Some(mv::METRONOME) {
+                        self.sides[side ^ 1].last_selected_move = mv::METRONOME;
+                        self.sides[side ^ 1].last_enemy_selected_move = mv::METRONOME;
+                        if self.will_move(q).is_some() {
+                            self.change_action(q, Action { mv: mv::METRONOME, ..Action::new(Ch::Move, q) });
+                        }
+                    }
+                }
+            }
         }
         let (a, i) = (self.p(p).ability, self.p(p).item);
         let st = self.init_state(a, p);
@@ -484,7 +496,7 @@ impl Battle {
     }
 
     /// `trySpreadMoveHit`.
-    fn try_spread_move_hit(&mut self, targets: Mons, p: P, m: u8) -> bool {
+    pub fn try_spread_move_hit(&mut self, targets: Mons, p: P, m: u8) -> bool {
         if targets.n > 1 && !self.m(m).is(mp::SMART_TARGET) {
             self.mm(m).spread_hit = true;
         }
@@ -1194,6 +1206,9 @@ impl Battle {
         }
         if d.hit.eff.has(ev::DAMAGE_CALLBACK, pre::ON) {
             return self.callback(Eff::mv(id), ev::DAMAGE_CALLBACK, p, t, fx);
+        }
+        if let Some(n) = self.m(m).damage.filter(|&n| n != 0) {
+            return Val::N(n as f64);
         }
         match d.damage {
             crate::dex::FixedDamage::Level => return Val::N(self.p(p).level as f64),
