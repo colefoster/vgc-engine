@@ -3551,7 +3551,9 @@ impl Battle {
             && self
                 .side(source_side)
                 .active_mon(source_slot as usize)
-                .is_some_and(|m| m.effective_ability_id() == data::ability_id::INFILTRATOR);
+                .is_some_and(|m| m.effective_ability_id() == data::ability_id::INFILTRATOR)
+            // `effect.infiltrates && !target.isAlly(source)` (data/moves.ts mist).
+            && source_side != target_side;
         let mist_blocks = !is_self_source
             && !source_infiltrates
             && self.side(target_side).conditions.mist_turns > 0;
