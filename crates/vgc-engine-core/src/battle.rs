@@ -3997,6 +3997,9 @@ impl Battle {
             if a.volatiles.add(Volatile { kind: V::Rollout, turns_remaining: 1, payload: 0 }) {
                 a.lockin_turns = 1;
                 a.lockin_move_slot = a.moves.iter().position(|&x| x == move_id).unwrap_or(255) as u8;
+                if aimed.is_some() {
+                    a.last_used_move_target = enc_target(aimed);
+                }
             }
         }
     }
@@ -15992,7 +15995,10 @@ self.trigger_emergency_exits();
             mon.last_move_id = saved.5;
             // twoturnmove onStart: a called charge move keeps its target's location
             // for the release (data/conditions.ts twoturnmove).
-            if !(mon.charging_turns > 0 && mon.charging_move_slot == 3) {
+            // So does a called Rollout (data/moves.ts rollout onModifyMove).
+            if !(mon.charging_turns > 0 && mon.charging_move_slot == 3)
+                && !(called == data::move_id::ROLLOUT && mon.volatiles.has(crate::pokemon::VolatileKind::Rollout))
+            {
                 mon.last_used_move_target = saved.3;
             }
             mon.moves_used = saved.4;
