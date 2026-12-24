@@ -70,14 +70,15 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 - The keys of its games hold a salt drawn when its range is taken, so nobody can play them before.
 - Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`. They
   refuse a final that did not fail, unless `--give-up-final`.
-- For that, scoring a final keeps up to 50 of its missed games, sealed, in `.git/allgens/finals/`, and `batch` replays
-  them on the Mac. With `--where unraid` it needs a Mac build of the same commit too. Timeouts and errors of the tool are
-  played once more when the final is played, and are kept only if they miss again. If nothing is left to replay, another
-  final needs `reopen FINAL --why CAUSE --approved-by NAME`. The scoreboard shows it.
+- For that, scoring a final keeps up to 50 of its missed games, sealed, in `.git/allgens/finals/`, with their hashes in the
+  ledger. `batch` replays them on the Mac, on the new engine and on the one that failed, which still has to miss the game.
+  So it needs Mac builds of both commits. Timeouts and errors of the tool are played once more when the final is played,
+  and are kept only if they miss again. If no kept game can be used any more, another final needs `reopen FINAL --why CAUSE --approved-by NAME`. The scoreboard shows it.
 - A final that was cut off has to be finished before there is another, also when it was read.
 - A bad development batch counts against a row that passed until a full clean one follows it, on an engine that has the bad
   one's changes. Voiding it does not help; the scoreboard lists it with the reason. For a branch that was given up there is
-  `dismiss BATCH --why TEXT --approved-by NAME`, which ends when an engine with those changes is used again.
+  `dismiss BATCH --why TEXT --approved-by NAME`, which is
+  refused or ends while main or the row's newest engine has those changes, or once any engine with them is used again.
 
 ## Rows
 

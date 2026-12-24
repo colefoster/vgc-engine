@@ -15,6 +15,7 @@ const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const { finalsOf, unfit } = require('./lib/finals.js');
 const ledger = require('./lib/ledger.js');
+const missed = require('./lib/missed.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
 const { seal, unseal } = require('./lib/seal.js');
@@ -512,27 +513,34 @@ function showdownSegments(writes) {
 }
 
 /**
- * { batch, game }: a game that the last final of this part missed and that matches on this engine, if there is one. It is
- * the saved game, not one drawn again: another version of the tool or pool would draw another.
+ * { batch, game }: a game that the last final of this part missed, that its engine still misses and that matches on this
+ * engine, if there is one. It is the saved game, not one drawn again: another version of the tool or pool would draw another.
  */
 async function fixedMiss(row, part, engine, where) {
 	const last = finalsOf(ledger.batches(), row, part).at(-1);
-	if (!last || !last.scored || last.state === 'passed' || !(last.missed || []).length) return null;
-	let here = engine;
-	if (where !== 'mac') {
-		const name = `${engine.commit.slice(0, 12)}-${process.platform}`;
-		if (!fs.existsSync(path.join(ENGINES, name, 'engine.json'))) throw new Error(`${last.batch} missed games that are replayed here first, and there is no build of ${engine.commit.slice(0, 12)} for this machine: \`build\` it (${name})`);
-		here = findEngine(name, 'mac');
+	if (!last || !last.scored || last.state === 'passed' || last.reopened) return null;
+	const games = missed.usable(ledger.file(), last);
+	if (!games.length) return null;
+	const build = commit => {
+		const name = `${commit.slice(0, 12)}-${process.platform}`;
+		if (!fs.existsSync(path.join(ENGINES, name, 'engine.json'))) throw new Error(`${last.batch} missed games that are replayed here first, and there is no build of ${commit.slice(0, 12)} for this machine: \`build\` it (${name})`);
+		return findEngine(name, 'mac');
+	};
+	const here = where === 'mac' ? engine : build(engine.commit);
+	const before = build(last.engine);
+	for (const [e, commit] of [[here, engine.commit], [before, last.engine]]) {
+		const no = e.commit === commit ? unfit({ engine: e, dex: DEX, toolDirty: false }) : `it is a build of ${e.commit}`;
+		if (no) throw new Error(`${e.dir}: ${no}`);
 	}
-	const no = here.commit === engine.commit ? unfit({ engine: here, dex: DEX, toolDirty: false }) : `it is a build of ${here.commit}`;
-	if (no) throw new Error(`${here.dir}: ${no}`);
 	const { runEngine } = require('./lib/engine.js');
 	const { compare } = require('./lib/compare.js');
-	for (const game of last.missed) {
-		const file = path.join(finalMisses(last.batch), `${game}.json.gz.sealed`);
-		const { writes, showdown } = JSON.parse(zlib.gunzipSync(unseal(fs.readFileSync(file), last.salt)));
-		// Says nothing about the other games: their causes stay sealed.
-		if (!compare(showdown, await runEngine(writes, [path.join(here.dir, 'vgc'), 'sim']))) return { batch: last.batch, game };
+	// Says nothing about the games: their causes stay sealed.
+	const matches = async ({ writes, showdown }, e) => !compare(showdown, await runEngine(writes, [path.join(e.dir, 'vgc'), 'sim']));
+	for (const game of games) {
+		const saved = missed.read(ledger.file(), last, game);
+		if (!await matches(saved, here)) continue;
+		if (!await matches(saved, before)) return { batch: last.batch, game };
+		ledger.gone(last.batch, [game]); // It went away by itself, so it says nothing about a fix.
 	}
 	return null;
 }
@@ -635,24 +643,21 @@ async function playOpened(opened, engine, where, jobs) {
 	prune();
 }
 
-/** Where a final's missed games are kept. */
-const finalMisses = id => path.join(path.dirname(ledger.file()), 'finals', id);
 /**
- * Which games a final missed, not why: a later final has to show that one of them is fixed. They are kept, still sealed,
- * next to the ledger, because the cache is pruned and other worktrees may play that final. Left out is what can't show a
+ * Keeps the games that a final missed, for a later one to show that one of them is fixed. Left out is what can't show a
  * fix: Showdown's own crashes, and timeouts and errors of this tool that did not come back (playAgain).
  */
 function keepMissed(b) {
-	const again = path.join(batchDir(b.batch), 'again.json');
-	const back = fs.existsSync(again) ? readJson(again) : [];
-	const sure = readResults(batchDir(b.batch), b.salt).filter(r => r.identical === false && !r.showdownCrash && (!passing(r) || back.includes(r.n)));
-	const from = n => path.join(batchDir(b.batch), 'misses', `${n}.json.gz.sealed`);
-	const missed = sure.map(r => r.n).filter(n => fs.existsSync(from(n))).slice(0, 50);
-	for (const n of missed) {
-		fs.mkdirSync(finalMisses(b.batch), { recursive: true });
-		fs.copyFileSync(from(n), path.join(finalMisses(b.batch), path.basename(from(n))));
+	try {
+		const again = path.join(batchDir(b.batch), 'again.json');
+		const back = fs.existsSync(again) ? readJson(again) : [];
+		const sure = readResults(batchDir(b.batch), b.salt).filter(r => r.identical === false && !r.showdownCrash && (!passing(r) || back.includes(r.n)));
+		return missed.keep(ledger.file(), b.batch, batchDir(b.batch), sure.map(r => r.n));
+	} catch (e) {
+		// The score stands whatever happens here.
+		console.error(`${b.batch}: its missed games were not kept: ${e.message}`);
+		return { missed: [], keepError: e.message };
 	}
-	return missed;
 }
 /** A miss that may go away by itself. */
 const passing = r => !!r.toolError || !!(r.failure && r.failure.kind === 'timeout');
@@ -665,20 +670,17 @@ async function playAgain(b, vgc) {
 	const { playGame } = require('./lib/play.js');
 	const row = loadRow(b.row);
 	const pool = prepare(row, loadPool(row));
-	const back = [];
-	// An engine that hangs does so in many games; a few of them are enough.
-	for (const { n } of doubtful.slice(0, 200)) {
-		if (back.length === 10) break;
+	const back = await missed.again(doubtful.map(r => r.n), async n => {
 		const key = `${ledger.prefix(b)}${n}`;
 		const game = playGame(row, pool, key, gameOptions(row, pool, { part: b.part }));
-		if (game.crash) continue;
+		if (game.crash) return false;
 		const engine = await runEngine(game.writes, [vgc, 'sim']);
 		const diff = compare(game.segments, engine);
-		if (!diff) continue;
-		back.push(n);
+		if (!diff) return false;
 		const text = zlib.gzipSync(JSON.stringify({ key, diff, writes: game.writes, showdown: game.segments, engine: engine.segments, failure: engine.failure }));
 		fs.writeFileSync(path.join(batchDir(b.batch), 'misses', `${n}.json.gz.sealed`), seal(text, b.salt));
-	}
+		return true;
+	});
 	fs.writeFileSync(path.join(batchDir(b.batch), 'again.json'), JSON.stringify(back));
 }
 
@@ -689,8 +691,7 @@ function score(b) {
 	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors } = s;
 	// A final batch's causes stay out of the ledger: reading them would make it a development batch.
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
-	const missed = b.space === 'final' ? keepMissed(b) : undefined;
-	ledger.scored(b.batch, { games, identical, missed, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
+	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
 	writeNever(b, kinds);
 	recordLines(b.row, b.batch);
 	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
