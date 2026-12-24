@@ -20,3 +20,7 @@ pub fn oranberry_eat(b: &mut Battle, _: &Args) -> Val {
     b.heal_t(10.0);
     Val::U
 }
+//= 3611bc30 item:occaberry.onSourceModifyDamage
+pub fn occaberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::FIRE)
+}

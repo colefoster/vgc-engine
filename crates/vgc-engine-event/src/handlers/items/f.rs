@@ -46,3 +46,44 @@ pub fn focusband_damage_g2(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= a42a3338 item:fairyfeather.onBasePower item:pixieplate.onBasePower
+pub fn fairyfeather_base_power(b: &mut Battle, a: &Args) -> Val {
+    typed_item(b, a, ty::FAIRY)
+}
+//= 5c15da97 item:fairygem.onSourceTryPrimaryHit
+pub fn fairygem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::FAIRY)
+}
+//= fadb5825 item:fightinggem.onSourceTryPrimaryHit
+pub fn fightinggem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::FIGHTING)
+}
+//= 9aaa6e08 item:firegem.onSourceTryPrimaryHit
+pub fn firegem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::PLEDGECOMBO) { Val::U } else { use_gem(b, a, ty::FIRE) }
+}
+//= 0cddd808 item:flyinggem.onSourceTryPrimaryHit
+pub fn flyinggem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::FLYING)
+}
+//= dc7e0375 item:focusband.onDamage
+pub fn focusband_damage(b: &mut Battle, a: &Args) -> Val {
+    let hp = b.p(a.target).hp as f64;
+    if b.random_chance(1.0, 10) && a.relay.n0() >= hp && b.is_move(a.fx) {
+        add!(b, "|-activate|{}|item: Focus Band", b.nm(a.target));
+        return Val::N(hp - 1.0);
+    }
+    Val::U
+}
+//= 52b15d3c item:figyberry.onEat
+pub fn figyberry_eat(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 3.0, ATK)
+}
+//= 0ec7deb0 item:figyberry.onEat
+pub fn figyberry_eat_g7(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 2.0, ATK)
+}
+//= bf1a7f58 item:figyberry.onEat
+pub fn figyberry_eat_g6(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 8.0, ATK)
+}

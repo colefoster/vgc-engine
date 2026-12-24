@@ -323,3 +323,53 @@ pub fn cure_of_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
     }
     Val::U
 }
+/// `pokemon.baseSpecies.num`.
+pub fn base_num(b: &Battle, p: P) -> u16 {
+    b.dex.species[b.p(p).base_species as usize].num
+}
+/// `onBasePower` of an item that strengthens two types of its own species' moves (gens 5 and later).
+pub fn orb_power(b: &mut Battle, a: &Args, l: [u8; 2]) -> Val {
+    if l.contains(&b.mt(a)) { b.chain_modify(4915.0, 4096.0) } else { Val::U }
+}
+/// `this.boost({stat: 1})`.
+pub fn raise(b: &mut Battle, stat: usize) -> Val {
+    b.boost(Boosts::of(&[(stat, 1)]), NONE, NONE, Fx::NONE, false, false);
+    Val::U
+}
+/// A terrain seed's `onStart` and `onTerrainChange`.
+pub fn seed_start(b: &mut Battle, a: &Args, terrain: u16) -> Val {
+    if b.ignoring_item(a.target) { Val::U } else { seed_terrain_change(b, a, terrain) }
+}
+pub fn seed_terrain_change(b: &mut Battle, a: &Args, terrain: u16) -> Val {
+    if b.is_terrain(terrain) {
+        b.use_item(a.target, NONE, Fx::NONE);
+    }
+    Val::U
+}
+/// Metal Powder and Quick Powder: `species.name === 'Ditto' && !transformed`.
+pub fn untransformed_ditto(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if k.species == crate::ids::sp::DITTO && !k.transformed { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+/// `this.damage(source.baseMaxhp / part, source, target, null, true)`: the attacker faints at once.
+pub fn hurt_and_faint(b: &mut Battle, a: &Args, part: f64) {
+    let mut v = [Val::N(b.base_maxhp(a.source) / part)];
+    b.spread_damage(&mut v, &[a.source], a.target, b.effect, true);
+}
+/// `onDamagingHit` of Jaboca and Rowap Berry (gens 7 and later).
+pub fn retaliation_berry(b: &mut Battle, a: &Args, cat: Cat) -> Val {
+    let s = a.source;
+    let hurts = b.mc(a) == cat && b.p(s).hp != 0 && b.p(s).is_active && !b.has_ability(s, ab::MAGICGUARD);
+    if hurts && b.eat_item(a.target, false, NONE, Fx::NONE) {
+        let part = if b.has_ability(a.target, ab::RIPEN) { 4.0 } else { 8.0 };
+        b.damage(b.base_maxhp(s) / part, s, a.target, Fx::NONE);
+    }
+    Val::U
+}
+/// The same in gens 4 to 6.
+pub fn retaliation_berry_g6(b: &mut Battle, a: &Args, cat: Cat) -> Val {
+    if b.mc(a) == cat && !b.has_ability(a.source, ab::MAGICGUARD) && b.eat_item(a.target, false, NONE, Fx::NONE) {
+        hurt_and_faint(b, a, 8.0);
+    }
+    Val::U
+}
