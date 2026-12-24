@@ -33594,7 +33594,9 @@ self.trigger_emergency_exits();
                     // {atk: 2, spa: 2}` (the user's view, so Utility
                     // Umbrella cancels it).
                     let boosts: &[(u8, i8)] = if move_id == data::move_id::GROWTH
-                        && self.effective_weather_for(actor_side, actor_slot) == crate::weather::Weather::Sun
+                        && (self.effective_weather_for(actor_side, actor_slot) == crate::weather::Weather::Sun
+                            // Mega Sol: its holder's moves see sun (sim/pokemon.ts effectiveWeather).
+                            || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_ability_id() == data::ability_id::MEGASOL))
                     {
                         &[(0, 2), (2, 2)]
                     } else {
