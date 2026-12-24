@@ -107,6 +107,10 @@ impl EffData {
     pub fn has(&self, ev: u8, pre: u8) -> bool {
         self.find(ev, pre).is_some_and(Hd::callable)
     }
+    /// `effect['on' + event]` is truthy: a Berry with nothing to eat it for has `onEat: false`.
+    pub fn truthy(&self, ev: u8, pre: u8) -> bool {
+        self.find(ev, pre).is_some_and(|h| h.callable() && !matches!(h.call, Call::Const(v) if !v.truthy()))
+    }
 }
 
 /// `HitEffect`: what a move, its `self` or a secondary does to a target.

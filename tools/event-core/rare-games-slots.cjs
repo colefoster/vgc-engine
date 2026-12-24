@@ -1,4 +1,4 @@
-// Fixed games of gens 3-8 about what a move slot holds, which is not always what the move's data says: see rare-games.cjs.
+// Fixed games of gens 3-8 about what Showdown reads where the data says something else, such as a move slot: see rare-games.cjs.
 //   node tools/event-core/gate-rare.cjs scripts slots --engine 'target/debug/vgc sim'
 'use strict';
 const { rows } = require('../allgens/rows.json');
@@ -42,6 +42,16 @@ for (const item of ['Normalium Z', 'Firium Z']) {
 	const fire = { item, ivs: { atk: 30, spa: 30, spe: 30 }, set: { hpType: 'Fire' } };
 	game(7, `a mimicked Hidden Power with ${item}`, [mon('Snorlax', 'Immunity', ['Mimic', 'Rest'], { ...fire, evs: BULK, nature: 'Brave', ivs: { ...fire.ivs, spe: 0 } })], hp, [start(), ['move 1', 'move hiddenpower'], ['move 1 zmove', 'move rest'], ['move 1', 'move rest']], ['|Mimic|Hidden Power']);
 	game(7, `a Hidden Power had by Transform with ${item}`, [mon('Ditto', 'Limber', ['Transform'], fire)], hp, [start(), ['move 1', 'move hiddenpower'], ['move 1 zmove', 'move rest'], ['move 1', 'move rest']], ['|-transform|']);
+}
+
+// A Berry with `onEat: false` does not count as eaten by Bug Bite, Pluck and Fling (data/moves.ts:1931, :13461, :5764), so Belch stays shut.
+for (const g of [6, 7, 8]) {
+	for (const berry of ['Grepa Berry', 'Occa Berry', 'Sitrus Berry']) {
+		for (const by of ['Bug Bite', 'Pluck']) {
+			game(g, `${by} of a ${berry}, then Belch`, [mon('Swalot', 'Sticky Hold', [by, 'Belch', 'Rest'], { evs: FAST })], [mon('Blissey', 'Natural Cure', ['Soft-Boiled'], { item: berry })], [start(), ['move 1', 'move 1'], ['move belch', 'move 1'], ['move rest', 'move 1']], ['[from] stealeat']);
+		}
+		game(g, `Fling of a ${berry}, then Belch`, [mon('Snorlax', 'Thick Fat', ['Fling', 'Rest'], { item: berry })], [mon('Swalot', 'Sticky Hold', ['Belch', 'Rest'], { level: 90 })], [start(), ['move 1', 'move rest'], ['move rest', 'move belch'], ['move rest', 'move belch']], ['Fling']);
+	}
 }
 
 module.exports = cases;
