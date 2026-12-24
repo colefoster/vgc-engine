@@ -793,6 +793,8 @@ fn after_berry_eaten(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16)
         let ate = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
             m.item_id == u16::MAX
                 && m.effective_ability_id() == data::ability_id::CHEEKPOUCH
+                // heal() does nothing at 0 HP (sim/battle.ts heal): a Rowap Berry's holder may be down.
+                && m.current_hp > 0
         });
         if ate {
             let before = battle.side(side).active_mon(slot as usize).map_or(0, |m| m.current_hp);
