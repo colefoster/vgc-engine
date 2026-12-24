@@ -758,9 +758,9 @@ impl Battle {
         }
         if !self.no_longer_smart(m) {
             self.miss(p, t, m);
-            if !self.m(m).is(mp::OHKO) && self.has_item(p, it::BLUNDERPOLICY) && self.use_item(p, NONE, Fx::NONE) {
-                self.boost(Boosts::of(&[(SPE, 2)]), p, NONE, Fx::NONE, false, false);
-            }
+        }
+        if !self.m(m).is(mp::OHKO) && self.has_item(p, it::BLUNDERPOLICY) && self.use_item(p, NONE, Fx::NONE) {
+            self.boost(Boosts::of(&[(SPE, 2)]), p, NONE, Fx::NONE, false, false);
         }
         false
     }
