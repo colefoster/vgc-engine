@@ -531,6 +531,7 @@ impl Battle {
                 break;
             }
         }
+        self.mm(m).hit_targets = t;
         let did = t.n > 0;
         if !did && !failed {
             self.pm(p).move_this_turn_result = Tri::Null;
