@@ -2805,6 +2805,10 @@ pub(crate) fn on_damaging_hit_parts(
                 let half = max / 2;
                 if pre > half && post <= half && dmg > 0 {
                     battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
+                    // onAfterMoveSecondary: after Poison Touch and the other DamagingHit lines.
+                    let saved = battle.p_key_save();
+                    battle.p_set_hit(255);
+                    battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
                     // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
                     battle.apply_boosts_lent(
                     rng,
@@ -2815,6 +2819,7 @@ pub(crate) fn on_damaging_hit_parts(
                         target_side,
                         target_slot,
                     );
+                    battle.p_key_restore(saved);
                 }
             }
         }
