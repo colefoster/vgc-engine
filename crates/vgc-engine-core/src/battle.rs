@@ -14008,6 +14008,8 @@ self.trigger_emergency_exits();
                 }
                 _ => continue,
             };
+            // Ability Shield keeps a target's own ability up (sim/battle.ts suppressingAbility).
+            let attacker_breaks_mold = attacker_breaks_mold && defender.effective_item_id() != data::item_id::ABILITYSHIELD;
             had_live_target = true;
             n_live += 1;
             // avalanche / revenge basePowerCallback: attackedBy this turn, by this
@@ -15610,7 +15612,7 @@ self.trigger_emergency_exits();
                     attacker_infiltrates,
                     attacker.effective_ability_id() == data::ability_id::INFILTRATOR
                 );
-                debug_assert_eq!(mr_ctx.attacker_breaks_mold, attacker_breaks_mold);
+                debug_assert!(mr_ctx.attacker_breaks_mold || !attacker_breaks_mold);
                 debug_assert_eq!(mr_ctx.attacker_no_guard, attacker_no_guard);
                 debug_assert_eq!(mr_ctx.attacker_item_id, attacker_item_id);
                 debug_assert_eq!(mr_ctx.attacker_ability_id, attacker_ability_id);
@@ -17271,7 +17273,7 @@ self.trigger_emergency_exits();
                 }
                 // innerfocus onTryAddVolatile vetoes the flinch, unless the thrower breaks
                 // the mold (data/abilities.ts innerfocus, breakable).
-                let breaks = ctx.attacker.breaks_mold();
+                let breaks = self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| ctx.attacker.breaks_mold_of(t));
                 if !breaks && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS) {
                     return;
                 }
@@ -38393,7 +38395,7 @@ fn apply_move_secondary(
         .side(target_side)
         .active_mon(target_slot as usize)
         .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SHIELDDUST);
-    if defender_shield_dust && !attacker_breaks_mold {
+    if defender_shield_dust && (!attacker_breaks_mold || battle.side(target_side).active_mon(target_slot as usize).is_some_and(crate::ability::has_ability_shield)) {
         return;
     }
     // Stone Axe / Ceaseless Edge carry an empty `secondary: {}` (their
@@ -38501,7 +38503,7 @@ fn apply_move_secondary(
             if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                 battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
             }
-            if !(target_inner_focus && !attacker_breaks_mold) {
+            if !(target_inner_focus && (!attacker_breaks_mold || battle.side(target_side).active_mon(target_slot as usize).is_some_and(crate::ability::has_ability_shield))) {
                 if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                     t.set_flinched(true);
                 }
@@ -38697,7 +38699,7 @@ fn apply_move_secondary(
             if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                 battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
             }
-            if !(target_inner_focus && !attacker_breaks_mold) {
+            if !(target_inner_focus && (!attacker_breaks_mold || battle.side(target_side).active_mon(target_slot as usize).is_some_and(crate::ability::has_ability_shield))) {
                 if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                     t.set_flinched(true);
                 }
@@ -38889,7 +38891,7 @@ fn apply_flinch_item_secondary(
                 if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                     battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
                 }
-                if !(target_inner_focus && !attacker_breaks_mold) {
+                if !(target_inner_focus && (!attacker_breaks_mold || battle.side(target_side).active_mon(target_slot as usize).is_some_and(crate::ability::has_ability_shield))) {
                     if let Some(t) =
                         battle.side_mut(target_side).active_mon_mut(target_slot as usize)
                     {

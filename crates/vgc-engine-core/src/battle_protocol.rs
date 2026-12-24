@@ -1132,7 +1132,7 @@ impl Battle {
         // risingvoltage basePowerCallback's hint (data/moves.ts:15141-15143).
         if move_id == data::move_id::RISINGVOLTAGE
             && matches!(self.terrain, crate::terrain::Terrain::Electric)
-            && defender.is_grounded_against(attacker.breaks_mold())
+            && defender.is_grounded_against(attacker.breaks_mold_of(defender))
             && a_side != t_side
         {
             self.p_push("|-hint|Rising Voltage's BP doubled on grounded target.".to_string());
@@ -1162,7 +1162,7 @@ impl Battle {
         // An intact Disguise makes the hit neutral and never a crit
         // (data/abilities.ts:979-1001; breakable).
         let mut crit = crit;
-        let breaks_mold = attacker.breaks_mold();
+        let breaks_mold = attacker.breaks_mold_of(defender);
         if !breaks_mold
             && defender.intact_shield_forme(self.hit_category(a_side, a_slot, move_id))
             // hitSub: a Substitute stops it unless the move bypasses or
