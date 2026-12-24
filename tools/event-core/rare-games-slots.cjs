@@ -10,10 +10,10 @@ const mon = (species, ability, moves, o = {}) => ({
 	gender: o.gender || '', ivs: { hp: 31, atk: 31, def: 31, spa: 31, spd: 31, spe: 31, ...o.ivs }, ...o.set,
 });
 const cases = [];
-/** `gen` is a number, or 'N doubles'. */
+/** `gen` is a number, or 'N doubles'. Gens 3 and 4 have no Team Preview, so no turn for it. */
 const game = (gen, name, p1, p2, turns, want, o = {}) => {
 	const [g, d] = `${gen}`.split(' ');
-	cases.push({ name: `gen${g}${d || ''} ${name}`, format: format(+g, d), teams: [p1, p2], turns, want, illegal: true, seeds: 200, ...o });
+	cases.push({ name: `gen${g}${d || ''} ${name}`, format: format(+g, d), teams: [p1, p2], turns: turns.slice(g < 5 ? 1 : 0), want, illegal: true, seeds: 200, ...o });
 };
 const start = d => (d ? ['team 1234', 'team 1234'] : ['team 123456', 'team 123456']);
 
@@ -53,5 +53,44 @@ for (const g of [6, 7, 8]) {
 		game(g, `Fling of a ${berry}, then Belch`, [mon('Snorlax', 'Thick Fat', ['Fling', 'Rest'], { item: berry })], [mon('Swalot', 'Sticky Hold', ['Belch', 'Rest'], { level: 90 })], [start(), ['move 1', 'move rest'], ['move rest', 'move belch'], ['move rest', 'move belch']], ['Fling']);
 	}
 }
+
+// Recharge is no move of the data: choices that no request offers are refused, and by that name (sim/side.ts:636, :648, :664).
+for (const [g, extra, item] of [[8, 'dynamax', ''], [7, 'zmove', 'Normalium Z'], [7, 'mega', 'Lopunnite'], [7, 'ultra', '']]) {
+	for (const d of ['', ' doubles']) {
+		const two = l => (d ? [...l, mon('Blissey', 'Natural Cure', ['Soft-Boiled'])] : l);
+		const c = (x, y) => (d ? [`${x}, move 1`, `${y}, move 1`] : [x, y]);
+		game(`${g}${d}`, `${extra} while recharging`, two([mon(extra === 'mega' ? 'Lopunny' : 'Snorlax', 'Limber', ['Giga Impact'], { item })]), two([mon('Skarmory', 'Sturdy', ['Splash'])]),
+			[start(d), c(`move 1${d && ' 1'}`, 'move 1'), c(`move 1 ${extra}`, 'move 1'), c(`move 1${d && ' 1'}`, 'move 1'), c(`move 1 ${d ? 1 : -1}`, 'move 1'), c(`move 1${d && ' 1'}`, 'move 1')], ['|-mustrecharge|', '|error|']);
+	}
+}
+
+// Trick and Switcheroo: both items, one, one that stays, and in gen 4 after Knock Off (data/moves.ts:19884, :18663, data/mods/gen7/moves.ts:954).
+for (const g of [3, 4, 5, 6, 7, 8]) {
+	for (const by of g === 3 ? ['Trick'] : ['Trick', 'Switcheroo']) {
+		for (const [what, mine, yours] of [['two items', 'Leftovers', 'Sitrus Berry'], ['its own item', 'Leftovers', ''], ['a taken item', '', 'Leftovers']]) {
+			game(g, `${by} with ${what}`, [mon('Mew', 'Synchronize', [by, 'Rest'], { evs: FAST, item: mine })], [mon('Snorlax', 'Immunity', ['Knock Off', 'Rest'], { item: yours })], [start(), ['move 1', 'move rest'], ['move 1', 'move knockoff'], ['move 1', 'move rest']], [`move: ${by}`]);
+		}
+		if (g > 3) game(g, `${by} and a Plate`, [mon('Mew', 'Synchronize', [by, 'Rest'], { evs: FAST, item: 'Leftovers' })], [mon('Arceus-Fire', 'Multitype', ['Knock Off', 'Recover'], { item: 'Flame Plate' })], [start(), ['move 1', 'move recover'], ['move 1', 'move knockoff'], ['move 1', 'move recover']], ['|-fail|']);
+	}
+}
+
+// A called or bounced move that Heal Block, Throat Chop or Gravity stops has drawn a target first (sim/battle-actions.ts:503):
+// the damage rolls after it show whether it did.
+const hit = [mon('Machamp', 'Guts', ['Tackle', 'Rest', 'Karate Chop'])][0];
+for (const g of [4, 5, 6, 7, 8]) {
+	game(`${g} doubles`, 'Sleep Talk into Recover under Heal Block', [mon('Mew', 'Synchronize', ['Rest', 'Sleep Talk', 'Recover']), hit], [mon('Alakazam', 'Synchronize', ['Heal Block', 'Seismic Toss'], { evs: FAST }), hit],
+		[start(1), ['move rest, move 1 1', 'move seismictoss 1, move 1 2'], ['move sleeptalk, move 1 1', 'move healblock, move 1 1'], ['move sleeptalk, move 1 1', 'move seismictoss 1, move 1 2']], ['|cant|p1a: Mew|move: Heal Block|Recover']);
+}
+for (const g of [7, 8]) {
+	game(`${g} doubles`, 'Sleep Talk into Boomburst under Throat Chop', [mon('Mew', 'Synchronize', ['Rest', 'Sleep Talk', 'Boomburst']), hit], [mon('Weavile', 'Pressure', ['Throat Chop', 'Seismic Toss'], { evs: { atk: 0, spe: 252 } }), hit],
+		[start(1), ['move rest, move 1 1', 'move seismictoss 1, move 1 2'], ['move sleeptalk, move 1 1', 'move throatchop 1, move 1 1'], ['move sleeptalk, move 1 1', 'move seismictoss 1, move 1 2']], ['|cant|p1a: Mew|move: Throat Chop']);
+}
+// Gen 4's Assist leaves out what Gravity stops (data/mods/gen4/moves.ts).
+for (const g of [5, 6, 7]) {
+	game(`${g} doubles`, 'Assist under Gravity', [mon('Mew', 'Synchronize', ['Assist', 'Rest']), hit, mon('Magikarp', 'Swift Swim', ['Splash', 'High Jump Kick'])], [mon('Alakazam', 'Synchronize', ['Gravity', 'Seismic Toss'], { evs: FAST }), hit],
+		[start(1), ['move assist, move 1 1', 'move gravity, move 1 1'], ['move assist, move 1 1', 'move seismictoss 1, move 1 2'], ['move assist, move 1 1', 'move seismictoss 1, move 1 2']], [/\|cant\|p1a: Mew\|move: Gravity\|(Splash|High Jump Kick)/]);
+}
+game('7 doubles', 'a bounced Parting Shot under Throat Chop', [mon('Mew', 'Synchronize', ['Magic Coat', 'Splash']), hit], [mon('Weavile', 'Pressure', ['Throat Chop', 'Seismic Toss'], { evs: { atk: 0, spe: 252 } }), mon('Silvally', 'RKS System', ['Parting Shot', 'Tackle']), hit],
+	[start(1), ['move splash, move 1 1', 'move throatchop 1, move tackle 2'], ['move magiccoat, move 1 1', 'move seismictoss 1, move partingshot 1'], ['move magiccoat, move 1 1', 'move seismictoss 1, move 1 1']], ['|cant|p1a: Mew|move: Throat Chop']);
 
 module.exports = cases;
