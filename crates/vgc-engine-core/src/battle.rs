@@ -6161,7 +6161,10 @@ self.trigger_emergency_exits();
                 let live = self.ps_action_live & (1 << (side as usize * 2 + slot)) != 0;
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || live) else { continue };
                 if current_ability(m) == A::FRIENDGUARD {
-                    push(&mut h, (0, self.ps_speed(side, slot).unwrap_or(0), 7));
+                    // At 0 HP and not yet fainted it keeps its cached Speed.
+                    let i = self.side(side).active[slot] as usize;
+                    let cached = self.ps_speed_cache[side as usize].get(i).copied().filter(|_| live);
+                    push(&mut h, (0, cached.or(self.ps_speed(side, slot)).unwrap_or(0), 7));
                 }
             }
         }
