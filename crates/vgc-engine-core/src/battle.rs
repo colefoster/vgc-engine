@@ -8364,6 +8364,13 @@ self.trigger_emergency_exits();
             // Round chain marker — also 1-turn. PS clears at end of
             // turn so the next turn's first Round is back to 60 BP.
             side.conditions.round_used_this_turn = false;
+            // Roost's volatile ends in the residual (duration 1, data/moves.ts roost):
+            // the user is off the ground again for the next request's trapping checks.
+            for &i in side.active.iter() {
+                if let Some(m) = side.team.get_mut(i as usize) {
+                    m.volatiles.remove(crate::pokemon::VolatileKind::Roost);
+                }
+            }
         }
         // 5. Weather + Trick Room timers (battle-wide). The weather's last
         //    turn already ended it in `eot_weather_chip`. One set during the
