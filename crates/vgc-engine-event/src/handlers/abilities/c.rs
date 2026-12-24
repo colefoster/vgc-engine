@@ -37,3 +37,8 @@ pub fn clearbody_try_boost(b: &mut Battle, a: &Args) -> Val {
     }
     Val::B(x)
 }
+//= d390703f ability:cloudnine.onSwitchIn
+pub fn cloudnine_switch_in(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-ability|{}|Cloud Nine", b.nm(a.target));
+    super::a::airlock_start(b, a)
+}

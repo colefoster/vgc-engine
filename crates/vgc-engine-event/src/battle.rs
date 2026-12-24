@@ -455,7 +455,7 @@ impl Battle {
             return;
         }
         let mut sorted = 0;
-        let mut next = [0u8; 64];
+        let mut next = [0u8; 96];
         while sorted + 1 < l.len() {
             next[0] = sorted as u8;
             let mut n = 1;

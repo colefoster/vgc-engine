@@ -93,6 +93,15 @@ function claims() {
 	return out;
 }
 
+/** Helpers that act differently by generation, from the table in docs/all-gens/gen-branches.md: [name, note]. */
+function helpers() {
+	const doc = fs.readFileSync(path.join(CLAIMS, '../gen-branches.md'), 'utf8');
+	const table = doc.slice(doc.indexOf('| helper | differs'), doc.indexOf('### The hashes'));
+	return table.split('\n').map(l => /^\| `(\w+)` \| ([^|]+) \| ([^|]+) \|/.exec(l)).filter(Boolean).map(m => [m[1], `${m[1]} differs between gens ${m[2]}: ${m[3]}`]);
+}
+/** A line for each helper the source calls whose behaviour the hash does not cover. */
+const warnings = (src, gens) => (gens.length < 2 ? [] : helpers().filter(([h]) => new RegExp(`\\.${h}\\(`).test(src)).map(([, note]) => note));
+
 const snake = s => s.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
 /** `<effect>_<event>`, with `_gN` when a later generation has another version. */
 function fnName(user, gens, taken) {
@@ -139,14 +148,14 @@ function run(hashes, { has, val, arg, PS, CRATE }) {
 	for (const r of picked.sort((a, b) => Math.max(...b.gens) - Math.max(...a.gens))) {
 		const { at, table } = r.loc;
 		if (has('--show')) {
-			console.log(`// ${r.hash}  ${r.users.join(' ')}\n// gens ${range(r.gens)}  ${at}  ${r.done ? `ported: ${r.done}` : `to port in ${home(r.users[0], table)}`}\n${r.src}\n`);
+			console.log(`// ${r.hash}  ${r.users.join(' ')}\n// gens ${range(r.gens)}  ${at}  ${r.done ? `ported: ${r.done}` : `to port in ${home(r.users[0], table)}`}\n${warnings(r.src, r.gens).map(w => `// note: ${w}\n`).join('')}${r.src}\n`);
 			continue;
 		}
 		if (r.done) continue;
 		let name = fnName(r.users[0], r.gens, false);
 		if (used.has(name)) name = fnName(r.users[0], r.gens, true);
 		used.add(name);
-		console.log(`// ---- ${home(r.users[0], table)}  (${at}, gens ${range(r.gens)})\n${r.src.split('\n').map(l => `// ${l}`).join('\n')}\n//= ${r.hash} ${r.users[0]}${r.users.length > 1 ? ` +${r.users.length - 1}` : ''}\npub fn ${name}(b: &mut Battle, a: &Args) -> Val {\n    Val::U\n}\n`);
+		console.log(`// ---- ${home(r.users[0], table)}  (${at}, gens ${range(r.gens)})\n${r.src.split('\n').map(l => `// ${l}`).join('\n')}\n${warnings(r.src, r.gens).map(w => `// note: ${w}\n`).join('')}//= ${r.hash} ${r.users[0]}${r.users.length > 1 ? ` +${r.users.length - 1}` : ''}\npub fn ${name}(b: &mut Battle, a: &Args) -> Val {\n    Val::U\n}\n`);
 	}
 }
 

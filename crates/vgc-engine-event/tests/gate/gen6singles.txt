@@ -1,0 +1,16 @@
+# gen6singles|gate|57 8/54
+ef942559 ">start {\"formatid\":\"gen6anythinggoes\",\"seed\":\"sodium,1650089ddec7e7cb1232fa6e8c2238e8\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Milotic||WhiteHerb|Competitive|Snore,MagicCoat,DoubleEdge,PsychUp|Calm|189,,69,,252,|M|28,10,18,19,6,10|||]Budew||FlameOrb|LeafGuard|WorrySeed,NaturePower,SwordsDance,Synthesis|Adamant|223,93,,93,84,17||||73|]Totodile||RedOrb|Torrent|PowerUpPunch,Block,ScaryFace,SwordsDance|Bashful|81,,164,13,,252|M||||]Sharpedo||Houndoominite|RoughSkin|Torment,NaturalGift,Earthquake,Substitute|Hardy|,34,,129,,|M||||]Venusaur||DuskBall|Chlorophyll|SleepTalk,Protect,Substitute,SecretPower|Sassy|82,41,38,72,112,165|M|18,20,8,6,2,30||35|220]Aggron||Venusaurite|Sturdy|GigaImpact,Screech,MagnetRise,Rollout|Mild|112,,82,190,126,|F||S||\"}"
+4d715365 ">player p2 {\"name\":\"Player 2\",\"team\":\"Kyurem||Pidgeotite|Pressure|Psychic,EarthPower,HoneClaws,DragonBreath|Naive|71,59,224,54,,102|N|2,13,15,18,29,5|||145]Deino||CharizarditeY|Hustle|Screech,DoubleHit,Strength,Frustration|Hardy|,,,,68,|M|2,19,28,17,18,27||86|]Latios||SoulDew|Levitate|LastResort,RainDance,NaturalGift,Reflect|Brave|,95,111,252,52,|M||||]Sawk||Sceptilite|MoldBreaker|Bulldoze,ThunderPunch,CloseCombat,RockTomb|Quirky|,,81,177,,252|M|||50|243]Jigglypuff||LuxuryBall|FriendGuard|Endeavor,HyperVoice,DoubleSlap,Incinerate|Relaxed|,134,169,185,,22||||58|35]Omastar||Mawilite|ShellArmor|AuroraBeam,Leer,StealthRock,WaterPulse|Quirky|114,,31,99,32,|F|23,5,7,16,13,19|||\"}"
+811c9dc5 ">p1 team 416235"
+4b64292c ">p2 team 165243"
+811c9dc5 ">p1 move 4"
+9c97ca9e ">p2 move 4"
+811c9dc5 ">p1 move 1"
+# gen6singles|gate|12 6/91
+ef942559 ">start {\"formatid\":\"gen6anythinggoes\",\"seed\":\"sodium,a6adaee448c33c852dcaed567a81acf3\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Pikachu|PikachuPopStar|RareBone|LightningRod|SignalBeam,Toxic,GrassKnot,ThunderShock|Adamant|,24,,41,193,252|F||||232]Larvesta||Alakazite|FlameBody|CalmMind,LightScreen,FlareBlitz,HeatWave|Naive|,,,24,,||14,,,9,,||47|]Xerneas||EnigmaBerry|FairyAura|Geomancy,ZenHeadbutt,Round,SecretPower|Timid|,171,,87,,252|N||S||156]Hawlucha||ScopeLens|Unburden|Torment,Frustration,FeatherDance,FocusPunch|Gentle|252,122,,,73,63||16,24,1,4,26,0|||]Raichu||Tyranitarite|Static|PlayNice,RockSmash,Mimic,HyperBeam|Sassy|6,,,,252,252|F|,,,0,10,|||]Furret||BigRoot|RunAway|Headbutt,Foresight,Return,Slash|Adamant|111,,,252,94,53||20,18,1,12,28,21|||\"}"
+1fb062e3 ">player p2 {\"name\":\"Player 2\",\"team\":\"Gogoat||SpookyPlate|SapSipper|WildCharge,Tackle,TakeDown,WorrySeed|Gentle|164,,50,,189,107|M|,,0,,,|||]Elgyem||DampRock|Analytic|Thief,Trick,Recycle,MiracleEye|Timid|252,,40,64,154,|F||||]Boldore||Alakazite|Sturdy|Facade,Magnitude,WideGuard,Curse|Modest|21,66,,,,252|F||||]Meganium||IapapaBerry|Overgrow|Swagger,NaturePower,AncientPower,Attract|Lonely|,185,252,73,,|M||||]Whimsicott||PowerLens|Chlorophyll|Charm,Psychic,Tickle,NaturePower|Sassy|56,123,,16,63,252|M||||110]Delibird||WiseGlasses|Insomnia|Bestow,Return,SeedBomb,FutureSight|Hardy|252,12,106,110,24,6||,,,,26,|||\"}"
+811c9dc5 ">p2 team 416253"
+411eb82f ">p1 team 135642"
+811c9dc5 ">p1 move thundershock"

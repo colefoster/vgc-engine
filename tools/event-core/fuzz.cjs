@@ -12,10 +12,9 @@ const { fork, spawn } = require('child_process');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const DIST = process.env.PS_DIST || require('path').join(__dirname, '../../../ps-pin/dist/sim');
 const VGC = path.resolve(arg('vgc', 'target/debug/vgc'));
-const FORMAT = arg('format', 'gen4ubers');
 const SWITCH = 0.1;
 
-async function play(seed) {
+async function play(seed, FORMAT = arg('format', 'gen4ubers')) {
 	const { BattleStream, getPlayerStreams, Dex, PRNG } = require(DIST);
 	const { RandomPlayerAI } = require(DIST + '/tools/random-player-ai');
 	const pool = require('./pool.cjs');
@@ -44,10 +43,11 @@ async function play(seed) {
 	const bs = new BattleStream();
 	const out = [];
 	const input = [];
+	const segments = [];
 	const push = bs.push.bind(bs);
-	bs.push = c => { out.push(c); push(c); };
+	bs.push = c => { out.push(c); segments[segments.length - 1].push(c); push(c); };
 	const write = bs.write.bind(bs);
-	bs.write = c => { input.push(c); return write(c); };
+	bs.write = c => { input.push(c); segments.push([]); return write(c); };
 	const streams = getPlayerStreams(bs);
 	const n = () => rng.random(0x100000000).toString(16).padStart(8, '0');
 	const ai = ['p1', 'p2'].map(p => new RandomPlayerAI(streams[p], { move: 1 - SWITCH, seed: `sodium,${n()}${n()}${n()}${n()}` }));
@@ -56,7 +56,7 @@ async function play(seed) {
 	const bseed = `sodium,${n()}${n()}${n()}${n()}`;
 	void streams.omniscient.write(`>start ${JSON.stringify({ formatid: FORMAT, seed: bseed })}\n>player p1 ${JSON.stringify({ name: 'Alpha', team: team() })}\n>player p2 ${JSON.stringify({ name: 'Beta', team: team() })}`);
 	await eat;
-	return { input: input.map(c => c.endsWith('\n') ? c : c + '\n'), out };
+	return { input: input.map(c => c.endsWith('\n') ? c : c + '\n'), out, segments };
 }
 
 function ours(input) {
@@ -120,7 +120,11 @@ async function one(seed) {
 		at: i, a, b, input: g.input, err: v.err };
 }
 
-if (process.argv[2] === 'child') {
+module.exports = { play };
+
+if (require.main !== module) {
+	// gate.cjs wants play() only.
+} else if (process.argv[2] === 'child') {
 	process.on('message', async s => { process.send(await one(s)); });
 } else {
 	(async () => {

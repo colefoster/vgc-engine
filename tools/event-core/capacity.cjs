@@ -16,7 +16,7 @@ const ROWS = val('--rows', [1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}single
 const LIMITS = {
 	'volatiles on one Pokemon': 16, 'active Pokemon with volatiles, both sides': 6, 'conditions on one side': 12, 'conditions on one slot': 3,
 	'field conditions': 8, 'action queue': 16, 'handlers of one event': 48, 'handlers of one field event': 96, 'moves in use at once': 8,
-	'live secondaries of one move': 3, 'choices of one side': 6, 'attackers of one Pokemon': 8,
+	'live secondaries of one move': 3, 'choices of one side': 6, 'attackers of one Pokemon': 12,
 };
 
 if (!process.send) {

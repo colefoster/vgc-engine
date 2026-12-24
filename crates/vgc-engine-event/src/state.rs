@@ -213,7 +213,7 @@ pub struct Pokemon {
     pub hurt_this_turn: i16,
     pub last_damage: i32,
     /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`.
-    pub attacked_by: [Attacker; 8],
+    pub attacked_by: [Attacker; 12],
     pub n_attacked: u8,
     pub times_attacked: u8,
     pub active_turns: u16,
