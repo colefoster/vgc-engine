@@ -15218,7 +15218,16 @@ self.trigger_emergency_exits();
         let (side, slot) = (action.side, action.actor_slot);
         let Some(user) = self.side(side).active_mon(slot as usize) else { return };
         let Some(&move_id) = user.moves.get(move_slot as usize) else { return };
-        if move_id == u16::MAX || !self.moves()[move_id as usize].is_dance || user.move_this_turn_result != crate::pokemon::MoveResult::Succeeded {
+        if move_id == u16::MAX {
+            return;
+        }
+        // battle.activeMove is the called move after Copycat, Metronome or Sleep
+        // Talk (sim/battle-actions.ts runMove).
+        let move_id = match move_id {
+            data::move_id::COPYCAT | data::move_id::METRONOME | data::move_id::SLEEPTALK | data::move_id::MEFIRST if self.last_move_any != u16::MAX => self.last_move_any,
+            id => id,
+        };
+        if !self.moves()[move_id as usize].is_dance || user.move_this_turn_result != crate::pokemon::MoveResult::Succeeded {
             return;
         }
         let n = self.format().active_count();
