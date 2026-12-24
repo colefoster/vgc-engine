@@ -105,6 +105,9 @@ pub fn illusion_end(b: &mut Battle, a: &Args) -> Val {
         b.pm(p).illusion = NONE;
         add!(b, "|replace|{}|{}", b.nm(p), b.updated_details(p, b.p(p).level));
         add!(b, "|-end|{}|Illusion", b.nm(p));
+        if b.format.illusion_level {
+            b.hint("Illusion Level Mod is active, so this Pok\u{e9}mon's true level was hidden.", true, NONE);
+        }
     }
     Val::U
 }

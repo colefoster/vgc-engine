@@ -133,7 +133,8 @@ impl Battle {
             let (a, b) = self.health(p);
             let ill = self.p(p).illusion;
             // Without the Illusion Level Mod the disguise has the holder's level.
-            let (n, d) = (self.nm(p), if ill != NONE { self.updated_details(ill, self.p(p).level) } else { self.details(p) });
+            let level = self.p(if self.format.illusion_level && ill != NONE { ill } else { p }).level;
+            let (n, d) = (self.nm(p), if ill != NONE { self.updated_details(ill, level) } else { self.details(p) });
             self.split(self.p(p).side, format!("{head}|{n}|{d}|{a}{tail}"), format!("{head}|{n}|{d}|{b}{tail}"));
         }
     }

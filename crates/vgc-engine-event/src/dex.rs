@@ -413,6 +413,8 @@ pub struct FormatData {
     pub percentages: bool,
     pub endless: bool,
     pub hackmons: bool,
+    /// Illusion Level Mod: a disguise has the level of the Pokemon it shows.
+    pub illusion_level: bool,
     /// Dynamax Clause and Mega Rayquaza Clause.
     pub no_dynamax: bool,
     pub no_mega_rayquaza: bool,
@@ -891,6 +893,7 @@ fn build(v: &Value) -> Dex {
         percentages: one(&f["pct"]),
         endless: one(&f["ebc"]),
         hackmons: one(&f["hack"]),
+        illusion_level: one(&f["illv"]),
         no_dynamax: one(&f["nodmax"]),
         no_mega_rayquaza: one(&f["nomray"]),
         banned_abilities: f["noab"].as_array().into_iter().flatten().filter_map(|a| abil.get(a.as_str()?).copied()).collect(),

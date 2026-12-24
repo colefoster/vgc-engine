@@ -168,7 +168,7 @@ function formats(g, d) {
 	const rows = ROWS.filter(r => r.format.startsWith(`gen${g}`)).map(r => r.format);
 	const all = Dex.formats.all().filter(f => !rows.includes(f.id));
 	for (const [id, f] of [...rows.map(r => [r, Dex.formats.get(r, true)]), ...all.map(f => [f.id, f])]) {
-		if (f.effectType !== 'Format' || f.mod !== `gen${g}` || f.team) continue;
+		if (f.effectType !== 'Format' || f.mod !== `gen${g}` ) continue;
 		if (!['singles', 'doubles'].includes(f.gameType || 'singles')) continue;
 		const dex = Dex.forFormat(f);
 		const team = Teams.pack(SPECIES.map(n => ({ name: '', species: n, item: '', ability: Object.values(dex.species.get(n).abilities)[0], moves: ['tackle'], nature: 'Hardy', gender: '', evs: {}, ivs: {}, level: 100 })));
@@ -211,6 +211,7 @@ function formats(g, d) {
 		put(o, 'ebc', rt.has('endlessbattleclause') && 1);
 		put(o, 'noab', [...rt.keys()].filter(k => k.startsWith('-ability:')).map(k => k.slice(9)).filter(k => k !== 'noability'));
 		put(o, 'hack', (rt.has('+hackmons') || !rt.has('obtainableabilities')) && 1);
+		put(o, 'illv', rt.has('illusionlevelmod') && 1);
 		put(o, 'nodmax', rt.has('dynamaxclause') && 1);
 		put(o, 'nomray', rt.has('megarayquazaclause') && 1);
 		out.push(o);
