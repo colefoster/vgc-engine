@@ -13968,9 +13968,6 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_loop_hits = self.ps_loop_hits.max(1);
-                    if self.ps_inline_hit_updates {
-                        self.ps_hit_update();
-                    }
                 }
                 // The OHKO hit's `-damage`, then (after the loop's faints)
                 // `-ohko` (data/mods/champions/scripts.ts:570).
@@ -14007,9 +14004,18 @@ self.trigger_emergency_exits();
                 if disguised {
                     self.damaging_hit_event(tside, tslot, actor_side, actor_slot, move_id, &attacker, false, false, raw_dmg, 0, 0);
                     self.disguise_bust_at(tside, tslot);
+                    #[cfg(feature = "ps-rng")]
+                    if self.rng.is_ps() && self.ps_inline_hit_updates {
+                        self.ps_hit_update();
+                    }
                     continue;
                 }
                 self.damaging_hit_event(tside, tslot, actor_side, actor_slot, move_id, &attacker, false, false, capped, capped, capped);
+                // The hit's eachEvent('Update'), after its DamagingHit (hitStepMoveHitLoop).
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() && self.ps_inline_hit_updates {
+                    self.ps_hit_update();
+                }
                 self.apply_reactive_switch_items(tside, tslot, actor_side, actor_slot, false, capped, move_id, false);
                 continue;
             }
