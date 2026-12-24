@@ -27487,7 +27487,15 @@ self.trigger_emergency_exits();
                 let base = m.transform_base.map_or(m.species_id, |t| t.species_id);
                 m.effective_ability_id() == data::ability_id::POISONPUPPETEER && data::SPECIES[base as usize].num == 1025
             });
-        let puppeteer_first = puppeteer && self.handler_speed(source_side, source_slot) > self.handler_speed(side, slot);
+        let (own, theirs) = (self.handler_speed(side, slot), self.handler_speed(source_side, source_slot.min(1)));
+        let puppeteer_first = puppeteer && theirs > own;
+        #[cfg(feature = "ps-rng")]
+        let puppeteer_first = puppeteer_first
+            || (puppeteer
+                && theirs == own
+                && self.rng.is_ps()
+                && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::SYNCHRONIZE)
+                && self.rng.ps_random_range("shuffle", 0, 2) == 1);
         if puppeteer_first {
             self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
         }
