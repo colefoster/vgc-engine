@@ -18158,7 +18158,8 @@ self.trigger_emergency_exits();
                             pmon!(self, "-activate", opp2, ts, "|move: Protect");
                         } else {
                             // The move's own onTryImmunity answers first, with no hint.
-                            if !self.own_immunity_before_prankster(move_id, m.slug, actor_side, actor_slot, opp2, ts)
+                            if !(m.is_powder && self.target_is_powder_immune(opp2, ts))
+                                && !self.own_immunity_before_prankster(move_id, m.slug, actor_side, actor_slot, opp2, ts)
                                 && !prankster_immunity_is_known(m.slug, self.side(opp2).active_mon(ts as usize))
                             {
                                 self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
