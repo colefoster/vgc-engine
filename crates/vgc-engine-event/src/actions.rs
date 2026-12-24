@@ -517,7 +517,7 @@ impl Battle {
         }
         Val::T
     }
-    fn no_target(&mut self, p: P) {
+    pub fn no_target(&mut self, p: P) {
         self.attr_last_move("[notarget]");
         add!(self, "|{}|{}", if self.gen_ >= 5 { "-fail" } else { "-notarget" }, self.nm(p));
     }
@@ -595,11 +595,17 @@ impl Battle {
         if !did && !failed {
             self.pm(p).move_this_turn_result = Tri::Null;
         }
-        if self.m(m).spread_hit && self.log.is_some() {
-            let l: Vec<String> = t.list().iter().map(|&x| format!("p{}{}", self.p(x).side + 1, (b'a' + self.p(x).position) as char)).collect();
-            self.attr_last_move(&format!("[spread] {}", l.join(",")));
+        if self.m(m).spread_hit {
+            self.attr_spread(&t);
         }
         did
+    }
+    /// `attrLastMove('[spread] ...')` with the slots of those hit.
+    pub fn attr_spread(&mut self, hit: &Mons) {
+        if self.log.is_some() {
+            let l: Vec<String> = hit.list().iter().map(|&x| format!("p{}{}", self.p(x).side + 1, (b'a' + self.p(x).position) as char)).collect();
+            self.attr_last_move(&format!("[spread] {}", l.join(",")));
+        }
     }
     /// Dragon Darts that miss one of two foes both go to the other: no message, and no smart target any more.
     pub fn no_longer_smart(&mut self, m: u8) -> bool {
