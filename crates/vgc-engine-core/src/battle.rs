@@ -28364,8 +28364,17 @@ self.trigger_emergency_exits();
                 }
             }
             let zero_held = held.is_some();
-            if !zero_held && lowered > 1 && reacts {
-                held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered, "|-unboost|"));
+            if !zero_held && reacts && self.plog() {
+                // A stat already at -6 prints its own `0` line, in table order.
+                held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered + 1, "|-unboost|"));
+                if held.as_ref().is_some_and(|h| !h.iter().any(|x| x.ends_with("|0"))) {
+                    for line in held.take().unwrap_or_default() {
+                        self.p_push(line);
+                    }
+                }
+                if held.is_none() && lowered > 1 {
+                    held = self.protocol.log_mut().and_then(|l| l.pop_tail_lines(lowered, "|-unboost|"));
+                }
             }
             let deferred = reacts && r_delta < 0 && first < r;
             if deferred {
@@ -28380,6 +28389,11 @@ self.trigger_emergency_exits();
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.boosts[r] = (m.boosts[r] + r_delta).max(-6);
                     }
+                }
+                while !zero_held && held.as_ref().and_then(|h| h.get(li)).is_some_and(|x| x.ends_with("|0")) {
+                    let line = held.as_ref().map(|h| h[li].clone()).unwrap_or_default();
+                    self.p_push(line);
+                    li += 1;
                 }
                 if let Some(line) = held.as_ref().and_then(|h| h.get(li)) {
                     let line = line.clone();
