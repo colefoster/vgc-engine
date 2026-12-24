@@ -31394,7 +31394,7 @@ self.trigger_emergency_exits();
                             // (data/moves.ts gravity condition).
                             let mut applies = false;
                             let mut cancel = false;
-                            if let Some(mon) = self.side_mut(side).active_mon_mut(s as usize) {
+                            if let Some(mon) = self.side_mut(side).active_mon_mut(s as usize).filter(|m| m.is_alive()) {
                                 if matches!(mon.semi_invuln, 3 | 4) {
                                     applies = true;
                                     cancel = true;
