@@ -12164,6 +12164,8 @@ self.trigger_emergency_exits();
         }
 
         self.disguise_hit_this_move = false;
+        // The last move's, which this one's redirection must not read.
+        self.grass_before_protean = None;
         // An Update volatile that ended counts for its own Update only.
         #[cfg(feature = "ps-rng")]
         {
