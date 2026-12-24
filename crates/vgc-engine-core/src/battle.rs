@@ -33679,7 +33679,10 @@ self.trigger_emergency_exits();
                 }
                 // memento's boosts in one boost(): Hyper Cutter and co print first
                 // (data/abilities.ts hypercutter onTryBoost).
-                self.p_drop_blocked(ts, tslot, &[0, 2]);
+                let breaks = self.move_breaks_mold(actor_side, actor_slot);
+                if self.side(ts).active_mon(tslot as usize).is_some_and(|t| [0, 2].into_iter().any(|i| crate::ability::blocks_move_stat_drop(t, breaks, i))) {
+                    self.p_drop_blocked(ts, tslot, &[0, 2]);
+                }
                 let mut buf = [(0u8, 0i8); 2];
                 let mut k = 0usize;
                 for (idx, delta) in [(0u8, -2i8), (2, -2)] {
