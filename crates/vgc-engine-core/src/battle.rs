@@ -4982,6 +4982,19 @@ self.trigger_emergency_exits();
         self.ps_update_volatile_ties();
     }
 
+    /// eachEvent('Update') sorts the actives before any onUpdate: a berry whose
+    /// onEat rolls (Starf Berry, a disliked Figy Berry) comes after that draw
+    /// (sim/battle.ts eachEvent). A windowed move orders the two by phase instead.
+    #[cfg(feature = "ps-rng")]
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn ps_update_sort_first(&mut self) {
+        if self.ps_update_first == 1 && self.rng.is_ps() && self.ps_inline_hit_updates {
+            self.ps_update_first = 2;
+            self.ps_hit_update();
+        }
+    }
+
     /// A contact punisher (onDamagingHit) took the user to 0 HP inside the hit,
     /// before the hit loop's faintMessages (data/mods/champions/scripts.ts:550).
     /// A windowed move draws its hit Update only after Life Orb, so it can't
@@ -18267,6 +18280,7 @@ self.trigger_emergency_exits();
             // (data/moves.ts fling condition onUpdate), Disguise busts in the
             // holder's (data/abilities.ts disguise onUpdate).
             let (order, k) = self.update_event_order();
+            self.ps_update_first = 1;
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
                 // A spread move's targets each get a pass here, but PS runs one Update
                 // for the hit: its lines follow the holders' Speed order, not the
@@ -18341,7 +18355,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_loop_hits = self.ps_loop_hits.max(hit_idx as u8 + 1);
-            if self.ps_inline_hit_updates {
+            if std::mem::take(&mut self.ps_update_first) != 2 && self.ps_inline_hit_updates {
                 self.ps_hit_update();
             }
             if fling_tie {
@@ -23280,6 +23294,8 @@ self.trigger_emergency_exits();
         if t.volatiles.has(V::Confusion) {
             return;
         }
+        #[cfg(feature = "ps-rng")]
+        self.ps_update_sort_first();
         // The hit loop's Update, after every target of a spread move.
         #[cfg(feature = "ps-rng")]
         if let Some(p) = self.rng.ps_mut() {
