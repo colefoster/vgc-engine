@@ -18764,7 +18764,8 @@ self.trigger_emergency_exits();
             self.p_damage(ctx.tside, ctx.tslot, "");
         }
 
-        if disguised && ctx.tside != ctx.actor_side {
+        let at_other = (ctx.tside, ctx.tslot) != (ctx.actor_side, ctx.actor_slot);
+        if disguised && at_other {
             ctx.drag_target = Some((ctx.tside, ctx.tslot));
         }
 
@@ -18819,10 +18820,10 @@ self.trigger_emergency_exits();
             if res.damage_dealt == 0 {
                 self.zero_hit_this_move = true;
             }
-            // Record the real-hit foe slot for Dragon Tail / Circle
+            // Record the mon really hit, a partner too, for Dragon Tail / Circle
             // Throw phazing (a Substitute absorb never reaches this
             // branch, so a subbed mon stays None and is not phazed).
-            if ctx.tside != ctx.actor_side {
+            if at_other {
                 ctx.drag_target = Some((ctx.tside, ctx.tslot));
             }
 
