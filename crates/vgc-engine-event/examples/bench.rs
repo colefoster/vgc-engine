@@ -88,6 +88,9 @@ fn pick(b: &mut Battle, s: u8, r: &mut Rnd) {
     if side.req == Req::None {
         return;
     }
+    if side.req == Req::TeamPreview {
+        return b.choose_team(s, "").expect("the team as it is");
+    }
     let n = side.n_pokemon as usize;
     if side.req == Req::Switch || r.n(10) == 0 {
         // A random Pokemon that can come in; when it is refused (trapped), a move.
