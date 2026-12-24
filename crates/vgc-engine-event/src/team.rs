@@ -47,6 +47,8 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         active_pokemon: NONE,
         active_target: NONE,
         last_move: 0,
+        last_move_base: 0,
+        last_move_z: false,
         last_successful_move: 0,
         effect_order: 0,
         serial: 0,

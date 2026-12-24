@@ -85,7 +85,7 @@ fn use_move_inner(b: &mut Battle, m: u8, p: P, target: Option<P>, source: Fx) ->
         source = b.effect;
     }
     let id = b.m(m).id;
-    b.pm(p).last_move_used = id;
+    b.set_last_used(p, m);
     if b.active_move != NOMV {
         b.mm(m).prio = b.m(b.active_move).prio;
     }
