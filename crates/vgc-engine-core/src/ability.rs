@@ -439,6 +439,11 @@ fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, slot: u8) {
 /// `sample` (data/abilities.ts:5138-5143), so it changes both the pick and
 /// the draw's span. Bulbapedia:
 /// <https://bulbapedia.bulbagarden.net/wiki/Trace_(Ability)>.
+#[cfg(feature = "ps-rng")]
+pub(crate) fn traceable(ability_id: u16) -> bool {
+    ability_id != u16::MAX && ability_id != data::ability_id::NOABILITY && !is_untraceable_ability(ability_id)
+}
+
 fn is_untraceable_ability(ability_id: u16) -> bool {
     matches!(
         ability_id,

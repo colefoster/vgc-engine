@@ -5531,8 +5531,9 @@ self.trigger_emergency_exits();
     /// (:550), so getAllActive still includes it, on its cached Speed.
     #[cfg(feature = "ps-rng")]
     #[track_caller]
-    fn ps_hit_update(&mut self) {
+    fn ps_hit_update(&mut self) -> ([(SideRef, u8); 4], usize) {
         let mut keys = [0i64; 4];
+        let mut order = [(SideRef::P1, 0u8); 4];
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) {
@@ -5552,14 +5553,21 @@ self.trigger_emergency_exits();
                     None
                 };
                 if let Some(k) = key {
-                    keys[n] = k;
+                    keys[n] = -k;
+                    order[n] = (side, slot as u8);
                     n += 1;
                 }
             }
         }
-        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
-        let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+        crate::order::ps_speed_sort(&mut keys[..n], &mut order[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+        // A Trace the hit took to 0 HP is not `fainted` yet and samples too.
+        for &(side, slot) in &order[..n] {
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp == 0 && m.ability_id == data::ability_id::TRACE) {
+                self.trace_at_zero_hp(side, slot);
+            }
+        }
         self.ps_update_volatile_ties();
+        (order, n)
     }
 
     /// eachEvent('Update') sorts the actives before any onUpdate: a berry whose
@@ -8408,6 +8416,25 @@ self.trigger_emergency_exits();
         let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
         if self.p1.any_active(trace) || self.p2.any_active(trace) {
             self.trace_updates_cold(unstarted);
+        }
+    }
+
+    /// The sample a Trace holder at 0 HP still draws for beside a Gulp Missile
+    /// (data/abilities.ts trace onUpdate).
+    #[cfg(feature = "ps-rng")]
+    #[cold]
+    #[inline(never)]
+    fn trace_at_zero_hp(&mut self, side: SideRef, slot: u8) {
+        use crate::ability::current_ability;
+        let gulp = |m: &Pokemon| m.is_alive() && current_ability(m) == data::ability_id::GULPMISSILE;
+        let seeking = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            current_ability(m) == data::ability_id::TRACE && !m.ability_suppressed && !crate::ability::has_ability_shield(m)
+        });
+        if seeking && !self.trace_later && self.side(side.opposing()).any_active(gulp) {
+            let n = (0..self.format().active_count())
+                .filter(|&s| self.side(side.opposing()).active_mon(s).is_some_and(|m| m.is_alive() && crate::ability::traceable(current_ability(m))))
+                .count() as u32;
+            let _ = self.rng.ps_random_range("sample", 0, n);
         }
     }
 
@@ -19749,10 +19776,14 @@ self.trigger_emergency_exits();
             // and Life Orb. Fling's volatile drops the item in the user's turn
             // (data/moves.ts fling condition onUpdate), Disguise busts in the
             // holder's (data/abilities.ts disguise onUpdate).
-            let (order, k) = self.update_event_order();
+            #[allow(unused_mut)]
+            let (mut order, mut k) = self.update_event_order();
+            // eachEvent sorts before any handler, equal Speeds by its shuffle
+            // (sim/battle.ts eachEvent). A windowed move draws its sort later.
             #[cfg(feature = "ps-rng")]
-            {
-                self.ps_update_first = self.rng.is_ps() as u8;
+            if self.rng.is_ps() && self.ps_inline_hit_updates {
+                self.ps_update_first = 2;
+                (order, k) = self.ps_hit_update();
             }
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
                 // A spread move's targets each get a pass here, but PS runs one Update
