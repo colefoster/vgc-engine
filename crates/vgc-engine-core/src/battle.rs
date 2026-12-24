@@ -12903,7 +12903,8 @@ self.trigger_emergency_exits();
             // getMoveTargets' RedirectTarget: Follow Me / Rage Powder take the
             // future move's slot (sim/pokemon.ts getMoveTargets).
             let r = self.resolve_targets(actor_side, actor_slot, move_id, &attacker, m, TargetBuf::single((opp, tslot)));
-            let tslot = if r.len() == 1 && r[0].0 == opp { r[0].1 } else { tslot };
+            // A move aimed at the user's own partner is drawn too.
+            let (opp, tslot) = if r.len() == 1 { (r[0].0, r[0].1) } else { (opp, tslot) };
             // Fail if a future move already pends on the target slot.
             if self.future_pending[opp as usize][tslot as usize].is_none() {
                 let src_idx = self.side(actor_side).active[actor_slot as usize];
