@@ -718,7 +718,16 @@ fn hp_berries_on_update(
         }
         battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
         if n > 0 {
+            // The hit loop's Update, after every target of a spread move.
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = rng.ps_mut() {
+                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+            }
             let chosen = cands[rng.range(n as u32) as usize];
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = rng.ps_mut() {
+                p.window_force_phase(None);
+            }
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             let n = 2 * ripened(battle, side, slot);
             battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);

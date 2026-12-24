@@ -23186,12 +23186,21 @@ self.trigger_emergency_exits();
         if t.volatiles.has(V::Confusion) {
             return;
         }
+        // The hit loop's Update, after every target of a spread move.
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+        }
         #[cfg(feature = "ps-rng")]
         self.ps_try_add_volatile_ties((side, slot), (side, slot));
+        let dur = if vetoed { 0 } else { 2 + self.rng.range(4) };
+        #[cfg(feature = "ps-rng")]
+        if let Some(p) = self.rng.ps_mut() {
+            p.window_force_phase(None);
+        }
         if vetoed {
             return;
         }
-        let dur = 2 + self.rng.range(4);
         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
             let _ = t.volatiles.add(crate::pokemon::Volatile { kind: V::Confusion, turns_remaining: 0, payload: dur });
         }
