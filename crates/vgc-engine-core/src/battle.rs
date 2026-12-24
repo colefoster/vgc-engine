@@ -11926,7 +11926,7 @@ self.trigger_emergency_exits();
                 self.effective_weather_for(ts, tslot) == crate::weather::Weather::Rain
             };
         if move_id == data::move_id::ROLLOUT && !self.champions {
-            self.start_rollout(actor_side, actor_slot, move_id);
+            self.start_rollout(actor_side, actor_slot, move_id, if called { ps_pick.or(target) } else { None });
         }
         // Metronome's volatile onTryMove (data/items.ts metronome): `skip_pp_deduct`
         // is a two-turn move's release, when `twoturnmove` is still up.
