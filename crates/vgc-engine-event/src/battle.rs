@@ -184,6 +184,8 @@ pub struct Battle {
     pub mask: u128,
     /// The same for each active Pokemon alone, by `side * 2 + position`.
     pub poke_mask: [u128; 4],
+    /// Events that reach a handler when their target is the Pokemon at `side * 2 + position`, whatever their source.
+    pub reach: [u128; 4],
     pub mask_dirty: bool,
     /// Requests are new since they were last sent.
     pub new_requests: bool,
@@ -321,34 +323,53 @@ impl Battle {
             let d = self.dex;
             let mut m = 0u128;
             let mut each = [0u128; 4];
+            let (mut reach, mut all) = ([0u128; 4], 0u128);
+            let mut add = |e: &EffData| {
+                m |= e.mask;
+                all |= e.on;
+            };
             for s in self.field.pseudo.list() {
-                m |= d.eff(pseudo_eff(s.id)).mask;
+                add(d.eff(pseudo_eff(s.id)));
             }
-            m |= d.conds[self.field.weather as usize].mask | d.conds[self.field.terrain as usize].mask;
+            add(&d.conds[self.field.weather as usize]);
+            add(&d.conds[self.field.terrain as usize]);
             for (si, s) in self.sides.iter().enumerate() {
                 for c in s.conds.list() {
-                    m |= d.conds[c.id as usize].mask;
+                    let e = &d.conds[c.id as usize];
+                    m |= e.mask;
+                    all |= e.other;
+                    reach[si * 2] |= e.on;
+                    reach[si * 2 + 1] |= e.on;
                 }
                 for (i, &p) in s.active[..self.per_half as usize].iter().enumerate() {
-                    let mut m = 0u128;
-                    for c in s.slot_conds[i].list() {
-                        m |= d.conds[c.id as usize].mask;
-                    }
                     if p == NONE {
                         continue;
                     }
+                    let (mut one, mut on) = (0u128, 0u128);
+                    let mut add = |e: &EffData| {
+                        one |= e.mask;
+                        on |= e.on;
+                        all |= e.other;
+                    };
+                    for c in s.slot_conds[i].list() {
+                        add(&d.conds[c.id as usize]);
+                    }
                     let k = &self.pokes[p as usize];
-                    m |= d.conds[k.status as usize].mask | d.abilities[k.ability as usize].mask;
-                    m |= d.items[k.item as usize].eff.mask | d.species[k.base_species as usize].eff.mask;
+                    add(&d.conds[k.status as usize]);
+                    add(&d.abilities[k.ability as usize]);
+                    add(&d.items[k.item as usize].eff);
+                    add(&d.species[k.base_species as usize].eff);
                     if k.vols != NONE {
                         for v in self.vols[k.vols as usize].list() {
-                            m |= d.conds[v.id as usize].mask;
+                            add(&d.conds[v.id as usize]);
                         }
                     }
-                    each[si * 2 + i] = m;
+                    each[si * 2 + i] = one;
+                    reach[si * 2 + i] |= on;
                 }
             }
             self.poke_mask = each;
+            self.reach = reach.map(|x| x | all);
             self.mask = each.iter().fold(m, |a, x| a | x);
             self.mask_dirty = false;
         }
@@ -747,9 +768,16 @@ impl Battle {
     /// Nothing in play handles this event.
     #[inline(always)]
     fn no_handlers(&mut self, e: u8, target: P, source: P) -> bool {
-        (!is_poke(target) || self.p(target).is_active)
-            && (!is_poke(source) || self.p(source).is_active)
-            && self.refresh_mask() >> e & 1 == 0
+        if is_poke(source) && !self.p(source).is_active {
+            return false;
+        }
+        let mask = self.refresh_mask();
+        if !is_poke(target) {
+            return mask >> e & 1 == 0;
+        }
+        let k = self.p(target);
+        // SwitchIn runs Start handlers too.
+        k.is_active && (mask >> e & 1 == 0 || (e != ev::SWITCH_IN && self.reach[(k.side * 2 + k.position) as usize] >> e & 1 == 0))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -757,9 +785,19 @@ impl Battle {
         &mut self, e: u8, target: P, source: P, fx: Fx, relay: Val, on_effect: bool, fast_exit: bool,
         mut multi: Option<(&[P], &mut [Val])>,
     ) -> Val {
+        // Nearly every event has at most three handlers. Clearing room for all that fit costs more than running them.
+        let few = self.run_event_in::<6>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi);
+        few.unwrap_or_else(|| self.run_event_in::<48>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
+    }
+    /// `None`, with nothing done, when there are more than `N` handlers.
+    #[allow(clippy::too_many_arguments)]
+    fn run_event_in<const N: usize>(
+        &mut self, e: u8, target: P, source: P, fx: Fx, relay: Val, on_effect: bool, fast_exit: bool,
+        multi: &mut Option<(&[P], &mut [Val])>,
+    ) -> Option<Val> {
         let target = if target == NONE { BATTLE } else { target };
         self.refresh_mask();
-        let mut l = Hdls::<48>::new();
+        let mut l = Hdls::<N>::new();
         if on_effect {
             let d = self.dex.eff(fx.e);
             if let Some(h) = d.find(e, pre::ON).filter(|h| h.callable()) {
@@ -767,7 +805,7 @@ impl Battle {
                 l.push(Hdl { hd: h, eff: fx.e, holder: target, order: h.order, prio: h.prio, sub: h.sub, speed, ..NO_HDL });
             }
         }
-        match &multi {
+        match &*multi {
             Some((targets, _)) => {
                 for (i, &t) in targets.iter().enumerate() {
                     let from = l.n;
@@ -780,7 +818,12 @@ impl Battle {
             }
             None => self.find(&mut l, target, e, source),
         }
-        self.fits(!l.full, "overflow: handlers of one event");
+        if l.full {
+            if N < 48 {
+                return None;
+            }
+            self.stop("overflow: handlers of one event");
+        }
         let n = l.n;
         if matches!(e, ev::INVULNERABILITY | ev::TRY_HIT | ev::DAMAGING_HIT | ev::ENTRY_HAZARD) {
             stable_sort(l.list(), |a, b| {
@@ -818,7 +861,7 @@ impl Battle {
         for i in 0..n {
             let h = l.v[i];
             if h.index != 0xFF {
-                if let Some((_, vals)) = &multi {
+                if let Some((_, vals)) = &*multi {
                     let v = vals[h.index as usize];
                     if !v.truthy() && !(matches!(v, Val::N(_)) && e == ev::DAMAGING_HIT) {
                         continue;
@@ -868,7 +911,7 @@ impl Battle {
             if ret != Val::U {
                 relay = ret;
                 if !relay.truthy() || fast_exit {
-                    match &mut multi {
+                    match &mut *multi {
                         Some((_, vals)) if h.index != 0xFF => {
                             vals[h.index as usize] = relay;
                             if vals.iter().all(|v| !v.truthy()) {
@@ -890,7 +933,7 @@ impl Battle {
             }
         }
         self.event = parent;
-        relay
+        Some(relay)
     }
 
     /// `singleEvent(event, effect, state, target, source, sourceEffect, relayVar)`.

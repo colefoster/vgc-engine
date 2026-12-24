@@ -88,6 +88,9 @@ pub struct EffData {
     pub exists: bool,
     /// Bit per event: some handler (any prefix) exists.
     pub mask: u128,
+    /// The same for `on` handlers that run something, and for ally, foe, source and any handlers that do.
+    pub on: u128,
+    pub other: u128,
     pub h: Vec<Hd>,
 }
 impl EffData {
@@ -602,6 +605,13 @@ impl Loader {
             };
             let order = h[2].as_u64().filter(|&o| o != 0).map_or(u32::MAX, |o| o as u32);
             e.mask |= 1u128 << (key >> 3);
+            if !matches!(call, Call::Order) {
+                match (key & 7) as u8 {
+                    pre::ON => e.on |= 1 << (key >> 3),
+                    pre::ALLY | pre::FOE | pre::SOURCE | pre::ANY => e.other |= 1 << (key >> 3),
+                    _ => {}
+                }
+            }
             e.h.push(Hd { key, call, order, prio: h[3].as_f64().unwrap_or(0.0) as f32, sub: h[4].as_u64().unwrap_or(0) as u8 });
         }
         e
