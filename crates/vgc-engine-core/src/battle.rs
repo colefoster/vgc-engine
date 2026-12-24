@@ -20628,7 +20628,8 @@ self.trigger_emergency_exits();
         }
         let m = &self.moves()[move_id as usize];
         let Some(source) = self.side(source_side).active_mon(source_slot as usize) else { return };
-        if !crate::damage::move_makes_contact(m, source) {
+        // The flag, whatever Protective Pads say (data/abilities.ts pickpocket).
+        if !crate::damage::contact_flag(m, source) {
             return;
         }
         let holder_ready = self.side(tside).active_mon(tslot as usize).is_some_and(|t| {
