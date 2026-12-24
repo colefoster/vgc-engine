@@ -6061,8 +6061,17 @@ self.trigger_emergency_exits();
         let n_active = self.format().active_count();
         let mut queue = [0i64; 4];
         let mut len = 0usize;
+        // A lead's getStat sees only the leads already in (sim/battle-actions.ts
+        // switchIn sets isActive one at a time).
+        let leads = [self.p1.active, self.p2.active];
+        self.p1.active = [255; 2];
+        self.p2.active = [255; 2];
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n_active {
+                self.side_mut(side).active[slot] = leads[side as usize][slot];
+                // insertChoice's updateSpeed, then resolveAction's getActionSpeed
+                // (sim/battle-queue.ts).
+                self.ps_update_speed(side, slot);
                 self.ps_update_speed(side, slot);
                 let Some(spe) = self.ps_speed(side, slot) else { continue };
                 // comparePriority(new, cur) <= 0  <=>  new.speed >= cur.speed
@@ -6085,6 +6094,7 @@ self.trigger_emergency_exits();
                 len += 1;
             }
         }
+        (self.p1.active, self.p2.active) = (leads[0], leads[1]);
         // runSwitch's speedSort(allActive) (sim/battle-actions.ts:175-184),
         // keeping the permutation: the same draws `ps_active_ties(true, ..)`
         // makes, on PS's own selection sort (its swaps before the shuffle).
