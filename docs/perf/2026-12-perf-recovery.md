@@ -221,6 +221,22 @@ To run it locally on two builds:
 tools/perf/ci_guard.sh path/to/base/perf_bench path/to/head/perf_bench
 ```
 
+## After 0.9.0
+
+The 96 commits between `250c98d2` and 0.9.0 added 5.8% instructions per step, over the guard's 5% limit. Per-action passes had been added for rare mechanics and ran whether or not anything
+needed them. "Skip per-action work that has nothing to do" makes each return early, and makes `Pokemon` a plain copy.
+
+| build | instructions/step |
+|---|---:|
+| `250c98d2`, before the 96 commits | 40,210 |
+| 0.9.0 | 42,541 |
+| after that commit | 36,844 |
+| after the rare cases of 2026-12-24 | @@FINAL@@ |
+
+`perf_bench --battles 1000` under cachegrind, as in CI. That commit gives the same `step_digest` as 0.9.0 for all
+4,050 seeded battles. The rare-case commits change results on purpose
+([2026-12-24-rare-cases.md](../accuracy/2026-12-24-rare-cases.md)).
+
 ## Speed against Pokémon Showdown
 
 Same machine, Showdown `16db150a` (`node tools/perf/ps_bench.js`,
