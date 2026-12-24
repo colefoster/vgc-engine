@@ -332,9 +332,12 @@ impl Battle {
         // Illusion shows the disguise's details at the holder's level (sim/pokemon.ts:544-551).
         let shown = self.p_disguise(side, team_idx);
         let d = self.side(side).team.get(shown as usize).unwrap_or(m);
+        // The disguise's details are read live, a Hangry Morpeko's forme included
+        // (sim/pokemon.ts getDetails: illusion.getUpdatedDetails).
         let species = self
             .protocol
             .log()
+            .filter(|_| shown == team_idx)
             .and_then(|l| l.details_species[side as usize].get(shown as usize).copied())
             .unwrap_or(d.species_id);
         let mut s = String::with_capacity(32);
