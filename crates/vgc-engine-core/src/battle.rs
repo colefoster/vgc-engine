@@ -17578,7 +17578,10 @@ self.trigger_emergency_exits();
                     }
                 }
                 // bugbite / pluck onHit: `-enditem|[from] stealeat`, then the
-                // berry's Eat on the user (data/moves.ts bugbite).
+                // berry's Eat on the user (data/moves.ts bugbite), who can now use Belch.
+                if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
+                    a.ate_berry = true;
+                }
                 if self.plog() {
                     self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
                     let of = self.p_ident(ctx.actor_side, ctx.actor_slot);
