@@ -26700,18 +26700,19 @@ self.trigger_emergency_exits();
             self.ko_boost_triggers(src_side, sl as u8, entry.move_id, 1);
             self.p_key_restore(saved);
         }
-        // The hit loop's faintMessages, then its closing Update: Attract ends once the
+        // The hit loop's faintMessages, then its closing Update: Attract and Syrup Bomb end once the
         // hit took its source (sim/battle-actions.ts hitStepMoveHitLoop, data/moves.ts
         // attract onUpdate), ahead of the source's Life Orb.
         let n = self.format().active_count() as u8;
         if target_up
             && self.side(tside).active_mon(tslot as usize).is_some_and(|m| !m.is_alive())
-            && self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract)
+            && [crate::pokemon::VolatileKind::Attract, crate::pokemon::VolatileKind::SyrupBomb].iter().any(|&v| self.eot_any_active_has_volatile(n, v))
         {
             let saved = self.p_key_save();
             self.p_queue_faint_if_down(tside, tslot);
             self.p_res_after_faints(3, 0, tside, tslot);
             self.attract_update_cold(true);
+            self.syrup_bomb_update(true);
             self.p_key_restore(saved);
         }
         // futuremove onEnd runs the source's Life Orb after the hit, whatever came of it
@@ -28924,7 +28925,7 @@ self.trigger_emergency_exits();
     }
 
     /// syrupbomb onUpdate: it ends once its source has left.
-    fn syrup_bomb_update(&mut self) {
+    fn syrup_bomb_update(&mut self, down_is_gone: bool) {
         use crate::pokemon::VolatileKind as V;
         let n = self.format().active_count() as u8;
         if !self.eot_any_active_has_volatile(n, V::SyrupBomb) {
@@ -28937,7 +28938,7 @@ self.trigger_emergency_exits();
             // `|faint|` has not printed is still there (as for Attract).
             let src_side = (v.payload >> 16) & 1;
             let src_idx = (v.payload & 0xFF) as u8;
-            if !self.octolock_source_active(v.payload) && !self.attract_source_on_field(src_side as u8, src_idx) {
+            if !self.octolock_source_active(v.payload) && (down_is_gone || !self.attract_source_on_field(src_side as u8, src_idx)) {
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                     m.volatiles.remove(V::SyrupBomb);
                 }
@@ -29056,7 +29057,7 @@ self.trigger_emergency_exits();
             self.attract_update_cold(false);
         }
         if present & (1u64 << V::SyrupBomb as u8) != 0 {
-            self.syrup_bomb_update();
+            self.syrup_bomb_update(false);
         }
     }
 
