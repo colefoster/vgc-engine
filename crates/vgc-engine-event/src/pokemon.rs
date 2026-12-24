@@ -1048,6 +1048,12 @@ impl Battle {
             _ => None,
         }
     }
+    /// `moveSlot.move`: Transform adds the type to a copied Hidden Power's name (sim/pokemon.ts:1331).
+    pub fn slot_name(&self, p: P, id: u16) -> String {
+        let k = self.p(p);
+        let name = self.name(Eff::mv(id));
+        if id == mv::HIDDENPOWER && k.transformed { format!("{name} {}", ty::NAMES[k.hp_type as usize]) } else { name.into() }
+    }
     /// `getMoves(lockedMove, restrictData)`; no moves when none can be used.
     pub fn get_moves(&mut self, p: P, locked: Option<u16>, restrict: bool) -> MoveReq {
         let mut r = MoveReq::default();

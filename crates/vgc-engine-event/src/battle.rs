@@ -360,10 +360,11 @@ impl Battle {
         self.mask_dirty = 0xFF;
     }
     /// The effects on one Pokemon changed.
-    #[inline(always)]
+    #[inline]
     pub fn touch_poke(&mut self, p: P) {
+        // A Pokemon that fainted keeps its place.
         let k = self.p(p);
-        if k.is_active {
+        if k.position < self.per_half && self.sides[k.side as usize].active[k.position as usize] == p {
             self.mask_dirty |= 1 << (k.side * 2 + k.position);
         }
     }

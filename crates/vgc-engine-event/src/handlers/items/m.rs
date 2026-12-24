@@ -46,6 +46,6 @@ pub fn mysteryberry_eat(b: &mut Battle, a: &Args) -> Val {
     s.pp = (s.pp + 5).min(s.maxpp);
     let id = s.id;
     k.share_slot(i);
-    add!(b, "|-activate|{}|item: Mystery Berry|{}", b.nm(p), b.name(Eff::mv(id)));
+    add!(b, "|-activate|{}|item: Mystery Berry|{}", b.nm(p), b.slot_name(p, id));
     Val::U
 }

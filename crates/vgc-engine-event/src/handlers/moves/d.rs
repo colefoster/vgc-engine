@@ -115,7 +115,7 @@ pub fn disable_start_g4(b: &mut Battle, a: &Args) -> Val {
     if id == 0 || b.p(a.target).slot(id).is_none_or(|s| s.pp == 0) {
         return Val::F;
     }
-    add!(b, "|-start|{}|Disable|{}", b.nm(a.target), b.name(Eff::mv(id)));
+    add!(b, "|-start|{}|Disable|{}", b.nm(a.target), b.slot_name(a.target, id));
     b.stm().mv = id;
     Val::U
 }
