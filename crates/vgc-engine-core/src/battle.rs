@@ -4632,7 +4632,8 @@ impl Battle {
                         && !self.replaced_mid_turn[order[idx].side as usize][(order[idx].actor_slot as usize).min(1)]
                         // ...and so did queue.cancelMove (Smack Down on a Fly / Bounce user).
                         && !self.pursuit_consumed[order[idx].side as usize][(order[idx].actor_slot as usize).min(1)]
-                        && self.side(order[idx].side).active_mon(order[idx].actor_slot as usize).is_some_and(|m| m.is_alive());
+                        // ...and so did Commander, for a Tatsugiri that dove in this turn (data/abilities.ts commander).
+                        && self.side(order[idx].side).active_mon(order[idx].actor_slot as usize).is_some_and(|m| m.is_alive() && !m.commanding);
                     self.process_one_action(&mut order, idx, &mut pending_kind);
                     if let Some(pending) = self.pending_yield.take() {
                         let (key, space) = pending.draw_descriptor();
@@ -7351,7 +7352,10 @@ self.trigger_emergency_exits();
         // move, and runs getActionSpeed for every queued action, a fainted
         // user's included: PS skips those only when it reaches them
         // (sim/battle.ts:2917-2924).
-        let replaced = |b: &Self, a: &ScheduledAction| b.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)];
+        let replaced = |b: &Self, a: &ScheduledAction| {
+            b.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
+                || b.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.commanding)
+        };
         let next_is_move = rest.iter().find(|a| !replaced(self, a)).is_some_and(|a| {
             matches!(a.choice, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. })
                 && self.side(a.side).active_mon(a.actor_slot as usize).is_some()
