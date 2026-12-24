@@ -19510,6 +19510,7 @@ self.trigger_emergency_exits();
                     && !a.pending_self_switch()
             });
             if fires {
+                self.user_exit_set |= 1 << (ats as u8 * 2 + atsl.min(1));
                 self.p_emergency_exit_user(ats, atsl);
             }
         }
@@ -25745,6 +25746,7 @@ self.trigger_emergency_exits();
 
     #[inline]
     fn trigger_emergency_exits_inner(&mut self) {
+        let set = std::mem::take(&mut self.user_exit_set);
         let Some((snap, damaging)) = self.hp_before_action.take() else { return };
         if !damaging {
             return;
@@ -25756,9 +25758,8 @@ self.trigger_emergency_exits();
                     && self.side(side).active_mon(slot).is_some_and(|m| {
                         let half = m.stats.hp / 2;
                         m.is_alive()
-                            && m.effective_ability_id() == data::ability_id::EMERGENCYEXIT
-                            && before > half
-                            && m.current_hp <= half
+                            && (set & (1 << (si * 2 + slot.min(1))) != 0
+                                || (m.effective_ability_id() == data::ability_id::EMERGENCYEXIT && before > half && m.current_hp <= half))
                             && !m.pending_self_switch()
                     })
                     && !self.force_switch_flags[si][slot.min(1)]
