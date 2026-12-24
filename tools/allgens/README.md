@@ -61,8 +61,8 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 - There is one final for each row, part and engine commit. It can't be voided, and the scoreboard lists every one ever
   opened with its attempt number.
 - After a final that failed, was read or never finished, the next needs a newer engine commit whose code differs
-  (`lib/rust.js`: comments, tests and white space do not count), the commit in between that fixed a miss (`--fixes`), and
-  before it a development batch of 20,000 games on that engine with at most 12 misses.
+  (`lib/rust.js`: comments, tests and white space do not count), on which one of the games the last final missed now
+  matches (`batch` replays them, on the Mac), and before it a development batch of 20,000 games on that engine with at most 12 misses.
 - A final that broke or was cut off can be finished: `finish BATCH` plays the same games on the same engine.
 - A final that passed can be played again on its engine once the tool, the pool or Showdown's build has changed. Then all
   finals on that engine have to pass.

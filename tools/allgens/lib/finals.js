@@ -2,10 +2,11 @@
 // scoreboard asks verdict.
 //
 //   - A final is one part of one row on one engine commit, NEED games, and there is one of them. It is never voided.
-//   - One that failed, was read or never finished stays an attempt that didn't pass. The next needs a newer engine commit
-//     that changes the engine's code (not only comments or tests), names the commit in between that fixed a miss, and
-//     first has a development batch of NEED games on that commit with at most ALLOWED misses.
-//   - One that never finished can be finished (`finish`): its games are fixed by its salt, so it can only come out one way.
+//   - One that failed or was read stays an attempt that didn't pass. The next needs a newer engine commit that changes the
+//     engine's code, on which a game that the last one missed now matches (`batch` replays them and names it), and first a
+//     development batch of NEED games on that commit with at most ALLOWED misses.
+//   - One that never finished has to be finished (`finish`) before there is another. Its games are fixed by its salt, so it
+//     can only come out one way.
 //   - A final that passed can be played again on the same engine once the tool, the pool or Showdown has changed. Every final
 //     on that engine then has to pass.
 'use strict';
@@ -71,10 +72,11 @@ function mayOpen(all, b, git = repo) {
 	if (here.some(x => same(x, b))) return `${here[0].batch} already passed on this engine commit`;
 	const last = before.at(-1);
 	if (!last || last.state === 'passed') return null;
+	if (last.state === 'unfinished') return `${last.batch} is unfinished: \`finish\` it first, with the tool and the engine it was opened with`;
 	if (!git.contains(b.engine, last.engine) || !git.changed(last.engine, b.engine)) return `${last.batch} is ${last.state}: the next final needs a newer engine commit that changes the engine's code, not only comments or tests`;
 	const { fixes } = b;
-	if (!fixes || !git.contains(b.engine, fixes) || git.contains(last.engine, fixes) || !git.changed(`${fixes}^`, fixes)) {
-		return `${last.batch} is ${last.state}: name the commit since ${last.engine.slice(0, 8)} that fixed a miss with --fixes, and it has to change the engine's code`;
+	if (misses(last) > 0 && !(fixes && fixes.batch === last.batch && (last.missed || []).includes(fixes.game))) {
+		return `${last.batch} is ${last.state}, and none of the games it missed matches on this engine`;
 	}
 	const ready = all.some(x => x.space === 'dev' && !x.void && x.row === b.row && x.part === b.part && x.engine === b.engine && same(x, b) &&
 		x.opened > last.opened && x.scored && x.count >= NEED && misses(x) <= ALLOWED);
@@ -108,13 +110,14 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	else if (engine && !tests[engine].ok) why.push('test suite fails');
 	else if (engine && !complete(tests[engine])) why.push('test suite ran without all of its jobs');
 	if (why.length) return { state: 'no', why };
-	// Below the bar later, on an engine that has all of this one, and no full clean batch since. Voiding the bad batch does
+	// Below the bar later, on an engine that has all of this one, and no full clean batch since, by today's tool on a
+	// committed engine. Voiding the bad batch does
 	// not help; a voided good one doesn't either.
 	const later = all.filter(b => b.space === 'dev' && b.row === row && b.scored && git.contains(b.engine, engine));
 	for (const f of last) {
 		const mine = later.filter(b => b.part === f.part && b.scored > f.scored);
 		const bad = mine.filter(b => !inLine(b)).at(-1);
-		if (bad && !mine.some(b => !b.void && b.scored > bad.scored && b.count >= NEED && inLine(b))) why.push(`${bad.batch}: ${misses(bad)} misses in ${bad.count}`);
+		if (bad && !mine.some(b => !b.void && !/-dirty$/.test(b.engine) && same(b, current) && b.scored > bad.scored && b.count >= NEED && inLine(b))) why.push(`${bad.batch}: ${misses(bad)} misses in ${bad.count}`);
 	}
 	return { state: why.length ? 'regressed' : 'yes', why };
 }
