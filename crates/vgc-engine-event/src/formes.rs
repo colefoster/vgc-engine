@@ -346,8 +346,10 @@ impl Battle {
             return;
         }
         let mut one = false;
+        let taunted = self.has_item(p, it::ASSAULTVEST) || self.has_vol(p, cn::TAUNT);
         for (n, s) in k.slots().iter().enumerate() {
-            r.max[n] = (self.max_move(s.id, p), self.max_move_disabled(s.id, p));
+            // `maxMoveDisabled`, without looking the slot up again.
+            r.max[n] = (self.max_move(s.id, p), s.pp == 0 || (taunted && self.md(s.id).cat == Cat::Status));
             one |= !r.max[n].1;
         }
         r.has_max = one;

@@ -200,7 +200,7 @@ impl Battle {
     }
     pub fn sort_queue(&mut self) {
         let q = &mut self.queue;
-        crate::battle::speed_sort(&mut self.prng, &mut q.v[..q.n as usize], cmp);
+        crate::battle::speed_sort(&mut self.prng, q.list_mut(), cmp);
     }
     pub fn will_act(&self) -> bool {
         self.queue.list().iter().any(|a| matches!(a.ch, Ch::Move | Ch::Switch | Ch::Instaswitch))
@@ -215,7 +215,7 @@ impl Battle {
     pub fn cancel_action(&mut self, p: P) {
         let mut i = 0;
         while i < self.queue.n as usize {
-            if self.queue.v[i].pokemon == p && self.queue.v[i].ch != Ch::RunSwitch {
+            if self.queue[i].pokemon == p && self.queue[i].ch != Ch::RunSwitch {
                 self.queue.remove(i);
             } else {
                 i += 1;

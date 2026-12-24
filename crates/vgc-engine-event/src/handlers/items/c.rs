@@ -86,7 +86,7 @@ pub fn custapberry_before_turn(b: &mut Battle, a: &Args) -> Val {
         if !b.queue.list().iter().any(|x| x.ch == Ch::Move && x.pokemon != p) {
             return Val::U;
         }
-        let m = b.queue.v[i];
+        let m = b.queue[i];
         b.insert_choice(Action { event: ev::CUSTAP, priority: m.priority + 0.1, mv: m.mv, target_loc: m.target_loc, ..Action::new(Ch::Event, p) });
     }
     Val::U
@@ -94,7 +94,7 @@ pub fn custapberry_before_turn(b: &mut Battle, a: &Args) -> Val {
 //= 93e5ac50 item:custapberry.onCustap
 pub fn custapberry_custap(b: &mut Battle, a: &Args) -> Val {
     let Some(i) = b.will_move(a.target) else { return Val::U };
-    let action = b.queue.v[i];
+    let action = b.queue[i];
     if b.eat_item(a.target, false, NONE, Fx::NONE) {
         b.cancel_action(a.target);
         add!(b, "|-activate|{}|item: Custap Berry|[consumed]", b.nm(a.target));

@@ -65,8 +65,8 @@ pub fn colorchange_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
         Some(true) if b.per_half == 2 && b.p(t).position == 1 => {
             // Curse is now aimed at the holder.
             if let Some(i) = b.will_move(t) {
-                if b.queue.v[i].mv == mv::CURSE {
-                    b.queue.v[i].target_loc = -1;
+                if b.queue[i].mv == mv::CURSE {
+                    b.queue[i].target_loc = -1;
                 }
             }
         }

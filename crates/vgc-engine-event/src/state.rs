@@ -397,38 +397,74 @@ pub const QUEUE: usize = 16;
 #[derive(Clone, Copy, Debug)]
 pub struct Queue {
     pub n: u8,
+    /// Where the first action is in `v`: taking it off the front moves nothing.
+    at: u8,
     /// An action did not fit; the turn loop stops the battle.
     pub full: bool,
-    pub v: [Action; QUEUE],
+    v: [Action; QUEUE],
 }
 impl Queue {
     pub fn new() -> Queue {
-        Queue { n: 0, full: false, v: [Action::new(Ch::Pass, NONE); QUEUE] }
+        Queue { n: 0, at: 0, full: false, v: [Action::new(Ch::Pass, NONE); QUEUE] }
+    }
+    pub fn clear(&mut self) {
+        (self.n, self.at) = (0, 0);
     }
     pub fn list(&self) -> &[Action] {
-        &self.v[..self.n as usize]
+        &self.v[self.at as usize..(self.at + self.n) as usize]
     }
-    pub fn insert(&mut self, at: usize, a: Action) {
+    pub fn list_mut(&mut self) -> &mut [Action] {
+        &mut self.v[self.at as usize..(self.at + self.n) as usize]
+    }
+    pub fn insert(&mut self, i: usize, a: Action) {
         let n = self.n as usize;
         if n == QUEUE {
             self.full = true;
             return;
         }
-        self.v.copy_within(at..n, at + 1);
-        self.v[at] = a;
+        if self.at > 0 {
+            let at = self.at as usize;
+            self.v.copy_within(at..at + i, at - 1);
+            self.at -= 1;
+        } else {
+            self.v.copy_within(i..n, i + 1);
+        }
+        self.v[self.at as usize + i] = a;
         self.n += 1;
     }
     pub fn push(&mut self, a: Action) {
-        self.insert(self.n as usize, a);
+        let end = (self.at + self.n) as usize;
+        if end < QUEUE {
+            self.v[end] = a;
+            self.n += 1;
+        } else {
+            self.insert(self.n as usize, a);
+        }
     }
     pub fn remove(&mut self, i: usize) -> Action {
-        let a = self.v[i];
-        self.v.copy_within(i + 1..self.n as usize, i);
+        let l = self.list_mut();
+        let a = l[i];
+        if i == 0 {
+            self.at += 1;
+        } else {
+            l.copy_within(i + 1.., i);
+        }
         self.n -= 1;
         a
     }
     pub fn shift(&mut self) -> Option<Action> {
         (self.n > 0).then(|| self.remove(0))
+    }
+}
+impl std::ops::Index<usize> for Queue {
+    type Output = Action;
+    fn index(&self, i: usize) -> &Action {
+        &self.list()[i]
+    }
+}
+impl std::ops::IndexMut<usize> for Queue {
+    fn index_mut(&mut self, i: usize) -> &mut Action {
+        &mut self.list_mut()[i]
     }
 }
 impl Default for Queue {

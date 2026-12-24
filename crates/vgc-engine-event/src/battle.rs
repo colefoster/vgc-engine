@@ -734,7 +734,9 @@ impl Battle {
         if is_poke(source) && prefixed {
             self.find_poke(l, source, e, pre::SOURCE, false);
         }
-        if side != NONE {
+        // No side condition, weather, terrain or room has this event.
+        let quiet = self.mask_dirty == 0 && self.field_mask.0 >> e & 1 == 0;
+        if side != NONE && (down || !quiet) {
             for s in 0..SIDES as u8 {
                 if down {
                     for &a in &self.sides[s as usize].active[..self.per_half as usize] {
@@ -758,7 +760,9 @@ impl Battle {
                 }
             }
         }
-        self.find_field(l, e, pre::ON, false, NONE);
+        if !quiet {
+            self.find_field(l, e, pre::ON, false, NONE);
+        }
     }
 
     // ---- running handlers ----
@@ -803,6 +807,9 @@ impl Battle {
     pub fn run_event_multi(&mut self, e: u8, targets: &[P], source: P, fx: Fx, vals: &mut [Val], has_relay: bool) {
         if !has_relay {
             vals.fill(Val::T);
+        }
+        if targets.iter().all(|&t| self.no_handlers(e, t, source)) {
+            return;
         }
         let relay = if has_relay { Val::T } else { Val::U };
         self.run_event_full(e, NONE, source, fx, relay, false, false, Some((targets, vals)));
@@ -1058,9 +1065,14 @@ impl Battle {
             }
         }
         let fx = if fx.is_none() { self.effect } else { fx };
-        let mut k = l.v.map(|p| (p, if p == NONE { 0.0 } else { self.p(p).speed }));
+        let mut k = [(NONE, 0.0f32); SIDES * 2];
+        for (k, p) in k.iter_mut().zip(l) {
+            *k = (p, self.p(p).speed);
+        }
         self.speed_sort(&mut k[..l.n], |a, b| (b.1 - a.1) as f64);
-        l.v = k.map(|x| x.0);
+        for (p, k) in l.v.iter_mut().zip(k) {
+            *p = k.0;
+        }
         for p in l {
             self.run_event(e, p, NONE, fx, relay);
         }
@@ -1571,7 +1583,7 @@ impl Battle {
                     if self.gen_ <= 2 {
                         self.faint(t, NONE, Fx::NONE);
                         if self.gen_ == 1 {
-                            self.queue.n = 0;
+                            self.queue.clear();
                         }
                     }
                 }
@@ -1766,7 +1778,7 @@ impl Battle {
             }
         }
         if gen_ <= 1 {
-            self.queue.n = 0;
+            self.queue.clear();
         } else if gen_ <= 3 && self.per_half == 1 {
             for p in self.all_active(false) {
                 if gen_ == 2 {
@@ -2261,10 +2273,10 @@ impl Battle {
         if gen_ >= 8 && matches!(self.queue.list().first().map(|x| x.ch), Some(Ch::Move | Ch::Dynamax)) {
             self.update_speed();
             for i in 0..self.queue.n as usize {
-                let mut x = self.queue.v[i];
+                let mut x = self.queue[i];
                 if x.pokemon != NONE {
                     self.action_speed(&mut x);
-                    self.queue.v[i] = x;
+                    self.queue[i] = x;
                 }
             }
             self.sort_queue();
@@ -2303,14 +2315,14 @@ impl Battle {
         }
         self.end_turn();
         self.mid_turn = false;
-        self.queue.n = 0;
+        self.queue.clear();
     }
 
     /// `commitChoices`. The error names a function that is not ported, or a full buffer: the game is worthless from there.
     pub fn commit_choices(&mut self) -> Result<(), String> {
         self.update_speed();
         let old = self.queue;
-        self.queue.n = 0;
+        self.queue.clear();
         if self.log.is_some() {
             for s in 0..SIDES as u8 {
                 let c = self.choice_string(s);
