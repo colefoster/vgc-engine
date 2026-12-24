@@ -14693,6 +14693,13 @@ self.trigger_emergency_exits();
             // lands with no crit or damage roll and only its Updates run
             // (data/items.ts flowersweet, sim/battle-actions.ts getDamage).
             if move_id == data::move_id::FLING && attacker.item_id != u16::MAX && data::ITEMS[attacker.item_id as usize].fling_bp == 0 {
+                // A Substitute fails it (data/moves.ts substitute onTryPrimaryHit).
+                if defender.substitute_hp() > 0 && attacker.effective_ability_id() != data::ability_id::INFILTRATOR {
+                    self.p_try_fail(actor_side, actor_slot);
+                    self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
+                    self.flush_fling_item();
+                    continue;
+                }
                 self.zero_hit_this_move = true;
                 move_hit = true;
                 landed |= 1 << (tside as u8 * 2 + tslot);
