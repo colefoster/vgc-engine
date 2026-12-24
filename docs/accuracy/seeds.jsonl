@@ -892,3 +892,20 @@
 {"event":"scored","batch":"gen8singles-dev-mechanics-1000","games":300,"identical":7,"showdownCrashes":0,"toolErrors":0,"refused":0,"crash":293,"timeout":0,"turns":14112,"seconds":12.2,"gamesPerSecond":24.7,"jobs":4,"coverage":{"species":[749,767],"moves":[524,643],"abilities":[184,243],"items":[203,354],"formes":[21,47],"maxMoves":[24,52]},"mechanics":{"dynamax":579,"gigantamax":16},"causes":[["crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a)",29],["crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb)",21],["crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#)",20],["crash: exit #: error: gen # not ported: condition:endure.onDamage (cf#ad#)",15],["crash: exit #: error: gen # not ported: move:fling.onPrepareHit (#b#a#)",15]],"at":"2026-12-24T20:31:17.591Z"}
 {"event":"scored","batch":"gen8doubles-dev-uniform-1000","games":300,"identical":6,"showdownCrashes":0,"toolErrors":0,"refused":0,"crash":294,"timeout":0,"turns":7010,"seconds":13.1,"gamesPerSecond":22.9,"jobs":4,"coverage":{"species":[757,767],"moves":[525,643],"abilities":[201,243],"items":[252,354],"formes":[14,47],"maxMoves":[21,52]},"mechanics":{"dynamax":586,"gigantamax":13,"swap":54},"causes":[["crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#)",28],["crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a)",22],["crash: exit #: error: gen # not ported: move:fling.onPrepareHit (#b#a#)",13],["crash: exit #: error: gen # not ported: move:payback.basePowerCallback (#a#)",12],["crash: exit #: error: gen # not ported: move:grassknot.onTryHit (#e#d#)",11]],"at":"2026-12-24T20:31:17.626Z"}
 {"event":"scored","batch":"gen8doubles-dev-mechanics-1000","games":300,"identical":8,"showdownCrashes":0,"toolErrors":0,"refused":0,"crash":292,"timeout":0,"turns":6825,"seconds":13.4,"gamesPerSecond":22.4,"jobs":4,"coverage":{"species":[758,767],"moves":[532,643],"abilities":[196,243],"items":[253,354],"formes":[16,47],"maxMoves":[21,52]},"mechanics":{"dynamax":582,"swap":30,"gigantamax":12},"causes":[["crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a)",32],["crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb)",16],["crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#)",16],["crash: exit #: error: gen # not ported: move:payback.basePowerCallback (#a#)",14],["crash: exit #: error: gen # not ported: condition:endure.onDamage (cf#ad#)",13]],"at":"2026-12-24T20:31:17.643Z"}
+{"event":"read","batch":"gen4doubles-dev-mechanics-1000","at":"2026-12-24T20:32:24.101Z"}
+{"event":"read","batch":"gen5singles-dev-uniform-1000","at":"2026-12-24T20:32:24.553Z"}
+{"event":"read","batch":"gen5singles-dev-mechanics-1000","at":"2026-12-24T20:32:24.810Z"}
+{"event":"read","batch":"gen5doubles-dev-uniform-1000","at":"2026-12-24T20:32:25.089Z"}
+{"event":"read","batch":"gen5doubles-dev-mechanics-1000","at":"2026-12-24T20:32:25.668Z"}
+{"event":"read","batch":"gen6singles-dev-uniform-1000","at":"2026-12-24T20:32:26.191Z"}
+{"event":"read","batch":"gen6singles-dev-mechanics-1000","at":"2026-12-24T20:32:26.656Z"}
+{"event":"read","batch":"gen6doubles-dev-uniform-1000","at":"2026-12-24T20:32:27.299Z"}
+{"event":"read","batch":"gen6doubles-dev-mechanics-1000","at":"2026-12-24T20:32:27.907Z"}
+{"event":"read","batch":"gen7singles-dev-uniform-1000","at":"2026-12-24T20:32:28.370Z"}
+{"event":"read","batch":"gen7singles-dev-mechanics-1000","at":"2026-12-24T20:32:28.782Z"}
+{"event":"read","batch":"gen7doubles-dev-uniform-1000","at":"2026-12-24T20:32:29.161Z"}
+{"event":"read","batch":"gen7doubles-dev-mechanics-1000","at":"2026-12-24T20:32:29.619Z"}
+{"event":"read","batch":"gen8singles-dev-uniform-1000","at":"2026-12-24T20:32:30.290Z"}
+{"event":"read","batch":"gen8singles-dev-mechanics-1000","at":"2026-12-24T20:32:30.832Z"}
+{"event":"read","batch":"gen8doubles-dev-uniform-1000","at":"2026-12-24T20:32:31.149Z"}
+{"event":"read","batch":"gen8doubles-dev-mechanics-1000","at":"2026-12-24T20:32:31.695Z"}
