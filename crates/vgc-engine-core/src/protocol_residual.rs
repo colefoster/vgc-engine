@@ -193,10 +193,6 @@ impl Battle {
                 // handlers are skipped after the sort (sim/battle.ts:512-514).
                 let skip = self.p_faint_logged(side, idx);
                 let mon = |order: u8, sub: u8| ResId::Mon(s, slot, order, sub);
-                // futuremove's slot condition handler (data/conditions.ts, order 3).
-                if self.future_pending[side as usize][slot as usize].is_some() {
-                    push(&mut e, (3, 0, spe, 3), mon(3, 3), false, false);
-                }
                 // Its status handler stays on the list until checkFainted sets
                 // 'fnt' (sim/battle.js:2066-2073), at the end of the turn's last
                 // action: it takes part in the sort, then is skipped.
@@ -316,8 +312,10 @@ impl Battle {
                 }
                 // Slot conditions (Wish 4, Future Sight 3; subOrder 3) end
                 // by duration when they land; never skipped.
-                if let Some(f) = self.future_pending[side as usize][slot as usize] {
-                    push(&mut e, (3, 0, spe, 3), mon(3, 3), f.turns <= 1, false);
+                // (A future move's hit loop runs its own faintMessages, data/conditions.ts
+                // futuremove onEnd.)
+                if self.future_pending[side as usize][slot as usize].is_some() {
+                    push(&mut e, (3, 0, spe, 3), mon(3, 3), false, false);
                 }
                 if let Some(w) = self.wish_pending[side as usize][slot as usize] {
                     push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
@@ -367,6 +365,9 @@ impl Battle {
                     ResId::Mon(s, sl, o, sub) => {
                         let pos = s * 2 + sl.min(1);
                         seq.e[..seq.n as usize].iter().position(|e| e[1] == pos && e[2] == o && e[3] == sub).unwrap_or(usize::MAX)
+                    }
+                    ResId::Side(s, sub) if sub != 255 => {
+                        seq.e[..seq.n as usize].iter().position(|e| e[1] == s && e[2] == 26 && e[3] == sub).unwrap_or(usize::MAX)
                     }
                     _ => usize::MAX,
                 }

@@ -180,6 +180,8 @@ pub(crate) mod rf {
     pub const ITEM29: u8 = 32;
     pub const MICLE: u8 = 33;
     pub const FIRE: u8 = 34;
+    /// A side condition's own handler; its position is the side.
+    pub const SIDE: u8 = 35;
 }
 
 /// `ps-rng` only, transient: the residual's per-mon handlers in the order
@@ -6097,15 +6099,31 @@ self.trigger_emergency_exits();
             // Side conditions (onSideResidualOrder 26 and subOrder; duration-1
             // guards have no order and the side default 4).
             let c = self.side(side).conditions;
-            if c.reflect_turns > 0 { push(&mut h, (26, 0, 0, 1), 0, 0, c.reflect_turns == 1); }
-            if c.light_screen_turns > 0 { push(&mut h, (26, 0, 0, 2), 0, 0, c.light_screen_turns == 1); }
-            if c.safeguard_turns > 0 { push(&mut h, (26, 0, 0, 3), 0, 0, c.safeguard_turns == 1); }
-            if c.mist_turns > 0 { push(&mut h, (26, 0, 0, 4), 0, 0, c.mist_turns == 1); }
-            if c.tailwind_turns > 0 { push(&mut h, (26, 0, 0, 5), 0, 0, c.tailwind_turns == 1); }
-            if c.aurora_veil_turns > 0 { push(&mut h, (26, 0, 0, 10), 0, 0, c.aurora_veil_turns == 1); }
-            if c.water_pledge_turns > 0 { push(&mut h, (26, 0, 0, 7), 0, 0, c.water_pledge_turns == 1); }
-            if c.fire_pledge_turns > 0 { push(&mut h, (26, 0, 0, 8), 0, 0, c.fire_pledge_turns == 1); }
-            if c.grass_pledge_turns > 0 { push(&mut h, (26, 0, 0, 9), 0, 0, c.grass_pledge_turns == 1); }
+            // In the order they went up (PS sideConditions key order).
+            let mut conds = [
+                (c.res_order[0], c.reflect_turns, 1),
+                (c.res_order[1], c.light_screen_turns, 2),
+                (c.res_order[2], c.safeguard_turns, 3),
+                (c.res_order[3], c.mist_turns, 4),
+                (c.res_order[4], c.tailwind_turns, 5),
+                (c.res_order[5], c.aurora_veil_turns, 10),
+                (c.pledge_order[0], c.water_pledge_turns, 7),
+                (c.pledge_order[1], c.fire_pledge_turns, 8),
+                (c.pledge_order[2], c.grass_pledge_turns, 9),
+            ];
+            if conds.iter().any(|x| x.1 > 0) {
+                // Stable, and without `sort_by_key`'s buffer.
+                for i in 1..conds.len() {
+                    let mut j = i;
+                    while j > 0 && conds[j].0 < conds[j - 1].0 {
+                        conds.swap(j, j - 1);
+                        j -= 1;
+                    }
+                }
+                for (_, turns, sub) in conds {
+                    if turns > 0 { push(&mut h, (26, 0, 0, sub), rf::SIDE, side as u8, turns == 1); }
+                }
+            }
             for on in [c.wide_guard_this_turn, c.quick_guard_this_turn, c.mat_block_this_turn, c.crafty_shield_this_turn] {
                 if on { push(&mut h, (NONE, 0, 0, 4), 0, 0, true); }
             }
@@ -6146,6 +6164,8 @@ self.trigger_emergency_exits();
                             V::MagnetRise => (18, 0), V::Telekinesis => (19, 0), V::Roost => (25, 0), V::SyrupBomb => (14, rf::SYRUP),
                             V::SaltCure => (13, rf::SALT), V::Encore => (16, 0), V::ThroatChop => (22, 0),
                             V::PartialTrap => (13, rf::TRAP), V::Octolock => (14, rf::OCTO),
+                            // Its own onResidual, not a lockedmove (data/moves.ts uproar).
+                            V::Uproar => (28, rf::UPROAR),
                             V::FuryCutter | V::Rollout | V::PowderShield | V::LaserFocus | V::Endure
                             | V::HelpingHand | V::Flinch | V::Protect | V::Stall | V::Redirect | V::AllySwitch
                             | V::BeakBlast | V::LockOn | V::Electrify => (NONE, 0),
@@ -6155,19 +6175,16 @@ self.trigger_emergency_exits();
                             V::PerishSong => m.perish_turns() <= 1,
                             V::Roost => true,
                             V::FuryCutter | V::Rollout => v.turns_remaining <= 1,
+                            V::Uproar => v.payload <= 1,
                             _ => false,
                         };
-                        push(&mut h, (order, 0, spe, 2), fam, pos, ends);
+                        push(&mut h, (order, 0, spe, if order == 28 { 1 } else { 2 }), fam, pos, ends);
                     }
                     // twoturnmove / mustrecharge / lockedmove (duration 2).
                     if m.charging_turns > 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if m.semi_invuln != 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if m.must_recharge { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
-                    // Uproar is a volatile with its own onResidual, not a
-                    // lockedmove (data/moves.ts uproar).
-                    if m.volatiles.has(V::Uproar) {
-                        push(&mut h, (28, 0, spe, 1), rf::UPROAR, pos, m.volatiles.get(V::Uproar).is_some_and(|v| v.payload <= 1));
-                    } else if m.lockin_turns > 0 && !m.volatiles.has(V::Rollout) {
+                    if m.lockin_turns > 0 && !m.volatiles.has(V::Uproar) && !m.volatiles.has(V::Rollout) {
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                     // The released two-turn move's `twoturnmove` volatile
