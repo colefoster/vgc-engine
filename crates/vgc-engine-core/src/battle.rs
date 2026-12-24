@@ -18287,6 +18287,9 @@ self.trigger_emergency_exits();
         // earlier target's later-order handlers wait in `dh_deferred` while a
         // target still to be hit has a lower-order one.
         if !hit_sub {
+            if self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.item_id == data::item_id::ENIGMABERRY) {
+                crate::item::enigma_berry(self, tside, tslot, actor_side, actor_slot, move_id);
+            }
             let contact = crate::damage::move_makes_contact(&self.moves()[move_id as usize], attacker);
             let attacker_ability = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_ability_id());
             let entry = (tside, tslot, actor_side, actor_slot, move_id, contact, lost_hp, attacker_ability, crit, 0b110u8);
@@ -18495,6 +18498,12 @@ self.trigger_emergency_exits();
                 self.try_pickpocket(tside, tslot, actor_side, actor_slot, move_id);
             }
             if item_before == u16::MAX {
+                return;
+            }
+            if matches!(item_before, data::item_id::KEEBERRY | data::item_id::MARANGABERRY) {
+                if !eject_only {
+                    crate::item::kee_or_maranga_berry(self, tside, tslot, actor_side, actor_slot, move_id, item_before);
+                }
                 return;
             }
             // forceSwitch runs ahead of AfterMoveSecondary, so Circle Throw has

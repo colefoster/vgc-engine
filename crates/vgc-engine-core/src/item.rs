@@ -1293,9 +1293,178 @@ pub fn on_damaging_hit(
     damaging_hit_item(battle, target_side, target_slot, attacker_side, attacker_slot, move_id);
     // useItem / eatItem end in runEvent('AfterUseItem') (sim/pokemon.ts): Unburden's
     // volatile, an ally's Symbiosis. The balloon's pop has run it already.
-    if held != data::item_id::AIRBALLOON {
+    if !matches!(held, data::item_id::AIRBALLOON | data::item_id::JABOCABERRY | data::item_id::ROWAPBERRY) {
         maybe_on_item_consumed(battle, target_side, target_slot, held);
     }
+}
+
+/// `target.getMoveHitData(move).typeMod > 0` for the hit just taken: the move's
+/// runtime type against the holder's current types.
+fn hit_is_super_effective(
+    battle: &Battle,
+    target_side: SideRef,
+    target_slot: u8,
+    attacker_side: SideRef,
+    attacker_slot: u8,
+    move_id: u16,
+) -> bool {
+    match (
+        battle.side(attacker_side).active_mon(attacker_slot as usize),
+        battle.side(target_side).active_mon(target_slot as usize),
+    ) {
+        // disguise onEffectiveness: the hit an intact Disguise takes is neutral
+        // (data/abilities.ts disguise; it is breakable).
+        (a, Some(d)) if !d.disguise_busted
+            && d.effective_ability_id() == data::ability_id::DISGUISE
+            && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+            && !a.is_some_and(|a| matches!(
+                a.effective_ability_id(),
+                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+            )) => false,
+        // A future move whose source has left the field hits with its own type.
+        (None, Some(d)) => {
+            use crate::damage::TypeEff;
+            matches!(
+                crate::damage::effectiveness_for_attack(d, move_id, data::MOVES[move_id as usize].type_, d),
+                TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
+            )
+        }
+        (Some(a), Some(d)) => {
+            let move_type = crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
+                weather: battle.effective_weather(),
+                terrain: battle.terrain,
+                champions: battle.champions,
+                ..crate::damage::DamageContext::default()
+            });
+            use crate::damage::TypeEff;
+            move_type < 18
+                && matches!(
+                    crate::damage::effectiveness_for_attack(a, move_id, move_type, d),
+                    TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
+                )
+        }
+        _ => false,
+    }
+}
+
+/// Jaboca Berry (a physical hit) and Rowap Berry (a special one): the holder,
+/// even one the hit just took to 0 HP, eats it and the attacker loses 1/8 of its
+/// max HP, 1/4 with Ripen (data/items.ts jabocaberry, rowapberry onDamagingHit;
+/// sim/pokemon.ts eatItem lets exactly these two be eaten at 0 HP).
+/// <https://bulbapedia.bulbagarden.net/wiki/Jaboca_Berry>,
+/// <https://bulbapedia.bulbagarden.net/wiki/Rowap_Berry>.
+#[inline(never)]
+fn retaliation_berry(
+    battle: &mut Battle,
+    side: SideRef,
+    slot: u8,
+    attacker_side: SideRef,
+    attacker_slot: u8,
+    move_id: u16,
+    item_id: u16,
+) {
+    let wanted = if item_id == data::item_id::JABOCABERRY { 0 } else { 1 };
+    if battle.hit_category(attacker_side, attacker_slot, move_id) != wanted
+        || !can_eat_berry(battle, side, item_id)
+        || !battle
+            .side(attacker_side)
+            .active_mon(attacker_slot as usize)
+            .is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a))
+    {
+        return;
+    }
+    battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
+    let mut part = 8;
+    if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        t.consume_item();
+        if t.effective_ability_id() == data::ability_id::RIPEN {
+            part = 4;
+        }
+    }
+    after_berry_eaten(battle, side, slot, item_id);
+    maybe_on_item_consumed(battle, side, slot, item_id);
+    battle.ps_damage_event((attacker_side, attacker_slot));
+    if let Some(a) = battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize) {
+        a.current_hp = a.current_hp.saturating_sub((a.stats.hp / part).max(1));
+        if a.current_hp == 0 {
+            a.fainted = true;
+        }
+    }
+    battle.ps_note_hit_ko(attacker_side, attacker_slot);
+    if battle.plog() {
+        let of = battle.p_ident(side, slot);
+        battle.p_damage(attacker_side, attacker_slot, &format!("|[from] item: {}|[of] {of}", crate::battle_protocol::item_name(item_id)));
+    } else {
+        battle.note_fx_damage(attacker_side, attacker_slot);
+    }
+}
+
+/// Enigma Berry: a super-effective hit heals its holder 1/4 of its max HP
+/// (Ripen doubles it). It is an onHit handler, so it runs ahead of the move's
+/// secondaries and DamagingHit; Heal Block keeps the berry uneaten through its
+/// onTryEatItem (data/items.ts enigmaberry, sim/battle-actions.ts runMoveEffects).
+/// <https://bulbapedia.bulbagarden.net/wiki/Enigma_Berry>.
+#[inline(never)]
+pub(crate) fn enigma_berry(
+    battle: &mut Battle,
+    side: SideRef,
+    slot: u8,
+    attacker_side: SideRef,
+    attacker_slot: u8,
+    move_id: u16,
+) {
+    let item_id = data::item_id::ENIGMABERRY;
+    if data::MOVES[move_id as usize].category == 2
+        || is_fixed_damage_move(move_id)
+        || !battle.side(side).active_mon(slot as usize)
+            .is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id && !t.is_heal_blocked())
+        || !can_eat_berry(battle, side, item_id)
+        || !hit_is_super_effective(battle, side, slot, attacker_side, attacker_slot, move_id)
+    {
+        return;
+    }
+    battle.p_tag(crate::protocol::step::EFFECTS, side, slot);
+    battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
+    if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        t.consume_item();
+    }
+    after_berry_eaten(battle, side, slot, item_id);
+    maybe_on_item_consumed(battle, side, slot, item_id);
+    let heal = battle.side(side).active_mon(slot as usize).map_or(1, |t| (t.stats.hp / 4).max(1));
+    // `[of]` the attacker: heal() takes its source from the Hit event (sim/battle.ts heal).
+    let of = ((side, slot) != (attacker_side, attacker_slot)).then_some((attacker_side, attacker_slot));
+    eat_heal(battle, side, slot, heal, "Enigma Berry", of);
+}
+
+/// Kee Berry (+1 Def after a physical move) and Maranga Berry (+1 Sp. Def after a
+/// special one), once per move (data/items.ts keeberry, marangaberry
+/// onAfterMoveSecondary). <https://bulbapedia.bulbagarden.net/wiki/Kee_Berry>,
+/// <https://bulbapedia.bulbagarden.net/wiki/Maranga_Berry>.
+#[inline(never)]
+pub(crate) fn kee_or_maranga_berry(
+    battle: &mut Battle,
+    side: SideRef,
+    slot: u8,
+    attacker_side: SideRef,
+    attacker_slot: u8,
+    move_id: u16,
+    item_id: u16,
+) {
+    let (wanted, stat) = if item_id == data::item_id::KEEBERRY { (0, 1) } else { (1, 3) };
+    if battle.hit_category(attacker_side, attacker_slot, move_id) != wanted
+        || !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
+        || !can_eat_berry(battle, side, item_id)
+    {
+        return;
+    }
+    battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
+    if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        t.consume_item();
+    }
+    battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
+    battle.apply_boosts(side, slot, &[(stat, 1)], side, slot);
+    after_berry_eaten(battle, side, slot, item_id);
+    maybe_on_item_consumed(battle, side, slot, item_id);
 }
 
 fn damaging_hit_item(
@@ -1318,15 +1487,14 @@ fn damaging_hit_item(
     if raw_item_id == data::item_id::AIRBALLOON {
         pop_air_balloon(battle, target_side, target_slot);
     }
+    if matches!(raw_item_id, data::item_id::JABOCABERRY | data::item_id::ROWAPBERRY) {
+        retaliation_berry(battle, target_side, target_slot, attacker_side, attacker_slot, move_id, raw_item_id);
+        return;
+    }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
         _ => return,
     };
-    // Berries handled in this hook (Enigma, Kee, Maranga, Rowap, Jaboca)
-    // are suppressed by an opposing Unnerve. Non-Berry reactive items
-    // (Weakness Policy, booster orbs, Air Balloon) are unaffected — gate
-    // each Berry arm on this flag rather than the whole function.
-    let berry_ok = can_eat_berry(battle, target_side, item_id);
     // Weakness Policy — PS `data/items.ts:7602-7606` weaknesspolicy
     //   onDamagingHit(damage, target, source, move) {
     //     if (!move.damage && !move.damageCallback &&
@@ -1343,43 +1511,7 @@ fn damaging_hit_item(
         && data::MOVES[move_id as usize].category != 2
         && !is_fixed_damage_move(move_id)
     {
-        let super_effective = match (
-            battle.side(attacker_side).active_mon(attacker_slot as usize),
-            battle.side(target_side).active_mon(target_slot as usize),
-        ) {
-            // disguise onEffectiveness: the hit an intact Disguise takes is neutral
-            // (data/abilities.ts disguise; it is breakable).
-            (a, Some(d)) if !d.disguise_busted
-                && d.effective_ability_id() == data::ability_id::DISGUISE
-                && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
-                && !a.is_some_and(|a| matches!(
-                    a.effective_ability_id(),
-                    data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                )) => false,
-            // A future move whose source has left the field hits with its own type.
-            (None, Some(d)) => {
-                use crate::damage::TypeEff;
-                matches!(
-                    crate::damage::effectiveness_for_attack(d, move_id, data::MOVES[move_id as usize].type_, d),
-                    TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
-                )
-            }
-            (Some(a), Some(d)) => {
-                let move_type = crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
-                    weather: battle.effective_weather(),
-                    terrain: battle.terrain,
-                    champions: battle.champions,
-                    ..crate::damage::DamageContext::default()
-                });
-                use crate::damage::TypeEff;
-                move_type < 18
-                    && matches!(
-                        crate::damage::effectiveness_for_attack(a, move_id, move_type, d),
-                        TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
-                    )
-            }
-            _ => false,
-        };
+        let super_effective = hit_is_super_effective(battle, target_side, target_slot, attacker_side, attacker_slot, move_id);
         if super_effective {
             if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                 t.consume_item();
@@ -1387,40 +1519,6 @@ fn damaging_hit_item(
             battle.p_item_line("-enditem", target_side, target_slot, item_id, "");
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             battle.apply_boosts(target_side, target_slot, &[(0, 2), (2, 2)], target_side, target_slot);
-        }
-    }
-    // Enigma Berry — PS `data/items.ts:1841`
-    //   onHit(target, source, move) {
-    //     if (move && target.getMoveHitData(move).typeMod > 0) {
-    //       if (target.eatItem()) this.heal(target.baseMaxhp / 4);
-    //     }
-    //   }
-    // After the holder takes a super-effective damaging hit (typeMod > 0,
-    // i.e. ×2 or ×4 on the type chart), eat the berry and heal 1/4 max HP.
-    // Same species-level effectiveness read as Weakness Policy (Tera typing
-    // deferred). No RNG. Bulbapedia:
-    // <https://bulbapedia.bulbagarden.net/wiki/Enigma_Berry>.
-    if item_id == data::item_id::ENIGMABERRY && berry_ok {
-        let mv = &data::MOVES[move_id as usize];
-        if mv.category != 2 {
-            let species = match battle.side(target_side).active_mon(target_slot as usize) {
-                Some(m) => m.species(),
-                None => return,
-            };
-            let eff = crate::damage::type_effectiveness(mv.type_, species);
-            use crate::damage::TypeEff;
-            if matches!(eff, TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX) {
-                let before = battle.side(target_side).active_mon(target_slot as usize).map_or(0, |t| t.current_hp);
-                if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
-                    // Eaten even under Heal Block; `onTryHeal` vetoes the heal.
-                    if !t.is_heal_blocked() {
-                        let heal = (t.stats.hp / 4).max(1);
-                        t.current_hp = t.current_hp.saturating_add(heal).min(t.stats.hp);
-                    }
-                    t.consume_item();
-                }
-                battle.p_berry_heal(target_side, target_slot, item_id, before);
-            }
         }
     }
     // Air Balloon pop: handled above the alive-gate. PS
@@ -1465,110 +1563,6 @@ fn damaging_hit_item(
             battle.apply_boosts(target_side, target_slot, &[(stat_idx as u8, 1)], target_side, target_slot);
         }
         let _ = attacker_side; let _ = attacker_slot;
-    }
-    // Kee Berry — PS data/items.ts:keeberry (line 3172). onAfterMoveSecondary:
-    // if hit category was Physical, +1 Def, consume. Self-boost — Clear
-    // Body / Clear Amulet don't block. Bulbapedia:
-    // <https://bulbapedia.bulbagarden.net/wiki/Kee_Berry>.
-    if item_id == data::item_id::KEEBERRY && berry_ok {
-        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
-        if category == 0 {
-            if let Some(t) = battle
-                .side_mut(target_side)
-                .active_mon_mut(target_slot as usize)
-            {
-                t.consume_item();
-            }
-            // Kee Berry self-boost (+1 Def) on a physical hit.
-            battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[eat]");
-            battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
-            battle.apply_boosts(target_side, target_slot, &[(1, 1)], target_side, target_slot);
-        }
-    }
-    // Maranga Berry — PS data/items.ts:marangaberry (line 3782). Mirror
-    // of Kee for SpD on Special hit. Bulbapedia:
-    // <https://bulbapedia.bulbagarden.net/wiki/Maranga_Berry>.
-    if item_id == data::item_id::MARANGABERRY && berry_ok {
-        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
-        if category == 1 {
-            if let Some(t) = battle
-                .side_mut(target_side)
-                .active_mon_mut(target_slot as usize)
-            {
-                t.consume_item();
-            }
-            // Maranga Berry self-boost (+1 SpD) on a special hit.
-            battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[eat]");
-            battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
-            battle.apply_boosts(target_side, target_slot, &[(3, 1)], target_side, target_slot);
-        }
-    }
-    // Rowap Berry — PS data/items.ts:rowapberry (line 5379). Mirror of
-    // Jaboca for Special category: damage special attacker 1/8 max HP
-    // (Ripen ×2 deferred). Magic Guard on attacker blocks. Bulbapedia:
-    // <https://bulbapedia.bulbagarden.net/wiki/Rowap_Berry>.
-    if item_id == data::item_id::ROWAPBERRY && berry_ok {
-        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
-        if category == 1 {
-            let attacker_alive_and_no_mg = battle
-                .side(attacker_side)
-                .active_mon(attacker_slot as usize)
-                .is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a));
-            if attacker_alive_and_no_mg {
-                if let Some(t) = battle
-                    .side_mut(target_side)
-                    .active_mon_mut(target_slot as usize)
-                {
-                    t.consume_item();
-                }
-                battle.ps_damage_event((attacker_side, attacker_slot));
-                if let Some(a) = battle
-                    .side_mut(attacker_side)
-                    .active_mon_mut(attacker_slot as usize)
-                {
-                    let recoil = (a.stats.hp / 8).max(1);
-                    a.current_hp = a.current_hp.saturating_sub(recoil);
-                    if a.current_hp == 0 {
-                        a.fainted = true;
-                    }
-                }
-                battle.ps_note_hit_ko(attacker_side, attacker_slot);
-            }
-        }
-    }
-    if item_id == data::item_id::JABOCABERRY && berry_ok {
-        // Physical-only gate. PS reads `move.category === 'Physical'`.
-        let category = battle.hit_category(attacker_side, attacker_slot, move_id);
-        if category != 0 {
-            return;
-        }
-        let attacker_alive_and_no_mg = battle
-            .side(attacker_side)
-            .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a));
-        if !attacker_alive_and_no_mg {
-            return;
-        }
-        // Consume the berry first (PS `target.eatItem()` returns true
-        // before the damage line runs).
-        if let Some(t) = battle
-            .side_mut(target_side)
-            .active_mon_mut(target_slot as usize)
-        {
-            t.consume_item();
-        }
-        battle.ps_damage_event((attacker_side, attacker_slot));
-        if let Some(a) = battle
-            .side_mut(attacker_side)
-            .active_mon_mut(attacker_slot as usize)
-        {
-            let recoil = (a.stats.hp / 8).max(1);
-            a.current_hp = a.current_hp.saturating_sub(recoil);
-            if a.current_hp == 0 {
-                a.fainted = true;
-            }
-        }
-        battle.ps_note_hit_ko(attacker_side, attacker_slot);
     }
 }
 
