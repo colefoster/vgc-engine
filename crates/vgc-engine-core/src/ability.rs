@@ -2936,7 +2936,8 @@ pub(crate) fn on_damaging_hit_parts(
     // attacker). Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Spicy_Spray_(Ability)>.
     if ability_id == data::ability_id::SPICYSPRAY {
-        let attacker_alive = battle
+        // A Final Gambit user is at 0 HP by now (its damageCallback).
+        let attacker_alive = move_id != data::move_id::FINALGAMBIT && battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
             .is_some_and(|a| a.is_alive());
