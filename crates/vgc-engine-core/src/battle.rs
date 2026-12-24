@@ -9535,6 +9535,8 @@ self.trigger_emergency_exits();
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
+                // (That Update's own ties are drawn above.)
+                self.ps_update_gone = [0; 4];
                 self.entry_update_cures(side, actor_slot);
                 self.unnerve_unstarted = 1 << (side as u8 * 2 + actor_slot.min(1));
                 self.update_hp_berries();
