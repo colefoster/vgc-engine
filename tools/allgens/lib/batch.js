@@ -14,7 +14,7 @@ const add = (into, from) => {
 	}
 };
 
-function runGames({ row, space, from, count, command, dir, jobs, options = {}, quiet }) {
+function runGames({ row, space, from, count, command, dir, jobs, options = {}, quiet, onWorker }) {
 	const pool = loadPool(loadRow(row)); // built once, before the workers want it
 	fs.rmSync(dir, { recursive: true, force: true });
 	fs.mkdirSync(path.join(dir, 'misses'), { recursive: true });
@@ -23,12 +23,20 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 	const buckets = {};
 	const coverage = {};
 	const started = Date.now();
+	const reported = new Set();
 	let next = from;
 	let done = 0;
 	return new Promise((resolve, reject) => {
 		let live = jobs;
+		const workers = [];
+		const fail = e => {
+			for (const w of workers) w.kill();
+			reject(e);
+		};
 		for (let j = 0; j < jobs; j++) {
 			const w = fork(path.join(__dirname, 'worker.js'), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+			workers.push(w);
+			if (onWorker) onWorker(w, dir);
 			w.on('message', m => {
 				if (m.idle) {
 					const games = [];
@@ -38,6 +46,8 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 					return;
 				}
 				const { rec } = m;
+				if (reported.has(rec.n) || !(rec.n >= from && rec.n < from + count)) return fail(new Error(`game ${rec.n} was reported twice or never asked for`));
+				reported.add(rec.n);
 				results.write(`${JSON.stringify(rec)}\n`);
 				if (m.coverage) add(coverage, m.coverage);
 				if (rec.toolError) total.toolErrors++;
@@ -54,10 +64,12 @@ function runGames({ row, space, from, count, command, dir, jobs, options = {}, q
 				}
 				if (!quiet && ++done % 1000 === 0) console.error(`${row} ${done}/${count}, ${total.identical} identical, ${(done / (Date.now() - started) * 1000).toFixed(1)} games/s`);
 			});
-			w.on('error', reject);
-			w.on('exit', code => {
-				if (code) reject(new Error(`a worker exited with ${code}`));
+			w.on('error', fail);
+			w.on('exit', (code, signal) => {
+				// A worker that dies takes its games with it, whatever killed it.
+				if (code || signal) fail(new Error(`a worker ended with ${signal || `exit ${code}`}; the batch has no score`));
 				if (--live === 0) {
+					if (reported.size !== count) return fail(new Error(`${reported.size} of ${count} games were reported; the batch has no score`));
 					const seconds = (Date.now() - started) / 1000;
 					const summary = {
 						row, space, from, count, ...total, seconds: +seconds.toFixed(1), jobs, gamesPerSecond: +(count / seconds).toFixed(1),

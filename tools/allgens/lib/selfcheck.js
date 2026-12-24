@@ -1,7 +1,10 @@
 // Proves the comparer. Showdown behind the engine's interface must match itself in every row, and each planted fault
 // must be caught and named for what it is.
 'use strict';
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
 const { playGame } = require('./play.js');
@@ -19,6 +22,33 @@ const FAULTS = {
 	hang: d => d.failure && d.failure.kind === 'timeout',
 	refuse: d => d.failure && d.failure.kind === 'refused',
 };
+
+/** Checks of the machinery around the comparer. Each resolves to null, or to what went wrong. */
+const MACHINERY = {
+	'a killed worker fails the batch': async row => {
+		let shot = false;
+		const onWorker = w => w.on('message', m => {
+			if (shot || m.idle) return;
+			shot = true;
+			w.kill('SIGKILL');
+		});
+		try {
+			const s = await scratch(dir => runGames({ row, space: 'selfcheck', from: 0, count: 40, command: PS, dir, jobs: 3, quiet: true, onWorker }));
+			return `the batch went through with ${s.games} of 40 games`;
+		} catch (e) {
+			return /no score/.test(e.message) ? null : e.message;
+		}
+	},
+};
+
+async function scratch(use) {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-'));
+	try {
+		return await use(path.join(dir, 'x'));
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+}
 
 async function run(rows, games) {
 	let bad = 0;
@@ -45,6 +75,10 @@ async function run(rows, games) {
 		const answer = await runEngine(game.writes, PS, { env: { ALLGENS_FAULT: fault }, writeLimit: 3000 });
 		const d = compare(game.segments, answer);
 		say(d && caught(d), `planted fault '${fault}': ${d ? d.bucket : 'not caught'}`);
+	}
+	for (const [name, check] of Object.entries(MACHINERY)) {
+		const wrong = await check(id);
+		say(!wrong, `${name}${wrong ? `: ${wrong}` : ''}`);
 	}
 	if (bad) throw new Error(`${bad} checks failed`);
 }
