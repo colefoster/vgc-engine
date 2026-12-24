@@ -472,7 +472,7 @@ impl Battle {
         let (mut sec, mut shr) = self.p_health_idx(side, idx);
         // Every target's drain comes before the first reaction to the hit (sim/battle.ts
         // spreadDamage), so a burn from Spicy Spray is not in these lines yet.
-        let status = match self.protocol.log().and_then(|l| l.window.as_deref()).and_then(|w| w.drains.first()) {
+        let status = match self.protocol.log().and_then(|l| l.window.as_deref()).and_then(|w| w.drains.iter().find(|d| d.key >> 16 == w.key >> 16)) {
             Some(first) if first.side == side as u8 && first.status != status => {
                 for text in [&mut sec, &mut shr] {
                     if let Some(hp) = text.split(' ').next().map(str::to_string) {
