@@ -21950,7 +21950,12 @@ self.trigger_emergency_exits();
         //     PS keys the thaw roll to this mon's move use.
         let mut thaws_by_move = false;
         if matches!(attacker.status, Status::Freeze) {
-            let thaws_self = move_is_defrost(m.slug);
+            // Burn Up thaws only a Fire-type user (data/conditions.ts frz onBeforeMove).
+            let thaws_self = move_is_defrost(m.slug)
+                && (move_id != data::move_id::BURNUP || {
+                    let (types, n) = attacker.effective_types();
+                    types[..n as usize].contains(&1)
+                });
             thaws_by_move = thaws_self;
             let ctx_actor = (match actor_side { SideRef::P1 => 0u8, SideRef::P2 => 2 }) + actor_slot;
             let ctx_target = match target {
