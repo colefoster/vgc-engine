@@ -19771,6 +19771,9 @@ self.trigger_emergency_exits();
     /// 1 (Rough Skin, Iron Barbs, Aftermath, Innards Out), 2 (Rocky Helmet), else 3.
     fn dh_pending_min_order(&self) -> u8 {
         let mut min = 3u8;
+        // Every target's damage and drain come before any DamagingHit: a Rowap Berry
+        // the first hit set off waits for the later drains (sim/battle.ts spreadDamage).
+        let drains = self.dh_deferred[0].is_some_and(|e| self.moves()[e.4 as usize].drain_num > 0);
         for s in [SideRef::P1, SideRef::P2] {
             for sl in 0..self.format().active_count().min(2) as u8 {
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl)) == 0 {
@@ -19783,7 +19786,9 @@ self.trigger_emergency_exits();
                 ) {
                     return 1;
                 }
-                if m.effective_item_id() == data::item_id::ROCKYHELMET {
+                // A foe's Unnerve still on the field: Jaboca and Rowap Berry wait to see
+                // whether the hit takes it to 0 HP first.
+                if drains || m.effective_item_id() == data::item_id::ROCKYHELMET || crate::ability::unnerves(m.effective_ability_id()) {
                     min = 2;
                 }
             }
