@@ -22256,6 +22256,8 @@ self.trigger_emergency_exits();
         //    firstimpression).
         if (matches!(move_id, data::move_id::FAKEOUT | data::move_id::FIRSTIMPRESSION)
             && attacker.move_actions > 1
+            // A fallen target comes first: `[notarget]` (sim/battle-actions.ts useMoveInner).
+            && self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target).is_some_and(|(s, sl)| self.listed_target(s, sl))
             && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none())
             || burn_up_fails
         {
