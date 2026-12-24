@@ -6353,7 +6353,8 @@ self.trigger_emergency_exits();
         // A single-target move's steps only reorder around selfDrops (step
         // 4, before the secondaries and the DamagingHit procs). Multi-hit
         // moves run the steps once per hit, which a single sort can't model.
-        let self_drop = self_stat_drops(md.slug, self.champions, self.stellar_user(action.side, slot)).is_some();
+        let self_drop = self_stat_drops(md.slug, self.champions, self.stellar_user(action.side, slot)).is_some()
+            || move_id == data::move_id::DIAMONDSTORM;
         // Parental Bond makes a single-target move a two-hit one
         // (data/abilities.ts parentalbond onPrepareHit), and a spread move
         // left with one target too: no spreadHit (sim/battle-actions.ts
@@ -22968,8 +22969,12 @@ self.trigger_emergency_exits();
             #[cfg(not(feature = "ps-rng"))]
             let ps = None;
             if ps.unwrap_or_else(|| self.rng.percent_1_100_t(chance) <= chance) {
+                // Ahead of the faints the hit caused.
+                let saved = self.p_key_save();
+                self.p_tag_step(crate::protocol::step::SELF_DROP);
                 self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
                 self.apply_boosts(actor_side, actor_slot, &[(1, 2)], actor_side, actor_slot);
+                self.p_key_restore(saved);
             }
         }
         if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)) {
