@@ -26828,10 +26828,11 @@ self.trigger_emergency_exits();
                 .is_some_and(|s| s.effective_ability_id() == data::ability_id::INFILTRATOR);
         // Safeguard veto: any source but the target itself; only a foe's Infiltrator
         // gets through (data/moves.ts safeguard onSetStatus).
-        if (source_side != side || (source_slot != u8::MAX && source_slot != slot))
+        // Sweet Veil's handler has a Speed, so its line comes first.
+        let safeguarded = (source_side != side || (source_slot != u8::MAX && source_slot != slot))
             && (!source_has_infiltrator || source_side == side)
-            && self.side(side).conditions.safeguard_turns > 0
-        {
+            && self.side(side).conditions.safeguard_turns > 0;
+        if safeguarded && status != Status::Sleep {
             return;
         }
         // Leaf Guard blanks ALL status under harsh sun (computed up front to
@@ -26987,10 +26988,10 @@ self.trigger_emergency_exits();
         // Yawn's residual sleep too, ahead of the terrain's handler, which has
         // no Speed (data/moves.ts yawn onEnd, mistyterrain onSetStatus).
         if matches!(status, Status::Sleep)
-            && ((matches!(fx, crate::protocol::StatusFx::Ability(..)) && !(immune || terrain_blocks || ability_blocks))
+            && ((matches!(fx, crate::protocol::StatusFx::Ability(..)) && !(immune || ability_blocks))
                 || (self.in_residual && !(immune || ability_blocks))
                 // A damaging move's secondary (Relic Song); a status move prints its own.
-                || (!(immune || terrain_blocks || ability_blocks)
+                || (!(immune || ability_blocks)
                     && self.moves().get(self.last_move_any as usize).is_some_and(|m| m.category != 2)))
         {
             if let Some(h) = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL) {
@@ -27000,7 +27001,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        if immune || terrain_blocks || ability_blocks || ally_veil_blocks || sun_blocks_freeze {
+        if immune || terrain_blocks || ability_blocks || ally_veil_blocks || sun_blocks_freeze || safeguarded {
             return;
         }
         let slept_by_ally = self.sleep_clause_mod && source_side == side && !self.yawn_from_foe;
