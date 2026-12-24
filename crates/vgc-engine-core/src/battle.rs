@@ -523,6 +523,10 @@ pub struct Battle {
     /// loop): its `|move|` line reads `[from] ability: Dancer`.
     #[serde(skip)]
     pub(crate) dancing: bool,
+    /// The foe or ally the last single-target dance went for (`enc_target`), after
+    /// retargeting and redirection: battle.activeTarget at runMove's Dancer loop.
+    #[serde(skip)]
+    dance_target: u8,
     /// A Rapid / Mortal Spin's clears already ran at a Substitute hit this move.
     #[serde(skip)]
     spin_cleared: bool,
@@ -1397,6 +1401,7 @@ impl Battle {
             in_switch_in_start: false,
             multihit_now: false,
             dancing: false,
+            dance_target: 255,
             spin_cleared: false,
             white_herb_move_defer: false,
             eject_pack_due: 0,
@@ -12386,6 +12391,9 @@ self.trigger_emergency_exits();
         // moves and tracksTarget bypass are handled internally. See
         // [`Battle::resolve_targets`] for the cited PS source.
         targets = self.resolve_targets(actor_side, actor_slot, move_id, &attacker, m, targets);
+        if m.is_dance && targets.len() == 1 {
+            self.dance_target = enc_target(Some(Target { side: targets[0].0, slot: targets[0].1 }));
+        }
         // Spread flag: PS latches the ×0.75 spread modifier off the number of
         // LIVE targets remaining after fainted/absent slots are pruned — NOT
         // the move's declared target type. In `sim/battle-actions.ts:546`
@@ -15762,7 +15770,10 @@ self.trigger_emergency_exits();
         // Slowest stored Speed first; at equal Speed the newer abilityState
         // (sim/battle-actions.ts runMove's dancers sort).
         dancers[..k].sort_by_key(|d| (d.2, std::cmp::Reverse(d.3)));
-        let first_target = target.map(|t| (t.side, t.slot)).unwrap_or((side, slot));
+        let first_target = match dec_target(self.dance_target) {
+            Some(t) if matches!(self.moves()[move_id as usize].target, 0 | 13) => (t.side, t.slot),
+            _ => target.map(|t| (t.side, t.slot)).unwrap_or((side, slot)),
+        };
         for &(ds, dsl, _, _) in &dancers[..k] {
             self.faint_forme_cleanup();
             if self.p1.is_defeated() || self.p2.is_defeated() {
@@ -29176,6 +29187,9 @@ self.trigger_emergency_exits();
         self.status_pending_kind = *pending_kind;
         self.status_sub_blocks = !m.is_sound && !matches!(m.target, 1 | 3) && !self.bypasses_sub_by_ability(actor_side, actor_slot);
         self.status_acc_pair = opp_target.filter(|&t| t != (actor_side, actor_slot)).map(|(ts, tsl)| (actor_side, actor_slot, ts, tsl));
+        if move_id == data::move_id::FEATHERDANCE {
+            self.dance_target = enc_target(opp_target.map(|(side, slot)| Target { side, slot }));
+        }
         self.status_acc_boost = match opp_target {
             Some((ts, tslot)) if (ts, tslot) != (actor_side, actor_slot) => {
                 let acc = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.boosts[5] as i32);
