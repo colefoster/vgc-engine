@@ -7755,6 +7755,9 @@ self.trigger_emergency_exits();
         self.apply_pre_turn_switches(p1_choices, p2_choices);
         // The switch actions' faintMessages (a Pursuit KO).
         self.faint_forme_cleanup();
+        // switchIn canceled what a mon an Eject Pack took out had queued
+        // (sim/battle-actions.ts switchIn, queue.cancelAction).
+        let gone = self.replaced_mid_turn;
 
         // 1b. Mega Evolution resolves here — PS `order: 104`, in the gap
         //     between switch resolution and move ordering. Transforming
@@ -7766,6 +7769,9 @@ self.trigger_emergency_exits();
         self.mega_keeps_stall = [[false; 2]; 2];
         self.mega_late_stall = [[false; 2]; 2];
         for &(side, slot) in &megas.0[..megas.1] {
+            if gone[side as usize][(slot as usize).min(1)] {
+                continue;
+            }
             let stall = self.side(side).active_mon(slot as usize)
                 .is_some_and(|m| m.effective_ability_id() == data::ability_id::STALL);
             self.mega_keeps_stall[side as usize][(slot as usize).min(1)] = stall;
@@ -7807,6 +7813,9 @@ self.trigger_emergency_exits();
                 else {
                     continue;
                 };
+                if gone[side as usize][slot] {
+                    continue;
+                }
                 if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() && !a.must_recharge {
                         match a.moves.get(move_slot as usize) {
@@ -7820,6 +7829,9 @@ self.trigger_emergency_exits();
         }
         {
             for &(side, actor_slot, move_slot) in &charges.0[..charges.1] {
+                if gone[side as usize][(actor_slot as usize).min(1)] {
+                    continue;
+                }
                 let mut charged = false;
                 if let Some(a) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                     // A recharging mon's action is `recharge`, whatever slot the choice names.
@@ -7891,6 +7903,7 @@ self.trigger_emergency_exits();
                 for c in choices {
                     if matches!(c, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. })
                         && k < 4
+                        && !gone[side as usize][(c.actor_slot() as usize).min(1)]
                         && !moved[(c.actor_slot() as usize).min(1)]
                     {
                         moved[(c.actor_slot() as usize).min(1)] = true;
@@ -8706,6 +8719,9 @@ self.trigger_emergency_exits();
     /// ordering — so the recomputed Speed governs this turn.
     fn apply_megas(&mut self, megas: ([(SideRef, u8); 4], usize)) {
         for &(side, actor_slot) in &megas.0[..megas.1] {
+            if self.replaced_mid_turn[side as usize][(actor_slot as usize).min(1)] {
+                continue;
+            }
             self.try_mega_evolve(side, actor_slot);
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
@@ -8774,7 +8790,7 @@ self.trigger_emergency_exits();
         }
         for &(side, actor_slot) in &order[..n] {
             {
-                if self.side(side).conditions.tera_used {
+                if self.side(side).conditions.tera_used || self.replaced_mid_turn[side as usize][(actor_slot as usize).min(1)] {
                     continue;
                 }
                 let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
@@ -9220,10 +9236,11 @@ self.trigger_emergency_exits();
                     self.ps_update_volatile_ties();
                 }
                 // An Emergency Exit, or an Eject Pack this one's Intimidate set off, asks
-                // for its replacement before the next switch.
+                // for its replacement before the queue's next action.
                 let ejected = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
                 if self.switch_in_emergency_exit(&[(side, actor_slot, hp_in)])
-                    || (i + 1 < n && (self.p1.any_active(ejected) || self.p2.any_active(ejected)))
+                    || self.p1.any_active(ejected)
+                    || self.p2.any_active(ejected)
                 {
                     for &(_, s, _, team_index) in &acts[i + 1..n] {
                         self.queued_switch_ins[s as usize] |= 1u8.checked_shl(team_index as u32).unwrap_or(0);
