@@ -7389,6 +7389,8 @@ self.trigger_emergency_exits();
             data::move_id::FOCUSPUNCH => {
                 if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
                     a.counter_armed |= 4;
+                    // A hit taken before the volatile is no matter.
+                    a.lost_focus = false;
                 }
                 pmon!(self, "-singleturn", side, slot, "|move: Focus Punch");
             }
@@ -22244,7 +22246,7 @@ self.trigger_emergency_exits();
         // A move stopped in BeforeMove or beforeMoveCallback never gets there
         // (sim/battle-actions.ts runMove).
         let gravity_stops = self.gravity_turns > 0 && gravity_stops_move(move_id);
-        let focus_lost = move_id == data::move_id::FOCUSPUNCH && (attacker.damaged_this_turn() || attacker.lost_focus);
+        let focus_lost = move_id == data::move_id::FOCUSPUNCH && (attacker.lost_focus);
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !gravity_stops && !focus_lost {
             self.ps_room_modify_move_tie();
