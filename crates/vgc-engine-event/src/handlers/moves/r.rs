@@ -4,13 +4,8 @@ use super::super::prelude::*;
 use crate::ids::sp;
 
 //= 6501f9cd condition:reflect.onAnyModifyDamage
-/// `onAnyModifyDamage(damage, source, target, move)`: `a.source` is hit.
 pub fn reflect_modify_damage(b: &mut Battle, a: &Args) -> Val {
-    let t = a.source;
-    if t == a.target || SIDE0 + b.p(t).side != b.st().target || b.mc(a) != Cat::Physical || b.hit_data(a, t).crit || b.m(a.fx.m).infiltrates {
-        return Val::U;
-    }
-    if b.per_half > 1 { b.chain_modify(2703.0, 4096.0) } else { b.chain_modify(0.5, 1.0) }
+    screen(b, a, Cat::Physical, 2703.0)
 }
 //= 26509a39 move:rest.onTry
 pub fn rest_try(b: &mut Battle, a: &Args) -> Val {
@@ -62,16 +57,8 @@ pub fn reflect_end(b: &mut Battle, a: &Args) -> Val {
     side_line(b, a, "-sideend", "Reflect")
 }
 //= 573d6887 condition:reflect.onAnyModifyDamagePhase1
-/// `onAnyModifyDamagePhase1(damage, source, target, move)`: `a.source` is hit.
 pub fn reflect_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
-    let t = a.source;
-    if t == a.target || SIDE0 + b.p(t).side != b.st().target || b.mc(a) != Cat::Physical {
-        return Val::U;
-    }
-    if b.hit_data(a, t).crit || b.m(a.fx.m).infiltrates {
-        return Val::U;
-    }
-    if b.allies(b.p(t).side, false).n > 1 { b.chain_modify(2.0, 3.0) } else { b.chain_modify(0.5, 1.0) }
+    screen_g4(b, a, Cat::Physical)
 }
 //= f74d01ed move:return.basePowerCallback
 pub fn return_base_power(b: &mut Battle, a: &Args) -> Val {
@@ -285,4 +272,161 @@ pub fn relicsong_after(b: &mut Battle, a: &Args) -> Val {
         b.forme_change(a.target, to, b.effect, false, "[msg]");
     }
     Val::U
+}
+//= 09e1ae81 move:recycle.onHit
+pub fn recycle_hit(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let item = b.p(p).last_item;
+    if b.p(p).item != 0 || item == 0 {
+        return Val::F;
+    }
+    b.pm(p).last_item = 0;
+    add!(b, "|-item|{}|{}|[from] move: Recycle", b.nm(p), b.name(Eff::it(item)));
+    b.set_item(p, item, a.source, a.fx);
+    Val::U
+}
+//= d40f1b4c move:reflecttype.onHit
+pub fn reflecttype_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, p) = (a.target, a.source);
+    if matches!(b.species(p).num, 493 | 773) {
+        return Val::F;
+    }
+    let old = b.p(p).apparent;
+    let mut types = b.own_types(t).without(ty::UNKNOWN);
+    let added = b.p(t).added_type;
+    if types.list().is_empty() {
+        if added == 0 {
+            return Val::F;
+        }
+        types.push(ty::NORMAL);
+    }
+    add!(b, "|-start|{}|typechange|[from] move: Reflect Type|[of] {}", b.nm(p), b.nm(t));
+    b.set_type(p, types, false);
+    let known = b.is_ally(t, p) && b.p(t).known_type;
+    let k = b.pm(p);
+    k.added_type = added;
+    k.known_type = known;
+    if !known {
+        k.apparent = old;
+    }
+    Val::U
+}
+//= 82cc865e move:refresh.onHit
+pub fn refresh_hit(b: &mut Battle, a: &Args) -> Val {
+    if matches!(b.p(a.target).status, 0 | cn::SLP | cn::FRZ) {
+        return Val::F;
+    }
+    b.cure_status(a.target, false);
+    Val::U
+}
+//= 4b8c0f4b move:retaliate.onBasePower
+pub fn retaliate_base_power(b: &mut Battle, a: &Args) -> Val {
+    let side = b.p(a.target).side as usize;
+    if b.sides[side].fainted_last_turn != NONE { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= 1c78cdaa move:revelationdance.onModifyType
+pub fn revelationdance_modify_type(b: &mut Battle, a: &Args) -> Val {
+    let l = b.types(a.target);
+    // Burn Up leaves '???'.
+    let t = match *l.list() {
+        [ty::UNKNOWN, second, ..] => second,
+        [first, ..] => first,
+        [] => ty::UNKNOWN,
+    };
+    b.mm(a.fx.m).ty = t;
+    Val::U
+}
+//= 260f7d77 move:risingvoltage.basePowerCallback
+pub fn risingvoltage_base_power(b: &mut Battle, a: &Args) -> Val {
+    let double = b.is_terrain(cn::ELECTRICTERRAIN) && b.is_grounded(a.source, false).truthy();
+    if double && !b.is_ally(a.target, a.source) {
+        b.hint("Rising Voltage's BP doubled on grounded target.", false, NONE);
+    }
+    super::a::double_if(b, a, double)
+}
+//= c7303a6e move:roleplay.onTryHit
+pub fn roleplay_try_hit(b: &mut Battle, a: &Args) -> Val {
+    use crate::ids::af;
+    let (t, p) = (b.p(a.target).ability, b.p(a.source).ability);
+    let flag = |x: u16, f| b.dex.abilities[x as usize].flags & f != 0;
+    if t == p || flag(t, af::FAILROLEPLAY) || flag(p, af::CANTSUPPRESS) { Val::F } else { Val::U }
+}
+//= 1086ef05 move:roleplay.onHit
+pub fn roleplay_hit(b: &mut Battle, a: &Args) -> Val {
+    let old = b.set_ability(a.source, b.p(a.target).ability, a.target, Fx::NONE, false, false);
+    if old.truthy() { Val::U } else { old }
+}
+//= 118d1de0 move:rototiller.onHitField
+pub fn rototiller_hit_field(b: &mut Battle, a: &Args) -> Val {
+    let mut l = crate::battle::Mons::EMPTY;
+    let mut airborne = false;
+    for p in b.all_active(false) {
+        let negate = !b.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + ty::GROUND, Fx::NONE, Val::U).truthy();
+        if !b.is_grounded(p, negate).truthy() {
+            add!(b, "|-immune|{}", b.nm(p));
+            airborne = true;
+        } else if b.has_type(p, ty::GRASS) {
+            l.push(p);
+        }
+    }
+    if l.n == 0 && !airborne {
+        return Val::F;
+    }
+    for p in l {
+        b.boost(Boosts::of(&[(ATK, 1), (SPA, 1)]), p, a.source, Fx::NONE, false, false);
+    }
+    Val::U
+}
+//= 079c8751 move:round.basePowerCallback
+pub fn round_base_power(b: &mut Battle, a: &Args) -> Val {
+    super::a::double_if(b, a, b.m(a.fx.m).source_effect == Eff::mv(mv::ROUND))
+}
+//= 6e99b12a move:round.onTry
+pub fn round_try(b: &mut Battle, a: &Args) -> Val {
+    let next = |x: &Action| x.ch == Ch::Move && x.mv == mv::ROUND && x.max_move == 0 && x.zmove == 0;
+    let Some(i) = b.queue.list().iter().position(next) else { return Val::U };
+    // `queue.prioritizeAction(action, move)`
+    let x = b.queue.remove(i);
+    let ignores = b.m(a.fx.m).is(mp::IGNORE_ABILITY);
+    b.queue.insert(0, Action { order: 3, source_effect: a.fx.e, source_ignores: ignores, ..x });
+    Val::U
+}
+//= 82ee2848 condition:ragepowder.onStart
+pub fn ragepowder_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singleturn|{}|move: Rage Powder", b.nm(a.target));
+    Val::U
+}
+//= 5a18beff condition:ragepowder.onFoeRedirectTarget
+/// `onFoeRedirectTarget(target, source, source2, move)`: `a.target` is the user of the move.
+pub fn ragepowder_redirect(b: &mut Battle, a: &Args) -> Val {
+    if b.is_sky_dropped(b.st().target) || !b.run_status_immunity(a.target, cn::POWDER, false) { Val::U } else { ragepowder_redirect_g5(b, a) }
+}
+//= f94f74d2 condition:ragepowder.onFoeRedirectTarget
+pub fn ragepowder_redirect_g5(b: &mut Battle, a: &Args) -> Val {
+    let me = b.st().target;
+    if b.is_sky_dropped(me) || !b.valid_target_loc(b.loc_of(a.target, me), a.target, b.m(a.fx.m).tg) {
+        return Val::U;
+    }
+    b.no_longer_smart(a.fx.m);
+    Val::P(me)
+}
+//= 716507a9 condition:reflect.onAnyModifyDamage
+pub fn reflect_modify_damage_g8(b: &mut Battle, a: &Args) -> Val {
+    screen(b, a, Cat::Physical, 2732.0)
+}
+/// Reflect and Light Screen, `onAnyModifyDamage(damage, source, target, move)`: `a.source` is hit. `shared`: the factor in doubles.
+pub fn screen(b: &mut Battle, a: &Args, cat: Cat, shared: f64) -> Val {
+    let t = a.source;
+    if t == a.target || SIDE0 + b.p(t).side != b.st().target || b.mc(a) != cat || b.hit_data(a, t).crit || b.m(a.fx.m).infiltrates {
+        return Val::U;
+    }
+    if b.per_half > 1 { b.chain_modify(shared, 4096.0) } else { b.chain_modify(0.5, 1.0) }
+}
+/// `onAnyModifyDamagePhase1` of gens 3-4: the factor depends on how many stand there.
+pub fn screen_g4(b: &mut Battle, a: &Args, cat: Cat) -> Val {
+    let t = a.source;
+    if t == a.target || SIDE0 + b.p(t).side != b.st().target || b.mc(a) != cat || b.hit_data(a, t).crit || b.m(a.fx.m).infiltrates {
+        return Val::U;
+    }
+    if b.allies(b.p(t).side, false).n > 1 { b.chain_modify(2.0, 3.0) } else { b.chain_modify(0.5, 1.0) }
 }

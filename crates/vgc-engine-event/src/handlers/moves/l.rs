@@ -100,3 +100,111 @@ pub fn photongeyser_modify_move(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= af7166f5 move:lashout.onBasePower
+pub fn lashout_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).stats_lowered { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= 1591b726 move:lastresort.onTry
+pub fn lastresort_try(b: &mut Battle, a: &Args) -> Val {
+    let l = b.p(a.target).slots();
+    let has = |s: &MoveSlot| s.id == mv::LASTRESORT;
+    Val::b(l.len() >= 2 && l.iter().any(has) && l.iter().all(|s| has(s) || s.used))
+}
+//= 754c9b47 move:lockon.onTryHit +1
+pub fn lockon_try_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.has_vol(a.source, cn::LOCKON) { Val::F } else { Val::U }
+}
+//= 7eb9b8a0 condition:lockon.onSourceInvulnerability
+pub fn lockon_source_invulnerability(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st();
+    if a.fx.m != NOMV && a.source == s.target && a.target == s.source { Val::ZERO } else { Val::U }
+}
+//= 585ea589 condition:laserfocus.onStart
+pub fn laserfocus_start(b: &mut Battle, a: &Args) -> Val {
+    let copied = [Eff::ab(ab::COSTAR), Eff::ab(ab::IMPOSTER), Eff::mv(mv::PSYCHUP), Eff::mv(mv::TRANSFORM)].contains(&a.fx.e);
+    add!(b, "|-start|{}|move: Laser Focus{}", b.nm(a.target), if copied { "|[silent]" } else { "" });
+    Val::U
+}
+//= 0ba287dd condition:laserfocus.onRestart
+pub fn laserfocus_restart(b: &mut Battle, a: &Args) -> Val {
+    b.stm().duration = 2;
+    add!(b, "|-start|{}|move: Laser Focus", b.nm(a.target));
+    Val::U
+}
+//= ad913b2b condition:laserfocus.onModifyCritRatio
+pub fn laserfocus_modify_crit_ratio(_: &mut Battle, _: &Args) -> Val {
+    Val::N(5.0)
+}
+//= 900c3e41 condition:laserfocus.onEnd
+pub fn laserfocus_end(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-end|{}|move: Laser Focus|[silent]", b.nm(a.target));
+    Val::U
+}
+//= 2739ba15 condition:lightscreen.onAnyModifyDamage
+pub fn lightscreen_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    super::r::screen(b, a, Cat::Special, 2732.0)
+}
+//= bbe4c2bb condition:lightscreen.onAnyModifyDamage
+pub fn lightscreen_modify_damage_g5(b: &mut Battle, a: &Args) -> Val {
+    super::r::screen(b, a, Cat::Special, 2703.0)
+}
+//= eb09aa0f condition:lightscreen.onAnyModifyDamagePhase1
+pub fn lightscreen_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
+    super::r::screen_g4(b, a, Cat::Special)
+}
+//= 6b713790 condition:luckychant.onSideStart
+pub fn luckychant_side_start(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sidestart", "move: Lucky Chant")
+}
+//= a32a154b condition:luckychant.onSideEnd
+pub fn luckychant_side_end(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sideend", "move: Lucky Chant")
+}
+/// Lunar Dance heals `p` and is used up.
+fn lunar_heal(b: &mut Battle, p: P) {
+    b.heal_hp(p, b.p(p).maxhp as f64);
+    b.clear_status(p);
+    for i in 0..b.p(p).slots().len() {
+        let k = b.pm(p);
+        let s = &mut k.slots_mut()[i];
+        s.pp = s.maxpp;
+        k.share_slot(i);
+    }
+    b.add_hp("|-heal", p, "|[from] move: Lunar Dance");
+    b.remove_slot_condition(b.p(p).side, b.p(p).position, cn::LUNARDANCE);
+}
+//= 85d77ea2 condition:lunardance.onSwap
+pub fn lunardance_swap(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if !k.fainted && (k.hp < k.maxhp || k.status != 0 || k.slots().iter().any(|s| s.pp < s.maxpp)) {
+        lunar_heal(b, a.target);
+    }
+    Val::U
+}
+//= 832eb289 condition:lunardance.onSwitchIn
+pub fn lunardance_switch_in_g7(b: &mut Battle, a: &Args) -> Val {
+    if !b.p(a.target).fainted {
+        lunar_heal(b, a.target);
+    }
+    Val::U
+}
+//= 099f2f4f condition:lunardance.onStart
+pub fn lunardance_start_g4(_: &mut Battle, _: &Args) -> Val {
+    Val::U
+}
+//= ee529ab5 condition:lunardance.onEntryHazard
+pub fn lunardance_entry_hazard_g4(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.get_slot(p) != b.st().source_slot {
+        return Val::U;
+    }
+    if b.p(p).hp == 0 {
+        b.pm(p).switch_flag = SW_YES;
+        return Val::U;
+    }
+    lunar_heal(b, p);
+    let (last, base, z) = (b.last_move, b.last_move_base, b.last_move_z);
+    let k = b.pm(p);
+    (k.last_move, k.last_move_base, k.last_move_z) = (last, base, z);
+    Val::U
+}
