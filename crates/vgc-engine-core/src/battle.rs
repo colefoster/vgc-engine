@@ -26289,7 +26289,10 @@ self.trigger_emergency_exits();
         // no Speed (data/moves.ts yawn onEnd, mistyterrain onSetStatus).
         if matches!(status, Status::Sleep)
             && ((matches!(fx, crate::protocol::StatusFx::Ability(..)) && !(immune || terrain_blocks || ability_blocks))
-                || (self.in_residual && !(immune || ability_blocks)))
+                || (self.in_residual && !(immune || ability_blocks))
+                // A damaging move's secondary (Relic Song); a status move prints its own.
+                || (!(immune || terrain_blocks || ability_blocks)
+                    && self.moves().get(self.last_move_any as usize).is_some_and(|m| m.category != 2)))
         {
             if let Some(h) = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL) {
                 if self.plog() {
