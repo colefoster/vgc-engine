@@ -546,7 +546,7 @@ pub struct Battle {
     pub(crate) move_stopped: bool,
     /// An Enigma Berry holder's status before the hit under way.
     #[serde(skip)]
-    pub(crate) enigma_status_before: Option<Status>,
+    pub(crate) enigma_status_before: Option<(Status, bool)>,
     /// The Yawn whose sleep is being set came from a foe.
     #[serde(skip)]
     pub(crate) yawn_from_foe: bool,
@@ -19138,6 +19138,9 @@ self.trigger_emergency_exits();
                 self.pursuit_consumed[ctx.tside as usize][(ctx.tslot as usize).min(1)] = true;
             }
             if applies {
+                // volatileStatus lands ahead of the Hit event's Enigma Berry
+                // (sim/battle-actions.ts runMoveEffects).
+                self.p_tag(crate::protocol::step::DAMAGE, ctx.tside, ctx.tslot);
                 pmon!(self, "-start", ctx.tside, ctx.tslot, "|Smack Down");
             }
         }
@@ -19304,7 +19307,7 @@ self.trigger_emergency_exits();
         let snap_abilities = (ctx.attacker.ability_override, ctx.defender.ability_override);
         self.enigma_status_before = self.side(ctx.tside).active_mon(ctx.tslot as usize)
             .filter(|t| t.item_id == data::item_id::ENIGMABERRY)
-            .map(|t| t.status);
+            .map(|t| (t.status, t.is_heal_blocked()));
         // Tera Shell keeps the later hits of a move whose first hit it
         // resisted resisted (sim/pokemon.ts runEffectiveness).
         let shell = ctx.defender.species_id == data::species_id::TERAPAGOSTERASTAL

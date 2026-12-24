@@ -968,9 +968,9 @@ pub fn cud_chew_reeat(
 
 /// A berry's heal: sim/battle.ts heal prints nothing when no HP moved, and
 /// `[of]` a source other than the eater (Fling's user).
-fn eat_heal(battle: &mut Battle, side: SideRef, slot: u8, amount: u16, name: &str, of: Option<(SideRef, u8)>) {
+fn eat_heal(battle: &mut Battle, side: SideRef, slot: u8, amount: u16, name: &str, of: Option<(SideRef, u8)>, fresh_block: bool) {
     let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
-    if m.is_heal_blocked() || m.current_hp == 0 || m.current_hp >= m.stats.hp {
+    if (m.is_heal_blocked() && !fresh_block) || m.current_hp == 0 || m.current_hp >= m.stats.hp {
         return;
     }
     // ripen onTryHeal doubles a berry's heal (data/abilities.ts ripen).
@@ -1051,7 +1051,7 @@ pub(crate) fn eat_effect(
     // Oran flat 10, Figy-family 1/3.
     if berry_id == data::item_id::SITRUSBERRY {
         let heal = battle.side(side).active_mon(slot as usize).map_or(1, |m| (m.stats.hp / 4).max(1));
-        eat_heal(battle, side, slot, heal, "Sitrus Berry", of);
+        eat_heal(battle, side, slot, heal, "Sitrus Berry", of, false);
         return;
     }
     // Status berries (data/items.ts lumberry et al. onEat), reached by
@@ -1116,7 +1116,7 @@ pub(crate) fn eat_effect(
         return;
     }
     if berry_id == data::item_id::ORANBERRY {
-        eat_heal(battle, side, slot, 10, "Oran Berry", of);
+        eat_heal(battle, side, slot, 10, "Oran Berry", of, false);
         return;
     }
     if matches!(
@@ -1128,7 +1128,7 @@ pub(crate) fn eat_effect(
             | data::item_id::IAPAPABERRY
     ) {
         let heal = battle.side(side).active_mon(slot as usize).map_or(1, |m| (m.stats.hp / 3).max(1));
-        eat_heal(battle, side, slot, heal, crate::battle_protocol::item_name(berry_id), of);
+        eat_heal(battle, side, slot, heal, crate::battle_protocol::item_name(berry_id), of, false);
         std::mem::swap(&mut battle.rng, rng);
         disliked_berry(battle, side, slot, berry_id);
         std::mem::swap(&mut battle.rng, rng);
@@ -1529,7 +1529,9 @@ pub(crate) fn enigma_berry(
     if data::MOVES[move_id as usize].category == 2
         || is_fixed_damage_move(move_id)
         || !battle.side(side).active_mon(slot as usize)
-            .is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id && !t.is_heal_blocked())
+            .is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id
+                // (Not the Heal Block this very hit's Psychic Noise put up: a secondary.)
+                && !battle.enigma_status_before.map_or(t.is_heal_blocked(), |b| b.1))
         || !can_eat_berry(battle, side, item_id)
         || battle.awaits_berserk_check(side, slot, attacker_side, attacker_slot, move_id)
         || !hit_is_super_effective(battle, side, slot, attacker_side, attacker_slot, move_id)
@@ -1550,9 +1552,9 @@ pub(crate) fn enigma_berry(
     let given = battle.enigma_status_before.take();
     let shown = battle.side(side).active_mon(slot as usize).map(|t| t.status);
     if let (Some(old), Some(t)) = (given, battle.side_mut(side).active_mon_mut(slot as usize)) {
-        t.status = old; // AUDIT-OK: put back below, for the line only.
+        t.status = old.0; // AUDIT-OK: put back below, for the line only.
     }
-    eat_heal(battle, side, slot, heal, "Enigma Berry", of);
+    eat_heal(battle, side, slot, heal, "Enigma Berry", of, given.is_some_and(|g| !g.1));
     if let (Some(_), Some(now), Some(t)) = (given, shown, battle.side_mut(side).active_mon_mut(slot as usize)) {
         t.status = now; // AUDIT-OK: as it was.
     }
