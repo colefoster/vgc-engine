@@ -203,6 +203,8 @@ pub struct Pokemon {
     pub apparent: Types,
     pub base_slots: [MoveSlot; 4],
     pub n_base_slots: u8,
+    /// A bit for each base slot Sketch filled: its `ppUps` stays Sketch's 0.
+    pub sketched: u8,
     /// The moves after Transform / Mimic; the base moves otherwise.
     pub own_slots: Option<([MoveSlot; 4], u8)>,
     pub status_state: EffectState,
