@@ -30634,6 +30634,11 @@ self.trigger_emergency_exits();
                 let md = &self.moves()[last as usize];
                 let (pp, name) = (md.pp, md.name);
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    // choicelock onDisableMove drops a lock on a move that is gone
+                    // (data/conditions.ts choicelock).
+                    if a.locked_move_slot() as usize == i {
+                        a.set_locked_move_slot(255);
+                    }
                     a.mimic = crate::pokemon::MimicSlot { slot: i as u8, pp: a.pp[i], max_pp: a.max_pp_override[i] };
                     a.moves[i] = last;
                     a.pp[i] = pp;
@@ -30660,6 +30665,9 @@ self.trigger_emergency_exits();
                 let md = &self.moves()[last as usize];
                 let (pp, name) = (md.pp, md.name);
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    if a.locked_move_slot() as usize == i {
+                        a.set_locked_move_slot(255);
+                    }
                     a.moves[i] = last;
                     a.pp[i] = pp;
                     a.max_pp_override[i] = pp;
