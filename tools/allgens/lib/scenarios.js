@@ -4,12 +4,12 @@ const { fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { load, recorded, result, store } = require('./gate.js');
-const { paths } = require('./handlers.js');
+const { listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
 const { PIN } = require('./ps.js');
-const { ROWS, REPO, SETS, loadRow } = require('./rows.js');
+const { DOCS, ROWS, SETS, loadRow } = require('./rows.js');
 
-const REPORT = path.join(REPO, 'docs/accuracy/SCENARIOS.md');
+const REPORT = path.join(DOCS, 'SCENARIOS.md');
 
 /** The set a row takes its scenarios from. */
 const setOf = id => Object.keys(SETS).find(k => SETS[k].mine.includes(id) || (SETS[k].also || []).includes(id));
@@ -55,7 +55,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 				const name = clauses ? `${r.target}@${row.id}` : r.target;
 				const known = best.get(name);
 				if (r.scenario) r.scenario.t = name;
-				if (!known || r.proof > known.proof) best.set(name, { ...r, tries: r.tries + (known ? known.tries : 0) });
+				if (!known || r.proof > known.proof || r.proof === known.proof && r.ally && !known.ally) best.set(name, { ...r, tries: r.tries + (known ? known.tries : 0) });
 				else known.tries += r.tries;
 				for (const h of r.scenario ? r.acted : []) acted.add(h);
 			}
@@ -68,6 +68,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 		for (const [t, r] of best) console.log(`${set} ${t}: proof ${r.proof} in ${r.tries} tries`);
 		const now = new Set(found.map(([t]) => t));
 		header.none = [...header.none.filter(([t]) => !best.has(t)), ...[...best].filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries])].sort();
+		header.alone = [...(header.alone || []).filter(t => !best.has(t)), ...[...best].filter(([, r]) => r.both && !r.ally).map(([t]) => t)].sort();
 		header.unshown = header.unshown.filter(h => !acted.has(h));
 		store(set, header, [...scenarios.filter(s => !now.has(s.t)), ...found.map(([, r]) => r.scenario)].sort((a, b) => (a.t < b.t ? -1 : 1)));
 		return;
@@ -80,14 +81,20 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	const wanted = new Set(handlers.flat().filter(h => !acted.has(h)));
 	await search(handlers.map(l => l.filter(h => wanted.has(h))), Math.ceil(budget / 3));
 	const all = [...best].sort((a, b) => (a[0] < b[0] ? -1 : 1));
+	const alone = all.filter(([, r]) => r.both && !r.ally).map(([t]) => t);
 	const none = all.filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries]);
-	store(set, { set, formats: Object.fromEntries(rows.map(r => [r.id, r.format])), showdown: PIN, none, unshown: [...wanted].filter(h => !acted.has(h)).sort() }, all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario));
+	// Those for rare lines are found another way, and stay.
+	const before = recorded().includes(set) ? load(set) : { header: {}, scenarios: [] };
+	const rare = before.header.showdown === PIN ? before.scenarios.filter(s => s.t.startsWith('line:')) : [];
+	store(set, { set, formats: { ...(rare.length ? before.header.formats : {}), ...Object.fromEntries(rows.map(r => [r.id, r.format])) }, showdown: PIN, none, ...(alone.length ? { alone } : {}), unshown: [...wanted].filter(h => !acted.has(h)).sort() }, [...all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario), ...rare]);
+	script(set);
 	console.log(`${said}; ${wanted.size} more handlers wanted, ${[...wanted].filter(h => acted.has(h)).length} shown; ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
 /**
  * Per row, which legal moves and abilities have a scenario, how good it is and whether it passes. pass holds only those
- * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now. The self-check gives a file and a status of its own.
+ * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now, and
+ * the names of listed.json, which have none to show, with any scenario that has them in play. The self-check gives a file and a status of its own.
  */
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
@@ -101,38 +108,67 @@ function table(rowId, given = {}) {
 	const by = new Map(scenarios.map(s => [s.t, s]));
 	const run = result(from, file, given.status);
 	const passing = t => !!run && !run.failing.has(t);
-	const hasCode = t => t.startsWith('rule:') || paths(row.dex.data[t.startsWith('move:') ? 'Moves' : 'Abilities'][t.split(':')[1]]).length > 0;
+	const names = listed(rowId, given.list);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
-	const extra = scenarios.filter(s => s.t.includes('.'));
-	const shown = [...at(3), ...at(2)];
+	// A mode is part of what a row is, so a scenario from the other one shows nothing about it.
+	const wrongMode = scenarios.find(s => !row.clauses && loadRow(s.r).doubles !== row.doubles);
+	if (wrongMode) throw new Error(`${from} has ${wrongMode.t} from ${wrongMode.r}, which says nothing about ${rowId}`);
+	const extra = scenarios.filter(s => s.t.includes('.') && (!s.t.startsWith('line:') || s.r === rowId));
+	const excused = at(1).filter(t => names.has(t));
+	const shown = [...at(3), ...at(2), ...excused];
 	return {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
-		proven: at(3), workedOnly: at(2), idle: at(1).filter(hasCode), noCode: at(1).filter(t => !hasCode(t)),
-		elsewhere: shown.filter(t => by.get(t).r !== rowId && loadRow(by.get(t).r).doubles !== row.doubles).length,
-		handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
+		proven: at(3), workedOnly: at(2), idle: at(1).filter(t => !names.has(t)), listed: excused,
+		listedPass: excused.filter(passing).length,
+		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
 	};
+}
+
+/** Records the hand-written scenarios of a set into its file, in place of what it has for the same targets. */
+function script(set) {
+	const { CASES, record } = require('./scripted.js');
+	const made = (CASES[set] || []).map(record);
+	if (!made.length) return;
+	const { header, scenarios } = load(set);
+	const now = new Set(made.map(s => s.t));
+	header.none = header.none.filter(([t]) => !now.has(t));
+	store(set, header, [...scenarios.filter(s => !now.has(s.t)), ...made].sort((a, b) => (a.t < b.t ? -1 : 1)));
+	for (const s of made) console.log(`${set} ${s.t}: ${s.c.split('\n').length} choices, ends with ${s.w}`);
+}
+
+/** Puts the scenarios that rare.js found into a row's set: { sha, added }. */
+function addRare(rowId, found) {
+	const set = setOf(rowId);
+	const { header, scenarios } = load(set);
+	header.formats[rowId] = loadRow(rowId).format;
+	const known = new Set(scenarios.map(s => s.t));
+	// The rows of a set share its file, so a place can be there for the other game type.
+	const added = found.map(s => (known.has(s.t) ? { ...s, t: `${s.t}@${rowId}` } : s)).filter(s => !known.has(s.t));
+	store(set, header, [...scenarios, ...added].sort((a, b) => (a.t < b.t ? -1 : 1)));
+	return added;
 }
 
 function report() {
 	const lines = [
 		'# Scenarios: every legal move and ability', '',
 		'Written by `node tools/allgens/allgens.js scenarios report`. Do not edit by hand.', '',
-		'A scenario is a short random battle recorded from Showdown, kept because Showdown was seen to run the move or ability in it. `tools/allgens/lib/mine.js` finds them, `tools/allgens/lib/gate.js` runs them. Rows on the same mod share a set, so a scenario may be from the other game type.', '',
+		'A scenario is a short random battle recorded from Showdown, kept because Showdown was seen to run the move or ability in it. `tools/allgens/lib/mine.js` finds them, `tools/allgens/lib/gate.js` runs them. Rows of the same game type on the same mod share a set.', '',
 		'- **Proven:** the move worked and its own code had an effect, or the ability\'s code did.',
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
-		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing. "No code" means that Showdown gives it no code of its own in that generation, so there is no effect to see.',
-		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed.', '',
-		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | No effect, no code | None | From the other game type | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
+		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
+		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`).', '',
+		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];
 	const details = [];
 	const told = new Set();
 	for (const r of ROWS.filter(x => x.scoreboard !== false || x.clauses)) {
 		const t = table(r.id);
 		if (!t.shown) {
-			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | | not recorded |`);
+			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | not recorded |`);
 			continue;
 		}
-		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.noCode.length} | ${t.missing.length} | ${t.elsewhere} | ${t.handlersPass}/${t.handlers} | \`${t.from}\` |`);
+		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | \`${t.from}\` |`);
 		const say = (name, list, max = 1000) => { if (list.length) details.push(`- ${name} (${list.length}): ${list.slice(0, max).map(x => x.replace(/^(move|ability):/, '')).join(', ')}${list.length > max ? `, and ${list.length - max} more` : ''}`); };
 		const failing = t.shown.filter(x => !t.pass.includes(x));
 		details.push('', `### ${r.label}`, '');
@@ -142,12 +178,14 @@ function report() {
 		say('No scenario', t.missing);
 		say('Worked only', t.workedOnly);
 		say('No effect seen', t.idle);
-		say('No effect, no code', t.noCode);
+		say('Listed', t.listed);
+		say('Code that mentions allies or a spread move, never seen touching one', t.alone);
 		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, t.unshown);
 		told.add(t.from);
 	}
+	fs.mkdirSync(DOCS, { recursive: true });
 	fs.writeFileSync(REPORT, `${[...lines, '', '## By row', ...details].join('\n')}\n`);
 	console.log(REPORT);
 }
 
-module.exports = { mine, report, setOf, table };
+module.exports = { addRare, mine, report, script, setOf, table };

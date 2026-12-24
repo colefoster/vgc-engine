@@ -27,4 +27,8 @@ function loadRow(id) {
 	};
 }
 
-module.exports = { ROWS, SETS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO: path.resolve(__dirname, '../../..') };
+const REPO = path.resolve(__dirname, '../../..');
+// What a throwaway ledger leads to is written next to it, not over the real documents.
+const DOCS = process.env.ALLGENS_LEDGER ? path.join(path.dirname(path.resolve(process.env.ALLGENS_LEDGER)), 'docs') : path.join(REPO, 'docs/accuracy');
+
+module.exports = { DOCS, ROWS, SETS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO };
