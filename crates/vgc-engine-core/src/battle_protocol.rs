@@ -210,8 +210,9 @@ impl Battle {
         let Some((s, idx)) = l.magic_room_holder else { return self.p_current_ident(&l.magic_room_source) };
         let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
         match self.side(side).active.iter().position(|&i| i == idx) {
-            Some(slot) => self.p_ident(side, slot as u8),
-            None => format!("p{}: {}", s + 1, l.magic_room_source.get(5..).unwrap_or_default()),
+            // One an earlier residual took down has had its faintMessages already.
+            Some(slot) if !self.in_residual || self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) => self.p_ident(side, slot as u8),
+            _ => format!("p{}: {}", s + 1, l.magic_room_source.get(5..).unwrap_or_default()),
         }
     }
 
