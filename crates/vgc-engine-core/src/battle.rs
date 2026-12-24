@@ -1780,8 +1780,14 @@ impl Battle {
         self.defer_white_herb = true;
         self.defer_commander = true;
         // Tera Shift (onSwitchInPriority 2) runs ahead of Unnerve (1).
+        // Neutralizing Gas shares its priority: a faster one is announced first.
+        let mut gas_done = 0u8;
         for &(side, slot) in &leads[..k] {
             self.tera_shift(side, slot);
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS) {
+                gas_done |= 1 << (side as u8 * 2 + slot.min(1));
+                self.batch_switch_in_one(side, slot);
+            }
         }
         self.tera_shifted = 0;
         self.p_pre_announce(&leads[..k]);
@@ -1790,7 +1796,9 @@ impl Battle {
             self.shields_down_before(&mut shields_due, &leads[..k], i);
             self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
             let (side, slot) = leads[i];
-            self.batch_switch_in_one(side, slot);
+            if gas_done & (1 << (side as u8 * 2 + slot.min(1))) == 0 {
+                self.batch_switch_in_one(side, slot);
+            }
         }
         self.batch_balloons_end(&speed_order[..k]);
         self.defer_white_herb = false;
