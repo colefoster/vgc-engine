@@ -135,13 +135,8 @@ pub(crate) fn effective_accuracy_at(
             && damaging
             && is_targeting_move(m.target))
         || (defender.is_protected_this_turn()
-            && is_targeting_move(m.target)
-            && !(damaging
-                && matches!(
-                    attacker_ability_id,
-                    data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST
-                )
-                && crate::damage::move_makes_contact(m, attacker))));
+            && is_targeting_move(m.target)))
+        && !crate::damage::pierces_protect(m, attacker);
 
     if base_acc == 255 || protect_blocked {
         return AccuracyComputation { threshold: None, consumed_micle: attacker.micle_next_move & !protect_blocked & !later_hit };

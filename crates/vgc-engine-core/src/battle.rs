@@ -13451,8 +13451,7 @@ self.trigger_emergency_exits();
                 // stripping the flag) lets a contact OHKO through to the accuracy
                 // roll; a hit still KOs in full (getDamage returns for an OHKO
                 // before modifyDamage's 1/4, data/mods/champions/abilities.ts, scripts.ts).
-                let ohko_pierces = matches!(attacker.effective_ability_id(), data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST)
-                    && crate::damage::move_makes_contact(&self.moves()[move_id as usize], &attacker);
+                let ohko_pierces = crate::damage::pierces_protect(m, &attacker);
                 if m.blocked_by_protect && defender.protect_stops(m) && is_targeting_move(m.target) && !ohko_pierces {
                     let variant = defender.protect_variant();
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
@@ -13797,15 +13796,21 @@ self.trigger_emergency_exits();
             // without the `protect` flag through (their onTryHit returns
             // early on `!move.flags['protect']`, data/moves.ts): Feint,
             // Phantom Force.
+            // Unseen Fist and Piercing Drill go through each of them.
+            let pierces = m.blocked_by_protect && crate::damage::pierces_protect(m, &attacker);
+            let mut pierced = false;
             let protect_flag = m.blocked_by_protect;
             if protect_flag
                 && self.side(tside).conditions.wide_guard_this_turn
                 && matches!(m.target, 5 | 6 | 11)
             {
-                self.p_tag_tryhit(0, tside, tslot);
-                pmon!(self, "-activate", tside, tslot, "|move: Wide Guard");
-                n_protected += 1;
-                continue;
+                if !pierces {
+                    self.p_tag_tryhit(0, tside, tslot);
+                    pmon!(self, "-activate", tside, tslot, "|move: Wide Guard");
+                    n_protected += 1;
+                    continue;
+                }
+                pierced = true;
             }
             // Quick Guard — blocks priority moves aimed at this side.
             // Sucker Punch's onTry runs first, so it never reaches Quick
@@ -13819,10 +13824,13 @@ self.trigger_emergency_exits();
                 && self.side(tside).conditions.quick_guard_this_turn
                 && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
             {
-                self.p_tag_tryhit(0, tside, tslot);
-                pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
-                n_protected += 1;
-                continue;
+                if !pierces {
+                    self.p_tag_tryhit(0, tside, tslot);
+                    pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
+                    n_protected += 1;
+                    continue;
+                }
+                pierced = true;
             }
             // Mat Block — whole-side Protect against DAMAGING moves.
             // PS data/moves.ts:matblock `condition.onTryHit` lets
@@ -13857,22 +13865,16 @@ self.trigger_emergency_exits();
             // (and the side-wide Mat/Wide/Quick Guards above are unaffected —
             // the verified text covers self-Protect/Detect only). The 1/4
             // reduction is applied to the final damage below.
-            let mut piercing_drill_quarter = false;
+            // Standard gen 9 Unseen Fist strips the protect flag (data/abilities.ts
+            // unseenfist onModifyMove): full damage. Champions makes it Piercing
+            // Drill's 1/4.
+            let quarters = self.champions || attacker_ability_id == data::ability_id::PIERCINGDRILL;
+            let mut piercing_drill_quarter = pierced && quarters;
             if protect_flag && defender.is_protected_this_turn() && is_targeting_move(m.target) {
                 // protect et al. onTryHitPriority 3.
                 self.p_tag_tryhit(1, tside, tslot);
-                let pierces = damaging
-                    && matches!(attacker_ability_id, data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST)
-                    && crate::damage::move_makes_contact(
-                        &self.moves()[move_id as usize],
-                        &attacker,
-                    );
                 if pierces {
-                    // Standard gen 9 Unseen Fist strips the protect flag
-                    // (PS data/abilities.ts unseenfist onModifyMove): full
-                    // damage. Champions reworks it to Piercing Drill's 1/4.
-                    piercing_drill_quarter = self.champions
-                        || attacker_ability_id == data::ability_id::PIERCINGDRILL;
+                    piercing_drill_quarter = quarters;
                 } else {
                     // Fully blocked. If the protector used a Spiky Shield
                     // family move and this move makes contact, punish the

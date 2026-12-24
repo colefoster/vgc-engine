@@ -69,6 +69,16 @@ pub fn contact_flag(m: &data::MoveDef, attacker: &Pokemon) -> bool {
     true
 }
 
+/// Unseen Fist (its onModifyMove, or onHitProtect in Champions) and Piercing Drill get a move
+/// with the contact flag past Protect and the side guards (data/abilities.ts unseenfist,
+/// piercingdrill, data/mods/champions/abilities.ts, sim/battle.ts checkMoveBypassesProtect).
+#[inline]
+pub(crate) fn pierces_protect(m: &data::MoveDef, attacker: &Pokemon) -> bool {
+    matches!(attacker.effective_ability_id(), data::ability_id::PIERCINGDRILL | data::ability_id::UNSEENFIST)
+        && m.category != 2
+        && contact_flag(m, attacker)
+}
+
 /// Boost-stage ignore policy. Selects which signed boost stages are
 /// zeroed before they reach the multiplier table.
 ///
