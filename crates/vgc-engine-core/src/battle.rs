@@ -2365,6 +2365,9 @@ impl Battle {
             }
         }
         self.set_forme(side, slot, target, true);
+        // formeChange's `-formechange`, as for Hunger Switch below.
+        let from = if self.champions { "" } else { "|[from] ability: Shields Down" };
+        pmon!(self, "-formechange", side, slot, "|{}|{from}", data::SPECIES[target as usize].name);
         // formeChange -> setSpecies caches the new raw Speed
         // (sim/pokemon.ts:1418), as for Mega Evolution.
         #[cfg(feature = "ps-rng")]
