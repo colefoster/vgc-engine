@@ -13147,7 +13147,10 @@ self.trigger_emergency_exits();
             return;
         }
         self.grass_before_protean = None;
-        if !is_stall_prepare_hit_move(move_id) && !ally_down && !foes_down {
+        // wideguard, quickguard, craftyshield, matblock onTry: `!!this.queue.willAct()`.
+        let nobody_left = !will_act
+            && matches!(move_id, data::move_id::WIDEGUARD | data::move_id::QUICKGUARD | data::move_id::CRAFTYSHIELD | data::move_id::MATBLOCK);
+        if !is_stall_prepare_hit_move(move_id) && !ally_down && !foes_down && !nobody_left {
             let grass = {
                 let (types, n) = attacker.effective_types();
                 types[..n as usize].contains(&4)
