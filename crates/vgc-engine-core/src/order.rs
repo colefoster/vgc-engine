@@ -470,7 +470,6 @@ fn schedule_move(
     queue_index: u16,
     rng: &mut Rng,
 ) -> MoveEntry {
-    let trick_room = battle.trick_room_turns > 0;
     let tailwind = battle.side(side).conditions.speed_mods();
     let mon = battle.side(side).active_mon(actor_slot as usize);
     let (priority, frac_pri, speed) = match mon {
@@ -549,7 +548,7 @@ fn schedule_move(
     };
     // Trick Room reverses speed sort within a priority bracket (priority
     // itself is NOT reversed).
-    let speed_key = if trick_room { speed } else { -speed };
+    let speed_key = battle.tr_speed_key(speed);
     (
         -priority,
         frac_pri,
@@ -758,7 +757,6 @@ pub(crate) fn resort_from(
     if n == 1 {
         return move_slot_of(s[start].choice).is_some() as usize;
     }
-    let trick_room = battle.trick_room_turns > 0;
     for (k, a) in s[start..].iter().enumerate() {
         let Some(move_slot) = move_slot_of(a.choice) else { return 0 };
         let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
@@ -771,7 +769,7 @@ pub(crate) fn resort_from(
             out[k] = (i8::MAX, k as i32, 0, 0);
             continue;
         }
-        out[k] = queued_move_key_tr(battle, a.side, a.actor_slot, move_slot, keys, trick_room);
+        out[k] = queued_move_key_tr(battle, a.side, a.actor_slot, move_slot, keys);
     }
     if let Some(rng) = ps {
         ps_speed_sort(&mut out[..n], &mut s[start..], |a, b| rng.speed_sort_draw(a, b));
@@ -795,10 +793,10 @@ pub(crate) fn resort_from(
 /// does.
 #[cfg(feature = "ps-rng")]
 pub(crate) fn queued_move_key(battle: &Battle, side: SideRef, actor_slot: u8, move_slot: u8, keys: &TurnKeys) -> (i8, i32, i8, i64) {
-    queued_move_key_tr(battle, side, actor_slot, move_slot, keys, battle.trick_room_turns > 0)
+    queued_move_key_tr(battle, side, actor_slot, move_slot, keys)
 }
 
-fn queued_move_key_tr(battle: &Battle, side: SideRef, actor_slot: u8, move_slot: u8, keys: &TurnKeys, trick_room: bool) -> (i8, i32, i8, i64) {
+fn queued_move_key_tr(battle: &Battle, side: SideRef, actor_slot: u8, move_slot: u8, keys: &TurnKeys) -> (i8, i32, i8, i64) {
     let (si, sl) = (side as usize, (actor_slot as usize).min(1));
     let pri = state_priority(battle, side, actor_slot, move_slot) + keys.qc_bump[si][sl] as i32;
     let speed = battle
@@ -806,7 +804,7 @@ fn queued_move_key_tr(battle: &Battle, side: SideRef, actor_slot: u8, move_slot:
         .active_mon(actor_slot as usize)
         .map(|m| effective_speed(m, battle.side(side).conditions.speed_mods(), battle.effective_weather(), battle.terrain) as i64)
         .unwrap_or(0);
-    let speed_key = if trick_room { speed } else { -speed };
+    let speed_key = battle.tr_speed_key(speed);
     (keys.bias[si][sl], -pri, keys.frac[si][sl], speed_key)
 }
 

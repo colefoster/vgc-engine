@@ -5109,6 +5109,19 @@ self.trigger_emergency_exits();
     /// `ps-rng` only: PS `Pokemon.speed` as `speedSort` sees it
     /// (`getActionSpeed`: boosted/modified Speed, `10000 - spe` under Trick
     /// Room, truncated to 13 bits). Higher sorts first.
+    ///
+    /// The ascending sort key of a Speed as getActionSpeed gives it: under Trick Room
+    /// `10000 - speed` cut to 13 bits, so 1809 and up go first (not in Champions, where
+    /// it is just negated).
+    #[inline]
+    pub(crate) fn tr_speed_key(&self, spe: i64) -> i64 {
+        match (self.trick_room_turns > 0, self.champions) {
+            (false, _) => -spe,
+            (true, true) => spe,
+            (true, false) => -((10000 - spe) & 0x1FFF),
+        }
+    }
+
     #[cfg(feature = "ps-rng")]
     fn ps_live_speed(&self, side: SideRef, slot: usize) -> Option<i64> {
         let m = self.side(side).active_mon(slot)?;
@@ -7380,7 +7393,7 @@ self.trigger_emergency_exits();
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive()) else { continue };
                 seen[slot.min(1)] = true;
                 let raw = crate::order::effective_speed(m, self.side(side).conditions.speed_mods(), self.effective_weather(), self.terrain) as i64;
-                let spe = if trick_room { 10000 - raw } else { raw };
+                let spe = if trick_room && self.champions { 10000 - raw } else { -self.tr_speed_key(raw) };
                 let mut push = |key: (i64, i64, i64, i64), kind: u8| {
                     if k < keys.len() {
                         keys[k] = key;
@@ -8943,7 +8956,6 @@ self.trigger_emergency_exits();
         let mut out = [(SideRef::P1, 0u8, 0u8); 4];
         let mut keys = [0i64; 4];
         let mut n = 0;
-        let trick_room = self.trick_room_turns > 0;
         #[cfg(feature = "ps-rng")]
         let ranked = self.rng.is_ps();
         #[cfg(not(feature = "ps-rng"))]
@@ -8965,7 +8977,7 @@ self.trigger_emergency_exits();
                     } else {
                         let tw = self.side(side).conditions.speed_mods();
                         let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
-                        if trick_room { spe } else { -spe }
+                        self.tr_speed_key(spe)
                     };
                     n += 1;
                 }
@@ -9000,7 +9012,6 @@ self.trigger_emergency_exits();
             }
             return (out, n);
         }
-        let trick_room = self.trick_room_turns > 0;
         for (side, choices) in [(SideRef::P1, p1), (SideRef::P2, p2)] {
             for c in choices {
                 if let Choice::MegaEvolve { actor_slot, .. } = *c {
@@ -9009,7 +9020,7 @@ self.trigger_emergency_exits();
                         let tw = self.side(side).conditions.speed_mods();
                         let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
                         out[n] = (side, actor_slot);
-                        keys[n] = if trick_room { spe } else { -spe };
+                        keys[n] = self.tr_speed_key(spe);
                         n += 1;
                     }
                 }
@@ -9079,7 +9090,7 @@ self.trigger_emergency_exits();
                     let tw = self.side(side).conditions.speed_mods();
                     let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
                     order[n] = (side, actor_slot);
-                    keys[n] = if self.trick_room_turns > 0 { spe } else { -spe };
+                    keys[n] = self.tr_speed_key(spe as i64) as _;
                     n += 1;
                 }
             }
@@ -9486,10 +9497,9 @@ self.trigger_emergency_exits();
             }
             acts = sorted;
         } else {
-            let tr = self.trick_room_turns > 0;
             let mut keys = [0i64; 4];
             for i in 0..n {
-                keys[i] = if tr { acts[i].0 as i64 } else { -(acts[i].0 as i64) };
+                keys[i] = self.tr_speed_key(acts[i].0 as i64);
             }
             let mut rng = self.lend_rng();
             crate::order::ps_speed_sort(&mut keys[..n], &mut acts[..n], |a, b| rng.speed_sort_draw(a, b));
@@ -9607,7 +9617,6 @@ self.trigger_emergency_exits();
         // stat. Ties shuffle, and the sorted queue sets the switch order.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && k > 1 {
-            let trick_room = self.trick_room_turns > 0;
             let mut keys = [0i64; 4];
             for (key, &(side, slot, _)) in keys.iter_mut().zip(&picks[..k]) {
                 let tw = self.side(side).conditions.speed_mods();
@@ -9616,14 +9625,13 @@ self.trigger_emergency_exits();
                     .active_mon(slot as usize)
                     .map(|m| crate::order::effective_speed(m, tw, self.weather, self.terrain) as i64)
                     .unwrap_or(0);
-                *key = if trick_room { spe - 10000 } else { -spe };
+                *key = self.tr_speed_key(spe);
             }
             crate::order::ps_speed_sort(&mut keys[..k], &mut picks[..k], |a, b| self.rng.ps_random_range("shuffle", a, b));
         }
         // Outside `ps-rng` the same queue order by the replaced mon's Speed,
         // stable on ties (no draw): the `|switch|` lines follow it.
         if !self.rng.is_ps() && k > 1 {
-            let trick_room = self.trick_room_turns > 0;
             let mut keys = [0i64; 4];
             for (key, &(side, slot, _)) in keys.iter_mut().zip(&picks[..k]) {
                 let tw = self.side(side).conditions.speed_mods();
@@ -9632,7 +9640,7 @@ self.trigger_emergency_exits();
                     .active_mon(slot as usize)
                     .map(|m| crate::order::effective_speed(m, tw, self.weather, self.terrain) as i64)
                     .unwrap_or(0);
-                *key = if trick_room { spe } else { -spe };
+                *key = self.tr_speed_key(spe);
             }
             for i in 1..k {
                 let mut j = i;
@@ -11429,7 +11437,7 @@ self.trigger_emergency_exits();
                 let tw = self.side(side).conditions.speed_mods();
                 let spe = self.side(side).active_mon(slot as usize)
                     .map_or(0, |m| crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain)) as i32;
-                *k = if self.trick_room_turns > 0 { spe } else { -spe };
+                *k = self.tr_speed_key(spe as i64) as _;
             }
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
