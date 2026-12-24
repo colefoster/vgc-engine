@@ -211,7 +211,7 @@ pub(crate) fn effective_accuracy_at(
     // illuminate onModifyMove; data/moves.ts darkestlariat et al.).
     let acc_stage = if def_ability == data::ability_id::UNAWARE { 0 } else { attacker.boosts[5] as i32 };
     let eva_stage = if crate::damage::ignores_defensive_boosts(move_id)
-        || matches!(atk_ability, data::ability_id::KEENEYE | data::ability_id::ILLUMINATE | data::ability_id::UNAWARE)
+        || matches!(atk_ability, data::ability_id::KEENEYE | data::ability_id::ILLUMINATE | data::ability_id::MINDSEYE | data::ability_id::UNAWARE)
     {
         0
     } else {
