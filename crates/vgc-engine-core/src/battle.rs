@@ -10471,6 +10471,8 @@ self.trigger_emergency_exits();
     #[inline]
     fn entry_update_cures(&mut self, side: SideRef, slot: u8) {
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.status != Status::None) {
+            // Under Neutralizing Gas from the moment it is in (sim/pokemon.ts ignoringAbility).
+            crate::ability::recompute_neutralizing_gas(self);
             crate::item::on_update_cures(self, side, slot);
         }
     }
