@@ -22692,6 +22692,17 @@ self.trigger_emergency_exits();
             self.ps_note_hit_ko(actor_side, actor_slot);
         }
 
+        // An Unnerve holder its own recoil took down: the closing Update has the foes eat
+        // the Berries it held back, ahead of its `|faint|` (sim/battle-actions.ts
+        // hitStepMoveHitLoop, data/abilities.ts unnerve).
+        if user_recoiled
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.is_alive() && crate::ability::unnerves(a.effective_ability_id()))
+        {
+            self.hit_loop_end_once(&mut loop_ended);
+            self.p_tag_step(crate::protocol::step::RECOIL);
+            self.update_hp_berries();
+        }
+
         // The hit loop's closing eachEvent('Update') comes right after
         // applyRecoilDamage and before afterMoveSecondaryEvent and the
         // targets' EmergencyExit (data/mods/champions/scripts.ts:562-583):
