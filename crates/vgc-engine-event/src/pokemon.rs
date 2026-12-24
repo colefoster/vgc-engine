@@ -333,7 +333,8 @@ impl Battle {
                 return Val::F;
             }
         }
-        if self.has_ability(p, ab::LEVITATE) && !self.suppressing_ability(p) {
+        let lifts = self.has_ability(p, ab::LEVITATE) || (self.gen_ == 9 && self.has_ability(p, ab::EELEVATE));
+        if lifts && !self.suppressing_ability(p) {
             return Val::Null;
         }
         if self.has_vol(p, cn::MAGNETRISE) || self.has_vol(p, cn::TELEKINESIS) {
@@ -366,7 +367,11 @@ impl Battle {
             return true;
         }
         if message {
-            let why = if ok == Val::Null && self.has_ability(p, ab::LEVITATE) { "|[from] ability: Levitate" } else { "" };
+            let why = match ok {
+                Val::Null if self.has_ability(p, ab::LEVITATE) => "|[from] ability: Levitate",
+                Val::Null if self.has_ability(p, ab::EELEVATE) => "|[from] ability: Eelevate",
+                _ => "",
+            };
             add!(self, "|-immune|{}{why}", self.nm(p));
         }
         false
