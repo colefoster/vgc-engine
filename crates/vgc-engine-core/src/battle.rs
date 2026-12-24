@@ -12511,7 +12511,15 @@ self.trigger_emergency_exits();
         }
         // Metronome's volatile onTryMove (data/items.ts metronome): `skip_pp_deduct`
         // is a two-turn move's release, when `twoturnmove` is still up.
-        attacker.metronome_count = self.metronome_item_try_move(actor_side, actor_slot, move_id, skip_pp_deduct);
+        // A move at a partner who isn't there stops before its TryMove (useMoveInner `!target`).
+        let no_ally = m.target == 2
+            && !(self.format().active_count() > 1
+                && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| t.is_alive()));
+        attacker.metronome_count = if no_ally {
+            0
+        } else {
+            self.metronome_item_try_move(actor_side, actor_slot, move_id, skip_pp_deduct)
+        };
         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
             a.last_called_move = if called { move_id } else { u16::MAX };
         }
