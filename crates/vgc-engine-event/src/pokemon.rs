@@ -384,12 +384,19 @@ impl Battle {
         self.p(p).ability == a && !self.ignoring_ability(p)
     }
     pub fn ignoring_item(&self, p: P) -> bool {
+        self.ignores_item(p, false)
+    }
+    /// `ignoringItem(isFling)`. Klutz stops Fling from gen 5 on, whatever the item.
+    pub fn ignores_item(&self, p: P, fling: bool) -> bool {
         let k = self.p(p);
         if self.gen_ >= 5 && !k.is_active {
             return true;
         }
         if self.has_vol(p, cn::EMBARGO) || self.field.pseudo.get(cn::MAGICROOM).is_some() {
             return true;
+        }
+        if fling {
+            return self.gen_ >= 5 && self.has_ability(p, ab::KLUTZ);
         }
         k.ability == ab::KLUTZ && !self.dex.items[k.item as usize].ignore_klutz && self.has_ability(p, ab::KLUTZ)
     }
@@ -544,6 +551,66 @@ impl Battle {
             self.single(ev::START, pre::ON, Eff::ab(a), self.aref(p), p, source, Fx::NONE, Val::U);
         }
         Val::E(Eff::ab(old))
+    }
+
+    /// `swapPosition(pokemon, newPosition, attributes)`; `attrs` is what follows the position (`[from] move: Ally Switch`).
+    pub fn swap_position(&mut self, p: P, to: usize, attrs: &str) -> bool {
+        let (s, from) = (self.p(p).side as usize, self.p(p).position as usize);
+        let t = self.sides[s].active[to];
+        if to != 1 && (t == NONE || self.p(t).fainted) {
+            return false;
+        }
+        add!(self, "|swap|{}|{to}|{attrs}", self.nm(p));
+        let side = &mut self.sides[s];
+        side.order.swap(from, to);
+        side.active.swap(from, to);
+        if t != NONE {
+            self.pm(t).position = from as u8;
+        }
+        self.pm(p).position = to as u8;
+        self.touch();
+        self.run_event(ev::SWAP, t, p, Fx::NONE, Val::U);
+        self.run_event(ev::SWAP, p, t, Fx::NONE, Val::U);
+        true
+    }
+    /// `skillSwap(source, target)`.
+    pub fn skill_swap(&mut self, p: P, t: P) -> Val {
+        let (a, b) = (self.p(p).ability, self.p(t).ability);
+        let cant = |a: u16| self.dex.abilities[a as usize].flags & af::FAILSKILLSWAP != 0;
+        if self.p(p).fainted || self.p(t).fainted || self.has_vol(p, cn::DYNAMAX) || self.has_vol(t, cn::DYNAMAX) || cant(a) || cant(b) {
+            return Val::F;
+        }
+        if self.gen_ <= 5 && a == b {
+            return Val::F;
+        }
+        let by = Fx::of(Eff::cn(cn::SKILLSWAP));
+        for (x, new) in [(t, a), (p, b)] {
+            let r = self.run_event(ev::SET_ABILITY, x, p, by, Val::E(Eff::ab(new)));
+            if !r.truthy() {
+                return r;
+            }
+        }
+        if self.gen_ <= 4 || self.is_ally(p, t) {
+            add!(self, "|-activate|{}|Skill Swap|||[of] {}", self.nm(p), self.nm(t));
+            if self.gen_ > 4 {
+                self.hint("Skill Swap does not announce the abilities of the Pokémon when used between allies.", false, NONE);
+            }
+        } else {
+            let (x, y) = (self.name(Eff::ab(b)), self.name(Eff::ab(a)));
+            add!(self, "|-activate|{}|Skill Swap|{x}|{y}|[of] {}", self.nm(p), self.nm(t));
+        }
+        self.single(ev::END, pre::ON, Eff::ab(a), self.aref(p), p, NONE, Fx::NONE, Val::U);
+        self.single(ev::END, pre::ON, Eff::ab(b), self.aref(t), t, NONE, Fx::NONE, Val::U);
+        self.pm(p).ability = b;
+        self.pm(t).ability = a;
+        self.pm(p).ability_state = self.init_state(b, p);
+        self.pm(t).ability_state = self.init_state(a, t);
+        self.touch();
+        if self.gen_ > 3 {
+            self.single(ev::START, pre::ON, Eff::ab(a), self.aref(t), t, NONE, Fx::NONE, Val::U);
+            self.single(ev::START, pre::ON, Eff::ab(b), self.aref(p), p, NONE, Fx::NONE, Val::U);
+        }
+        Val::U
     }
 
     // ---- status and volatiles ----
@@ -786,20 +853,48 @@ impl Battle {
     }
     pub fn got_attacked(&mut self, p: P, id: u16, damage: Val, source: P) {
         let slot = self.slot_ix(source);
+        let damage = damage.num().map_or(-1, |d| d as i16);
         let k = self.pm(p);
-        if k.n_attacked as usize == k.attacked_by.len() {
-            k.attacked_by.copy_within(1.., 0);
-            k.n_attacked -= 1;
+        // Showdown's list grows without end. Its readers want the last entry, the last with a number, and whether a
+        // source did damage this turn, so one entry a source with a number and one without say the same.
+        let (mut n, mut hurt) = (0, damage > 0);
+        for i in 0..k.n_attacked as usize {
+            let a = k.attacked_by[i];
+            if a.source == source && (a.damage >= 0) == (damage >= 0) {
+                hurt |= a.this_turn && a.hurt;
+            } else {
+                k.attacked_by[n] = a;
+                n += 1;
+            }
         }
-        k.attacked_by[k.n_attacked as usize] = Attacker { source, slot, mv: id, damage: damage.num().map_or(-1, |d| d as i16), this_turn: true };
-        k.n_attacked += 1;
+        if n == k.attacked_by.len() {
+            return self.stop("overflow: attackers of one Pokemon");
+        }
+        k.attacked_by[n] = Attacker { source, slot, mv: id, damage, this_turn: true, hurt };
+        k.n_attacked = n as u8 + 1;
+    }
+    /// `getLastAttackedBy()`.
+    pub fn last_attacked_by(&self, p: P) -> Option<Attacker> {
+        let k = self.p(p);
+        k.attacked_by[..k.n_attacked as usize].last().copied()
+    }
+    /// `getLastDamagedBy(filterOutSameSide)`.
+    pub fn last_damaged_by(&self, p: P, foes_only: bool) -> Option<Attacker> {
+        let k = self.p(p);
+        let ok = |a: &&Attacker| a.damage >= 0 && !(foes_only && self.is_ally(p, a.source));
+        k.attacked_by[..k.n_attacked as usize].iter().rfind(ok).copied()
+    }
+    /// `attackedBy.some(a => a.source === source && a.damage > 0 && a.thisTurn)` (Revenge, Avalanche).
+    pub fn hurt_this_turn_by(&self, p: P, source: P) -> bool {
+        let k = self.p(p);
+        k.attacked_by[..k.n_attacked as usize].iter().any(|a| a.source == source && a.hurt && a.this_turn)
     }
     pub fn age_attacked_by(&mut self, p: P) {
         let k = *self.p(p);
         let mut n = 0;
         for a in &k.attacked_by[..k.n_attacked as usize] {
             if self.p(a.source).is_active {
-                self.pm(p).attacked_by[n] = Attacker { this_turn: false, ..*a };
+                self.pm(p).attacked_by[n] = Attacker { this_turn: false, hurt: false, ..*a };
                 n += 1;
             }
         }

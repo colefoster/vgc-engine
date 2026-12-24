@@ -4,13 +4,13 @@
 //   node tools/event-core/fuzz.cjs --vgc target/debug/vgc --seed 1000000 --games 200 [--jobs 6] [--format gen4ubers]
 //        [--out DIR] [--quiet]
 //
-// Showdown: PS_DIST (dist/sim of the pinned build). `--quiet` prints the score only and keeps no game.
+// Showdown: PS_DIST, or ../ps-pin/dist/sim. `--quiet` prints the score only and keeps no game.
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const { fork, spawn } = require('child_process');
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
-const DIST = process.env.PS_DIST;
+const DIST = process.env.PS_DIST || require('path').join(__dirname, '../../../ps-pin/dist/sim');
 const VGC = path.resolve(arg('vgc', 'target/debug/vgc'));
 const FORMAT = arg('format', 'gen4ubers');
 const SWITCH = 0.1;

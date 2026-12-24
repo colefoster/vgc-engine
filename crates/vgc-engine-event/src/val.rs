@@ -245,7 +245,7 @@ impl Types {
 /// The secondaries an event works on: (index into the move's list, chance; 0 = always).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Secs {
-    pub e: [(u8, u8); 3],
+    pub e: [(u8, u16); 3],
     pub n: u8,
 }
 

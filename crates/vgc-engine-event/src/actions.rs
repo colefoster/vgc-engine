@@ -246,6 +246,9 @@ impl Battle {
         }
         self.single_mv(ev::AFTER_MOVE, m, p, target, Val::U);
         self.run_event(ev::AFTER_MOVE, p, target, self.mfx(m), Val::U);
+        if did.truthy() && !self.m(m).external && self.m(m).flag(mf::DANCE) {
+            self.dancers(m, p);
+        }
         if no_lock {
             self.delete_vol(p, cn::LOCKEDMOVE);
         }
@@ -264,6 +267,31 @@ impl Battle {
         self.check_win(None);
         if self.gen_ <= 4 {
             self.active_move = base;
+        }
+    }
+
+    /// Dancer: the slowest first, by its Speed before items and stages.
+    fn dancers(&mut self, m: u8, p: P) {
+        let mut l = Mons::EMPTY;
+        for t in self.all_active(false) {
+            if t != p && self.has_ability(t, ab::DANCER) && !self.is_semi_invulnerable(t) {
+                l.push(t);
+            }
+        }
+        let n = l.n;
+        l.v[..n].sort_by_key(|&t| (self.p(t).stored[SPE], std::cmp::Reverse(self.p(t).ability_state.effect_order)));
+        let (id, first) = (self.m(m).id, self.active_target);
+        for d in l {
+            if self.resolve_faints(false, false, true).is_some() {
+                break;
+            }
+            if self.p(d).fainted {
+                continue;
+            }
+            add!(self, "|-activate|{}|ability: Dancer", self.nm(d));
+            let t = if !self.is_ally(first, d) && self.is_ally(p, d) { first } else { p };
+            let loc = self.loc_of(d, t);
+            self.run_move(id, d, loc, Fx::of(Eff::ab(ab::DANCER)), true, NONE);
         }
     }
 
@@ -828,7 +856,13 @@ impl Battle {
             let x = clamp(round(k.base_maxhp as f64 / 4.0), 1.0, f64::MAX);
             self.direct_damage(x, p, p, Fx::of(Eff::cn(cn::STRUGGLERECOIL)));
         } else if d.is(mp::HALF_RECOIL) {
-            self.damage((k.maxhp as f64 / 2.0 + 0.5).floor(), p, p, Fx::of(Eff::cn(cn::RECOIL)));
+            // `conditions.get(move.name)`: a condition with the move's id for a name.
+            let c = match id {
+                mv::MINDBLOWN => cn::MINDBLOWN,
+                mv::STEELBEAM => cn::STEELBEAM,
+                _ => cn::RECOIL,
+            };
+            self.damage((k.maxhp as f64 / 2.0 + 0.5).floor(), p, p, Fx::of(Eff::cn(c)));
         } else if let Some((a, b)) = d.recoil {
             let x = clamp(round(dealt * a as f64 / b as f64), 1.0, f64::MAX);
             self.damage(x, p, p, Fx::of(Eff::cn(cn::RECOIL)));
@@ -1098,8 +1132,10 @@ impl Battle {
             let Val::S(l) = self.run_event(ev::MODIFY_SECONDARIES, t, p, self.mfx(m), Val::S(l)) else { continue };
             for &(i, chance) in &l.e[..l.n as usize] {
                 let roll = self.prng.random(100);
-                if chance == 0 || roll < chance as u32 {
-                    self.move_hit(t, p, m, Some(self.sec(id, i)), true, is_self);
+                let s = self.sec(id, i);
+                let wraps = !s.boosts.is_empty() || s.self_.is_some();
+                if chance == 0 || roll < if wraps { chance as u32 % 256 } else { chance as u32 } {
+                    self.move_hit(t, p, m, Some(s), true, is_self);
                 }
             }
         }

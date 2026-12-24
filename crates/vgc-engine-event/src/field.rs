@@ -2,7 +2,7 @@
 
 use crate::battle::{Battle, pseudo_eff};
 use crate::dex::{Et, pre};
-use crate::ids::ev;
+use crate::ids::{cn, ev};
 use crate::state::*;
 use crate::val::*;
 
@@ -23,7 +23,7 @@ impl Battle {
                 if self.gen_ > 5 || self.field.weather_state.duration == 0 {
                     return Val::F;
                 }
-            } else {
+            } else if self.gen_ > 2 || id == cn::SANDSTORM {
                 return Val::F;
             }
         }

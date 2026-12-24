@@ -154,6 +154,8 @@ pub struct Attacker {
     /// -1: not a number.
     pub damage: i16,
     pub this_turn: bool,
+    /// This source did damage this turn, by this hit or an earlier one.
+    pub hurt: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -210,7 +212,8 @@ pub struct Pokemon {
     /// HP after this turn's damage; -1 = not hurt.
     pub hurt_this_turn: i16,
     pub last_damage: i32,
-    pub attacked_by: [Attacker; 4],
+    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`.
+    pub attacked_by: [Attacker; 8],
     pub n_attacked: u8,
     pub times_attacked: u8,
     pub active_turns: u16,
@@ -412,7 +415,7 @@ impl ActiveMove {
     pub fn of(id: u16, d: &MoveData) -> ActiveMove {
         let mut secs = Secs::default();
         for (i, s) in d.secs.iter().enumerate().take(secs.e.len()) {
-            secs.e[i] = (i as u8, s.chance);
+            secs.e[i] = (i as u8, s.chance.into());
             secs.n += 1;
         }
         ActiveMove {

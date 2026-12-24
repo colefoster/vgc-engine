@@ -112,7 +112,7 @@ function conditionIds(dex, d) {
 		for (const x of [e.self, e.selfBoost, ...(e.sec || [])]) if (x) names(x);
 	};
 	Object.values(d.moves).forEach(names);
-	for (const x of ['recoil', 'drain', 'strugglerecoil', 'confused', 'trapped', 'fnt', 'skillswap', 'mustrecharge', 'nopp']) ids.add(x);
+	for (const x of ['recoil', 'drain', 'strugglerecoil', 'confused', 'trapped', 'fnt', 'skillswap', 'mustrecharge', 'nopp', 'mindblown', 'steelbeam']) ids.add(x);
 	return [...ids];
 }
 function gen(g) {
