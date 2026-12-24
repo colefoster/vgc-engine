@@ -440,6 +440,8 @@ pub struct ActiveMove {
     pub parental_bond: bool,
     /// `move.allies` (Beat Up).
     pub allies: Mons,
+    /// `move.hitTargets`, empty when not set.
+    pub hit_targets: Mons,
     pub ignore_immunity: Option<bool>,
     /// `ignoreImmunity[type]`, a bit each.
     pub ignore_immunity_types: u32,
@@ -496,6 +498,7 @@ impl ActiveMove {
             multihit: d.multihit,
             parental_bond: false,
             allies: Mons::EMPTY,
+            hit_targets: Mons::EMPTY,
             ignore_immunity: d.ignore_immunity,
             ignore_immunity_types: d.ignore_immunity_types,
             type_changer: 0,

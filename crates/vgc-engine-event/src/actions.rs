@@ -290,7 +290,7 @@ impl Battle {
         l.v[..n].sort_by_key(|&t| (self.p(t).stored[SPE], std::cmp::Reverse(self.p(t).ability_state.effect_order)));
         let (id, first) = (self.m(m).id, self.active_target);
         for d in l {
-            if self.resolve_faints(false, false, true).is_some() {
+            if self.resolve_faints(false, false, true) == Some(true) {
                 break;
             }
             if self.p(d).fainted {
@@ -540,6 +540,7 @@ impl Battle {
                 break;
             }
         }
+        self.mm(m).hit_targets = t;
         let did = t.n > 0;
         if !did && !failed {
             self.pm(p).move_this_turn_result = Tri::Null;
