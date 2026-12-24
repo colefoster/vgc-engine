@@ -17778,7 +17778,13 @@ self.trigger_emergency_exits();
                 None
             };
             if let Some((tside, tslot)) = qg_target {
+                // hitStepInvulnerabilityEvent comes first.
+                let dodges = m.target != 6
+                    && attacker.effective_ability_id() != data::ability_id::NOGUARD
+                    && self.side(tside).active_mon(tslot as usize)
+                        .is_some_and(|d| d.semi_invuln != 0 && d.effective_ability_id() != data::ability_id::NOGUARD);
                 if !(tside == actor_side && tslot == actor_slot)
+                    && !dodges
                     && self.side(tside).conditions.quick_guard_this_turn
                 {
                     pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
