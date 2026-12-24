@@ -8843,6 +8843,9 @@ self.trigger_emergency_exits();
                     pmon!(self, "-terastallize", side, actor_slot, "|{}", crate::battle_protocol::tera_name(t));
                 }
                 self.tera_forme_change(side, actor_slot);
+                // Mirror Herb and Opportunist's onAnyAfterTerastallization take Embody
+                // Aspect's boost; Eject Pack has no such handler (data/items.ts).
+                self.flush_foe_boost_copies_cold();
                 // A Morpeko out of its set forme makes that forme its base and
                 // its details, with no message (sim/battle-actions.ts terastallize).
                 let idx = self.side(side).active.get(actor_slot as usize).copied().unwrap_or(255);
