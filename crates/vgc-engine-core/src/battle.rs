@@ -5103,6 +5103,11 @@ self.trigger_emergency_exits();
                 if std::mem::take(&mut self.charge_end_after_yield) {
                     self.end_charge(actor_side, actor_slot);
                 }
+                // runAction's faintMessages come before its Update: an Unnerve holder's
+                // `|faint|` precedes the Berry it held back (sim/battle.ts runAction).
+                if !self.side(actor_side).is_defeated() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|m| !m.is_alive()) {
+                    self.p_loop_end();
+                }
                 // A Cloud Nine holder that knocked itself out runs its End.
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
