@@ -29,7 +29,7 @@ pub fn find(hash: u32) -> Option<HFn> {
 pub mod prelude {
     pub use crate::add;
     pub use crate::battle::Battle;
-    pub use crate::dex::{Args, Cat, Et, mp};
+    pub use crate::dex::{Args, Cat, Et, Multihit, mp};
     pub use crate::ids::{ab, cn, ev, it, mf, mv};
     pub use crate::state::*;
     pub use crate::val::*;

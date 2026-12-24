@@ -210,3 +210,9 @@ pub fn stealthrock_entry_hazard(b: &mut Battle, a: &Args) -> Val {
 pub fn skillswap_hit(b: &mut Battle, a: &Args) -> Val {
     b.skill_swap(a.source, a.target)
 }
+//= c3963284 move:splinteredstormshards.onHit
+//= 608408fa move:splinteredstormshards.onAfterSubDamage
+pub fn clear_terrain_hit(b: &mut Battle, _: &Args) -> Val {
+    b.clear_terrain();
+    Val::U
+}

@@ -23,7 +23,7 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         per_half: if format.doubles { 2 } else { 1 },
         field: Field { weather_state: EffectState { target: NONE, source: NONE, ..Default::default() }, terrain_state: EffectState { target: NONE, source: NONE, ..Default::default() }, ..Default::default() },
         sides: [Side { order: [NONE; PARTY], active: [NONE; 2], fainted_this_turn: NONE, fainted_last_turn: NONE, ..Default::default() }; SIDES],
-        pokes: [Pokemon { vols: NONE, hurt_this_turn: -1, ..Default::default() }; MONS],
+        pokes: [Pokemon { vols: NONE, illusion: NONE, hurt_this_turn: -1, ..Default::default() }; MONS],
         vols: [Vols::default(); VOL_SETS],
         vols_used: 0,
         queue: Queue::new(),
@@ -62,6 +62,7 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         quick_claw_roll: false,
         last_damage: 0,
         queued: None,
+        power: crate::formes::Power::None,
         log: names.map(|n| {
             Box::new(Log { names: vec![String::new(); MONS], balls: vec![String::new(); MONS], sides: n.map(str::to_string), ..Default::default() })
         }),
@@ -73,6 +74,9 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
             st.effect_order = 0;
             b.put_pseudo(st);
         }
+    }
+    if format.no_dynamax {
+        b.sides.iter_mut().for_each(|s| s.dynamax_used = true);
     }
     for (s, team) in teams.into_iter().enumerate() {
         if team.len() > PARTY {
@@ -113,6 +117,7 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     let ability = find(&ab::NAMES, &name("ability"), "ability")?;
     let item = find(&it::NAMES, &name("item"), "item")?;
     let gen_ = b.gen_;
+    let b_no_ray = b.format.no_mega_rayquaza;
     let pp_of: Vec<u8> = (0..b.dex.moves.len() as u16).map(|m| b.full_pp(m)).collect();
     let pps = |id: u16| pp_of[id as usize];
     let k = &mut b.pokes[p as usize];
@@ -135,6 +140,11 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     k.base_ability = ability;
     k.item = item;
     k.known_type = true;
+    k.set_species = species;
+    k.set_ability = ability;
+    k.gigantamax = set.get("gigantamax").is_some_and(Json::truthy);
+    k.gmax = d.gmax;
+    k.dynamax_level = set.get("dynamaxLevel").and_then(Json::as_f64).unwrap_or(10.0).clamp(0.0, 10.0) as u8;
     if let Some(Json::Arr(l)) = set.get("moves") {
         for m in l.iter().filter_map(Json::as_str).take(4) {
             let mut id = to_id(m);
@@ -152,6 +162,11 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
             k.n_base_slots += 1;
         }
     }
+    let mega = b.can_mega_evo(p);
+    let ultra = b.can_ultra_burst(p);
+    let k = b.pm(p);
+    k.can_mega = if b_no_ray && species == sp::RAYQUAZA { 0 } else { mega };
+    k.can_ultra = ultra;
     let st = b.init_state(ability, p);
     b.pm(p).ability_state = st;
     let st = b.init_state(item, p);

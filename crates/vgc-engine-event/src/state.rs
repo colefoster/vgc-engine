@@ -209,6 +209,9 @@ pub struct Pokemon {
     pub vols: u8,
     pub switch_flag: u16,
     pub last_move: u16,
+    /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
+    pub last_move_base: u16,
+    pub last_move_z: bool,
     pub last_move_used: u16,
     pub last_move_target_loc: i8,
     pub move_this_turn: u16,
@@ -254,6 +257,20 @@ pub struct Pokemon {
     pub stats_raised: bool,
     pub stats_lowered: bool,
     pub known_type: bool,
+    /// The set's species and ability, which a forme change that ends with fainting goes back to.
+    pub set_species: u16,
+    pub set_ability: u16,
+    pub forme_regression: bool,
+    /// `canMegaEvo`: the forme, or 0.
+    pub can_mega: u16,
+    pub can_ultra: bool,
+    /// `gigantamax`, `canGigantamax` (the G-Max Move, or 0) and `dynamaxLevel`.
+    pub gigantamax: bool,
+    pub gmax: u16,
+    pub dynamax_level: u8,
+    /// `illusion`: the Pokemon it looks like, or `NONE`.
+    pub illusion: P,
+    pub bond_triggered: bool,
 }
 impl Pokemon {
     pub fn slots(&self) -> &[MoveSlot] {
@@ -318,6 +335,26 @@ pub struct Action {
     pub prankster: bool,
     pub fractional: f32,
     pub speed: f32,
+    pub mega: Mega,
+    /// `zmove`, `maxMove`: move ids, or 0.
+    pub zmove: u16,
+    pub max_move: u16,
+}
+/// `action.mega`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Mega {
+    #[default]
+    No,
+    Yes,
+    /// The Pokemon has Mega Evolved and its move is back in the queue (gen 7).
+    Done,
+}
+/// What `run_move` takes over from a queued move: its priority and `pranksterBoosted`, and how it is powered up.
+#[derive(Clone, Copy, Debug)]
+pub struct Queued {
+    pub prio: i8,
+    pub prankster: bool,
+    pub power: crate::formes::Power,
 }
 impl Action {
     pub fn new(ch: Ch, pokemon: P) -> Action {
@@ -336,6 +373,9 @@ impl Action {
             prankster: false,
             fractional: 0.0,
             speed: 0.0,
+            mega: Mega::No,
+            zmove: 0,
+            max_move: 0,
         }
     }
 }
@@ -564,6 +604,16 @@ pub struct MoveReq {
     pub maybe_trapped: bool,
     pub maybe_disabled: bool,
     pub maybe_locked: bool,
+    /// `Some(false)` after a refused choice took it back.
+    pub can_mega: Option<bool>,
+    pub can_ultra: Option<bool>,
+    /// `canZMove`: per move, the Z-Move or 0.
+    pub can_z: bool,
+    pub z: [u16; 4],
+    pub can_dynamax: Option<bool>,
+    /// `maxMoves`: per move, the Max Move and whether it is disabled.
+    pub has_max: bool,
+    pub max: [(u16, bool); 4],
 }
 impl MoveReq {
     pub fn list(&self) -> &[ReqMove] {
@@ -576,7 +626,25 @@ impl MoveReq {
 pub struct Chosen {
     pub a: Action,
     /// The move id the player sent, when a lock replaced it.
-    pub original: Option<(u16, i8)>,
+    pub original: Option<(u16, i8, Extra)>,
+}
+/// The word after a move choice.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Extra {
+    #[default]
+    None,
+    Mega,
+    MegaX,
+    MegaY,
+    Ultra,
+    Z,
+    Dynamax,
+    Tera,
+}
+impl Extra {
+    pub fn word(self) -> &'static str {
+        ["", "mega", "megax", "megay", "ultra", "zmove", "dynamax", "terastallize"][self as usize]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -589,6 +657,10 @@ pub struct Choice {
     pub forced_passes: u8,
     /// Bit per party slot.
     pub switch_ins: u8,
+    pub mega: bool,
+    pub ultra: bool,
+    pub zmove: bool,
+    pub dynamax: bool,
 }
 impl Default for Choice {
     fn default() -> Self {
@@ -600,6 +672,10 @@ impl Default for Choice {
             forced_switches: 0,
             forced_passes: 0,
             switch_ins: 0,
+            mega: false,
+            ultra: false,
+            zmove: false,
+            dynamax: false,
         }
     }
 }
@@ -624,6 +700,9 @@ pub struct Side {
     pub wait: bool,
     pub move_req: [MoveReq; 2],
     pub choice: Choice,
+    pub mega_used: bool,
+    pub z_move_used: bool,
+    pub dynamax_used: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

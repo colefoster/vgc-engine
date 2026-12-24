@@ -85,7 +85,8 @@ pub fn pursuit_before_switch_out_g4(b: &mut Battle, a: &Args) -> Val {
     }
     b.forme_before_pursuit(p);
     b.deduct_pp(p, mv::PURSUIT, 1);
-    b.move_used(p, mv::PURSUIT, b.p(t).position as i8);
+    let m = b.new_move(mv::PURSUIT);
+    b.move_used(p, m, b.p(t).position as i8);
     if b.use_move_id(mv::PURSUIT, p, Some(t), Fx::of(st.source_effect)).truthy() && b.dex.items[b.p(p).item as usize].is_choice {
         b.add_volatile(p, cn::CHOICELOCK, NONE, Fx::NONE);
     }

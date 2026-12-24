@@ -1,6 +1,7 @@
 //! Handlers on moves, and on the conditions Showdown defines with them: R.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 6501f9cd condition:reflect.onAnyModifyDamage
 /// `onAnyModifyDamage(damage, source, target, move)`: `a.source` is hit.
@@ -72,4 +73,12 @@ pub fn reflect_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
 //= f74d01ed move:return.basePowerCallback
 pub fn return_base_power(b: &mut Battle, a: &Args) -> Val {
     Val::N(crate::pokemon::happiness_power(b.p(a.target).happiness) as f64)
+}
+//= 020f5463 move:relicsong.onAfterMoveSecondarySelf
+pub fn relicsong_after(b: &mut Battle, a: &Args) -> Val {
+    if b.base_base(a.target) == sp::MELOETTA && !b.p(a.target).transformed {
+        let to = if b.p(a.target).species == sp::MELOETTAPIROUETTE { sp::MELOETTA } else { sp::MELOETTAPIROUETTE };
+        b.forme_change(a.target, to, b.effect, false, "[msg]");
+    }
+    Val::U
 }

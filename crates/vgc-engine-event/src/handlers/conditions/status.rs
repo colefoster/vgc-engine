@@ -157,8 +157,8 @@ pub fn frz_damaging_hit(b: &mut Battle, a: &Args) -> Val {
 //= 9bef19d5 condition:frz.onStart
 pub fn frz_start(b: &mut Battle, a: &Args) -> Val {
     status_start(b, a);
-    if b.p(a.target).species == sp::SHAYMINSKY {
-        b.stop("not ported: condition:frz.onStart of Shaymin-Sky (formeChange)");
+    if b.p(a.target).species == sp::SHAYMINSKY && b.base_base(a.target) == sp::SHAYMIN {
+        b.forme_change(a.target, sp::SHAYMIN, b.effect, true, "");
     }
     Val::U
 }

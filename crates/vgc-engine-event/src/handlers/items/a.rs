@@ -12,3 +12,9 @@ pub fn taunt_disable_move(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= e218b67c item:abomasite.onTakeItem
+pub fn megastone_take_item(b: &mut Battle, a: &Args) -> Val {
+    let Val::E(i) = a.relay else { return Val::U };
+    let base = b.base_base(a.target);
+    Val::b(!b.dex.items[i.id() as usize].mega.iter().any(|x| x.0 == base))
+}

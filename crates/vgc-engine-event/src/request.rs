@@ -85,10 +85,45 @@ impl Battle {
             })
             .collect();
         let mut o = format!("{{\"moves\":[{}]", l.join(","));
+        let target = |id: u16| self.md(id).tg.name();
         for (on, key) in [(r.trapped, "trapped"), (r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.maybe_trapped, "maybeTrapped")] {
             if on {
                 let _ = write!(o, ",\"{key}\":true");
             }
+        }
+        for (on, key) in [(r.can_mega, "canMegaEvo"), (r.can_ultra, "canUltraBurst")] {
+            if let Some(x) = on {
+                let _ = write!(o, ",\"{key}\":{x}");
+            }
+        }
+        if r.can_z {
+            let l: Vec<String> = r.z[..r.n as usize]
+                .iter()
+                .map(|&id| {
+                    if id == 0 {
+                        return "null".into();
+                    }
+                    let own = self.md(id).is(crate::dex::mp::IS_Z);
+                    let name = format!("{}{}", if own { "" } else { "Z-" }, self.name(Eff::mv(id)));
+                    format!("{{\"move\":{},\"target\":\"{}\"}}", quote(&name), target(id))
+                })
+                .collect();
+            let _ = write!(o, ",\"canZMove\":[{}]", l.join(","));
+        }
+        if let Some(x) = r.can_dynamax {
+            let _ = write!(o, ",\"canDynamax\":{x}");
+        }
+        if r.has_max {
+            let l: Vec<String> = r.max[..r.n as usize]
+                .iter()
+                .map(|&(id, off)| format!("{{\"move\":\"{}\",\"target\":\"{}\"{}}}", mv::NAMES[id as usize], target(id), if off { ",\"disabled\":true" } else { "" }))
+                .collect();
+            let _ = write!(o, ",\"maxMoves\":{{\"maxMoves\":[{}]", l.join(","));
+            let k = self.p(p);
+            if k.gigantamax && k.gmax != 0 {
+                let _ = write!(o, ",\"gigantamax\":{}", quote(self.name(Eff::mv(k.gmax))));
+            }
+            o.push('}');
         }
         o.push('}');
         o

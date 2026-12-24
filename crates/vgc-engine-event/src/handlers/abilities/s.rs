@@ -1,6 +1,7 @@
 //! Handlers on abilities, and on their conditions: S.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= cc7b381f ability:serenegrace.onModifyMove
 pub fn serenegrace_modify_move(b: &mut Battle, a: &Args) -> Val {
@@ -69,6 +70,66 @@ pub fn sturdy_try_hit(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).is(mp::OHKO) {
         add!(b, "|-immune|{}|[from] ability: Sturdy", b.nm(a.target));
         return Val::Null;
+    }
+    Val::U
+}
+//= fd9d9941 ability:schooling.onStart
+//= 790fc42a ability:schooling.onResidual
+pub fn schooling_update(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let k = b.p(p);
+    if b.base_base(p) != sp::WISHIWASHI || k.level < 20 || k.transformed || k.hp == 0 {
+        return Val::U;
+    }
+    let to = if k.hp as u32 * 4 > k.maxhp as u32 { sp::WISHIWASHISCHOOL } else { sp::WISHIWASHI };
+    if matches!(k.species, sp::WISHIWASHI | sp::WISHIWASHISCHOOL) && k.species != to {
+        b.forme_change(p, to, Fx::NONE, false, "");
+    }
+    Val::U
+}
+//= 98c63c87 ability:shieldsdown.onStart
+//= 7350d36a ability:shieldsdown.onResidual
+pub fn shieldsdown_update(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let k = b.p(p);
+    if b.base_base(p) != sp::MINIOR || k.transformed || k.hp == 0 {
+        return Val::U;
+    }
+    let (meteor, high) = (k.species == sp::MINIORMETEOR, k.hp as u32 * 2 > k.maxhp as u32);
+    if high != meteor {
+        b.forme_change(p, if high { sp::MINIORMETEOR } else { b.p(p).set_species }, Fx::NONE, false, "");
+    }
+    Val::U
+}
+//= c5a4a658 ability:shieldsdown.onSetStatus
+pub fn shieldsdown_set_status(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species != sp::MINIORMETEOR || b.p(a.target).transformed {
+        return Val::U;
+    }
+    if a.fx.e.kind() == Kind::Move && b.md(a.fx.e.id()).hit.status != 0 {
+        add!(b, "|-immune|{}|[from] ability: Shields Down", b.nm(a.target));
+    }
+    Val::F
+}
+//= 37f5f126 ability:shieldsdown.onTryAddVolatile
+pub fn shieldsdown_try_add_volatile(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species != sp::MINIORMETEOR || b.p(a.target).transformed || a.relay != Val::E(Eff::cn(cn::YAWN)) {
+        return Val::U;
+    }
+    add!(b, "|-immune|{}|[from] ability: Shields Down", b.nm(a.target));
+    Val::Null
+}
+//= 9da20285 ability:stancechange.onModifyMove
+//= 8d65dd9b ability:stancechange.onBeforeMove
+pub fn stancechange_move(b: &mut Battle, a: &Args) -> Val {
+    let (p, k) = (a.target, b.m(a.fx.m));
+    let shield = k.id == mv::KINGSSHIELD;
+    if b.species(p).base_id != sp::AEGISLASH || b.p(p).transformed || (k.cat == Cat::Status && !shield) {
+        return Val::U;
+    }
+    let to = if shield { sp::AEGISLASH } else { sp::AEGISLASHBLADE };
+    if b.p(p).species != to {
+        b.forme_change(p, to, Fx::NONE, false, "");
     }
     Val::U
 }

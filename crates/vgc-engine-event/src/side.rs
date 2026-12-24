@@ -2,7 +2,7 @@
 //! only to describe an error; `choose` parses a player's text.
 
 use crate::battle::Battle;
-use crate::ids::{cn, mv};
+use crate::ids::{cn, it, mv};
 use crate::state::*;
 use crate::val::*;
 
@@ -44,7 +44,7 @@ impl Battle {
         }
         self.sides[s as usize].choice = c;
     }
-    fn push_choice(&mut self, s: u8, a: Action, original: Option<(u16, i8)>) {
+    fn push_choice(&mut self, s: u8, a: Action, original: Option<(u16, i8, Extra)>) {
         let c = &mut self.sides[s as usize].choice;
         c.acts[c.n as usize] = Chosen { a, original };
         c.n += 1;
@@ -108,7 +108,7 @@ impl Battle {
 
     /// `chooseMove`. `pick` maps the current request to (its move index, the id given); `None` chooses
     /// automatically.
-    pub fn choose_move(&mut self, s: u8, pick: Option<&dyn Fn(&MoveReq) -> Option<usize>>, loc: i8) -> Result<(), Refused> {
+    pub fn choose_move(&mut self, s: u8, pick: Option<&dyn Fn(&MoveReq) -> Option<(usize, Extra)>>, loc: i8, extra: Extra) -> Result<(), Refused> {
         let si = s as usize;
         if self.sides[si].req != Req::Move {
             return no(format!("Can't move: You need a {} response", self.req_name(s)));
@@ -120,22 +120,38 @@ impl Battle {
         let p = self.sides[si].active[i];
         let r = self.move_request(p);
         let auto = pick.is_none();
-        let slot = match pick {
+        // `moves`: also what the request must not call disabled.
+        let all = self.get_moves(p, None, false);
+        let (slot, extra) = match pick {
             // The caller words the error.
             Some(f) => match f(&r) {
                 Some(x) => x,
                 None => return no(""),
             },
-            // A move the request must not call disabled is passed over all the same.
             None => {
-                let slots = self.p(p).slots();
-                let shut = |i: usize, id: u16| slots.get(i).is_some_and(|x| x.id == id && (x.disabled != 0 || x.pp == 0));
-                r.list().iter().enumerate().position(|(i, m)| !m.disabled && !shut(i, m.id)).unwrap_or(0)
+                let shut = |i: usize, id: u16| all.list().get(i).is_some_and(|x| x.id == id && x.disabled);
+                (r.list().iter().enumerate().position(|(i, m)| !m.disabled && !shut(i, m.id)).unwrap_or(0), extra)
             }
         };
         let m = r.moves[slot];
+        let cant = |b: &Battle, what: &str| no(format!("Can't move: {} can't {what}", b.mon_name(p)));
+        let zmove = if extra == Extra::Z { self.z_move(m.id, p, false) } else { 0 };
+        if extra == Extra::Z && zmove == 0 {
+            return cant(self, &format!("use {} as a Z-move", self.name(Eff::mv(m.id))));
+        }
+        if zmove != 0 && self.sides[si].choice.zmove {
+            return no("Can't move: You can't Z-move more than once per battle");
+        }
+        let on = self.has_vol(p, cn::DYNAMAX);
+        let max = if extra == Extra::Dynamax || on { self.max_move(m.id, p) } else { 0 };
+        if extra == Extra::Dynamax && max == 0 {
+            return cant(self, &format!("use {} as a Max Move", self.name(Eff::mv(m.id))));
+        }
         // A locked move's request entry has no target type.
-        let choosable = !r.locked && m.tg.choosable();
+        let choosable = match (max, zmove) {
+            (0, 0) => !r.locked && m.tg.choosable(),
+            (0, id) | (id, _) => self.md(id).tg.choosable(),
+        };
         let mut loc = loc;
         if auto {
             loc = 0;
@@ -149,7 +165,7 @@ impl Battle {
         } else if loc != 0 {
             return no(format!("Can't move: You can't choose a target for {}", self.name(Eff::mv(m.id))));
         }
-        let original = Some((m.id, loc));
+        let original = Some((m.id, loc, extra));
         let mut a = Action { mv: m.id, target_loc: loc, ..Action::new(Ch::Move, p) };
         let mut lock = self.locked_move(p);
         if lock.is_none() {
@@ -164,7 +180,7 @@ impl Battle {
             return Ok(());
         }
         // `!moves.length`: no usable move, even if the request could not say so (Imprison).
-        if self.get_moves(p, None, false).n == 0 {
+        if all.n == 0 {
             if self.gen_ <= 4 && self.log.is_some() {
                 let line = format!("|-activate|{}|move: Struggle", self.nm(p));
                 if let Some(l) = self.log.as_mut() {
@@ -177,8 +193,11 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
+        if max != 0 && self.max_move_disabled(m.id, p) {
+            return no(format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(max))));
+        }
         let mut source = Eff::NONE;
-        let mut open = false;
+        let mut open = max != 0 || zmove != 0;
         for x in self.p(p).slots().iter().filter(|x| x.id == m.id) {
             open |= x.disabled == 0 && x.pp > 0;
             source = if x.disabled_source.is_none() { source } else { x.disabled_source };
@@ -193,7 +212,40 @@ impl Battle {
             }
             return Err(Refused { message: format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(m.id))), update: updated });
         }
+        let c = self.sides[si].choice;
+        let k = self.p(p);
+        let mut dynamax = false;
+        match extra {
+            Extra::Mega if k.can_mega == 0 => return cant(self, "mega evolve"),
+            Extra::MegaX => return cant(self, "mega evolve X"),
+            Extra::MegaY => return cant(self, "mega evolve Y"),
+            Extra::Mega if c.mega => return no("Can't move: You can only mega-evolve once per battle"),
+            Extra::Ultra if !k.can_ultra => return cant(self, "ultra burst"),
+            Extra::Ultra if c.ultra => return no("Can't move: You can only ultra burst once per battle"),
+            Extra::Dynamax if c.dynamax || self.sides[si].move_req[i].can_dynamax != Some(true) => {
+                if !on {
+                    if self.gen_ != 8 {
+                        return no("Can't move: Dynamaxing doesn't outside of Gen 8.");
+                    }
+                    if !self.sides[si].dynamax_used {
+                        return cant(self, "Dynamax now.");
+                    }
+                    return no("Can't move: You can only Dynamax once per battle.");
+                }
+            }
+            Extra::Dynamax => dynamax = true,
+            Extra::Tera => return cant(self, "Terastallize."),
+            _ => {}
+        }
+        a.mega = if matches!(extra, Extra::Mega | Extra::Ultra) { Mega::Yes } else { Mega::No };
+        a.zmove = zmove;
+        a.max_move = max;
         self.push_choice(s, a, None);
+        let c = &mut self.sides[si].choice;
+        c.mega |= extra == Extra::Mega;
+        c.ultra |= extra == Extra::Ultra;
+        c.zmove |= zmove != 0;
+        c.dynamax |= dynamax;
         if self.p(p).maybe_disabled && (self.per_half == 1 || (self.gen_ <= 3 && !choosable)) {
             self.sides[si].choice.cant_undo = true;
         }
@@ -220,6 +272,21 @@ impl Battle {
                     m.disabled = true;
                     updated = true;
                 }
+            }
+        }
+        let q = &mut self.sides[s as usize].move_req[i];
+        if q.list().iter().all(|m| m.disabled || m.id == mv::STRUGGLE) {
+            for x in [&mut q.can_mega, &mut q.can_ultra] {
+                if *x == Some(true) {
+                    *x = Some(false);
+                    updated = true;
+                }
+            }
+            updated |= std::mem::take(&mut q.can_z);
+            if q.can_dynamax == Some(true) {
+                q.can_dynamax = Some(false);
+                q.has_max = false;
+                updated = true;
             }
         }
         updated
@@ -334,7 +401,7 @@ impl Battle {
             }
             match self.sides[s as usize].req {
                 Req::Switch => self.auto_switch(s)?,
-                Req::Move => self.choose_move(s, None, 0)?,
+                Req::Move => self.choose_move(s, None, 0, Extra::None)?,
                 Req::TeamPreview => self.choose_team(s, "")?,
                 _ => break,
             }
@@ -378,31 +445,42 @@ impl Battle {
         Ok(())
     }
     fn choose_move_text(&mut self, s: u8, data: &str) -> Result<(), Refused> {
-        const EVENTS: [(&str, &str); 9] = [
-            ("mega", "not ported: engine.Mega Evolution"),
-            ("megax", "not ported: engine.Mega Evolution"),
-            ("megay", "not ported: engine.Mega Evolution"),
-            ("ultra", "not ported: engine.Ultra Burst"),
-            ("zmove", "not ported: engine.Z-Moves"),
-            ("dynamax", "not ported: engine.Dynamax"),
-            ("max", "not ported: engine.Dynamax"),
-            ("gigantamax", "not ported: engine.Dynamax"),
-            ("terastallize", "not ported: engine.Terastallization"),
+        const WORDS: [(&str, Extra); 10] = [
+            ("mega", Extra::Mega),
+            ("megax", Extra::MegaX),
+            ("megay", Extra::MegaY),
+            ("zmove", Extra::Z),
+            ("ultra", Extra::Ultra),
+            ("dynamax", Extra::Dynamax),
+            ("gigantamax", Extra::Dynamax),
+            ("max", Extra::Dynamax),
+            ("terastal", Extra::Tera),
+            ("terastallize", Extra::Tera),
         ];
-        if let Some((_, why)) = data.rsplit(' ').next().and_then(|w| EVENTS.iter().find(|e| e.0 == w)) {
-            self.stop(why);
-            return Ok(());
-        }
-        let (mut text, mut loc) = (data, 0i8);
-        if let Some((a, b)) = data.rsplit_once(' ') {
+        let conflict = || no(format!("Conflicting arguments for \"move\": {data}"));
+        let dex = self.dex;
+        let (mut text, mut loc, mut extra) = (data, None, Extra::None);
+        while let Some((a, b)) = text.rsplit_once(' ') {
             let digits = b.trim_start_matches(['+', '-']);
-            if matches!(digits, "1" | "2" | "3") && b.len() - digits.len() <= 1 && vgc_engine_core::ps_teams::to_id(data) != "conversion2" {
-                loc = b.trim_start_matches('+').parse().unwrap_or(0);
+            if matches!(digits, "1" | "2" | "3") && b.len() - digits.len() <= 1 && vgc_engine_core::ps_teams::to_id(text) != "conversion2" {
+                if loc.is_some() {
+                    return conflict();
+                }
+                loc = Some(b.trim_start_matches('+').parse::<i8>().unwrap_or(0));
                 text = a.trim();
+            } else if let Some(w) = WORDS.iter().find(|w| w.0 == b) {
+                if extra != Extra::None {
+                    return conflict();
+                }
+                extra = w.1;
+                text = a;
+            } else {
+                break;
             }
         }
+        let loc = loc.unwrap_or(0);
         if text.is_empty() {
-            return self.choose_move(s, None, loc);
+            return self.choose_move(s, None, loc, extra);
         }
         let number = text.bytes().all(|c| c.is_ascii_digit()).then(|| text.parse::<usize>().unwrap_or(usize::MAX));
         let mut id = vgc_engine_core::ps_teams::to_id(text);
@@ -410,10 +488,28 @@ impl Battle {
             id = "hiddenpower".into();
         }
         let find = |r: &MoveReq| match number {
-            Some(n) => n.checked_sub(1).filter(|&i| i < r.n as usize),
-            None => r.list().iter().position(|m| if m.id == 0 { id == "recharge" } else { mv::NAMES[m.id as usize] == id }),
+            Some(n) => n.checked_sub(1).filter(|&i| i < r.n as usize).map(|i| (i, extra)),
+            None => {
+                let named = |x: u16| mv::NAMES[x as usize] == id;
+                if let Some(i) = r.list().iter().position(|m| if m.id == 0 { id == "recharge" } else { named(m.id) }) {
+                    return Some((i, extra));
+                }
+                // The Max Move's or Z-Move's own name chooses it too.
+                if r.has_max && matches!(extra, Extra::None | Extra::Dynamax) {
+                    if let Some(i) = (0..r.n as usize).find(|&i| named(r.max[i].0)) {
+                        return Some((i, Extra::Dynamax));
+                    }
+                }
+                if r.can_z && matches!(extra, Extra::None | Extra::Z) {
+                    let own = |x: u16| x != 0 && if dex.moves[x as usize].is(crate::dex::mp::IS_Z) { named(x) } else { id.strip_prefix('z') == Some(mv::NAMES[x as usize]) };
+                    if let Some(i) = (0..r.n as usize).find(|&i| own(r.z[i])) {
+                        return Some((i, Extra::Z));
+                    }
+                }
+                None
+            }
         };
-        self.choose_move(s, Some(&find), loc).map_err(|mut e| {
+        self.choose_move(s, Some(&find), loc, extra).map_err(|mut e| {
             if e.message.is_empty() {
                 let i = self.sides[s as usize].choice.n as usize;
                 let name = self.mon_name(self.sides[s as usize].active[i]);
@@ -471,10 +567,18 @@ impl Battle {
             .iter()
             .map(|x| match x.a.ch {
                 Ch::Move => {
-                    let (id, loc) = x.original.unwrap_or((x.a.mv, x.a.target_loc));
+                    let (id, loc, extra) = x.original.unwrap_or_else(|| {
+                        let e = match x.a {
+                            a if a.mega != Mega::No => if self.p(a.pokemon).item == it::ULTRANECROZIUMZ { Extra::Ultra } else { Extra::Mega },
+                            a if a.zmove != 0 => Extra::Z,
+                            a if a.max_move != 0 => Extra::Dynamax,
+                            _ => Extra::None,
+                        };
+                        (x.a.mv, x.a.target_loc, e)
+                    });
                     let name = if id == 0 { "recharge" } else { mv::NAMES[id as usize] };
                     let at = if loc != 0 && self.per_half > 1 { format!(" {}{loc}", if loc > 0 { "+" } else { "" }) } else { String::new() };
-                    format!("move {name}{at}")
+                    format!("move {name}{at}{}{}", if extra == Extra::None { "" } else { " " }, extra.word())
                 }
                 Ch::Switch | Ch::Instaswitch => format!("switch {}", self.p(x.a.target).position + 1),
                 Ch::Team => format!("team {}", self.p(x.a.pokemon).position + 1),

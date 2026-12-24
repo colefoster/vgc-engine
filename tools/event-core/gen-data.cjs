@@ -114,7 +114,7 @@ function conditionIds(dex, d) {
 		for (const x of [e.self, e.selfBoost, ...(e.sec || [])]) if (x) names(x);
 	};
 	Object.values(d.moves).forEach(names);
-	for (const x of ['recoil', 'drain', 'strugglerecoil', 'confused', 'trapped', 'fnt', 'skillswap', 'mustrecharge', 'nopp', 'mindblown', 'steelbeam']) ids.add(x);
+	for (const x of ['recoil', 'drain', 'strugglerecoil', 'confused', 'trapped', 'fnt', 'skillswap', 'mustrecharge', 'nopp', 'mindblown', 'steelbeam', 'zpower']) ids.add(x);
 	return [...ids];
 }
 function gen(g) {
@@ -211,6 +211,8 @@ function formats(g, d) {
 		put(o, 'ebc', rt.has('endlessbattleclause') && 1);
 		put(o, 'noab', [...rt.keys()].filter(k => k.startsWith('-ability:')).map(k => k.slice(9)).filter(k => k !== 'noability'));
 		put(o, 'hack', (rt.has('+hackmons') || !rt.has('obtainableabilities')) && 1);
+		put(o, 'nodmax', rt.has('dynamaxclause') && 1);
+		put(o, 'nomray', rt.has('megarayquazaclause') && 1);
 		out.push(o);
 	}
 	return out;

@@ -1,4 +1,16 @@
 //! Handlers on items, and on their conditions: R.
 
-#[allow(unused_imports)]
 use super::super::prelude::*;
+use crate::ids::sp;
+//= 24a0c4cb item:redorb.onSwitchIn
+pub fn redorb_switch_in(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if k.is_active && k.base_species == sp::GROUDON && !k.transformed {
+        b.forme_change(a.target, sp::GROUDONPRIMAL, b.effect, true, "");
+    }
+    Val::U
+}
+//= f55159b7 item:redorb.onTakeItem
+pub fn redorb_take_item(b: &mut Battle, a: &Args) -> Val {
+    Val::b(b.base_base(a.target) != sp::GROUDON)
+}

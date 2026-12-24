@@ -2050,7 +2050,8 @@
 "skillswap":{"n":"skillswap"},
 "nopp":{"n":"nopp"},
 "mindblown":{"n":"mindblown"},
-"steelbeam":{"n":"steelbeam"}
+"steelbeam":{"n":"steelbeam"},
+"zpower":{"n":"zpower"}
 },
 "species":{
 "bulbasaur":{"n":"Bulbasaur","num":1,"t":["Grass","Poison"],"b":[45,49,49,65,65,45],"w":69,"a":{"0":"Overgrow","H":"Chlorophyll"},"nfe":true},
