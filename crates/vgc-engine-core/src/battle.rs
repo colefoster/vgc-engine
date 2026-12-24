@@ -11545,7 +11545,13 @@ self.trigger_emergency_exits();
                     dec_target(attacker.last_used_move_target),
                 );
                 let orig = self.track_orig[actor_side as usize][(actor_slot as usize).min(1)];
-                let kept = tracks
+                // A self or ally-side move (Sleep Talk) left the user's own location.
+                let own = tracks
+                    && loc.is_none()
+                    && attacker.moves.get(attacker.last_used_move_slot as usize).is_some_and(|&id| {
+                        id != u16::MAX && matches!(self.moves()[id as usize].target, 1 | 3 | 8 | 9 | 12)
+                    });
+                let kept = own || tracks
                     && orig != 255
                     && loc.is_some_and(|t| {
                         (0..self.format().active_count().min(2)).any(|s| {
