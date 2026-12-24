@@ -500,6 +500,7 @@ impl BattleStream {
         let format = self.format.expect("started");
         let mut teams: [Vec<crate::Pokemon>; 2] = [Vec::new(), Vec::new()];
         let mut nicks: [Vec<Option<String>>; 2] = [Vec::new(), Vec::new()];
+        let mut looks = [Vec::new(), Vec::new()];
         for k in 0..2 {
             let p = self.players[k].as_ref().expect("both players");
             for s in &p.sets {
@@ -510,6 +511,7 @@ impl BattleStream {
                 let mon = crate::build_member_in(&m, format.champions()).map_err(|e| e.to_string())?;
                 teams[k].push(mon);
                 nicks[k].push(Some(ps_teams::display_name(s)));
+                looks[k].push(ps_teams::look(s));
             }
         }
         let names = [self.players[0].as_ref().unwrap().name.clone(), self.players[1].as_ref().unwrap().name.clone()];
@@ -517,6 +519,7 @@ impl BattleStream {
         let mut opts = ProtocolOptions::new(mode);
         opts.player_names = names;
         opts.nicknames = nicks;
+        opts.looks = looks;
         opts.timestamp = self.opts.timestamp;
         let cfg = BattleConfig { format: if format.doubles { Format::Doubles } else { Format::Singles }, seed: seed_hash(&self.seed) };
         let champions = format.champions();

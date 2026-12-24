@@ -63,6 +63,14 @@ impl ProtocolView {
     }
 }
 
+/// What a set only changes in how its Pokemon is shown (`pokemon.details`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Look {
+    pub shiny: bool,
+    /// A cosmetic forme: the species the engine plays it as and the name PS shows (`Flabébé-Orange`).
+    pub cosmetic: Option<(u16, String)>,
+}
+
 /// Construction-time settings for a logged battle.
 #[derive(Debug, Clone)]
 pub struct ProtocolOptions {
@@ -72,6 +80,8 @@ pub struct ProtocolOptions {
     /// Per-side nicknames by team index; `None` = PS's default name, the
     /// base species (sim/pokemon.ts:328-332).
     pub nicknames: [Vec<Option<String>>; 2],
+    /// Per-side [`Look`]s by team index; a missing one is plain.
+    pub looks: [Vec<Look>; 2],
     /// Fixed `|t:|` value; `None` = wall-clock seconds (PS
     /// `Math.floor(Date.now() / 1000)`).
     pub timestamp: Option<u64>,
@@ -86,6 +96,7 @@ impl Default for ProtocolOptions {
             mode: ProtocolMode::Ps,
             player_names: ["Player 1".to_string(), "Player 2".to_string()],
             nicknames: [Vec::new(), Vec::new()],
+            looks: [Vec::new(), Vec::new()],
             timestamp: None,
             format_id: None,
         }
@@ -303,6 +314,8 @@ pub struct ProtocolLog {
     /// `[side][team index]` species shown in `details` (PS
     /// `pokemon.details`, changed only by a permanent forme change).
     pub(crate) details_species: [Vec<u16>; 2],
+    /// How each set looks, by team index.
+    pub(crate) looks: [Vec<Look>; 2],
     pub(crate) player_names: [String; 2],
     pub(crate) timestamp: Option<u64>,
     /// PS `faintQueue`: mons whose HP hit 0, in order, awaiting `|faint|`.
@@ -617,6 +630,7 @@ impl ProtocolLog {
             ended: false,
             names: [Vec::new(), Vec::new()],
             details_species: [Vec::new(), Vec::new()],
+            looks: [Vec::new(), Vec::new()],
             player_names: opts.player_names.clone(),
             timestamp: opts.timestamp,
             faint_queue: Vec::new(),

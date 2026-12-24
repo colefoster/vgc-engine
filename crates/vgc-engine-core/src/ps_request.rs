@@ -306,20 +306,8 @@ impl Battle {
             .log()
             .and_then(|l| l.details_species[side as usize].get(idx as usize).copied())
             .unwrap_or(m.species_id);
-        let mut s = String::with_capacity(32);
-        s.push_str(crate::battle_protocol::details_species_name(species));
-        if m.level != 100 {
-            s.push_str(", L");
-            s.push_str(&m.level.to_string());
-        }
-        // `pokemon.details` (getUpdatedDetails, sim/pokemon.ts:536-543) has
-        // no `, tera:` suffix: only protocol lines append it.
-        match m.gender {
-            data::Gender::Male => s.push_str(", M"),
-            data::Gender::Female => s.push_str(", F"),
-            _ => {}
-        }
-        s
+        // `pokemon.details` has no `, tera:` suffix: only protocol lines append it.
+        self.p_details_of(side, idx, species, m.level, m.gender)
     }
 
     /// PS `getSwitchRequestData` (sim/pokemon.ts:1153-1196).

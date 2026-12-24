@@ -340,22 +340,44 @@ impl Battle {
             .filter(|_| shown == team_idx)
             .and_then(|l| l.details_species[side as usize].get(shown as usize).copied())
             .unwrap_or(d.species_id);
-        let mut s = String::with_capacity(32);
-        s.push_str(details_species_name(species));
-        if m.level != 100 {
-            s.push_str(", L");
-            s.push_str(&m.level.to_string());
-        }
-        match d.gender {
-            data::Gender::Male => s.push_str(", M"),
-            data::Gender::Female => s.push_str(", F"),
-            _ => {}
-        }
+        let mut s = self.p_details_of(side, shown, species, m.level, d.gender);
         if m.terastallized {
             s.push_str(", tera:");
             s.push_str(tera_name(m.tera_type));
         }
         s
+    }
+
+    /// PS `getUpdatedDetails` (sim/pokemon.ts:557-563) for the team member whose set is `idx`, as `species`.
+    pub(crate) fn p_details_of(&self, side: SideRef, idx: u8, species: u16, level: u8, gender: data::Gender) -> String {
+        let mut s = String::with_capacity(40);
+        s.push_str(self.p_species_name(side, idx, species));
+        if level != 100 {
+            s.push_str(", L");
+            s.push_str(&level.to_string());
+        }
+        match gender {
+            data::Gender::Male => s.push_str(", M"),
+            data::Gender::Female => s.push_str(", F"),
+            _ => {}
+        }
+        if self.p_look(side, idx).is_some_and(|l| l.shiny) {
+            s.push_str(", shiny");
+        }
+        s
+    }
+
+    fn p_look(&self, side: SideRef, idx: u8) -> Option<&crate::protocol::Look> {
+        self.protocol.log()?.looks[side as usize].get(idx as usize)
+    }
+
+    /// The name PS shows for `species` on team member `idx`: its set's cosmetic forme (Flabébé-Orange), which the
+    /// engine keeps as the base species, or [`details_species_name`].
+    pub(crate) fn p_species_name(&self, side: SideRef, idx: u8, species: u16) -> &str {
+        match self.p_look(side, idx).and_then(|l| l.cosmetic.as_ref()) {
+            Some((base, name)) if *base == species => name,
+            _ => details_species_name(species),
+        }
     }
 
     /// PS `getHealth` for a team member: (secret, shared).
@@ -840,15 +862,7 @@ impl Battle {
             let disguised = self.p_disguise(side, idx) != idx;
             if let (Some(origin), false) = (origin, disguised) {
                 let m = &self.side(side).team[idx as usize];
-                let mut det = String::from(data::SPECIES.get(origin as usize).map_or("", |x| x.name));
-                if m.level != 100 {
-                    det.push_str(&format!(", L{}", m.level));
-                }
-                match m.gender {
-                    data::Gender::Male => det.push_str(", M"),
-                    data::Gender::Female => det.push_str(", F"),
-                    _ => {}
-                }
+                let det = self.p_details_of(side, idx, origin, m.level, m.gender);
                 let name = self.p_name(side, idx).to_string();
                 self.p_push(format!("|detailschange|p{}: {name}|{det}|[silent]", s + 1));
                 if let Some(d) = self.protocol.log_mut().and_then(|l| l.details_species[s as usize].get_mut(idx as usize)) {
@@ -2890,6 +2904,7 @@ impl Battle {
                 name.truncate(name.char_indices().nth(20).map(|(b, _)| b).unwrap_or(name.len()));
                 log.names[s].push(name);
                 log.details_species[s].push(m.species_id);
+                log.looks[s].push(opts.looks[s].get(i).cloned().unwrap_or_default());
             }
         }
         self.protocol.0 = Some(Box::new(log));
@@ -3129,9 +3144,11 @@ impl Battle {
                 let s = side as usize;
                 let names = std::mem::take(&mut l.names[s]);
                 let det = std::mem::take(&mut l.details_species[s]);
+                let looks = std::mem::take(&mut l.looks[s]);
                 for &i in order {
                     l.names[s].push(names.get(i as usize).cloned().unwrap_or_default());
                     l.details_species[s].push(det.get(i as usize).copied().unwrap_or(0));
+                    l.looks[s].push(looks.get(i as usize).cloned().unwrap_or_default());
                 }
             }
         }

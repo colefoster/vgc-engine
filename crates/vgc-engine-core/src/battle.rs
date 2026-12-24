@@ -2510,7 +2510,10 @@ impl Battle {
         self.set_forme(side, slot, target, true);
         // formeChange's `-formechange`, as for Hunger Switch below.
         let from = if self.champions { "" } else { "|[from] ability: Shields Down" };
-        pmon!(self, "-formechange", side, slot, "|{}|{from}", data::SPECIES[target as usize].name);
+        if self.plog() {
+            let name = self.p_species_name(side, self.side(side).active[slot as usize], target).to_string();
+            pmon!(self, "-formechange", side, slot, "|{name}|{from}");
+        }
         // formeChange -> setSpecies caches the new raw Speed
         // (sim/pokemon.ts:1418), as for Mega Evolution.
         #[cfg(feature = "ps-rng")]
@@ -8894,8 +8897,11 @@ self.trigger_emergency_exits();
         self.p_permanent_forme(side, actor_slot, mega_species);
         if self.plog() {
             // apparentSpecies: under an Illusion, the species shown.
-            let shown = self.side(side).active_mon(slot).and_then(|m| self.side(side).team.get(m.illusion as usize));
-            let base = shown.map_or_else(|| crate::battle_protocol::base_species_name(mega_species), |d| crate::battle_protocol::details_species_name(d.species_id));
+            let shown = self.side(side).active_mon(slot).map(|m| m.illusion).and_then(|i| Some((i, self.side(side).team.get(i as usize)?.species_id)));
+            let base = match shown {
+                Some((i, species)) => self.p_species_name(side, i, species).to_string(),
+                None => crate::battle_protocol::base_species_name(mega_species).to_string(),
+            };
             pmon!(self, "-mega", side, actor_slot, "|{base}|{}", crate::battle_protocol::item_name(item_id));
         }
         // formeChange -> setSpecies caches the forme's raw Speed stat

@@ -537,6 +537,16 @@ pub fn champions_stat_points(m: &mut TeamMember) {
     m.evs = StatSpread { hp: ev(m.evs.hp), atk: ev(m.evs.atk), def: ev(m.evs.def), spa: ev(m.evs.spa), spd: ev(m.evs.spd), spe: ev(m.evs.spe) };
 }
 
+/// How the set looks: shiny, and a cosmetic forme's own name (sim/pokemon.ts:557).
+pub fn look(set: &Json) -> crate::protocol::Look {
+    let species = Some(set.str_of("species")).filter(|s| !s.is_empty()).unwrap_or_else(|| set.str_of("name"));
+    let id = to_id(species);
+    crate::protocol::Look {
+        shiny: set.get("shiny").is_some_and(Json::truthy),
+        cosmetic: crate::data::cosmetic_base(&id).and_then(|base| Some((base, dex_name(Table::Species, &id)?))),
+    }
+}
+
 /// The name PS gives the mon (sim/pokemon.ts:334, `set.name.substr(0, 20)`).
 pub fn display_name(set: &Json) -> String {
     set.str_of("name").chars().take(20).collect()

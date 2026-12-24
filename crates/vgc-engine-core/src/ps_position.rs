@@ -412,6 +412,7 @@ impl Battle {
                 log.names[s].push(name);
                 let det = facts.details[s].get(i).copied().flatten().unwrap_or(base);
                 log.details_species[s].push(det);
+                log.looks[s].push(opts.looks[s].get(i).cloned().unwrap_or_default());
                 if (m.fainted || m.current_hp == 0) && i < 8 {
                     log.fainted_logged |= 1 << (s as u16 * 8 + i as u16);
                 }
