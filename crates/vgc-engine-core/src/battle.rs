@@ -15259,6 +15259,10 @@ self.trigger_emergency_exits();
                     let mut rng = self.lend_rng();
                     apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
                     self.restore_rng(rng);
+                } else if defender.is_heal_blocked() && before < defender.stats.hp && self.plog() {
+                    // The ally's healblock onTryHeal speaks for Pollen Puff (data/moves.ts).
+                    self.p_attr("[still]");
+                    pmon!(self, "cant", actor_side, actor_slot, "|move: Heal Block|{}", m.name);
                 }
                 // The hit loop reports 0 for it, healed or not (hitStepMoveHitLoop,
                 // `damage[i] = md === true || !md ? 0 : md`), so trySpreadMoveHit keeps
