@@ -26425,7 +26425,20 @@ self.trigger_emergency_exits();
                 pmon!(self, "-activate", tside, tslot, "|move: Endure");
             }
             let capped = if endured { self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp - 1) } else { dmg };
-            // spreadDamage's onDamage: Focus Band, Focus Sash (data/items.ts).
+            // spreadDamage's onDamage: Sturdy first (data/abilities.ts sturdy, breakable)...
+            let sturdy = !matches!(
+                src_mon.effective_ability_id(),
+                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+            ) && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+                d.effective_ability_id() == data::ability_id::STURDY && d.current_hp == d.stats.hp && capped >= d.current_hp
+            });
+            let capped = if sturdy {
+                pmon!(self, "-ability", tside, tslot, "|Sturdy");
+                self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp - 1)
+            } else {
+                capped
+            };
+            // ...then Focus Band, Focus Sash (data/items.ts).
             let mut rng = self.lend_rng();
             let capped = crate::item::on_before_damage(self, tside, tslot, capped, &mut rng).unwrap_or(capped);
             self.restore_rng(rng);
