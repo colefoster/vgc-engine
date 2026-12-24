@@ -33688,7 +33688,13 @@ self.trigger_emergency_exits();
                 let ooze = self.side(opp).active_mon(ts as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
                 let big_root = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::BIGROOT);
                 let mut healed = false;
-                if ooze {
+                let ooze_guarded = ooze
+                    && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::ability::has_magic_guard);
+                if ooze_guarded {
+                    // Magic Guard's onDamage stops it, naming the Ooze (data/abilities.ts magicguard).
+                    self.ps_damage_event((actor_side, actor_slot));
+                    pmon!(self, "-activate", opp, ts, "|ability: Liquid Ooze");
+                } else if ooze {
                     self.ps_damage_event((actor_side, actor_slot));
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         if a.is_alive() {
