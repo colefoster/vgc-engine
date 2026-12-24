@@ -5030,7 +5030,7 @@ self.trigger_emergency_exits();
         // (data/moves.ts firefang/icefang/thunderfang/triplearrows).
         let plural = matches!(m.slug, "firefang" | "icefang" | "thunderfang" | "triplearrows");
         if !(m.has_secondary || plural)
-            || self_boost_secondary(m.slug).is_some()
+            || self_boost_secondary(m.slug, self.champions).is_some()
             || matches!(m.slug, "esperwing" | "rapidspin" | "zippyzap" | "mysticalpower")
         {
             return 0;
@@ -34018,11 +34018,15 @@ fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'stati
         // no Champions override) shares this drop, as does Armor Cannon
         // (Armarouge's signature, PS data/moves.ts armorcannon
         // `self: { boosts: { def: -1, spd: -1 } }`) — was missing.
+        "dragonascent" if !champions => &[(1, -1), (3, -1)], // Past in Champions
         "closecombat" | "headlongrush" | "armorcannon" | "drainingkiss_unused" => &[(1, -1), (3, -1)],
         // -2 spa specials, plus Champions' Make It Rain (standard gen 9 is
         // handled above).
         "dracometeor" | "overheat" | "leafstorm" | "psychoboost"
         | "fleurcannon" | "makeitrain" => &[(2, -2)],
+        // Past in Champions (data/moves.ts hyperspacefury, spinout).
+        "hyperspacefury" if !champions => &[(1, -1)],
+        "spinout" if !champions => &[(4, -2)],
         // -1 atk -1 def.
         "superpower" => &[(0, -1), (1, -1)],
         // -1 def -1 spd -1 spe (V-Create).
@@ -34049,6 +34053,17 @@ fn status_secondary(slug: &str, champions: bool) -> Option<(Status, u8)> {
         // freezedry); Champions removes it (data/mods/champions/moves.ts
         // `secondary: undefined`).
         "freezedry" if !champions => (Status::Freeze, 10),
+        // Standard gen 9 moves that are `isNonstandard: "Past"` in Champions
+        // (data/mods/champions/moves.ts), so only standard battles have them.
+        "flamewheel" if !champions => (Status::Burn, 10),
+        "sandsearstorm" if !champions => (Status::Burn, 20),
+        "iceburn" if !champions => (Status::Burn, 30),
+        "sacredfire" if !champions => (Status::Burn, 50),
+        "boltstrike" | "wildboltstorm" if !champions => (Status::Paralysis, 20),
+        "forcepalm" | "freezeshock" | "lick" if !champions => (Status::Paralysis, 30),
+        "freezingglare" | "powdersnow" if !champions => (Status::Freeze, 10),
+        "relicsong" if !champions => (Status::Sleep, 10),
+        "malignantchain" if !champions => (Status::Toxic, 50),
         // Burn 10% (mostly Fire-type physical / mixed):
         "flamethrower" | "fireblast" | "firepunch" | "ember" | "flareblitz"
         | "heatwave" | "blazekick" | "firefang" | "pyroball" => (Status::Burn, 10),
@@ -34072,8 +34087,7 @@ fn status_secondary(slug: &str, champions: bool) -> Option<(Status, u8)> {
         // wired, so these just needed the table entry. (Ice Fang also carries
         // a 10% flinch — its flinch arm is in `flinch_chance` below.)
         //
-        // Freeze-Dry is above (standard gen 9 only). Powder Snow is
-        // `isNonstandard: "Past"` in Champions and not modelled.
+        // Freeze-Dry and Powder Snow are above (standard gen 9 only).
         "icefang" | "icebeam" | "icepunch" | "blizzard" => (Status::Freeze, 10),
         // Paralysis 30%:
         // (Thunderous Kick is NOT a paralysis move — PS
@@ -34148,6 +34162,7 @@ fn flinch_chance(slug: &str, champions: bool, champions_v13: bool) -> Option<u8>
         // data/mods/champions/moves.ts rockslide), 30% in gen 9 and Reg M-B.
         "rockslide" => if champions_v13 { 20 } else { 30 },
         "fakeout" => 100,
+        "fierywrath" if !champions => 20, // Past in Champions
         "upperhand" => 100, // moves.ts:20203
         // Iron Head is 30% flinch in standard gen 9 (PS data/moves.ts
         // ironhead), 20% in Champions (data/mods/champions/moves.ts ironhead
@@ -34180,6 +34195,12 @@ fn flinch_chance(slug: &str, champions: bool, champions_v13: bool) -> Option<u8>
 /// just the table.
 fn stat_drop_secondary(slug: &str, champions: bool) -> Option<(u8, i8, u8)> {
     Some(match slug {
+        // Standard gen 9 moves that are `isNonstandard: "Past"` in Champions.
+        "springtidestorm" if !champions => (0, -1, 30),
+        "acid" if !champions => (3, -1, 10),
+        "seedflare" if !champions => (3, -2, 40),
+        "bubblebeam" if !champions => (4, -1, 10),
+        "bleakwindstorm" if !champions => (4, -1, 30),
         // Guaranteed -1 Spe (used as soft speed control in VGC):
         // Drum Beating: PS data/moves.ts drumbeating `secondary: { chance:
         // 100, boosts: { spe: -1 } }` (was missing).
@@ -34300,8 +34321,11 @@ fn stat_drop_secondary(slug: &str, champions: bool) -> Option<(u8, i8, u8)> {
 /// Scale Shot's self-boost is NOT here — it uses top-level `selfBoost`
 /// (def-1, spe+1) applied once after all multihits; see the caller.
 /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Power-Up_Punch_(move)>.
-fn self_boost_secondary(slug: &str) -> Option<(&'static [(u8, i8)], u8)> {
+fn self_boost_secondary(slug: &str, champions: bool) -> Option<(&'static [(u8, i8)], u8)> {
     Some(match slug {
+        // Past in Champions (data/moves.ts esperwing, mysticalpower).
+        "esperwing" if !champions => (&[(4, 1)], 100),
+        "mysticalpower" if !champions => (&[(2, 1)], 100),
         // Rapid Spin — `secondary: { chance: 100, self: { boosts: { spe: 1 } } }`.
         "rapidspin" => (&[(4, 1)], 100),
         // +1 Atk:
@@ -34351,7 +34375,7 @@ fn apply_self_boost_secondary(
     move_slug: &str,
     rng: &mut Rng,
 ) {
-    let Some((boosts, chance)) = self_boost_secondary(move_slug) else { return };
+    let Some((boosts, chance)) = self_boost_secondary(move_slug, battle.champions) else { return };
     let serene_grace = battle
         .side(attacker_side)
         .active_mon(attacker_slot as usize)
