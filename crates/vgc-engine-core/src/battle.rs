@@ -5018,6 +5018,11 @@ self.trigger_emergency_exits();
                 if std::mem::take(&mut self.charge_end_after_yield) {
                     self.end_charge(actor_side, actor_slot);
                 }
+                // A Cloud Nine holder that knocked itself out runs its End.
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_hit_loop_faint_ends();
+                }
             }
         }
     }
