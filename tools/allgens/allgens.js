@@ -13,7 +13,7 @@ const { DOCS, ROWS, REPO, SETS, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
-const { unfit } = require('./lib/finals.js');
+const { finalsOf, unfit } = require('./lib/finals.js');
 const ledger = require('./lib/ledger.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
@@ -28,8 +28,9 @@ const HELP = `node tools/allgens/allgens.js <command>
   engines                                    the engines built so far
   pool [ROWS]                                build the legal pools and print their sizes
   batch ROWS --count N [--space dev|final] [--part uniform|mechanics] [--engine DIR] [--where mac|unraid] [--jobs N]
-        [--from N] [--fixes COMMIT]          take fresh seeds in the ledger, N games for each part, play and score them. After
-                                             a final that did not pass, --fixes names the commit that fixed a miss
+        [--from N]                           take fresh seeds in the ledger, N games for each part, play and score them. After
+                                             a final that did not pass, another first needs one of its missed games to
+                                             match: this replays them, on the Mac, on the same engine commit
   finish BATCH [--where mac|unraid] [--jobs N]
                                              play a batch that broke or was cut off: the same games on the same engine
   tests [--src DIR]                          run CI's test and Python jobs for a commit on unraid and record the result
@@ -92,6 +93,7 @@ const toolDirty = () => !(process.env.ALLGENS_LEDGER && process.env.ALLGENS_ANY_
 
 function findEngine(dir, where) {
 	const suffix = where === 'unraid' ? '-linux' : `-${process.platform}`;
+	if (dir && fs.existsSync(dir)) dir = path.resolve(dir);
 	if (!dir) {
 		const all = fs.existsSync(ENGINES) ? fs.readdirSync(ENGINES).filter(d => d.endsWith(suffix)) : [];
 		const newest = all.map(d => path.join(ENGINES, d)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
@@ -149,7 +151,6 @@ const commands = {
 		const from = flag('from');
 		const part = flag('part');
 		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
-		const fixes = flag('fixes');
 		const engine = findEngine(flag('engine'), where);
 		if (argv.length > 2) throw new Error(`batch does not take ${argv.slice(2).join(' ')}`);
 		const rows = rowList(argv[1]);
@@ -157,8 +158,10 @@ const commands = {
 		const no = space === 'final' && unfit({ engine, dex: DEX, toolDirty: toolDirty() });
 		if (no) throw new Error(no);
 		heavy(where === 'mac' && rows.length * parts.length * count > 2000);
+		const fixed = {};
+		if (space === 'final') for (const row of rows) for (const p of parts) fixed[`${row} ${p}`] = await fixedMiss(row, p, engine);
 		const opened = rows.flatMap(row => parts.map(p => ledger.open({
-			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), ...(fixes ? { fixes: git(REPO, 'rev-parse', `${fixes}^{commit}`) } : {}), showdown: PIN, dist: DIST_SHA, version: toolVersion(), engine: engine.commit + (engine.dirty ? '-dirty' : ''),
+			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), ...(fixed[`${row} ${p}`] ? { fixes: fixed[`${row} ${p}`] } : {}), showdown: PIN, dist: DIST_SHA, version: toolVersion(), engine: engine.commit + (engine.dirty ? '-dirty' : ''),
 			engineSha: engine.sha256.slice(0, 12), tool: git(REPO, 'rev-parse', '--short=12', 'HEAD') + (toolDirty() ? '-dirty' : ''), pool: loadPool(loadRow(row)).sha,
 		})));
 		await playOpened(opened, engine, where, jobs);
@@ -503,6 +506,25 @@ function showdownSegments(writes) {
 }
 
 /** Plays the writes on both, leaves the text in .cache/allgens/replay and prints the first difference. */
+/** { batch, game }: a game that the last final of this part missed and that matches on this engine, if there is one. */
+async function fixedMiss(rowId, part, { commit }) {
+	const last = finalsOf(ledger.batches(), rowId, part).at(-1);
+	if (!last || !last.scored || last.state === 'passed' || !(last.missed || []).length) return null;
+	const engine = findEngine(`${commit.slice(0, 12)}-${process.platform}`, 'mac');
+	if (engine.commit !== commit || unfit({ engine, dex: DEX, toolDirty: false })) throw new Error(`${engine.dir} is not a clean build of ${commit}`);
+	const { runEngine } = require('./lib/engine.js');
+	const { compare } = require('./lib/compare.js');
+	const { playGame } = require('./lib/play.js');
+	const row = loadRow(rowId);
+	const pool = prepare(row, loadPool(row));
+	for (const game of last.missed) {
+		const { writes, segments } = playGame(row, pool, `${ledger.prefix(last)}${game}`, gameOptions(row, pool, { part }));
+		// Says nothing about the other games: their causes stay sealed.
+		if (!compare(segments, await runEngine(writes.slice(0, segments.length), [path.join(engine.dir, 'vgc'), 'sim']))) return { batch: last.batch, game };
+	}
+	return null;
+}
+
 async function compareWrites(writes, engine, segments = showdownSegments(writes)) {
 	const { runEngine } = require('./lib/engine.js');
 	const { compare } = require('./lib/compare.js');
@@ -606,7 +628,12 @@ function score(b) {
 	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors } = s;
 	// A final batch's causes stay out of the ledger: reading them would make it a development batch.
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
-	ledger.scored(b.batch, { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
+	// Which games a final missed, not why: a later one has to show that one of them is fixed. A timeout or an error of this
+	// tool may go away by itself, so those only count when there is nothing else.
+	const bad = b.space === 'final' ? readResults(batchDir(b.batch), b.salt).filter(r => r.identical === false) : [];
+	const sure = bad.filter(r => !r.toolError && !(r.failure && r.failure.kind === 'timeout'));
+	const missed = b.space === 'final' ? (sure.length ? sure : bad).slice(0, 200).map(r => r.n) : undefined;
+	ledger.scored(b.batch, { games, identical, missed, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
 	writeNever(b, kinds);
 	recordLines(b.row, b.batch);
 	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
