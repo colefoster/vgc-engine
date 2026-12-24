@@ -1,6 +1,6 @@
 //! `sim/battle.ts`: the event system, damage and healing, fainting and the turn loop.
 
-use crate::dex::{Args, Call, Dex, EffData, Et, FormatData, Hd, HitFx, MoveData, SelfSwitch, Tg, pre};
+use crate::dex::{Args, Call, Dex, EffData, Et, FormatData, Hd, MoveData, SelfSwitch, Tg, pre};
 use crate::ids::{ab, cn, ev, it, mv};
 use crate::log::Log;
 use crate::prng::Prng;
@@ -190,6 +190,11 @@ pub struct Battle {
     pub stop: &'static str,
     /// Active moves in use (a bit each), which `new_move` must not overwrite.
     pub held: u8,
+    /// The number of the move in each slot.
+    pub move_no: [u8; ACTIVE_MOVES],
+    /// `battle.quickClawRoll` (gens 2-3) and `battle.lastDamage` (gen 1).
+    pub quick_claw_roll: bool,
+    pub last_damage: i32,
     /// The queued move's priority and `pranksterBoosted`, for the `run_move` that starts it.
     pub queued: Option<(i8, bool)>,
     pub log: Option<Box<Log>>,
@@ -209,11 +214,26 @@ impl Battle {
     /// An active move.
     #[inline(always)]
     pub fn m(&self, m: u8) -> &ActiveMove {
+        self.check_move(m);
         &self.moves[m as usize % ACTIVE_MOVES]
     }
     #[inline(always)]
     pub fn mm(&mut self, m: u8) -> &mut ActiveMove {
+        self.check_move(m);
         &mut self.moves[m as usize % ACTIVE_MOVES]
+    }
+    /// An active move's number is its slot and how often the slot was used. Using a move that is gone, or `NOMV`, is a
+    /// bug in the caller, so it panics.
+    #[inline(always)]
+    fn check_move(&self, m: u8) {
+        assert!(self.move_no[m as usize % ACTIVE_MOVES] == m, "active move {m:#x} is gone, or was none");
+    }
+    /// Keeps a move's slot from being used again. Put `self.held` back afterwards.
+    #[must_use]
+    pub fn hold(&mut self, m: u8) -> u8 {
+        let old = self.held;
+        self.held |= 1 << (m as usize % ACTIVE_MOVES);
+        old
     }
     pub fn md(&self, id: u16) -> &'static MoveData {
         &self.dex.moves[id as usize]
@@ -221,7 +241,7 @@ impl Battle {
     /// `dex.getActiveMove(id)`: a new copy.
     pub fn new_move(&mut self, id: u16) -> u8 {
         let mut i = self.next_move;
-        while self.held >> i & 1 != 0 || i == self.active_move {
+        while self.held >> i & 1 != 0 || self.move_no[i as usize] == self.active_move {
             i = (i + 1) % ACTIVE_MOVES as u8;
             if i == self.next_move {
                 self.stop("overflow: moves in use at once");
@@ -230,7 +250,10 @@ impl Battle {
         }
         self.next_move = (i + 1) % ACTIVE_MOVES as u8;
         self.moves[i as usize] = ActiveMove::of(id, self.md(id));
-        i
+        let no = &mut self.move_no[i as usize];
+        // 31 uses, then the numbers come round again; NOMV is never one.
+        *no = if *no >> 3 >= 30 { i } else { *no + ACTIVE_MOVES as u8 };
+        *no
     }
     pub fn mfx(&self, m: u8) -> Fx {
         Fx { e: Eff::mv(self.m(m).id), m }
@@ -376,7 +399,7 @@ impl Battle {
     /// `initEffectState({id, target})`.
     pub fn init_state(&mut self, id: u16, target: P) -> EffectState {
         self.serial += 1;
-        let mut s = EffectState { id, target, source: NONE, linked: NONE, serial: self.serial, ..Default::default() };
+        let mut s = EffectState { id, target, source: NONE, serial: self.serial, ..Default::default() };
         if id != 0 && target != NONE && (!is_poke(target) || self.p(target).is_active) {
             s.effect_order = self.effect_order;
             self.effect_order += 1;
@@ -385,7 +408,7 @@ impl Battle {
     }
     /// `clearEffectState`.
     pub fn clear_state(s: &mut EffectState) {
-        *s = EffectState { target: s.target, serial: s.serial, source: NONE, linked: NONE, ..Default::default() };
+        *s = EffectState { target: s.target, serial: s.serial, source: NONE, ..Default::default() };
     }
     pub fn vref(&self, p: P, id: u16) -> StRef {
         StRef { loc: Loc::Vol, owner: p, id, serial: self.vol(p, id).map_or(0, |s| s.serial) }
@@ -821,7 +844,7 @@ impl Battle {
                 self.effect = if on_effect && h.eff == fx.e { fx } else { Fx::of(h.eff) };
                 self.state = h.st;
                 if h.st.loc == Loc::None {
-                    self.scratch = EffectState { source: NONE, linked: NONE, ..Default::default() };
+                    self.scratch = EffectState { source: NONE, ..Default::default() };
                 }
                 self.stm().target = holder;
                 let r = self.invoke(h.hd, &args);
@@ -894,7 +917,7 @@ impl Battle {
         self.effect = if eff.kind() == Kind::Move && fx.e == eff { fx } else { Fx::of(eff) };
         self.state = st;
         if st.loc == Loc::None {
-            self.scratch = EffectState { source: NONE, linked: NONE, ..Default::default() };
+            self.scratch = EffectState { source: NONE, ..Default::default() };
         }
         self.event = Event { id: e, target, source, fx, modifier: 4096 };
         self.depth += 1;
@@ -904,6 +927,10 @@ impl Battle {
         self.state = ps;
         self.event = pv;
         if r == Val::U { relay_out } else { r }
+    }
+    /// `singleEvent('Hit')` of a move whose `onHit` a handler replaced.
+    pub fn hit_call(&mut self, h: &'static Hd, eff: Eff, target: P, source: P, fx: Fx) -> Val {
+        self.single_call(h, self.dex.eff(eff), ev::HIT, pre::ON, eff, StRef::default(), target, source, fx, Val::U)
     }
     /// `singleEvent` on a move in use.
     pub fn single_mv(&mut self, e: u8, m: u8, target: P, source: P, relay: Val) -> Val {
@@ -1259,7 +1286,7 @@ impl Battle {
     }
 
     /// `this.boost(boosts, target, source, effect, isSecondary, isSelf)`; `Fx::NONE` is `this.effect`.
-    pub fn boost(&mut self, boost: Boosts, target: P, source: P, fx: Fx, secondary: bool, is_self: bool) -> Val {
+    pub fn base_boost(&mut self, boost: Boosts, target: P, source: P, fx: Fx, secondary: bool, is_self: bool) -> Val {
         let target = self.or_event_target(target);
         let source = self.or_event_source(source);
         let fx = if fx.is_none() { self.effect } else { fx };
@@ -1472,7 +1499,7 @@ impl Battle {
     // ---- fainting ----
 
     /// `checkFainted`.
-    fn check_fainted(&mut self) {
+    pub fn base_check_fainted(&mut self) {
         for s in 0..SIDES as u8 {
             if self.can_switch(s) == 0 {
                 continue;
@@ -1547,13 +1574,23 @@ impl Battle {
             k.is_started = false;
             self.touch();
             self.sides[side].fainted_this_turn = p;
-            if self.n_faint >= left && !(self.p(p).pursuit_activated && gen_ <= 4) {
-                check_win = true;
+            if self.n_faint >= left {
+                // Gen 2: Destiny Bond during Pursuit leaves the rest of the queue for later.
+                if self.p(p).pursuit_activated && gen_ <= 2 {
+                    break;
+                }
+                check_win |= !(self.p(p).pursuit_activated && gen_ <= 4);
             }
         }
-        if gen_ == 3 && self.per_half == 1 {
+        if gen_ <= 1 {
+            self.queue.n = 0;
+        } else if gen_ <= 3 && self.per_half == 1 {
             for p in self.all_active(false) {
-                self.cancel_action(p);
+                if gen_ == 2 {
+                    self.cancel_move(p);
+                } else {
+                    self.cancel_action(p);
+                }
             }
         }
         if check_win && self.check_win(data) {
@@ -1726,6 +1763,11 @@ impl Battle {
             return;
         }
         add!(self, "|turn|{}", self.turn);
+        match self.gen_ {
+            2 => self.quick_claw_roll = self.random_chance(60.0, 256),
+            3 => self.quick_claw_roll = self.random_chance(1.0, 5),
+            _ => {}
+        }
         self.make_request(Req::Move);
     }
     /// The abilities a foe's species could have (`onFoeMaybeTrapPokemon`).
@@ -1736,7 +1778,7 @@ impl Battle {
                 if a == 0 || a == self.p(f).ability || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {
                     continue;
                 }
-                if self.format.hackmons || (i == 2 && sp.unreleased_hidden) {
+                if self.format.hackmons || (i == 2 && sp.unreleased_hidden) || self.format.banned_abilities.contains(&a) {
                     continue;
                 }
                 if self.p(p).known_type && !self.run_trapping_immunity(p) {
@@ -2041,6 +2083,7 @@ impl Battle {
 
     /// `start()`, after both teams are in.
     pub fn start(&mut self) {
+        (self.dex.scripts.init)(self);
         self.started = true;
         add!(self, "|gen|{}", self.gen_);
         add!(self, "|tier|{}", self.format.name);
@@ -2080,10 +2123,6 @@ impl Battle {
     }
     pub fn self_switch(&self, e: Eff) -> SelfSwitch {
         if e.kind() == Kind::Move { self.md(e.id()).self_switch } else { SelfSwitch::No }
-    }
-    /// The secondary a [`Secs`] entry names.
-    pub fn sec(&self, id: u16, i: u8) -> &'static HitFx {
-        &self.md(id).secs[i as usize]
     }
 }
 

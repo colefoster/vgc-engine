@@ -205,3 +205,7 @@ pub fn stealthrock_entry_hazard(b: &mut Battle, a: &Args) -> Val {
     b.dmg(b.p(a.target).maxhp as f64 * 2f64.powi(x) / 8.0);
     Val::U
 }
+//= 82b32554 move:skillswap.onHit
+pub fn skillswap_hit(b: &mut Battle, a: &Args) -> Val {
+    b.skill_swap(a.source, a.target)
+}

@@ -50,3 +50,7 @@ pub fn focuspunch_hit(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= e49b69bd move:frustration.basePowerCallback
+pub fn frustration_base_power(b: &mut Battle, a: &Args) -> Val {
+    Val::N(crate::pokemon::happiness_power(255 - b.p(a.target).happiness) as f64)
+}

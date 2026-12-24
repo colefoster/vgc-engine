@@ -7,7 +7,7 @@ pub fn serenegrace_modify_move(b: &mut Battle, a: &Args) -> Val {
     let k = b.mm(a.fx.m);
     if k.id != mv::SECRETPOWER {
         if let Some(s) = k.secs.as_mut() {
-            s.e.iter_mut().for_each(|x| x.1 *= 2);
+            s.e.iter_mut().for_each(|x| x.chance *= 2);
         }
     }
     Val::U
@@ -55,7 +55,7 @@ pub fn serenegrace_modify_move_g4(b: &mut Battle, a: &Args) -> Val {
     let k = b.mm(a.fx.m);
     if k.id != mv::CHATTER {
         if let Some(s) = k.secs.as_mut() {
-            s.e.iter_mut().for_each(|x| x.1 *= 2);
+            s.e.iter_mut().for_each(|x| x.chance *= 2);
         }
     }
     Val::U

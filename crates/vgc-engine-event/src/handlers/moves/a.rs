@@ -49,3 +49,15 @@ pub fn attract_end(b: &mut Battle, a: &Args) -> Val {
 pub fn reflect_duration(b: &mut Battle, a: &Args) -> Val {
     five_or_eight(b, a.source, it::LIGHTCLAY)
 }
+//= 0ab663a4 move:allyswitch.onHit
+pub fn allyswitch_hit(b: &mut Battle, a: &Args) -> Val {
+    let (side, to) = (b.p(a.target).side as usize, 1 - b.p(a.target).position as usize);
+    let ally = b.sides[side].active[to];
+    if b.per_half < 2 || ally == NONE || b.p(ally).fainted {
+        add!(b, "|-fail|{}|move: Ally Switch", b.nm(a.target));
+        b.attr_last_move("[still]");
+        return Val::NotFail;
+    }
+    b.swap_position(a.target, to, "[from] move: Ally Switch");
+    Val::U
+}

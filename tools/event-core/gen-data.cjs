@@ -206,6 +206,7 @@ function formats(g, d) {
 		put(o, 'cancel', b.supportCancel && 1);
 		put(o, 'pct', b.reportPercentages && 1);
 		put(o, 'ebc', rt.has('endlessbattleclause') && 1);
+		put(o, 'noab', [...rt.keys()].filter(k => k.startsWith('-ability:')).map(k => k.slice(9)).filter(k => k !== 'noability'));
 		put(o, 'hack', (rt.has('+hackmons') || !rt.has('obtainableabilities')) && 1);
 		out.push(o);
 	}

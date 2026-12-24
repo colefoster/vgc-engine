@@ -16,6 +16,22 @@ fn cmp(a: &Action, b: &Action) -> f64 {
     }
 }
 
+/// An action and what comes before it. At most: a forme change (one a turn), Dynamax, and one of the two callbacks.
+struct Resolved {
+    v: [Action; 4],
+    n: usize,
+}
+impl Resolved {
+    fn unshift(&mut self, a: Action) {
+        self.v.copy_within(0..self.n, 1);
+        self.v[0] = a;
+        self.n += 1;
+    }
+    fn last(&self) -> Action {
+        self.v[self.n - 1]
+    }
+}
+
 impl Battle {
     /// `getActionSpeed(action)`.
     pub fn action_speed(&mut self, a: &mut Action) {
@@ -41,8 +57,9 @@ impl Battle {
             self.pokemon_action_speed(a.pokemon) as f32
         };
     }
-    /// `resolveAction`: the action filled out, after the action that comes before it, if any.
-    fn resolve_action(&mut self, mut a: Action, mid_turn: bool) -> (Option<Action>, Action) {
+    /// `resolveAction`: the action filled out, after the actions that come before it (a Mega Evolution and a move's
+    /// `beforeTurnCallback` can both do).
+    fn resolve_action(&mut self, mut a: Action, mid_turn: bool) -> Resolved {
         if a.order == 0 {
             a.order = match a.ch {
                 Ch::Team => 1,
@@ -57,17 +74,18 @@ impl Battle {
                 Ch::Move | Ch::Event | Ch::Pass => 200,
             };
         }
-        let mut first = None;
+        let mut out = Resolved { v: [a; 4], n: 0 };
         if !mid_turn {
             if a.ch == Ch::Move {
                 if self.md(a.mv).hit.eff.has(ev::BEFORE_TURN_CALLBACK, pre::ON) {
                     let b = Action { mv: a.mv, target_loc: a.target_loc, ..Action::new(Ch::BeforeTurnMove, a.pokemon) };
-                    first = Some(self.resolve_action(b, false).1);
+                    out.unshift(self.resolve_action(b, false).last());
                 }
                 if self.md(a.mv).hit.eff.has(ev::PRIORITY_CHARGE_CALLBACK, pre::ON) {
-                    first = Some(self.resolve_action(Action { mv: a.mv, ..Action::new(Ch::PriorityCharge, a.pokemon) }, false).1);
+                    out.unshift(self.resolve_action(Action { mv: a.mv, ..Action::new(Ch::PriorityCharge, a.pokemon) }, false).last());
                 }
-                a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, Fx::of(Eff::mv(a.mv)), Val::ZERO).n0() as f32;
+                let m = self.new_move(a.mv);
+                a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, self.mfx(m), Val::ZERO).n0() as f32;
             } else if matches!(a.ch, Ch::Switch | Ch::Instaswitch) {
                 let f = self.p(a.pokemon).switch_flag;
                 if !matches!(f, SW_NO | SW_YES) {
@@ -86,23 +104,22 @@ impl Battle {
             a.original_target = self.at_loc(a.pokemon, a.target_loc);
         }
         self.action_speed(&mut a);
-        (first, a)
+        out.v[out.n] = a;
+        out.n += 1;
+        out
     }
     /// `addChoice`.
     pub fn add_choice(&mut self, a: Action) {
-        let (first, a) = self.resolve_action(a, false);
-        if let Some(f) = first {
-            self.queue.push(f);
-        }
-        self.queue.push(a);
+        let r = self.resolve_action(a, false);
+        r.v[..r.n].iter().for_each(|&x| self.queue.push(x));
     }
     /// `insertChoice`.
     pub fn insert_choice(&mut self, a: Action) {
         if a.pokemon != NONE {
             self.pm(a.pokemon).speed = self.pokemon_action_speed(a.pokemon) as f32;
         }
-        let (first, a) = self.resolve_action(a, false);
-        let head = first.unwrap_or(a);
+        let r = self.resolve_action(a, false);
+        let head = r.v[0];
         let mut lo = None;
         let mut hi = None;
         for (i, x) in self.queue.list().iter().enumerate() {
@@ -122,10 +139,7 @@ impl Battle {
                 if lo == hi { lo } else { self.prng.range(lo as u32, hi as u32 + 1) as usize }
             }
         };
-        self.queue.insert(at, a);
-        if let Some(f) = first {
-            self.queue.insert(at, f);
-        }
+        r.v[..r.n].iter().rev().for_each(|&x| self.queue.insert(at, x));
     }
     pub fn sort_queue(&mut self) {
         let mut q = self.queue;

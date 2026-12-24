@@ -7,11 +7,12 @@ use crate::dex::{Cat, mp};
 use crate::ids::{ab, cn, ev};
 use crate::val::*;
 
-pub static SCRIPTS: Scripts = Scripts {
+pub const SCRIPTS: Scripts = Scripts {
     modify_damage,
     hit_step_invulnerability: invulnerability,
     hit_step_accuracy: accuracy,
     recoil_round: f64::floor,
+    ..super::BASE
 };
 
 fn modify_damage(b: &mut Battle, base: f64, p: P, t: P, m: u8, quiet: bool) -> f64 {

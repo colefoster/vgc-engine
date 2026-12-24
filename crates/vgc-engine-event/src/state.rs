@@ -1,6 +1,7 @@
 //! The battle's state: fixed-size arrays and integers, no heap.
 
-use crate::dex::{Cat, Gender, MoveData, SelfDestruct, Tg};
+use crate::battle::Mons;
+use crate::dex::{Cat, Gender, MoveData, SelfDestruct, Tg, Hd, HitFx, Multihit, SelfSwitch};
 use crate::ids::mv;
 use crate::val::*;
 
@@ -21,7 +22,11 @@ pub struct EffectState {
     pub slot_condition: bool,
     pub started: bool,
     pub ending: bool,
-    pub linked: P,
+    /// `linkedPokemon`, a bit each, and `linkedStatus` (`Battle::add_linked_volatile`).
+    pub linked: u16,
+    pub linked_status: u16,
+    /// `effectState.targetLoc`; 0 = unset.
+    pub target_loc: i8,
     /// A move id.
     pub mv: u16,
     /// Per-effect numbers; each handler file names its own indexes.
@@ -231,6 +236,11 @@ pub struct Pokemon {
     pub force_switch_flag: bool,
     pub being_called_back: bool,
     pub pursuit_activated: bool,
+    /// Gen 1: `modifiedStats`. Gen 2: `lastMoveEncore`.
+    pub modified: [u16; 5],
+    pub last_move_encore: u16,
+    /// `subFainted` (gen 1).
+    pub sub_fainted: bool,
     /// `showCure`: whether Natural Cure may be shown; not decided yet if `None`.
     pub show_cure: Option<bool>,
     pub skip_pursuit: bool,
@@ -379,7 +389,26 @@ pub struct HitData {
     pub bypass_protect: bool,
 }
 
-/// Showdown's `ActiveMove`: a move in use and what the events changed on it. Everything else is read
+/// The parts of a move's own `HitEffect` that handlers change.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Main {
+    pub boosts: Boosts,
+    pub heal: Option<(u8, u8)>,
+    pub status: u16,
+    pub volatile: u16,
+    pub side_cond: u16,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub enum OnHit {
+    #[default]
+    Own,
+    Deleted,
+    Other(&'static Hd),
+}
+
+/// Showdown's `ActiveMove`: every field a handler or script of gens 1-8 writes
+/// (scan of `data/`, `data/mods/gen1-8` and `sim/` for writes to `move.x`, 2026-12-24).
+/// A move in use and what the events changed on it. Everything else is read
 /// from the move's data.
 #[derive(Clone, Copy, Debug)]
 pub struct ActiveMove {
@@ -395,9 +424,34 @@ pub struct ActiveMove {
     pub will_crit: Option<bool>,
     pub flags: u64,
     pub props: u32,
+    /// What the move itself does to a target, from the data until a handler changes it.
+    pub main: Main,
+    /// `delete move.onHit`, or another function in its place (Fling).
+    pub on_hit: OnHit,
+    /// `move.self`.
+    pub self_: Option<&'static HitFx>,
+    pub self_boost: bool,
     pub secs: Option<Secs>,
-    pub no_self: bool,
+    pub self_switch: SelfSwitch,
+    pub multihit: Multihit,
+    /// `multihitType === 'parentalbond'`.
+    pub parental_bond: bool,
+    /// `move.allies` (Beat Up).
+    pub allies: Mons,
     pub ignore_immunity: Option<bool>,
+    /// `ignoreImmunity[type]`, a bit each.
+    pub ignore_immunity_types: u32,
+    /// `typeChangerBoosted`: the ability that changed the type.
+    pub type_changer: u16,
+    pub aura_booster: P,
+    pub aura_break: bool,
+    pub magnitude: u8,
+    pub crash_damage: bool,
+    /// Gen 2 Tri Attack's `statusRoll`.
+    pub status_roll: u16,
+    /// `isZOrMaxPowered` and `baseMove`.
+    pub z_or_max: bool,
+    pub base_move: u16,
     pub hit: u8,
     pub last_hit: bool,
     pub total_damage: i32,
@@ -412,12 +466,9 @@ pub struct ActiveMove {
     pub hits: [HitData; 4],
 }
 impl ActiveMove {
-    pub fn of(id: u16, d: &MoveData) -> ActiveMove {
+    pub fn of(id: u16, d: &'static MoveData) -> ActiveMove {
         let mut secs = Secs::default();
-        for (i, s) in d.secs.iter().enumerate().take(secs.e.len()) {
-            secs.e[i] = (i as u8, s.chance.into());
-            secs.n += 1;
-        }
+        d.secs.iter().for_each(|s| secs.push(s, s.chance.into()));
         ActiveMove {
             id,
             ty: d.ty,
@@ -431,8 +482,24 @@ impl ActiveMove {
             flags: d.hit.eff.flags,
             props: d.props,
             secs: (secs.n > 0).then_some(secs),
-            no_self: false,
+            main: Main { boosts: d.hit.boosts, heal: d.hit.heal, status: d.hit.status, volatile: d.hit.volatile, side_cond: d.hit.side_cond },
+            on_hit: OnHit::Own,
+            self_: d.hit.self_.as_deref(),
+            self_boost: true,
+            self_switch: d.self_switch,
+            multihit: d.multihit,
+            parental_bond: false,
+            allies: Mons::EMPTY,
             ignore_immunity: d.ignore_immunity,
+            ignore_immunity_types: d.ignore_immunity_types,
+            type_changer: 0,
+            aura_booster: NONE,
+            aura_break: false,
+            magnitude: 0,
+            crash_damage: false,
+            status_roll: 0,
+            z_or_max: false,
+            base_move: 0,
             hit: 0,
             last_hit: false,
             total_damage: 0,
@@ -448,7 +515,8 @@ impl ActiveMove {
         }
     }
     pub fn blank() -> ActiveMove {
-        ActiveMove::of(mv::NONE, &MoveData::default())
+        static NOTHING: std::sync::LazyLock<MoveData> = std::sync::LazyLock::new(MoveData::default);
+        ActiveMove::of(mv::NONE, &NOTHING)
     }
     pub fn is(&self, p: u32) -> bool {
         self.props & p != 0
@@ -541,6 +609,9 @@ pub struct Side {
     pub active: [P; 2],
     pub pokemon_left: u8,
     pub total_fainted: u8,
+    /// Gen 1.
+    pub last_selected_move: u16,
+    pub last_selected_slot: u8,
     pub fainted_this_turn: P,
     pub fainted_last_turn: P,
     pub conds: SideConds,

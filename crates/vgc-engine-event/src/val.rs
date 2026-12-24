@@ -1,5 +1,6 @@
 //! Small copyable values the event system passes around.
 
+use crate::dex::HitFx;
 use crate::ids::{ab, cn, it, mv, ru, sp};
 
 /// A Pokemon (side * 6 + party index), or one of the constants below.
@@ -242,11 +243,43 @@ impl Types {
     }
 }
 
-/// The secondaries an event works on: (index into the move's list, chance; 0 = always).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+/// The secondaries of an active move, which events change and add to.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
 pub struct Secs {
-    pub e: [(u8, u16); 3],
+    pub e: [Sec; 5],
     pub n: u8,
+}
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Sec {
+    pub fx: Option<&'static HitFx>,
+    /// 0 = always.
+    pub chance: u16,
+}
+impl PartialEq for Sec {
+    fn eq(&self, o: &Sec) -> bool {
+        self.chance == o.chance && self.fx.map(std::ptr::from_ref) == o.fx.map(std::ptr::from_ref)
+    }
+}
+impl Secs {
+    pub fn list(&self) -> &[Sec] {
+        &self.e[..self.n as usize]
+    }
+    /// `secondaries.push({chance, ...})`. What it does lives in a `static` (King's Rock) or in the data. No move of gens
+    /// 1-8 has more than 2 of its own, and at most two effects add one.
+    pub fn push(&mut self, fx: &'static HitFx, chance: u16) {
+        self.e[self.n as usize] = Sec { fx: Some(fx), chance };
+        self.n += 1;
+    }
+    /// `secondaries.filter(f)`.
+    pub fn retain(&mut self, f: impl Fn(&'static HitFx) -> bool) {
+        let old = *self;
+        *self = Secs::default();
+        old.list().iter().for_each(|s| {
+            if let Some(fx) = s.fx.filter(|&x| f(x)) {
+                self.push(fx, s.chance);
+            }
+        });
+    }
 }
 
 /// What handlers take and return: JavaScript's `undefined`, `null`, `false`, `true`, `''`, numbers

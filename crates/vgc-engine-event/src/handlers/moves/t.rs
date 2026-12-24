@@ -74,3 +74,7 @@ pub fn trickroom_end(b: &mut Battle, _: &Args) -> Val {
     add!(b, "|-fieldend|move: Trick Room");
     Val::U
 }
+//= fcfe1a05 move:transform.onHit
+pub fn transform_hit(b: &mut Battle, a: &Args) -> Val {
+    Val::b(b.transform_into(a.source, a.target, Fx::NONE))
+}

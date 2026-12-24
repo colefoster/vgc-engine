@@ -152,7 +152,8 @@ impl Battle {
         }
         if let Some(id) = lock {
             a.mv = id;
-            a.target_loc = self.p(p).last_move_target_loc;
+            let own = if id == mv::NONE { 0 } else { cn::NAMES.iter().position(|n| *n == mv::NAMES[id as usize]).unwrap_or(0) as u16 };
+            a.target_loc = self.vol(p, own).filter(|s| own != 0 && s.target_loc != 0).map_or(self.p(p).last_move_target_loc, |s| s.target_loc);
             self.sides[si].choice.cant_undo |= self.p(p).maybe_locked;
             self.push_choice(s, a, original);
             return Ok(());

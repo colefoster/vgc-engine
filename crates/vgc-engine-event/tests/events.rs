@@ -156,7 +156,8 @@ fn unported_mechanics_are_errors_with_a_name() {
 fn held_moves_survive() {
     let mut b = fight("gen4ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
     let m = b.new_move(mv::TACKLE);
-    b.held |= 1 << m;
+    let before = b.hold(m);
+    assert_eq!(before, 0);
     for _ in 0..20 {
         assert_ne!(b.new_move(mv::EMBER), m);
     }
@@ -165,6 +166,24 @@ fn held_moves_survive() {
     b.held = 0xFF;
     b.new_move(mv::EMBER);
     assert_eq!(b.stop, "overflow: moves in use at once");
+}
+
+/// A move whose slot was used again can't be read by its old number, nor can "no move".
+#[test]
+fn stale_moves_are_caught() {
+    let b = fight("gen4ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
+    let gone = |m: u8, uses: usize| {
+        let mut b = b.clone();
+        for _ in 0..uses {
+            b.new_move(mv::EMBER);
+        }
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| b.m(m).id)).is_err()
+    };
+    let mut c = b.clone();
+    let m = c.new_move(mv::TACKLE);
+    assert!(!gone(m, 1));
+    assert!(gone(m, 9));
+    assert!(gone(NOMV, 0));
 }
 
 #[test]

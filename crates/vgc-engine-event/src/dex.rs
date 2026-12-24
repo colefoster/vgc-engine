@@ -360,6 +360,8 @@ pub struct FormatData {
     pub percentages: bool,
     pub endless: bool,
     pub hackmons: bool,
+    /// `-ability:x` in the rule table.
+    pub banned_abilities: Vec<u16>,
 }
 
 pub struct Dex {
@@ -787,6 +789,7 @@ fn build(v: &Value) -> Dex {
         percentages: one(&f["pct"]),
         endless: one(&f["ebc"]),
         hackmons: one(&f["hack"]),
+        banned_abilities: f["noab"].as_array().into_iter().flatten().filter_map(|a| abil.get(a.as_str()?).copied()).collect(),
     });
     let formats = formats.collect();
     Dex { scripts: crate::gens::scripts(gen_), gen_, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default() }

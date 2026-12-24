@@ -183,7 +183,7 @@ impl Battle {
     // ---- using a move ----
 
     /// `runMove`: PP, flinching, paralysis and the rest around using a move.
-    pub fn run_move(&mut self, id: u16, p: P, loc: i8, source: Fx, external: bool, original: P) {
+    pub fn base_run_move(&mut self, id: u16, p: P, loc: i8, source: Fx, external: bool, original: P) {
         let held = self.held;
         self.run_move_inner(id, p, loc, source, external, original);
         self.held = held;
@@ -208,7 +208,7 @@ impl Battle {
             }
         }
         let id = self.m(base).id;
-        self.held |= 1 << base;
+        let _ = self.hold(base);
         self.mm(base).external = external;
         self.set_active_move(base, p, target);
         let will = self.run_event(ev::BEFORE_MOVE, p, target, self.mfx(base), Val::U);
@@ -301,10 +301,9 @@ impl Battle {
         self.use_move(m, p, target, source)
     }
     /// `useMove`. `target: None` is `undefined`; `Some(NONE)` is `null`.
-    pub fn use_move(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
+    pub fn base_use_move(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
         self.pm(p).move_this_turn_result = Tri::U;
-        let held = self.held;
-        self.held |= 1 << m;
+        let held = self.hold(m);
         let r = self.use_move_inner(m, p, target, source);
         self.held = held;
         if self.p(p).move_this_turn_result == Tri::U {
@@ -312,7 +311,7 @@ impl Battle {
         }
         r
     }
-    fn use_move_inner(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
+    pub fn base_use_move_inner(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
         let mut source = source;
         if source.is_none() && !matches!(self.effect.e.kind(), Kind::None | Kind::Anon) {
             source = self.effect;
@@ -423,7 +422,7 @@ impl Battle {
             }
             did = self.try_spread_move_hit(targets, p, m);
         }
-        if did {
+        if did && self.m(m).self_boost {
             if let Some(d) = self.md(id).self_boost.as_deref() {
                 self.move_hit(p, p, m, Some(d), false, true);
             }
@@ -540,7 +539,7 @@ impl Battle {
         }
         add!(self, "|-miss|{}|{}", self.nm(p), self.nm(t));
     }
-    pub fn hit_step_invulnerability(&mut self, targets: &[P], p: P, m: u8, res: &mut [Val]) -> bool {
+    pub fn base_hit_step_invulnerability(&mut self, targets: &[P], p: P, m: u8, res: &mut [Val]) -> bool {
         for (i, &t) in targets.iter().enumerate() {
             res[i] = if self.m(m).id == mv::HELPINGHAND || (self.gen_ >= 8 && self.m(m).id == mv::TOXIC && self.has_type(p, ty::POISON)) {
                 Val::T
@@ -593,7 +592,7 @@ impl Battle {
         true
     }
     /// The base `hitStepAccuracy` (gens 5 and later).
-    pub fn hit_step_accuracy(&mut self, targets: &[P], p: P, m: u8, res: &mut [Val]) -> bool {
+    pub fn base_hit_step_accuracy(&mut self, targets: &[P], p: P, m: u8, res: &mut [Val]) -> bool {
         for (i, &t) in targets.iter().enumerate() {
             self.active_target = t;
             let k = *self.m(m);
@@ -695,7 +694,7 @@ impl Battle {
     }
 
     /// `tryMoveHit`: moves that target sides or the field.
-    fn try_move_hit(&mut self, targets: &Mons, p: P, m: u8) -> Val {
+    pub fn base_try_move_hit(&mut self, targets: &Mons, p: P, m: u8) -> Val {
         let t = if targets.n > 0 { targets.v[0] } else { NONE };
         self.set_active_move(m, p, t);
         let mut r = self.try_prepare(m, p, t);
@@ -719,7 +718,7 @@ impl Battle {
         self.mm(m).total_damage = 0;
         self.pm(p).last_damage = 0;
         let id = self.m(m).id;
-        let multihit = self.md(id).multihit;
+        let multihit = self.m(m).multihit;
         let mut hits = match multihit {
             Multihit::None => 1,
             Multihit::Fixed(n) => n,
@@ -873,7 +872,7 @@ impl Battle {
     }
 
     /// `moveHit` on one target: `U` (done), a number, or `F`.
-    pub fn move_hit(&mut self, t: P, p: P, m: u8, d: Option<&'static HitFx>, secondary: bool, is_self: bool) -> Val {
+    pub fn base_move_hit(&mut self, t: P, p: P, m: u8, d: Option<&'static HitFx>, secondary: bool, is_self: bool) -> Val {
         let mut ts = [t];
         let mut v = [Val::U];
         self.spread_move_hit(&mut ts, &mut v, p, m, d, secondary, is_self);
@@ -956,7 +955,7 @@ impl Battle {
         };
         drop(targets, dmg);
         let active_target = self.active_target;
-        if let Some(s) = d.self_.as_deref().filter(|_| data.is_some() || !self.m(m).no_self) {
+        if let Some(s) = if data.is_some() { d.self_.as_deref() } else { self.m(m).self_ } {
             self.self_drops(targets, p, m, s, secondary);
         }
         if data.is_none() {
@@ -1012,11 +1011,17 @@ impl Battle {
                 continue;
             }
             let mut did = Val::U;
+            // Read for each target: the handlers of one can change it for the next.
+            let v = if primary {
+                self.m(m).main
+            } else {
+                Main { boosts: d.boosts, heal: d.heal, status: d.status, volatile: d.volatile, side_cond: d.side_cond }
+            };
             if is_poke(t) {
-                if !d.boosts.is_empty() && !self.p(t).fainted {
-                    did = did.combine(self.boost(d.boosts, t, p, fx, secondary, is_self));
+                if !v.boosts.is_empty() && !self.p(t).fainted {
+                    did = did.combine(self.boost(v.boosts, t, p, fx, secondary, is_self));
                 }
-                if let Some((a, b)) = d.heal.filter(|_| !self.p(t).fainted) {
+                if let Some((a, b)) = v.heal.filter(|_| !self.p(t).fainted) {
                     if self.p(t).hp >= self.p(t).maxhp {
                         add!(self, "|-fail|{}|heal", self.nm(t));
                         self.attr_last_move("[still]");
@@ -1036,10 +1041,10 @@ impl Battle {
                     }
                     did = Val::T;
                 }
-                if d.status != 0 {
+                if v.status != 0 {
                     let by = if d.ability != 0 { Fx::of(Eff::ab(d.ability)) } else { fx };
-                    let r = self.try_set_status(t, d.status, p, by);
-                    if !r.truthy() && md.hit.status != 0 {
+                    let r = self.try_set_status(t, v.status, p, by);
+                    if !r.truthy() && self.m(m).main.status != 0 {
                         dmg[i] = dmg[i].combine(Val::F);
                         any = any.combine(Val::Null);
                         continue;
@@ -1049,12 +1054,12 @@ impl Battle {
                 if d.force_status != 0 {
                     did = did.combine(self.set_status(t, d.force_status, p, fx, false));
                 }
-                if d.volatile != 0 {
-                    did = did.combine(self.add_volatile(t, d.volatile, p, fx));
+                if v.volatile != 0 {
+                    did = did.combine(self.add_volatile(t, v.volatile, p, fx));
                 }
                 let (side, pos) = (self.p(t).side, self.p(t).position);
-                if d.side_cond != 0 {
-                    did = did.combine(self.add_side_condition(side, d.side_cond, p, fx));
+                if v.side_cond != 0 {
+                    did = did.combine(self.add_side_condition(side, v.side_cond, p, fx));
                 }
                 if d.slot_cond != 0 {
                     did = did.combine(self.add_slot_condition(side, pos, d.slot_cond, p, fx));
@@ -1076,8 +1081,11 @@ impl Battle {
                     Tg::FoeSide | Tg::AllySide if !is_self => (ev::HIT_SIDE, SIDE0 + side),
                     _ => (ev::HIT, t),
                 };
-                if d.eff.has(e, pre::ON) {
-                    did = did.combine(self.single_on(&d.eff, e, pre::ON, eff, StRef::default(), to, p, fx, Val::U));
+                match self.m(m).on_hit {
+                    OnHit::Deleted if primary && e == ev::HIT => {}
+                    OnHit::Other(h) if primary && e == ev::HIT => did = did.combine(self.hit_call(h, eff, to, p, fx)),
+                    _ if d.eff.has(e, pre::ON) => did = did.combine(self.single_on(&d.eff, e, pre::ON, eff, StRef::default(), to, p, fx, Val::U)),
+                    _ => {}
                 }
                 if e == ev::HIT && !is_self && !secondary {
                     self.run_event(ev::HIT, t, p, fx, Val::U);
@@ -1086,7 +1094,7 @@ impl Battle {
             if primary && md.selfdestruct == SelfDestruct::IfHit && dmg[i] != Val::F {
                 self.faint(p, p, fx);
             }
-            if primary && md.self_switch != SelfSwitch::No {
+            if primary && self.m(m).self_switch != SelfSwitch::No {
                 let ok = self.can_switch(self.p(p).side) > 0 && !self.has_vol(p, cn::COMMANDED);
                 did = if ok { Val::T } else { did.combine(Val::F) };
             }
@@ -1096,12 +1104,12 @@ impl Battle {
             dmg[i] = dmg[i].combine(if did == Val::Null { Val::F } else { did });
             any = any.combine(did);
         }
-        let has_self = d.self_.is_some() && !(primary && self.m(m).no_self);
+        let has_self = if primary { self.m(m).self_.is_some() } else { d.self_.is_some() };
         if !any.hit() && !has_self && !(primary && md.selfdestruct != SelfDestruct::No) {
             if !is_self && !secondary && any == Val::F {
                 self.fail_still(p);
             }
-        } else if md.self_switch != SelfSwitch::No && self.p(p).hp > 0 && !self.has_vol(p, cn::COMMANDED) && self.can_switch(self.p(p).side) > 0 {
+        } else if self.m(m).self_switch != SelfSwitch::No && self.p(p).hp > 0 && !self.has_vol(p, cn::COMMANDED) && self.can_switch(self.p(p).side) > 0 {
             self.pm(p).switch_flag = id;
         }
     }
@@ -1115,7 +1123,7 @@ impl Battle {
                 if s.chance == 0 || roll < s.chance as u32 {
                     self.move_hit(p, p, m, Some(s), secondary, true);
                 }
-                if self.md(self.m(m).id).multihit == Multihit::None {
+                if self.m(m).multihit == Multihit::None {
                     self.mm(m).self_dropped = true;
                 }
             } else {
@@ -1124,15 +1132,14 @@ impl Battle {
         }
     }
     fn secondaries(&mut self, targets: &[P], p: P, m: u8, l: Secs, is_self: bool) {
-        let id = self.m(m).id;
         for &t in targets {
             if t == FAILED {
                 continue;
             }
             let Val::S(l) = self.run_event(ev::MODIFY_SECONDARIES, t, p, self.mfx(m), Val::S(l)) else { continue };
-            for &(i, chance) in &l.e[..l.n as usize] {
+            for &Sec { fx, chance } in l.list() {
                 let roll = self.prng.random(100);
-                let s = self.sec(id, i);
+                let Some(s) = fx else { continue };
                 let wraps = !s.boosts.is_empty() || s.self_.is_some();
                 if chance == 0 || roll < if wraps { chance as u32 % 256 } else { chance as u32 } {
                     self.move_hit(t, p, m, Some(s), true, is_self);
@@ -1167,7 +1174,7 @@ impl Battle {
         self.get_damage(p, t, m, false)
     }
     /// `getDamage(source, target, move)`: `U` for no damage, `F` / `Null` for a failure.
-    pub fn get_damage(&mut self, p: P, t: P, m: u8, quiet: bool) -> Val {
+    pub fn base_get_damage(&mut self, p: P, t: P, m: u8, quiet: bool) -> Val {
         if !self.run_immunity(t, m, !quiet) {
             return Val::F;
         }
@@ -1243,7 +1250,7 @@ impl Battle {
         Val::N((self.dex.scripts.modify_damage)(self, base, p, t, m, quiet))
     }
     /// The base `modifyDamage` (gens 5 and later).
-    pub fn modify_damage(&mut self, base: f64, p: P, t: P, m: u8, quiet: bool) -> f64 {
+    pub fn base_modify_damage(&mut self, base: f64, p: P, t: P, m: u8, quiet: bool) -> f64 {
         let k = *self.m(m);
         let fx = self.mfx(m);
         let slot = self.slot_ix(t) as usize;

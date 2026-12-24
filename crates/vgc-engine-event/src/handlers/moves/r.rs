@@ -69,3 +69,7 @@ pub fn reflect_modify_damage_g4(b: &mut Battle, a: &Args) -> Val {
     }
     if b.allies(b.p(t).side, false).n > 1 { b.chain_modify(2.0, 3.0) } else { b.chain_modify(0.5, 1.0) }
 }
+//= f74d01ed move:return.basePowerCallback
+pub fn return_base_power(b: &mut Battle, a: &Args) -> Val {
+    Val::N(crate::pokemon::happiness_power(b.p(a.target).happiness) as f64)
+}

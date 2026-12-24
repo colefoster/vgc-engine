@@ -55,3 +55,12 @@ pub fn intimidate_start_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn focuspunch_try_add_volatile(_: &mut Battle, a: &Args) -> Val {
     if a.relay == Val::E(Eff::cn(cn::FLINCH)) { Val::Null } else { Val::U }
 }
+//= d80672c5 ability:imposter.onSwitchIn
+pub fn imposter_switch_in(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    let t = b.sides[k.side as usize ^ 1].active[(b.per_half - 1 - k.position) as usize];
+    if t != NONE {
+        b.transform_into(a.target, t, Fx::of(Eff::ab(ab::IMPOSTER)));
+    }
+    Val::U
+}

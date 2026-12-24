@@ -58,6 +58,9 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         new_requests: false,
         stop: "",
         held: 0,
+        move_no: std::array::from_fn(|i| i as u8),
+        quick_claw_roll: false,
+        last_damage: 0,
         queued: None,
         log: names.map(|n| {
             Box::new(Log { names: vec![String::new(); MONS], balls: vec![String::new(); MONS], sides: n.map(str::to_string), ..Default::default() })

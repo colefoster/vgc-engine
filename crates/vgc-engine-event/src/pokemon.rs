@@ -39,7 +39,7 @@ impl Battle {
         modify(boosted(base, b), 1.0)
     }
     /// `getStat(stat, unboosted, unmodified)`.
-    pub fn get_stat(&mut self, p: P, stat: usize, unboosted: bool, unmodified: bool) -> f64 {
+    pub fn base_get_stat(&mut self, p: P, stat: usize, unboosted: bool, unmodified: bool) -> f64 {
         let mut x = self.p(p).stored[stat] as f64;
         let mut stat = stat;
         if unmodified && self.field.pseudo.get(cn::WONDERROOM).is_some() {
@@ -62,7 +62,7 @@ impl Battle {
         if stat == SPE { x.min(10000.0) } else { x }
     }
     /// `pokemon.getActionSpeed()`.
-    pub fn pokemon_action_speed(&mut self, p: P) -> f64 {
+    pub fn base_action_speed_of(&mut self, p: P) -> f64 {
         let s = self.get_stat(p, SPE, false, false);
         let room = self.field.pseudo.get(cn::TRICKROOM).is_some();
         if self.gen_ == 4 {
@@ -81,7 +81,7 @@ impl Battle {
         out
     }
     /// `boostBy({stat: by})`: the change made.
-    pub fn boost_by(&mut self, p: P, stat: usize, by: i8) -> i8 {
+    pub fn base_boost_by(&mut self, p: P, stat: usize, by: i8) -> i8 {
         let cur = self.p(p).boosts[stat];
         let d = (cur + by).clamp(-6, 6) - cur;
         self.pm(p).boosts[stat] += d;
@@ -288,7 +288,7 @@ impl Battle {
     pub fn run_immunity(&mut self, p: P, m: u8, message: bool) -> bool {
         let a = *self.m(m);
         let t = a.ty;
-        if a.ignore_immunity == Some(true) || self.md(a.id).ignore_immunity_types >> t & 1 != 0 || t == ty::UNKNOWN {
+        if a.ignore_immunity == Some(true) || a.ignore_immunity_types >> t & 1 != 0 || t == ty::UNKNOWN {
             return true;
         }
         let negate = !self.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + t, Fx::NONE, Val::U).truthy();
@@ -746,12 +746,48 @@ impl Battle {
     }
     /// `removeVolatile`.
     pub fn remove_volatile(&mut self, p: P, id: u16) -> bool {
-        if self.p(p).hp == 0 || !self.has_vol(p, id) {
+        if self.p(p).hp == 0 {
             return false;
         }
+        let Some(&s) = self.vol(p, id) else { return false };
         self.single(ev::END, pre::ON, Eff::cn(id), self.vref(p, id), p, NONE, Fx::NONE, Val::U);
         self.delete_vol(p, id);
+        self.remove_linked(p, &s);
         true
+    }
+    /// `addVolatile(status, source, sourceEffect, linkedStatus)`: `trapped` with `trapper`.
+    pub fn add_linked_volatile(&mut self, p: P, id: u16, source: P, fx: Fx, linked: u16) -> Val {
+        if source != NONE && self.p(source).hp == 0 {
+            return Val::F;
+        }
+        let had = self.has_vol(p, id);
+        let r = self.add_volatile(p, id, source, fx);
+        if r != Val::T || had || source == NONE {
+            return r;
+        }
+        if !self.has_vol(source, linked) {
+            self.add_volatile(source, linked, p, fx);
+        }
+        for (a, x, b, y) in [(source, linked, p, id), (p, id, source, linked)] {
+            if let Some(s) = self.vol_mut(a, x) {
+                s.linked |= 1 << b;
+                s.linked_status = y;
+            }
+        }
+        r
+    }
+    /// `removeLinkedVolatiles`.
+    fn remove_linked(&mut self, p: P, s: &EffectState) {
+        for q in 0..MONS as P {
+            if s.linked >> q & 1 != 0 {
+                if let Some(v) = self.vol_mut(q, s.linked_status) {
+                    v.linked &= !(1 << p);
+                    if v.linked == 0 {
+                        self.remove_volatile(q, s.linked_status);
+                    }
+                }
+            }
+        }
     }
     /// `copyVolatileFrom` (Baton Pass).
     pub fn copy_volatile_from(&mut self, p: P, from: P, shed_tail: bool) {
@@ -766,6 +802,15 @@ impl Battle {
                 continue;
             }
             let st = self.init_state(v.id, p);
+            // The other end of a link now names the newcomer.
+            for q in (0..MONS as P).filter(|q| v.linked >> q & 1 != 0) {
+                if let Some(o) = self.vol_mut(q, v.linked_status) {
+                    o.linked = o.linked & !(1 << from) | 1 << p;
+                }
+            }
+            if let Some(o) = self.vol_mut(from, v.id) {
+                o.linked = 0;
+            }
             self.put_vol(p, EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
         }
         self.clear_volatile(from, true);
@@ -777,6 +822,11 @@ impl Battle {
     }
     /// `clearVolatile`.
     pub fn clear_volatile(&mut self, p: P, switch_flags: bool) {
+        for i in 0..self.vols(p).len() {
+            if let Some(s) = self.vols(p).get(i).copied().filter(|s| s.linked != 0) {
+                self.remove_linked(p, &s);
+            }
+        }
         self.drop_vols(p);
         let k = self.pm(p);
         k.boosts = [0; 7];
@@ -836,8 +886,16 @@ impl Battle {
 
     // ---- moves ----
 
+    /// `clearBoosts`.
+    pub fn base_clear_boosts(&mut self, p: P) {
+        self.pm(p).boosts = [0; 7];
+    }
+    /// `modifyStat` exists in gen 1 only.
+    pub fn base_modify_stat(&mut self, _: P, _: usize, _: f64) {
+        self.stop("not ported: engine.modifyStat (gen 1)");
+    }
     /// `deductPP`: the PP taken.
-    pub fn deduct_pp(&mut self, p: P, id: u16, amount: u8) -> u8 {
+    pub fn base_deduct_pp(&mut self, p: P, id: u16, amount: u8) -> u8 {
         let Some(s) = self.pm(p).slots_mut().iter_mut().find(|s| s.id == id) else { return 0 };
         s.used = true;
         let n = amount.max(1).min(s.pp);
