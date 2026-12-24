@@ -16101,8 +16101,18 @@ self.trigger_emergency_exits();
             self.side(s).active_mon(sl as usize).is_some_and(|d| d.current_hp == 0)
                 && self.bust_downed & (1 << (s as u8 * 2 + sl.min(1))) == 0
         }).count() as u8;
+        self.self_drops_done = false;
         if kos > 0 {
             let saved = self.p_key_save();
+            // The hit's selfDrops come before its faintMessages: Moxie raises the Attack
+            // Superpower has just lowered (sim/battle-actions.ts spreadMoveHit).
+            if (any_damage_dealt > 0 || self.zero_hit_this_move)
+                && self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)).is_some()
+            {
+                self.p_tag_step(crate::protocol::step::SELF_DROP);
+                self.self_drops_step(actor_side, actor_slot, m, &attacker);
+                self.self_drops_done = true;
+            }
             self.p_set_hit(255);
             self.p_tag_step(crate::protocol::step::AFTER_FAINT);
             self.ko_boost_triggers(actor_side, actor_slot, move_id, kos);
@@ -20833,6 +20843,40 @@ self.trigger_emergency_exits();
 
     }
 
+    /// selfDrops of a move's own `self.boosts` (sim/battle-actions.ts selfDrops).
+    fn self_drops_step(&mut self, actor_side: SideRef, actor_slot: u8, m: &data::MoveDef, attacker: &Pokemon) {
+        if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)) {
+            {
+                // selfDrops runs before DamagingHit, so a Mummy the hit touches can't yet
+                // have changed the ability that reads the drop (Contrary, Simple; scripts.ts
+                // spreadMoveHit steps 4 and 6).
+                let live_override = self.side(actor_side).active_mon(actor_slot as usize).map(|a| a.ability_override);
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_ability_id() != attacker.effective_ability_id()) {
+                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                        a.ability_override = attacker.effective_ability_id();
+                        a.sync_ability();
+                    }
+                }
+                // PS `selfDrops` rolls `random(100)` for a `self.boosts`
+                // move even though the drop is unconditional
+                // (sim/battle-actions.ts selfDrops, a5df8274).
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    let _ = self.rng.ps_random_range("selfdrop", 0, 100);
+                }
+                // selfDrops: boost(..., isSelf) prints no zero change.
+                self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
+                self.apply_boosts(actor_side, actor_slot, drops, actor_side, actor_slot);
+                if let (Some(ov), Some(a)) = (live_override, self.side_mut(actor_side).active_mon_mut(actor_slot as usize)) {
+                    a.ability_override = ov;
+                    a.sync_ability();
+                }
+                // White Herb consumes itself to restore negative stages.
+                crate::item::try_consume_white_herb(self, actor_side, actor_slot);
+            }
+        }
+    }
+
     /// Self-effects applied to the move's USER after damage + secondaries
     /// resolve, but before partial-trap / self-switch / fling and the per-move
     /// cleanup. Covers Final Gambit faint, self-stat drops (Close Combat /
@@ -23368,35 +23412,8 @@ self.trigger_emergency_exits();
                 self.p_key_restore(saved);
             }
         }
-        if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)) {
-            if move_hit {
-                // selfDrops runs before DamagingHit, so a Mummy the hit touches can't yet
-                // have changed the ability that reads the drop (Contrary, Simple; scripts.ts
-                // spreadMoveHit steps 4 and 6).
-                let live_override = self.side(actor_side).active_mon(actor_slot as usize).map(|a| a.ability_override);
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_ability_id() != _attacker.effective_ability_id()) {
-                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                        a.ability_override = _attacker.effective_ability_id();
-                        a.sync_ability();
-                    }
-                }
-                // PS `selfDrops` rolls `random(100)` for a `self.boosts`
-                // move even though the drop is unconditional
-                // (sim/battle-actions.ts selfDrops, a5df8274).
-                #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() {
-                    let _ = self.rng.ps_random_range("selfdrop", 0, 100);
-                }
-                // selfDrops: boost(..., isSelf) prints no zero change.
-                self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
-                self.apply_boosts(actor_side, actor_slot, drops, actor_side, actor_slot);
-                if let (Some(ov), Some(a)) = (live_override, self.side_mut(actor_side).active_mon_mut(actor_slot as usize)) {
-                    a.ability_override = ov;
-                    a.sync_ability();
-                }
-                // White Herb consumes itself to restore negative stages.
-                crate::item::try_consume_white_herb(self, actor_side, actor_slot);
-            }
+        if !std::mem::take(&mut self.self_drops_done) && move_hit {
+            self.self_drops_step(actor_side, actor_slot, m, _attacker);
         }
 
         // Scale Shot — PS `data/moves.ts:scaleshot` (line 15785) carries a
