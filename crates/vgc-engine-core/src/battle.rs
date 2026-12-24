@@ -22069,6 +22069,8 @@ self.trigger_emergency_exits();
             };
             let ok = self.force_move_gate_ok
                 || match self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target) {
+                    // A fallen partner stays the target: `[notarget]`, before onTry.
+                    Some((side, slot)) if side == actor_side && !self.listed_target(side, slot) => true,
                     Some((side, slot)) => attacking(side, slot as usize & 1),
                     None => (0..pending_kind[foe as usize].len()).any(|s| attacking(foe, s)),
                 };
@@ -22100,7 +22102,9 @@ self.trigger_emergency_exits();
             });
             let ok = at.is_some_and(|(side, ts)| {
                 let k = (ts as usize).min(1);
-                pending_kind[side as usize][k] == 1
+                // A fallen partner: as for Sucker Punch.
+                side == actor_side && !self.listed_target(side, ts)
+                    || pending_kind[side as usize][k] == 1
                     && crate::order::state_priority(self, side, ts, self.queued_move_slot[side as usize][k]) > 0
             });
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
