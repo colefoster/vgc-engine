@@ -16431,11 +16431,15 @@ self.trigger_emergency_exits();
             self.p_set_hit(255);
             // The Faint event first: a Receiver that knocked out its own partner has the
             // new ability by AfterFaint (sim/battle.ts faintMessages).
-            if kos == 1 && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| t.current_hp == 0)
+            // Final Gambit's user faints ahead of its target.
+            if kos == 1 && move_id != data::move_id::FINALGAMBIT && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|t| t.current_hp == 0)
                 && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
                     matches!(a.effective_ability_id(), data::ability_id::RECEIVER | data::ability_id::POWEROFALCHEMY)
                 })
             {
+                // Behind its `|faint|`, which prints at LOOP_FAINT.
+                self.p_tag_step(crate::protocol::step::LOOP_FAINT);
+                self.p_sub(15);
                 self.faint_events();
             }
             self.p_tag_step(crate::protocol::step::AFTER_FAINT);
