@@ -12535,6 +12535,13 @@ self.trigger_emergency_exits();
                 a.last_move_id = move_id;
             }
         }
+        // A Choice item tricked onto a locked user locks too (data/items.ts choicescarf
+        // onModifyMove).
+        if !called && move_locked && attacker.borrowed_slot.0 == u16::MAX {
+            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                a.lock_choice(move_slot);
+            }
+        }
         if !called && !move_locked {
             self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
         }
