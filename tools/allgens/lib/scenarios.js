@@ -4,7 +4,7 @@ const { fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { load, recorded, result, store } = require('./gate.js');
-const { paths } = require('./handlers.js');
+const { listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
 const { PIN } = require('./ps.js');
 const { ROWS, REPO, SETS, loadRow } = require('./rows.js');
@@ -82,12 +82,14 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	const all = [...best].sort((a, b) => (a[0] < b[0] ? -1 : 1));
 	const none = all.filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries]);
 	store(set, { set, formats: Object.fromEntries(rows.map(r => [r.id, r.format])), showdown: PIN, none, unshown: [...wanted].filter(h => !acted.has(h)).sort() }, all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario));
+	script(set);
 	console.log(`${said}; ${wanted.size} more handlers wanted, ${[...wanted].filter(h => acted.has(h)).length} shown; ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
 /**
  * Per row, which legal moves and abilities have a scenario, how good it is and whether it passes. pass holds only those
- * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now. The self-check gives a file and a status of its own.
+ * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now, and
+ * the names of listed.json, which have none to show, with any scenario that has them in play. The self-check gives a file and a status of its own.
  */
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
@@ -101,16 +103,30 @@ function table(rowId, given = {}) {
 	const by = new Map(scenarios.map(s => [s.t, s]));
 	const run = result(from, file, given.status);
 	const passing = t => !!run && !run.failing.has(t);
-	const hasCode = t => t.startsWith('rule:') || paths(row.dex.data[t.startsWith('move:') ? 'Moves' : 'Abilities'][t.split(':')[1]]).length > 0;
+	const names = listed(rowId, given.list);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
 	const extra = scenarios.filter(s => s.t.includes('.'));
-	const shown = [...at(3), ...at(2)];
+	const excused = at(1).filter(t => names.has(t));
+	const shown = [...at(3), ...at(2), ...excused];
 	return {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
-		proven: at(3), workedOnly: at(2), idle: at(1).filter(hasCode), noCode: at(1).filter(t => !hasCode(t)),
+		proven: at(3), workedOnly: at(2), idle: at(1).filter(t => !names.has(t)), listed: excused,
+		listedPass: excused.filter(passing).length,
 		elsewhere: shown.filter(t => by.get(t).r !== rowId && loadRow(by.get(t).r).doubles !== row.doubles).length,
 		handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
 	};
+}
+
+/** Records the hand-written scenarios of a set into its file, in place of what it has for the same targets. */
+function script(set) {
+	const { CASES, record } = require('./scripted.js');
+	const made = (CASES[set] || []).map(record);
+	if (!made.length) return;
+	const { header, scenarios } = load(set);
+	const now = new Set(made.map(s => s.t));
+	header.none = header.none.filter(([t]) => !now.has(t));
+	store(set, header, [...scenarios.filter(s => !now.has(s.t)), ...made].sort((a, b) => (a.t < b.t ? -1 : 1)));
+	for (const s of made) console.log(`${set} ${s.t}: ${s.c.split('\n').length} choices, ends with ${s.w}`);
 }
 
 function report() {
@@ -120,9 +136,10 @@ function report() {
 		'A scenario is a short random battle recorded from Showdown, kept because Showdown was seen to run the move or ability in it. `tools/allgens/lib/mine.js` finds them, `tools/allgens/lib/gate.js` runs them. Rows on the same mod share a set, so a scenario may be from the other game type.', '',
 		'- **Proven:** the move worked and its own code had an effect, or the ability\'s code did.',
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
-		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing. "No code" means that Showdown gives it no code of its own in that generation, so there is no effect to see.',
+		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
+		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
 		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed.', '',
-		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | No effect, no code | None | From the other game type | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | From the other game type | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];
 	const details = [];
 	const told = new Set();
@@ -132,7 +149,7 @@ function report() {
 			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | | not recorded |`);
 			continue;
 		}
-		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.noCode.length} | ${t.missing.length} | ${t.elsewhere} | ${t.handlersPass}/${t.handlers} | \`${t.from}\` |`);
+		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.elsewhere} | ${t.handlersPass}/${t.handlers} | \`${t.from}\` |`);
 		const say = (name, list, max = 1000) => { if (list.length) details.push(`- ${name} (${list.length}): ${list.slice(0, max).map(x => x.replace(/^(move|ability):/, '')).join(', ')}${list.length > max ? `, and ${list.length - max} more` : ''}`); };
 		const failing = t.shown.filter(x => !t.pass.includes(x));
 		details.push('', `### ${r.label}`, '');
@@ -142,7 +159,7 @@ function report() {
 		say('No scenario', t.missing);
 		say('Worked only', t.workedOnly);
 		say('No effect seen', t.idle);
-		say('No effect, no code', t.noCode);
+		say('Listed', t.listed);
 		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, t.unshown);
 		told.add(t.from);
 	}
@@ -150,4 +167,4 @@ function report() {
 	console.log(REPORT);
 }
 
-module.exports = { mine, report, setOf, table };
+module.exports = { mine, report, script, setOf, table };

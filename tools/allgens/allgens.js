@@ -49,7 +49,7 @@ const HELP = `node tools/allgens/allgens.js <command>
                                              docs/accuracy/never/<row>.json, as scoring a batch does
   clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
-  scenarios mine [SETS] [--only TARGETS] [--budget N] [--jobs N] [--where mac|unraid]
+  scenarios mine [SETS] [--only TARGETS | --scripted] [--budget N] [--jobs N] [--where mac|unraid]
                                              find and record scenarios for every move, ability and handler
   scenarios gate [SETS] [--engine DIR] [--match TEXT] [--update]
                                              run them on an engine (lib/gate.js does it without Showdown)
@@ -368,7 +368,7 @@ const commands = {
 	},
 
 	async scenarios() {
-		const { mine, report } = require('./lib/scenarios.js');
+		const { mine, report, script } = require('./lib/scenarios.js');
 		const { fileOf, recorded } = require('./lib/gate.js');
 		const what = argv[1];
 		const jobs = +flag('jobs', 6);
@@ -377,6 +377,10 @@ const commands = {
 			const sets = argv[2] ? argv[2].split(',') : Object.keys(SETS);
 			const unknown = sets.find(s => !SETS[s]);
 			if (unknown) throw new Error(`no scenario set ${unknown}; sets: ${Object.keys(SETS).join(', ')}`);
+			if (has('scripted')) {
+				sets.forEach(script);
+				return;
+			}
 			if (where === 'unraid' && !inside) {
 				onUnraid({
 					rows: sets.flatMap(s => SETS[s].mine), engine: null, jobs, args: ['scenarios', 'mine', sets.join(','), '--budget', String(budget), ...(only ? ['--only', only] : [])],

@@ -17,6 +17,7 @@ const { loadRow } = require('./rows.js');
 const { NEED, state, verdict } = require('./finals.js');
 const { live, shut } = require('./blind.js');
 const { addLines, blind, countAt } = require('./lines.js');
+const { check: proveListed } = require('./listed.js');
 const { PIN } = require('./ps.js');
 const { table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
@@ -125,15 +126,26 @@ const MACHINERY = {
 	'scenarios only count when they had an effect, in a run on this file': () => {
 		const { all } = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
 		const scenarios = all.map((t, i) => ({ t, r: 'gen1singles', p: i ? 3 : 1 }));
-		const count = (list, st) => {
-			const t = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
+		const count = (list, st, names = []) => {
+			const t = table('gen1singles', { list: names, file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
 			return t.engine ? t.pass.length : 0;
 		};
-		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit']];
+		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit'],
+			[all.length, count(scenarios, {}, [{ name: all[0], rows: ['gen1singles'] }]), 'one without an effect, listed'], [all.length - 1, count(scenarios, {}, [{ name: all[0], rows: ['gen2singles'] }]), 'one listed for another row'],
+			[all.length - 1, count(scenarios, { failing: all[0] }, [{ name: all[0], rows: ['gen1singles'] }]), 'one listed that fails']];
 		const wrong = cases.find(([right, got]) => right !== got);
 		if (wrong) return `${wrong[1]} count, not ${wrong[0]}: ${wrong[2]}`;
 		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', process.execPath, '--sets', 'gen1', '--match', 'move:nosuchmove'], { encoding: 'utf8' });
 		return none.status && /no scenario ran/.test(none.stderr) ? null : 'the gate passes without running anything';
+	},
+	'every listed name is proven to have no effect in its rows, and others are not taken': () => {
+		const wrong = proveListed();
+		if (wrong.length) return wrong[0];
+		const entry = (name, reason, rows, more) => ({ name, reason, rows, why: 'x', ...more });
+		const bad = [entry('ability:pickup', 'nothing', ['gen3singles']), entry('ability:levitate', 'nothing', ['gen4singles']), entry('ability:stench', 'nothing', ['gen5singles']), entry('ability:runaway', 'nothing', ['gen2singles']),
+			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
+		const taken = bad.find(l => !proveListed([l]).length);
+		return taken ? `${taken.name} was taken for ${taken.rows}` : null;
 	},
 	'the lines that ran are those of the handlers that ran': row => scratch(async dir => {
 		await runGames({ row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: null, dir, jobs: 2, quiet: true, options: { part: 'mechanics', handlers: true, lines: true, coverageOnly: true } });

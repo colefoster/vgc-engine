@@ -132,7 +132,13 @@ and a hash of Showdown's answer to every write. How good it is (`p`):
 
 - 3: the move worked and its own code had an effect, or the ability's code did
 - 2: the move worked, but its own code had no effect that could be seen
-- 1: the move was only seen to fail, or the ability was there and nothing came of it. This never counts as passing.
+- 1: the move was only seen to fail, or the ability was there and nothing came of it. This counts only for a name that
+  `listed.json` has for the row.
+
+`listed.json` has the names with no effect to show in a row: abilities that do nothing in battle (Run Away), and moves and
+abilities for allies in a singles row. Each has its reason, and `lib/listed.js` proves it from Showdown's code: no handler,
+no flag and no other code that names it, or the very line that makes it fail. The self-check runs that proof. The
+scoreboard counts these names apart. `lib/scripted.js` has the few scenarios that random games can't get to.
 
 `lib/gate.js` runs them on an engine without Showdown:
 
@@ -144,3 +150,22 @@ It fails when a scenario changes from what `docs/accuracy/scenarios.json` record
 the new state with the engine commit and the hash of the scenario file; a record for another file counts for nothing.
 `--engine showdown` checks the recordings themselves. `docs/accuracy/SCENARIOS.md` lists, for each row, what passes, what
 fails and what has no scenario. Mine again after moving the Showdown pin.
+
+## Where random games are blind
+
+`docs/accuracy/blind/<row>.txt` lists the lines of Showdown that no batch and no scenario of the row ever ran. The counts
+come from V8's block coverage of Showdown's build (`lib/lines.js`), so half a condition that never held is on the list too.
+Only code that the row's battles use is listed: the handlers of its legal moves, abilities and items, its conditions and
+rules, and the simulator as its mod left it. Code behind a check for another generation is left out.
+
+The order is by how likely the place can be reached: first what other rows of the same game type did run, then moves,
+abilities, items and conditions, then the simulator's own code that nobody ran, which is often impossible. Within each, the
+places whose function ran most often come first.
+
+Scored batches add to the counts by themselves, in `.git/allgens/lines/`, which every worktree shares. A probe does not.
+More games, on Showdown alone, and recorded ones:
+
+```sh
+$A lines gen2singles --count 5000 --scenarios --gate crates/vgc-engine-event/tests/gate/scripted.txt
+$A lines gen2singles                       # only writes the list again
+```

@@ -44,7 +44,7 @@ function write() {
 		'- **Uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and choices are uniform over everything Showdown accepts.',
 		'- **Mechanics:** teams lean on items that go with the species, and players use Megas, Z-Moves, Dynamax and so on at set rates, because uniform games rarely get to them.', '',
 		`Each needs a final: ${NEED.toLocaleString('en-US')} games on seeds nobody has used or read, with at most ${ALLOWED} misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:`, '',
-		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`)',
+		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"',
 		'- the full test suite', '',
 		'A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.', '',
 		'| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |',
@@ -66,7 +66,7 @@ function write() {
 		const each = f => [...new Set(some.map(f))].join(', ');
 		const current = { showdown: PIN, dist: DIST_SHA, version: toolVersion(), pool: loadPool(loadRow(row.id)).sha };
 		const { state, why } = verdict({ all, row: row.id, parts: PARTS, scenarios: t, tests: suite, current });
-		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}` : `none of ${t.all.length}`;
+		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}` : `none of ${t.all.length}`;
 		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
 		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} |`);
 		causes.push(`| ${row.label} | ${parts.map(p => ((p.dev || {}).causes || []).slice(0, 3).map(([k, n]) => `${cell(k)}: ${n}`).join('; ')).join(' | ')} |`);
