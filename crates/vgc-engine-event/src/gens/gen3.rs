@@ -29,6 +29,7 @@ fn check_fainted(b: &mut Battle) {
     for l in need {
         for &p in l.list() {
             b.pm(p).status = cn::FNT;
+            b.touch();
             b.pm(p).switch_flag = SW_YES;
             if one {
                 break;

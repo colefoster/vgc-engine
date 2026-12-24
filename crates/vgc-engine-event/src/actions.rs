@@ -109,6 +109,7 @@ impl Battle {
         if self.gen_ <= 4 && self.p(p).item_knocked_off && self.p(p).item != 0 {
             self.hint("In Gens 3-4, Knock Off makes a Pokémon lose its held item every time it switches in.", false, NONE);
             self.pm(p).item = 0;
+            self.touch_poke(p);
         }
         if self.gen_ <= 2 {
             // Mirror Move sees this.

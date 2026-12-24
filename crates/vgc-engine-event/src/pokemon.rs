@@ -471,7 +471,7 @@ impl Battle {
         Battle::clear_state(&mut k.item_state);
         k.used_item_this_turn = true;
         k.ate_berry = true;
-        self.touch();
+        self.touch_poke(p);
         self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         true
     }
@@ -507,7 +507,7 @@ impl Battle {
         k.item = 0;
         Battle::clear_state(&mut k.item_state);
         k.used_item_this_turn = true;
-        self.touch();
+        self.touch_poke(p);
         self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         true
     }
@@ -526,7 +526,7 @@ impl Battle {
         k.item = 0;
         Battle::clear_state(&mut k.item_state);
         k.pending_staleness = 0;
-        self.touch();
+        self.touch_poke(p);
         self.single(ev::END, pre::ON, item, self.iref(p), p, NONE, Fx::NONE, Val::U);
         self.run_event(ev::AFTER_TAKE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         item.id()
@@ -546,7 +546,7 @@ impl Battle {
         k.item = item;
         // The old state is gone; its End handler writes to the scratch state.
         k.item_state = st;
-        self.touch();
+        self.touch_poke(p);
         if old.id() != 0 {
             self.single(ev::END, pre::ON, old, old_ref, p, NONE, Fx::NONE, Val::U);
         }
@@ -576,7 +576,7 @@ impl Battle {
         let st = self.init_state(a, p);
         self.pm(p).ability = a;
         self.pm(p).ability_state = st;
-        self.touch();
+        self.touch_poke(p);
         if matches!(fx.e, e if e == Eff::ab(ab::MUMMY) || e == Eff::ab(ab::LINGERINGAROMA)) && !from_forme && !is_transform {
             add!(self, "|-activate|{}|{}|{}|[ability] {}", self.nm(source), self.fullname(fx.e), self.nm(p), self.name(Eff::ab(old)));
         } else if !fx.is_none() && !from_forme && !is_transform {
@@ -701,7 +701,7 @@ impl Battle {
         st.duration = self.dex.conds[status as usize].duration;
         self.pm(p).status = status;
         self.pm(p).status_state = st;
-        self.touch();
+        self.touch_poke(p);
         if status != 0 {
             if let Val::N(d) = self.callback(Eff::cn(status), ev::DURATION_CALLBACK, p, source, fx) {
                 self.pm(p).status_state.duration = d as u8;
@@ -709,7 +709,7 @@ impl Battle {
             if !self.single(ev::START, pre::ON, Eff::cn(status), self.sref(p), p, source, fx, Val::U).truthy() {
                 self.pm(p).status = prev.0;
                 self.pm(p).status_state = prev.1;
-                self.touch();
+                self.touch_poke(p);
                 return Val::F;
             }
             if !self.run_event(ev::AFTER_SET_STATUS, p, source, fx, Val::E(Eff::cn(status))).truthy() {

@@ -65,6 +65,7 @@ impl Battle {
             return;
         }
         self.pm(p).base_species = species;
+        self.touch_poke(p);
         add!(self, "|detailschange|{}|{}", self.nm(p), self.details(if ill != NONE { ill } else { p }));
         self.update_max_hp(p);
         if source.e.kind() == Kind::Item {
@@ -75,6 +76,7 @@ impl Battle {
             } else if i.primal {
                 if ill != NONE {
                     self.pm(p).ability = 0;
+                    self.touch_poke(p);
                 }
                 add!(self, "|-primal|{}|{}", self.nm(if ill != NONE { ill } else { p }), d.required_item);
             } else {
@@ -88,6 +90,7 @@ impl Battle {
         if source.e != Eff::ab(ab::DISGUISE) && source.e != Eff::ab(ab::ICEFACE) {
             if ill != NONE {
                 self.pm(p).ability = 0;
+                self.touch_poke(p);
             }
             let a = d.abilities[0];
             self.set_ability(p, a, NONE, Fx::NONE, true, false);

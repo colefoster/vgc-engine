@@ -219,7 +219,12 @@ pub struct Battle {
     pub poke_other: [u128; 4],
     /// Events that reach a handler when their target is the Pokemon at `side * 2 + position`, whatever their source.
     pub reach: [u128; 4],
-    pub mask_dirty: bool,
+    /// What the masks lack: a bit for each active place (`side * 2 + position`) and `FIELD_DIRTY` for the rest.
+    pub mask_dirty: u8,
+    /// The parts `mask` and `reach` are made of: the field's and sides' handlers, and each place's own.
+    pub field_mask: (u128, u128),
+    pub side_on: [u128; 2],
+    pub poke_on: [u128; 4],
     /// Requests are new since they were last sent.
     pub new_requests: bool,
     /// Why this battle can't go on: a handler or rule without a Rust port, or a full buffer. Empty while all is well.
@@ -237,6 +242,9 @@ pub struct Battle {
     pub power: crate::formes::Power,
     pub log: Option<Box<Log>>,
 }
+
+/// See `Battle::mask_dirty`.
+const FIELD_DIRTY: u8 = 1 << 4;
 
 impl Battle {
     // ---- effects and their states ----
@@ -328,7 +336,7 @@ impl Battle {
     pub fn put_vol(&mut self, p: P, s: EffectState) {
         let ok = self.vol_set(p).insert(s);
         self.fits(ok, "overflow: volatiles on one Pokemon");
-        self.touch();
+        self.touch_poke(p);
     }
     pub fn put_pseudo(&mut self, s: EffectState) {
         let ok = self.field.pseudo.insert(s);
@@ -349,14 +357,33 @@ impl Battle {
     /// The effects in play changed.
     #[inline(always)]
     pub fn touch(&mut self) {
-        self.mask_dirty = true;
+        self.mask_dirty = 0xFF;
     }
+    /// The effects on one Pokemon changed.
+    #[inline(always)]
+    pub fn touch_poke(&mut self, p: P) {
+        let k = self.p(p);
+        if k.is_active {
+            self.mask_dirty |= 1 << (k.side * 2 + k.position);
+        }
+    }
+    #[inline(always)]
     fn refresh_mask(&mut self) -> u128 {
-        if self.mask_dirty {
-            let d = self.dex;
-            let mut m = 0u128;
-            let mut each = [0u128; 4];
-            let (mut reach, mut others, mut all) = ([0u128; 4], [0u128; 4], 0u128);
+        if self.mask_dirty != 0 {
+            self.rebuild_mask();
+        } else if cfg!(debug_assertions) {
+            // A change that did not call `touch` or `touch_poke`.
+            let old = (self.mask, self.reach, self.poke_mask, self.poke_other);
+            self.mask_dirty = 0xFF;
+            self.rebuild_mask();
+            assert!(old == (self.mask, self.reach, self.poke_mask, self.poke_other), "stale event masks");
+        }
+        self.mask
+    }
+    fn rebuild_mask(&mut self) {
+        let d = self.dex;
+        if self.mask_dirty & FIELD_DIRTY != 0 {
+            let (mut m, mut all) = (0u128, 0u128);
             let mut add = |e: &EffData| {
                 m |= e.mask;
                 all |= e.on;
@@ -367,18 +394,24 @@ impl Battle {
             add(&d.conds[self.field.weather as usize]);
             add(&d.conds[self.field.terrain as usize]);
             for (si, s) in self.sides.iter().enumerate() {
+                self.side_on[si] = 0;
                 for c in s.conds.list() {
                     let e = &d.conds[c.id as usize];
                     m |= e.mask;
                     all |= e.other;
-                    reach[si * 2] |= e.on;
-                    reach[si * 2 + 1] |= e.on;
+                    self.side_on[si] |= e.on;
                 }
-                for (i, &p) in s.active[..self.per_half as usize].iter().enumerate() {
-                    if p == NONE {
-                        continue;
-                    }
-                    let (mut one, mut on, mut other) = (0u128, 0u128, 0u128);
+            }
+            self.field_mask = (m, all);
+        }
+        for (si, s) in self.sides.iter().enumerate() {
+            for (i, &p) in s.active[..self.per_half as usize].iter().enumerate() {
+                let at = si * 2 + i;
+                if self.mask_dirty >> at & 1 == 0 {
+                    continue;
+                }
+                let (mut one, mut on, mut other) = (0u128, 0u128, 0u128);
+                if p != NONE {
                     let mut add = |e: &EffData| {
                         one |= e.mask;
                         on |= e.on;
@@ -397,19 +430,18 @@ impl Battle {
                             add(&d.conds[v.id as usize]);
                         }
                     }
-                    all |= other;
-                    others[si * 2 + i] = other;
-                    each[si * 2 + i] = one;
-                    reach[si * 2 + i] |= on;
                 }
+                self.poke_mask[at] = one;
+                self.poke_on[at] = on;
+                self.poke_other[at] = other;
             }
-            self.poke_mask = each;
-            self.poke_other = others;
-            self.reach = reach.map(|x| x | all);
-            self.mask = each.iter().fold(m, |a, x| a | x);
-            self.mask_dirty = false;
         }
-        self.mask
+        let all = self.poke_other.iter().fold(self.field_mask.1, |a, x| a | x);
+        for at in 0..4 {
+            self.reach[at] = all | self.poke_on[at] | self.side_on[at >> 1];
+        }
+        self.mask = self.poke_mask.iter().fold(self.field_mask.0, |a, x| a | x);
+        self.mask_dirty = 0;
     }
 
     pub fn vols(&self, p: P) -> &[EffectState] {
@@ -449,14 +481,14 @@ impl Battle {
         if i != NONE {
             self.vols_used &= !(1 << i);
             self.pm(p).vols = NONE;
-            self.touch();
+            self.touch_poke(p);
         }
     }
     /// `delete pokemon.volatiles[id]`.
     pub fn delete_vol(&mut self, p: P, id: u16) {
         let i = self.p(p).vols;
         if i != NONE && self.vols[i as usize].remove(id) {
-            self.touch();
+            self.touch_poke(p);
         }
     }
 
@@ -606,7 +638,7 @@ impl Battle {
             bits |= 1 << ev::START;
         }
         let masks = if pr == pre::ON { &self.poke_mask } else { &self.poke_other };
-        if !dur && !self.mask_dirty && k.is_active && masks[(k.side * 2 + k.position) as usize] & bits == 0 {
+        if !dur && self.mask_dirty == 0 && k.is_active && masks[(k.side * 2 + k.position) as usize] & bits == 0 {
             return;
         }
         let want = |x: &EffData, st: &EffectState| x.mask & bits != 0 || (dur && st.duration != 0);
@@ -796,7 +828,7 @@ impl Battle {
         mut multi: Option<(&[P], &mut [Val])>,
     ) -> Val {
         // Nearly every event has at most three handlers. Clearing room for all that fit costs more than running them.
-        let few = self.run_event_in::<6>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi);
+        let few = self.run_event_in::<3>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi);
         few.unwrap_or_else(|| self.run_event_in::<48>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
     }
     /// `None`, with nothing done, when there are more than `N` handlers.
@@ -1643,6 +1675,7 @@ impl Battle {
                 let p = self.sides[s as usize].active[i];
                 if self.p(p).fainted {
                     self.pm(p).status = cn::FNT;
+                    self.touch();
                     self.pm(p).switch_flag = SW_YES;
                     // Gen 4 asks for one replacement per side at a time (data/mods/gen4/scripts.ts).
                     if self.gen_ == 4 {

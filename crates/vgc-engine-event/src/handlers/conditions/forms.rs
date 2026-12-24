@@ -102,6 +102,7 @@ fn crowned(b: &mut Battle, a: &Args, item: u16, to: u16, by: u16) -> Val {
     }
     b.set_species(p, to, false);
     b.pm(p).base_species = to;
+    b.touch_poke(p);
     b.set_ability(p, b.dex.species[to as usize].abilities[0], NONE, Fx::NONE, true, false);
     let pp = b.full_pp(by);
     let k = b.pm(p);
