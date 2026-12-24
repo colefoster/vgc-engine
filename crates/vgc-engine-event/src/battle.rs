@@ -2043,7 +2043,7 @@ impl Battle {
             self.win(NONE);
             return true;
         }
-        if (t >= 500 && t % 100 == 0) || (t >= 900 && t % 10 == 0) || t >= 990 {
+        if self.log.is_some() && ((t >= 500 && t % 100 == 0) || (t >= 900 && t % 10 == 0) || t >= 990) {
             let left = 1000 - t;
             let left = if left == 1 { "1 turn".to_string() } else { format!("{left} turns") };
             add!(self, "|bigerror|You will auto-tie if the battle doesn't end in {left} (on turn 1000).");
