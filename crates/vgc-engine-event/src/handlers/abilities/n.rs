@@ -85,8 +85,8 @@ pub fn neutralizinggas_switch_in(b: &mut Battle, a: &Args) -> Val {
             continue;
         }
         let k = b.p(t).ability;
-        if k == ab::ILLUSION {
-            b.stop("not ported: ability:neutralizinggas.onSwitchIn, a target with Illusion");
+        if b.p(t).illusion != NONE {
+            b.single(ev::END, pre::ON, Eff::ab(ab::ILLUSION), b.aref(t), t, a.target, Fx::NONE, Val::U);
         }
         // Showdown also ends a `slowstart` volatile here, which nothing in it gives any more.
         if matches!(k, ab::DESOLATELAND | ab::PRIMORDIALSEA | ab::DELTASTREAM) {
