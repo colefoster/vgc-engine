@@ -54,3 +54,25 @@ pub fn petayaberry_eat(b: &mut Battle, _: &Args) -> Val {
 pub fn pinkbow_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.mt(a) == ty::NORMAL { Val::N(a.relay.n0() * 1.1) } else { Val::U }
 }
+//= 6018f6f0 item:powerherb.onChargeMove
+/// `onChargeMove(pokemon, target, move)`
+pub fn powerherb_charge_move(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.use_item(p, NONE, Fx::NONE) {
+        return Val::U;
+    }
+    b.attr_last_move("[still]");
+    if b.log.is_some() {
+        let line = format!("|-anim|{}|{}|{}", b.nm(p), b.name(a.fx.e), b.nm(a.source));
+        b.add_move(line);
+    }
+    Val::F
+}
+//= 9aa3c0ca item:psychicseed.onStart
+pub fn psychicseed_start(b: &mut Battle, a: &Args) -> Val {
+    seed_start(b, a, cn::PSYCHICTERRAIN)
+}
+//= 6477ca5e item:psychicseed.onTerrainChange
+pub fn psychicseed_terrain_change(b: &mut Battle, a: &Args) -> Val {
+    seed_terrain_change(b, a, cn::PSYCHICTERRAIN)
+}

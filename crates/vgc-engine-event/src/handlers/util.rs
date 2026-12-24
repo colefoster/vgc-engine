@@ -336,6 +336,16 @@ pub fn raise(b: &mut Battle, stat: usize) -> Val {
     b.boost(Boosts::of(&[(stat, 1)]), NONE, NONE, Fx::NONE, false, false);
     Val::U
 }
+/// A terrain seed's `onStart` and `onTerrainChange`.
+pub fn seed_start(b: &mut Battle, a: &Args, terrain: u16) -> Val {
+    if b.ignoring_item(a.target) { Val::U } else { seed_terrain_change(b, a, terrain) }
+}
+pub fn seed_terrain_change(b: &mut Battle, a: &Args, terrain: u16) -> Val {
+    if b.is_terrain(terrain) {
+        b.use_item(a.target, NONE, Fx::NONE);
+    }
+    Val::U
+}
 /// Metal Powder and Quick Powder: `species.name === 'Ditto' && !transformed`.
 pub fn untransformed_ditto(b: &mut Battle, a: &Args) -> Val {
     let k = b.p(a.target);

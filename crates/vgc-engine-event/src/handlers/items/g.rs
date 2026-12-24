@@ -27,6 +27,14 @@ pub fn groundgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn ganlonberry_eat(b: &mut Battle, _: &Args) -> Val {
     raise(b, DEF)
 }
+//= 442548ee item:grassyseed.onStart
+pub fn grassyseed_start(b: &mut Battle, a: &Args) -> Val {
+    seed_start(b, a, cn::GRASSYTERRAIN)
+}
+//= bf723455 item:grassyseed.onTerrainChange
+pub fn grassyseed_terrain_change(b: &mut Battle, a: &Args) -> Val {
+    seed_terrain_change(b, a, cn::GRASSYTERRAIN)
+}
 //= 216dba73 item:griseouscore.onBasePower item:griseousorb.onBasePower
 pub fn griseousorb_base_power(b: &mut Battle, a: &Args) -> Val {
     if base_num(b, a.target) == 487 { orb_power(b, a, [ty::GHOST, ty::DRAGON]) } else { Val::U }

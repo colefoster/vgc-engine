@@ -24,3 +24,10 @@ pub fn thickclub_modify_atk(b: &mut Battle, a: &Args) -> Val {
 pub fn thickclub_modify_atk_g4(b: &mut Battle, a: &Args) -> Val {
     if matches!(b.p(a.target).species, sp::CUBONE | sp::MAROWAK) { b.chain_modify(2.0, 1.0) } else { Val::U }
 }
+//= d7aa32ec item:throatspray.onAfterMoveSecondarySelf
+pub fn throatspray_after_move_secondary_self(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.m != NOMV && b.m(a.fx.m).flag(mf::SOUND) {
+        b.use_item(a.target, NONE, Fx::NONE);
+    }
+    Val::U
+}

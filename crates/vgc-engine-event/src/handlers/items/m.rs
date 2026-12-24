@@ -100,6 +100,50 @@ pub fn marangaberry_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+const MENTAL: [u16; 6] = [cn::ATTRACT, cn::TAUNT, cn::ENCORE, cn::TORMENT, cn::DISABLE, cn::HEALBLOCK];
+/// Ends all of [`MENTAL`]; `attracted`: the first of them the Pokemon had was Attract.
+fn clear_mind(b: &mut Battle, p: P, attracted: bool) {
+    for c in MENTAL {
+        b.remove_volatile(p, c);
+        if attracted && c == cn::ATTRACT {
+            add!(b, "|-end|{}|move: Attract|[from] item: Mental Herb", b.nm(p));
+        }
+    }
+}
+//= d60d2446 item:mentalherb.onUpdate
+pub fn mentalherb_update(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if let Some(&first) = MENTAL.iter().find(|&&c| b.has_vol(p, c)) {
+        if b.use_item(p, NONE, Fx::NONE) {
+            clear_mind(b, p, first == cn::ATTRACT);
+        }
+    }
+    Val::U
+}
+//= 36275b15 item:mentalherb.fling.effect
+pub fn mentalherb_fling(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if let Some(&first) = MENTAL.iter().find(|&&c| b.has_vol(p, c)) {
+        clear_mind(b, p, first == cn::ATTRACT);
+    }
+    Val::U
+}
+//= 8357543b item:mentalherb.onUpdate
+pub fn mentalherb_update_g4(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.has_vol(p, cn::ATTRACT) && b.use_item(p, NONE, Fx::NONE) {
+        b.remove_volatile(p, cn::ATTRACT);
+        add!(b, "|-end|{}|move: Attract|[from] item: Mental Herb", b.nm(p));
+    }
+    Val::U
+}
+//= e69b129b item:mentalherb.fling.effect
+pub fn mentalherb_fling_g4(b: &mut Battle, a: &Args) -> Val {
+    if b.remove_volatile(a.target, cn::ATTRACT) {
+        add!(b, "|-end|{}|move: Attract|[from] item: Mental Herb", b.nm(a.target));
+    }
+    Val::U
+}
 //= f9d3ddb1 item:metalpowder.onModifyDef
 pub fn metalpowder_modify_def(b: &mut Battle, a: &Args) -> Val {
     untransformed_ditto(b, a)
@@ -192,6 +236,14 @@ pub fn micleberry_modify_accuracy_g4(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-enditem|{}|Micle Berry", b.nm(a.source));
     b.remove_volatile(a.source, cn::MICLEBERRY);
     if let Val::N(x) = a.relay { Val::N(x * 1.2) } else { Val::U }
+}
+//= 89bdca33 item:mistyseed.onStart
+pub fn mistyseed_start(b: &mut Battle, a: &Args) -> Val {
+    seed_start(b, a, cn::MISTYTERRAIN)
+}
+//= 60bcb057 item:mistyseed.onTerrainChange
+pub fn mistyseed_terrain_change(b: &mut Battle, a: &Args) -> Val {
+    seed_terrain_change(b, a, cn::MISTYTERRAIN)
 }
 //= 31e9d5cf item:muscleband.onBasePower
 pub fn muscleband_base_power(b: &mut Battle, a: &Args) -> Val {

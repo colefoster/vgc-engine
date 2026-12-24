@@ -83,6 +83,16 @@ pub fn softsand_modify_atk(b: &mut Battle, a: &Args) -> Val {
 pub fn spelltag_modify_atk(b: &mut Battle, a: &Args) -> Val {
     typed_item_g3(b, a, ty::GHOST)
 }
+//= 70edca79 item:safetygoggles.onTryHit
+/// `onTryHit(pokemon, source, move)`
+pub fn safetygoggles_try_hit(b: &mut Battle, a: &Args) -> Val {
+    // `dex.getImmunity('powder', pokemon)`: only Grass is immune, in every generation with the item.
+    if b.m(a.fx.m).flag(mf::POWDER) && a.target != a.source && !b.types(a.target).has(ty::GRASS) {
+        add!(b, "|-activate|{}|item: Safety Goggles|{}", b.nm(a.target), b.name(a.fx.e));
+        return Val::Null;
+    }
+    Val::U
+}
 //= b5a37f3e item:salacberry.onEat
 pub fn salacberry_eat(b: &mut Battle, _: &Args) -> Val {
     raise(b, SPE)
@@ -90,6 +100,29 @@ pub fn salacberry_eat(b: &mut Battle, _: &Args) -> Val {
 //= 515e1c4c item:seaincense.onModifySpA
 pub fn seaincense_modify_spa(b: &mut Battle, a: &Args) -> Val {
     if a.fx.m != NOMV && b.mt(a) == ty::WATER { b.chain_modify(1.05, 1.0) } else { Val::U }
+}
+//= 99b4bc7d item:shedshell.onTrapPokemon
+pub fn shedshell_trap(b: &mut Battle, a: &Args) -> Val {
+    b.pm(a.target).trapped = 0;
+    Val::U
+}
+//= b9ce783c item:shedshell.onMaybeTrapPokemon
+pub fn shedshell_maybe_trap(b: &mut Battle, a: &Args) -> Val {
+    b.pm(a.target).maybe_trapped = false;
+    Val::U
+}
+//= 9322f904 item:shellbell.onAfterMoveSecondarySelf
+pub fn shellbell_after_move_secondary_self(b: &mut Battle, a: &Args) -> Val {
+    // Future Sight passes an item for the move, which has no `totalDamage`.
+    let dealt = if a.fx.m == NOMV { 0 } else { b.m(a.fx.m).total_damage };
+    if dealt != 0 && !b.p(a.target).force_switch_flag {
+        b.heal(dealt as f64 / 8.0, a.target, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 36ca0630 item:snowball.onDamagingHit
+pub fn snowball_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    use_when_hit(b, a, ty::ICE)
 }
 //= cb7cfc82 item:souldew.onBasePower
 pub fn souldew_base_power(b: &mut Battle, a: &Args) -> Val {
@@ -122,4 +155,15 @@ pub fn stick_modify_crit_ratio(b: &mut Battle, a: &Args) -> Val {
 //= b29d00e9 item:stick.onModifyCritRatio
 pub fn stick_modify_crit_ratio_g4(b: &mut Battle, a: &Args) -> Val {
     if b.p(a.target).species == sp::FARFETCHD { Val::N(a.relay.n0() + 2.0) } else { Val::U }
+}
+//= 7af65934 item:stickybarb.onHit
+pub fn stickybarb_hit(b: &mut Battle, a: &Args) -> Val {
+    let (t, s) = (a.target, a.source);
+    if is_poke(s) && s != t && b.p(s).item == 0 && a.fx.m != NOMV && b.makes_contact(a.fx.m, s) {
+        let barb = b.take_item(t, NONE);
+        if barb != 0 {
+            b.set_item(s, barb, t, b.effect);
+        }
+    }
+    Val::U
 }

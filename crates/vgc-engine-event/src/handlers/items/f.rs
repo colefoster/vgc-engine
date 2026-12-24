@@ -66,6 +66,15 @@ pub fn firegem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn flyinggem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
     use_gem(b, a, ty::FLYING)
 }
+//= dc7e0375 item:focusband.onDamage
+pub fn focusband_damage(b: &mut Battle, a: &Args) -> Val {
+    let hp = b.p(a.target).hp as f64;
+    if b.random_chance(1.0, 10) && a.relay.n0() >= hp && b.is_move(a.fx) {
+        add!(b, "|-activate|{}|item: Focus Band", b.nm(a.target));
+        return Val::N(hp - 1.0);
+    }
+    Val::U
+}
 //= 52b15d3c item:figyberry.onEat
 pub fn figyberry_eat(b: &mut Battle, a: &Args) -> Val {
     flavor_berry(b, a, 3.0, ATK)

@@ -112,6 +112,16 @@ pub fn leppaberry_eat(b: &mut Battle, a: &Args) -> Val {
 pub fn liechiberry_eat(b: &mut Battle, _: &Args) -> Val {
     raise(b, ATK)
 }
+//= ce8b2909 item:lifeorb.onAfterMoveSecondarySelf
+pub fn lifeorb_after_move_secondary_self_g7(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    // Future Sight passes the item for the move: it has no category.
+    let fits = !a.fx.is_none() && (a.fx.m == NOMV || b.mc(a) != Cat::Status);
+    if p != a.source && fits && !b.p(p).force_switch_flag {
+        b.damage(b.base_maxhp(p) / 10.0, p, p, Fx::of(Eff::it(it::LIFEORB)));
+    }
+    Val::U
+}
 //= 23abfc46 item:lightball.onModifyAtk
 //= c3c21e6d item:lightball.onModifySpA
 pub fn lightball_modify_attack(b: &mut Battle, a: &Args) -> Val {
