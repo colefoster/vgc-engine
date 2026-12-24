@@ -2225,11 +2225,10 @@ pub(crate) fn calculate_damage_with_bp(
     // relevantly here, a Mega Stone held by the species it Mega-Evolves (PS
     // item `onTakeItem` returns false). So Knock Off vs a holder's own mega
     // stone gets NO boost and removes nothing (conformance out_179459f0d9:
-    // Knock Off into Banette @ Banettite was wrongly ×1.5). Other unremovable
-    // items (Z-crystals, plates, Ogerpon masks) are out of scope for Reg M-B.
+    // Knock Off into Banette @ Banettite was wrongly ×1.5), and so for Arceus's
+    // plate or an Ogerpon's mask.
     if move_id == data::move_id::KNOCKOFF
-        && defender.item_id != u16::MAX
-        && !defender.holds_own_mega_stone()
+        && defender.item_for(defender).is_some()
     {
         bp_mod = chain_modify(bp_mod, 3, 2);
     }

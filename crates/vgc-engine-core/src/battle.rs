@@ -12385,7 +12385,7 @@ self.trigger_emergency_exits();
             let flingable = attacker.item_id != u16::MAX
                 && attacker.effective_ability_id() != data::ability_id::KLUTZ
                 && data::ITEMS[attacker.item_id as usize].fling_bp != 255
-                && !attacker.holds_own_mega_stone()
+                && attacker.item_for(&attacker).is_some()
                 && self.magic_room_turns == 0
                 && !attacker.volatiles.has(crate::pokemon::VolatileKind::Embargo);
             if !flingable {
@@ -18067,7 +18067,7 @@ self.trigger_emergency_exits();
         let user_up = self.champions
             || self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| a.current_hp > 0);
         let can_knock = user_up && !self.sticky_hold_blocks(side, slot, user_side, user_slot)
-            && self.side(side).active_mon(slot as usize).is_some_and(|m| !m.holds_own_mega_stone());
+            && self.item_for((side, slot), (side, slot)).is_some();
         if can_knock {
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
                 let had_item = t.item_id != u16::MAX;
@@ -18122,22 +18122,24 @@ self.trigger_emergency_exits();
         }
         // takeItem's TakeItem event ran (Unburden's onTakeItem), then the downed
         // user's setItem fails and the target gets the item back (sim/pokemon.ts setItem).
+        let item = self.item_for((ctx.tside, ctx.tslot), (ctx.actor_side, ctx.actor_slot));
         if !user_alive {
             if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                if t.item_id != u16::MAX && !t.holds_own_mega_stone() && t.effective_ability_id() == data::ability_id::UNBURDEN {
+                if item.is_some() && t.effective_ability_id() == data::ability_id::UNBURDEN {
                     t.unburden_active = true;
                 }
             }
             return;
         }
-        let item = self.side(ctx.tside).active_mon(ctx.tslot as usize).and_then(|t| {
-            (t.item_id != u16::MAX && !t.holds_own_mega_stone()).then_some(t.item_id)
-        });
         let Some(item) = item else { return };
         // thief onAfterHit's singleEvent('TakeItem', yourItem, ..., source): the
         // item's onTakeItem against the thief, so a Mega Stone can't go to its own
         // species. takeItem already ran (Unburden latched); the target gets it back.
-        if !self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| item_takeable(item, a)) {
+        let accepts = match (self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize), self.side(ctx.tside).active_mon(ctx.tslot as usize)) {
+            (Some(a), Some(t)) => crate::item_take::allows(item, a, t),
+            _ => false,
+        };
+        if !accepts {
             if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                 if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
                     t.unburden_active = true;
@@ -19038,7 +19040,7 @@ self.trigger_emergency_exits();
             // knockoff onAfterHit (data/moves.ts knockoff): takeItem works on
             // a target the hit knocked out too.
             let knocked = self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| {
-                t.item_id == u16::MAX || (t.current_hp == 0 && !t.holds_own_mega_stone())
+                t.item_id == u16::MAX || (t.current_hp == 0 && t.item_for(t).is_some())
             });
             let user_up = self.champions
                 || self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.current_hp > 0);
@@ -19865,12 +19867,8 @@ self.trigger_emergency_exits();
         if self.sticky_hold_blocks(source_side, source_slot, tside, tslot) {
             return;
         }
-        let Some(item) = self.side(source_side).active_mon(source_slot as usize).and_then(|s| {
-            (s.item_id != u16::MAX
-                && !s.holds_own_mega_stone()
-                && !s.pending_self_switch())
-            .then_some(s.item_id)
-        }) else {
+        let leaving = self.side(source_side).active_mon(source_slot as usize).is_none_or(|s| s.pending_self_switch());
+        let Some(item) = self.item_for((source_side, source_slot), (tside, tslot)).filter(|_| !leaving) else {
             return;
         };
         // Both lines name the thief's `[of]` before the swap's state changes.
@@ -24791,9 +24789,8 @@ self.trigger_emergency_exits();
     /// reusable primitive for any future give/swap item move). Returns
     /// `true` if the swap actually happened. Mirrors PS Trick `onHit`
     /// (`data/moves.ts:trick`): the move FAILS (no change) when **both**
-    /// mons are itemless, or when **either** mon holds an un-swappable item
-    /// (`held_item_is_swappable` — the species-locked orbs / masks / Rusted
-    /// gear / Booster Energy whose `onTakeItem` vetoes the take). Sticky
+    /// mons are itemless, or when either item's `onTakeItem` vetoes the take or
+    /// the handover (`item_take::allows`). Sticky
     /// Hold on the target is handled by the caller's `onTryImmunity` gate
     /// before this is reached. Only `item_id` is moved — receive-time item
     /// effects (a Trick'd-on berry's `onUpdate`, Air Balloon's pop message)
@@ -24817,21 +24814,14 @@ self.trigger_emergency_exits();
         if a_item == u16::MAX && b_item == u16::MAX {
             return false;
         }
-        // Either holder's item vetoes the take → fail, no change.
-        let a_ok = self
-            .side(a_side)
-            .active_mon(a_slot as usize)
-            .is_some_and(held_item_is_swappable);
-        let b_ok = self
-            .side(b_side)
-            .active_mon(b_slot as usize)
-            .is_some_and(held_item_is_swappable);
-        // trick onHit: then each item's TakeItem against its new holder.
-        let handover_ok = match (self.side(a_side).active_mon(a_slot as usize), self.side(b_side).active_mon(b_slot as usize)) {
-            (Some(a), Some(b)) => item_takeable(a_item, b) && item_takeable(b_item, a),
+        // trick onHit: `target.takeItem(source)`, `source.takeItem()`, then each
+        // item's TakeItem against its new holder. Any veto fails it, no change.
+        use crate::item_take::allows;
+        let ok = match (self.side(a_side).active_mon(a_slot as usize), self.side(b_side).active_mon(b_slot as usize)) {
+            (Some(a), Some(b)) => allows(b_item, b, a) && allows(a_item, a, a) && allows(a_item, b, a) && allows(b_item, a, b),
             _ => false,
         };
-        if !a_ok || !b_ok || !handover_ok {
+        if !ok {
             return false;
         }
         // Both items leave through takeItem, whose TakeItem event latches Unburden
@@ -31812,7 +31802,7 @@ self.trigger_emergency_exits();
                 // target normal (may give to an ally in doubles). The user's
                 // item is CONSUMED (one-way transfer, unlike Trick's swap).
                 // The TakeItem veto is the same un-giveable set as the swap
-                // primitive (`held_item_is_swappable`): species-locked orbs /
+                // primitive (`item_take::allows`): species-locked orbs /
                 // masks / Rusted gear / Adamant&Lustrous&Griseous core /
                 // Booster Energy on a Paradox holder. Sticky Hold is
                 // irrelevant — the item is given, not taken from the target.
@@ -31843,10 +31833,7 @@ self.trigger_emergency_exits();
                     return;
                 }
                 // User must hold a giveable item.
-                let item = match self.side(actor_side).active_mon(actor_slot as usize) {
-                    Some(a) if a.item_id != u16::MAX && held_item_is_swappable(a) => a.item_id,
-                    _ => return,
-                };
+                let Some(item) = self.item_for((actor_side, actor_slot), (actor_side, actor_slot)) else { return };
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.item_id = u16::MAX;
                     a.sync_item();
@@ -32631,9 +32618,7 @@ self.trigger_emergency_exits();
                     // takeItem's TakeItem event: Sticky Hold's `-activate` comes first
                     // (data/abilities.ts stickyhold onTakeItem).
                     let sticky = self.sticky_hold_blocks(ts, sl, actor_side, actor_slot);
-                    let taken = self.side(ts).active_mon(sl as usize).and_then(|t| {
-                        (t.item_id != u16::MAX && !sticky && !t.holds_own_mega_stone()).then_some(t.item_id)
-                    });
+                    let taken = if sticky { None } else { self.item_for((ts, sl), (actor_side, actor_slot)) };
                     match taken {
                         Some(item) => {
                             if let Some(t) = self.side_mut(ts).active_mon_mut(sl as usize) {
@@ -37732,57 +37717,6 @@ fn scan_aura_field(b: &Battle) -> (bool, bool, bool) {
 
 /// PS targets that aim at a specific opposing/adjacent slot. Spread,
 /// self, and side-targeted moves are not blocked by Protect.
-/// True if `mon`'s held item may be removed / swapped away by Trick,
-/// Switcheroo, Knock Off, Thief, etc. Mirrors PS `sim/pokemon.ts:takeItem`
-/// running the `TakeItem` event: the species-locked items below veto the
-/// take (`onTakeItem` returns false) when held by their signature species,
-/// and are otherwise take-able. A mon with no item returns `true` (nothing
-/// to block). Mega Stones / Z-Crystals are filtered out of the gen-9 data
-/// dump entirely, so they need no arm here.
-/// PS data/items.ts: cornerstonemask / hearthflamemask / wellspringmask
-/// (Ogerpon #1017), rustedsword (Zacian #888) / rustedshield (Zamazenta
-/// #889), adamantcrystal (Dialga #483) / lustrousglobe (Palkia #484) /
-/// griseouscore (Giratina #487), boosterenergy (Paradox holders).
-fn held_item_is_swappable(mon: &Pokemon) -> bool {
-    item_takeable(mon.item_id, mon)
-}
-
-/// The item's onTakeItem with `mon` as the Pokemon it is checked against:
-/// its holder when taken, the receiver when Trick / Switcheroo hands it
-/// over (data/moves.ts trick `singleEvent('TakeItem', myItem, ..., target)`).
-pub(crate) fn item_takeable(item_id: u16, mon: &Pokemon) -> bool {
-    if item_id == u16::MAX {
-        return true;
-    }
-    // onTakeItem reads `baseSpecies`, which Transform leaves alone.
-    let own = mon.mega_check_species();
-    // A Mega Stone can't leave, or go to, its own species (data/items.ts mega
-    // stones onTakeItem).
-    if data::MEGA_STONES.iter().any(|m| m.item_id == item_id && (m.base_species_id == own || m.mega_species_id == own)) {
-        return false;
-    }
-    let num = data::SPECIES[own as usize].num;
-    match item_id {
-        data::item_id::CORNERSTONEMASK
-        | data::item_id::HEARTHFLAMEMASK
-        | data::item_id::WELLSPRINGMASK => num != 1017,
-        data::item_id::RUSTEDSWORD => num != 888,
-        data::item_id::RUSTEDSHIELD => num != 889,
-        data::item_id::ADAMANTCRYSTAL => num != 483,
-        data::item_id::LUSTROUSGLOBE => num != 484,
-        data::item_id::GRISEOUSCORE => num != 487,
-        // Booster Energy is un-takeable from a Paradox species; PS gates on
-        // `baseSpecies.tags.includes("Paradox")`. Every Paradox mon's
-        // ability is Protosynthesis or Quark Drive, so that ability check is
-        // a faithful proxy without a Paradox-tag field in the data dump.
-        data::item_id::BOOSTERENERGY => !matches!(
-            mon.ability_id,
-            data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE
-        ),
-        _ => true,
-    }
-}
-
 fn is_recharge_move(move_id: u16) -> bool {
     matches!(
         move_id,

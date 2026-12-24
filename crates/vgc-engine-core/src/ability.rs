@@ -2273,19 +2273,7 @@ pub(crate) fn magician_steal(
                 a.item_id == u16::MAX && !(a.used_item_this_turn && a.consumed_item == data::item_id::NORMALGEM)
             });
         let held = attacker_itemless && !battle.sticky_hold_blocks(target_side, target_slot, attacker_side, attacker_slot);
-        let stealable = battle
-            .side(target_side)
-            .active_mon(target_slot as usize)
-            .and_then(|t| {
-                if held
-                    && t.item_id != u16::MAX
-                    && !t.holds_own_mega_stone()
-                {
-                    Some(t.item_id)
-                } else {
-                    None
-                }
-            });
+        let stealable = if held { battle.item_for((target_side, target_slot), (attacker_side, attacker_slot)) } else { None };
         if attacker_itemless {
             if let Some(item) = stealable {
                 if let Some(tm) =
@@ -3599,7 +3587,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         let (has_symbiosis, partner_item) =
             match battle.side(side).active_mon(partner_slot as usize) {
                 Some(p) if p.is_alive() => (
-                    p.effective_ability_id() == data::ability_id::SYMBIOSIS && !p.holds_own_mega_stone(),
+                    p.effective_ability_id() == data::ability_id::SYMBIOSIS && p.item_for(p).is_some(),
                     p.item_id,
                 ),
                 _ => (false, u16::MAX),
@@ -3618,7 +3606,11 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // symbiosis's singleEvent('TakeItem', myItem, ..., pokemon): the item's
             // onTakeItem against the recipient (a Mega Stone can't go to its own
             // species); the donor keeps it then.
-            if !battle.side(side).active_mon(slot as usize).is_some_and(|r| crate::battle::item_takeable(partner_item, r)) {
+            let accepts = match (battle.side(side).active_mon(slot as usize), battle.side(side).active_mon(partner_slot as usize)) {
+                (Some(r), Some(donor)) => crate::item_take::allows(partner_item, r, donor),
+                _ => false,
+            };
+            if !accepts {
                 if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
                     p.item_id = partner_item;
                     p.sync_item();
