@@ -8083,7 +8083,10 @@ self.trigger_emergency_exits();
                 cm[..cn as usize].iter().position(|&(s, sl)| s == a.side as u8 && sl == a.actor_slot).unwrap_or(4)
             };
             acts[..k].sort_by_key(rank);
-            self.ps_update_speed_all();
+            // Only ahead of a queued move (sim/battle.ts runAction `nextAction.choice`).
+            if k > 0 {
+                self.ps_update_speed_all();
+            }
             self.ps_resort_get_targets(&acts[..k]);
         }
         let mut rng = self.lend_rng();
