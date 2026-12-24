@@ -26,6 +26,14 @@ pub struct PsFormat {
     pub debug: bool,
     /// Cancel Mod (data/rulesets.ts cancelmod): a side may undo its choice.
     pub support_cancel: bool,
+    /// Endless Battle Clause (sim/battle.ts maybeTriggerEndlessBattleClause).
+    pub endless_battle_clause: bool,
+    /// Sleep Clause Mod (data/rulesets.ts sleepclausemod).
+    pub sleep_clause_mod: bool,
+    /// Obtainable Abilities: a species may only have its own abilities.
+    pub obtainable_abilities: bool,
+    /// The `|raw|` text that lists custom rules ([`crate::ps_custom_rules`]).
+    pub custom_rules: Option<&'static str>,
 }
 
 impl PsFormat {
@@ -60,6 +68,10 @@ fn table() -> &'static [PsFormat] {
                             open_team_sheets: f["openTeamSheets"].as_bool().unwrap_or(false),
                             debug: f["debug"].as_bool().unwrap_or(false),
                             support_cancel: f["supportCancel"].as_bool().unwrap_or(false),
+                            endless_battle_clause: f["rules"].as_array().is_some_and(|r| r.iter().any(|x| x.as_str().is_some_and(|x| x.starts_with("Endless Battle Clause")))),
+                            sleep_clause_mod: f["rules"].as_array().is_some_and(|r| r.iter().any(|x| x.as_str().is_some_and(|x| x.starts_with("Sleep Clause Mod")))),
+                            obtainable_abilities: !crate::format_rules::lacks_obtainable_abilities(s("id")),
+                            custom_rules: None,
                         }
                     })
                     .collect()
@@ -73,8 +85,12 @@ fn to_id(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
 }
 
-/// The format with this id (PS `toID` applied), if the engine knows it.
+/// The format with this id (PS `toID` applied), if the engine knows it, with any custom
+/// rules after `@@@` ([`crate::ps_custom_rules::lookup`] says why it refuses some).
 pub fn lookup(id: &str) -> Option<&'static PsFormat> {
+    if id.contains("@@@") {
+        return crate::ps_custom_rules::lookup(id).ok();
+    }
     let id = to_id(id);
     table().iter().find(|f| f.id == id)
 }

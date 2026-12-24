@@ -1264,6 +1264,17 @@ pub struct Pokemon {
     /// only for one (data/moves.ts firepledge onModifyMove).
     #[serde(default)]
     pub pledge_type: u8,
+    /// Asleep by its own or an ally's doing (`statusState.source.isAlly`), which Sleep Clause
+    /// Mod doesn't count. Only kept in a format with that rule.
+    #[serde(default)]
+    pub slept_by_ally: bool,
+    /// Endless Battle Clause's staleness, as the bits of `endless.rs`.
+    #[serde(default)]
+    pub(crate) stale: u8,
+    /// The move this mon is making has `ignoreAbility` (Moongeist Beam, Photon Geyser, Sunsteel Strike): it hits as a
+    /// Mold Breaker's would ([`Pokemon::breaks_mold`]). Cleared once the move is over.
+    #[serde(default)]
+    pub ignore_ability_move: bool,
     /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
     /// the holder ate a resist Berry, by any route, and the next damage calc
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
@@ -1361,8 +1372,10 @@ impl<'de> Deserialize<'de> for Pokemon {
 
 impl Pokemon {
     pub fn max_pp(&self, slot: usize) -> u8 {
-        if self.max_pp_override[slot] != 0 { self.max_pp_override[slot] }
-        else { crate::team::boosted_max_pp(self.moves[slot]) }
+        let own = if self.max_pp_override[slot] != 0 { self.max_pp_override[slot] }
+        else { crate::team::boosted_max_pp(self.moves[slot]) };
+        // A copied move holds 5 (sim/pokemon.ts transformInto).
+        if self.transform_base.is_some() { own.min(5) } else { own }
     }
 
     /// Construct a `Pokemon` from its identity fields, with every
@@ -1488,6 +1501,9 @@ impl Pokemon {
             ate_berry: false,
             ssa_contact: false,
             pledge_type: 0,
+            ignore_ability_move: false,
+            slept_by_ally: false,
+            stale: 0,
             ripen_weaken: false,
             defense_curl: false,
             unnerved: false,
@@ -1591,6 +1607,12 @@ impl Pokemon {
         self.is_grounded_internal(true, false)
     }
 
+    /// isGrounded during a move whose user `breaks` abilities: Levitate and Eelevate don't
+    /// count, unless Ability Shield keeps them (sim/battle.ts suppressingAbility).
+    pub fn is_grounded_against(&self, breaks: bool) -> bool {
+        self.is_grounded_internal(breaks && self.effective_item_id() != data::item_id::ABILITYSHIELD, false)
+    }
+
     /// runImmunity('Ground'): isGrounded with the holder's Ring Target taking the
     /// Flying type out of it. Terrain, hazards and the rest call isGrounded without
     /// (sim/pokemon.ts runImmunity, isGrounded).
@@ -1606,10 +1628,17 @@ impl Pokemon {
     /// to know "is this mon currently Tera-active" read `terastallized`
     /// directly.
     pub fn effective_types(&self) -> ([u8; 2], u8) {
-        let s = self.species();
         if self.terastallized && self.tera_type != 255 {
             ([self.tera_type, 0], 1)
-        } else if self.type_override[0] == TYPELESS {
+        } else {
+            self.types_without_tera()
+        }
+    }
+
+    /// PS `getTypes(true, true)`: the typing under a Terastallization.
+    pub(crate) fn types_without_tera(&self) -> ([u8; 2], u8) {
+        let s = self.species();
+        if self.type_override[0] == TYPELESS {
             // Burn Up on a pure Fire mon: PS '???', no type at all.
             ([0, 0], 0)
         } else {
@@ -1931,6 +1960,10 @@ impl Pokemon {
         self.consumed_item = self.item_id;
         if self.item_id != u16::MAX && data::ITEMS[self.item_id as usize].is_berry {
             self.ate_berry = true;
+            // eatItem turns pendingStaleness into staleness (sim/pokemon.ts eatItem).
+            if self.stale & crate::endless::ITEM_GAINED != 0 && crate::endless::is_restorative(self.item_id) {
+                self.stale |= crate::endless::INTERNAL;
+            }
         }
         self.used_item_this_turn = true;
         self.item_id = u16::MAX;
@@ -1953,6 +1986,7 @@ impl Pokemon {
     /// ...): a Mega Stone gained this way never enables Mega Evolution.
     pub fn gain_item(&mut self, item: u16) {
         self.item_id = item;
+        self.stale |= crate::endless::ITEM_GAINED;
         self.sync_item();
         // A Choice item's onStart ends the choicelock (data/items.ts choiceband,
         // choicespecs, choicescarf): one Tricked onto a locked holder frees it.
@@ -2078,18 +2112,21 @@ impl Pokemon {
         }
     }
 
-    /// True when the held item can't be taken (Knock Off, Thief, Symbiosis,
-    /// Trick ...): a Mega Stone this mon Mega Evolves with, or has Mega
-    /// Evolved with. PS data/items.ts mega stones `onTakeItem`: blocked when
-    /// the holder's species is a key or a value of `item.megaStone`.
-    /// It reads baseSpecies: a transformed mon's own species counts.
-    pub fn holds_own_mega_stone(&self) -> bool {
-        let own = self.mega_check_species();
-        self.item_id != u16::MAX
-            && data::MEGA_STONES.iter().any(|m| {
-                m.item_id == self.item_id
-                    && (m.base_species_id == own || m.mega_species_id == own)
-            })
+    /// PS `setType` works (sim/pokemon.ts): not on Arceus or Silvally, whose first type is fixed, nor under
+    /// Terastallization.
+    pub(crate) fn can_set_type(&self) -> bool {
+        !self.terastallized && !matches!(self.species().num, 493 | 773)
+    }
+
+    /// `move.ignoreAbility` of the move this mon is making, but for Mycelium Might's status moves: Mold Breaker,
+    /// Teravolt, Turboblaze (data/abilities.ts onModifyMove), or the move's own (data/moves.ts moongeistbeam).
+    #[inline(always)]
+    pub(crate) fn breaks_mold(&self) -> bool {
+        self.ignore_ability_move
+            || matches!(
+                self.effective_ability_id(),
+                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
+            )
     }
 
     /// PS `canTerastallize` is null for a mon that can Mega Evolve

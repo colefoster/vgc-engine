@@ -149,6 +149,8 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                 for (key, rest) in [
                     ("called_ran", serde_json::json!(false)),
                     ("champions_mb", serde_json::json!(false)),
+                    ("sleep_clause_mod", serde_json::json!(false)),
+                    ("endless", serde_json::json!({"on": false, "berry": [0, 0], "cycle": [0, 0]})),
                     ("primal_weather_src", serde_json::json!(255)),
                     ("effect_order", serde_json::json!(0)),
                     ("disguise_hit_this_move", serde_json::json!(false)),
@@ -218,6 +220,9 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("ps_resolve_pick", serde_json::json!(0)),
                             ("last_foe_damage", serde_json::json!(0)),
                             ("lost_focus", serde_json::json!(false)),
+                            ("ignore_ability_move", serde_json::json!(false)),
+                            ("slept_by_ally", serde_json::json!(false)),
+                            ("stale", serde_json::json!(0)),
                             ("metronome_count", serde_json::json!(0)),
                             ("metronome_move", serde_json::json!(65535)),
                             ("last_called_move", serde_json::json!(65535)),
