@@ -185,7 +185,11 @@ function loadPool(row) {
 		fs.writeFileSync(`${f}.${process.pid}`, JSON.stringify(pool));
 		fs.renameSync(`${f}.${process.pid}`, f);
 		const old = new RegExp(`^pool-${row.id}-(?!${made(row)})[-\\w]+\\.json$`);
-		for (const x of fs.readdirSync(DIR)) if (old.test(x)) fs.rmSync(path.join(DIR, x), { force: true });
+		// A process with another version of the tool may be using its own right now, so only what is a day old goes.
+		for (const x of fs.readdirSync(DIR)) {
+			const stat = old.test(x) && fs.statSync(path.join(DIR, x), { throwIfNoEntry: false });
+			if (stat && Date.now() - stat.mtimeMs > 86400e3) fs.rmSync(path.join(DIR, x), { force: true });
+		}
 	}
 	const text = fs.readFileSync(f, 'utf8');
 	const pool = JSON.parse(text);
