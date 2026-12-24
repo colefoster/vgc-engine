@@ -10358,7 +10358,7 @@ self.trigger_emergency_exits();
         // (force_switch_random) skips it. insertChoice's resolveAction then runs
         // the runSwitch action's getActionSpeed, a second getStat('spe').
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
+        if self.rng.is_ps() && !self.dragging {
             self.ps_update_speed(side, actor_slot as usize);
             self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
         }
@@ -26646,7 +26646,10 @@ self.trigger_emergency_exits();
         let raw_spe = self.side(side).team.get(team_index as usize).map_or(0, |m| m.stats.spe as i64);
         // dragIn's switchIn(..., isDrag): `|drag|` (sim/battle-actions.ts:146-148).
         self.p_set_switch_ctx("drag", String::new());
-        if !self.do_switch(side, slot, team_index) {
+        self.dragging = true;
+        let came = self.do_switch(side, slot, team_index);
+        self.dragging = false;
+        if !came {
             return false;
         }
         // dragIn runs runSwitch directly, without insertChoice's
