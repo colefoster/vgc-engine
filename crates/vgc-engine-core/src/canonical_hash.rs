@@ -377,7 +377,7 @@ struct CanonicalSideConditionsView<'a>(&'a SideConditions);
 impl<'a> Serialize for CanonicalSideConditionsView<'a> {
     fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
         let c = self.0;
-        let mut s = ser.serialize_struct("SideConditions", 12)?;
+        let mut s = ser.serialize_struct("SideConditions", 15)?;
         s.serialize_field("tailwind_turns", &c.tailwind_turns)?;
         s.serialize_field("reflect_turns", &c.reflect_turns)?;
         s.serialize_field("light_screen_turns", &c.light_screen_turns)?;
@@ -390,6 +390,9 @@ impl<'a> Serialize for CanonicalSideConditionsView<'a> {
         s.serialize_field("sticky_web", &c.sticky_web)?;
         s.serialize_field("tera_used", &c.tera_used)?;
         s.serialize_field("mega_used", &c.mega_used)?;
+        s.serialize_field("fire_pledge_turns", &c.fire_pledge_turns)?;
+        s.serialize_field("grass_pledge_turns", &c.grass_pledge_turns)?;
+        s.serialize_field("water_pledge_turns", &c.water_pledge_turns)?;
         // PR-J — *_this_turn fields intentionally omitted.
         s.end()
     }
@@ -814,6 +817,9 @@ fn key_side(l: &mut Lanes, side: &Side) {
     w.bool(c.sticky_web);
     w.bool(c.tera_used);
     w.bool(c.mega_used);
+    w.u8(c.fire_pledge_turns);
+    w.u8(c.grass_pledge_turns);
+    w.u8(c.water_pledge_turns);
     l.absorb(&buf);
     if a0 != 255 {
         key_mon(l, &side.team[a0 as usize]);

@@ -656,6 +656,9 @@ impl Battle {
             add((c.aurora_veil_turns > 0) as u8, "move: Aurora Veil", &mut lines);
             add((c.safeguard_turns > 0) as u8, "Safeguard", &mut lines);
             add((c.mist_turns > 0) as u8, "Mist", &mut lines);
+            add((c.fire_pledge_turns > 0) as u8, "Fire Pledge", &mut lines);
+            add((c.grass_pledge_turns > 0) as u8, "Grass Pledge", &mut lines);
+            add((c.water_pledge_turns > 0) as u8, "Water Pledge", &mut lines);
             add(c.stealth_rock as u8, "move: Stealth Rock", &mut lines);
             add(c.spikes_layers, "Spikes", &mut lines);
             add(c.toxic_spikes_layers, "move: Toxic Spikes", &mut lines);

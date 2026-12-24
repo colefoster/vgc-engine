@@ -143,6 +143,9 @@ impl Battle {
         {
             h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
         }
+        if ev == PsEvent::ModifySpe && c.grass_pledge_turns > 0 {
+            h.push(field((0, 0, 4), PsHandlerKind::SideCondition));
+        }
         // Field: weather (effectType Weather, subOrder 5) and terrain
         // (effectType Terrain, which resolvePriority gives no subOrder).
         use crate::terrain::Terrain;

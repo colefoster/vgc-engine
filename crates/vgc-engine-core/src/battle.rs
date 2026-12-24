@@ -179,6 +179,7 @@ pub(crate) mod rf {
     pub const ABIL29: u8 = 31;
     pub const ITEM29: u8 = 32;
     pub const MICLE: u8 = 33;
+    pub const FIRE: u8 = 34;
 }
 
 /// `ps-rng` only, transient: the residual's per-mon handlers in the order
@@ -772,6 +773,13 @@ pub struct Battle {
     /// (`move.sourceEffect === 'round'`): `[from] move: Round`, double power.
     #[serde(default)]
     pub(crate) round_chain: [[bool; 2]; 2],
+    /// `[side][slot]`: the ally's Pledge that moved this slot's queued Pledge up
+    /// (`move.sourceEffect`), 0 = none (data/moves.ts firepledge onPrepareHit).
+    #[serde(default)]
+    pub(crate) pledge_chain: [[u16; 2]; 2],
+    /// Type of the running Pledge if it is a combined one, else 0.
+    #[serde(skip)]
+    pub(crate) pledge_combo: u8,
     /// Transient Champions Encore re-queue (data/mods/champions/moves.ts:
     /// 307-339 `queue.changeAction`), set when Encore lands on a mon that
     /// still has a different move queued and applied to the unprocessed
@@ -1463,6 +1471,8 @@ impl Battle {
             status_hit_failed: false,
             round_on_try: false,
             round_chain: [[false; 2]; 2],
+            pledge_chain: [[0; 2]; 2],
+            pledge_combo: 0,
             encore_requeue: None,
             #[cfg(feature = "ps-rng")]
             ps_encore_before_turn: false,
@@ -1732,7 +1742,7 @@ impl Battle {
                 #[cfg(not(feature = "ps-rng"))]
                 let spe: Option<i64> = None;
                 let spe = spe.unwrap_or_else(|| {
-                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    let tw = self.side(side).conditions.speed_mods();
                     crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64
                 });
                 keys[n] = -spe;
@@ -4717,7 +4727,7 @@ self.trigger_emergency_exits();
     #[cfg(feature = "ps-rng")]
     fn ps_live_speed(&self, side: SideRef, slot: usize) -> Option<i64> {
         let m = self.side(side).active_mon(slot)?;
-        let tw = self.side(side).conditions.tailwind_turns > 0;
+        let tw = self.side(side).conditions.speed_mods();
         let mut spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
         // Champions negates it instead, untruncated (data/mods/champions/scripts.ts
         // getActionSpeed), so a mon's handler sorts after a speedless side or
@@ -5677,6 +5687,9 @@ self.trigger_emergency_exits();
             if c.mist_turns > 0 { push(&mut h, (26, 0, 0, 4), 0, 0, c.mist_turns == 1); }
             if c.tailwind_turns > 0 { push(&mut h, (26, 0, 0, 5), 0, 0, c.tailwind_turns == 1); }
             if c.aurora_veil_turns > 0 { push(&mut h, (26, 0, 0, 10), 0, 0, c.aurora_veil_turns == 1); }
+            if c.water_pledge_turns > 0 { push(&mut h, (26, 0, 0, 7), 0, 0, c.water_pledge_turns == 1); }
+            if c.fire_pledge_turns > 0 { push(&mut h, (26, 0, 0, 8), 0, 0, c.fire_pledge_turns == 1); }
+            if c.grass_pledge_turns > 0 { push(&mut h, (26, 0, 0, 9), 0, 0, c.grass_pledge_turns == 1); }
             for on in [c.wide_guard_this_turn, c.quick_guard_this_turn, c.mat_block_this_turn, c.crafty_shield_this_turn] {
                 if on { push(&mut h, (NONE, 0, 0, 4), 0, 0, true); }
             }
@@ -5777,6 +5790,7 @@ self.trigger_emergency_exits();
                 // Slot conditions: Future Sight (3), Wish (4); subOrder 3.
                 if self.future_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (3, 0, spe, 3), rf::FUTURE, pos, false); }
                 if self.wish_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (4, 0, spe, 3), rf::WISH, pos, false); }
+                if c.fire_pledge_turns > 0 { push(&mut h, (5, 0, spe, 1), rf::FIRE, pos, false); }
                 if grassy { push(&mut h, (5, 0, spe, 2), rf::GRASSY, pos, false); }
             }
         }
@@ -6332,7 +6346,7 @@ self.trigger_emergency_exits();
                 #[cfg(not(feature = "ps-rng"))]
                 let spe: Option<i64> = None;
                 let spe = spe.unwrap_or_else(|| {
-                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    let tw = self.side(side).conditions.speed_mods();
                     crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64
                 });
                 if n < keys.len() {
@@ -6918,7 +6932,7 @@ self.trigger_emergency_exits();
                 }
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive()) else { continue };
                 seen[slot.min(1)] = true;
-                let raw = crate::order::effective_speed(m, self.side(side).conditions.tailwind_turns > 0, self.effective_weather(), self.terrain) as i64;
+                let raw = crate::order::effective_speed(m, self.side(side).conditions.speed_mods(), self.effective_weather(), self.terrain) as i64;
                 let spe = if trick_room { 10000 - raw } else { raw };
                 let mut push = |key: (i64, i64, i64, i64), kind: u8| {
                     if k < keys.len() {
@@ -7706,6 +7720,7 @@ self.trigger_emergency_exits();
         self.queued_move_slot = [[255; 2]; 2];
         self.encore_requeue = None;
         self.round_chain = [[false; 2]; 2];
+        self.pledge_chain = [[0; 2]; 2];
         for (side_ref, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
             for c in choices {
                 let s = side_ref as usize;
@@ -8198,6 +8213,9 @@ self.trigger_emergency_exits();
             side.conditions.safeguard_turns =
                 side.conditions.safeguard_turns.saturating_sub(1);
             side.conditions.mist_turns = side.conditions.mist_turns.saturating_sub(1);
+            side.conditions.fire_pledge_turns = side.conditions.fire_pledge_turns.saturating_sub(1);
+            side.conditions.grass_pledge_turns = side.conditions.grass_pledge_turns.saturating_sub(1);
+            side.conditions.water_pledge_turns = side.conditions.water_pledge_turns.saturating_sub(1);
             // Wide Guard / Quick Guard are explicit 1-turn boolean
             // side conditions — clear at end of turn so the next
             // turn's spread / priority moves go through normally.
@@ -8364,7 +8382,7 @@ self.trigger_emergency_exits();
                         let (co, cn) = self.commit_charge_order;
                         co[..cn as usize].iter().position(|&(s, sl)| s == side as u8 && sl == actor_slot).unwrap_or(4) as i64
                     } else {
-                        let tw = self.side(side).conditions.tailwind_turns > 0;
+                        let tw = self.side(side).conditions.speed_mods();
                         let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
                         if trick_room { spe } else { -spe }
                     };
@@ -8407,7 +8425,7 @@ self.trigger_emergency_exits();
                 if let Choice::MegaEvolve { actor_slot, .. } = *c {
                     let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
                     if n < out.len() {
-                        let tw = self.side(side).conditions.tailwind_turns > 0;
+                        let tw = self.side(side).conditions.speed_mods();
                         let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
                         out[n] = (side, actor_slot);
                         keys[n] = if trick_room { spe } else { -spe };
@@ -8474,7 +8492,7 @@ self.trigger_emergency_exits();
                 let Choice::Terastallize { actor_slot, .. } = *c else { continue };
                 let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
                 if n < 4 {
-                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    let tw = self.side(side).conditions.speed_mods();
                     let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
                     order[n] = (side, actor_slot);
                     keys[n] = if self.trick_room_turns > 0 { spe } else { -spe };
@@ -8834,7 +8852,7 @@ self.trigger_emergency_exits();
                         if (actor_slot as usize) < 2 {
                             moved_slot[actor_slot as usize] = true;
                         }
-                        let tw = self.side(side).conditions.tailwind_turns > 0;
+                        let tw = self.side(side).conditions.speed_mods();
                         let spd = self
                             .side(side)
                             .active_mon(actor_slot as usize)
@@ -8978,7 +8996,7 @@ self.trigger_emergency_exits();
             let trick_room = self.trick_room_turns > 0;
             let mut keys = [0i64; 4];
             for (key, &(side, slot, _)) in keys.iter_mut().zip(&picks[..k]) {
-                let tw = self.side(side).conditions.tailwind_turns > 0;
+                let tw = self.side(side).conditions.speed_mods();
                 let spe = self
                     .side(side)
                     .active_mon(slot as usize)
@@ -8994,7 +9012,7 @@ self.trigger_emergency_exits();
             let trick_room = self.trick_room_turns > 0;
             let mut keys = [0i64; 4];
             for (key, &(side, slot, _)) in keys.iter_mut().zip(&picks[..k]) {
-                let tw = self.side(side).conditions.tailwind_turns > 0;
+                let tw = self.side(side).conditions.speed_mods();
                 let spe = self
                     .side(side)
                     .active_mon(slot as usize)
@@ -9125,7 +9143,7 @@ self.trigger_emergency_exits();
             entered[..n].sort_by_key(|e| order[..len].iter().position(|o| *o == (e.1, e.2)));
         } else {
             for e in &mut entered[..n] {
-                let tw = self.side(e.1).conditions.tailwind_turns > 0;
+                let tw = self.side(e.1).conditions.speed_mods();
                 e.0 = self
                     .side(e.1)
                     .active_mon(e.2 as usize)
@@ -9274,7 +9292,7 @@ self.trigger_emergency_exits();
         // is currently alive, and has not already been consumed this turn.
         let mut sources: [(u8, u8, u16); 2] = [(0, 0, 0); 2];
         let mut n = 0usize;
-        let tailwind = self.side(opp).conditions.tailwind_turns > 0;
+        let tailwind = self.side(opp).conditions.speed_mods();
         for c in opp_choices {
             if let Choice::Move { actor_slot, move_slot, .. } = *c {
                 let slot = (actor_slot as usize).min(1);
@@ -10385,7 +10403,7 @@ self.trigger_emergency_exits();
         let fastest = |b: &Self, side: SideRef| {
             (0..n_sw)
                 .filter_map(|s| b.side(side).active_mon(s).filter(|m| m.pending_self_switch()).map(|m| {
-                    let spe = crate::order::effective_speed(m, b.side(side).conditions.tailwind_turns > 0, b.effective_weather(), b.terrain) as i32;
+                    let spe = crate::order::effective_speed(m, b.side(side).conditions.speed_mods(), b.effective_weather(), b.terrain) as i32;
                     if b.trick_room_turns > 0 { -spe } else { spe }
                 }))
                 .max()
@@ -10658,7 +10676,7 @@ self.trigger_emergency_exits();
             // before the items' negative onSwitchInPriority.
             let mut keys = [0i32; 4];
             for (k, &(side, slot)) in keys.iter_mut().zip(&entered[..n_entered]) {
-                let tw = self.side(side).conditions.tailwind_turns > 0;
+                let tw = self.side(side).conditions.speed_mods();
                 let spe = self.side(side).active_mon(slot as usize)
                     .map_or(0, |m| crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain)) as i32;
                 *k = if self.trick_room_turns > 0 { spe } else { -spe };
@@ -11738,6 +11756,9 @@ self.trigger_emergency_exits();
             }
             self.round_on_try = true;
         }
+        if is_pledge(move_id) {
+            self.pledge_modify_move(actor_side, actor_slot, move_id, called, &mut attacker, &mut m_owned);
+        }
         // onModifyMove reads the snow once, before a target's Sand Spit can end it
         // (data/moves.ts blizzard).
         if move_id == data::move_id::BLIZZARD && self.effective_weather() == crate::weather::Weather::Snow {
@@ -12206,6 +12227,11 @@ self.trigger_emergency_exits();
                 _ => false,
             }
         };
+        if is_pledge(move_id) && !foes_down && self.pledge_wait(actor_side, actor_slot, move_id, pending_kind) {
+            // PrepareHit returned null: no `-fail`, but the move did nothing.
+            self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
+            return;
+        }
         if !is_stall_prepare_hit_move(move_id) && !ally_down && !foes_down {
             if let Some(t) = self.protean_prepare_hit(actor_side, actor_slot, move_id, &attacker) {
                 // Refresh the attacker SNAPSHOT (cloned at the top of this
@@ -14621,7 +14647,7 @@ self.trigger_emergency_exits();
             // derivation from team state; see `Side::total_fainted`.
             let speed_stats = matches!(move_id, data::move_id::GYROBALL | data::move_id::ELECTROBALL).then(|| {
                 let of = |b: &Self, sd: SideRef, mon: &Pokemon| {
-                    let tw = b.side(sd).conditions.tailwind_turns > 0;
+                    let tw = b.side(sd).conditions.speed_mods();
                     crate::order::effective_speed(mon, tw, b.effective_weather(), b.terrain) as u32
                 };
                 (of(self, actor_side, &attacker), of(self, tside, &defender))
@@ -18619,6 +18645,9 @@ self.trigger_emergency_exits();
         if self.ps_loop_hits == 0 && is_recharge_move(ctx.move_id) {
             self.ps_try_add_volatile_ties((ctx.actor_side, ctx.actor_slot), (ctx.actor_side, ctx.actor_slot));
         }
+        if self.pledge_combo != 0 && is_pledge(ctx.move_id) {
+            self.pledge_side_condition((ctx.actor_side, ctx.actor_slot), (ctx.tside, ctx.tslot), hit_sub);
+        }
         let decision = crate::secondary::should_run_secondary_block(self, &ctx.attacker, m, alive_post, hit_sub);
         self.p_tag(crate::protocol::step::SECONDARY, ctx.tside, ctx.tslot);
         if decision != crate::secondary::SecondaryProcDecision::Skip {
@@ -20078,7 +20107,7 @@ self.trigger_emergency_exits();
                         || attacker.item_id == data::item_id::SAFETYGOGGLES
                         || attacker.effective_ability_id() == data::ability_id::OVERCOAT
                 };
-                let tw = self.side(opp).conditions.tailwind_turns > 0;
+                let tw = self.side(opp).conditions.speed_mods();
                 let tr = self.trick_room_turns > 0;
                 let mut redirector: Option<(u8, i32)> = None;
                 for slot in 0..n {
@@ -20156,10 +20185,10 @@ self.trigger_emergency_exits();
             && !tracks_target
             && self.format().active_count() >= 2
             && matches!(m.target, 0 | 4 | 10 | 13)
-            && move_id != data::move_id::WATERPLEDGE
+            && !is_pledge(move_id)
             && targets.len() == 1
         {
-            // Water Pledge isn't drawn in (`flags.pledgecombo`), and Uproar's random
+            // A Pledge isn't drawn in (`flags.pledgecombo`), and Uproar's random
             // foe counts as a normal target (data/abilities.ts stormdrain
             // onAnyRedirectTarget). Aura Wheel's onModifyType (Dark as Morpeko-Hangry) runs
             // before the RedirectTarget event reads `move.type`.
@@ -20202,7 +20231,7 @@ self.trigger_emergency_exits();
                 let mut best: Option<(SideRef, u8)> = None;
                 let mut best_spe = 0u16;
                 for side in [SideRef::P1, SideRef::P2] {
-                    let tailwind = self.side(side).conditions.tailwind_turns > 0;
+                    let tailwind = self.side(side).conditions.speed_mods();
                     for slot in 0..n {
                         // Never redirect onto the attacker. The move's own target
                         // counts as a holder: priorityEvent stops at the fastest
@@ -22483,7 +22512,8 @@ self.trigger_emergency_exits();
         if move_id == data::move_id::DIAMONDSTORM && move_hit && !self.champions
             && !crate::damage::attacker_has_sheer_force(_attacker)
         {
-            let chance = if _attacker.effective_ability_id() == data::ability_id::SERENEGRACE { 100 } else { 50 };
+            let rainbow = self.side(actor_side).conditions.water_pledge_turns > 0;
+            let chance = if rainbow || _attacker.effective_ability_id() == data::ability_id::SERENEGRACE { 100 } else { 50 };
             #[cfg(feature = "ps-rng")]
             let ps = self.rng.is_ps().then(|| self.rng.ps_random_range("selfdrop", 0, 100) < chance as u32);
             #[cfg(not(feature = "ps-rng"))]
@@ -27153,6 +27183,129 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// firepledge condition onResidual (data/moves.ts): 1/8 of max HP from a
+    /// non-Fire type in the sea of fire.
+    /// <https://bulbapedia.bulbagarden.net/wiki/Pledge_moves>
+    #[cold]
+    #[inline(never)]
+    fn fire_pledge_chip(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).conditions.fire_pledge_turns == 0 {
+            return;
+        }
+        let (chip, magic_guard) = match self.side(side).active_mon(slot as usize) {
+            Some(m) if m.is_alive() => {
+                let (types, n) = m.effective_types();
+                if types[..n as usize].contains(&1) {
+                    return;
+                }
+                ((m.stats.hp / 8).max(1), crate::ability::has_magic_guard(m))
+            }
+            _ => return,
+        };
+        self.ps_damage_event((side, slot));
+        if magic_guard {
+            return;
+        }
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.current_hp = m.current_hp.saturating_sub(chip);
+            if m.current_hp == 0 {
+                m.fainted = true;
+            }
+        }
+        self.p_res(5, 1, Some((side, slot)));
+        self.p_damage(side, slot, "|[from] Fire Pledge");
+        self.res_faint_events();
+    }
+
+    /// onPrepareHit of a Pledge (data/moves.ts firepledge et al.): with a different
+    /// Pledge still queued by the ally, that one goes next, combined, and this move
+    /// stops with `-waiting`.
+    #[cold]
+    #[inline(never)]
+    fn pledge_wait(&mut self, side: SideRef, slot: u8, move_id: u16, pending_kind: &[[u8; 2]; 2]) -> bool {
+        if self.format().active_count() < 2 {
+            return false;
+        }
+        let (si, ally) = (side as usize, slot ^ 1);
+        let p = ally as usize;
+        if pending_kind[si][p] != 1 || self.replaced_mid_turn[si][p] || self.pursuit_consumed[si][p] {
+            return false;
+        }
+        let theirs = self.side(side).active_mon(p)
+            .filter(|m| m.is_alive() && !m.must_recharge)
+            .and_then(|m| m.moves.get(self.queued_move_slot[si][p] as usize).copied());
+        if !theirs.is_some_and(|id| id != move_id && is_pledge(id)) {
+            return false;
+        }
+        if self.plog() {
+            let id = self.p_ident(side, ally);
+            pmon!(self, "-waiting", side, slot, "|{id}");
+        }
+        self.pending_queue_reorder = Some((side, ally, true));
+        self.pledge_chain[si][p] = move_id;
+        true
+    }
+
+    /// onModifyMove and basePowerCallback of a Pledge (data/moves.ts firepledge et
+    /// al.): moved up by the ally's, it has 150 power, STAB, the pair's type and a
+    /// side condition. `pledge_combo` is that type, 0 for a Pledge on its own.
+    #[cold]
+    #[inline(never)]
+    fn pledge_modify_move(&mut self, side: SideRef, slot: u8, move_id: u16, called: bool, attacker: &mut Pokemon, m: &mut data::MoveDef) {
+        let from = if called {
+            0
+        } else {
+            std::mem::take(&mut self.pledge_chain[side as usize][(slot as usize).min(1)])
+        };
+        let has = |id: u16| from == id || move_id == id;
+        self.pledge_combo = if !is_pledge(from) || from == move_id {
+            0
+        } else if !has(data::move_id::WATERPLEDGE) {
+            1
+        } else if has(data::move_id::FIREPLEDGE) {
+            2
+        } else {
+            4
+        };
+        attacker.pledge_type = self.pledge_combo;
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.pledge_type = attacker.pledge_type;
+        }
+        if self.pledge_combo != 0 {
+            m.type_ = self.pledge_combo;
+        }
+    }
+
+    /// The combined Pledge's side condition: the rainbow through `self`, the others
+    /// on the target's side, which a Substitute's null target keeps out
+    /// (data/moves.ts, sim/battle-actions.ts runMoveEffects, selfDrops).
+    #[cold]
+    #[inline(never)]
+    fn pledge_side_condition(&mut self, user: (SideRef, u8), target: (SideRef, u8), hit_sub: bool) {
+        let combo = self.pledge_combo;
+        if combo != 2 && hit_sub {
+            return;
+        }
+        let side = if combo == 2 { user.0 } else { target.0 };
+        let c = &mut self.side_mut(side).conditions;
+        let (turns, name, idx) = match combo {
+            1 => (&mut c.fire_pledge_turns, "Fire Pledge", 7),
+            2 => (&mut c.water_pledge_turns, "Water Pledge", 6),
+            _ => (&mut c.grass_pledge_turns, "Grass Pledge", 8),
+        };
+        if *turns > 0 {
+            return;
+        }
+        *turns = 4;
+        c.note_res_cond(idx);
+        if self.plog() {
+            let step = if combo == 2 { crate::protocol::step::SELF_DROP } else { crate::protocol::step::EFFECTS };
+            self.p_tag(step, target.0, target.1);
+            let s = self.p_side_ident(side);
+            self.p_push(format!("|-sidestart|{s}|{name}"));
+        }
+    }
+
     /// The order-5 handlers: Grassy Terrain's heal (subOrder 2), Healer /
     /// Hydration / Shed Skin (3), Leftovers / Black Sludge (5, 4), by Speed and
     /// then subOrder, ties shuffled (sim/battle.ts fieldEvent); a handler's
@@ -27171,12 +27324,19 @@ self.trigger_emergency_exits();
             }
             _ => matches!(m.item_id, data::item_id::LEFTOVERS | data::item_id::BLACKSLUDGE),
         });
-        let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS));
+        // firepledge condition onResidual (order 5, subOrder 1; data/moves.ts).
+        let fire = self.p1.conditions.fire_pledge_turns | self.p2.conditions.fire_pledge_turns != 0;
+        let (group, g) = if fire {
+            self.res_group(&[rf::FIRE, rf::GRASSY, rf::CURES, rf::ITEM5])
+        } else {
+            few.unwrap_or_else(|| self.res_group(&FAMS))
+        };
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
                 continue;
             }
             match fam {
+                rf::FIRE => self.fire_pledge_chip(side, slot),
                 rf::GRASSY => self.grassy_terrain_heal(side, slot),
                 rf::CURES if cures => {
                     self.p_res(5, 3, Some((side, slot)));
@@ -28747,9 +28907,9 @@ self.trigger_emergency_exits();
     /// slot): by Speed, then subOrder, ties shuffled (`ps-rng`: [`ResSeq`]).
     /// Handlers the list does not hold follow, fastest slot first, in `fams`
     /// order.
-    fn res_group(&self, fams: &[u8]) -> ([(u8, SideRef, u8); 12], usize) {
+    fn res_group(&self, fams: &[u8]) -> ([(u8, SideRef, u8); 16], usize) {
         let (order, k) = self.residual_speed_order();
-        let mut out = [(0u8, SideRef::P1, 0u8); 12];
+        let mut out = [(0u8, SideRef::P1, 0u8); 16];
         let mut m = 0;
         let mut used = [0u8; 4];
         #[cfg(feature = "ps-rng")]
@@ -28790,11 +28950,11 @@ self.trigger_emergency_exits();
         &self,
         fams: &[u8],
         acts: impl Fn(&Pokemon, u8) -> bool,
-    ) -> Option<([(u8, SideRef, u8); 12], usize)> {
+    ) -> Option<([(u8, SideRef, u8); 16], usize)> {
         if self.plog() || self.eot_decided() {
             return None;
         }
-        let mut out = [(0u8, SideRef::P1, 0u8); 12];
+        let mut out = [(0u8, SideRef::P1, 0u8); 16];
         let mut m = 0;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) as u8 {
@@ -29061,7 +29221,7 @@ self.trigger_emergency_exits();
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) as u8 {
                 if let Some(m) = self.side(side).active_mon(slot as usize) {
-                    let tw = self.side(side).conditions.tailwind_turns > 0;
+                    let tw = self.side(side).conditions.speed_mods();
                     let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
                     v[k] = (if tr { 10000 - spe } else { spe }, side, slot);
                     k += 1;
@@ -30569,6 +30729,7 @@ self.trigger_emergency_exits();
                     c.tailwind_turns > 0 || c.reflect_turns > 0 || c.light_screen_turns > 0 || c.aurora_veil_turns > 0
                         || c.safeguard_turns > 0 || c.mist_turns > 0
                         || c.stealth_rock || c.toxic_spikes_layers > 0 || c.spikes_layers > 0 || c.sticky_web
+                        || c.fire_pledge_turns > 0 || c.grass_pledge_turns > 0 || c.water_pledge_turns > 0
                 };
                 self.status_hit_failed = !(any(&self.side(actor_side).conditions) || any(&self.side(opp).conditions));
                 if self.status_hit_failed {
@@ -30580,6 +30741,9 @@ self.trigger_emergency_exits();
                 swap_cond!(aurora_veil_turns);
                 swap_cond!(safeguard_turns);
                 swap_cond!(mist_turns);
+                swap_cond!(fire_pledge_turns);
+                swap_cond!(grass_pledge_turns);
+                swap_cond!(water_pledge_turns);
                 swap_cond!(stealth_rock);
                 swap_cond!(toxic_spikes_layers);
                 swap_cond!(hazard_order);
@@ -35793,6 +35957,12 @@ fn enc_target(t: Option<Target>) -> u8 {
     }
 }
 
+/// Fire, Grass and Water Pledge (`flags.pledgecombo`).
+#[inline(always)]
+pub(crate) fn is_pledge(move_id: u16) -> bool {
+    matches!(move_id, data::move_id::FIREPLEDGE | data::move_id::GRASSPLEDGE | data::move_id::WATERPLEDGE)
+}
+
 /// Decode a `side*2 + slot` target back to an `Option<Target>` (255 → None).
 fn dec_target(enc: u8) -> Option<Target> {
     match enc {
@@ -36222,6 +36392,8 @@ fn apply_self_boost_secondary(
         .active_mon(attacker_slot as usize)
         .is_some_and(|a| a.is_alive() && a.effective_ability_id() == data::ability_id::SERENEGRACE);
     let chance = if serene_grace { (chance as u16 * 2).min(100) as u8 } else { chance };
+    // waterpledge condition onModifyMove (data/moves.ts).
+    let chance = if battle.side(attacker_side).conditions.water_pledge_turns > 0 { (chance as u16 * 2).min(100) as u8 } else { chance };
     if rng.percent_1_100_t(chance) <= chance {
         // Source == target (self): no Mirror Armor reflect, positive
         // boosts only. Clamps to +6 via the standard helper. A maxed stat prints
@@ -36318,8 +36490,14 @@ fn apply_move_secondary(
     // PS leaves a doubled chance uncapped (e.g. 60 → 120); against a
     // `random(100)`/`percent_1_100()` draw a threshold ≥ 100 always passes,
     // identical to a cap at 100. We saturate at 100 to keep `u8`.
+    // waterpledge condition onModifyMove (data/moves.ts) doubles them too, but not a
+    // Serene Grace user's flinch. King's Rock's flinch comes after it.
+    let rainbow = battle.side(attacker_side).conditions.water_pledge_turns > 0;
     let sg = |chance: u8| -> u8 {
-        if serene_grace { (chance as u16 * 2).min(100) as u8 } else { chance }
+        (chance as u16 * if serene_grace { 2 } else { 1 } * if rainbow { 2 } else { 1 }).min(100) as u8
+    };
+    let sg_flinch = |chance: u8| -> u8 {
+        if serene_grace || rainbow { (chance as u16 * 2).min(100) as u8 } else { chance }
     };
     // Self-boost-on-hit secondary — PS `secondary: { chance, self: {
     // boosts: { <stat>: +n } } }`. The user raises its OWN stat(s); the
@@ -36442,7 +36620,7 @@ fn apply_move_secondary(
         }
     }
     if let Some(chance) = flinch_chance(move_slug, battle.champions, battle.champions_v13()) {
-        let chance = sg(chance);
+        let chance = sg_flinch(chance);
         // PS rolls the flinch chance unconditionally; the flinch is then
         // vetoed by Inner Focus's onTryAddVolatile. We keep the draw so
         // the oracle stays aligned, then gate the actual flinch.
@@ -36661,7 +36839,7 @@ fn apply_move_secondary(
         }
         // Secondary 2: 30% flinch. PS rolls unconditionally; Inner Focus then
         // vetoes the volatile (mirrors the generic flinch block above).
-        if rng.percent_1_100_t(sg(30)) <= sg(30) {
+        if rng.percent_1_100_t(sg_flinch(30)) <= sg_flinch(30) {
             let attacker_breaks_mold = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)

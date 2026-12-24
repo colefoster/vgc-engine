@@ -267,13 +267,25 @@ fn speed_ability_modifier(mon: &Pokemon, ability: u16, weather: crate::weather::
     4096
 }
 
+/// Which side conditions with an onModifySpe are up: bit 0 Tailwind (x2), bit 1
+/// the Grass Pledge swamp (x0.25). A bare bool means Tailwind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SideSpeed(pub u8);
+
+impl From<bool> for SideSpeed {
+    #[inline(always)]
+    fn from(tailwind: bool) -> Self {
+        SideSpeed(tailwind as u8)
+    }
+}
+
 /// Speed of `mon` after stage boosts, paralysis, side conditions
 /// (Tailwind), held item (Choice Scarf), Paradox booster, and weather-
 /// keyed speed abilities (Swift Swim / Chlorophyll / Sand Rush / Slush
 /// Rush). Trick Room is handled by the comparator at the call site.
 pub fn effective_speed(
     mon: &Pokemon,
-    tailwind_active: bool,
+    side: impl Into<SideSpeed>,
     weather: crate::weather::Weather,
     terrain: crate::terrain::Terrain,
 ) -> u16 {
@@ -314,8 +326,15 @@ pub fn effective_speed(
     if has_quick_feet && statused {
         chain(6144);
     }
-    if tailwind_active {
-        chain(8192);
+    let side = side.into().0;
+    if side != 0 {
+        if side & 1 != 0 {
+            chain(8192);
+        }
+        // grasspledge condition onModifySpe (data/moves.ts).
+        if side & 2 != 0 {
+            chain(1024);
+        }
     }
     // Choice Scarf: ×1.5 to final speed.
     // effective_item_id: the item's onModifySpe doesn't run under Magic Room.
@@ -447,7 +466,7 @@ fn schedule_move(
     rng: &mut Rng,
 ) -> MoveEntry {
     let trick_room = battle.trick_room_turns > 0;
-    let tailwind = battle.side(side).conditions.tailwind_turns > 0;
+    let tailwind = battle.side(side).conditions.speed_mods();
     let mon = battle.side(side).active_mon(actor_slot as usize);
     let (priority, frac_pri, speed) = match mon {
         Some(m) => {
@@ -780,7 +799,7 @@ fn queued_move_key_tr(battle: &Battle, side: SideRef, actor_slot: u8, move_slot:
     let speed = battle
         .side(side)
         .active_mon(actor_slot as usize)
-        .map(|m| effective_speed(m, battle.side(side).conditions.tailwind_turns > 0, battle.effective_weather(), battle.terrain) as i64)
+        .map(|m| effective_speed(m, battle.side(side).conditions.speed_mods(), battle.effective_weather(), battle.terrain) as i64)
         .unwrap_or(0);
     let speed_key = if trick_room { speed } else { -speed };
     (keys.bias[si][sl], -pri, keys.frac[si][sl], speed_key)

@@ -95,7 +95,7 @@ impl Battle {
     /// `10000 - speed` under Trick Room (sim/pokemon.ts getActionSpeed).
     pub(crate) fn p_res_speed(&self, side: SideRef, slot: u8) -> i64 {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return 0 };
-        let tw = self.side(side).conditions.tailwind_turns > 0;
+        let tw = self.side(side).conditions.speed_mods();
         let spe = crate::order::effective_speed(m, tw, self.effective_weather(), self.terrain) as i64;
         if self.trick_room_turns > 0 { 10000 - spe } else { spe }
     }
@@ -158,11 +158,14 @@ impl Battle {
                 (c.mist_turns, 4),
                 (c.tailwind_turns, 5),
                 (c.aurora_veil_turns, 10),
+                (c.water_pledge_turns, 7),
+                (c.fire_pledge_turns, 8),
+                (c.grass_pledge_turns, 9),
             ];
             // In the order they went up (PS sideConditions key order).
             #[cfg(feature = "ps-rng")]
             {
-                let mut keyed = [(0u8, 0usize); 6];
+                let mut keyed = [(0u8, 0usize); 9];
                 for (i, k) in keyed.iter_mut().enumerate() {
                     *k = (c.res_order[i], i);
                 }
@@ -318,6 +321,10 @@ impl Battle {
                 }
                 if let Some(w) = self.wish_pending[side as usize][slot as usize] {
                     push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
+                }
+                // The Fire Pledge side condition's per-mon onResidual (5, subOrder 1).
+                if c.fire_pledge_turns > 0 {
+                    push(&mut e, (5, 0, spe, 1), mon(5, 1), false, skip);
                 }
                 // Grassy Terrain's per-mon onResidual (5, subOrder 2).
                 if grassy {

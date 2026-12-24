@@ -1004,6 +1004,10 @@ impl Battle {
             self.p_push("|-fieldactivate|Delta Stream".to_string());
             eff = eff.step_down();
         }
+        // basePowerCallback of a combined Pledge (data/moves.ts firepledge).
+        if self.pledge_combo != 0 && crate::battle::is_pledge(move_id) {
+            self.p_push("|-combine".to_string());
+        }
         // An intact Disguise makes the hit neutral and never a crit
         // (data/abilities.ts:979-1001; breakable).
         let mut crit = crit;
@@ -1799,6 +1803,9 @@ impl Battle {
                 (c.mist_turns, 4, "Mist"),
                 (c.tailwind_turns, 5, "move: Tailwind"),
                 (c.aurora_veil_turns, 10, "move: Aurora Veil"),
+                (c.water_pledge_turns, 7, "Water Pledge"),
+                (c.fire_pledge_turns, 8, "Fire Pledge"),
+                (c.grass_pledge_turns, 9, "Grass Pledge"),
             ] {
                 if turns == 1 {
                     self.p_res_side(side, sub);
@@ -2284,6 +2291,8 @@ impl Battle {
             "|[from] lockedmove".to_string()
         } else if move_id == data::move_id::ROUND && self.round_chain[side as usize][(slot as usize).min(1)] {
             "|[from] move: Round".to_string()
+        } else if self.pledge_chain[side as usize][(slot as usize).min(1)] != 0 && crate::battle::is_pledge(move_id) {
+            format!("|[from] move: {}", move_name(self.pledge_chain[side as usize][(slot as usize).min(1)]))
         } else {
             String::new()
         };

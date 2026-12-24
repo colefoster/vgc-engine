@@ -166,13 +166,23 @@ pub struct SideConditions {
     /// or unknown.
     #[serde(default)]
     pub hazard_order: [u8; 4],
+    /// The combined Pledges' 4-turn side conditions (data/moves.ts firepledge,
+    /// grasspledge, waterpledge `condition`): the sea of fire chips non-Fire types,
+    /// the swamp quarters Speed, the rainbow doubles secondary chances.
+    #[serde(default)]
+    pub fire_pledge_turns: u8,
+    #[serde(default)]
+    pub grass_pledge_turns: u8,
+    #[serde(default)]
+    pub water_pledge_turns: u8,
     /// Order the residual side conditions went up: PS's sideConditions key
     /// order, in which fieldEvent collects their handlers (a tie between the
     /// two sides' Light Screens sorts on it). [Reflect, Light Screen,
-    /// Safeguard, Mist, Tailwind, Aurora Veil], 0 = never set or unknown.
+    /// Safeguard, Mist, Tailwind, Aurora Veil, Water, Fire, Grass Pledge], 0 = never
+    /// set or unknown.
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
-    pub res_order: [u8; 6],
+    pub res_order: [u8; 9],
     /// True once this side has used Terastallize this battle. Gen-9
     /// rule: at most one mon per side may Terastallize per battle.
     /// PS `side.terastallized` mirror. Not on a `SideConditions` tick.
@@ -196,6 +206,12 @@ pub struct SideConditions {
 }
 
 impl SideConditions {
+    /// The side's onModifySpe conditions, for `order::effective_speed`.
+    #[inline(always)]
+    pub fn speed_mods(&self) -> crate::order::SideSpeed {
+        crate::order::SideSpeed((self.tailwind_turns > 0) as u8 | ((self.grass_pledge_turns > 0) as u8) << 1)
+    }
+
     /// A residual side condition (index as in `res_order`) started: its
     /// handler is collected after the ones already up.
     #[inline]

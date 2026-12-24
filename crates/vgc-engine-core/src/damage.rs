@@ -1021,6 +1021,9 @@ fn base_move_type_in_ctx(
         } else {
             m.type_
         }
+    } else if attacker.pledge_type != 0 && crate::battle::is_pledge(move_id) {
+        // onModifyMove and basePowerCallback of a combined Pledge (data/moves.ts firepledge).
+        attacker.pledge_type
     } else if move_id == data::move_id::RAGINGBULL {
         // Raging Bull — PS data/moves.ts:ragingbull `onModifyType`: the move's
         // type follows the user's Tauros-Paldea breed (granting STAB). Any
@@ -1157,6 +1160,9 @@ pub(crate) fn calculate_damage_with_bp(
             Weather::Snow => (5u8, 100),
             Weather::None | Weather::DeltaStream => (m.type_, m.base_power as u32),
         }
+    } else if attacker.pledge_type != 0 && crate::battle::is_pledge(move_id) {
+        // onModifyMove and basePowerCallback of a combined Pledge (data/moves.ts firepledge).
+        (attacker.pledge_type, 150)
     } else if move_id == data::move_id::RAGINGBULL {
         // Raging Bull — PS data/moves.ts:ragingbull `onModifyType`: type follows
         // the user's Tauros-Paldea breed (granting STAB). BP unchanged (60).
@@ -2785,7 +2791,10 @@ pub(crate) fn calculate_damage_with_bp(
     // getTypes includes Forest's Curse's or Trick-or-Treat's added type
     // (sim/pokemon.ts getTypes; hasType in getDamage's STAB check).
     let added_has_move_type = !attacker.terastallized && attacker.added_type == move_type;
-    let is_stab = (base_has_move_type || eff_has_move_type || added_has_move_type) && move_id != data::move_id::STRUGGLE;
+    // A combined Pledge's `forceSTAB` (data/moves.ts firepledge onModifyMove).
+    let is_stab = (base_has_move_type || eff_has_move_type || added_has_move_type
+        || (attacker.pledge_type != 0 && crate::battle::is_pledge(move_id)))
+        && move_id != data::move_id::STRUGGLE;
     // Stellar STAB. PS sim/battle-actions.ts:1781:
     //   if (pokemon.terastallized === 'Stellar') {
     //     stab = isSTAB ? 2 : [4915, 4096];   // ×2 or ×1.2

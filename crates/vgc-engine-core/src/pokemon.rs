@@ -1259,6 +1259,11 @@ pub struct Pokemon {
     /// by every Shell Side Arm; read only for that move.
     #[serde(default)]
     pub ssa_contact: bool,
+    /// This mon's last Pledge was a combined one of this type (1 Fire, 2 Water,
+    /// 4 Grass), with STAB; 0 = not combined. Rewritten by every Pledge and read
+    /// only for one (data/moves.ts firepledge onModifyMove).
+    #[serde(default)]
+    pub pledge_type: u8,
     /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
     /// the holder ate a resist Berry, by any route, and the next damage calc
     /// against it is halved by Ripen's onSourceModifyDamage, which clears it.
@@ -1482,6 +1487,7 @@ impl Pokemon {
             used_item_this_turn: false,
             ate_berry: false,
             ssa_contact: false,
+            pledge_type: 0,
             ripen_weaken: false,
             defense_curl: false,
             unnerved: false,
