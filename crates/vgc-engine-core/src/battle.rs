@@ -2830,7 +2830,7 @@ impl Battle {
     /// https://bulbapedia.bulbagarden.net/wiki/Cloud_Nine_(Ability)
     #[inline(never)]
     fn suppressor_down_at_loop_end(&mut self) {
-        let down = |m: &Pokemon| m.fainted && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK);
+        let down = |m: &Pokemon| m.fainted && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK);
         if !self.p1.any_active(down) && !self.p2.any_active(down) {
             return;
         }
@@ -3098,7 +3098,7 @@ impl Battle {
         let n = self.format().active_count();
         if [SideRef::P1, SideRef::P2].iter().any(|&sd| {
             (0..n).any(|sl| self.side(sd).active_mon(sl).is_some_and(|m| {
-                m.fainted && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                m.fainted && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
             }))
         }) {
             self.sync_weather_terrain_cache();
@@ -5968,7 +5968,7 @@ self.trigger_emergency_exits();
                 let bit = |side: SideRef, slot: usize| 1u8 << (side as usize * 2 + slot);
                 let holder_ko = self.side(hs).active_mon(hslot).is_some_and(|m| {
                     m.current_hp == 0
-                        && (matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                        && (matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
                             || self.in_residual && self.ps_suppressor_copy_down & bit(hs, hslot) != 0)
                 }) && self.ps_action_live & bit(hs, hslot) != 0;
                 if !holder_ko {
@@ -10123,7 +10123,7 @@ self.trigger_emergency_exits();
                 // (data/abilities.ts cloudnine, sim/field.ts suppressingWeather).
                 // A fainted holder's ran in faintMessages: switchIn's part is for an unfainted one.
                 if self.side(side).active_mon(actor_slot as usize)
-                    .is_some_and(|m| m.is_alive() && matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK))
+                    .is_some_and(|m| m.is_alive() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK))
                 {
                     let saved = self.side(side).active_mon(actor_slot as usize).map_or(false, |m| m.ability_suppressed);
                     if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
