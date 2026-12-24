@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen5singles-dev-uniform-0",
+  "games": 400,
+  "species": "Koffing",
+  "moves": "Blast Burn, Twineedle, Soft-Boiled, Miracle Eye, Kinesis, Steamroller, Eruption, Rolling Kick, Triple Kick, Shadow Punch, Wood Hammer, Aura Sphere, Glare, Coil, Heat Crash, Gear Grind, Fiery Dance, Pay Day, Tail Glow, Heart Stamp, Rock Wrecker, Magma Storm, Lunar Dance, Vital Throw, Bone Club, Lovely Kiss, Conversion, Conversion 2, Psystrike, Horn Leech, Relic Song, Heal Order, Heart Swap, Sketch, Head Charge, Luster Purge, Mist Ball, Searing Shot, V-create, Attack Order, Bolt Strike, Freeze Shock, Ice Burn, Sacred Fire, Chatter",
+  "abilities": "Tangled Feet, Friend Guard, Damp, Filter, Plus, Healer, Run Away, Steadfast, Shell Armor, Sand Force, Illuminate, Multitype, Pickpocket, Pickup, Immunity, Light Metal, Honey Gather, Stall, Toxic Boost, Flare Boost",
+  "items": "Aspear Berry, Cheri Berry, Grepa Berry, Ground Gem, Kelpsy Berry, Passho Berry, Spelon Berry, Steel Gem, Tanga Berry, Old Amber, Claw Fossil, Chill Drive, Deep Sea Scale, Douse Drive, Dragon Scale, Magmarizer, Protector, Quick Powder, Dawn Stone, Dusk Ball, Float Stone, Focus Sash, Great Ball, Heal Ball, Light Clay, Master Ball, Nest Ball, Poke Ball, Quick Ball, Rare Bone, Sharp Beak, Sun Stone",
+  "formes": "Castform-Snowy, Meloetta-Pirouette"
+ },
+ "mechanics": {
+  "batch": "gen5singles-dev-mechanics-0",
+  "games": 400,
+  "species": "Dunsparce",
+  "moves": "Power Whip, Blast Burn, Kinesis, Power Trick, Psycho Cut, Leaf Tornado, Power Split, Triple Kick, Wood Hammer, Slack Off, Razor Shell, Gear Grind, Barrage, Egg Bomb, Pay Day, Rock Wrecker, Magma Storm, Spore, Bone Rush, Lovely Kiss, Storm Throw, Conversion, Conversion 2, Psystrike, Horn Leech, Relic Song, Techno Blast, Heal Order, Seed Flare, Sketch, Head Charge, Luster Purge, Milk Drink, Mist Ball, V-create, Aeroblast, Attack Order, Blue Flare, Defend Order, Ice Burn, Night Daze, Sacred Fire, Chatter",
+  "abilities": "Solar Power, Big Pecks, Friend Guard, Inner Focus, Filter, Plus, Leaf Guard, Run Away, Steadfast, Shell Armor, Harvest, Magma Armor, Water Veil, Illuminate, Sticky Hold, Multitype, Pickpocket, Pickup, Hydration, Light Metal, Honey Gather, Suction Cups, Stall, Toxic Boost, Flare Boost, Heatproof, Motor Drive",
+  "items": "Belue Berry, Coba Berry, Cornn Berry, Ghost Gem, Grepa Berry, Ice Gem, Magost Berry, Pinap Berry, Water Gem, Wepear Berry, Plume Fossil, Root Fossil, Chill Drive, Douse Drive, Electirizer, Protector, Rock Incense, Rose Incense, Sea Incense, Up-Grade, Binding Band, Dawn Stone, Destiny Knot, Dusk Ball, Dusk Stone, Float Stone, Great Ball, Heal Ball, Lagging Tail, Luxury Ball, Master Ball, Metal Coat, Nest Ball, Never-Melt Ice, Poke Ball, Premier Ball, Quick Ball, Rare Bone, Repeat Ball, Ring Target, Shed Shell, Shiny Stone, Silver Powder, Smooth Rock, Thunder Stone, Timer Ball, Twisted Spoon",
+  "formes": "Castform-Rainy, Castform-Snowy, Meloetta-Pirouette"
+ }
+}

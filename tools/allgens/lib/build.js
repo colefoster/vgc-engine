@@ -67,11 +67,11 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 			if (r.status) throw new Error(`${path.basename(command)} exited ${r.status}`);
 		};
 		if (where === 'unraid') {
-			const name = `ag-oracle-build-${id}`;
+			const name = `ag-oracle-build-${id}-${process.pid.toString(36)}`;
 			binary = path.join(source, 'built');
-			run(UNRAID, [name, source, '--cargo', '--cpus', '6', '--memory', '4', '--minutes', '60', '--wait', '60',
+			run(UNRAID, [name, source, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '60', '--wait', '60',
 				'--mount', `${UNRAID_DEX}:/dex`, '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'built', '--get', 'dex-hashes', '--', 'sh', '-c',
-				`cargo build --release -p ${pkg} --bin ${bin} -j 6 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
+				`cargo build --release -p ${pkg} --bin ${bin} -j 4 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
 			dex = dexText(fs.readFileSync(path.join(source, 'dex-hashes'), 'utf8').trim().split('\n').map(l => l.split(' ')[0]));
 			run(UNRAID, ['--clean', name, '--apply']);
 		} else {
@@ -91,4 +91,36 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 	}
 }
 
-module.exports = { build, DEX, engineCommit, ENGINES, UNRAID };
+// CI's test job (.github/workflows/ci.yml). The Python wheel's tests and the speed guard are jobs of their own.
+const SUITE = [
+	'cargo test --workspace --exclude vgc-engine-py',
+	...['ps_suite', 'ps_moves', 'save_load'].map(t => `cargo test -p vgc-engine-conformance --features ps-rng --test ${t}`),
+];
+
+/** Runs the full test suite of a checkout's commit on unraid: { commit, results: [{ command, status, passed, failed, ignored }] }. */
+function testSuite(src) {
+	const work = path.join(CACHE, 'build', `tests-${process.pid}`);
+	try {
+		const { commit, dirty } = exportSource(src, work);
+		if (dirty) throw new Error('the test suite is recorded for a commit: commit crates/ and data/ first');
+		const name = `ag-oracle-tests-${commit.slice(0, 12)}-${process.pid.toString(36)}`;
+		fs.mkdirSync(path.join(work, 'suite'));
+		const script = SUITE.map((c, i) => `${c} --no-fail-fast > suite/${i}.log 2>&1; echo $? > suite/${i}.status`).join('; ');
+		const r = spawnSync(UNRAID, [name, work, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '180', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
+			'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', 'CARGO_BUILD_JOBS=4', '--get', 'suite', '--', 'sh', '-c', script], { stdio: 'inherit' });
+		if (r.status) throw new Error(`unraid-run exited ${r.status}`);
+		const results = SUITE.map((command, i) => {
+			const text = fs.readFileSync(path.join(work, 'suite', `${i}.log`), 'utf8');
+			const sum = [...text.matchAll(/^test result: .*?(\d+) passed; (\d+) failed; (\d+) ignored/gm)].reduce((t, m) => t.map((n, k) => n + +m[k + 1]), [0, 0, 0]);
+			const status = +fs.readFileSync(path.join(work, 'suite', `${i}.status`), 'utf8') || (sum[0] ? 0 : 1);
+			if (status) console.error(`${command}:\n${text.split('\n').filter(l => /^test .* FAILED|^error|panicked/.test(l)).slice(0, 40).join('\n')}`);
+			return { command, status, passed: sum[0], failed: sum[1], ignored: sum[2] };
+		});
+		spawnSync(UNRAID, ['--clean', name, '--apply'], { stdio: 'inherit' });
+		return { commit, results };
+	} finally {
+		fs.rmSync(work, { recursive: true, force: true });
+	}
+}
+
+module.exports = { testSuite, build, DEX, engineCommit, ENGINES, UNRAID };

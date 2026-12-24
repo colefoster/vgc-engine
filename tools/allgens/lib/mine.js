@@ -47,6 +47,8 @@ class Miner {
 		const own = Object.keys(acted).filter(h => h.startsWith(`${target}.`) && !minor(h));
 		const [kind, id] = target.split(':');
 		if (kind !== 'move') return own.length ? 3 : game && kind === 'ability' && game.coverage.played.abilities[this.dex.abilities.get(id).name] ? 1 : 0;
+		// Teleport up to gen 7: all it does is fail.
+		if (acted[`${target}.onTry`] && this.recorder.refusals.has(`${target}.onTry`)) return 3;
 		if (!acted[`${target}.(worked)`]) return called[`${target}.(used)`] ? 1 : 0;
 		const code = paths(this.dex.data.Moves[target.slice(5)]);
 		return !code.length || own.length > 1 ? 3 : 2;
@@ -103,19 +105,17 @@ class Miner {
 		return {
 			target, proof: best.proof, tries, acted: best.acted,
 			scenario: {
-				t: target, p: best.proof, s: start.seed.replace('sodium,', ''), a: team(1), b: team(2),
+				t: target, r: row.id, p: best.proof, s: start.seed.replace('sodium,', ''), a: team(1), b: team(2),
 				c: best.writes.slice(3).map(w => w.slice(1)).join('\n'), h: best.segments.map(segmentHash).join(''),
 			},
 		};
 	}
 }
 
-/** Handlers of moves, abilities and items that no scenario so far has shown to have an effect. */
-function missing(row, acted) {
-	return universe(row, legal(row.id)).filter(h => !acted.has(h) && !h.endsWith(')'));
-}
+/** Every handler of the row's moves, abilities and items. */
+const handlersOf = row => (row.clauses ? [] : universe(row, legal(row.id)).filter(h => !h.endsWith(')')));
 
-module.exports = { Miner, missing, targets };
+module.exports = { handlersOf, Miner, targets };
 
 // As a worker process: mines the targets it is sent.
 if (require.main === module) {

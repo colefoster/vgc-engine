@@ -190,7 +190,8 @@ function loadPool(row) {
 	const text = fs.readFileSync(f, 'utf8');
 	const pool = JSON.parse(text);
 	if (pool.made !== made(row)) throw new Error(`${f} was built for something else; delete it`);
-	pool.sha = createHash('sha256').update(text).digest('hex').slice(0, 12);
+	// Of what is in the pool, so that it only changes when a game could.
+	pool.sha = createHash('sha256').update(JSON.stringify({ ...pool, made: '' })).digest('hex').slice(0, 12);
 	return pool;
 }
 

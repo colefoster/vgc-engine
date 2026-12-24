@@ -9,39 +9,49 @@ A row has two scores, and passes only if both do:
 - **Uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and choices are uniform over everything Showdown accepts.
 - **Mechanics:** teams lean on items that go with the species, and players use Megas, Z-Moves, Dynamax and so on at set rates, because uniform games rarely get to them.
 
-Each needs at most 12 misses in 20,000 games on seeds nobody has used or read. The row also needs a passing scenario for every legal move and ability on the same engine commit; `SCENARIOS.md` has the details. A `dev` score comes from a smaller batch whose misses may be read, and never passes.
+Each needs a final: 20,000 games on seeds nobody has used or read, with at most 12 misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:
 
-| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | Notes |
+- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`)
+- the full test suite
+
+A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.
+
+| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |
 |---|---:|---:|---|---|---|---:|---|---|---|
-| Gen 1 singles | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `d658ffd7` | none of 164 | no | 2026-12-24 |  |
-| Gen 2 singles | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `d658ffd7` | none of 250 | no | 2026-12-24 |  |
-| Gen 3 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 429 | no | 2026-12-24 |  |
-| Gen 4 singles | 0.00% dev | 0.33% dev | 300 | `fffbaec2` | `795b2dfd` | none of 589 | no | 2026-12-24 |  |
-| Gen 5 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 722 | no | 2026-12-24 |  |
-| Gen 6 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 808 | no | 2026-12-24 |  |
-| Gen 7 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 941 | no | 2026-12-24 |  |
-| Gen 8 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 938 | no | 2026-12-24 |  |
-| Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | none of 957 | no | 2026-12-24 |  |
-| Gen 3 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 429 | no | 2026-12-24 |  |
-| Gen 4 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 589 | no | 2026-12-24 |  |
-| Gen 5 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 722 | no | 2026-12-24 |  |
-| Gen 6 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 808 | no | 2026-12-24 |  |
-| Gen 7 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 941 | no | 2026-12-24 |  |
-| Gen 8 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | none of 938 | no | 2026-12-24 |  |
-| Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | none of 957 | no | 2026-12-24 |  |
-| Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | none of 695 | no | 2026-12-24 |  |
-| Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | none of 725 | no | 2026-12-24 |  |
-| Champions Reg M-D VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | none of 748 | no | 2026-12-24 |  |
-| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | none of 725 | no | 2026-12-24 |  |
-| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | none of 748 | no | 2026-12-24 |  |
-| Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | none of 724 | no | 2026-12-24 |  |
-| Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | none of 664 | no | 2026-12-24 |  |
-| Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | none of 739 | no | 2026-12-24 |  |
-| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1102 | no | 2026-12-24 |  |
-| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1137 | no | 2026-12-24 |  |
-| Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | none of 736 | no | 2026-12-24 |  |
-| Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | none of 748 | no | 2026-12-24 |  |
-| Champions 4v4 Doubles UU | 100.00% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | none of 668 | no | 2026-12-24 |  |
+| Gen 1 singles | 100.00% dev | 100.00% dev | 20000 | `fffbaec2` | `d658ffd7` | 164/164 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Gen 2 singles | 100.00% dev | 100.00% dev | 20000 | `fffbaec2` | `d658ffd7` | 250/250 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Gen 3 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 singles | 0.00% dev | 0.33% dev | 300 | `fffbaec2` | `795b2dfd` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 singles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
+| Gen 3 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `795b2dfd` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
+| Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 695/695 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-D VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 724/724 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 664/664 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 739/739 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1102 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1102 |
+| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1137 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1137 |
+| Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 736/736 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles UU | 100.00% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 668/668 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+
+## Finals
+
+Every final ever opened, whatever became of it.
+None yet.
 
 ## Top causes
 
@@ -87,8 +97,8 @@ Out of what is legal in the row, how much the batch above exercised: species see
 |---|---|---|---|
 | Gen 1 singles | uniform | 151/151, 164/164 |  |
 | Gen 1 singles | mechanics | 151/151, 164/164 |  |
-| Gen 2 singles | uniform | 251/251, 249/250, 50/62 |  |
-| Gen 2 singles | mechanics | 251/251, 250/250, 50/62 |  |
+| Gen 2 singles | uniform | 251/251, 250/250, 62/62 |  |
+| Gen 2 singles | mechanics | 251/251, 250/250, 62/62 |  |
 | Gen 3 singles | uniform | 389/389, 332/353, 67/76, 60/106 | formes 3/3 |
 | Gen 3 singles | mechanics | 389/389, 337/353, 63/76, 68/106 | formes 0/3 |
 | Gen 4 singles | uniform | 526/526, 425/466, 107/123, 160/210 | formes 2/4 |
