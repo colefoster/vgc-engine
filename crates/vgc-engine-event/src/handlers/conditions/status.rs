@@ -84,6 +84,8 @@ pub fn par_before_move_g4(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= 35d409fb condition:slp.onStart
+//= 0a971b2a condition:slp.onStart
+/// `d[0]`: time; in gen 3 `d[2]`: skippedTime.
 pub fn slp_start_g4(b: &mut Battle, a: &Args) -> Val {
     let s = if b.log.is_some() && b.is_move(a.fx) { format!("|[from] move: {}", b.name(a.fx.e)) } else { String::new() };
     log_status(b, a, &s);
@@ -159,6 +161,47 @@ pub fn frz_start(b: &mut Battle, a: &Args) -> Val {
     status_start(b, a);
     if b.p(a.target).species == sp::SHAYMINSKY && b.base_base(a.target) == sp::SHAYMIN {
         b.forme_change(a.target, sp::SHAYMIN, b.effect, true, "");
+    }
+    Val::U
+}
+//= a7cfb016 condition:par.onModifySpe
+pub fn par_modify_spe_g8(b: &mut Battle, a: &Args) -> Val {
+    let x = b.final_modify(a.relay.n0());
+    Val::N(if b.has_ability(a.target, ab::QUICKFEET) { x } else { (x * 50.0 / 100.0).floor() })
+}
+//= 87fcb3a4 condition:brn.onResidual
+pub fn brn_residual(b: &mut Battle, a: &Args) -> Val {
+    b.dmg(b.base_maxhp(a.target) / 16.0);
+    Val::U
+}
+//= 5c9b3a23 condition:slp.onSwitchOut
+pub fn slp_switch_out(b: &mut Battle, _: &Args) -> Val {
+    let s = b.stm();
+    s.d[0] += s.d[2];
+    s.d[2] = 0;
+    Val::U
+}
+//= a48c2878 condition:slp.onBeforeMove
+pub fn slp_before_move_g3(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let by = if b.has_ability(p, ab::EARLYBIRD) { 2 } else { 1 };
+    b.pm(p).status_state.d[0] -= by;
+    if b.p(p).status_state.d[0] <= 0 {
+        b.cure_status(p, false);
+        return Val::U;
+    }
+    add!(b, "|cant|{}|slp", b.nm(p));
+    if b.m(a.fx.m).is(mp::SLEEP_USABLE) {
+        b.stm().d[2] += 1;
+        return Val::U;
+    }
+    b.stm().d[2] = 0;
+    Val::F
+}
+//= 9ddd6acd condition:frz.onDamagingHit
+pub fn frz_damaging_hit_g3(b: &mut Battle, a: &Args) -> Val {
+    if b.md(b.m(a.fx.m).id).ty == ty::FIRE && b.mc(a) != Cat::Status {
+        b.cure_status(a.target, false);
     }
     Val::U
 }

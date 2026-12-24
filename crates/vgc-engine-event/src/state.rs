@@ -480,6 +480,8 @@ pub struct ActiveMove {
     pub parental_bond: bool,
     /// `move.allies` (Beat Up).
     pub allies: Mons,
+    /// `move.hitTargets`, empty when not set.
+    pub hit_targets: Mons,
     pub ignore_immunity: Option<bool>,
     /// `ignoreImmunity[type]`, a bit each.
     pub ignore_immunity_types: u32,
@@ -491,6 +493,10 @@ pub struct ActiveMove {
     pub crash_damage: bool,
     /// Gen 2 Tri Attack's `statusRoll`.
     pub status_roll: u16,
+    /// The hit of Future Sight or Doom Desire two turns later: the move without its functions (`moveData`).
+    pub delayed: bool,
+    /// `moveData.damage`, worked out when the move was used (gens 2-4).
+    pub damage: Option<u16>,
     /// `isZOrMaxPowered` and `baseMove`.
     pub z_or_max: bool,
     pub base_move: u16,
@@ -532,6 +538,7 @@ impl ActiveMove {
             multihit: d.multihit,
             parental_bond: false,
             allies: Mons::EMPTY,
+            hit_targets: Mons::EMPTY,
             ignore_immunity: d.ignore_immunity,
             ignore_immunity_types: d.ignore_immunity_types,
             type_changer: 0,
@@ -540,6 +547,8 @@ impl ActiveMove {
             magnitude: 0,
             crash_damage: false,
             status_roll: 0,
+            delayed: false,
+            damage: None,
             z_or_max: false,
             base_move: 0,
             hit: 0,

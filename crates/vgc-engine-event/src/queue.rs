@@ -117,7 +117,8 @@ impl Battle {
                 self.pm(a.pokemon).switch_flag = SW_NO;
             }
         }
-        if a.mv != mv::NONE {
+        // A move without an id is Recharge.
+        if a.mv != mv::NONE || a.ch == Ch::Move {
             if a.target_loc == 0 {
                 let t = self.random_target(a.pokemon, self.md(a.mv).tg);
                 if t != NONE {

@@ -312,7 +312,7 @@ impl Battle {
         l.v[..n].sort_by_key(|&t| (self.p(t).stored[SPE], std::cmp::Reverse(self.p(t).ability_state.effect_order)));
         let (id, first) = (self.m(m).id, self.active_target);
         for d in l {
-            if self.resolve_faints(false, false, true).is_some() {
+            if self.resolve_faints(false, false, true) == Some(true) {
                 break;
             }
             if self.p(d).fainted {
@@ -530,7 +530,7 @@ impl Battle {
     // ---- hitting ----
 
     fn try_prepare(&mut self, m: u8, p: P, target: P) -> Val {
-        let mut r = self.single_mv(ev::TRY, m, p, target, Val::U);
+        let mut r = if self.m(m).delayed { Val::T } else { self.single_mv(ev::TRY, m, p, target, Val::U) };
         if r.truthy() {
             r = self.single_mv(ev::PREPARE_HIT, m, target, p, Val::U);
         }
@@ -540,6 +540,15 @@ impl Battle {
         r
     }
 
+    /// `trySpreadMoveHit([target], pokemon, move, true)` of a delayed attack.
+    pub fn delayed_hit(&mut self, t: P, p: P, m: u8) -> bool {
+        let held = self.hold(m);
+        self.mm(m).delayed = true;
+        self.set_active_move(m, p, t);
+        let r = self.try_spread_move_hit(Mons::of(&[t]), p, m);
+        self.held = held;
+        r
+    }
     /// `trySpreadMoveHit`.
     fn try_spread_move_hit(&mut self, targets: Mons, p: P, m: u8) -> bool {
         if targets.n > 1 && !self.m(m).is(mp::SMART_TARGET) {
@@ -591,6 +600,7 @@ impl Battle {
                 break;
             }
         }
+        self.mm(m).hit_targets = t;
         let did = t.n > 0;
         if !did && !failed {
             self.pm(p).move_this_turn_result = Tri::Null;
@@ -723,6 +733,9 @@ impl Battle {
         }
         if !self.no_longer_smart(m) {
             self.miss(p, t, m);
+            if !self.m(m).is(mp::OHKO) && self.has_item(p, it::BLUNDERPOLICY) && self.use_item(p, NONE, Fx::NONE) {
+                self.boost(Boosts::of(&[(SPE, 2)]), p, NONE, Fx::NONE, false, false);
+            }
         }
         false
     }
@@ -1299,6 +1312,9 @@ impl Battle {
         }
         if d.hit.eff.has(ev::DAMAGE_CALLBACK, pre::ON) {
             return self.callback(Eff::mv(id), ev::DAMAGE_CALLBACK, p, t, fx);
+        }
+        if let Some(n) = self.m(m).damage {
+            return Val::N(n as f64);
         }
         match d.damage {
             crate::dex::FixedDamage::Level => return Val::N(self.p(p).level as f64),

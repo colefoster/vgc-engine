@@ -190,12 +190,13 @@ impl Battle {
         let types = self.own_types(t);
         self.set_type(p, types, true);
         let ally = self.is_ally(p, t);
+        // `this.ppUps[i] || 0`: those of the user's own moves.
+        let ups: [u8; 4] = std::array::from_fn(|i| if i < me.n_base_slots as usize { self.pp_ups(me.base_slots[i].id) } else { 0 });
         let slots = std::array::from_fn(|i| {
             k.slots().get(i).map_or(MoveSlot::default(), |s| {
                 let d = self.md(s.id);
                 let pp = d.pp.min(5);
-                MoveSlot { id: s.id, pp, // `ppUps[i]` is the user's own: a slot it has no move in counts none.
-                maxpp: if g >= 5 { pp } else if i < me.n_base_slots as usize { self.full_pp(s.id) } else { d.pp }, virtual_: true, ..Default::default() }
+                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.pp_with(s.id, ups[i]) }, virtual_: true, ..Default::default() }
             })
         });
         let o = self.pm(p);
@@ -247,13 +248,21 @@ impl Battle {
         }
         true
     }
-    /// `calculatePP(move, 3)`.
-    pub fn full_pp(&self, id: u16) -> u8 {
+    /// The PP Ups a move has on its set.
+    fn pp_ups(&self, id: u16) -> u8 {
+        if self.md(id).is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { 0 } else { 3 }
+    }
+    /// `calculatePP(move, ppUps)`.
+    fn pp_with(&self, id: u16, ups: u8) -> u8 {
         let d = self.md(id);
-        if d.is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD {
+        if d.is(mp::NO_PP_BOOSTS) {
             return d.pp;
         }
-        (d.pp as u16 * 8 / 5) as u8 - if self.gen_ <= 2 && d.pp == 40 { 3 } else { 0 }
+        (d.pp as u16 * (5 + ups as u16) / 5) as u8 - if self.gen_ <= 2 && d.pp == 40 { ups } else { 0 }
+    }
+    /// A move's PP on its set.
+    pub fn full_pp(&self, id: u16) -> u8 {
+        self.pp_with(id, self.pp_ups(id))
     }
 
     /// `getTypes()`.
@@ -493,7 +502,7 @@ impl Battle {
     pub fn take_item(&mut self, p: P, source: P) -> u16 {
         let k = *self.p(p);
         let source = if source == NONE { p } else { source };
-        if k.item == 0 || !k.is_active || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
+        if k.item == 0 || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
             return 0;
         }
         let item = Eff::it(k.item);
