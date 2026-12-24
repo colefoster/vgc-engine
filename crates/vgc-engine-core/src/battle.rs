@@ -30838,7 +30838,11 @@ self.trigger_emergency_exits();
         // first (data/conditions.ts attract; data/items.ts destinyknot onAttract).
         if holder_has_knot {
             let mut mirrored = false;
-            if let Some(s) = self.side_mut(src_side).active_mon_mut(src_slot as usize) {
+            // addVolatile: Oblivious' onImmunity, then Aroma Veil's onAllyTryAddVolatile,
+            // both silent for an item's effect (data/abilities.ts oblivious, aromaveil).
+            let immune = self.side_has_aroma_veil(src_side, false)
+                || self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| s.effective_ability_id() == data::ability_id::OBLIVIOUS);
+            if let Some(s) = self.side_mut(src_side).active_mon_mut(src_slot as usize).filter(|_| !immune) {
                 if s.is_alive() && !s.is_attracted() {
                     s.set_attract(holder_side as u8, holder_idx);
                     mirrored = true;
