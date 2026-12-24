@@ -2,7 +2,7 @@ Champions Doubles OU: Showdown code that none of 2000 games and none of the scen
 1477 functions are in use; 1052 places in them never ran, and 81 more are for other generations.
 calls = how often the function around it ran. "whole" = the function itself never ran.
 
-1. Ran in other rows of this game type, so it can happen (197)
+1. Ran in other rows of this generation and game type, so it can happen (197)
 sim/battle.ts:1158-1160  battle.findPokemonEventHandlers  calls 114115676  handlers.push(this.resolvePriority({ effect: species, callback, state: pokemon.speciesState, end() { }, effect
 sim/battle.ts:2370-2371  battle.modify  calls 4268378  denominator = numerator[1]; numerator = numerator[0];
 sim/battle.ts:619-620  battle.singleEvent  calls 4088989  && this.suppressingAbility(target)
@@ -201,7 +201,7 @@ sim/battle-queue.ts:345-352  queue.cancelMove  whole  cancelMove(pokemon) { for 
 sim/battle-queue.ts:355-361  queue.willSwitch  whole  willSwitch(pokemon) { for (const action of this.list) { if (["switch", "instaswitch"].includes(action.choice) 
 sim/side.ts:362-365  side.randomFoe  whole  randomFoe() { const actives = this.foes(); if (!actives.length) return null; return this.battle.sample(actives
 
-2. Moves, abilities, items and conditions: no row has run it (232)
+2. Moves, abilities, items and conditions: no row of this generation and game type has run it (232)
 data/abilities.ts:3147-3148  ability owntempo.onUpdate  calls 22489  this.add("-activate", pokemon, "ability: Own Tempo"); pokemon.removeVolatile("confusion");
 data/abilities.ts:3011-3013  ability oblivious.onUpdate  calls 13808  this.add("-activate", pokemon, "ability: Oblivious"); pokemon.removeVolatile("attract"); this.add("-end", poke
 data/abilities.ts:1004  ability disguise.onUpdate  calls 10743  ? "Mimikyu-Busted-Totem"
@@ -435,7 +435,9 @@ data/moves.ts:13834-13838  move powertrick.condition.onCopy  whole  onCopy(pokem
 data/moves.ts:15654-15655  move saltcure.condition.onEnd  whole  onEnd(pokemon) { this.add("-end", pokemon, "Salt Cure");
 data/moves.ts:17915-17916  move steelroller.onAfterSubDamage  whole  onAfterSubDamage() { this.field.clearTerrain();
 
-3. The simulator, other conditions and errors: no row of this game type has run it (623)
+3. The simulator: ran in other generations, some of it for things this one does not have (0)
+
+4. The simulator, other conditions and errors: no row of this game type has run it (623)
 sim/side.ts:400  side.activeTeam  calls 25249900  return this.battle.sides[this.n % 2].active.concat(this.battle.sides[this.n % 2 + 2].active);
 sim/battle.ts:1216  battle.findFieldEventHandlers  calls 15550094  ? null
 sim/battle.ts:1225  battle.findFieldEventHandlers  calls 15550094  ? null

@@ -226,7 +226,7 @@ function tsAt(file, offset) {
 function spots(rowId) {
 	const row = loadRow(rowId);
 	const own = read(rowId);
-	const others = ROWS.filter(r => r.id !== rowId && r.scoreboard !== false && loadRow(r.id).doubles === row.doubles).map(r => read(r.id).files);
+	const others = ROWS.filter(r => r.id !== rowId && r.scoreboard !== false && loadRow(r.id).doubles === row.doubles).map(r => ({ gen: loadRow(r.id).gen, files: read(r.id).files }));
 	const list = [];
 	let closed = 0;
 	const functions = live(row);
@@ -246,11 +246,13 @@ function spots(rowId) {
 				closed++;
 				continue;
 			}
-			const elsewhere = others.some(o => o[f.file] && !blind(o[f.file], s, e).some(([a, b]) => a === s && b === e));
+			const ran = o => o.files[f.file] && !blind(o.files[f.file], s, e).some(([a, b]) => a === s && b === e);
+			// Another generation has things this one doesn't, so what ran there may be out of reach here.
+			const elsewhere = [others.some(o => o.gen === row.gen && ran(o)), others.some(ran)];
 			const [line, column] = tsAt(f.file, s);
 			list.push({
 				at: s, where: `${f.file.replace(/\.js$/, '.ts')}:${line}:${column}`,
-				rank: /^(throw |this\.debug\([^;]*\);?$|return this\.emitChoiceError)/.test(code) || foreign(row, t, f.from, s, code) ? 3 : elsewhere ? 1 : f.kind === 'sim' || whole && f.kind === 'condition' ? 3 : 2, file: f.file, line, last: tsAt(f.file, e - 1)[0], name: f.name, whole,
+				rank: /^(throw |this\.debug\([^;]*\);?$|return this\.emitChoiceError)/.test(code) || foreign(row, t, f.from, s, code) ? 4 : elsewhere[0] ? 1 : f.kind !== 'sim' && !(whole && f.kind === 'condition') ? 2 : elsewhere[1] ? 3 : 4, file: f.file, line, last: tsAt(f.file, e - 1)[0], name: f.name, whole,
 				calls: countAt(steps, f.from), code: code.replace(/\s+/g, ' ').slice(0, 110),
 			});
 		}
@@ -271,13 +273,13 @@ function write(rowId) {
 		`${functions} functions are in use; ${list.length} places in them never ran, and ${closed} more are for other generations.`,
 		'calls = how often the function around it ran. "whole" = the function itself never ran.',
 	];
-	const heads = { 1: 'Ran in other rows of this game type, so it can happen', 2: 'Moves, abilities, items and conditions: no row has run it', 3: 'The simulator, other conditions and errors: no row of this game type has run it' };
-	for (const r of [1, 2, 3]) {
+	const heads = { 1: 'Ran in other rows of this generation and game type, so it can happen', 2: 'Moves, abilities, items and conditions: no row of this generation and game type has run it', 3: 'The simulator: ran in other generations, some of it for things this one does not have', 4: 'The simulator, other conditions and errors: no row of this game type has run it' };
+	for (const r of [1, 2, 3, 4]) {
 		lines.push('', `${r}. ${heads[r]} (${n(r)})`);
 		for (const s of list.filter(x => x.rank === r)) lines.push(`${s.file.replace(/\.js$/, '.ts')}:${s.line}${s.last > s.line ? `-${s.last}` : ''}  ${s.name}  ${s.whole ? 'whole' : `calls ${s.calls}`}  ${s.code}`);
 	}
 	fs.writeFileSync(path.join(dir, `${rowId}.txt`), `${lines.join('\n')}\n`);
-	return { row: rowId, games, functions, places: list.length, ranks: [n(1), n(2), n(3)], closed };
+	return { row: rowId, games, functions, places: list.length, ranks: [n(1), n(2), n(3), n(4)], closed };
 }
 
 module.exports = { live, read, record, shut, spots, text, write };

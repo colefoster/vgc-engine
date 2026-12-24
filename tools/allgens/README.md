@@ -166,8 +166,9 @@ come from V8's block coverage of Showdown's build (`lib/lines.js`), so half a co
 Only code that the row's battles use is listed: the handlers of its legal moves, abilities and items, its conditions and
 rules, and the simulator as its mod left it. Code behind a check for another generation is left out.
 
-The order is by how likely the place can be reached: first what other rows of the same game type did run, then moves,
-abilities, items and conditions, then the simulator's own code that nobody ran, which is often impossible. Within each, the
+The order is by how likely the place can be reached: first what other rows of the same generation and game type did
+run, then moves, abilities, items and conditions, then the simulator's own code that ran in other generations (often for
+things this one does not have), then what nobody ran, which is often impossible. Within each, the
 places whose function ran most often come first.
 
 Scored batches add to the counts by themselves, in `.git/allgens/lines/`, which every worktree shares. A probe does not.

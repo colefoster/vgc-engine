@@ -2,7 +2,32 @@ Gen 1 singles: Showdown code that none of 50075 games and none of the scenarios 
 479 functions are in use; 834 places in them never ran, and 52 more are for other generations.
 calls = how often the function around it ran. "whole" = the function itself never ran.
 
-1. Ran in other rows of this game type, so it can happen (383)
+1. Ran in other rows of this generation and game type, so it can happen (0)
+
+2. Moves, abilities, items and conditions: no row of this generation and game type has run it (21)
+data/mods/gen1/moves.ts:690  move rest.onHit  calls 166526  return false;
+data/mods/gen1/conditions.ts:59-60  condition slp.onStart  calls 126777  else { this.add("-status", target, "slp");
+data/moves.ts:1277  move bide.beforeMoveCallback  calls 109542  return true;
+data/moves.ts:19456  move thunder.onModifyMove  calls 84194  case "raindance":
+data/moves.ts:19457-19459  move thunder.onModifyMove  calls 84194  case "primordialsea": move.accuracy = true; break;
+data/moves.ts:19460  move thunder.onModifyMove  calls 84194  case "sunnyday":
+data/moves.ts:19461-19463  move thunder.onModifyMove  calls 84194  case "desolateland": move.accuracy = 50; break;
+data/mods/gen1/moves.ts:505  move mimic.onHit  calls 78469  return false;
+data/mods/gen1/moves.ts:829-830  move substitute.condition.onStart  calls 78058  this.add("-end", target, target.volatiles["partiallytrapped"].sourceEffect, "[partiallytrapped]", "[silent]");
+data/mods/gen1/moves.ts:492  move metronome.onHit  calls 20164  return false;
+data/moves.ts:5991  move focusenergy.condition.onStart  calls 10376  this.add("-start", target, "move: Focus Energy", "[zeffect]");
+data/moves.ts:5993  move focusenergy.condition.onStart  calls 10376  this.add("-start", target, "move: Focus Energy", "[silent]");
+data/mods/gen2/moves.ts:147-148  move dig.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
+data/mods/gen2/moves.ts:211-212  move fly.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
+data/mods/gen3/moves.ts:341-344  move haze.onHitField  whole  onHitField() { this.add("-clearallboost"); for (const pokemon of this.getAllActive()) { pokemon.clearBoosts();
+data/mods/gen2/moves.ts:552-553  move razorwind.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
+data/mods/gen2/moves.ts:631-632  move skullbash.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
+data/mods/gen2/moves.ts:638-639  move skyattack.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
+data/mods/gen2/moves.ts:667-668  move solarbeam.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
+data/mods/gen7/moves.ts:1043-1044  move toxic.condition.onSourceAccuracy  whole  onSourceAccuracy(accuracy, target, source, move) { if (move && source === this.effectState.target) return true
+data/mods/gen7/moves.ts:1040-1041  move toxic.condition.onSourceInvulnerability  whole  onSourceInvulnerability(target, source, move) { if (move && source === this.effectState.target) return 0;
+
+3. The simulator: ran in other generations, some of it for things this one does not have (371)
 sim/battle.ts:1144-1146  battle.findPokemonEventHandlers  calls 953054527  handlers.push(this.resolvePriority({ effect: ability, callback, state: pokemon.abilityState, end: pokemon.clea
 sim/battle.ts:1151-1153  battle.findPokemonEventHandlers  calls 953054527  handlers.push(this.resolvePriority({ effect: item, callback, state: pokemon.itemState, end: pokemon.clearItem,
 sim/battle.ts:1158-1160  battle.findPokemonEventHandlers  calls 953054527  handlers.push(this.resolvePriority({ effect: species, callback, state: pokemon.speciesState, end() { }, effect
@@ -231,15 +256,10 @@ sim/pokemon.ts:1668  pokemon.heal  calls 156475  return false;
 sim/pokemon.ts:2179  pokemon.isGrounded  calls 121946  && !this.battle.suppressingAbility(this)
 sim/pokemon.ts:2179  pokemon.isGrounded  calls 121946  return null;
 sim/pokemon.ts:1701  pokemon.cureStatus  calls 116469  this.battle.add("-end", this, "Nightmare", "[silent]");
-data/moves.ts:1277  move bide.beforeMoveCallback  calls 109542  return true;
 sim/battle.ts:2281-2283  battle.directDamage  calls 92977  case "strugglerecoil": this.add("-damage", target, target.getHealth, "[from] recoil"); break;
 sim/field.ts:102  field.effectiveWeather  calls 84194  return "";
 sim/field.ts:110  field.suppressingWeather  calls 84194  && !pokemon.abilityState.ending
 sim/field.ts:111  field.suppressingWeather  calls 84194  return true;
-data/moves.ts:19456  move thunder.onModifyMove  calls 84194  case "raindance":
-data/moves.ts:19457-19459  move thunder.onModifyMove  calls 84194  case "primordialsea": move.accuracy = true; break;
-data/moves.ts:19460  move thunder.onModifyMove  calls 84194  case "sunnyday":
-data/moves.ts:19461-19463  move thunder.onModifyMove  calls 84194  case "desolateland": move.accuracy = 50; break;
 sim/pokemon.ts:2216  pokemon.effectiveWeather  calls 84194  && sourceEffect
 sim/pokemon.ts:2216-2217  pokemon.effectiveWeather  calls 84194  && (sourceEffect.id === "megasol" || sourceEffect.effectType === "Move" || sourceEffect.effectType === "Weathe
 sim/pokemon.ts:2222  pokemon.effectiveWeather  calls 84194  case "sunnyday":
@@ -331,13 +351,6 @@ sim/field.ts:118-123  field.isWeather  whole  isWeather(weather) { const ourWeat
 sim/field.ts:223-229  field.removePseudoWeather  whole  removePseudoWeather(status) { status = this.battle.dex.conditions.get(status); const state = this.pseudoWeathe
 sim/field.ts:130-156  field.setTerrain  whole  setTerrain(status, source = null, sourceEffect = null) { status = this.battle.dex.conditions.get(status); if (
 sim/field.ts:39-88  field.setWeather  whole  setWeather(status, source = null, sourceEffect = null) { status = this.battle.dex.conditions.get(status); if (
-data/mods/gen2/moves.ts:147-148  move dig.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
-data/mods/gen2/moves.ts:211-212  move fly.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
-data/mods/gen3/moves.ts:341-344  move haze.onHitField  whole  onHitField() { this.add("-clearallboost"); for (const pokemon of this.getAllActive()) { pokemon.clearBoosts();
-data/mods/gen2/moves.ts:552-553  move razorwind.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
-data/mods/gen2/moves.ts:631-632  move skullbash.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
-data/mods/gen2/moves.ts:638-639  move skyattack.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
-data/mods/gen2/moves.ts:667-668  move solarbeam.onPrepareHit  whole  onPrepareHit(target, source) { return source.status !== "slp";
 sim/pokemon.ts:2155-2158  pokemon.addType  whole  addType(newType) { if (this.terastallized) return false; this.addedType = newType; return true;
 sim/pokemon.ts:745-746  pokemon.adjacentAllies  whole  adjacentAllies() { return this.side.allies().filter((ally) => this.isAdjacent(ally));
 sim/pokemon.ts:753-755  pokemon.adjacentFoes  whole  adjacentFoes() { if (this.battle.activePerHalf <= 2) return this.side.foes(); return this.side.foes().filter((
@@ -387,18 +400,7 @@ sim/side.ts:497-503  side.removeSlotCondition  whole  removeSlotCondition(target
 sim/side.ts:853-905  side.updateDisabledRequest  whole  updateDisabledRequest(pokemon, req) { let updated = false; if (pokemon.maybeLocked) { pokemon.maybeLocked = fa
 sim/side.ts:908-914  side.updateRequestForPokemon  whole  updateRequestForPokemon(pokemon, update) { if (!this.activeRequest?.active) { throw new Error(`Can't update a 
 
-2. Moves, abilities, items and conditions: no row has run it (9)
-data/mods/gen1/moves.ts:690  move rest.onHit  calls 166526  return false;
-data/mods/gen1/conditions.ts:59-60  condition slp.onStart  calls 126777  else { this.add("-status", target, "slp");
-data/mods/gen1/moves.ts:505  move mimic.onHit  calls 78469  return false;
-data/mods/gen1/moves.ts:829-830  move substitute.condition.onStart  calls 78058  this.add("-end", target, target.volatiles["partiallytrapped"].sourceEffect, "[partiallytrapped]", "[silent]");
-data/mods/gen1/moves.ts:492  move metronome.onHit  calls 20164  return false;
-data/moves.ts:5991  move focusenergy.condition.onStart  calls 10376  this.add("-start", target, "move: Focus Energy", "[zeffect]");
-data/moves.ts:5993  move focusenergy.condition.onStart  calls 10376  this.add("-start", target, "move: Focus Energy", "[silent]");
-data/mods/gen7/moves.ts:1043-1044  move toxic.condition.onSourceAccuracy  whole  onSourceAccuracy(accuracy, target, source, move) { if (move && source === this.effectState.target) return true
-data/mods/gen7/moves.ts:1040-1041  move toxic.condition.onSourceInvulnerability  whole  onSourceInvulnerability(target, source, move) { if (move && source === this.effectState.target) return 0;
-
-3. The simulator, other conditions and errors: no row of this game type has run it (442)
+4. The simulator, other conditions and errors: no row of this game type has run it (442)
 sim/side.ts:400  side.activeTeam  calls 340522383  return this.battle.sides[this.n % 2].active.concat(this.battle.sides[this.n % 2 + 2].active);
 sim/battle.ts:1189-1191  battle.findBattleEventHandlers  calls 212902223  handlers.push(this.resolvePriority({ effect: format, callback, state: this.formatData, end: null, effectHolder
 sim/battle.ts:1193  battle.findBattleEventHandlers  calls 212902223  && (callback = this.events[callbackName]) !== void 0

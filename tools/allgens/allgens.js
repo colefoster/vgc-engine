@@ -276,7 +276,7 @@ const commands = {
 		const { write } = require('./lib/blind.js');
 		for (const row of rows) {
 			const r = write(row);
-			console.log(`${row}: ${r.games} games and its scenarios; ${r.places} places never ran, in the ${r.functions} functions it uses: ${r.ranks[0]} that other rows ran, ${r.ranks[1]} in moves, abilities and items, ${r.ranks[2]} in the simulator`);
+			console.log(`${row}: ${r.games} games and its scenarios; ${r.places} places never ran, in the ${r.functions} functions it uses: ${r.ranks[0]} that other rows of the generation ran, ${r.ranks[1]} in moves, abilities and items, ${r.ranks[2]} in the simulator that other generations ran, ${r.ranks[3]} that nothing ran`);
 		}
 	},
 
