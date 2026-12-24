@@ -1754,7 +1754,14 @@ impl Battle {
             for slot in 0..n_active.min(2) {
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.is_alive() || also == Some((side, slot as u8))) else { continue };
                 #[cfg(feature = "ps-rng")]
-                let spe = if self.rng.is_ps() { self.ps_speed(side, slot) } else { None };
+                let spe = if !self.rng.is_ps() {
+                    None
+                } else if m.is_alive() {
+                    self.ps_speed(side, slot)
+                } else {
+                    // The one fainting now still sorts on its cached Speed.
+                    self.ps_speed_cache[side as usize].get(self.side(side).active[slot] as usize).copied()
+                };
                 #[cfg(not(feature = "ps-rng"))]
                 let spe: Option<i64> = None;
                 let spe = spe.unwrap_or_else(|| {
