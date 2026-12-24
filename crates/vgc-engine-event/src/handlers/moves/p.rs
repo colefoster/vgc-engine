@@ -429,3 +429,22 @@ pub fn pursuit_before_switch_out_g3(b: &mut Battle, a: &Args) -> Val {
     let st = b.st();
     if st.target_loc != b.loc_of(st.source, a.target) { Val::U } else { pursuit_before_switch_out_g4(b, a) }
 }
+//= 27efbe0e move:psyblade.onBasePower
+pub fn psyblade_base_power(b: &mut Battle, _: &Args) -> Val {
+    if b.is_terrain(cn::ELECTRICTERRAIN) { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= 3cec24fd condition:powershift.onStart
+pub fn powershift_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-start|{}|Power Shift", b.nm(a.target));
+    powertrick_copy(b, a)
+}
+//= 43cca554 condition:powershift.onEnd
+pub fn powershift_end(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-end|{}|Power Shift", b.nm(a.target));
+    powertrick_copy(b, a)
+}
+//= 17cc64d2 condition:powershift.onRestart
+pub fn powershift_restart(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::POWERSHIFT);
+    Val::U
+}

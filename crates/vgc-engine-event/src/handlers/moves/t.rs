@@ -495,3 +495,47 @@ pub fn terrainpulse_modify_type(b: &mut Battle, a: &Args) -> Val {
 pub fn tripleaxel_base_power(b: &mut Battle, a: &Args) -> Val {
     Val::N(20.0 * b.m(a.fx.m).hit as f64)
 }
+//= 12b83835 move:takeheart.onHit
+pub fn takeheart_hit(b: &mut Battle, a: &Args) -> Val {
+    let success = b.boost(Boosts::of(&[(SPA, 1), (SPD, 1)]), NONE, NONE, Fx::NONE, false, false).truthy();
+    Val::b(b.cure_status(a.target, false) || success)
+}
+//= 26183268 move:terablast.basePowerCallback
+pub fn terablast_base_power(b: &mut Battle, a: &Args) -> Val {
+    Val::N(b.m(a.fx.m).bp as f64)
+}
+//= ffd8b518 move:terablast.onPrepareHit
+//= 92d8bb9f move:terablast.onModifyType
+//= e2efcde0 move:terablast.onModifyMove
+//= b3cbc4d6 move:terastarstorm.onModifyType
+//= 53e88b9a move:terastarstorm.onModifyMove
+/// Terapagos-Stellar is a Tera form too.
+pub fn terablast_nothing(b: &mut Battle, a: &Args) -> Val {
+    needs_tera(b, a)
+}
+//= 052e9cac move:temperflare.basePowerCallback
+pub fn temperflare_base_power(b: &mut Battle, a: &Args) -> Val {
+    super::s::stompingtantrum_base_power(b, a)
+}
+//= 6fb0c11a move:tidyup.onHit
+pub fn tidyup_hit(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let mut success = false;
+    for q in b.all_active(false) {
+        success |= b.remove_volatile(q, cn::SUBSTITUTE);
+    }
+    let own = b.p(p).side;
+    for side in [own, own ^ 1] {
+        for c in [cn::SPIKES, cn::TOXICSPIKES, cn::STEALTHROCK, cn::STICKYWEB, cn::GMAXSTEELSURGE] {
+            if b.remove_side_condition(side, c) {
+                add!(b, "|-sideend|{}|{}", b.side_nm(side), b.name(Eff::cn(c)));
+                success = true;
+            }
+        }
+    }
+    if success {
+        add!(b, "|-activate|{}|move: Tidy Up", b.nm(p));
+    }
+    let up = b.boost(Boosts::of(&[(ATK, 1), (SPE, 1)]), p, p, Fx::NONE, false, true).truthy();
+    Val::b(up || success)
+}

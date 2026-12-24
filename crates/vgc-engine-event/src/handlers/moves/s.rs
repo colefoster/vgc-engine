@@ -254,7 +254,7 @@ pub fn solarbeam_try_move(b: &mut Battle, a: &Args) -> Val {
         return Val::U;
     }
     add!(b, "|-prepare|{}|{}", b.nm(p), b.name(a.fx.e));
-    if weather_on(b, p, cn::SUNNYDAY) || weather_on(b, p, cn::DESOLATELAND) {
+    if matches!(b.weather_told(p), cn::SUNNYDAY | cn::DESOLATELAND) {
         b.attr_last_move("[still]");
         if b.log.is_some() {
             let line = format!("|-anim|{}|{}|{}", b.nm(p), b.name(a.fx.e), b.nm(a.source));
@@ -1284,4 +1284,110 @@ pub fn synchronoise_try_immunity(b: &mut Battle, a: &Args) -> Val {
     let mine = b.types(a.source);
     let theirs = b.types(a.target);
     Val::b(mine.list().iter().any(|&x| x != ty::UNKNOWN && theirs.has(x)))
+}
+//= 8355fb76 move:shedtail.onTryHit
+pub fn shedtail_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let k = b.p(p);
+    let why = if b.can_switch(k.side) == 0 || b.has_vol(p, cn::COMMANDED) {
+        ""
+    } else if b.has_vol(p, cn::SUBSTITUTE) {
+        "|move: Shed Tail"
+    } else if k.hp <= k.maxhp.div_ceil(2) {
+        "|move: Shed Tail|[weak]"
+    } else {
+        return Val::U;
+    };
+    add!(b, "|-fail|{}{why}", b.nm(p));
+    Val::NotFail
+}
+//= 3af5bedf move:shedtail.onHit
+pub fn shedtail_hit(b: &mut Battle, a: &Args) -> Val {
+    b.direct_damage(b.p(a.target).maxhp.div_ceil(2) as f64, NONE, NONE, Fx::NONE);
+    Val::U
+}
+//= a38fd297 move:stoneaxe.onAfterHit
+pub fn stoneaxe_after_hit(b: &mut Battle, a: &Args) -> Val {
+    super::c::leaves_hazard(b, a, cn::STEALTHROCK, false)
+}
+//= aa3553c8 move:stoneaxe.onAfterSubDamage
+pub fn stoneaxe_after_sub_damage(b: &mut Battle, a: &Args) -> Val {
+    super::c::leaves_hazard(b, a, cn::STEALTHROCK, true)
+}
+//= d94c6287 move:supercellslam.onMoveFail
+pub fn supercellslam_move_fail(b: &mut Battle, a: &Args) -> Val {
+    super::h::crash(b, a, mv::SUPERCELLSLAM)
+}
+//= b0deec20 condition:saltcure.onStart
+pub fn saltcure_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-start|{}|Salt Cure", b.nm(a.target));
+    Val::U
+}
+//= 5dd56f08 condition:saltcure.onResidual
+pub fn saltcure_residual_champions(b: &mut Battle, a: &Args) -> Val {
+    let more = b.has_type(a.target, ty::WATER) || b.has_type(a.target, ty::STEEL);
+    b.dmg(b.base_maxhp(a.target) / if more { 8.0 } else { 16.0 });
+    Val::U
+}
+//= 39dfd467 condition:saltcure.onEnd
+pub fn saltcure_end(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-end|{}|Salt Cure", b.nm(a.target));
+    Val::U
+}
+//= c4c96a53 condition:silktrap.onTryHit
+pub fn silktrap_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let r = super::k::shield_try_hit(b, a);
+    if r == Val::NotFail {
+        silktrap_drop(b, a);
+    }
+    r
+}
+//= 8cc60cd1 condition:silktrap.onHit
+pub fn silktrap_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).z_or_max {
+        silktrap_drop(b, a);
+    }
+    Val::U
+}
+fn silktrap_drop(b: &mut Battle, a: &Args) {
+    if b.makes_contact(a.fx.m, a.source) {
+        let m = b.new_move(mv::SILKTRAP);
+        b.boost(Boosts::of(&[(SPE, -1)]), a.source, a.target, b.mfx(m), false, false);
+    }
+}
+//= 3d833055 condition:syrupbomb.onStart
+pub fn syrupbomb_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-start|{}|Syrup Bomb", b.nm(a.target));
+    Val::U
+}
+//= f10e02a5 condition:syrupbomb.onUpdate
+pub fn syrupbomb_update(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st().source;
+    if is_poke(s) && !b.p(s).is_active {
+        b.remove_volatile(a.target, cn::SYRUPBOMB);
+    }
+    Val::U
+}
+//= 64c813b6 condition:syrupbomb.onResidual
+pub fn syrupbomb_residual(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st().source;
+    b.boost(Boosts::of(&[(SPE, -1)]), a.target, s, Fx::NONE, false, false);
+    Val::U
+}
+//= 9812c54a condition:syrupbomb.onEnd
+pub fn syrupbomb_end(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-end|{}|Syrup Bomb|[silent]", b.nm(a.target));
+    Val::U
+}
+//= e0fadcb6 condition:stickyweb.onSwitchIn
+pub fn stickyweb_switch_in_g9(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.is_grounded(p, false).truthy() || b.has_item(p, it::HEAVYDUTYBOOTS) {
+        return Val::U;
+    }
+    add!(b, "|-activate|{}|move: Sticky Web", b.nm(p));
+    let by = b.sides[b.p(p).side as usize ^ 1].active[0];
+    let m = b.new_move(mv::STICKYWEB);
+    b.boost(Boosts::of(&[(SPE, -1)]), p, by, b.mfx(m), false, false);
+    Val::U
 }

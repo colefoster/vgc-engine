@@ -208,3 +208,15 @@ pub fn lunardance_entry_hazard_g4(b: &mut Battle, a: &Args) -> Val {
     (k.last_move, k.last_move_base, k.last_move_z) = (last, base, z);
     Val::U
 }
+//= 9ac13f47 move:lastresort.onDisableMove
+pub fn lastresort_disable_move(b: &mut Battle, a: &Args) -> Val {
+    let l = b.p(a.target).slots();
+    if l.len() < 2 || l.iter().any(|s| !s.used && s.id != mv::LASTRESORT) {
+        b.disable_move(a.target, mv::LASTRESORT, false, Fx::NONE);
+    }
+    Val::U
+}
+//= 3c87317b move:lastrespects.basePowerCallback
+pub fn lastrespects_base_power(b: &mut Battle, a: &Args) -> Val {
+    Val::N(50.0 + 50.0 * b.sides[b.p(a.target).side as usize].total_fainted as f64)
+}

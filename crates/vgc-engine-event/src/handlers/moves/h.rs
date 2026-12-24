@@ -414,3 +414,9 @@ pub fn hyperspacefury_try(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-fail|{}|move: Hyperspace Fury{tail}", b.nm(a.target));
     Val::Null
 }
+//= 98d018ce move:hardpress.basePowerCallback
+pub fn hardpress_base_power(b: &mut Battle, a: &Args) -> Val {
+    let t = b.p(a.source);
+    let x = 100 * (100 * (t.hp as i64 * 4096 / t.maxhp as i64));
+    Val::N(((x + 2047) / 4096 / 100).max(1) as f64)
+}

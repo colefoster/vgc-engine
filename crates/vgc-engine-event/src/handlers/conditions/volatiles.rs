@@ -732,3 +732,39 @@ pub fn twoturnmove_start_g1(b: &mut Battle, a: &Args) -> Val {
     b.attr_last_move("[still]");
     Val::U
 }
+//= d31854ea condition:protosynthesis.onStart
+//= fe20858d condition:quarkdrive.onStart
+pub fn protosynthesis_start(b: &mut Battle, a: &Args) -> Val {
+    best_stat_start(b, a)
+}
+//= 5951386b condition:protosynthesis.onModifyAtk
+//= 7a6bfa67 condition:quarkdrive.onModifyAtk
+pub fn protosynthesis_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    best_stat_boost(b, a, ATK)
+}
+//= 4f6e7653 condition:protosynthesis.onModifyDef
+//= 0096e97b condition:quarkdrive.onModifyDef
+pub fn protosynthesis_modify_def(b: &mut Battle, a: &Args) -> Val {
+    best_stat_boost(b, a, DEF)
+}
+//= 01ff5ff2 condition:protosynthesis.onModifySpA
+//= c73f41c3 condition:quarkdrive.onModifySpA
+pub fn protosynthesis_modify_sp_a(b: &mut Battle, a: &Args) -> Val {
+    best_stat_boost(b, a, SPA)
+}
+//= 8bcd588a condition:protosynthesis.onModifySpD
+//= b22e09f1 condition:quarkdrive.onModifySpD
+pub fn protosynthesis_modify_sp_d(b: &mut Battle, a: &Args) -> Val {
+    best_stat_boost(b, a, SPD)
+}
+//= ed3ddb20 condition:protosynthesis.onModifySpe
+//= b354f473 condition:quarkdrive.onModifySpe
+pub fn protosynthesis_modify_spe(b: &mut Battle, a: &Args) -> Val {
+    best_stat_boost(b, a, SPE)
+}
+//= 3db147ba condition:protosynthesis.onEnd
+//= 361931dd condition:quarkdrive.onEnd
+pub fn protosynthesis_end(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-end|{}|{}", b.nm(a.target), b.name(b.effect.e));
+    Val::U
+}

@@ -594,3 +594,21 @@ pub fn gyroball_base_power_g8(b: &mut Battle, a: &Args) -> Val {
     let bp = (25.0 * foe / own).floor() + 1.0;
     Val::N(if bp.is_finite() { bp.min(150.0) } else { 1.0 })
 }
+//= 32022931 condition:glaiverush.onStart
+pub fn glaiverush_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singlemove|{}|Glaive Rush|[silent]", b.nm(a.target));
+    Val::U
+}
+//= 404574ee condition:glaiverush.onAccuracy
+pub fn glaiverush_accuracy(_: &mut Battle, _: &Args) -> Val {
+    Val::T
+}
+//= 1ebcd961 condition:glaiverush.onSourceModifyDamage
+pub fn glaiverush_modify_damage(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(2.0, 1.0)
+}
+//= 473bbe6f condition:glaiverush.onBeforeMove
+pub fn glaiverush_before_move(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::GLAIVERUSH);
+    Val::U
+}

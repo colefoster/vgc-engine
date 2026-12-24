@@ -50,6 +50,14 @@ fn kingsshield_drop(b: &mut Battle, a: &Args, by: i8) {
     }
 }
 fn kingsshield_try_hit(b: &mut Battle, a: &Args, by: i8) -> Val {
+    let r = shield_try_hit(b, a);
+    if r == Val::NotFail {
+        kingsshield_drop(b, a, by);
+    }
+    r
+}
+/// `onTryHit` of the shields that let status moves through, up to what contact does.
+pub fn shield_try_hit(b: &mut Battle, a: &Args) -> Val {
     if b.bypasses(a.fx, a.source, a.target, false) {
         return Val::U;
     }
@@ -60,7 +68,6 @@ fn kingsshield_try_hit(b: &mut Battle, a: &Args, by: i8) -> Val {
     if b.vol(a.source, cn::LOCKEDMOVE).is_some_and(|s| s.duration == 2) {
         b.delete_vol(a.source, cn::LOCKEDMOVE);
     }
-    kingsshield_drop(b, a, by);
     Val::NotFail
 }
 //= 4162e68a condition:kingsshield.onTryHit

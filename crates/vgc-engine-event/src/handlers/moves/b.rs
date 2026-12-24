@@ -402,21 +402,28 @@ pub fn burningjealousy_secondary(b: &mut Battle, a: &Args) -> Val {
 }
 //= 906a8d2a move:burnup.onTryMove
 pub fn burnup_try_move(b: &mut Battle, a: &Args) -> Val {
-    if b.has_type(a.target, ty::FIRE) {
+    needs_type(b, a, ty::FIRE, "Burn Up")
+}
+/// Burn Up and Double Shock fail without their type, and take it from the user.
+pub fn needs_type(b: &mut Battle, a: &Args, t: u8, name: &str) -> Val {
+    if b.has_type(a.target, t) {
         return Val::U;
     }
-    add!(b, "|-fail|{}|move: Burn Up", b.nm(a.target));
+    add!(b, "|-fail|{}|move: {name}", b.nm(a.target));
     b.attr_last_move("[still]");
     Val::Null
 }
 //= 63dfb392 move:burnup.self.onHit
 pub fn burnup_self_hit(b: &mut Battle, a: &Args) -> Val {
+    burn_out(b, a, ty::FIRE, "Burn Up")
+}
+pub fn burn_out(b: &mut Battle, a: &Args, gone: u8, name: &str) -> Val {
     let p = a.target;
     let mut t = Types::default();
-    b.own_types(p).list().iter().for_each(|&x| t.push(if x == ty::FIRE { ty::UNKNOWN } else { x }));
+    b.own_types(p).list().iter().for_each(|&x| t.push(if x == gone { ty::UNKNOWN } else { x }));
     b.set_type(p, t, false);
     let now = b.types(p);
-    add!(b, "|-start|{}|typechange|{}|[from] move: Burn Up", b.nm(p), now.join());
+    add!(b, "|-start|{}|typechange|{}|[from] move: {name}", b.nm(p), now.join());
     Val::U
 }
 //= 56154f27 condition:banefulbunker.onStart
@@ -509,4 +516,39 @@ pub fn fly_invulnerability(b: &mut Battle, a: &Args) -> Val {
     let id = b.m(a.fx.m).id;
     let hits = matches!(id, mv::GUST | mv::TWISTER | mv::SKYUPPERCUT | mv::THUNDER | mv::HURRICANE | mv::SMACKDOWN | mv::THOUSANDARROWS);
     if hits { Val::U } else { Val::F }
+}
+//= d8061cf4 move:bleakwindstorm.onModifyMove +2
+pub fn bleakwindstorm_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if is_poke(a.source) && matches!(b.weather_of(a.source), cn::RAINDANCE | cn::PRIMORDIALSEA) {
+        b.mm(a.fx.m).acc = None;
+    }
+    Val::U
+}
+//= 89527f9c move:blizzard.onModifyMove
+pub fn blizzard_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if matches!(b.effective_weather(), cn::HAIL | cn::SNOWSCAPE) {
+        b.mm(a.fx.m).acc = None;
+    }
+    Val::U
+}
+//= ffe30112 condition:burningbulwark.onTryHit
+pub fn burningbulwark_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let r = super::k::shield_try_hit(b, a);
+    if r == Val::NotFail {
+        bulwark_burn(b, a);
+    }
+    r
+}
+//= 9f8cb1f1 condition:burningbulwark.onHit
+pub fn burningbulwark_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).z_or_max {
+        bulwark_burn(b, a);
+    }
+    Val::U
+}
+fn bulwark_burn(b: &mut Battle, a: &Args) {
+    if b.makes_contact(a.fx.m, a.source) {
+        let m = b.new_move(mv::BURNINGBULWARK);
+        b.try_set_status(a.source, cn::BRN, a.target, b.mfx(m));
+    }
 }
