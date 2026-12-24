@@ -17254,6 +17254,7 @@ self.trigger_emergency_exits();
             // keeps the item (data/moves.ts fling onUpdate, sim/pokemon.ts setItem).
             if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize).filter(|a| a.current_hp == 0 && a.item_id == u16::MAX) {
                 a.item_id = item;
+                a.sync_item();
             }
         }
     }
