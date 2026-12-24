@@ -26506,7 +26506,8 @@ self.trigger_emergency_exits();
                 if k > 0 {
                     let before = self.side(atk_side).active_mon(atk_slot as usize).map_or([0; 7], |a| a.boosts);
                     self.apply_boosts(atk_side, atk_slot, &buf[..k], def_side, def_slot);
-                    self.after_foe_drop(atk_side, atk_slot, before);
+                    // Defiant and Competitive ignore a partner's (`target.isAlly(source)`).
+                    self.after_drop(atk_side, atk_slot, before, atk_side != def_side);
                 }
             }
             _ => {}
