@@ -200,9 +200,7 @@ pub fn type_resist_berry_fires(
     if requires_se {
         // An intact Disguise's onEffectiveness makes typeMod 0 (data/abilities.ts disguise).
         if !breaks_mold
-            && !defender.disguise_busted
-            && defender.effective_ability_id() == data::ability_id::DISGUISE
-            && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+            && defender.intact_shield_forme(battle.moves()[move_id as usize].category)
         {
             return false;
         }
@@ -1384,9 +1382,7 @@ fn hit_is_super_effective(
     ) {
         // disguise onEffectiveness: the hit an intact Disguise takes is neutral
         // (data/abilities.ts disguise; it is breakable).
-        (a, Some(d)) if !d.disguise_busted
-            && d.effective_ability_id() == data::ability_id::DISGUISE
-            && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+        (a, Some(d)) if d.intact_shield_forme(battle.moves()[move_id as usize].category)
             && !a.is_some_and(|a| matches!(
                 a.effective_ability_id(),
                 data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE

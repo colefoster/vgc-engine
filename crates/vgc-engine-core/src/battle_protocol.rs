@@ -990,9 +990,7 @@ impl Battle {
             data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
         );
         if !breaks_mold
-            && !defender.disguise_busted
-            && defender.effective_ability_id() == data::ability_id::DISGUISE
-            && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
+            && defender.intact_shield_forme(self.moves()[move_id as usize].category)
             // hitSub: a Substitute stops it unless the move bypasses or
             // infiltrates (data/abilities.ts disguise onEffectiveness).
             && (defender.substitute_hp() == 0

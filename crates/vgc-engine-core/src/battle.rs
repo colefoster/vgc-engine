@@ -2682,7 +2682,7 @@ impl Battle {
             }))
         }) {
             self.sync_weather_terrain_cache();
-            self.refresh_forecast_formes();
+            self.refresh_weather_formes(false);
         }
         if self.receiver_possible != Some(false) {
             self.faint_events();
@@ -8944,7 +8944,7 @@ self.trigger_emergency_exits();
                         m.sync_ability();
                     }
                     self.sync_weather_terrain_cache();
-                    self.refresh_forecast_formes();
+                    self.refresh_weather_formes(false);
                     if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
                         m.ability_suppressed = saved;
                         m.sync_ability();
@@ -9473,6 +9473,12 @@ self.trigger_emergency_exits();
     /// Re-evaluate Forecast and Flower Gift on every active mon (after any
     /// weather change).
     pub(crate) fn refresh_forecast_formes(&mut self) {
+        self.refresh_weather_formes(true);
+    }
+
+    /// `ice_face`: false when Cloud Nine or Air Lock ended, a change Ice Face's
+    /// onWeatherChange ignores (`sourceEffect.suppressWeather`).
+    fn refresh_weather_formes(&mut self, ice_face: bool) {
         // eachEvent('WeatherChange') runs the actives in speed order
         // (sim/battle.ts eachEvent; Trick Room reverses it).
         // Under ps-rng the field sync's WeatherChange sort, ties shuffled.
@@ -9490,6 +9496,9 @@ self.trigger_emergency_exits();
         for &(side, slot) in &order[..k] {
             self.refresh_forecast(side, slot);
             self.refresh_flower_gift(side, slot);
+            if ice_face {
+                self.refresh_ice_face(side, slot);
+            }
         }
     }
 
@@ -12861,14 +12870,11 @@ self.trigger_emergency_exits();
                 // disguise onDamage (priority 1) takes any Move's damage to 0, ahead of
                 // Sturdy, Endure and Focus Sash; the 0 still prints and the bust waits
                 // for the hit's Update (data/abilities.ts disguise).
-                let disguised = !attacker_breaks_mold
-                    && !defender.disguise_busted
-                    && defender.effective_ability_id() == data::ability_id::DISGUISE
-                    && matches!(defender.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM);
+                let disguised = !attacker_breaks_mold && defender.intact_shield_forme(m.category);
                 if disguised {
                     self.disguise_hit_this_move = true;
                     self.zero_hit_this_move = true;
-                    pmon!(self, "-activate", tside, tslot, "|ability: Disguise");
+                    self.p_shield_forme_line(tside, tslot);
                 }
                 let capped = if disguised { 0 } else {
                     let (def_ability, def_cur, def_max) = (
@@ -16943,11 +16949,7 @@ self.trigger_emergency_exits();
         dmg > 0
             && move_category != 2
             && !ctx.attacker_breaks_mold
-            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| {
-                !d.disguise_busted
-                    && d.effective_ability_id() == data::ability_id::DISGUISE
-                    && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
-            })
+            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|d| d.intact_shield_forme(move_category))
     }
 
     fn check_disguise_negate(
@@ -16967,11 +16969,64 @@ self.trigger_emergency_exits();
 
     /// Disguise's `onUpdate`: forme-change to Busted and take the
     /// `baseMaxhp / 8` chip (data/abilities.ts:1002-1007).
-    fn disguise_bust(&mut self, ctx: &PerTargetContext) {
+    fn disguise_bust(&mut self, ctx: &mut PerTargetContext) {
         self.disguise_bust_at(ctx.tside, ctx.tslot);
+        // The move's later hits land on Eiscue-Noice's stats.
+        if ctx.defender.species_id == data::species_id::EISCUE {
+            if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
+                ctx.defender.species_id = d.species_id;
+                ctx.defender.stats = d.stats;
+                ctx.defender.disguise_busted = true;
+                ctx.per_hit_inv.inputs.defender_stats = d.stats;
+            }
+        }
+    }
+
+    /// The `-activate` line of the Disguise or Ice Face that took a hit.
+    fn p_shield_forme_line(&mut self, side: SideRef, slot: u8) {
+        if self.plog() {
+            let ice = self.side(side).active_mon(slot as usize).is_some_and(|m| m.species_id == data::species_id::EISCUE);
+            pmon!(self, "-activate", side, slot, "|ability: {}", if ice { "Ice Face" } else { "Disguise" });
+        }
+    }
+
+    /// iceface onUpdate: a hit Eiscue becomes Eiscue-Noice for good, with no chip
+    /// (data/abilities.ts iceface).
+    #[inline(never)]
+    fn ice_face_bust(&mut self, side: SideRef, slot: u8) {
+        self.set_forme(side, slot, data::species_id::EISCUENOICE, true);
+        if let Some(d) = self.side_mut(side).active_mon_mut(slot as usize) {
+            d.disguise_busted = true;
+        }
+        self.p_permanent_forme(side, slot, data::species_id::EISCUENOICE);
+    }
+
+    /// iceface onStart / onWeatherChange: snow gives Eiscue-Noice its face back
+    /// (data/abilities.ts iceface).
+    pub(crate) fn refresh_ice_face(&mut self, side: SideRef, slot: u8) {
+        if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.species_id == data::species_id::EISCUENOICE && m.is_alive() && m.effective_ability_id() == data::ability_id::ICEFACE
+        }) || self.effective_weather() != crate::weather::Weather::Snow
+        {
+            return;
+        }
+        pmon!(self, "-activate", side, slot, "|ability: Ice Face");
+        self.set_forme(side, slot, data::species_id::EISCUE, true);
+        if let Some(d) = self.side_mut(side).active_mon_mut(slot as usize) {
+            d.disguise_busted = false;
+        }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_reset_speed(side, slot as usize);
+        }
+        self.p_permanent_forme(side, slot, data::species_id::EISCUE);
     }
 
     fn disguise_bust_at(&mut self, tside: SideRef, tslot: u8) {
+        if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.species_id == data::species_id::EISCUE) {
+            self.ice_face_bust(tside, tslot);
+            return;
+        }
         // Busted-forme slug: totem -> busted-totem, else busted.
         let (chip, busted_id) = {
             let Some(d) = self.side(tside).active_mon(tslot as usize) else { return };
@@ -17692,7 +17747,7 @@ self.trigger_emergency_exits();
         }
         if disguised && self.plog() {
             // disguise onDamage returns 0: the `-damage` still prints.
-            pmon!(self, "-activate", ctx.tside, ctx.tslot, "|ability: Disguise");
+            self.p_shield_forme_line(ctx.tside, ctx.tslot);
             self.p_damage(ctx.tside, ctx.tslot, "");
         }
 

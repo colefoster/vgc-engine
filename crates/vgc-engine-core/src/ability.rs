@@ -946,6 +946,10 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     if ability_id == data::ability_id::FLOWERGIFT && !battle.drag_breaks_mold {
         battle.refresh_flower_gift(side, slot);
     }
+    // iceface onStart: snow already up (data/abilities.ts iceface; breakable).
+    if ability_id == data::ability_id::ICEFACE && !battle.drag_breaks_mold {
+        battle.refresh_ice_face(side, slot);
+    }
     // Shields Down onStart (data/abilities.ts:4240-4252). Its
     // `onSwitchInPriority: -1` puts it after every priority-0 ability in a
     // batched SwitchIn, which runs it after the batch instead.

@@ -2088,6 +2088,22 @@ impl Pokemon {
         self.move_locks = b;
     }
 
+    /// Whether an intact Disguise, or against a Physical hit an intact Ice Face,
+    /// takes the next hit's damage, crit and effectiveness (data/abilities.ts
+    /// disguise, iceface). Both are breakable: the caller checks Mold Breaker.
+    /// <https://bulbapedia.bulbagarden.net/wiki/Ice_Face_(Ability)>.
+    #[inline]
+    pub(crate) fn intact_shield_forme(&self, category: u8) -> bool {
+        if self.disguise_busted {
+            return false;
+        }
+        match self.effective_ability_id() {
+            data::ability_id::DISGUISE => matches!(self.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM),
+            data::ability_id::ICEFACE => category == 0 && self.species_id == data::species_id::EISCUE,
+            _ => false,
+        }
+    }
+
     /// `true` while `VolatileKind::PendingSelfSwitch` is on this mon.
     /// Set by self-switch moves (U-turn etc.); consumed by the engine's
     /// deferred-switch sweep.
