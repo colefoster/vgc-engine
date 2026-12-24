@@ -435,7 +435,10 @@ impl Battle {
         }
         let ok = self.run_event(ev::MODIFY_TYPE, p, target, self.mfx(m), Val::M(m)).truthy()
             && self.run_event(ev::MODIFY_MOVE, p, target, self.mfx(m), Val::M(m)).truthy();
-        if self.m(m).tg != base_tg {
+        if !ok {
+            // Showdown's `move` is false now, so its target differs too, and one is drawn before the move fails.
+            self.random_target(p, Tg::Normal);
+        } else if self.m(m).tg != base_tg {
             target = self.random_target(p, self.m(m).tg);
         }
         if !ok || self.p(p).fainted {

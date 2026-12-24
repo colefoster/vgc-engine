@@ -109,7 +109,10 @@ fn use_move_inner(b: &mut Battle, m: u8, p: P, target: Option<P>, source: Fx) ->
         target = b.random_target(p, b.m(m).tg);
     }
     let ok = b.run_event(ev::MODIFY_MOVE, p, target, b.mfx(m), Val::M(m)).truthy();
-    if b.m(m).tg != base_tg {
+    if !ok {
+        // As in `use_move_inner`: a target is drawn before the move fails.
+        b.random_target(p, Tg::Normal);
+    } else if b.m(m).tg != base_tg {
         target = b.random_target(p, b.m(m).tg);
     }
     if !ok || b.p(p).fainted {
