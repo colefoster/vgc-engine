@@ -6,7 +6,7 @@
 //   acted   it also did something: returned a value, changed a modifier, wrote to the log or changed the battle
 // Showdown's core does some effects itself, by asking for the ability, item or move by name. Those get a pseudo-handler:
 // `ability:levitate.(asked)` and `item:x.(asked)` when hasAbility or hasItem said yes, and `move:x.(worked)` when the move
-// was used and did not fail.
+// was used and did something.
 'use strict';
 
 const TABLES = { Abilities: ['ability', 'abilities', 'abilityCache'], Items: ['item', 'items', 'itemCache'], Moves: ['move', 'moves', 'moveCache'], Conditions: ['condition', 'conditions', 'conditionCache'] };
@@ -15,11 +15,14 @@ const originals = new WeakMap(); // wrapper -> the function Showdown wrote
 const isHandler = (v, key) => typeof v === 'function' && key !== 'constructor' && key !== 'init';
 const isPlain = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
-/** Every handler path in one effect's data. */
+// `onEat() {}` and the like: there to be found, with nothing in it that could have an effect.
+const isEmpty = fn => /^[^{]*\{\s*(?:\/\/[^\n]*\s*)*\}$/.test(`${originals.get(fn) || fn}`);
+
+/** Every handler path in one effect's data, without the empty functions. */
 function paths(data, at = '', depth = 0) {
 	const out = [];
 	for (const [k, v] of Object.entries(data || {})) {
-		if (isHandler(v, k)) out.push(at + k);
+		if (isHandler(v, k)) { if (!isEmpty(v)) out.push(at + k); }
 		else if (Array.isArray(v) && k === 'secondaries') v.forEach(x => out.push(...paths(x, `${at}${k}.`, depth + 1)));
 		else if (isPlain(v) && depth < 4) out.push(...paths(v, `${at}${k}.`, depth + 1));
 	}
@@ -119,7 +122,12 @@ class Recorder {
 			const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === `${pokemon}`);
 			const { id } = battle.dex.moves.get(line ? line.split('|')[3] : move);
 			rec.hit(`move:${id}.(used)`);
-			if (result) rec.hit(`move:${id}.(worked)`);
+			// Some moves that work still return false or null (Future Sight in the older generations, Nature Power), as a
+			// blocked or failed one does. The log tells them apart: something happened, and nothing says that it failed.
+			const lines = battle.log.slice(line ? battle.log.indexOf(line, at) + 1 : at);
+			const failed = lines.some(l => /^\|(-fail|-immune|-miss|-notarget|-activate|-block|cant)\|/.test(l));
+			const worked = result || lines.includes('|-nothing') || !failed && lines.some(l => /^\|(-|move\|)/.test(l));
+			if (worked) rec.hit(`move:${id}.(worked)`);
 			return result;
 		};
 		for (const pokemon of battle.getAllPokemon()) {

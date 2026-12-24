@@ -25,7 +25,9 @@ function wanted(row, pool, names) {
 			if (all.zMoves.includes(move.name)) {
 				const item = dex.items.get(move.isZ);
 				const bases = pool.moves.filter(m => (item.zMoveFrom ? m === item.zMoveFrom : dex.moves.get(m).type === item.zMoveType && dex.moves.get(m).category !== 'Status'));
-				const holders = item.itemUser ? pool.species.filter(s => item.itemUser.some(u => u === s.name)) : pool.species;
+				// Ultra Necrozma is only reached in battle, so its users are the formes it comes from.
+				const users = item.itemUser && item.itemUser.flatMap(u => [u, dex.species.get(u).battleOnly || []].flat());
+				const holders = users ? pool.species.filter(s => users.includes(s.name)) : pool.species;
 				const pairs = holders.map(entry => [entry, bases.filter(b => entry.moves.some(m => pool.moves[m[0]] === b))]).filter(p => p[1].length);
 				if (pairs.length) {
 					makers.push(rng => {
