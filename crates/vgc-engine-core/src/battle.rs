@@ -26351,6 +26351,22 @@ self.trigger_emergency_exits();
             None => (false, 0),
         };
         let atk_mod = if src_mon.effective_item_id() == data::item_id::CHOICESPECS { 6144u32 } else { 0 };
+        // The Ruin abilities on the field, as for any special hit (data/abilities.ts
+        // vesselofruin onAnyModifySpA, beadsofruin onAnyModifySpD).
+        let ruin = self.compute_ruin_flags();
+        let ruined = |m: u32| crate::damage::chain_modify(if m == 0 { 4096 } else { m as u64 }, 3, 4) as u32;
+        let atk_mod = if ruin.vessel && !(src_active && src_mon.effective_ability_id() == data::ability_id::VESSELOFRUIN) {
+            ruined(atk_mod)
+        } else {
+            atk_mod
+        };
+        let def_mod = if ruin.beads
+            && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_ability_id() != data::ability_id::BEADSOFRUIN)
+        {
+            ruined(def_mod)
+        } else {
+            def_mod
+        };
         let wonder_room = self.wonder_room_turns > 0;
         let src_infiltrates = src_mon.effective_ability_id() == data::ability_id::INFILTRATOR;
         let dmg = {
