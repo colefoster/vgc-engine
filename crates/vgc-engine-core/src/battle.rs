@@ -34875,6 +34875,13 @@ self.trigger_emergency_exits();
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };
                 let any_uproar = (0..n_uproar).any(|sl| uproar(self, SideRef::P1, sl) || uproar(self, SideRef::P2, sl));
+                // Under Champions' Trick Room action speeds are negative, so the terrain's
+                // handler, which has none, comes first (data/mods/champions/scripts.ts getActionSpeed).
+                if self.champions && self.trick_room_turns > 0 && veil.is_some() && !any_uproar && grounded
+                    && matches!(self.terrain, crate::terrain::Terrain::Misty)
+                {
+                    return;
+                }
                 // The faster holder's handler stops the event (uproar_ahead_of_sweet_veil).
                 if let Some(h) = veil.filter(|_| !(any_uproar && self.uproar_ahead_of_sweet_veil(actor_side))) {
                     if self.plog() {
