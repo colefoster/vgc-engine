@@ -3084,11 +3084,7 @@ pub(crate) fn on_damaging_hit_parts(
                 // holder. `apply_infatuation` folds in the Destiny Knot mirror
                 // (a Destiny-Knot-holding attacker reflects back onto the
                 // Cute Charm mon).
-                battle.apply_infatuation(attacker_side, attacker_slot, target_side, target_slot);
-                if battle.plog() {
-                    let of = battle.p_ident(target_side, target_slot);
-                    pmon!(battle, "-start", attacker_side, attacker_slot, "|Attract|[from] ability: Cute Charm|[of] {of}");
-                }
+                battle.apply_infatuation(attacker_side, attacker_slot, target_side, target_slot, true);
             }
         }
     }

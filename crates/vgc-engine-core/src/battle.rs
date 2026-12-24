@@ -30166,6 +30166,7 @@ self.trigger_emergency_exits();
         holder_slot: u8,
         src_side: SideRef,
         src_slot: u8,
+        cute_charm: bool,
     ) {
         let src_idx = self.side(src_side).active[src_slot as usize];
         let holder_idx = self.side(holder_side).active[holder_slot as usize];
@@ -30175,19 +30176,32 @@ self.trigger_emergency_exits();
         {
             Some(h) => {
                 h.set_attract(src_side as u8, src_idx);
-                h.item_id == data::item_id::DESTINYKNOT
+                h.effective_item_id() == data::item_id::DESTINYKNOT
             }
             None => return,
         };
-        if !holder_has_knot {
-            return;
-        }
-        // Destiny Knot mirror: reflect onto the infatuator unless it is
-        // already infatuated (PS `if (!source.volatiles['attract'])`).
-        if let Some(s) = self.side_mut(src_side).active_mon_mut(src_slot as usize) {
-            if s.is_alive() && !s.is_attracted() {
-                s.set_attract(holder_side as u8, holder_idx);
+        // attract onStart runs the Attract event before its own line, so the source's comes
+        // first (data/conditions.ts attract; data/items.ts destinyknot onAttract).
+        if holder_has_knot {
+            let mut mirrored = false;
+            if let Some(s) = self.side_mut(src_side).active_mon_mut(src_slot as usize) {
+                if s.is_alive() && !s.is_attracted() {
+                    s.set_attract(holder_side as u8, holder_idx);
+                    mirrored = true;
+                }
             }
+            if mirrored && self.plog() {
+                let of = self.p_ident(holder_side, holder_slot);
+                pmon!(self, "-start", src_side, src_slot, "|Attract|[from] item: Destiny Knot|[of] {of}");
+            }
+        }
+        if cute_charm {
+            if self.plog() {
+                let of = self.p_ident(src_side, src_slot);
+                pmon!(self, "-start", holder_side, holder_slot, "|Attract|[from] ability: Cute Charm|[of] {of}");
+            }
+        } else {
+            pmon!(self, "-start", holder_side, holder_slot, "|Attract");
         }
     }
 
@@ -34691,8 +34705,7 @@ self.trigger_emergency_exits();
                     return;
                 }
                 // Destiny Knot mirror is folded into `apply_infatuation`.
-                self.apply_infatuation(opp, target_slot, actor_side, actor_slot);
-                pmon!(self, "-start", opp, target_slot, "|Attract");
+                self.apply_infatuation(opp, target_slot, actor_side, actor_slot, false);
                 // Mental Herb cures Attract on application (PS onUpdate).
                 crate::item::try_consume_mental_herb(self, opp, target_slot);
             }
