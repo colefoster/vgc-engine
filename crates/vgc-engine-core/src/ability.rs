@@ -1812,7 +1812,7 @@ pub fn on_residual_cures(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut
     // Cures any persistent status at end-of-turn under Rain. Vaporeon /
     // Manaphy / Goodra signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Hydration_(Ability)>.
-    if ability_id == data::ability_id::HYDRATION && matches!(battle.effective_weather(), crate::weather::Weather::Rain) {
+    if ability_id == data::ability_id::HYDRATION && matches!(battle.effective_weather_for(side, slot), crate::weather::Weather::Rain) {
         if let Some(st) = battle.side(side).active_mon(slot as usize).filter(|m| m.status != crate::pokemon::Status::None).map(|m| crate::battle_protocol::status_id(m.status)) {
             pmon!(battle, "-activate", side, slot, "|ability: Hydration");
             pmon!(battle, "-curestatus", side, slot, "|{st}|[msg]");
@@ -2181,7 +2181,7 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
     // 1/8 max HP chip at end of turn while Sun is up. Routed through PS
     // `damage()` → Magic Guard's `onDamage` returns false → MG blocks it.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Solar_Power_(Ability)>.
-    if ability_id == data::ability_id::SOLARPOWER && matches!(battle.effective_weather(), crate::weather::Weather::Sun) {
+    if ability_id == data::ability_id::SOLARPOWER && matches!(battle.effective_weather_for(side, slot), crate::weather::Weather::Sun) {
         battle.ps_damage_event((side, slot));
         let mg = battle
             .side(side)
