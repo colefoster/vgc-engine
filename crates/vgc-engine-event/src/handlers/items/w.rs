@@ -1,6 +1,7 @@
 //! Handlers on items, and on their conditions: W.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 9e28abd8 item:wacanberry.onSourceModifyDamage
 pub fn wacanberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
@@ -86,4 +87,8 @@ pub fn wikiberry_eat_g6(b: &mut Battle, a: &Args) -> Val {
 //= 2fb5ca58 item:wiseglasses.onBasePower
 pub fn wiseglasses_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.mc(a) == Cat::Special { b.chain_modify(4505.0, 4096.0) } else { Val::U }
+}
+//= abd06d65 item:wellspringmask.onBasePower
+pub fn wellspringmask_base_power(b: &mut Battle, a: &Args) -> Val {
+    super::c::mask(b, a, [sp::OGERPONWELLSPRING, sp::OGERPONWELLSPRINGTERA])
 }

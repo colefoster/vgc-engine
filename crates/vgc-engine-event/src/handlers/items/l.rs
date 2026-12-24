@@ -153,3 +153,8 @@ pub fn lustrousorb_base_power_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn lustrousglobe_take(b: &mut Battle, a: &Args) -> Val {
     bound_to(b, a, 484)
 }
+//= f02857f9 item:loadeddice.onModifyMove
+pub fn loadeddice_modify_move(b: &mut Battle, a: &Args) -> Val {
+    b.mm(a.fx.m).props &= !mp::MULTIACCURACY;
+    Val::U
+}
