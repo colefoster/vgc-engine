@@ -21674,8 +21674,9 @@ self.trigger_emergency_exits();
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Scale_Shot_(move)>.
         // battle.boost returns at once for a user at 0 HP (sim/battle.ts boost:
         // `if (!target?.hp) return 0`), e.g. one Innards Out took down.
+        // It also stops once the last foe has fainted (`!target.side.foePokemonLeft()`).
         let user_up = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
-        if m.slug == "scaleshot" && move_hit && user_up {
+        if m.slug == "scaleshot" && move_hit && user_up && !crate::ability::foes_all_down(self, actor_side) {
             // After the whole hit step (sim/battle-actions.ts:520).
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::SELF_BOOST);
@@ -21694,7 +21695,7 @@ self.trigger_emergency_exits();
         // move; the user drops its own Def by 1 after hitting. White Herb /
         // Eject Pack react to the drop exactly as for Scale Shot.
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Clanging_Scales_(move)>.
-        if m.slug == "clangingscales" && move_hit && user_up {
+        if m.slug == "clangingscales" && move_hit && user_up && !crate::ability::foes_all_down(self, actor_side) {
             // After the whole hit step (sim/battle-actions.ts:520).
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::SELF_BOOST);
