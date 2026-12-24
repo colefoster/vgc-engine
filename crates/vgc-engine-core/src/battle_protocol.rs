@@ -1992,10 +1992,7 @@ impl Battle {
             self.p_res(27, 7, None);
             let t = terrain_end_name(self.terrain);
             self.p_push(format!("|-fieldend|{t}"));
-            // clearTerrain's TerrainChange event (sim/field.ts): Mimicry.
-            let terrain = std::mem::replace(&mut self.terrain, crate::terrain::Terrain::None);
-            self.apply_mimicry_all(true);
-            self.terrain = terrain;
+            // clearTerrain's TerrainChange (Mimicry, Quark Drive) follows in `eot_terrain`.
         }
     }
 

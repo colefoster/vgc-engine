@@ -2325,10 +2325,9 @@ impl Battle {
         self.cached_weather = self.recompute_effective_weather();
         let old_terrain = self.cached_terrain;
         self.cached_terrain = self.recompute_effective_terrain();
-        // Mimicry's onTerrainChange (data/abilities.ts mimicry).
-        if old_terrain != self.cached_terrain {
-            self.apply_mimicry_all(seeds);
-        }
+        // The order eachEvent('TerrainChange') ran the actives in, its ties shuffled.
+        #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+        let mut terrain_order = None;
         // PS field.setWeather / clearWeather / setTerrain / clearTerrain
         // each end with eachEvent('WeatherChange' / 'TerrainChange')
         // (sim/field.ts:87, :97, :155, :165): a speed sort of the living
@@ -2341,17 +2340,21 @@ impl Battle {
                     self.ps_weather_change_order = self.ps_field_change_ties(in_hit);
                 }
                 if t != self.terrain {
-                    let _ = self.ps_field_change_ties(in_hit);
+                    terrain_order = Some(self.ps_field_change_ties(in_hit));
                 }
                 self.ps_field_seen = Some((self.weather, self.terrain));
             }
+        }
+        // Mimicry's onTerrainChange (data/abilities.ts mimicry).
+        if old_terrain != self.cached_terrain {
+            self.apply_mimicry_all(seeds, terrain_order);
         }
     }
 
     /// clearTerrain / setTerrain's eachEvent('TerrainChange'): every active's
     /// Mimicry and terrain seed, mon by mon in Speed order (sim/field.ts,
     /// sim/battle.ts eachEvent; data/items.ts electricseed et al.).
-    pub(crate) fn apply_mimicry_all(&mut self, seeds: bool) {
+    pub(crate) fn apply_mimicry_all(&mut self, seeds: bool, drawn: Option<([u8; 4], u8)>) {
         let mut v = [(0i64, SideRef::P1, 0u8); 4];
         let mut k = 0;
         for side in [SideRef::P1, SideRef::P2] {
@@ -2363,6 +2366,12 @@ impl Battle {
             }
         }
         v[..k].sort_by(|a, b| b.0.cmp(&a.0));
+        if let Some((order, n)) = drawn {
+            k = n as usize;
+            for (x, &o) in v.iter_mut().zip(&order[..k]) {
+                *x = (0, if o >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, o & 15);
+            }
+        }
         for &(_, side, slot) in &v[..k] {
             self.apply_mimicry(side, slot);
             // quarkdrive onTerrainChange (data/abilities.ts), ahead of the mon's seed.
