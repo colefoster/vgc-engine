@@ -215,6 +215,9 @@ pub struct Pokemon {
     pub last_move_base: u16,
     pub last_move_z: bool,
     pub last_move_used: u16,
+    /// `lastMoveUsed.type`, which the move's use may change, and that active move's number.
+    pub last_used_ty: u8,
+    pub last_used_m: u8,
     pub last_move_target_loc: i8,
     pub move_this_turn: u16,
     pub move_this_turn_result: Tri,

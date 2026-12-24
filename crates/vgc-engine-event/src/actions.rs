@@ -348,11 +348,20 @@ impl Battle {
         self.pm(p).move_this_turn_result = Tri::U;
         let held = self.hold(m);
         let r = self.use_move_inner(m, p, target, source);
+        if self.p(p).last_used_m == m {
+            self.pm(p).last_used_ty = self.m(m).ty;
+        }
         self.held = held;
         if self.p(p).move_this_turn_result == Tri::U {
             self.pm(p).move_this_turn_result = r.into();
         }
         r
+    }
+    /// `pokemon.lastMoveUsed = move`.
+    pub fn set_last_used(&mut self, p: P, m: u8) {
+        let (id, ty) = (self.m(m).id, self.m(m).ty);
+        let k = self.pm(p);
+        (k.last_move_used, k.last_used_ty, k.last_used_m) = (id, ty, m);
     }
     pub fn base_use_move_inner(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
         let power = std::mem::take(&mut self.power);
@@ -365,7 +374,7 @@ impl Battle {
             source = Fx::NONE;
         }
         let base_id = self.m(m).id;
-        self.pm(p).last_move_used = base_id;
+        self.set_last_used(p, m);
         let by = if source.m != NOMV { self.m(source.m).props } else { 0 };
         if power != Power::None || by & (mp::IS_Z | mp::IS_MAX) != 0 {
             let t = target.unwrap_or(NONE);

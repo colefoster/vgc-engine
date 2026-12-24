@@ -214,6 +214,9 @@ pub struct Battle {
     pub active_pokemon: P,
     pub active_target: P,
     pub last_move: u16,
+    /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
+    pub last_move_base: u16,
+    pub last_move_z: bool,
     pub last_successful_move: u16,
     pub effect_order: u32,
     pub serial: u32,
@@ -1245,7 +1248,10 @@ impl Battle {
     pub fn clear_active_move(&mut self, failed: bool) {
         if self.active_move != NOMV {
             if !failed {
-                self.last_move = self.m(self.active_move).id;
+                let k = *self.m(self.active_move);
+                self.last_move = k.id;
+                self.last_move_base = k.base_move;
+                self.last_move_z = k.is(crate::dex::mp::IS_Z);
             }
             self.set_active_move(NOMV, NONE, NONE);
         }

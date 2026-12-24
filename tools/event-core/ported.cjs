@@ -6,8 +6,8 @@
 //   node tools/event-core/ported.cjs triage|show|handlers|replay ...       as in tools/allgens/README.md
 //   node tools/event-core/ported.cjs list gen5singles                      what is still left out
 //
-// Mega Stones, Primal Orbs and Z-Crystals stay out, and Showdown is told that nobody can Dynamax, until the core has them.
-// --all-mechanics leaves them in. A wanted effect that is not ported is an error.
+// --no-mechanics leaves out Mega Stones, Primal Orbs and Z-Crystals, and tells Showdown that nobody can Dynamax.
+// A wanted effect that is not ported is an error.
 'use strict';
 const { execFileSync, spawnSync } = require('child_process');
 const fs = require('fs');
@@ -19,7 +19,7 @@ const MAIN = process.env.ALLGENS_CACHE || path.join(ROOT, '.cache/allgens');
 const CACHE = path.join(ROOT, '.cache/ported');
 const argv = process.argv.slice(2);
 const has = f => { const i = argv.indexOf(f); if (i >= 0) argv.splice(i, 1); return i >= 0; };
-const mechanics = has('--all-mechanics');
+const mechanics = !has('--no-mechanics');
 const env = { ...process.env, ALLGENS_CACHE: CACHE };
 if (!mechanics) env.NODE_OPTIONS = `${process.env.NODE_OPTIONS || ''} --require ${path.join(__dirname, 'no-dynamax.cjs')}`;
 const allgens = args => {
@@ -78,9 +78,12 @@ function checker(g) {
 const toID = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 function filter(row) {
-	const file = fs.readdirSync(MAIN).find(f => f.startsWith(`pool-${row}-`));
-	if (!file) throw new Error(`no pool for ${row}; run allgens.js pool ${row} first`);
-	const pool = JSON.parse(fs.readFileSync(path.join(MAIN, file)));
+	// The scorer's own loader names the file, so that a changed scorer can't pick up an unfiltered pool.
+	process.env.ALLGENS_CACHE = MAIN;
+	const { file: poolFile, loadPool } = require('../allgens/lib/pool.js');
+	const r = require('../allgens/lib/rows.js').loadRow(row);
+	const { sha, ...pool } = loadPool(r);
+	const file = path.basename(poolFile(r));
 	const missing = checker(+/^gen(\d)/.exec(row)[1]);
 	const left = { moves: [], abilities: [], items: [] };
 	const ok = {};
