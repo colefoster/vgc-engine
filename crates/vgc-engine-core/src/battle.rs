@@ -29670,15 +29670,7 @@ self.trigger_emergency_exits();
                 if self.plog() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.substitute_hp() > 0) {
                     pmon!(self, "-start", actor_side, actor_slot, "|Substitute");
                 }
-                // substitute condition onStart ends a partial trap.
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
-                    a.substitute_hp() > 0 && a.volatiles.has(crate::pokemon::VolatileKind::PartialTrap)
-                }) {
-                    self.p_trap_end(actor_side, actor_slot, "|[silent]");
-                    if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                        a.volatiles.remove(crate::pokemon::VolatileKind::PartialTrap);
-                    }
-                }
+                self.end_trap_behind_substitute(actor_side, actor_slot);
                 if self.plog() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.substitute_hp() > 0) {
                     self.p_direct_damage(actor_side, actor_slot, "");
                 }
@@ -33015,6 +33007,9 @@ self.trigger_emergency_exits();
                 }
                 if self.plog() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.pending_switch_sheds_tail()) {
                     pmon!(self, "-start", actor_side, actor_slot, "|Substitute|[from] move: Shed Tail");
+                }
+                self.end_trap_behind_substitute(actor_side, actor_slot);
+                if self.plog() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.pending_switch_sheds_tail()) {
                     self.p_direct_damage(actor_side, actor_slot, "");
                 }
             }
