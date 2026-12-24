@@ -8,7 +8,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
-const { PIN, PS_DIR } = require('./lib/ps.js');
+const { checkDist, DIST_SHA, PIN, PS_DIR } = require('./lib/ps.js');
 const { ROWS, REPO, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { runGames } = require('./lib/batch.js');
@@ -16,6 +16,7 @@ const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const ledger = require('./lib/ledger.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
+const { toolVersion } = require('./lib/version.js');
 const { gameOptions, wanted } = require('./lib/want.js');
 
 const HELP = `node tools/allgens/allgens.js <command>
@@ -138,7 +139,7 @@ const commands = {
 		}
 		heavy(where === 'mac' && rows.length * parts.length * count > 2000);
 		const opened = rows.flatMap(row => parts.map(p => ledger.open({
-			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), showdown: PIN, engine: engine.commit + (engine.dirty ? '-dirty' : ''),
+			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), showdown: PIN, dist: DIST_SHA, version: toolVersion(), engine: engine.commit + (engine.dirty ? '-dirty' : ''),
 			engineSha: engine.sha256.slice(0, 12), tool: git(REPO, 'rev-parse', '--short=12', 'HEAD') + (toolDirty ? '-dirty' : ''), pool: loadPool(loadRow(row)).sha,
 		})));
 		if (where === 'unraid') runOnUnraid(opened, engine, jobs);
@@ -233,14 +234,15 @@ const commands = {
 	},
 
 	async replay() {
+		const wanted = flag('engine');
 		const [, id, n] = argv;
-		const engine = findEngine(flag('engine'), 'mac');
 		// Only games that were played: a final's must not be seen before its batch takes them.
 		const known = ledger.markRead(id);
 		const saved = path.join(batchDir(id || ''), 'summary.json');
 		if (!known && !(id && fs.existsSync(saved))) throw new Error(`no batch ${id}`);
 		const b = known ? { ...known, prefix: ledger.prefix(known), options: { part: known.part } } : readJson(saved);
 		if (!(+n >= b.from && +n < b.from + b.count)) throw new Error(`${id} has games ${b.from}..${b.from + b.count - 1}, not ${n}`);
+		const engine = findEngine(wanted, 'mac');
 		const { playGame } = require('./lib/play.js');
 		const row = loadRow(b.row);
 		const pool = prepare(row, loadPool(row));
@@ -463,6 +465,7 @@ function runOnUnraid(opened, engine, jobs) {
 (async () => {
 	const command = commands[argv[0] || 'help'];
 	if (!command) throw new Error(`no command ${argv[0]}\n\n${HELP}`);
+	checkDist();
 	await command();
 })().catch(e => {
 	console.error(e.message);
