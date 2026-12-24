@@ -959,6 +959,9 @@ impl Battle {
         self.p_faint_messages();
         let last = self.protocol.log().and_then(|l| l.last_faint).map(|s| if s == 0 { SideRef::P1 } else { SideRef::P2 });
         self.p_check_win(last);
+        if self.protocol.log_mut().is_some_and(|l| std::mem::take(&mut l.status_loop) && l.ended) {
+            self.attract_update_past_end();
+        }
     }
 
     /// PS `checkWin` (sim/battle.ts:2611): a side with nothing left loses;
@@ -1294,7 +1297,12 @@ impl Battle {
                 self.p_key_restore(saved);
             }
         }
-        if self.protocol.log().is_some_and(|l| l.ended) {
+        // A move that hit nobody (Self-Destruct on Ghosts) never reached the loop's Update.
+        #[cfg(feature = "ps-rng")]
+        let looped = !self.rng.is_ps() || self.ps_loop_hits > 0;
+        #[cfg(not(feature = "ps-rng"))]
+        let looped = true;
+        if looped && self.protocol.log().is_some_and(|l| l.ended) {
             self.attract_update_past_end();
         }
     }

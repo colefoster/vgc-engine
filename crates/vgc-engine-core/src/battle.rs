@@ -18271,6 +18271,10 @@ self.trigger_emergency_exits();
                     && self.force_switch_flags.iter().flatten().any(|&f| f)))
         {
             self.ps_loop_hits = 1;
+            // Its closing Update follows a win its user's own faint gave (Curse, Memento).
+            if let Some(l) = self.protocol.log_mut() {
+                l.status_loop = true;
+            }
             if self.ps_inline_hit_updates {
                 self.ps_hit_update();
                 // Substitute's cost: the first Update eats, before the loop's closing one draws.
