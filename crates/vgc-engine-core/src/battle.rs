@@ -14672,7 +14672,10 @@ self.trigger_emergency_exits();
                 let mut steely = 0u8;
                 for s in 0..n {
                     if let Some(mon) = self.side(actor_side).active_mon(s) {
-                        if !mon.is_alive() {
+                        // An ally this same spread move just knocked out still
+                        // boosted it: every target's damage comes before any is
+                        // dealt (sim/battle-actions.ts spreadMoveHit).
+                        if !mon.is_alive() && !(is_spread && targets.iter().any(|&t| t == (actor_side, s as u8))) {
                             continue;
                         }
                         let ab = mon.effective_ability_id();
