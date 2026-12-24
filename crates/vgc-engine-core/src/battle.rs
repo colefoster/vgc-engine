@@ -25050,6 +25050,7 @@ self.trigger_emergency_exits();
     /// remain.
     #[allow(clippy::too_many_arguments)]
     fn spread_status_gate(&mut self, us: SideRef, usl: u8, m: &data::MoveDef, move_id: u16, tgts: &[(SideRef, u8)], hit: &mut [bool], pending_kind: &[[u8; 2]; 2], will_act: bool) {
+        let mut bounced = false;
         let (user_noguard, user_acc, breaks, prankster) = self.side(us).active_mon(usl as usize).map_or((false, 0, false, false), |a| {
             (
                 a.effective_ability_id() == data::ability_id::NOGUARD,
@@ -25115,6 +25116,7 @@ self.trigger_emergency_exits();
                     // source, which for a spread move means all the holder's foes. This
                     // target drops out; the source's other targets carry on.
                     hit[i] = false;
+                    bounced = true;
                     if self.plog() {
                         let holder = self.p_ident(ts, tsl);
                         let at = self.p_ident(us, usl);
@@ -25178,6 +25180,11 @@ self.trigger_emergency_exits();
                 }
                 pmon!(self, "-immune", ts, tsl);
             }
+        }
+        // Magic Bounce's onTryHit returns null, a failure once nobody is left
+        // (sim/battle-actions.ts hitStepTryHitEvent).
+        if bounced && !hit.iter().any(|&h| h) {
+            self.status_try_hit_absorbed = true;
         }
         let (mut any_rolled, mut any_hit) = (false, false);
         for (i, &(ts, tsl)) in tgts.iter().enumerate() {
