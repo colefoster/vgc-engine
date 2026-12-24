@@ -740,7 +740,9 @@ fn build(v: &Value) -> Dex {
     // `{id: 'confused', effectType: 'Move'}` and `{id: 'strugglerecoil'}`, written inline in Showdown.
     conds[cn::CONFUSED as usize].et = Et::Move;
     conds[cn::STRUGGLERECOIL as usize].et = Et::None;
-    let moves = table(&v["moves"], &mv::NAMES, |id, x| l.mv(x, id));
+    let mut moves = table(&v["moves"], &mv::NAMES, |id, x| l.mv(x, id));
+    // Recharge and bare damage have no target type. Nothing tells `undefined` from this one in the target functions.
+    moves[mv::NONE as usize].tg = Tg::AllAdjacentFoes;
     let rules = table(&v["rules"], &ru::NAMES, |id, x| l.eff(x, &format!("rule:{id}"), Et::Rule, &[]));
     let abil = index(&ab::NAMES);
     let species = table(&v["species"], &sp::NAMES, |id, x| {
