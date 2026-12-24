@@ -391,7 +391,7 @@ fn try_move_hit(b: &mut Battle, targets: &Mons, p: P, m: u8) -> Val {
                 }
                 damage = Val::N(d.n0());
                 if i == 0 {
-                    b.mm(m).damage = Some(d.n0() as u16);
+                    b.mm(m).damage = Some(d.n0() as i32);
                 }
                 i += 1;
                 if b.p(t).sub_fainted {

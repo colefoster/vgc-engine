@@ -66,7 +66,7 @@ fn bide_hit(b: &mut Battle, damage: i32) -> u8 {
     let m = b.new_move(mv::BIDE);
     let k = b.mm(m);
     k.main = Main::default();
-    k.damage = Some(damage as u16);
+    k.damage = Some(damage);
     m
 }
 //= 4d0cdbbe condition:bide.onBeforeMove

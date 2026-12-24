@@ -640,6 +640,10 @@ impl Battle {
         self.pm(t).ability = a;
         self.pm(p).ability_state = self.init_state(b, p);
         self.pm(t).ability_state = self.init_state(a, t);
+        self.pm(p).volatile_staleness = 0;
+        if !self.is_ally(p, t) {
+            self.pm(t).volatile_staleness = 2;
+        }
         self.touch();
         if self.gen_ > 3 {
             self.single(ev::START, pre::ON, Eff::ab(a), self.aref(t), t, NONE, Fx::NONE, Val::U);

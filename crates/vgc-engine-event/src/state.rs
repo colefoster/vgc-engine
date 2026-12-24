@@ -262,6 +262,7 @@ pub struct Pokemon {
     /// The set's species and ability, which a forme change that ends with fainting goes back to.
     pub set_species: u16,
     pub set_ability: u16,
+    pub set_item: u16,
     pub forme_regression: bool,
     /// `canMegaEvo`: the forme, or 0.
     pub can_mega: u16,
@@ -507,11 +508,11 @@ pub struct ActiveMove {
     pub status_roll: u16,
     /// The hit of Future Sight or Doom Desire two turns later: the move without its functions (`moveData`).
     pub delayed: bool,
-    /// `damage` given on the move object itself: Bide's and, in gens 2-4, Future Sight's, worked out when the move was used.
-    pub damage: Option<u16>,
     /// `isZOrMaxPowered` and `baseMove`.
     pub z_or_max: bool,
     pub base_move: u16,
+    /// `damage` given on the move object itself (Bide, Future Sight).
+    pub damage: Option<i32>,
     pub hit: u8,
     pub last_hit: bool,
     pub total_damage: i32,
@@ -560,9 +561,9 @@ impl ActiveMove {
             crash_damage: false,
             status_roll: 0,
             delayed: false,
-            damage: None,
             z_or_max: false,
             base_move: 0,
+            damage: None,
             hit: 0,
             last_hit: false,
             total_damage: 0,

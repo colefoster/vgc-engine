@@ -135,4 +135,3 @@ pub fn taunt_disable_move(b: &mut Battle, a: &Args) -> Val {
 pub fn assaultvest_modify_spd(b: &mut Battle, _: &Args) -> Val {
     b.chain_modify(1.5, 1.0)
 }
-

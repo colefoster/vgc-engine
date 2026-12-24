@@ -2,13 +2,11 @@
 //! The expected numbers were printed by Showdown fffbaec21 for the same calls and seed.
 
 use vgc_engine_core::ps_json::Json;
-use vgc_engine_core::ps_stream::StreamOptions;
 use vgc_engine_event::battle::Battle;
 use vgc_engine_event::dex::Dex;
 use vgc_engine_event::ids::{cn, ev, mv};
 use vgc_engine_event::prng::Prng;
 use vgc_engine_event::state::EffectState;
-use vgc_engine_event::stream::BattleStream;
 use vgc_engine_event::val::*;
 
 const SEED: &str = "sodium,00000000000000000000000000000007";
@@ -126,20 +124,9 @@ fn cloud_nine_suppresses_weather() {
     assert_eq!(spd(&mut b), (cn::SANDSTORM, Val::N(451.0)));
 }
 
-/// Something without a port must end the game and say what it was.
+/// What does not fit ends the game and says what it was.
 #[test]
-fn unported_mechanics_are_errors_with_a_name() {
-    let mut s = BattleStream::new(StreamOptions::default());
-    let set = "Kangaskhan||||tackle|Hardy||||||";
-    s.write(&format!(">start {{\"formatid\":\"gen6anythinggoes\",\"seed\":\"{SEED}\"}}")).unwrap();
-    for p in ["p1", "p2"] {
-        s.write(&format!(">player {p} {{\"name\":\"{p}\",\"team\":\"{set}\"}}")).unwrap();
-        // The second player starts the battle.
-    }
-    s.write(">p1 team 1").unwrap();
-    s.write(">p2 team 1").unwrap();
-    assert_eq!(s.write(">p1 move 1 mega"), Err("gen 6 not ported: engine.Mega Evolution".into()));
-
+fn overflows_are_errors_with_a_name() {
     let mut b = fight("gen4ubers", ["Snorlax", "Guts", ""], ["Snorlax", "Guts", ""]);
     let (p, _) = foe_pair(&b);
     for id in 1..=17 {

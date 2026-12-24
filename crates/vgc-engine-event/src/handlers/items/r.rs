@@ -5,11 +5,11 @@ use crate::ids::sp;
 
 //= 8b2d8593 item:rawstberry.onUpdate
 pub fn rawstberry_update(b: &mut Battle, a: &Args) -> Val {
-    eat_for(b, a, cn::BRN)
+    eat_for_status(b, a, &[cn::BRN])
 }
 //= 0b8661e8 item:rawstberry.onEat
 pub fn rawstberry_eat(b: &mut Battle, a: &Args) -> Val {
-    cure_if(b, a, cn::BRN)
+    cure_of_status(b, a, &[cn::BRN])
 }
 //= 24a0c4cb item:redorb.onSwitchIn
 pub fn redorb_switch_in(b: &mut Battle, a: &Args) -> Val {

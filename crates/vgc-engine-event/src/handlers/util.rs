@@ -309,3 +309,16 @@ pub fn charge(b: &mut Battle, a: &Args) -> Val {
     b.add_volatile(a.target, cn::TWOTURNMOVE, a.source, Fx::NONE);
     Val::Null
 }
+/// Status berries: `onUpdate` and `onEat`.
+pub fn eat_for_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
+    if l.contains(&b.p(a.target).status) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+pub fn cure_of_status(b: &mut Battle, a: &Args, l: &[u16]) -> Val {
+    if l.contains(&b.p(a.target).status) {
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}

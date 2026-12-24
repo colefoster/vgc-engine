@@ -105,6 +105,57 @@ pub fn confusion_before_move_g8(b: &mut Battle, a: &Args) -> Val {
     b.damage(d, p, p, Fx::of(Eff::cn(cn::CONFUSED)));
     Val::F
 }
+//= 05865906 condition:confusion.onBeforeMove
+pub fn confusion_before_move_g2(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let s = b.stm();
+    s.d[0] -= 1;
+    if s.d[0] == 0 {
+        b.remove_volatile(p, cn::CONFUSION);
+        return Val::U;
+    }
+    add!(b, "|-activate|{}|confusion", b.nm(p));
+    if b.random_chance(1.0, 2) {
+        return Val::U;
+    }
+    let k = *b.m(a.fx.m);
+    let boom = b.md(k.id).selfdestruct != crate::dex::SelfDestruct::No;
+    let m = b.new_move(mv::NONE);
+    let x = b.mm(m);
+    x.bp = 40;
+    x.ty = ty::UNKNOWN;
+    x.base_move = k.ty as u16;
+    x.cat = Cat::Physical;
+    x.will_crit = Some(false);
+    x.props |= mp::NO_DAMAGE_VARIANCE;
+    if boom {
+        x.status_roll = crate::gens::gen2::SELFDESTRUCT_CONFUSED;
+    }
+    let d = b.get_damage(p, p, m, false).n0();
+    b.direct_damage(d, NONE, NONE, Fx::NONE);
+    Val::F
+}
+//= 6677051c condition:confusion.onBeforeMove
+pub fn confusion_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let s = b.stm();
+    s.d[0] -= 1;
+    if s.d[0] == 0 {
+        b.remove_volatile(p, cn::CONFUSION);
+        return Val::U;
+    }
+    add!(b, "|-activate|{}|confusion", b.nm(p));
+    if b.random_chance(128.0, 256) {
+        return Val::U;
+    }
+    let (atk, def) = (b.get_stat(p, ATK, false, false), b.get_stat(p, DEF, false, false));
+    let lv = (2.0 * b.p(p).level as f64 / 5.0).floor() + 2.0;
+    b.direct_damage(((lv * atk * 40.0 / def).floor() / 50.0).floor() + 2.0, p, a.source, Fx::NONE);
+    for v in [cn::BIDE, cn::TWOTURNMOVE, cn::INVULNERABILITY, cn::PARTIALTRAPPINGLOCK, cn::LOCKEDMOVE] {
+        b.remove_volatile(p, v);
+    }
+    Val::F
+}
 //= 9dc1e654 condition:confusion.onEnd
 pub fn confusion_end(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-end|{}|confusion", b.nm(a.target));
@@ -122,11 +173,37 @@ pub fn confusion_start(b: &mut Battle, a: &Args) -> Val {
     b.stm().d[0] = b.prng.range(min, 6) as i16;
     Val::U
 }
+//= 0cce97d7 condition:confusion.onStart
+//= cf884b4e condition:confusion.onStart
+pub fn confusion_start_g2(b: &mut Battle, a: &Args) -> Val {
+    let tail = if a.fx.e == Eff::cn(cn::LOCKEDMOVE) { "|[silent]" } else { "" };
+    add!(b, "|-start|{}|confusion{tail}", b.nm(a.target));
+    b.stm().d[0] = if a.fx.e == Eff::it(it::BERSERKGENE) { 256 } else { b.prng.range(2, 6) as i16 };
+    Val::U
+}
+//= eb0090b7 condition:fakepartiallytrapped.onDisableMove
+pub fn fakepartiallytrapped_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
+    b.pm(a.target).maybe_locked = true;
+    Val::U
+}
 //= 60300f60 condition:flinch.onBeforeMove
 pub fn flinch_before_move(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|cant|{}|flinch", b.nm(a.target));
     b.run_event(ev::FLINCH, a.target, NONE, Fx::NONE, Val::U);
     Val::F
+}
+//= f194fdfa condition:flinch.onBeforeMove
+pub fn flinch_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    if !b.run_event(ev::FLINCH, a.target, NONE, Fx::NONE, Val::U).truthy() {
+        return Val::U;
+    }
+    add!(b, "|cant|{}|flinch", b.nm(a.target));
+    Val::F
+}
+//= e64ef33b condition:flinch.onStart
+pub fn flinch_start_g1(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::MUSTRECHARGE);
+    Val::U
 }
 //= b3e350ef condition:futuremove.onEnd
 pub fn futuremove_end(b: &mut Battle, a: &Args) -> Val {
@@ -149,7 +226,7 @@ pub fn futuremove_end(b: &mut Battle, a: &Args) -> Val {
     if old {
         k.bp = 0;
         k.ty = ty::UNKNOWN;
-        k.damage = Some(s.d[1] as u16);
+        k.damage = Some(s.d[1] as i32);
     }
     if b.gen_ >= 6 && b.has_ability(p, ab::INFILTRATOR) {
         b.mm(m).infiltrates = true;
@@ -219,9 +296,28 @@ pub fn healreplacement_switch_in(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 4ad00b7e condition:invulnerability.onInvulnerability
+pub fn invulnerability_g1(b: &mut Battle, a: &Args) -> Val {
+    if a.target == a.source || matches!(b.m(a.fx.m).id, mv::SWIFT | mv::TRANSFORM) {
+        return Val::T;
+    }
+    add!(b, "|-message|The foe {} can't be hit while invulnerable!", b.nick(a.target));
+    Val::F
+}
+//= d9ab2214 condition:lockedmove.durationCallback
+pub fn lockedmove_duration_g2(b: &mut Battle, _: &Args) -> Val {
+    Val::N(b.prng.range(2, 4) as f64)
+}
 //= c457f770 condition:lockedmove.onAfterMove
 pub fn lockedmove_after_move(b: &mut Battle, a: &Args) -> Val {
     if b.st().duration == 1 {
+        b.remove_volatile(a.target, cn::LOCKEDMOVE);
+    }
+    Val::U
+}
+//= e2e5d8a5 condition:lockedmove.onAfterMove
+pub fn lockedmove_after_move_g1(b: &mut Battle, a: &Args) -> Val {
+    if b.st().d[0] <= 0 {
         b.remove_volatile(a.target, cn::LOCKEDMOVE);
     }
     Val::U
@@ -233,14 +329,34 @@ pub fn lockedmove_end(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 796f81e4 condition:lockedmove.onEnd
+pub fn lockedmove_end_g2(b: &mut Battle, a: &Args) -> Val {
+    b.delete_vol(a.target, cn::CONFUSION);
+    if b.sides[b.p(a.target).side as usize].conds.get(cn::SAFEGUARD).is_none() {
+        b.add_volatile(a.target, cn::CONFUSION, NONE, Fx::NONE);
+    }
+    Val::U
+}
 //= af434ebf condition:lockedmove.onLockMove
 pub fn lockedmove_lock_move(b: &mut Battle, a: &Args) -> Val {
     if b.has_vol(a.target, cn::DYNAMAX) { Val::U } else { Val::E(Eff::mv(b.st().mv)) }
+}
+//= 97700501 condition:lockedmove.onMoveAborted
+pub fn lockedmove_move_aborted_g2(b: &mut Battle, a: &Args) -> Val {
+    b.delete_vol(a.target, cn::LOCKEDMOVE);
+    Val::U
 }
 //= 46e3d900 condition:lockedmove.onResidual
 pub fn lockedmove_residual(b: &mut Battle, a: &Args) -> Val {
     b.stm().d[0] -= 1;
     if b.p(a.target).status == cn::SLP {
+        b.delete_vol(a.target, cn::LOCKEDMOVE);
+    }
+    Val::U
+}
+//= 5815455e condition:lockedmove.onResidual
+pub fn lockedmove_residual_g2(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).last_move == mv::STRUGGLE || b.p(a.target).status == cn::SLP {
         b.delete_vol(a.target, cn::LOCKEDMOVE);
     }
     Val::U
@@ -259,6 +375,29 @@ pub fn lockedmove_start(b: &mut Battle, a: &Args) -> Val {
     let s = b.stm();
     s.d[0] = n;
     s.mv = a.fx.e.id();
+    Val::U
+}
+//= 360b945f condition:lockedmove.onStart
+pub fn lockedmove_start_g2(b: &mut Battle, a: &Args) -> Val {
+    b.stm().mv = a.fx.e.id();
+    Val::U
+}
+//= c120400d condition:lockedmove.onStart
+/// `d[0]`: time; `d[1]`: accuracy.
+pub fn lockedmove_start_g1(b: &mut Battle, a: &Args) -> Val {
+    let n = b.prng.range(2, 4) as i16;
+    let s = b.stm();
+    s.mv = a.fx.e.id();
+    s.d = [n, 255, 0, 0];
+    Val::U
+}
+//= 53dd0a44 condition:mustrecharge.onAfterMove
+pub fn mustrecharge_after_move_g1(b: &mut Battle, a: &Args) -> Val {
+    if a.source != NONE && b.p(a.source).hp == 0 {
+        b.delete_vol(a.target, cn::MUSTRECHARGE);
+        return Val::U;
+    }
+    add!(b, "|-mustrecharge|{}", b.nm(a.target));
     Val::U
 }
 //= ca66a080 condition:mustrecharge.onBeforeMove
@@ -299,6 +438,27 @@ fn bind(b: &mut Battle, a: &Args, band: i16, bare: i16) -> Val {
     b.stm().d[0] = if b.has_item(a.source, it::BINDINGBAND) { band } else { bare };
     Val::U
 }
+//= 2cf7dc06 condition:partiallytrapped.durationCallback
+pub fn partiallytrapped_duration_g2(b: &mut Battle, _: &Args) -> Val {
+    Val::N(b.prng.range(3, 6) as f64)
+}
+//= 32947a71 condition:partiallytrapped.onAccuracy
+pub fn partiallytrapped_accuracy_g1(b: &mut Battle, a: &Args) -> Val {
+    if a.source == b.st().source { Val::T } else { Val::U }
+}
+//= 90b5846c condition:partiallytrapped.onBeforeMove
+pub fn partiallytrapped_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|cant|{}|partiallytrapped", b.nm(a.target));
+    Val::F
+}
+//= 20cfb6de condition:partiallytrapped.onDisableMove
+/// `d[0]`: maybeLocked.
+pub fn partiallytrapped_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
+    if b.st().d[0] != 0 {
+        b.pm(a.target).maybe_locked = true;
+    }
+    Val::U
+}
 //= da94d8db condition:partiallytrapped.onEnd
 pub fn partiallytrapped_end(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-end|{}|{}|[partiallytrapped]", b.nm(a.target), b.name(b.st().source_effect));
@@ -320,6 +480,11 @@ pub fn partiallytrapped_residual(b: &mut Battle, a: &Args) -> Val {
     b.dmg(b.base_maxhp(a.target) / s.d[0] as f64);
     Val::U
 }
+//= b70e1048 condition:partiallytrapped.onRestart
+pub fn partiallytrapped_restart_g1(b: &mut Battle, _: &Args) -> Val {
+    b.stm().duration = 2;
+    Val::U
+}
 //= b4b09318 condition:partiallytrapped.onStart
 pub fn partiallytrapped_start(b: &mut Battle, a: &Args) -> Val {
     bind(b, a, 6, 8)
@@ -337,6 +502,80 @@ pub fn partiallytrapped_trap(b: &mut Battle, a: &Args) -> Val {
     if (is_poke(s.source) && b.p(s.source).is_active) || gmax_trap(&s) {
         b.try_trap(a.target, false);
     }
+    Val::U
+}
+//= 9131f260 condition:partialtrappinglock.durationCallback
+pub fn partialtrappinglock_duration_g1(b: &mut Battle, _: &Args) -> Val {
+    Val::N([2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 5.0][b.prng.random(8) as usize])
+}
+//= 8e149b7d condition:partialtrappinglock.onAfterMove
+pub fn partialtrappinglock_after_move_g1(b: &mut Battle, a: &Args) -> Val {
+    let (p, t) = (a.target, a.source);
+    if t != NONE && b.p(t).hp == 0 {
+        b.delete_vol(p, cn::PARTIALTRAPPINGLOCK);
+        return Val::U;
+    }
+    let s = b.st();
+    if s.duration == 1 {
+        if s.d[0] != 5 {
+            for (x, y) in [(p, t), (t, p)] {
+                b.add_volatile(x, cn::FAKEPARTIALLYTRAPPED, NONE, Fx::NONE);
+                if let Some(v) = b.vol_mut(x, cn::FAKEPARTIALLYTRAPPED) {
+                    v.d[0] = y as i16;
+                }
+            }
+        }
+    } else {
+        b.add_volatile(t, cn::PARTIALLYTRAPPED, p, a.fx);
+        if s.d[0] - s.duration as i16 > 0 {
+            if let Some(v) = b.vol_mut(t, cn::PARTIALLYTRAPPED) {
+                v.d[0] = 1;
+            }
+        }
+    }
+    Val::U
+}
+//= 89f20a4c condition:partialtrappinglock.onBeforeMove
+pub fn partialtrappinglock_before_move_g1(b: &mut Battle, a: &Args) -> Val {
+    if a.source as i16 != b.st().d[2] {
+        b.remove_volatile(a.target, cn::PARTIALTRAPPINGLOCK);
+    }
+    Val::U
+}
+//= 93ccf396 condition:partialtrappinglock.onDisableMove
+pub fn partialtrappinglock_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st();
+    if s.d[0] - s.duration as i16 > 1 {
+        b.pm(a.target).maybe_locked = true;
+    }
+    Val::U
+}
+//= ba15285e condition:partialtrappinglock.onStart
+/// `d[0]`: totalDuration; `d[1]`: damage; `d[2]`: locked.
+pub fn partialtrappinglock_start_g1(b: &mut Battle, a: &Args) -> Val {
+    let l = b.foes(a.target, false);
+    if l.n == 0 {
+        return Val::F;
+    }
+    let (foe, damage) = (l.v[0], b.last_damage as i16);
+    let s = b.stm();
+    s.mv = a.fx.e.id();
+    s.d = [s.duration as i16, damage, foe as i16, 0];
+    b.add_volatile(foe, cn::PARTIALLYTRAPPED, a.target, a.fx);
+    Val::U
+}
+//= 0520d100 condition:residualdmg.onAfterMoveSelf
+//= 109ce734 condition:residualdmg.onAfterSwitchInSelf
+pub fn residualdmg_count_g2(b: &mut Battle, a: &Args) -> Val {
+    if matches!(b.p(a.target).status, cn::BRN | cn::PSN | cn::TOX) {
+        b.stm().d[0] += 1;
+    }
+    Val::U
+}
+//= 29386f69 condition:residualdmg.onStart
+/// `d[0]`: counter.
+pub fn residualdmg_start_g2(b: &mut Battle, _: &Args) -> Val {
+    b.stm().d[0] = 0;
     Val::U
 }
 //= 80acf199 condition:rolloutstorage.onBasePower
@@ -371,6 +610,13 @@ pub fn stall_restart_g8(b: &mut Battle, _: &Args) -> Val {
     s.duration = 2;
     Val::U
 }
+//= af9a7221 condition:stall.onRestart
+pub fn stall_restart_g2(b: &mut Battle, _: &Args) -> Val {
+    let s = b.stm();
+    s.d[0] /= 2;
+    s.duration = 2;
+    Val::U
+}
 //= c61cb08a condition:stall.onStallMove
 pub fn stall_stall_move(b: &mut Battle, _: &Args) -> Val {
     let n = b.st().d[0].max(1);
@@ -389,6 +635,11 @@ pub fn stall_stall_move_g8(b: &mut Battle, a: &Args) -> Val {
     }
     Val::b(ok)
 }
+//= 8307c3b0 condition:stall.onStallMove
+pub fn stall_stall_move_g2(b: &mut Battle, _: &Args) -> Val {
+    let n = b.st().d[0];
+    Val::b(b.random_chance(if n == 0 { 127.0 } else { n as f64 }, 255))
+}
 //= 3a4f59aa condition:stall.onStart
 pub fn stall_start(b: &mut Battle, _: &Args) -> Val {
     b.stm().d[0] = 2;
@@ -397,6 +648,12 @@ pub fn stall_start(b: &mut Battle, _: &Args) -> Val {
 //= afb4c533 condition:stall.onStart
 pub fn stall_start_g8(b: &mut Battle, _: &Args) -> Val {
     b.stm().d[0] = 3;
+    Val::U
+}
+//= a5f24131 condition:stall.onStart
+/// `d[0]`: the counter, rounded down, which is all that is read of its halves.
+pub fn stall_start_g2(b: &mut Battle, _: &Args) -> Val {
+    b.stm().d[0] = 127;
     Val::U
 }
 //= 423e94d0 condition:trapped.onStart
@@ -409,6 +666,16 @@ pub fn trapped_trap(b: &mut Battle, a: &Args) -> Val {
     b.try_trap(a.target, false);
     Val::U
 }
+//= 658ac7e8 condition:trapped.onTrapPokemon
+pub fn trapped_trap_g1(b: &mut Battle, a: &Args) -> Val {
+    let s = b.st().source;
+    if !is_poke(s) || !b.p(s).is_active {
+        b.delete_vol(a.target, cn::TRAPPED);
+        return Val::U;
+    }
+    b.pm(a.target).trapped = TRAPPED;
+    Val::U
+}
 //= bf98d249 condition:twoturnmove.onEnd
 pub fn twoturnmove_end(b: &mut Battle, a: &Args) -> Val {
     let own = charge_cond(b.st().mv);
@@ -418,6 +685,7 @@ pub fn twoturnmove_end(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= bb4b3443 condition:twoturnmove.onLockMove
+//= 87489e4b condition:partialtrappinglock.onSemiLockMove
 pub fn twoturnmove_lock_move(b: &mut Battle, _: &Args) -> Val {
     Val::E(Eff::mv(b.st().mv))
 }
@@ -458,280 +726,9 @@ pub fn twoturnmove_start(b: &mut Battle, a: &Args) -> Val {
     b.run_event(ev::PREPARE_HIT, p, a.source, a.fx, Val::U);
     Val::U
 }
-//= 87489e4b condition:partialtrappinglock.onSemiLockMove
-pub fn partialtrappinglock_semi_lock_move(b: &mut Battle, _: &Args) -> Val {
-    Val::E(Eff::mv(b.st().mv))
-}
-//= 0cce97d7 condition:confusion.onStart
-//= cf884b4e condition:confusion.onStart
-pub fn confusion_start_g2(b: &mut Battle, a: &Args) -> Val {
-    let tail = if a.fx.e == Eff::cn(cn::LOCKEDMOVE) { "|[silent]" } else { "" };
-    add!(b, "|-start|{}|confusion{tail}", b.nm(a.target));
-    b.stm().d[0] = if a.fx.e == Eff::it(it::BERSERKGENE) { 256 } else { b.prng.range(2, 6) as i16 };
-    Val::U
-}
-//= 05865906 condition:confusion.onBeforeMove
-pub fn confusion_before_move_g2(b: &mut Battle, a: &Args) -> Val {
-    let p = a.target;
-    let s = b.stm();
-    s.d[0] -= 1;
-    if s.d[0] == 0 {
-        b.remove_volatile(p, cn::CONFUSION);
-        return Val::U;
-    }
-    add!(b, "|-activate|{}|confusion", b.nm(p));
-    if b.random_chance(1.0, 2) {
-        return Val::U;
-    }
-    let k = *b.m(a.fx.m);
-    let boom = b.md(k.id).selfdestruct != crate::dex::SelfDestruct::No;
-    let m = b.new_move(mv::NONE);
-    let x = b.mm(m);
-    x.bp = 40;
-    x.ty = ty::UNKNOWN;
-    x.base_move = k.ty as u16;
-    x.cat = Cat::Physical;
-    x.will_crit = Some(false);
-    x.props |= mp::NO_DAMAGE_VARIANCE;
-    if boom {
-        x.status_roll = crate::gens::gen2::SELFDESTRUCT_CONFUSED;
-    }
-    let d = b.get_damage(p, p, m, false).n0();
-    b.direct_damage(d, NONE, NONE, Fx::NONE);
-    Val::F
-}
-//= 2cf7dc06 condition:partiallytrapped.durationCallback
-pub fn partiallytrapped_duration_g2(b: &mut Battle, _: &Args) -> Val {
-    Val::N(b.prng.range(3, 6) as f64)
-}
-//= d9ab2214 condition:lockedmove.durationCallback
-pub fn lockedmove_duration_g2(b: &mut Battle, _: &Args) -> Val {
-    Val::N(b.prng.range(2, 4) as f64)
-}
-//= 5815455e condition:lockedmove.onResidual
-pub fn lockedmove_residual_g2(b: &mut Battle, a: &Args) -> Val {
-    if b.p(a.target).last_move == mv::STRUGGLE || b.p(a.target).status == cn::SLP {
-        b.delete_vol(a.target, cn::LOCKEDMOVE);
-    }
-    Val::U
-}
-//= 360b945f condition:lockedmove.onStart
-pub fn lockedmove_start_g2(b: &mut Battle, a: &Args) -> Val {
-    b.stm().mv = a.fx.e.id();
-    Val::U
-}
-//= 796f81e4 condition:lockedmove.onEnd
-pub fn lockedmove_end_g2(b: &mut Battle, a: &Args) -> Val {
-    b.delete_vol(a.target, cn::CONFUSION);
-    if b.sides[b.p(a.target).side as usize].conds.get(cn::SAFEGUARD).is_none() {
-        b.add_volatile(a.target, cn::CONFUSION, NONE, Fx::NONE);
-    }
-    Val::U
-}
-//= 97700501 condition:lockedmove.onMoveAborted
-pub fn lockedmove_move_aborted_g2(b: &mut Battle, a: &Args) -> Val {
-    b.delete_vol(a.target, cn::LOCKEDMOVE);
-    Val::U
-}
-//= a5f24131 condition:stall.onStart
-/// `d[0]`: the counter, rounded down, which is all that is read of its halves.
-pub fn stall_start_g2(b: &mut Battle, _: &Args) -> Val {
-    b.stm().d[0] = 127;
-    Val::U
-}
-//= 8307c3b0 condition:stall.onStallMove
-pub fn stall_stall_move_g2(b: &mut Battle, _: &Args) -> Val {
-    let n = b.st().d[0];
-    Val::b(b.random_chance(if n == 0 { 127.0 } else { n as f64 }, 255))
-}
-//= af9a7221 condition:stall.onRestart
-pub fn stall_restart_g2(b: &mut Battle, _: &Args) -> Val {
-    let s = b.stm();
-    s.d[0] /= 2;
-    s.duration = 2;
-    Val::U
-}
-//= 29386f69 condition:residualdmg.onStart
-/// `d[0]`: counter.
-pub fn residualdmg_start_g2(b: &mut Battle, _: &Args) -> Val {
-    b.stm().d[0] = 0;
-    Val::U
-}
-//= 0520d100 condition:residualdmg.onAfterMoveSelf
-//= 109ce734 condition:residualdmg.onAfterSwitchInSelf
-pub fn residualdmg_count_g2(b: &mut Battle, a: &Args) -> Val {
-    if matches!(b.p(a.target).status, cn::BRN | cn::PSN | cn::TOX) {
-        b.stm().d[0] += 1;
-    }
-    Val::U
-}
-//= 6677051c condition:confusion.onBeforeMove
-pub fn confusion_before_move_g1(b: &mut Battle, a: &Args) -> Val {
-    let p = a.target;
-    let s = b.stm();
-    s.d[0] -= 1;
-    if s.d[0] == 0 {
-        b.remove_volatile(p, cn::CONFUSION);
-        return Val::U;
-    }
-    add!(b, "|-activate|{}|confusion", b.nm(p));
-    if b.random_chance(128.0, 256) {
-        return Val::U;
-    }
-    let (atk, def) = (b.get_stat(p, ATK, false, false), b.get_stat(p, DEF, false, false));
-    let lv = (2.0 * b.p(p).level as f64 / 5.0).floor() + 2.0;
-    b.direct_damage(((lv * atk * 40.0 / def).floor() / 50.0).floor() + 2.0, p, a.source, Fx::NONE);
-    for v in [cn::BIDE, cn::TWOTURNMOVE, cn::INVULNERABILITY, cn::PARTIALTRAPPINGLOCK, cn::LOCKEDMOVE] {
-        b.remove_volatile(p, v);
-    }
-    Val::F
-}
-//= e64ef33b condition:flinch.onStart
-pub fn flinch_start_g1(b: &mut Battle, a: &Args) -> Val {
-    b.remove_volatile(a.target, cn::MUSTRECHARGE);
-    Val::U
-}
-//= f194fdfa condition:flinch.onBeforeMove
-pub fn flinch_before_move_g1(b: &mut Battle, a: &Args) -> Val {
-    if !b.run_event(ev::FLINCH, a.target, NONE, Fx::NONE, Val::U).truthy() {
-        return Val::U;
-    }
-    add!(b, "|cant|{}|flinch", b.nm(a.target));
-    Val::F
-}
-//= 658ac7e8 condition:trapped.onTrapPokemon
-pub fn trapped_trap_g1(b: &mut Battle, a: &Args) -> Val {
-    let s = b.st().source;
-    if !is_poke(s) || !b.p(s).is_active {
-        b.delete_vol(a.target, cn::TRAPPED);
-        return Val::U;
-    }
-    b.pm(a.target).trapped = TRAPPED;
-    Val::U
-}
-//= 90b5846c condition:partiallytrapped.onBeforeMove
-pub fn partiallytrapped_before_move_g1(b: &mut Battle, a: &Args) -> Val {
-    add!(b, "|cant|{}|partiallytrapped", b.nm(a.target));
-    Val::F
-}
-//= b70e1048 condition:partiallytrapped.onRestart
-pub fn partiallytrapped_restart_g1(b: &mut Battle, _: &Args) -> Val {
-    b.stm().duration = 2;
-    Val::U
-}
-//= 32947a71 condition:partiallytrapped.onAccuracy
-pub fn partiallytrapped_accuracy_g1(b: &mut Battle, a: &Args) -> Val {
-    if a.source == b.st().source { Val::T } else { Val::U }
-}
-//= 20cfb6de condition:partiallytrapped.onDisableMove
-/// `d[0]`: maybeLocked.
-pub fn partiallytrapped_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
-    if b.st().d[0] != 0 {
-        b.pm(a.target).maybe_locked = true;
-    }
-    Val::U
-}
-//= eb0090b7 condition:fakepartiallytrapped.onDisableMove
-pub fn fakepartiallytrapped_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
-    b.pm(a.target).maybe_locked = true;
-    Val::U
-}
-//= 9131f260 condition:partialtrappinglock.durationCallback
-pub fn partialtrappinglock_duration_g1(b: &mut Battle, _: &Args) -> Val {
-    Val::N([2.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0, 5.0][b.prng.random(8) as usize])
-}
-//= ba15285e condition:partialtrappinglock.onStart
-/// `d[0]`: totalDuration; `d[1]`: damage; `d[2]`: locked.
-pub fn partialtrappinglock_start_g1(b: &mut Battle, a: &Args) -> Val {
-    let l = b.foes(a.target, false);
-    if l.n == 0 {
-        return Val::F;
-    }
-    let (foe, damage) = (l.v[0], b.last_damage as i16);
-    let s = b.stm();
-    s.mv = a.fx.e.id();
-    s.d = [s.duration as i16, damage, foe as i16, 0];
-    b.add_volatile(foe, cn::PARTIALLYTRAPPED, a.target, a.fx);
-    Val::U
-}
-//= 89f20a4c condition:partialtrappinglock.onBeforeMove
-pub fn partialtrappinglock_before_move_g1(b: &mut Battle, a: &Args) -> Val {
-    if a.source as i16 != b.st().d[2] {
-        b.remove_volatile(a.target, cn::PARTIALTRAPPINGLOCK);
-    }
-    Val::U
-}
-//= 8e149b7d condition:partialtrappinglock.onAfterMove
-pub fn partialtrappinglock_after_move_g1(b: &mut Battle, a: &Args) -> Val {
-    let (p, t) = (a.target, a.source);
-    if t != NONE && b.p(t).hp == 0 {
-        b.delete_vol(p, cn::PARTIALTRAPPINGLOCK);
-        return Val::U;
-    }
-    let s = b.st();
-    if s.duration == 1 {
-        if s.d[0] != 5 {
-            for (x, y) in [(p, t), (t, p)] {
-                b.add_volatile(x, cn::FAKEPARTIALLYTRAPPED, NONE, Fx::NONE);
-                if let Some(v) = b.vol_mut(x, cn::FAKEPARTIALLYTRAPPED) {
-                    v.d[0] = y as i16;
-                }
-            }
-        }
-    } else {
-        b.add_volatile(t, cn::PARTIALLYTRAPPED, p, a.fx);
-        if s.d[0] - s.duration as i16 > 0 {
-            if let Some(v) = b.vol_mut(t, cn::PARTIALLYTRAPPED) {
-                v.d[0] = 1;
-            }
-        }
-    }
-    Val::U
-}
-//= 93ccf396 condition:partialtrappinglock.onDisableMove
-pub fn partialtrappinglock_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
-    let s = b.st();
-    if s.d[0] - s.duration as i16 > 1 {
-        b.pm(a.target).maybe_locked = true;
-    }
-    Val::U
-}
-//= 53dd0a44 condition:mustrecharge.onAfterMove
-pub fn mustrecharge_after_move_g1(b: &mut Battle, a: &Args) -> Val {
-    if a.source != NONE && b.p(a.source).hp == 0 {
-        b.delete_vol(a.target, cn::MUSTRECHARGE);
-        return Val::U;
-    }
-    add!(b, "|-mustrecharge|{}", b.nm(a.target));
-    Val::U
-}
-//= c120400d condition:lockedmove.onStart
-/// `d[0]`: time; `d[1]`: accuracy.
-pub fn lockedmove_start_g1(b: &mut Battle, a: &Args) -> Val {
-    let n = b.prng.range(2, 4) as i16;
-    let s = b.stm();
-    s.mv = a.fx.e.id();
-    s.d = [n, 255, 0, 0];
-    Val::U
-}
-//= e2e5d8a5 condition:lockedmove.onAfterMove
-pub fn lockedmove_after_move_g1(b: &mut Battle, a: &Args) -> Val {
-    if b.st().d[0] <= 0 {
-        b.remove_volatile(a.target, cn::LOCKEDMOVE);
-    }
-    Val::U
-}
 //= f03e7506 condition:twoturnmove.onStart
 pub fn twoturnmove_start_g1(b: &mut Battle, a: &Args) -> Val {
     b.stm().mv = a.fx.e.id();
     b.attr_last_move("[still]");
     Val::U
-}
-//= 4ad00b7e condition:invulnerability.onInvulnerability
-pub fn invulnerability_g1(b: &mut Battle, a: &Args) -> Val {
-    if a.target == a.source || matches!(b.m(a.fx.m).id, mv::SWIFT | mv::TRANSFORM) {
-        return Val::T;
-    }
-    add!(b, "|-message|The foe {} can't be hit while invulnerable!", b.nick(a.target));
-    Val::F
 }
