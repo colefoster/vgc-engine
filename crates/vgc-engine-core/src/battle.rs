@@ -17248,7 +17248,10 @@ self.trigger_emergency_exits();
                 crate::item::eat_effect(self, ts, tslot, item, &mut rng, Some((ctx.actor_side, ctx.actor_slot)));
                 self.restore_rng(rng);
             }
-            return;
+            // A herb's effect needs no HP.
+            if item != data::item_id::WHITEHERB || self.side(ts).active_mon(tslot as usize).is_none() {
+                return;
+            }
         }
         self.p_tag(crate::protocol::step::EFFECTS, ts, tslot);
         if data::ITEMS[item as usize].is_berry {
