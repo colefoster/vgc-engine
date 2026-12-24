@@ -17994,7 +17994,7 @@ self.trigger_emergency_exits();
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it,
         // after the Substitute's drain heal (data/moves.ts substitute onTryPrimaryHit).
         if hit_sub && ctx.move_def.drain_num == 0 {
-            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0);
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0 || ctx.move_id == data::move_id::STRUGGLE);
         }
         // timesAttacked += hit - 1, only for a target still in targetsCopy after the last
         // hit: a Substitute's hit nulls it, so a hit that stops at the doll doesn't count
@@ -18272,7 +18272,10 @@ self.trigger_emergency_exits();
         // spreadMoveHit's EmergencyExit for the user, after DamagingHit (Rocky
         // Helmet, Rough Skin) and before the hit's Update
         // (data/mods/champions/scripts.ts:419).
-        if self.plog() && !self.force_switch_flags[ats as usize][(atsl as usize).min(1)] && self.first_bench_index(ats).is_some() {
+        // A pivot move has already set its switchFlag (runMoveEffects' selfSwitch).
+        if self.plog() && !self.force_switch_flags[ats as usize][(atsl as usize).min(1)] && self.first_bench_index(ats).is_some()
+            && !matches!(ctx.move_id, data::move_id::UTURN | data::move_id::VOLTSWITCH | data::move_id::FLIPTURN)
+        {
             let fires = self.side(ats).active_mon(atsl as usize).is_some_and(|a| {
                 let half = a.stats.hp / 2;
                 a.is_alive()
@@ -18891,7 +18894,8 @@ self.trigger_emergency_exits();
             if !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
-                if crate::item::try_consume_eject_button(self, tside, tslot) && !self.champions {
+                // One Symbiosis just passed in has no handler in this event.
+                if eject_first && crate::item::try_consume_eject_button(self, tside, tslot) && !self.champions {
                     self.eject_cancel_self_switch = true;
                 }
             }
@@ -22282,7 +22286,8 @@ self.trigger_emergency_exits();
         // target's ahead of another target's Red Card, Pickpocket or thaw
         // (sim/battle.ts runEvent's speedSort; data/items.ts ejectbutton, redcard).
         let (eject_order, target_order) = self.after_secondary_order();
-        if self.after_secondary_pending.iter().flatten().count() > 1 {
+        // A multi-hit move's Berserk (priority 0) comes after its own holder's too.
+        if self.multihit_now || self.after_secondary_pending.iter().flatten().count() > 1 {
             // Within that priority the holders go fastest first: the first Eject Button to activate stops the rest (data/items.ts
             // ejectbutton: `pokemon.switchFlag` on any active).
             for i in eject_order.into_iter().filter(|&i| i < 3).map(usize::from) {
