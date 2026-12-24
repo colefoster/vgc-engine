@@ -775,6 +775,19 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 on_item_consumed(battle, opp, s);
             }
         };
+        // Clear Amulet (held item) also vetoes Intimidate's atk drop
+        // (PS `data/items.ts:clearamulet` onTryBoost, priority 1: only Guard Dog's 2 comes first).
+        let amulet = battle.side(opp).active_mon(s as usize)
+            .map(|m| m.effective_item_id() == data::item_id::CLEARAMULET)
+            .unwrap_or(false);
+        if amulet && !floored && !matches!(target_ability, data::ability_id::CONTRARY | data::ability_id::GUARDDOG) {
+            if battle.plog() {
+                let of = battle.p_ident(opp, s);
+                pmon!(battle, "-fail", opp, s, "|unboost|[from] item: Clear Amulet|[of] {of}");
+            }
+            adrenaline_orb(battle);
+            continue;
+        }
         // Every veto tests the capped `boost.atk`: 0 at the floor (sim/battle.ts boost).
         if blocks_intimidate(target_ability) && !floored {
             // Guard Dog (PS `data/abilities.ts:guarddog` onTryBoost) vetoes the
@@ -784,19 +797,6 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 battle.apply_boosts(opp, s, &[(0, 1)], opp, s);
             } else if battle.plog() {
                 battle.p_unboost_fail(opp, s, target_ability, 0);
-            }
-            adrenaline_orb(battle);
-            continue;
-        }
-        // Clear Amulet (held item) also vetoes Intimidate's atk drop
-        // (PS `data/items.ts:clearamulet` onTryBoost).
-        let amulet = battle.side(opp).active_mon(s as usize)
-            .map(|m| m.effective_item_id() == data::item_id::CLEARAMULET)
-            .unwrap_or(false);
-        if amulet && !floored && target_ability != data::ability_id::CONTRARY {
-            if battle.plog() {
-                let of = battle.p_ident(opp, s);
-                pmon!(battle, "-fail", opp, s, "|unboost|[from] item: Clear Amulet|[of] {of}");
             }
             adrenaline_orb(battle);
             continue;
