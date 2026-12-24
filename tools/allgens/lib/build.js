@@ -2,7 +2,7 @@
 // in a folder of its own, with a target folder of its own. A shared target is not safe. Cargo goes by file times, and an
 // older checkout looks unchanged to it.
 'use strict';
-const { execFileSync, spawnSync } = require('child_process');
+const { execFileSync, spawn, spawnSync } = require('child_process');
 const { createHash } = require('crypto');
 const fs = require('fs');
 const os = require('os');
@@ -94,8 +94,11 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 
 // CI's test job (.github/workflows/ci.yml), and its job for the Python wheel below. The speed guard compares two commits,
 // and is not a test of one.
+// The solver's slow single-threaded tests run apart, next to the rest, with the features that the other crates turn on
+// for it when the workspace is tested as one.
+const SOLVER = 'cargo test -p vgc-solver --features vgc-engine-core/ps-rng,vgc-engine-core/chance,vgc-engine-replay/ps-rng';
 const SUITE = [
-	'cargo test --workspace --exclude vgc-engine-py',
+	'cargo test --workspace --exclude vgc-engine-py --exclude vgc-solver', SOLVER,
 	...['ps_suite', 'ps_moves', 'save_load'].map(t => `cargo test -p vgc-engine-conformance --features ps-rng --test ${t}`),
 ];
 
@@ -114,17 +117,27 @@ const COMMANDS = [...SUITE, ...PYTHONS.map(wheel)];
 const complete = record => !!record && record.ok && COMMANDS.every(c => (record.results || []).some(r => r.command === c && r.status === 0 && r.passed > 0 && r.failed === 0));
 
 /** Runs the full test suite of a checkout's commit on unraid: { commit, results: [{ command, status, passed, failed, ignored }] }. */
-function testSuite(src) {
+async function testSuite(src) {
 	const work = path.join(CACHE, 'build', `tests-${process.pid}`);
 	try {
 		const { commit, dirty } = exportSource(src, work);
 		if (dirty) throw new Error('the test suite is recorded for a commit: commit crates/ and data/ first');
-		const name = `ag-oracle-tests-${commit.slice(0, 12)}-${process.pid.toString(36)}`;
+		const id = `${commit.slice(0, 12)}-${process.pid.toString(36)}`;
 		fs.mkdirSync(path.join(work, 'suite'));
-		const script = SUITE.map((c, i) => `${c} --no-fail-fast > suite/${i}.log 2>&1; echo $? > suite/${i}.status`).join('; ');
-		const r = spawnSync(UNRAID, [name, work, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '180', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
-			'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', 'CARGO_BUILD_JOBS=4', '--get', 'suite', '--', 'sh', '-c', script], { stdio: 'inherit' });
-		if (r.status) throw new Error(`unraid-run exited ${r.status}`);
+		const part = (name, commands, cpus, memory) => new Promise((resolve, reject) => {
+			const files = commands.map(c => `suite/${SUITE.indexOf(c)}`);
+			const script = commands.map((c, i) => `${c} --no-fail-fast > ${files[i]}.log 2>&1; echo $? > ${files[i]}.status`).join('; ');
+			spawn(UNRAID, [name, work, '--cargo', '--cpus', `${cpus}`, '--memory', `${memory}`, '--minutes', '180', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
+				'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', `CARGO_BUILD_JOBS=${cpus}`, ...files.flatMap(f => ['--get', `${f}.log`, '--get', `${f}.status`]), '--', 'sh', '-c', script], { stdio: 'inherit' })
+				.on('error', reject).on('close', status => {
+					if (status) return reject(new Error(`unraid-run ${name} exited ${status}`));
+					spawnSync(UNRAID, ['--clean', name, '--apply'], { stdio: 'inherit' });
+					resolve();
+				});
+		});
+		const parts = await Promise.allSettled([part(`ag-oracle-tests-${id}`, SUITE.filter(c => c !== SOLVER), 4, 4), part(`ag-oracle-solver-${id}`, [SOLVER], 2, 2)]);
+		const broke = parts.find(p => p.status === 'rejected');
+		if (broke) throw broke.reason;
 		const results = SUITE.map((command, i) => {
 			const text = fs.readFileSync(path.join(work, 'suite', `${i}.log`), 'utf8');
 			const sum = [...text.matchAll(/^test result: .*?(\d+) passed; (\d+) failed; (\d+) ignored/gm)].reduce((t, m) => t.map((n, k) => n + +m[k + 1]), [0, 0, 0]);
@@ -132,7 +145,6 @@ function testSuite(src) {
 			if (status) console.error(`${command}:\n${text.split('\n').filter(l => /^test .* FAILED|^error|panicked/.test(l)).slice(0, 40).join('\n')}`);
 			return { command, status, passed: sum[0], failed: sum[1], ignored: sum[2] };
 		});
-		spawnSync(UNRAID, ['--clean', name, '--apply'], { stdio: 'inherit' });
 		for (const version of PYTHONS) {
 			const n = `ag-oracle-wheel-${version.replace('.', '')}-${commit.slice(0, 12)}-${process.pid.toString(36)}`;
 			const file = `suite/wheel-${version}`;

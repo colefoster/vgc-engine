@@ -214,8 +214,8 @@ const commands = {
 	},
 
 	/** What CI's test job runs, on a clean export of the commit. */
-	tests() {
-		const { commit, results } = require('./lib/build.js').testSuite(path.resolve(flag('src', REPO)));
+	async tests() {
+		const { commit, results } = await require('./lib/build.js').testSuite(path.resolve(flag('src', REPO)));
 		const ok = results.every(r => r.status === 0);
 		ledger.tested({ engine: commit, ok, results });
 		for (const r of results) console.log(`${r.status ? 'FAIL' : 'ok  '}  ${r.command}: ${r.passed} passed, ${r.failed} failed, ${r.ignored} ignored`);
@@ -656,7 +656,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 			loadPool(loadRow(row));
 			sync(poolFile(loadRow(row)), `.cache/allgens/${path.basename(poolFile(loadRow(row)))}`);
 		}
-		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', '4', '--minutes', '600', '--wait', '60',
+		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', '2', '--minutes', '600', '--wait', '60',
 			'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...(process.env.ALLGENS_NEED ? ['--env', `ALLGENS_NEED=${process.env.ALLGENS_NEED}`] : []),
 			...get.flatMap(g => ['--get', g]), '--', 'node', 'tools/allgens/allgens.js', ...args, '--vgc', '/w/vgc', '--jobs', String(jobs)]);
 		let back = 0;
