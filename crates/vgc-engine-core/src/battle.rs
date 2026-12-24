@@ -863,6 +863,11 @@ pub struct Battle {
     /// `None` between resolutions. Copy field, hot-loop safe. PS
     /// `data/moves.ts:allyswitch` (`this.swapPosition`).
     pub(crate) ally_switch_pending: Option<SideRef>,
+    /// An active's ability changed since the last action's Update: a Trace still
+    /// seeking may now find one to copy.
+    ability_restamped: bool,
+    /// Magician took the item its user now holds during this move.
+    magician_stole: bool,
     /// Per acting slot `[side][slot]`: the team index of the Pokémon that
     /// stood at the move's chosen location when the turn was committed (the
     /// stored location for a recharge), PS's `originalTarget`
@@ -1425,6 +1430,8 @@ impl Battle {
             copy_volatiles_next_switch: false,
             shed_tail_next_switch: false,
             ally_switch_pending: None,
+            ability_restamped: false,
+            magician_stole: false,
             track_orig: [[255; 2]; 2],
             future_pending: [[None; 2]; 2],
             wish_pending: [[None; 2]; 2],
@@ -2557,6 +2564,7 @@ impl Battle {
     /// comes back starts (and announces) again.
     pub(crate) fn stamp_ability_order(&mut self, side: SideRef, slot: u8) {
         self.effect_order = self.effect_order.wrapping_add(1);
+        self.ability_restamped = true;
         let o = self.effect_order;
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.ability_order = o;
@@ -6727,6 +6735,7 @@ self.trigger_emergency_exits();
         // runMove's closing faintMessages / checkWin (sim/battle-actions.ts:347-348).
         self.p_move_end_win_check();
         self.ps_inline_hit_updates = false;
+        self.trace_after_ability_change();
         self.update_hp_berries();
         self.multi_targeted_defenders = 0;
         self.white_herb_after_move();
@@ -7077,6 +7086,7 @@ self.trigger_emergency_exits();
         // The megaEvo action's runAction ends with eachEvent('Update')
         // (sim/battle.ts:2861): a berry already in range is eaten now.
         if any_mega {
+            self.trace_after_ability_change();
             self.update_hp_berries();
         }
 
@@ -7474,6 +7484,12 @@ self.trigger_emergency_exits();
         // (sim/battle.ts runAction): an item Symbiosis passed in
         // AfterMoveSecondary waits for `run_pending_drags`' Update.
         if self.force_switch_flags == [[false; 2]; 2] {
+            if self.ability_restamped {
+                self.trace_after_ability_change();
+            }
+            if self.plog() {
+                self.p_unnerve_user_down();
+            }
             self.update_hp_berries();
         }
         self.multi_targeted_defenders = 0;
@@ -7542,6 +7558,15 @@ self.trigger_emergency_exits();
         let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
         if self.p1.any_active(trace) || self.p2.any_active(trace) {
             self.trace_updates_cold(unstarted);
+        }
+    }
+
+    /// The Update after an action that changed an ability (Skill Swap, Entrainment,
+    /// Mega Evolution): a Trace that found nothing to copy looks again.
+    #[inline(never)]
+    fn trace_after_ability_change(&mut self) {
+        if std::mem::take(&mut self.ability_restamped) {
+            self.trace_updates(&[]);
         }
     }
 
@@ -18060,10 +18085,11 @@ self.trigger_emergency_exits();
         if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| !t.is_alive())
             && !matches!(ctx.move_def.target, 5 | 6)
             && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| {
-                a.is_alive() && a.effective_ability_id() == data::ability_id::MAGICIAN
+                a.is_alive() && a.item_id == u16::MAX && a.effective_ability_id() == data::ability_id::MAGICIAN
             })
         {
             crate::ability::magician_steal(self, ctx.tside, ctx.tslot, ctx.move_id, ctx.actor_side, ctx.actor_slot);
+            self.magician_stole = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.item_id != u16::MAX);
         }
 
         // Red Card, Eject Button, Pickpocket: afterMoveSecondaryEvent comes once, after all
@@ -21952,7 +21978,8 @@ self.trigger_emergency_exits();
         // moved it during the hit (data/items.ts lifeorb, shellbell). Its handler
         // list is built before Magician's steal, so a stolen Life Orb or Shell
         // Bell does nothing this move (sim/battle.ts runEvent).
-        let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_item_id());
+        let stole = std::mem::take(&mut self.magician_stole);
+        let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).filter(|_| !stole).map_or(u16::MAX, |a| a.effective_item_id());
         // magician onAfterMoveSecondarySelf (data/abilities.ts): a holder left
         // without an item only now (its berry went in the closing Update) takes
         // one from the fastest target it hit.

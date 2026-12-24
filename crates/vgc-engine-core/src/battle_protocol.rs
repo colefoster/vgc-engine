@@ -2270,6 +2270,21 @@ impl Battle {
         }
     }
 
+    /// An Unnerve user its own Life Orb took down faints before the Update that eats
+    /// the Berry it held back (sim/battle-actions.ts runMove's faintMessages).
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_unnerve_user_down(&mut self) {
+        let down = [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..self.format().active_count()).any(|sl| {
+                self.side(s).active_mon(sl).is_some_and(|m| m.current_hp == 0 && crate::ability::unnerves(m.effective_ability_id()))
+            })
+        });
+        if down {
+            self.p_action_end();
+        }
+    }
+
     #[cold]
     #[inline(never)]
     fn p_action_end_cold(&mut self) {
