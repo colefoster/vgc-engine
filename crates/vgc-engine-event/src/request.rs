@@ -81,10 +81,11 @@ impl Battle {
                 if r.struggle {
                     return format!("{{\"move\":{name},\"id\":\"{id}\",\"target\":\"randomNormal\",\"disabled\":false}}");
                 }
+                let tg = m.tg.map_or(String::new(), |t| format!("\"target\":\"{}\",", t.name()));
                 if r.locked {
                     return format!("{{\"move\":{name},\"id\":\"{id}\"}}");
                 }
-                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},\"target\":\"{}\",\"disabled\":{}}}", m.pp, m.maxpp, m.tg.name(), m.disabled)
+                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},{tg}\"disabled\":{}}}", m.pp, m.maxpp, m.disabled)
             })
             .collect();
         let mut o = format!("{{\"moves\":[{}]", l.join(","));

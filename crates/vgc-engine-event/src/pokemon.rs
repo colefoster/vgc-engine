@@ -199,7 +199,7 @@ impl Battle {
                 let d = self.md(s.id);
                 let pp = d.pp.min(5);
                 MoveSlot { id: s.id, pp, // `ppUps[i]` is the user's own: a slot it has no move in counts none.
-                maxpp: if g >= 5 { pp } else if i < me.n_base_slots as usize { self.full_pp(s.id) } else { d.pp }, virtual_: true, ..Default::default() }
+                maxpp: if g >= 5 { pp } else if i < me.n_base_slots as usize { self.full_pp(s.id) } else { d.pp }, virtual_: true, no_target: s.no_target, ..Default::default() }
             })
         });
         let o = self.pm(p);
@@ -1057,9 +1057,10 @@ impl Battle {
             };
             valid |= !disabled;
             let tg = match s.id {
-                mv::CURSE if ghost_curse => Tg::Self_,
-                mv::POLLENPUFF if healblock => Tg::AdjacentFoe,
-                _ => self.md(s.id).tg,
+                mv::CURSE if ghost_curse => Some(Tg::Self_),
+                mv::POLLENPUFF if healblock => Some(Tg::AdjacentFoe),
+                _ if s.no_target => None,
+                _ => Some(self.md(s.id).tg),
             };
             r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, disabled_source: None, tg };
             r.n += 1;
@@ -1086,7 +1087,7 @@ impl Battle {
         if locked.is_none() && self.only_fight(p) && (matches!(self.p(p).status, cn::FRZ | cn::SLP) || !self.p(p).maybe_locked) {
             r = self.get_moves(p, Some(mv::FIGHT), last);
         } else if r.n == 0 {
-            r.moves[0] = ReqMove { id: mv::STRUGGLE, tg: Tg::RandomNormal, ..Default::default() };
+            r.moves[0] = ReqMove { id: mv::STRUGGLE, tg: Some(Tg::RandomNormal), ..Default::default() };
             r.n = 1;
             r.struggle = true;
         }

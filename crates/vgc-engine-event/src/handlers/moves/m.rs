@@ -107,6 +107,7 @@ pub fn mimic_hit_g4(b: &mut Battle, a: &Args) -> Val {
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::MIMIC) else { return Val::F };
     learn(b, p, i, id, b.md(id).pp.min(5));
+    b.pm(p).slots_mut()[i].no_target = true;
     add!(b, "|-activate|{}|move: Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }

@@ -122,6 +122,8 @@ pub struct MoveSlot {
     pub disabled: u8,
     pub used: bool,
     pub virtual_: bool,
+    /// Mimic of gens 2-4 leaves out the slot's `target`.
+    pub no_target: bool,
     pub disabled_source: Eff,
 }
 
@@ -603,7 +605,8 @@ pub struct ReqMove {
     pub disabled: bool,
     /// Not in a new request: only a refused choice adds it.
     pub disabled_source: Option<Eff>,
-    pub tg: Tg,
+    /// None: `target: undefined`.
+    pub tg: Option<Tg>,
 }
 /// `getMoveRequestData`.
 #[derive(Clone, Copy, Debug, Default)]

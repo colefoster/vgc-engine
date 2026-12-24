@@ -148,10 +148,9 @@ impl Battle {
         if extra == Extra::Dynamax && max == 0 {
             return cant(self, &format!("use {} as a Max Move", self.name(Eff::mv(m.id))));
         }
-        // A locked move's request entry has no target type; Showdown takes `normal` for it when the move was named.
+        // A locked move's request entry has no target type, nor has gen 2-4's Mimic; Showdown takes `normal` for it when the move was named.
         let tg = match (max, zmove) {
-            (0, 0) if r.locked => named.then_some(Tg::Normal),
-            (0, 0) => Some(m.tg),
+            (0, 0) => m.tg.filter(|_| !r.locked).or(named.then_some(Tg::Normal)),
             (0, id) | (id, _) => Some(self.md(id).tg),
         };
         let choosable = tg.is_some_and(Tg::choosable);
@@ -285,7 +284,7 @@ impl Battle {
             let k = *self.p(p);
             let q = &mut self.sides[s as usize].move_req[i];
             for m in &mut q.moves[..q.n as usize] {
-                if k.slot(m.id).is_some_and(|x| x.disabled != 0) && (self.gen_ >= 4 || m.tg.choosable()) {
+                if k.slot(m.id).is_some_and(|x| x.disabled != 0) && (self.gen_ >= 4 || m.tg.is_some_and(Tg::choosable)) {
                     m.disabled = true;
                     updated = true;
                 }
