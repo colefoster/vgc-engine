@@ -22870,6 +22870,8 @@ self.trigger_emergency_exits();
                     None => (0..pending_kind[foe as usize].len()).any(|s| attacking(foe, s)),
                 };
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
+                #[cfg(feature = "ps-rng")]
+                self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
                 self.p_try_fail(actor_side, actor_slot);
                 let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -22903,6 +22905,8 @@ self.trigger_emergency_exits();
                     && crate::order::state_priority(self, side, ts, self.queued_move_slot[side as usize][k]) > 0
             });
             if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
+                #[cfg(feature = "ps-rng")]
+                self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
                 self.p_try_fail(actor_side, actor_slot);
                 let extra = self.fail_pressure_extra(actor_side, actor_slot, m, target);
                 if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -23014,6 +23018,11 @@ self.trigger_emergency_exits();
             && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none())
             || burn_up_fails
         {
+            // useMoveInner's runEvent('TryMove') comes before onTry, after onTryMove.
+            #[cfg(feature = "ps-rng")]
+            if !burn_up_fails {
+                self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
+            }
             if self.plog() {
                 if burn_up_fails {
                     // burnup / doubleshock onTryMove.
