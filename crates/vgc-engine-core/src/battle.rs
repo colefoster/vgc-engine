@@ -19513,7 +19513,15 @@ self.trigger_emergency_exits();
             self.p_key_restore(saved);
         }
         let user_hp = self.side(ats).active_mon(atsl as usize).map_or(0, |a| a.current_hp);
-        self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt } else { hp_lost });
+        // forceSwitch is spreadMoveHit's step 6: a refused drag prints ahead of DamagingHit.
+        if self.plog() && !hit_sub && matches!(ctx.move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
+            && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive())
+            && self.has_eligible_bench(ctx.tside)
+            && !self.can_be_dragged_out(ctx.tside, ctx.tslot, attacker_snapshot.breaks_mold())
+        {
+            self.p_drag_blocked(ctx.tside, ctx.tslot);
+        }
+        self.damaging_hit_event(ctx.tside, ctx.tslot, ats, atsl, ctx.move_id, attacker_snapshot, ctx.crit, hit_sub, effective_dmg, hp_lost, if ctx.hits > 1 { total_dealt.saturating_sub(self.move_sub_absorbed) } else { hp_lost });
         // spreadMoveHit's EmergencyExit for the user, after DamagingHit (Rocky
         // Helmet, Rough Skin) and before the hit's Update
         // (data/mods/champions/scripts.ts:419).
@@ -20837,9 +20845,6 @@ self.trigger_emergency_exits();
                             "moldbreaker" | "teravolt" | "turboblaze"
                         )
                     });
-                if still_alive && self.has_eligible_bench(ts) && !self.can_be_dragged_out(ts, tslot, breaks_mold) {
-                    self.p_drag_blocked(ts, tslot);
-                }
                 if still_alive
                     && self.has_eligible_bench(ts)
                     && self.can_be_dragged_out(ts, tslot, breaks_mold)
