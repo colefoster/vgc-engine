@@ -3286,3 +3286,7 @@ See [2026-12-20-showdown-sync.md](2026-12-20-showdown-sync.md) for the results a
 ## 2026-12-23: Standard gen 9 moves
 
 See [2026-12-23-standard-moves.md](2026-12-23-standard-moves.md) for the per-move check, what it found and what is left.
+
+## 2026-12-24: Rare cases
+
+See [2026-12-24-rare-cases.md](2026-12-24-rare-cases.md) for the results, the groups of fixes and what is left. Each commit names its Showdown source.

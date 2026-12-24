@@ -231,7 +231,7 @@ needed them. "Skip per-action work that has nothing to do" makes each return ear
 | `250c98d2`, before the 96 commits | 40,210 |
 | 0.9.0 | 42,541 |
 | after that commit | 36,844 |
-| after the rare cases of 2026-12-24 | @@FINAL@@ |
+| after the rare cases of 2026-12-24 | 38,526 |
 
 `perf_bench --battles 1000` under cachegrind, as in CI. That commit gives the same `step_digest` as 0.9.0 for all
 4,050 seeded battles. The rare-case commits change results on purpose
