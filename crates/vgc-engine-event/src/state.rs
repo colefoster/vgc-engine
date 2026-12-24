@@ -31,7 +31,6 @@ pub struct EffectState {
     pub mv: u16,
     /// Per-effect numbers; each handler file names its own indexes.
     pub d: [i16; 4],
-    pub types: Types,
 }
 
 /// Where an effect's state lives.
