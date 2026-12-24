@@ -18,35 +18,35 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 
 | Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |
 |---|---:|---:|---|---|---|---:|---|---|---|
-| Gen 1 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/164 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/164; test suite not run on this engine |
-| Gen 2 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/250 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/250; test suite not run on this engine |
-| Gen 3 singles | 1.00% dev | 3.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429; test suite not run on this engine |
-| Gen 4 singles | 0.33% dev | 1.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589; test suite not run on this engine |
-| Gen 5 singles | 0.67% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | none of 722 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722; test suite not run on this engine |
-| Gen 6 singles | 0.33% dev | 1.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | none of 808 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808; test suite not run on this engine |
-| Gen 7 singles | 0.33% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | none of 941 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941; test suite not run on this engine |
-| Gen 8 singles | 0.33% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938; test suite not run on this engine |
-| Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | 0/957 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/957; test suite not run on this engine |
-| Gen 3 doubles | 1.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429; test suite not run on this engine |
-| Gen 4 doubles | 0.67% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589; test suite not run on this engine |
-| Gen 5 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | none of 722 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722; test suite not run on this engine |
-| Gen 6 doubles | 0.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | none of 808 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808; test suite not run on this engine |
-| Gen 7 doubles | 0.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | none of 941 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941; test suite not run on this engine |
-| Gen 8 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938; test suite not run on this engine |
-| Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | 0/957 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/957; test suite not run on this engine |
-| Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/695 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/695; test suite not run on this engine |
-| Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/725 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/725; test suite not run on this engine |
-| Champions Reg M-D VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/748 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/748; test suite not run on this engine |
-| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/725 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/725; test suite not run on this engine |
-| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/748 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/748; test suite not run on this engine |
-| Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/724 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/724; test suite not run on this engine |
-| Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/664 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/664; test suite not run on this engine |
-| Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 0/739 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/739; test suite not run on this engine |
-| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1102 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1102; test suite not run on this engine |
-| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1137 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1137; test suite not run on this engine |
-| Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/736 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/736; test suite not run on this engine |
-| Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/748 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/748; test suite not run on this engine |
-| Champions 4v4 Doubles UU | 100.00% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 0/668 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/668; test suite not run on this engine |
+| Gen 1 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 164/164 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Gen 2 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 250/250 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Gen 3 singles | 1.00% dev | 3.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 singles | 0.33% dev | 1.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 singles | 0.67% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 singles | 0.33% dev | 1.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 singles | 0.33% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 singles | 0.33% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
+| Gen 3 doubles | 1.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 doubles | 0.67% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 doubles | 0.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 doubles | 0.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
+| Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 695/695 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-D VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 724/724 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 664/664 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 739/739 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1102 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1102 |
+| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1137 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1137 |
+| Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 736/736 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles UU | 100.00% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 668/668 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 
 ## Finals
 

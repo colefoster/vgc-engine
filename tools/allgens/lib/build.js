@@ -69,9 +69,9 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 		if (where === 'unraid') {
 			const name = `ag-oracle-build-${id}-${process.pid.toString(36)}`;
 			binary = path.join(source, 'built');
-			run(UNRAID, [name, source, '--cargo', '--cpus', '6', '--memory', '4', '--minutes', '60', '--wait', '60',
+			run(UNRAID, [name, source, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '60', '--wait', '60',
 				'--mount', `${UNRAID_DEX}:/dex`, '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'built', '--get', 'dex-hashes', '--', 'sh', '-c',
-				`cargo build --release -p ${pkg} --bin ${bin} -j 6 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
+				`cargo build --release -p ${pkg} --bin ${bin} -j 4 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
 			dex = dexText(fs.readFileSync(path.join(source, 'dex-hashes'), 'utf8').trim().split('\n').map(l => l.split(' ')[0]));
 			run(UNRAID, ['--clean', name, '--apply']);
 		} else {

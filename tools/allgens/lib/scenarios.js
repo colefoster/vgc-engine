@@ -39,9 +39,9 @@ function mineAll(row, list, budget, jobs) {
 
 /**
  * Mines a set: each target in the set's first row, and what that doesn't show in the next one. Then the handlers none of
- * those showed, the same way.
+ * those showed, the same way. With only, just those targets, put into the set as it is.
  */
-async function mine(set, { budget = 600, jobs = 6 } = {}) {
+async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	const started = Date.now();
 	const rows = SETS[set].mine.map(loadRow);
 	const clauses = !!rows[0].clauses;
@@ -61,6 +61,17 @@ async function mine(set, { budget = 600, jobs = 6 } = {}) {
 			}
 		}
 	};
+	if (only) {
+		const { header, scenarios } = load(set);
+		await search(rows.map(r => [...targets(r), ...handlersOf(r)].filter(t => only.includes(t))), budget);
+		const found = [...best].filter(([, r]) => r.scenario);
+		for (const [t, r] of best) console.log(`${set} ${t}: proof ${r.proof} in ${r.tries} tries`);
+		const now = new Set(found.map(([t]) => t));
+		header.none = [...header.none.filter(([t]) => !best.has(t)), ...[...best].filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries])].sort();
+		header.unshown = header.unshown.filter(h => !acted.has(h));
+		store(set, header, [...scenarios.filter(s => !now.has(s.t)), ...found.map(([, r]) => r.scenario)].sort((a, b) => (a.t < b.t ? -1 : 1)));
+		return;
+	}
 	await search(rows.map(targets), budget);
 	const own = [...best.values()];
 	const n = p => own.filter(r => r.proof === p).length;

@@ -6,10 +6,12 @@
 //   acted   it also did something: returned a value, changed a modifier, wrote to the log or changed the battle
 // Showdown's core does some effects itself, by asking for the ability, item or move by name. Those get a pseudo-handler:
 // `ability:levitate.(asked)` and `item:x.(asked)` when hasAbility or hasItem said yes, and `move:x.(worked)` when the move
-// was used and did something.
+// was used and did something. Multitype and RKS System work through a condition of the species (`arceus`, `silvally`); they
+// get `(typed)` when the type they gave made a difference to the move being used.
 'use strict';
 
 const TABLES = { Abilities: ['ability', 'abilities', 'abilityCache'], Items: ['item', 'items', 'itemCache'], Moves: ['move', 'moves', 'moveCache'], Conditions: ['condition', 'conditions', 'conditionCache'] };
+const TYPED = { 'condition:arceus.onType': 'multitype', 'condition:silvally.onType': 'rkssystem' };
 const originals = new WeakMap(); // wrapper -> the function Showdown wrote
 
 const isHandler = (v, key) => typeof v === 'function' && key !== 'constructor' && key !== 'init';
@@ -39,6 +41,7 @@ class Recorder {
 		this.called = {};
 		this.acted = {};
 		this.battle = null;
+		this.refusals = new Set(); // events an effect always answers with false
 		this.install();
 	}
 
@@ -61,6 +64,15 @@ class Recorder {
 		return parts.join('|');
 	}
 
+	/** Whether being of this type, and not Normal, changes the move being used: its same-type bonus or how well it hits. */
+	typeMatters(pokemon, type) {
+		const { activeMove: move, activePokemon: user } = this.battle || {};
+		if (!move || type === 'Normal' || move.category === 'Status') return false;
+		if (user === pokemon) return [type, 'Normal'].includes(move.type);
+		const hit = t => (this.dex.getImmunity(move.type, t) ? this.dex.getEffectiveness(move.type, t) : 'immune');
+		return hit(type) !== hit('Normal');
+	}
+
 	wrap(fn, name) {
 		const original = originals.get(fn) || fn;
 		const rec = this;
@@ -72,6 +84,7 @@ class Recorder {
 			if (result !== undefined || rec.state() !== before || args.some((a, i) => passed[i] !== null && passed[i] !== (a.effectType === 'Move' ? moveText(a) : JSON.stringify(a)))) {
 				rec.acted[name] = (rec.acted[name] || 0) + 1;
 			}
+			if (TYPED[name] && args[1].ability === TYPED[name] && rec.typeMatters(args[1], result[0])) rec.hit(`ability:${TYPED[name]}.(typed)`);
 			return result;
 		};
 		originals.set(wrapper, original);
@@ -82,7 +95,10 @@ class Recorder {
 		const out = { ...data };
 		for (const [k, v] of Object.entries(out)) {
 			if (isHandler(v, k)) out[k] = this.wrap(v, `${name}${k}`);
-			else if (isConstant(v, k)) out[k] = this.wrap(() => v, `${name}${k}`);
+			else if (isConstant(v, k)) {
+				if (v === false) this.refusals.add(`${name}${k}`);
+				out[k] = this.wrap(() => v, `${name}${k}`);
+			}
 			else if (Array.isArray(v) && k === 'secondaries') out[k] = v.map(x => this.wrapData(x, `${name}${k}.`, depth + 1));
 			else if (isPlain(v) && depth < 4) out[k] = this.wrapData(v, `${name}${k}.`, depth + 1);
 		}
