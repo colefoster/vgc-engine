@@ -26688,6 +26688,14 @@ self.trigger_emergency_exits();
             pmon!(self, "-immune", tside, tslot, "|[from] ability: Wonder Guard");
             return;
         }
+        // Telepathy: the hit found the source's own partner (data/abilities.ts telepathy).
+        if src_side == tside
+            && !src_mon.breaks_mold()
+            && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_ability_id() == data::ability_id::TELEPATHY)
+        {
+            pmon!(self, "-activate", tside, tslot, "|ability: Telepathy");
+            return;
+        }
         // trySpreadMoveHit's hitStepTypeImmunity: `-immune` and no rolls
         // (sim/battle-actions.ts:654-664).
         let immune_target = {
