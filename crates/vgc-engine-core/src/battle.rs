@@ -20858,7 +20858,7 @@ self.trigger_emergency_exits();
         //     doubles whenever Sucker Punch has been routed to a
         //     specific slot via the action target field — see below.
         //     Fails still tick PP (PS behavior).
-        if move_id == data::move_id::SUCKERPUNCH {
+        if matches!(move_id, data::move_id::SUCKERPUNCH | data::move_id::THUNDERCLAP) {
             let opp = actor_side.opposing() as usize;
             // If the action specifies a target slot, check ONLY that
             // slot's pending action. Otherwise (single-target moves
