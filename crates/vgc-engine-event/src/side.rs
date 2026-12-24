@@ -109,6 +109,10 @@ impl Battle {
     /// `chooseMove`. `pick` maps the current request to (its move index, the id given); `None` chooses
     /// automatically.
     pub fn choose_move(&mut self, s: u8, pick: Option<&dyn Fn(&MoveReq) -> Option<usize>>, loc: i8) -> Result<(), Refused> {
+        self.pick_move(s, pick, loc, false)
+    }
+    /// `by_id`: the player named the move.
+    fn pick_move(&mut self, s: u8, pick: Option<&dyn Fn(&MoveReq) -> Option<usize>>, loc: i8, by_id: bool) -> Result<(), Refused> {
         let si = s as usize;
         if self.sides[si].req != Req::Move {
             return no(format!("Can't move: You need a {} response", self.req_name(s)));
@@ -134,8 +138,8 @@ impl Battle {
             }
         };
         let m = r.moves[slot];
-        // A locked move's request entry has no target type.
-        let choosable = !r.locked && m.tg.choosable();
+        // A locked move's request entry has no target type: `undefined` by number, `|| 'normal'` by id.
+        let choosable = (!r.locked || by_id) && m.tg.choosable();
         let mut loc = loc;
         if auto {
             loc = 0;
@@ -413,7 +417,7 @@ impl Battle {
             Some(n) => n.checked_sub(1).filter(|&i| i < r.n as usize),
             None => r.list().iter().position(|m| if m.id == 0 { id == "recharge" } else { mv::NAMES[m.id as usize] == id }),
         };
-        self.choose_move(s, Some(&find), loc).map_err(|mut e| {
+        self.pick_move(s, Some(&find), loc, number.is_none()).map_err(|mut e| {
             if e.message.is_empty() {
                 let i = self.sides[s as usize].choice.n as usize;
                 let name = self.mon_name(self.sides[s as usize].active[i]);
@@ -467,7 +471,10 @@ impl Battle {
     /// `getChoice()`, for the input log.
     pub fn choice_string(&self, s: u8) -> String {
         let c = &self.sides[s as usize].choice;
-        let l: Vec<String> = c.acts[..c.n as usize]
+        let acts = &c.acts[..c.n as usize];
+        // Several Team Preview places share one `team`.
+        let team = acts.len() > 1 && acts.iter().all(|x| x.a.ch == Ch::Team);
+        let l: Vec<String> = acts
             .iter()
             .map(|x| match x.a.ch {
                 Ch::Move => {
@@ -477,10 +484,10 @@ impl Battle {
                     format!("move {name}{at}")
                 }
                 Ch::Switch | Ch::Instaswitch => format!("switch {}", self.p(x.a.target).position + 1),
-                Ch::Team => format!("team {}", self.p(x.a.pokemon).position + 1),
+                Ch::Team => format!("{}{}", if team { "" } else { "team " }, self.p(x.a.pokemon).position + 1),
                 _ => "pass".into(),
             })
             .collect();
-        l.join(", ")
+        format!("{}{}", if team { "team " } else { "" }, l.join(", "))
     }
 }
