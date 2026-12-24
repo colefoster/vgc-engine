@@ -17552,6 +17552,19 @@ self.trigger_emergency_exits();
                     && self.side(tside).conditions.quick_guard_this_turn
                 {
                     pmon!(self, "-activate", tside, tslot, "|move: Quick Guard");
+                    if m.target == 6 {
+                        // Every foe's TryHit answers, and `[spread]` lists nobody.
+                        let mut both = false;
+                        for s in tslot + 1..self.format().active_count() as u8 {
+                            if self.side(tside).active_mon(s as usize).is_some_and(|d| d.is_alive()) {
+                                pmon!(self, "-activate", tside, s, "|move: Quick Guard");
+                                both = true;
+                            }
+                        }
+                        if both {
+                            self.p_attr("[spread] ");
+                        }
+                    }
                     self.status_quick_guarded = true;
                     return;
                 }
