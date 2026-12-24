@@ -1340,12 +1340,13 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // foe has a damaging move the holder isn't immune to and is weak to,
     // or an OHKO move. No other effect.
     if ability_id == data::ability_id::ANTICIPATION && battle.plog() {
+        let moves = battle.moves();
         let holder = battle.side(side).active_mon(slot as usize).cloned();
         let shudder = holder.is_some_and(|h| {
             (0..battle.format().active_count()).any(|s| {
                 battle.side(side.opposing()).active_mon(s).filter(|m| m.is_alive()).is_some_and(|foe| {
                     foe.moves.iter().filter(|&&id| id != u16::MAX).any(|&mid| {
-                        let mv = &data::MOVES[mid as usize];
+                        let mv = &moves[mid as usize];
                         let ohko = matches!(mid, data::move_id::FISSURE | data::move_id::HORNDRILL | data::move_id::GUILLOTINE | data::move_id::SHEERCOLD);
                         if ohko {
                             return true;
