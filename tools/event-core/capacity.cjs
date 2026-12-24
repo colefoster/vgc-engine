@@ -14,8 +14,8 @@ const JOBS = +val('--jobs', 8);
 const ROWS = val('--rows', [1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}singles`, ...(g > 2 ? [`gen${g}doubles`] : [])]).join(',')).split(',');
 /** What the core allows. */
 const LIMITS = {
-	'volatiles on one Pokemon': 16, 'active Pokemon with volatiles, both sides': 6, 'conditions on one side': 12, 'conditions on one slot': 3,
-	'field conditions': 8, 'action queue': 16, 'handlers of one event': 48, 'handlers of one field event': 96, 'moves in use at once': 8,
+	'volatiles on one Pokemon': 16, 'active Pokemon with volatiles, both sides': 6, 'conditions on one side': 16, 'conditions on one slot': 5,
+	'field conditions': 9, 'action queue': 16, 'handlers of one event': 48, 'handlers of one field event': 96, 'moves in use at once': 8,
 	'live secondaries of one move': 3, 'choices of one side': 6, 'attackers of one Pokemon': 12,
 };
 

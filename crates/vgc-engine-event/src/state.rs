@@ -459,8 +459,8 @@ impl ActiveMove {
 }
 pub const ACTIVE_MOVES: usize = 8;
 
-pub type SideConds = Set<12>;
-pub type SlotConds = Set<3>;
+pub type SideConds = Set<16>;
+pub type SlotConds = Set<5>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Req {
@@ -558,7 +558,7 @@ pub struct Field {
     pub weather_state: EffectState,
     pub terrain: u16,
     pub terrain_state: EffectState,
-    pub pseudo: Set<8>,
+    pub pseudo: Set<9>,
 }
 
 #[derive(Clone, Copy, Debug)]

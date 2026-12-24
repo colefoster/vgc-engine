@@ -1,0 +1,121 @@
+# How to port a handler (event core, gens 1-8)
+
+`crates/vgc-engine-event` runs battles the way Showdown does: `runEvent` collects handlers from the effects in play, sorts
+them and calls them. Data, priorities and orders are generated from Showdown for every generation. What is left by hand is
+one Rust function for each distinct handler *source text*. Generations and effects that share a source share the function.
+
+## The loop
+
+```sh
+G="node tools/event-core/gen-data.cjs"                  # Showdown: ../ps-pin, or PS_DIST
+$G --todo --gen 6 --kind ability --free                 # unported, most generations first; --tsv, --match TEXT, --all
+$G --show ability:drizzle                               # every version's source, its generations, where it goes
+$G --stub ability:drizzle                               # the same as Rust to paste, marks included
+cargo test -p vgc-engine-event                          # recorded games and the event machinery
+node tools/allgens/allgens.js probe gen6singles --count 500 --want drizzle    # games that have it (tools/allgens/README.md)
+```
+
+1. Claim a block: one file in `docs/all-gens/claims/`, with patterns such as `ability:a*`.
+2. Run `--stub`, paste each function into the file it names, and write the body. The mark must stay right above the function:
+   ```rust
+   //= 9940e3c1 ability:drizzle.onStart
+   pub fn drizzle_start(b: &mut Battle, a: &Args) -> Val {
+   ```
+   `build.rs` collects the marks, so there is no list to edit. It stops the build on a hash marked twice or a mark without a function.
+3. Port the same handler for *all* its versions while it is in your head. `_g4` in a name means "the version whose last generation is 4".
+4. Probe rows of the oldest and the newest generation that use it. Then commit: one mechanic, the Showdown file and line, the Bulbapedia link.
+
+Files: `handlers/{moves,abilities,items}/<first letter>.rs`; a condition defined with a move, ability or item lives with it.
+`handlers/conditions/` holds `data/conditions.ts` by theme. `util.rs` is for what a second file needs. The core files
+(`battle.rs`, `actions.rs`, `pokemon.rs`, ...) and the generator belong to the Core PM: ask, or claim them for a set time.
+
+## What a handler gets and returns
+
+`b` is `this` (the battle). `a: &Args` is the event: `a.target`, `a.source`, `a.fx`, `a.relay`.
+
+| JavaScript | Rust |
+|---|---|
+| `onX(target, source, effect)` | `a.target`, `a.source`, `a.fx` |
+| `onX(relay, target, source, effect)`, events with a value (`onModifyAtk(atk, attacker, defender, move)`) | `a.relay`, then the same three. Read who `runEvent` is called on: for `ModifyAtk` the target is the *attacker* |
+| `onModifyMove(move, pokemon, target)`, `onPrepareHit`, `onTry` | `a.fx.m` is the move; check the call site for who is target and source |
+| `this.effectState` | read `b.st()` (a copy), write `b.stm()` |
+| `this.effectState.target` | `b.st().target`, the holder. In `onSourceX`, `onFoeX`, `onAllyX`, `onAnyX` it is not `a.target` |
+| `this.effect` | `b.effect` |
+| `move` as an argument | `b.m(a.fx.m)`, `b.mm(a.fx.m)`: the active move. `b.md(id)`: its data. `a.fx.m == NOMV` when the effect is no move |
+| `pokemon.volatiles.x` | `b.has_vol(p, cn::X)`, `b.vol(p, cn::X)`, `b.vol_mut(..)` |
+| `this.damage(n)`, `this.heal(n)`, `this.boost({spe: 1})` | `b.dmg(n)`, `b.heal_t(n)`, `b.boost(Boosts::of(&[(SPE, 1)]), NONE, NONE, Fx::NONE, false, false)` |
+| `this.chainModify([5325, 4096])` | `b.chain_modify(5325.0, 4096.0)`; it returns `Val::U` as Showdown's does |
+| `this.add('-x', pokemon, 'y')` | `add!(b, "\|-x\|{}\|y", b.nm(p))`; HP lines through `b.add_hp` |
+| `this.random(n)`, `randomChance(a, b)`, `sample(list)` | `b.prng.random(n)`, `b.random_chance(a, b)`, `list[b.prng.random(len)]` |
+| `throw`, or a case you leave out | `b.stop("not ported: move:x.onHit, the case")` ends the game with that error |
+
+Return values are JavaScript's, and the differences matter:
+
+| `Val` | means | effect |
+|---|---|---|
+| `U` | `undefined`, a function without `return` | no opinion; the relay value stays |
+| `F` | `false` | stops the event; the move usually shows `-fail` |
+| `Null` | `null` | stops the event, silently |
+| `NotFail` | `''` (`Battle.NOT_FAIL`) | stops it; counts as neither hit nor fail |
+| `T` | `true` | becomes the relay value |
+| `N(x)` | a number; `0` stops the event as `false` does | new relay value |
+| `E` `P` `M` `B` `Ty` `S` | an effect, Pokemon, active move, boosts, types, secondaries | new relay value |
+
+`truthy()` is JavaScript's truth. `hit()` is "truthy or 0", for damage results. Never turn a `null` into `false`.
+
+## State
+
+An effect's own data is `d: [i16; 4]`, `mv` (a move id), `types`, `source`, `source_slot` (slot + 1, 0 = unset), `duration` and `linked`
+in `EffectState`. Say what each `d[i]` holds in a comment on `onStart`. `init_state` clears them.
+
+After changing a field by hand, call `b.touch()` if it changes *which effects are in play* (ability, item, status, species,
+weather). The core's own setters already do. Without it `run_event` may skip a handler, because it keeps a mask of the events
+anything listens to.
+
+## Traps
+
+- **Draws.** Showdown draws first and tests later in many places. Keep the order of every `random` call, also when the result is unused.
+- **Evaluation order of events.** `effectiveWeather()`, `getTypes()`, `getStat()` and others run events that can draw or write lines.
+- **Several versions.** `--show` lists every source an effect has had. The hash covers the source text only. `// note:` lines name the
+  helpers it calls that differ by generation, and [gen-branches.md](gen-branches.md) says how. Calls through a second helper are not listed.
+- **`this.gen` inside a handler** becomes `b.gen_`.
+- **`onStart` of a status, weather or side condition** may return `false` and undo itself. Log lines come from `onStart`, so the order counts.
+- **Copies.** `let k = *b.p(p)` is a snapshot. Read again after any call that can change the Pokemon.
+- **Rounding.** Use `f64` as JavaScript does, `trunc` for `this.trunc`, `.floor()` for `Math.floor` and `(x + 0.5).floor()` for `Math.round`.
+- **Active moves live in 8 slots.** A move being run is held, any other is reused. Do not keep a slot across `use_move`.
+- **No allocation.** Build strings only inside `add!`, or after checking `b.log.is_some()`.
+- **Requests, choices and formes** are core work. Not there yet: Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, `formeChange`,
+  Parental Bond's second hit, Dragon Darts, and the scripts of gens 1-3.
+
+## When something is missing
+
+The game ends with an error that the scorer's triage counts by name:
+`gen 6 not ported: ability:drizzle.onStart (9940e3c1)`. A full buffer says `overflow: ...` in the same way. Neither ever passes silently.
+
+## Testing one handler
+
+- Games: `allgens.js probe ROW --count N --want NAME`, then `triage` and `show`.
+- Recorded games: `node tools/event-core/gate.cjs --record ROW` keeps the games that get furthest before the first difference.
+  Record a row again when its handlers have grown. Never do it to make the test pass: find out why it fails first.
+- Events: `tests/events.rs` shows how to set up a battle and call `run_event`. Take expected values from Showdown, not from this core.
+
+## Buffer sizes
+
+`node tools/event-core/capacity.cjs --games 1000`: 14,000 random games on Showdown alone, 1,000 in each row of gens 1-8 (2026-12-24).
+
+| Buffer | Most seen | Limit |
+|---|---|---|
+| volatiles on one Pokemon | 5 | 16 |
+| Pokemon with volatiles at once | 4 | 6 |
+| conditions on one side | 3 | 16 |
+| conditions on one slot | 2 | 5 (all that exist) |
+| field conditions | 3 | 9 (all that exist) |
+| action queue | 11 | 16 |
+| handlers of one event | 4 | 48 |
+| handlers of one field event | 14 | 96 |
+| moves in use at once | 4 | 8 |
+| secondaries of one move | 2 | 3 |
+| choices of one side | 6 (Team Preview) | 6 |
+| attackers of one Pokemon | 7 | 12 |
+
+Random games are not a proof. Going over a limit ends the game with an `overflow` error, so the scorer would show it.

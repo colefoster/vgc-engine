@@ -1,13 +1,14 @@
 # Generation branches: Showdown against the event core
 
-Read at Rust commit d11a062e and Showdown fffbaec21. Everything here comes from reading source; no battles were run.
+Read at Rust commit d11a062e and Showdown fffbaec21, from the source; no battles were run. Rows were updated by hand as branches were
+ported on 2026-12-24, so other Rust line numbers may have moved. Names of functions without a line are from that update.
 Scope: gens 1-8, the plain mods (`data/mods/gen1` to `gen8`), no side mods. Handler hashes are those of `gen-data.cjs --sources`.
 
 Counts are Showdown source lines that contain `.gen`, in the files with a table below:
 
 | ported | to do | in the handler | not reachable | all |
 |---|---|---|---|---|
-| 84 | 59 | 36 | 7 | 186 |
+| 102 | 41 | 36 | 7 | 186 |
 
 Not in the counts, and not reachable in a battle: `sim/team-validator.ts` (77 lines), `data/rulesets.ts` and `data/mods/gen8/rulesets.ts` (validators, other metagames, rule text), and `sim/dex-*.ts` apart from `dex.ts:331/356`. The `dex-*.ts` lines decide which data exists in a generation, so the generator already bakes in their result.
 
@@ -17,27 +18,27 @@ Ordered by how many generations and games each one probably touches. The order i
 
 | # | gens | what is wrong or missing | Rust change |
 |---|---|---|---|
-| 1 | 2-7 | **Hidden Power is always Water, 70 power.** `dex.moves.all()` gives 17 entries with the id `hiddenpower`, and the generator keeps the last one (Hidden Power Water). See gen4.json and gen5.json. No missing-handler error appears, because that entry has no handlers | Key moves by their key in `dex.data.Moves`, or skip entries with `placeholderFor`. Add `hp_type` and `hp_power` to `Pokemon` (`getHiddenPower`), port `onModifyType` and `basePowerCallback`, and print the type in requests |
+| 1 | 2-7 | **Hidden Power is always Water, 70 power.** `dex.moves.all()` gives 17 entries with the id `hiddenpower`, and the generator keeps the last one (Hidden Power Water). See gen4.json and gen5.json. No missing-handler error appears, because that entry has no handlers | **Done.** |
 | 2 | 1-3 | The gen 1, 2 and 3 scripts are not ported; those gens run on `BASE` | One `Scripts` table each (see "Script overrides"). `Scripts` has 4 entries today and needs about 12 |
 | 3 | 1-3 | Turn flow: Quick Claw roll, faint handling, gen 3 weather abilities on turn 0, last-move resets, PP and DVs | battle.ts 1049, 1676, 1831-1842, 2164-2254, 2410, 2644-2658; battle-actions.ts 167-170; pokemon.ts 423, 926 |
-| 4 | 6-8 | A queued move loses its changed priority and its Prankster mark, so Quick Guard, Psychic Terrain, Dazzling and Dark immunity will get wrong answers | Put `prio` and `prankster` in `Action`, set them in `action_speed`, copy them to the active move in `run_move` |
+| 4 | 6-8 | A queued move loses its changed priority and its Prankster mark, so Quick Guard, Psychic Terrain, Dazzling and Dark immunity will get wrong answers | **Done.** |
 | 5 | 8 | Dynamax and Max Moves | Choice, `runDynamax` action, request fields, `getMaxMove`, `maxMove` data |
 | 6 | 7 | Z-Moves and Ultra Burst | Choice, `getZMove`, `runZPower`, request fields, `zMove` data on moves and items |
 | 7 | 6-7 | Mega Evolution, including the gen 7 speed re-sort | `megaEvo` action, `canMegaEvo`, `AfterMega`; needs `formeChange` |
 | 8 | 3-8 | `formeChange` does not exist | Add it with `updateMaxHp` and forme regression on fainting |
-| 9 | 2-8 | Data the core never loads: Fling, Natural Gift, plates, memories, drives, `nfe` (Eviolite), move `num` (Metronome's order), `callsMove`, `stallingMove`, `hasCrashDamage`, `isNonstandard` | Load it in dex.rs. The generator must also start emitting `onMemory` and `onDrive` |
-| 10 | 1-8 | `transformInto` does not exist | Add it, with its 9 branches |
-| 11 | 7-8 | Silent `typechange` line at the end of a turn | Add `apparent_type` to `Pokemon` and the check to `end_turn` |
-| 12 | 3-8 | `setType` and `skillSwap` do not exist | Add both with their branches |
-| 13 | 5-8 | `ModifyWeight` is never fired: Heavy Metal, Light Metal, Float Stone, Autotomize | Add `get_weight` |
-| 14 | 3 | `take_item` applies gen 4's Knock Off rule to gen 3 | pokemon.rs:364: `<= 4` becomes `== 4` |
-| 15 | 2 | Using the active weather's move again should restart it | field.rs `set_weather` |
+| 9 | 2-8 | Data the core never loads: Fling, Natural Gift, plates, memories, drives, `nfe` (Eviolite), move `num` (Metronome's order), `callsMove`, `stallingMove`, `hasCrashDamage`, `isNonstandard` | **Loaded, except `itemUser`, `zMoveFrom`, `zMoveType`, `isPrimalOrb` and the formes.** |
+| 10 | 1-8 | `transformInto` does not exist | **`transform_into` exists for gens 5-8 and, without items, gen 4. Gens 1-3, Giratina and Arceus stop with an error. Not run in a game yet.** |
+| 11 | 7-8 | Silent `typechange` line at the end of a turn | **Done, not run in a game yet.** |
+| 12 | 3-8 | `setType` and `skillSwap` do not exist | **Done (`set_type`, `skill_swap`), not run in a game yet.** |
+| 13 | 5-8 | `ModifyWeight` is never fired: Heavy Metal, Light Metal, Float Stone, Autotomize | **`get_weight` exists; the handlers that read it must call it.** |
+| 14 | 3 | `take_item` applies gen 4's Knock Off rule to gen 3 | **Done.** |
+| 15 | 2 | Using the active weather's move again should restart it | **Done.** |
 | 16 | 6-8 | Parental Bond's second hit | `multihitType` on the active move, and the modifier in `modify_damage` |
-| 17 | 7-8 | Dancer is not run after a move | End of `run_move` |
+| 17 | 7-8 | Dancer is not run after a move | **Done (`dancers`), not run in a game yet.** |
 | 18 | 8 | Dragon Darts' `smartTarget` is only partly there | `hit_step_loop`, the hit steps and the miss messages |
-| 19 | 7-8 | Mind Blown and Steel Beam log `[from] Recoil`, not the move's name | Split `HALF_RECOIL` in `apply_recoil` |
-| 20 | 4-8 | Klutz and Fling; secondary chance wrap at 256 | A Fling argument on `ignoring_item`; a wider chance in `Secs` |
-| 21 | 8 | `Swap` event for Healing Wish and Lunar Dance (Ally Switch) | Add `swap_position` |
+| 19 | 7-8 | Mind Blown and Steel Beam log `[from] Recoil`, not the move's name | **Done, not run in a game yet.** |
+| 20 | 4-8 | Klutz and Fling; secondary chance wrap at 256 | **Done (`ignores_item(p, true)`, `Secs` with a u16 chance), not run in a game yet.** |
+| 21 | 8 | `Swap` event for Healing Wish and Lunar Dance (Ally Switch) | **`swap_position` exists, not run in a game yet.** |
 
 ## Every branch
 
@@ -51,10 +52,10 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 377 | Mold Breaker ignores its own holder's ability, gens ≤7 | ported | battle.rs:1005 |
 | 487 | `Update` after `Weather`, gens ≥7 | ported | battle.rs:878 |
 | 1049 | gen 3: weather abilities' `onAfterEntryHazard` runs as SwitchIn on turn 0, and never as SwitchIn later | to do | `resolve()` (battle.rs:436) only redirects to `Start`. Gen 3 |
-| 1341, 1349, 1351, 1365 | `skillSwap`: same ability fails (≤5); no names shown (≤4); no Start (3) | to do | no `skill_swap` function. Gens 3-8 |
+| 1341, 1349, 1351, 1365 | `skillSwap`: same ability fails (≤5); no names shown (≤4); no Start (3) | ported | pokemon.rs `skill_swap` |
 | 1676 | gen 1: partial trapping ends when either side is gone | to do | `end_turn` (battle.rs:1603). Gen 1 |
 | 1735 | being attacked reveals the type, gens ≥7 | ported | battle.rs:1641 |
-| 1746 | silent `-start typechange` (and `typeadd`) when the real type differs from the shown one, gens ≥7 | to do | nothing in `end_turn`; the core has no `apparentType`. Gens 7-8 |
+| 1746 | silent `-start typechange` (and `typeadd`) when the real type differs from the shown one, gens ≥7 | ported | pokemon.rs `show_types` |
 | 1767 | `FoeMaybeTrapPokemon` by possible abilities, gens ≥3 | ported | battle.rs:1652 |
 | 1831, 1832 | Quick Claw roll at end of turn: 60/256 (gen 2), 1/5 (gen 3) | to do | no roll and no field for it; one PRNG draw per turn is missing. Gens 2-3 |
 | 1842 | gen 1 endless battle: no progress possible | to do | `endless_battle` (battle.rs:1694) covers gens ≥2 only. Gen 1 |
@@ -63,7 +64,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 2164, 2201, 2254 | gen 1 `lastDamage`; confusion and crash damage hit the foe's Substitute | to do | `spread_damage`, `direct_damage`. Gen 1 |
 | 2198, 2204 | drain rounding: floor and at least 1 (≤4), round (≥5) | ported | battle.rs:1342 |
 | 2218, 2220 | instafaint: `faint()` again (≤2), clear the queue (1) | to do | battle.rs `spread_damage`, instafaint block. Gens 1-2 |
-| 2410 | 40-PP moves get 61, not 64, gens ≤2 | to do | team.rs always uses pp * 8 / 5. Gens 1-2 |
+| 2410 | 40-PP moves get 61, not 64, gens ≤2 | ported | pokemon.rs `full_pp` |
 | 2505 | fainted ally target: Acupressure falls back to the user, except gen 5 | ported | battle.rs:1150 |
 | 2589 | pivot faints stay pending, gens ≤4 | ported | battle.rs:1447 |
 | 2613, 2619 | `Faint` event before (≤4) or after (≥5) the faint line | ported | battle.rs:1476, 1486 |
@@ -73,7 +74,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 2655 | singles, gens ≤3: a faint skips to the residuals | ported | battle.rs:1501, but it tests gen 3 only: widen with 2658 |
 | 2658 | gen 2: only moves are cancelled | to do | battle.rs:1501. Gen 2 |
 | 2678 | last faint decides a double KO, gens ≥5 | ported | battle.rs:1521 |
-| 2719 | the queued move carries the modified priority, gens ≥6 | to do | queue.rs `action_speed` drops it, and an `Action` holds only a move id. Same for `pranksterBoosted`. Gens 6-8 |
+| 2719 | the queued move carries the modified priority, gens ≥6 | ported | queue.rs `action_speed`, actions.rs `run_move` |
 | 2725 | negative fractional priority sorts by reverse speed, gens ≤4 | ported | queue.rs:33 |
 | 2879, 2891 | active move cleared before (≤4) or after (≥5) phazing | ported | battle.rs:1818, 1832 |
 | 2898 | gen 2: no faint check between switches | ported | battle.rs:1838 |
@@ -114,7 +115,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 1039 | faints resolved after the hits, gens ≥5 | ported | actions.rs:760 |
 | 1181, 1189 | `DamagingHit` before (≥5) or after (≤4) `AfterHit` | ported | actions.rs:942, 950 |
 | 1269 | heal rounding | ported | actions.rs:985 |
-| 1405 | secondary chance wraps at 256 for boosts and self effects, gens ≤8 | to do | `Secs` keeps the chance as u8 and actions.rs:1083 has no wrap; matters once a chance doubles twice (Charge Beam 70 to 280). Gens 4-8, rare |
+| 1405 | secondary chance wraps at 256 for boosts and self effects, gens ≤8 | ported | actions.rs `secondaries` |
 | 1664 | OHKO damage: current HP in gen 3 | ported | actions.rs:1133 |
 | 1683, 1688 | crit ratio tables | ported | actions.rs:1153 |
 | 1769 | Explosion halves Defense, gens ≤4 | ported | actions.rs:1193 |
@@ -135,23 +136,23 @@ Rust paths are under `crates/vgc-engine-event/src`.
 
 | lines | what it does | status | Rust, or what is missing |
 |---|---|---|---|
-| 423 | IVs forced even (DVs), gens ≤2 | to do | team.rs `mon()` copies them as they are. Gens 1-2 |
+| 423 | IVs forced even (DVs), gens ≤2 | ported | team.rs `mon` |
 | 520 | gen 1 `modifiedStats` | to do | no field. Gen 1 |
 | 880, 902 | inactive Pokemon ignore ability and item, gens ≥5 | ported | pokemon.rs:249, 275 |
-| 905 | Klutz and Fling, gens ≥5 | to do | `ignoring_item` has no Fling argument. Needed with Fling, gens 4-8 |
+| 905 | Klutz and Fling, gens ≥5 | ported | pokemon.rs `ignores_item` |
 | 926, 932 | gen 2: calling moves clear the last move; separate Encore move | to do | `move_used` has no branch. Gen 2 |
-| 1013, 1189 | Hidden Power type and power in the request's names and ids | to do | request.rs prints the plain name and id; Return and Frustration lack their power too. Gens 2-8 |
+| 1013, 1189 | Hidden Power type and power in the request's names and ids | ported | request.rs `move_suffix` |
 | 1120 | gen 1 `Fight` request when asleep, frozen or trapped | to do | request.rs. Gen 1 |
 | 1201 | `ability` in the request, gens ≥7 | ported | request.rs:37 |
 | 1202, 1206 | `commanding`, `reviving`, Tera fields | not reachable | gen 9 only |
 | 1294, 1295, 1327, 1328, 1341, 1352, 1373, 1374, 1378 | `transformInto` | to do | no function. Gens 1-8 |
 | 1435 | gen 1: a new species keeps the burn and paralysis drops | to do | `set_species` (pokemon.rs). Gen 1 |
 | 1458 | `formeChange` is silent, gens ≤2 | to do | no `formeChange` function at all. Needed in gens 3-8 (Castform, Giratina, Darmanitan, Megas...) |
-| 1876 | gen 4 only: a knocked-off item blocks `takeItem` | to do | pokemon.rs:364 tests `gen_ <= 4`; it must be `== 4`. Gen 3 |
+| 1876 | gen 4 only: a knocked-off item blocks `takeItem` | ported | pokemon.rs `take_item` |
 | 1964, 1965 | `setAbility` runs Start, gens ≥4, and on Transform | ported | pokemon.rs:430 |
 | 2098 | HP shown as a percentage, gens ≥7 | ported | log.rs:53 |
 | 2114 | colour letters at 9 and 24 pixels, gens ≥5 | ported | log.rs:62-63 |
-| 2137, 2138 | Arceus and Silvally cannot change type | to do | no `setType` function. Gens 4-8 |
+| 2137, 2138 | Arceus and Silvally cannot change type | ported | pokemon.rs `set_type` |
 | 2166 | no type left: Normal or ??? | ported | pokemon.rs:141 |
 | 2173 | Ingrain grounds, gens ≥4 | ported | pokemon.rs:153 |
 | 2293 | Ghosts cannot be trapped, gens ≥6 | ported | pokemon.rs:208 |
@@ -171,13 +172,13 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | lines | what it does | status | Rust, or what is missing |
 |---|---|---|---|
 | 47 | the same weather from an ability | ported | field.rs:23 |
-| 50 | the same weather from a move restarts it, gens ≤2, except Sandstorm | to do | field.rs `set_weather` always refuses. Gen 2 |
+| 50 | the same weather from a move restarts it, gens ≤2, except Sandstorm | ported | field.rs `set_weather` |
 
 ### sim/dex.ts
 
 | lines | what it does | status | Rust, or what is missing |
 |---|---|---|---|
-| 331, 356 | `getHiddenPower`: type and power from DVs (≤2) or IVs; power 60 from gen 6 | to do | no function. Gens 2-7 |
+| 331, 356 | `getHiddenPower`: type and power from DVs (≤2) or IVs; power 60 from gen 6 | ported | pokemon.rs `hidden_power` |
 
 ### data/abilities.ts
 
@@ -253,22 +254,22 @@ A handler's hash covers its own source only. When two generations share a hash b
 | `useMove` | 1 / 2 / 3 / 4 / 56 / 78 | branches for 4-8; gens 1-3 missing | 18 |
 | `hasItem` | 1234 / 5678 | branches | 10 |
 | `hasType` | 1234 / 5678 | branches | 10 |
-| `takeItem` | 4 / 1235678 | wrong for gen 3 | 7 |
+| `takeItem` | 4 / 1235678 | branches | 7 |
 | `damage` | 1 / 2 / 345678 | gens 1-2 missing | 5 |
 | `getDamage` | 1 / 2 / 3 / 4 / 5 / 6 / 78 | branches for 3-8 (Parental Bond missing); gens 1-2 missing; gen 3 `modifyDamage` missing | 4 |
-| `ignoringItem` | 1234 / 5678 | branches, no Fling argument | 4 |
-| `setWeather` | 12 / 345 / 678 | branches at 6; gen 2 missing | 4 |
+| `ignoringItem` | 1234 / 5678 | branches | 4 |
+| `setWeather` | 12 / 345 / 678 | branches | 4 |
 | `suppressingAbility` | 1234567 / 8 | branches | 3 |
 | `isGrounded` | 123 / 45678 | branches | 3 |
-| `getOverflowedTurnCount` | 1234567 / 8 | branches, but gens <8 are one higher than Showdown | 3 |
-| `transformInto` | 1 / 2 / 3 / 4 / 5 / 678 | no function | 2 |
+| `getOverflowedTurnCount` | 1234567 / 8 | branches | 3 |
+| `transformInto` | 1 / 2 / 3 / 4 / 5 / 678 | branches for 4-8, gens 1-3 missing | 2 |
 | `formeChange` | 12 / 345678 | no function | 2 |
 | `setAbility` | 123 / 4 / 5678 | branches | 2 |
-| `setType` | 123 / 4 / 5678 | no function | 2 |
+| `setType` | 123 / 4 / 5678 | branches | 2 |
 | `clearBoosts` | 1 / 2345678 | gen 1 missing | 1 |
 | `tryMoveHit` | 1 / 2 / 3 / 45678 | gens 1-3 missing | 1 |
-| `skillSwap` | 3 / 4 / 5 / 678 | no function | 1 |
-| `calculatePP` | 12 / 345678 | inline in team.rs, gens 1-2 missing | 1 |
+| `skillSwap` | 3 / 4 / 5 / 678 | branches | 1 |
+| `calculatePP` | 12 / 345678 | branches (`full_pp`) | 1 |
 | `ignoringAbility` | 1234 / 5678 | branches | 1 |
 | `runTrappingImmunity` | 12345 / 678 | branches | 1 |
 | `runImmunity` | 123 / 45678 | branches | 1 |
@@ -306,7 +307,7 @@ A handler's hash covers its own source only. When two generations share a hash b
 
 Three to watch:
 
-- **Future Sight** (31742949 `onResidual`): `overflowed_turn()` returns `turn` below gen 8, Showdown returns `turn - 1`. `onStart` stores `(turn - 1) + 2`. Port both ends with the same base, or the attack lands a turn early.
+- **Future Sight** (31742949 `onResidual`): `overflowed_turn()` returns `turn - 1`, as Showdown does, in every generation. `onStart` stores `(turn - 1) + 2`.
 - **Gen 2 `residualdmg()`** (data/mods/gen2/conditions.ts:247) is the only module-level helper function in the data files. Hashes 5943faaf (`brn.onAfterMoveSelf`) and a8dfaedc (`brn.onAfterSwitchInSelf`) call it. Both are gen 2 only.
 - **White Herb, Air Lock and Cloud Nine** (01de4336, 8035350d, 5ab01e28, af9e065e, 7d63ef35, d390703f, 2bec0f07) call another callback of the same effect, which has its own hash.
 
@@ -333,20 +334,20 @@ Callbacks that gens 1-8 effects define, against `ev::` names in the core files (
 | data | gens | generator | core | read by |
 |---|---|---|---|---|
 | Hidden Power itself | 2-7 | overwritten by the Water entry | wrong move | everything |
-| move `num` | 1-8 | yes | not loaded | Metronome and other random calls sort by it |
-| move `isNonstandard`, `callsMove` | 1-8 | yes | not loaded | Metronome, Assist, Copycat and similar |
-| move `stallingMove`, `hasCrashDamage` | 2-8 | yes | not loaded | handlers (Reckless and others) |
-| move `noDamageVariance` | 2 | **dropped** | - | gen 2 `getDamage` (Flail, Reversal) |
-| move `zMove`, `maxMove` | 7, 8 | **dropped** | - | Z-Moves, Max Moves |
-| move `isZ`, `isMax` | 7, 8 | yes | not loaded | many handlers |
+| move `num` | 1-8 | yes | loaded | Metronome and other random calls sort by it |
+| move `isNonstandard`, `callsMove` | 1-8 | yes | loaded | Metronome, Assist, Copycat and similar |
+| move `stallingMove`, `hasCrashDamage` | 2-8 | yes | loaded | handlers (Reckless and others) |
+| move `noDamageVariance` | 2 | emitted since 2026-12-24 | - | gen 2 `getDamage` (Flail, Reversal) |
+| move `zMove`, `maxMove` | 7, 8 | emitted since 2026-12-24 | - | Z-Moves, Max Moves |
+| move `isZ`, `isMax` | 7, 8 | yes | loaded | many handlers |
 | move `multihitType` | 6-8 | set at run time by Parental Bond | no field | `modifyDamage` |
-| item `onMemory`, `onDrive` | 7-8, 5-8 | **dropped** (skip list) | - | Multi-Attack, Techno Blast, Silvally, Genesect |
-| item `onPlate`, `fling`, `naturalGift` | 4-8 | yes | not loaded | Arceus, Judgment, Fling, Natural Gift |
-| item `megaStone`, `isPrimalOrb` | 6-7 | yes | not loaded | Mega Evolution, `ignoringItem`, formes |
-| item `zMove` | 7 | yes | not loaded | Z-Moves |
-| item `itemUser`, `zMoveFrom`, `zMoveType` | 7 | **dropped** | - | `getZMove` |
-| species `nfe` | 5-8 | yes | not loaded | Eviolite |
-| species `otherFormes`, `requiredItem`, `isMega`, `isPrimal`, `forme`, `battleOnly`, `cannotDynamax`, `canGigantamax` | 4-8 | **dropped** | - | formes, Megas, Dynamax |
+| item `onMemory`, `onDrive` | 7-8, 5-8 | emitted since 2026-12-24 | - | Multi-Attack, Techno Blast, Silvally, Genesect |
+| item `onPlate`, `fling`, `naturalGift` | 4-8 | yes | loaded | Arceus, Judgment, Fling, Natural Gift |
+| item `megaStone`, `isPrimalOrb` | 6-7 | yes | loaded | Mega Evolution, `ignoringItem`, formes |
+| item `zMove` | 7 | yes | loaded | Z-Moves |
+| item `itemUser`, `zMoveFrom`, `zMoveType` | 7 | emitted since 2026-12-24 | - | `getZMove` |
+| species `nfe` | 5-8 | yes | loaded | Eviolite |
+| species `otherFormes`, `requiredItem`, `isMega`, `isPrimal`, `forme`, `battleOnly`, `cannotDynamax`, `canGigantamax` | 4-8 | emitted since 2026-12-24 | - | formes, Megas, Dynamax |
 
 Checked and harmless: `realMove`, `spreadModifier`, `alwaysHit`, `basePowerModifier`, `hasSheerForceBoost` (no gen 1-8 move sets any of them), `baseMoveType` (runtime copy of the type), `forcedForme` (validator only).
 
