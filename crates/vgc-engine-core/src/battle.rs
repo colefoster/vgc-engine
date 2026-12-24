@@ -15514,6 +15514,31 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// windpower / windrider onSideConditionStart, for every holder on the side
+    /// Tailwind went up on (data/abilities.ts; sim/side.ts addSideCondition).
+    /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Power_(Ability)>
+    /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Rider_(Ability)>
+    #[inline(never)]
+    fn tailwind_started(&mut self, side: SideRef) {
+        let (order, k) = self.actives_by_speed();
+        for &(s, sl) in &order[..k] {
+            let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| s == side && m.is_alive()) else { continue };
+            match m.effective_ability_id() {
+                data::ability_id::WINDPOWER => {
+                    pmon!(self, "-start", s, sl, "|Charge|Tailwind|[from] ability: Wind Power");
+                    if let Some(m) = self.side_mut(s).active_mon_mut(sl as usize) {
+                        m.set_charged(true);
+                    }
+                }
+                data::ability_id::WINDRIDER => {
+                    self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::WINDRIDER));
+                    self.apply_boosts(s, sl, &[(0, 1)], s, sl);
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// lockedmove onEnd: confusion once `trueDuration` has run out. Own Tempo's and
     /// Misty Terrain's onTryAddVolatile refuse it before confusion's onStart draws.
     fn end_locked_move(&mut self, side: SideRef, slot: u8) {
@@ -28820,6 +28845,7 @@ self.trigger_emergency_exits();
                 if s.conditions.tailwind_turns == 0 {
                     s.conditions.tailwind_turns = 4;
                     s.conditions.note_res_cond(4);
+                    self.tailwind_started(actor_side);
                 }
             }
             data::move_id::SAFEGUARD => {

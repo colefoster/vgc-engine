@@ -2522,8 +2522,7 @@ pub(crate) fn on_damaging_hit_parts(
     //   if (move.flags['wind']) { target.addVolatile('charge'); }
     // On taking a wind-flagged hit, set the Charge volatile — which
     // doubles the BP of the holder's next Electric move (PR-312). The
-    // `onSideConditionStart` Tailwind trigger is DEFERRED for the same
-    // reason as Wind Rider: no per-ability hook on Tailwind being laid.
+    // `onSideConditionStart` Tailwind trigger is `Battle::tailwind_started`.
     // Empty `flags: {}` — Mold Breaker does NOT bypass. Gated on the
     // holder surviving (a fainted mon can't carry a volatile).
     // Wattrel / Kilowattrel signature. Bulbapedia:
