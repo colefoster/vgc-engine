@@ -18308,6 +18308,13 @@ self.trigger_emergency_exits();
             self.ps_status_missed = false;
         }
         self.ps_status_sub_null = false;
+        // Only a `self` move skips the Accuracy event: Howl, Life Dew and an Acupressure
+        // on oneself use up the Micle Berry (sim/battle-actions.ts hitStepAccuracy).
+        if matches!(m.target, 7)
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.micle_next_move)
+        {
+            crate::item::use_up_micle(self, actor_side, actor_slot);
+        }
         #[cfg(feature = "ps-rng")]
         let had_stockpile = move_id == data::move_id::SWALLOW
             && self.side(actor_side).active_mon(actor_slot as usize)
@@ -27664,6 +27671,10 @@ self.trigger_emergency_exits();
                 self.ps_accuracy_ties(src_side, src_slot, tside, tslot);
                 self.ps_accuracy_boost_ties((src_side, src_slot), (tside, tslot), m);
                 self.ps_no_guard_ties();
+                // micleberry's onSourceAccuracy (data/items.ts), for a source on the field.
+                if self.side(src_side).active_mon(src_slot as usize).is_some_and(|a| a.micle_next_move) {
+                    crate::item::use_up_micle(self, src_side, src_slot);
+                }
             }
             let (immune, acc, crit_stage, crit_immune) = {
                 let attacker = &src_mon;
