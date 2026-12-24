@@ -5548,7 +5548,9 @@ self.trigger_emergency_exits();
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                 }
-                let ability = match m.effective_ability_id() {
+                // A suppressed ability's handler is sorted too, and skipped only when its
+                // turn comes (sim/battle.ts findPokemonEventHandlers, singleEvent).
+                let ability = match current_ability(m) {
                     data::ability_id::HEALER | data::ability_id::HYDRATION | data::ability_id::SHEDSKIN => Some((5, 3, rf::CURES)),
                     data::ability_id::BADDREAMS | data::ability_id::CUDCHEW | data::ability_id::HARVEST
                     | data::ability_id::MOODY | data::ability_id::PICKUP | data::ability_id::SLOWSTART
