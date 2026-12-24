@@ -14043,7 +14043,9 @@ self.trigger_emergency_exits();
                 && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
                 && matches!(self.terrain, crate::terrain::Terrain::Psychic)
                 && tside != actor_side
-                && defender.is_grounded_against(attacker.breaks_mold())
+                // (No Guard reaches one mid Phantom Force; the terrain doesn't cover it.)
+                && defender.semi_invuln == 0
+                && defender.is_grounded_against(attacker_breaks_mold)
             {
                 // psychicterrain onTryHitPriority 4.
                 self.p_tag_tryhit(0, tside, tslot);
