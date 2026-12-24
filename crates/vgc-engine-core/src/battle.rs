@@ -638,6 +638,15 @@ pub struct Battle {
     /// (sim/battle-actions.ts useMove `oldMoveResult`).
     #[serde(skip)]
     called_result: Option<crate::pokemon::MoveResult>,
+    /// PS `battle.lastSuccessfulMoveThisTurn` (sim/battle-actions.ts runMove).
+    #[serde(default = "no_move")]
+    last_success_move: u16,
+    /// PS `side.faintedLastTurn` (sim/battle.ts nextTurn), and the faints each
+    /// side had when this turn began.
+    #[serde(default)]
+    fainted_last_turn: [bool; 2],
+    #[serde(default)]
+    pub(crate) fainted_seen: [u8; 2],
     /// PS `battle.lastMove` (sim/battle.ts clearActiveMove), for Copycat.
     #[serde(default = "no_move")]
     pub(crate) last_move_any: u16,
@@ -1382,6 +1391,9 @@ impl Battle {
             called_ran: false,
             called_result: None,
             pending_disguise_bust: None,
+            last_success_move: u16::MAX,
+            fainted_last_turn: [false; 2],
+            fainted_seen: [0; 2],
             last_move_any: u16::MAX,
             last_move_before: u16::MAX,
             fling_pending: None,
@@ -6969,6 +6981,10 @@ self.trigger_emergency_exits();
         #[cfg(not(feature = "ps-rng"))]
         let ps = false;
         self.quick_frac = Some([[false; 2]; 2]);
+        self.last_success_move = u16::MAX;
+        let fainted = [self.p1.total_fainted(), self.p2.total_fainted()];
+        self.fainted_last_turn = [fainted[0] > self.fainted_seen[0], fainted[1] > self.fainted_seen[1]];
+        self.fainted_seen = fainted;
         // PS nextTurn clears usedItemThisTurn and hurtThisTurn from turn 2 on (sim/battle.ts:1676-1677).
         if self.turn != 0 {
             for m in self.p1.team.iter_mut().chain(self.p2.team.iter_mut()) {
@@ -7516,6 +7532,10 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && self.ps_move_used {
             self.ps_after_move_ties(action.side, action.actor_slot);
         }
+        self.last_success_move = match self.side(action.side).active_mon(action.actor_slot as usize) {
+            Some(m) if m.move_this_turn_result == crate::pokemon::MoveResult::Succeeded => self.last_move_any,
+            _ => u16::MAX,
+        };
         self.run_dancers(action, pending_kind, will_act);
         #[cfg(feature = "ps-rng")]
         {
@@ -14254,8 +14274,13 @@ self.trigger_emergency_exits();
                 defender_stats: def_stats_ovr,
                 attacker_stat_mod: atk_chain as u32,
                 defender_stat_mod: def_chain as u32,
-                pursuit_doubled: move_id == data::move_id::PURSUIT
-                    && self.pursuit_intercepting,
+                pursuit_doubled: match move_id {
+                    data::move_id::PURSUIT => self.pursuit_intercepting,
+                    data::move_id::RETALIATE | data::move_id::FUSIONBOLT | data::move_id::FUSIONFLARE => {
+                        self.history_doubles_power(actor_side, move_id)
+                    }
+                    _ => false,
+                },
                 ally_power_spot, ally_battery, steely_spirit_holders,
                 defender_friend_guarded,
                 // Analytic ×1.3: no other active mon will still move this turn
@@ -15127,6 +15152,19 @@ self.trigger_emergency_exits();
         crate::item::on_eat_item_event(self, side, slot, berry, of.filter(|&o| o != (side, slot)));
         // eatItem's AfterUseItem (sim/pokemon.ts): Unburden, Symbiosis.
         crate::ability::on_item_consumed(self, side, slot);
+    }
+
+    /// Retaliate after a turn an ally fainted in, and Fusion Bolt / Fusion Flare
+    /// right after the other (data/moves.ts retaliate, fusionbolt, fusionflare
+    /// onBasePower). <https://bulbapedia.bulbagarden.net/wiki/Retaliate_(move)>,
+    /// <https://bulbapedia.bulbagarden.net/wiki/Fusion_Bolt_(move)>.
+    #[inline(never)]
+    fn history_doubles_power(&self, side: SideRef, move_id: u16) -> bool {
+        match move_id {
+            data::move_id::RETALIATE => self.fainted_last_turn[side as usize],
+            data::move_id::FUSIONBOLT => self.last_success_move == data::move_id::FUSIONFLARE,
+            _ => self.last_success_move == data::move_id::FUSIONBOLT,
+        }
     }
 
     /// battle.lastMove (sim/battle.ts:384): the move whose useMove ran, even if its Try

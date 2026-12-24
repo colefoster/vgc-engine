@@ -1196,6 +1196,9 @@ pub(crate) fn calculate_damage_with_bp(
         // PS data/moves.ts venoshock onBasePower: doubled against psn / tox.
         let poisoned = matches!(defender.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic);
         (m.type_, m.base_power as u32 * if poisoned { 2 } else { 1 })
+    } else if move_id == data::move_id::BRINE {
+        // PS data/moves.ts brine onBasePower: doubled at half HP or less.
+        (m.type_, m.base_power as u32 * if defender.current_hp * 2 <= defender.stats.hp { 2 } else { 1 })
     } else if move_id == data::move_id::SPITUP {
         // PS data/moves.ts spitup basePowerCallback: 100 per Stockpile layer.
         let layers = attacker.volatiles.get(crate::pokemon::VolatileKind::Stockpile).map_or(0, |v| v.payload & 3);
@@ -1464,13 +1467,15 @@ pub(crate) fn calculate_damage_with_bp(
         // doubles its own hit.) Surfaced by the conformance harness as a tight
         // engine under-damage cluster vs poisoned targets.
         (m.type_, (m.base_power as u32) * 2)
-    } else if move_id == data::move_id::PURSUIT && ctx.pursuit_doubled {
+    } else if ctx.pursuit_doubled {
         // PS data/moves.ts:pursuit:14379 `basePowerCallback`:
         //   if (target.beingCalledBack || target.switchFlag)
         //     return move.basePower * 2;
         // BP doubles (40 → 80) when Pursuit hits a target that is
         // switching out. The switch-interception path sets
         // `ctx.pursuit_doubled`; a normal move-phase Pursuit keeps 40.
+        // Retaliate, Fusion Bolt and Fusion Flare set it too
+        // (`Battle::history_doubles_power`).
         (m.type_, (m.base_power as u32) * 2)
     } else {
         (m.type_, m.base_power as u32)
