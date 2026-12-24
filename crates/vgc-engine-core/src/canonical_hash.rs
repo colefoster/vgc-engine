@@ -295,6 +295,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("disguise_busted", &p.disguise_busted)?;
         s.serialize_field("syrup_triggered", &p.syrup_triggered)?;
         s.serialize_field("micle_next_move", &p.micle_next_move)?;
+        s.serialize_field("micle_turns", &if p.micle_next_move { p.micle_turns } else { 0 })?;
         s.serialize_field("unburden_active", &p.unburden_active)?;
         s.serialize_field("commanding", &p.commanding)?;
         s.serialize_field("commanded", &p.commanded)?;

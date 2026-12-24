@@ -64314,6 +64314,9 @@ mod r10_tests;
 mod battle_ps_damage_tests;
 
 #[cfg(test)]
+#[path = "battle_r12_tests.rs"]
+mod r12_tests;
+#[cfg(test)]
 #[path = "battle_r11_tests.rs"]
 mod r11_tests;
 
