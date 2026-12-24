@@ -2923,9 +2923,7 @@ impl Battle {
         if gained == u16::MAX || ps_noentrain(gained) {
             return;
         }
-        if self.side(side).active_mon(holder as usize).is_some_and(crate::ability::has_ability_shield)
-            || !self.set_ability_by_move(side, holder, gained)
-        {
+        if !self.set_ability_by_move(side, holder, gained) {
             return;
         }
         if self.plog() {
