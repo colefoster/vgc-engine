@@ -34864,6 +34864,13 @@ self.trigger_emergency_exits();
                         || !self.move_breaks_mold(actor_side, actor_slot)
                         || self.side(actor_side).active_mon(h as usize).is_some_and(crate::ability::has_ability_shield)
                 });
+                // The user's own quiet handler stops the event first when it is faster
+                // than the veil's holder (sim/battle.ts speedSort).
+                let own_quiet = ability == "purifyingsalt"
+                    || (ability == "leafguard" && matches!(self.effective_weather_for(actor_side, actor_slot), crate::weather::Weather::Sun));
+                if own_quiet && veil.is_some_and(|h| h != actor_slot && self.handler_speed(actor_side, actor_slot) > self.handler_speed(actor_side, h)) {
+                    return;
+                }
                 let uproar = |b: &Self, sd: SideRef, sl: u8| {
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };
