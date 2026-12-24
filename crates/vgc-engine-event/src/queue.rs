@@ -161,6 +161,17 @@ impl Battle {
         let r = self.resolve_action(a, false);
         r.v[..r.n].iter().for_each(|&x| self.queue.push(x));
     }
+    /// `prioritizeAction(resolveAction(choice)[0])`: only what comes first of the action is queued (Instruct).
+    pub fn prioritize_choice(&mut self, a: Action) {
+        let first = self.resolve_action(a, false).v[0];
+        self.queue.insert(0, Action { order: 3, source_effect: Eff::NONE, ..first });
+    }
+    /// `prioritizeAction(action, move)` on the queue's action `i`.
+    pub fn prioritize_action(&mut self, i: usize, by: u8) {
+        let k = *self.m(by);
+        let a = self.queue.remove(i);
+        self.queue.insert(0, Action { order: 3, source_effect: Eff::mv(k.id), source_ignores_ability: k.is(mp::IGNORE_ABILITY), ..a });
+    }
     /// `insertChoice`.
     pub fn insert_choice(&mut self, a: Action) {
         self.insert_action(a, false);

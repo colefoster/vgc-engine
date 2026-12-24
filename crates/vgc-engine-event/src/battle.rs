@@ -2142,7 +2142,18 @@ impl Battle {
                     Power::None
                 };
                 self.queued = Some(Queued { prio: a.prio, prankster: a.prankster, power });
-                self.run_move(a.mv, p, a.target_loc, Fx::NONE, false, a.original_target);
+                let held = self.held;
+                let mut source = Fx::NONE;
+                if !a.source_effect.is_none() {
+                    let m = self.new_move(a.source_effect.id());
+                    if a.source_ignores_ability {
+                        self.mm(m).props |= crate::dex::mp::IGNORE_ABILITY;
+                    }
+                    let _ = self.hold(m);
+                    source = self.mfx(m);
+                }
+                self.run_move(a.mv, p, a.target_loc, source, false, a.original_target);
+                self.held = held;
             }
             Ch::BeforeTurnMove => {
                 if !self.p(p).is_active || self.p(p).fainted {

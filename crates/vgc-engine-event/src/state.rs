@@ -346,8 +346,10 @@ pub struct Action {
     pub target_loc: i8,
     pub mv: u16,
     pub event: u8,
-    /// The pivot move behind a switch.
+    /// The pivot move behind a switch, or the Pledge move that brought this one forward.
     pub source_effect: Eff,
+    /// `sourceEffect.ignoreAbility`.
+    pub source_ignores_ability: bool,
     pub priority: f32,
     /// The move's priority and `pranksterBoosted` as `getActionSpeed` left them on the queued move.
     pub prio: i8,
@@ -387,6 +389,7 @@ impl Action {
             mv: 0,
             event: 0,
             source_effect: Eff::NONE,
+            source_ignores_ability: false,
             priority: 0.0,
             prio: 0,
             prankster: false,
