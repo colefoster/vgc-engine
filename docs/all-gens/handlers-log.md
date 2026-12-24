@@ -16,3 +16,4 @@ were missing; `gen-data.cjs --todo` listed none at 16:04, on 638db243.
 - Probes, themed games and scenarios are not scores.
 - Handlers of Gens 3-8 with no game, and why no battle runs them: the head of `tools/event-core/rare-games-unrun.cjs`.
 - Speed: 2c92903b takes the instructions of 2a0d8713 to within 0.01% (`bench --only event --battles 2000`, doubles and `--singles`).
+- Branches that the review left without a game: 121 more games in `tools/event-core/rare-games-branches.cjs`, all alike. Its head names the branches that no battle runs. V8's coverage of Showdown showed that each of the others ran.
