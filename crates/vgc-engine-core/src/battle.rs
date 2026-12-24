@@ -7617,6 +7617,18 @@ self.trigger_emergency_exits();
         if !next_is_move && instructed.is_none() {
             return;
         }
+        // An instructed Counter or Focus Punch leaves its callback action at the front, no
+        // move (sim/battle-queue.ts resolveAction, data/moves.ts instruct).
+        if instructed.is_some_and(|a| {
+            instruct_runs_callback(match a.choice {
+                _ if self.ps_instruct_unheld != u16::MAX => self.ps_instruct_unheld,
+                Choice::Move { move_slot, .. } => self.side(a.side).active_mon(a.actor_slot as usize)
+                    .and_then(|m| m.moves.get(move_slot as usize).copied()).unwrap_or(u16::MAX),
+                _ => u16::MAX,
+            })
+        }) {
+            return;
+        }
         self.ps_update_speed_all();
         if let Some(a) = instructed {
             if self.ps_instruct_unheld != u16::MAX {
