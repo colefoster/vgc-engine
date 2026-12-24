@@ -14,6 +14,7 @@ const FAULTS = {
 	line: d => d.kind === 'log' && d.bucket.startsWith('log: |-damage| differs'),
 	request: d => d.bucket.startsWith('request: ') && d.at && d.at.path.endsWith('.pp'),
 	truncate: d => d.kind === 'end' && d.vgc === null,
+	inputlog: d => d.kind === 'end' && d.at && d.at.path.startsWith('inputLog.'),
 	crash: d => d.failure && d.failure.kind === 'crash',
 	hang: d => d.failure && d.failure.kind === 'timeout',
 	refuse: d => d.failure && d.failure.kind === 'refused',

@@ -1,5 +1,6 @@
 // Showdown behind the engine's own interface (`simulate-battle`), for the self-check: what the comparer sees when an
-// engine is exactly right, or wrong in a known way. ALLGENS_FAULT=line|request|truncate|crash|hang|refuse breaks it.
+// engine is exactly right, or wrong in a known way. ALLGENS_FAULT=line|request|truncate|inputlog|crash|hang|refuse
+// breaks it.
 'use strict';
 const { BattleStream } = require('./ps.js');
 
@@ -20,6 +21,8 @@ stream.push = m => {
 	}
 	if (fault === 'request' && writes > 8 && m.includes('"pp":')) m = m.replace(/"pp":(\d+)/, (all, n) => `"pp":${+n + 1}`);
 	if (fault === 'truncate' && m.startsWith('end\n')) return;
+	// A choice written another way than Showdown writes it.
+	if (fault === 'inputlog' && m.startsWith('end\n')) m = m.replace(/">p1 (move|switch) [^"]*"/, all => `${all.slice(0, -1)} +1"`);
 	ended ||= m.startsWith('end\n');
 	process.stdout.write(`${m.replace(/\n$/, '')}\n\n`);
 };

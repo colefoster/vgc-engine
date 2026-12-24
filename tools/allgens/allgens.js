@@ -41,7 +41,7 @@ const HELP = `node tools/allgens/allgens.js <command>
   scenarios report                           rewrite docs/accuracy/SCENARIOS.md
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
-  selfcheck [ROWS] [--games N]               prove the comparer: Showdown against itself, and six planted faults
+  selfcheck [ROWS] [--games N]               prove the comparer: Showdown against itself, and planted faults
 
 ROWS is a comma-separated list of row ids, or 'all' (the scoreboard rows). An engine is a folder made by build.`;
 

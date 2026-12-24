@@ -26,13 +26,7 @@ function digest(segments) {
 					list.push([list === out.errors ? `${seat} ${line}` : line, write]);
 				}
 			} else if (kind === 'end') {
-				let text = body;
-				try {
-					const { inputLog, ...record } = JSON.parse(body);
-					void inputLog; // the writes, which are the same by construction
-					text = JSON.stringify(record);
-				} catch {}
-				out.end.push([text, write]);
+				out.end.push([body, write]); // with the input log, which each simulator writes in its own words
 			} else {
 				out.other.push([m, write]);
 			}
