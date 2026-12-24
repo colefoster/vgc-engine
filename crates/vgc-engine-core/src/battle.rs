@@ -20130,11 +20130,7 @@ self.trigger_emergency_exits();
         if let Some(ti) = ti {
             // The damage adds up over the hits (move.totalDamage for Berserk).
             let before = self.after_secondary_pending[ti].map_or(0, |p| p.3);
-            // Both darts at one target: gotAttacked keeps the first one's damage
-            // (hitStepMoveHitLoop's `moveDamage[i]`).
-            let dmg = if hit_idx > 0 && ctx.move_id == data::move_id::DRAGONDARTS {
-                before
-            } else if hit_idx > 0 {
+            let dmg = if hit_idx > 0 {
                 before.saturating_add(effective_dmg)
             } else {
                 effective_dmg
