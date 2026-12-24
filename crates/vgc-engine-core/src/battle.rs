@@ -35910,6 +35910,11 @@ self.trigger_emergency_exits();
                     self.p_try_fail(actor_side, user_slot);
                     return;
                 }
+                // A Heal-Blocked ally: heal() fails, so the move does.
+                if actor_slot != user_slot && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_heal_blocked()) {
+                    self.p_try_fail(actor_side, user_slot);
+                    return;
+                }
                 let hp_before = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
                 // Recover-class self heals. PS data/moves.ts: each entry
                 // either declares `heal: [1,2]` (flat 50%) or uses an
