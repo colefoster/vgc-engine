@@ -12062,6 +12062,8 @@ self.trigger_emergency_exits();
         let sheer_forced = !self.champions
             && crate::damage::move_is_sheer_force_boosted(m)
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
+        self.move_sheer_force = crate::damage::move_is_sheer_force_boosted(m)
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
         if m.category != 2 {
             if let Some((_, damaging)) = self.hp_before_action.as_mut() {
                 *damaging = !sheer_forced;
@@ -16092,7 +16094,7 @@ self.trigger_emergency_exits();
             self.apply_crash_damage(actor_side, actor_slot);
         }
 
-        self.apply_after_hit_hazards(actor_side, actor_slot, move_id, m, any_damage_dealt);
+        self.apply_after_hit_hazards(actor_side, actor_slot, move_id, any_damage_dealt);
         // runEvent('AfterFaint') once for the loop's faintMessages, with the number
         // of faints as its length: Moxie's +2 on a double KO (sim/battle.ts faintMessages).
         let kos = targets.iter().filter(|&&(s, sl)| {
@@ -17111,7 +17113,6 @@ self.trigger_emergency_exits();
         actor_side: SideRef,
         actor_slot: u8,
         move_id: u16,
-        m: &data::MoveDef,
         any_damage_dealt: u16,
     ) {
         // Ceaseless Edge — PS data/moves.ts:ceaselessedge `onAfterHit` (+
@@ -17124,11 +17125,7 @@ self.trigger_emergency_exits();
         // and suppresses the hazard). Samurott-Hisui's signature. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Ceaseless_Edge_(move)>.
         if move_id == data::move_id::CEASELESSEDGE && (any_damage_dealt > 0 || self.zero_hit_this_move) {
-            let sheer_force = self
-                .side(actor_side)
-                .active_mon(actor_slot as usize)
-                .is_some_and(crate::damage::attacker_has_sheer_force)
-                && crate::damage::move_is_sheer_force_boosted(m);
+            let sheer_force = self.move_sheer_force;
             // Champions' onAfterHit has no source.hp check (data/mods/champions/moves.ts).
             let user_alive = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
             if !sheer_force && (user_alive || self.champions) {
@@ -17154,11 +17151,7 @@ self.trigger_emergency_exits();
         // && source.hp` gate. Kleavor's signature. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Stone_Axe_(move)>.
         if move_id == data::move_id::STONEAXE && (any_damage_dealt > 0 || self.zero_hit_this_move) {
-            let sheer_force = self
-                .side(actor_side)
-                .active_mon(actor_slot as usize)
-                .is_some_and(crate::damage::attacker_has_sheer_force)
-                && crate::damage::move_is_sheer_force_boosted(m);
+            let sheer_force = self.move_sheer_force;
             // Champions' onAfterHit has no source.hp check (data/mods/champions/moves.ts).
             let user_alive = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
             if !sheer_force && (user_alive || self.champions) {
@@ -17191,12 +17184,8 @@ self.trigger_emergency_exits();
         // <https://bulbapedia.bulbagarden.net/wiki/Rapid_Spin_(move)>
         // <https://bulbapedia.bulbagarden.net/wiki/Mortal_Spin_(move)>.
         let spin_cleared = std::mem::take(&mut self.spin_cleared);
-        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) && !spin_cleared {
-            let sheer_force = self
-                .side(actor_side)
-                .active_mon(actor_slot as usize)
-                .is_some_and(crate::damage::attacker_has_sheer_force)
-                && crate::damage::move_is_sheer_force_boosted(m);
+        if matches!(move_id, data::move_id::RAPIDSPIN | data::move_id::MORTALSPIN) && (any_damage_dealt > 0 || self.zero_hit_this_move) && (!spin_cleared || move_id == data::move_id::MORTALSPIN) {
+            let sheer_force = self.move_sheer_force;
             // User must be alive (recoil / Rough Skin could have KO'd it;
             // PS gates the sub-damage variant on `pokemon.hp`).
             let user_alive = self
