@@ -12925,9 +12925,10 @@ self.trigger_emergency_exits();
                 continue;
             }
             // psychicterrain onTryHit's hint for an airborne target
-            // (data/moves.ts:14119-14123).
+            // (data/moves.ts:14119-14123). A called move has its caller's priority.
             if !side_guard_first
                 && m.priority > 0
+                && self.called_from == u16::MAX
                 && matches!(self.terrain, crate::terrain::Terrain::Psychic)
                 && tside != actor_side
                 && defender.semi_invuln == 0
