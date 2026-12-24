@@ -8,18 +8,17 @@
 // first stops or differs, so a file holds what works on the day it was made. It is a regression test and says nothing
 // about the score. Record again as handlers land: the games get longer.
 //
-// A line is a hash of the output (FNV-1a, 32 bits; `|t:|` times and the end's input log are left out) and the write.
+// A line is a hash of the output (FNV-1a, 32 bits; `|t:|` times are left out) and the write.
 'use strict';
 const path = require('path');
 const fs = require('fs');
 const LIB = path.join(__dirname, '../allgens/lib');
 process.env.PS_DIR = process.env.PS_DIR || path.join(__dirname, '../../../ps-pin');
 process.env.PS_DIST = path.join(process.env.PS_DIR, 'dist/sim');
-const { playGame } = require(`${LIB}/play.js`);
+const { gameOptions, playGame } = require(`${LIB}/play.js`);
 const { loadPool } = require(`${LIB}/pool.js`);
 const { loadRow } = require(`${LIB}/rows.js`);
 const { prepare } = require(`${LIB}/team.js`);
-const { gameOptions } = require(`${LIB}/want.js`);
 const { runEngine } = require(`${LIB}/engine.js`);
 const { play } = require('./fuzz.cjs');
 const DIR = path.join(__dirname, '../../crates/vgc-engine-event/tests/gate');
@@ -30,7 +29,7 @@ const WHOLE = ['gen4ubers', 'gen4doublesou', 'gen5ubers', 'gen5doublesou'];
 const ROWS = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}singles`, ...(g > 2 ? [`gen${g}doubles`] : [])]);
 const [TRIES, KEEP] = [60, 2];
 
-const text = messages => messages.join('\n\n').replace(/^\|t:\|\d+$/gm, '|t:|').replace(/,"inputLog":\[.*$/m, '').replace(/\n+$/, '');
+const text = messages => messages.join('\n\n').replace(/^\|t:\|\d+$/gm, '|t:|').replace(/\n+$/, '');
 function fnv(s) {
 	let h = 0x811c9dc5;
 	for (const b of Buffer.from(s)) h = Math.imul(h ^ b, 0x01000193);

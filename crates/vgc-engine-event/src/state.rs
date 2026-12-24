@@ -262,6 +262,7 @@ pub struct Pokemon {
     /// The set's species and ability, which a forme change that ends with fainting goes back to.
     pub set_species: u16,
     pub set_ability: u16,
+    pub set_item: u16,
     pub forme_regression: bool,
     /// `canMegaEvo`: the forme, or 0.
     pub can_mega: u16,

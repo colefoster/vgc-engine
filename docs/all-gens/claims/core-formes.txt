@@ -33,3 +33,7 @@ ability:zenmode*
 item:abomasite*
 item:blueorb*
 item:redorb*
+condition:electricterrain*
+condition:grassyterrain*
+condition:mistyterrain*
+condition:psychicterrain*

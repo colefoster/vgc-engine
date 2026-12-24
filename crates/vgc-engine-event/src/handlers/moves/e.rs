@@ -5,12 +5,12 @@ use super::super::prelude::*;
 //= e6f4e588 condition:encore.onStart
 pub fn encore_start(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
-    let id = b.p(p).last_move;
-    // `move.baseMove` of a Max Move is run-time state that `lastMove` would have to keep: part of Dynamax.
-    if b.md(id).is(mp::IS_MAX) {
-        b.stop("not ported: condition:encore.onStart after a Max Move");
+    let k = b.p(p);
+    let mut id = k.last_move;
+    if b.md(id).is(mp::IS_MAX) && k.last_move_base != 0 {
+        id = k.last_move_base;
     }
-    if id == 0 || b.has_vol(p, cn::DYNAMAX) || b.md(id).is(mp::IS_Z) || b.md(id).flag(mf::FAILENCORE) || b.p(p).slot(id).is_none_or(|s| s.pp == 0) {
+    if id == 0 || k.last_move_z || b.md(id).is(mp::IS_MAX) || b.has_vol(p, cn::DYNAMAX) || b.md(id).is(mp::IS_Z) || b.md(id).flag(mf::FAILENCORE) || b.p(p).slot(id).is_none_or(|s| s.pp == 0) {
         return Val::F;
     }
     b.stm().mv = id;

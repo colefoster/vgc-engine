@@ -150,7 +150,7 @@ pub fn rollout_after_move(b: &mut Battle, a: &Args) -> Val {
     if let Some(s) = b.vol(a.target, cn::ROLLOUT).copied().filter(|s| s.d[0] == 5 && s.d[1] < 5) {
         b.add_volatile(a.target, cn::ROLLOUTSTORAGE, NONE, Fx::NONE);
         if let Some(x) = b.vol_mut(a.target, cn::ROLLOUTSTORAGE) {
-            x.d[1] = s.d[1];
+            x.d[0] = s.d[1];
         }
     }
     Val::U

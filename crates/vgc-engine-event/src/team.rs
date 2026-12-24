@@ -142,6 +142,7 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     k.known_type = true;
     k.set_species = species;
     k.set_ability = ability;
+    k.set_item = item;
     k.gigantamax = set.get("gigantamax").is_some_and(Json::truthy);
     k.gmax = d.gmax;
     k.dynamax_level = set.get("dynamaxLevel").and_then(Json::as_f64).unwrap_or(10.0).clamp(0.0, 10.0) as u8;
