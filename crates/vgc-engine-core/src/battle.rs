@@ -12128,7 +12128,8 @@ self.trigger_emergency_exits();
             // pick's replacement, not the slot the choice named (data/moves.ts
             // shellsidearm, sim/battle-actions.ts runMove).
             let ssa_target = match target {
-                Some(t) if !self.side(t.side).active_mon(t.slot as usize).is_some_and(|d| d.is_alive()) => ps_pick,
+                // A fallen partner is still the one ModifyMove measures (sim/battle.ts getTarget).
+                Some(t) if t.side != actor_side && !self.side(t.side).active_mon(t.slot as usize).is_some_and(|d| d.is_alive()) => ps_pick,
                 other => other,
             };
             self.shell_side_arm_modify_move(actor_side, &attacker, ssa_target, &mut m_owned);
@@ -12140,7 +12141,10 @@ self.trigger_emergency_exits();
             }
             // onPrepareHit: `attrLastMove('[anim] Shell Side Arm ' + category)`
             // unless aimed at an ally (data/moves.ts shellsidearm).
-            if target.is_none_or(|t| t.side != actor_side) && self.hits_somebody(actor_side, actor_slot, target) {
+            let aimed_at = self
+                .final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
+                .filter(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive()));
+            if aimed_at.is_some_and(|(s, _)| s != actor_side) {
                 let cat = if m_owned.category == 0 { "Physical" } else { "Special" };
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
