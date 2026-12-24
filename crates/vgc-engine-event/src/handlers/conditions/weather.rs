@@ -85,7 +85,57 @@ pub fn sunnyday_immunity(b: &mut Battle, a: &Args) -> Val {
 pub fn sandstorm_modify_spd(b: &mut Battle, a: &Args) -> Val {
     if b.has_type(a.target, ty::ROCK) && weather_on(b, a.target, cn::SANDSTORM) { Val::N(modify(a.relay.n0(), 1.5)) } else { Val::U }
 }
-
+//= 240a12a8 condition:primordialsea.onFieldStart
+//= 61b00d92 condition:desolateland.onFieldStart
+//= f0c39a31 condition:deltastream.onFieldStart
+pub fn strong_weather_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-weather|{}|[from] ability: {}|[of] {}", weather_name(b), b.name(a.fx.e), b.nm(a.source));
+    Val::U
+}
+//= 09fdc71d condition:primordialsea.onFieldResidual
+//= dd93168a condition:desolateland.onFieldResidual
+//= 01caef7e condition:deltastream.onFieldResidual
+pub fn strong_weather_residual(b: &mut Battle, _: &Args) -> Val {
+    add!(b, "|-weather|{}|[upkeep]", weather_name(b));
+    b.each_event(ev::WEATHER, Fx::NONE, Val::U);
+    Val::U
+}
+fn suppress(b: &mut Battle, a: &Args, t: u8, by: &str) -> Val {
+    if b.mt(a) != t || b.mc(a) == Cat::Status {
+        return Val::U;
+    }
+    add!(b, "|-fail|{}|{}|[from] {by}", b.nm(a.target), b.name(a.fx.e));
+    b.attr_last_move("[still]");
+    Val::Null
+}
+//= 0de79064 condition:primordialsea.onTryMove
+pub fn primordialsea_try_move(b: &mut Battle, a: &Args) -> Val {
+    suppress(b, a, ty::FIRE, "Primordial Sea")
+}
+//= 64e1f4fc condition:desolateland.onTryMove
+pub fn desolateland_try_move(b: &mut Battle, a: &Args) -> Val {
+    suppress(b, a, ty::WATER, "Desolate Land")
+}
+//= 73c01ac6 condition:primordialsea.onWeatherModifyDamage
+pub fn primordialsea_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    if weather_on(b, a.source, cn::PRIMORDIALSEA) && b.mt(a) == ty::WATER { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= 6e81e155 condition:desolateland.onWeatherModifyDamage
+pub fn desolateland_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    if weather_on(b, a.source, cn::DESOLATELAND) && b.mt(a) == ty::FIRE { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= 71a340b7 condition:desolateland.onImmunity
+pub fn desolateland_immunity(b: &mut Battle, a: &Args) -> Val {
+    if a.relay == Val::E(Eff::cn(cn::FRZ)) && weather_on(b, a.target, cn::DESOLATELAND) { Val::F } else { Val::U }
+}
+//= 1b51acf3 condition:deltastream.onEffectiveness
+pub fn deltastream_effectiveness(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.m != NOMV && b.mc(a) != Cat::Status && a.source == TYPE0 + ty::FLYING && a.relay.n0() > 0.0 {
+        add!(b, "|-fieldactivate|Delta Stream");
+        return Val::ZERO;
+    }
+    Val::U
+}
 //= 458ba78e condition:sandstorm.onWeather
 pub fn eighth_weather_g2(b: &mut Battle, a: &Args) -> Val {
     b.dmg(b.base_maxhp(a.target) / 8.0);

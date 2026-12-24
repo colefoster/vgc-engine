@@ -133,7 +133,7 @@ pub fn foresight_modify_boost(_: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= 200ce18d move:futuresight.onTry
-/// The state: `d[0]` the damage, `d[1]` the accuracy, `d[2]` endingTurn, `mv` the move.
+/// The state: see `futuremove_start`.
 pub fn futuresight_try_g4(b: &mut Battle, a: &Args) -> Val {
     let (p, t) = (a.target, a.source);
     let (side, pos) = (b.p(t).side, b.p(t).position);
@@ -152,7 +152,7 @@ pub fn futuresight_try_g4(b: &mut Battle, a: &Args) -> Val {
         s.duration = 3;
         s.mv = mv::FUTURESIGHT;
         s.source = p;
-        (s.d[0], s.d[1]) = (d as i16, 90);
+        s.d[1] = d as i16;
     }
     add!(b, "|-start|{}|Future Sight", b.nm(p));
     Val::Null

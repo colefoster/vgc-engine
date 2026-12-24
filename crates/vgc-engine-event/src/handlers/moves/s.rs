@@ -232,7 +232,7 @@ pub fn superfang_damage(b: &mut Battle, a: &Args) -> Val {
 //= bd3bfd35 move:skullbash.onTryMove
 pub fn skullbash_try_move(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
-    if b.remove_volatile(p, cn::SKULLBASH) {
+    if b.end_charge(p, mv::SKULLBASH) {
         return Val::U;
     }
     add!(b, "|-prepare|{}|{}", b.nm(p), b.name(a.fx.e));
@@ -243,8 +243,7 @@ pub fn skullbash_try_move(b: &mut Battle, a: &Args) -> Val {
 pub fn solarbeam_try_move(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
     let id = b.m(a.fx.m).id;
-    let own = charge_volatile(b, id);
-    if b.remove_volatile(p, own) {
+    if b.end_charge(p, id) {
         return Val::U;
     }
     add!(b, "|-prepare|{}|{}", b.nm(p), b.name(a.fx.e));

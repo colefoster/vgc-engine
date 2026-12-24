@@ -17,6 +17,9 @@ fn no<T>(message: impl Into<String>) -> Result<T, Refused> {
     Err(Refused { message: message.into(), update: false })
 }
 
+/// `testfight`, in place of a move's index.
+const TESTFIGHT: usize = usize::MAX;
+
 impl Battle {
     fn req_name(&self, s: u8) -> &'static str {
         match self.sides[s as usize].req {
@@ -134,7 +137,9 @@ impl Battle {
                 (r.list().iter().enumerate().position(|(i, m)| !m.disabled && !shut(i, m.id)).unwrap_or(0), extra, false)
             }
         };
-        let m = r.moves[slot];
+        // The client's Fight button, tried before the moves are shown.
+        let test = slot == TESTFIGHT;
+        let m = if test { ReqMove::default() } else { r.moves[slot] };
         let cant = |b: &Battle, what: &str| no(format!("Can't move: {} can't {what}", b.mon_name(p)));
         let zmove = if extra == Extra::Z { self.z_move(m.id, p, false) } else { 0 };
         if extra == Extra::Z && zmove == 0 {
@@ -164,10 +169,11 @@ impl Battle {
             if !tg.is_some_and(|t| self.valid_target_loc(loc, p, t)) {
                 return no(format!("Can't move: Invalid target for {}", self.name(Eff::mv(m.id))));
             }
-        } else if loc != 0 {
+        } else if loc != 0 && !test {
             return no(format!("Can't move: You can't choose a target for {}", self.name(Eff::mv(m.id))));
         }
-        let original = Some((m.id, loc, extra));
+        let loc = if test { 0 } else { loc };
+        let original = Some((if test { u16::MAX } else { m.id }, loc, extra));
         let mut a = Action { mv: m.id, target_loc: loc, ..Action::new(Ch::Move, p) };
         let mut lock = self.locked_move(p);
         if lock.is_none() {
@@ -175,7 +181,8 @@ impl Battle {
         }
         if let Some(id) = lock {
             a.mv = id;
-            let own = if id == mv::NONE { 0 } else { cn::NAMES.iter().position(|n| *n == mv::NAMES[id as usize]).unwrap_or(0) as u16 };
+            // Solar Beam and others have no condition: `twoturnmove` keeps their `targetLoc`.
+            let own = if id == mv::NONE { 0 } else { cn::NAMES.iter().position(|n| *n == mv::NAMES[id as usize]).unwrap_or(cn::TWOTURNMOVE as usize) as u16 };
             a.target_loc = self.vol(p, own).filter(|s| own != 0 && s.target_loc != 0).map_or(self.p(p).last_move_target_loc, |s| s.target_loc);
             self.sides[si].choice.cant_undo |= self.p(p).maybe_locked;
             self.push_choice(s, a, original);
@@ -201,6 +208,13 @@ impl Battle {
             self.push_choice(s, a, original);
             return Ok(());
         }
+        if test {
+            if !self.p(p).maybe_locked {
+                return no(format!("Can't move: {}'s Fight button is known to be safe", self.mon_name(p)));
+            }
+            self.update_disabled(s, i, p);
+            return Err(Refused { message: String::new(), update: true });
+        }
         if self.gen_ == 1 {
             // Disabled by slot, not by move.
             let x = self.p(p).slots()[slot];
@@ -211,19 +225,17 @@ impl Battle {
         if max != 0 && self.max_move_disabled(m.id, p) {
             return no(format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(max))));
         }
-        let mut source = Eff::NONE;
         let mut open = self.gen_ == 1 || max != 0 || zmove != 0;
         for x in self.p(p).slots().iter().filter(|x| x.id == m.id) {
             open |= x.disabled == 0 && x.pp > 0;
-            source = if x.disabled_source.is_none() { source } else { x.disabled_source };
         }
         if !open {
             let mut updated = self.update_disabled(s, i, p);
             let q = &mut self.sides[si].move_req[i];
             if let Some(x) = q.moves[..q.n as usize].iter_mut().find(|x| x.id == m.id) {
-                updated |= !x.disabled || x.disabled_source != Some(source);
+                updated |= !x.disabled || !x.refused;
                 x.disabled = true;
-                x.disabled_source = Some(source);
+                x.refused = true;
             }
             return Err(Refused { message: format!("Can't move: {}'s {} is disabled", self.mon_name(p), self.name(Eff::mv(m.id))), update: updated });
         }
@@ -334,6 +346,7 @@ impl Battle {
             let q = &mut self.sides[si].move_req[i];
             let update = q.maybe_trapped || !q.trapped;
             q.maybe_trapped = false;
+            q.late_trapped |= !q.trapped;
             q.trapped = true;
             return Err(Refused { message: "Can't switch: The active Pokémon is trapped".into(), update });
         } else if self.p(p).maybe_trapped {
@@ -522,11 +535,11 @@ impl Battle {
                         return Some((i, Extra::Z, true));
                     }
                 }
-                None
+                (id == "testfight").then_some((TESTFIGHT, extra, true))
             }
         };
         self.choose_move(s, Some(&find), loc, extra).map_err(|mut e| {
-            if e.message.is_empty() {
+            if e.message.is_empty() && !e.update {
                 let i = self.sides[s as usize].choice.n as usize;
                 let name = self.mon_name(self.sides[s as usize].active[i]);
                 e.message = match number {
@@ -596,7 +609,11 @@ impl Battle {
                         };
                         (x.a.mv, x.a.target_loc, e)
                     });
-                    let name = if id == 0 { "recharge" } else { mv::NAMES[id as usize] };
+                    let name = match id {
+                        0 => "recharge",
+                        u16::MAX => "testfight",
+                        _ => mv::NAMES[id as usize],
+                    };
                     let at = if loc != 0 && self.per_half > 1 { format!(" {}{loc}", if loc > 0 { "+" } else { "" }) } else { String::new() };
                     format!("move {name}{at}{}{}", if extra == Extra::None { "" } else { " " }, extra.word())
                 }

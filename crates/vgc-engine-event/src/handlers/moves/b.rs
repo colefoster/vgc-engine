@@ -66,7 +66,7 @@ fn bide_hit(b: &mut Battle, damage: i32) -> u8 {
     let m = b.new_move(mv::BIDE);
     let k = b.mm(m);
     k.main = Main::default();
-    k.damage = Some(damage);
+    k.damage = Some(damage as u16);
     m
 }
 //= 4d0cdbbe condition:bide.onBeforeMove
@@ -154,8 +154,7 @@ pub fn block_hit(b: &mut Battle, a: &Args) -> Val {
 //= 067c3e96 move:bounce.onTryMove
 pub fn charge_try_move(b: &mut Battle, a: &Args) -> Val {
     let id = b.m(a.fx.m).id;
-    let own = charge_volatile(b, id);
-    if b.remove_volatile(a.target, own) {
+    if b.end_charge(a.target, id) {
         return Val::U;
     }
     add!(b, "|-prepare|{}|{}", b.nm(a.target), b.name(a.fx.e));

@@ -2,6 +2,10 @@
 
 use super::super::prelude::*;
 
+//= c7a2d42f condition:dig.onImmunity
+pub fn dig_immunity(_: &mut Battle, a: &Args) -> Val {
+    if a.relay == Val::E(Eff::cn(cn::SANDSTORM)) || a.relay == Val::E(Eff::cn(cn::HAIL)) { Val::F } else { Val::U }
+}
 //= e3601909 condition:defensecurl.onRestart
 pub fn defensecurl_restart(_: &mut Battle, _: &Args) -> Val {
     Val::Null
@@ -40,10 +44,6 @@ pub fn destinybond_faint_g2(b: &mut Battle, a: &Args) -> Val {
         b.faint(p, NONE, Fx::NONE);
     }
     Val::U
-}
-//= c7a2d42f condition:dig.onImmunity
-pub fn dig_immunity(_: &mut Battle, a: &Args) -> Val {
-    if a.relay == Val::E(Eff::cn(cn::SANDSTORM)) || a.relay == Val::E(Eff::cn(cn::HAIL)) { Val::F } else { Val::U }
 }
 //= dc02115e condition:dig.onInvulnerability
 pub fn dig_invulnerability_g2(b: &mut Battle, a: &Args) -> Val {

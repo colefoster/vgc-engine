@@ -108,7 +108,8 @@ impl Battle {
             || (matches!(base, "Zacian" | "Zamazenta") && !name.ends_with("-Crowned"));
         if hidden && !(name == "Greninja-Ash" && self.gen_ <= 7) { format!("{base}-*{rest}") } else { d }
     }
-    fn split(&mut self, side: u8, secret: String, shared: String) {
+    /// `addSplit`. An empty `shared` is Showdown's missing one.
+    pub fn split(&mut self, side: u8, secret: String, shared: String) {
         if let Some(l) = self.log.as_mut() {
             l.lines.push(format!("|split|p{}", side + 1));
             l.lines.push(secret);
