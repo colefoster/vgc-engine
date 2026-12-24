@@ -11164,6 +11164,7 @@ self.trigger_emergency_exits();
         let mut entered = [(SideRef::P1, 0u8); 4];
         let mut n_entered = 0usize;
         let mut any_switched = false;
+        let mut asked_again = false;
         let mut update_due = false;
         let mut ins = [(SideRef::P1, 0u8, 0u16); 4];
         let mut n_ins = 0usize;
@@ -11253,6 +11254,18 @@ self.trigger_emergency_exits();
             // Partners leaving at one request (Champions' Eject Button lets Volt Switch's
             // user go too) sort by Speed like any switch actions (sim/battle-queue.ts sort).
             let pair = n == 2 && (0..2).all(|s| self.side(side).active_mon(s).is_some_and(|m| m.pending_self_switch()));
+            // One mon to send for two leavers: the player passes for one, whose switchFlag
+            // stays, and once the other has gone it is asked for again, now that the
+            // leaver is on the bench (sim/battle.ts runAction, sim/side.ts choosePass).
+            let held = if pair && self.side(side).switch_candidates(0).count() == 1 {
+                (0..n_deferred).find(|&i| !consumed[i]).map(|i| deferred[i].0 ^ 1)
+            } else {
+                None
+            };
+            if let Some(h) = held {
+                asked_again |= (0..n_deferred).any(|i| !consumed[i] && deferred[i].0 == h);
+            }
+            let held = held.filter(|_| asked_again);
             let second_first = pair && {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() && !ps_committed {
@@ -11272,7 +11285,7 @@ self.trigger_emergency_exits();
                     .side(side)
                     .active_mon(slot as usize)
                     .is_some_and(|m| m.pending_self_switch());
-                if !pending {
+                if !pending || held == Some(slot) {
                     continue;
                 }
                 let forced = self
@@ -11505,7 +11518,7 @@ self.trigger_emergency_exits();
                 }
             }
             self.faint_forme_cleanup();
-            if self.switch_in_emergency_exit(&ins[..n_ins]) {
+            if self.switch_in_emergency_exit(&ins[..n_ins]) || asked_again {
                 self.apply_self_switches(p1_choices, p2_choices);
             }
         }
