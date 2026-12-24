@@ -16858,13 +16858,23 @@ self.trigger_emergency_exits();
                 if let Some(d) = disguise.filter(|_| self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && !m.terastallized)) {
                     let shown = self.side(side).team.get(d as usize).is_some_and(|dm| {
                         let s = dm.species();
-                        dm.terastallized && !dm.apparent_tera && dm.tera_type != 255
+                        // getTypes gives a Stellar mon its own types, never the 'Stellar'
+                        // terastallize left in apparentType.
+                        dm.terastallized && (dm.tera_type == 255) == dm.apparent_tera
                             && !(s.num_types == 1 && s.types[0] == dm.tera_type)
                     });
                     if shown {
-                        let t = crate::battle_protocol::type_name(self.side(side).team[d as usize].tera_type);
-                        pmon!(self, "-start", side, slot, "|typechange|{t}|[silent]");
-                        self.side_mut(side).team[d as usize].apparent_tera = true;
+                        let dm = &self.side(side).team[d as usize];
+                        let stellar = dm.tera_type == 255;
+                        let (types, n) = if stellar { dm.effective_types() } else { ([dm.tera_type, 255], 1) };
+                        let t = crate::battle_protocol::type_name(types[0]);
+                        if n > 1 {
+                            let t2 = crate::battle_protocol::type_name(types[1]);
+                            pmon!(self, "-start", side, slot, "|typechange|{t}/{t2}|[silent]");
+                        } else {
+                            pmon!(self, "-start", side, slot, "|typechange|{t}|[silent]");
+                        }
+                        self.side_mut(side).team[d as usize].apparent_tera = !stellar;
                     }
                 }
                 // The disguise's types are the ones compared: the holder's own
