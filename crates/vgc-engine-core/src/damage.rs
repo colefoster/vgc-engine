@@ -2160,7 +2160,8 @@ pub(crate) fn calculate_damage_with_bp(
     // breakable; Mold Breaker does NOT bypass. Bulbapedia hub:
     //   <https://bulbapedia.bulbagarden.net/wiki/Adamant_Orb>.
     if attacker.effective_item_id() != u16::MAX {
-        let species_slug = attacker.species().slug;
+        // `user.baseSpecies`: a Transform doesn't change it.
+        let species_slug = data::SPECIES[attacker.mega_check_species() as usize].slug;
         // (item, carrier prefix, secondary boosted type — Dragon=14 is always one).
         let orb_match = match attacker.effective_item_id() {
             data::item_id::ADAMANTORB  => species_slug.starts_with("dialga")    && (move_type == 14 || move_type == 16),
@@ -2607,7 +2608,7 @@ pub(crate) fn calculate_damage_with_bp(
     // chainModify(2) when the holder's base species is Pikachu (any forme).
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Light_Ball>.
     if attacker.effective_item_id() == data::item_id::LIGHTBALL
-        && attacker.species().slug.starts_with("pikachu")
+        && data::SPECIES[attacker.mega_check_species() as usize].slug.starts_with("pikachu")
     {
         a_chain = chain_modify(a_chain, 2, 1);
     }

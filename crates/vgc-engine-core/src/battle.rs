@@ -14897,7 +14897,7 @@ self.trigger_emergency_exits();
             // (different slots), but does stack with paradox booster
             // ×1.3 above (PS chains both modifiers).
             // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Eviolite>.
-            if defender.effective_item_id() == data::item_id::EVIOLITE && defender.species().is_nfe {
+            if defender.effective_item_id() == data::item_id::EVIOLITE && data::SPECIES[defender.mega_check_species() as usize].is_nfe {
                 def_chain = crate::damage::chain_modify(def_chain, 3, 2);
             }
             // Defensive Ruin: Sword of Ruin (×0.75 Def) and Beads of Ruin
@@ -26910,7 +26910,7 @@ self.trigger_emergency_exits();
                     src_mon.breaks_mold(),
                 );
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
-                    || (d.effective_item_id() == data::item_id::EVIOLITE && d.species().is_nfe);
+                    || (d.effective_item_id() == data::item_id::EVIOLITE && data::SPECIES[d.mega_check_species() as usize].is_nfe);
                 (berry, if boosted { 6144u32 } else { 0 })
             }
             None => (false, 0),
