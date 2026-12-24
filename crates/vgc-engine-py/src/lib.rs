@@ -2655,5 +2655,6 @@ fn vgc_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(value_net_encode, m)?)?;
     m.add_function(wrap_pyfunction!(unimplemented_moves, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add("__commit__", env!("VGC_SOURCE_COMMIT"))?;
     Ok(())
 }

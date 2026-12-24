@@ -17,8 +17,19 @@ CARGO_BUILD_JOBS=4 maturin build --release --features ps-rng -i PYTHON -o ../../
 | 0.4.2 | 426ac13 (explicit recharge/lock `legal_choices`, `prior_sample_seed`) | `protocol` (default), `ps-rng` | cp39, cp312 macOS arm64 | system Python (user site), mimikyu analytics venv |
 | 0.5.0 | a2d60bf niche doubles pass: opt-in `ally_targets` (default off; on = larger doubles action space), Mean Look/Block/Jaw Lock/Fairy Lock traps, Parting Shot ally/no-change fixes, Pollen Puff ally Telepathy/Heal Block, Quick Guard adjusted priority + Triage/Gale Wings, Utility Umbrella holder orientation, Weakness Policy real type, bincode round-trip fix. Battle JSON now always carries `fairy_lock_turns`. | `protocol` (default), `ps-rng` | cp39, cp312 macOS arm64 | **not installed** (dist only; install per the rule below) |
 | 0.6.0 | 27ea4dc61 Showdown parity rounds 2-5, `save_load` gate; same-seed results change, older snapshots don't load | `protocol` (default), `ps-rng` | cp39, cp312 macOS arm64 | system Python (user site) |
-| 0.7.0 | 0418d839 Showdown parity rounds 6-11, Showdown PRNG draw order (`ps_events.rs`), 1,200-scenario suite gate with 0 known gaps; same-seed results change; default build ~41% more time per step | `protocol` (default), `ps-rng` | not built yet | **not installed** |
-| 0.8.0 | 0b17d64a Showdown pin `16db150a` → `4d52ec0f`; Pokémon Champions Reg M-D (`gen9championsvgc2026regmd`, `regmd`); Champions 1.3.0 balance patch for every Champions format but Reg M-B, which keeps the old rules (`Battle::champions_mb`); same-seed results change | `protocol` (default), `ps-rng` | not built yet | **not installed** |
+| 0.7.0 | 0418d839 Showdown parity rounds 6-11, Showdown PRNG draw order (`ps_events.rs`), 1,200-scenario suite gate with 0 known gaps; same-seed results change; default build ~41% more time per step | `protocol` (default), `ps-rng` | none in `dist/` | **not installed** |
+| 0.8.0 | 0b17d64a Showdown pin `16db150a` → `4d52ec0f`; Pokémon Champions Reg M-D (`gen9championsvgc2026regmd`, `regmd`); Champions 1.3.0 balance patch for every Champions format but Reg M-B, which keeps the old rules (`Battle::champions_mb`); same-seed results change | `protocol` (default), `ps-rng` | see below | see below |
+| 0.9.0 | the commit `vgc_engine.__commit__` reports. 50 standard Gen 9 moves and As One, `step_move` / `step_switch` checks and `strict=`, `ValueError` for corrupted snapshots and other generations, `unimplemented_moves`, `__commit__`. Champions results don't change; older `to_bytes` snapshots don't load | `protocol` (default), `ps-rng` | not built | **not installed** |
+
+Three different builds call themselves 0.8.0, because `main` moved on without a version bump:
+
+| 0.8.0 build | What it adds | Wheels in `dist/` | Installed into |
+|---|---|---|---|
+| 34ead30b (2026-12-03) | the release | `34ead30b/`: cp39 to cp313 macOS arm64; `linux/34ead30b/`: cp310 to cp312 x86_64 | mimikyu's serving environments (its `docs/model_state.md`) |
+| 775afeea (2026-12-16) | `solve_belief(threads=)` | `775afeea/`: cp39 macOS arm64 | system Python (user site) on the Mac, as of 2026-12-23 |
+| 06e278d9 (2026-12-16) | `solve_belief(opp_prior=, opp_prior_weight=)` | `06e278d9/`: cp39 macOS arm64; `opp-prior/`: cp311 x86_64 | not recorded |
+
+From 0.9.0 on, `vgc_engine.__commit__` tells builds apart: the full commit hash, with `-dirty` after it when tracked files had changes. Bump the version whenever a wheel is built from a commit that behaves differently from the last one.
 
 ## Release workflow (CI wheels)
 
@@ -39,7 +50,7 @@ Before installing a wheel into an environment mimikyu is using, check whether a 
 
 ## Linux x86_64 build host
 
-Built natively on Linux (Ubuntu 24.04) from a `git archive` of the commit, with a user-local rustup and `maturin` in a dedicated build venv. `VGC_DEX_DIR` must point at the `@pkmn/dex` JSON dump there, because `build.rs` falls back to `$HOME/Dev/localdex/data`. The source tree keeps a `REF` file with the commit; wheels go to a separate dist directory. The target environment has no pip, so install with `uv pip install --python <env>/bin/python <wheel>`.
+Built natively on Linux (Ubuntu 24.04) from a `git archive` of the commit (set `VGC_SOURCE_COMMIT` to its hash, which an archive can't tell `build.rs`), with a user-local rustup and `maturin` in a dedicated build venv. `VGC_DEX_DIR` must point at the `@pkmn/dex` JSON dump there, because `build.rs` falls back to `$HOME/Dev/localdex/data`. The source tree keeps a `REF` file with the commit; wheels go to a separate dist directory. The target environment has no pip, so install with `uv pip install --python <env>/bin/python <wheel>`.
 
 | Version | Commit | Wheel | Installed into |
 |---|---|---|---|

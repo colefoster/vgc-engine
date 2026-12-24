@@ -21,6 +21,8 @@ env:
   # vgc-engine-data's build.rs reads the @pkmn/dex JSON dump from here (see ci.yml).
   # Under the workspace so the manylinux container, which mounts it, sees it too.
   VGC_DEX_DIR: ${{ github.workspace }}/.dex/package/data
+  # vgc_engine.__commit__: the manylinux container can't ask git.
+  VGC_SOURCE_COMMIT: ${{ github.sha }}
   # ps-rng: without it, ps_seed and Showdown sessions raise (README).
   # Explicit interpreters: pyo3 0.23 does not support 3.14, which --find-interpreter would pick up.
   MATURIN_ARGS: --release --out dist --features ps-rng -i python3.9 python3.10 python3.11 python3.12 python3.13 --manifest-path crates/vgc-engine-py/Cargo.toml
@@ -75,13 +77,13 @@ jobs:
           args: ${{ env.MATURIN_ARGS }}
           manylinux: auto
           # maturin-action only forwards some env prefixes into the container.
-          docker-options: -e VGC_DEX_DIR=${{ env.VGC_DEX_DIR }}
+          docker-options: -e VGC_DEX_DIR=${{ env.VGC_DEX_DIR }} -e VGC_SOURCE_COMMIT=${{ env.VGC_SOURCE_COMMIT }}
 
       - name: Import test
         shell: bash
         run: |
           python -m pip install --no-index --find-links dist vgc-engine
-          python -c "import vgc_engine; print(vgc_engine.__file__)"
+          python -c "import vgc_engine; print(vgc_engine.__file__, vgc_engine.__version__, vgc_engine.__commit__)"
 
       - uses: actions/upload-artifact@v4
         with:
