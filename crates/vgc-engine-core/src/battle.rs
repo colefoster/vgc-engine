@@ -2869,14 +2869,22 @@ impl Battle {
                 let (order, k) = self.update_event_order();
                 {
                     for &(hs, hsl) in &order[..k] {
-                        if self.side(hs).active_mon(hsl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SOULHEART) {
+                        // Destiny Bond's onFaint comes after it in the same event.
+                        let doomed = (hs, hsl) != (side, slot as u8)
+                            && self.destiny_bond_downed & (1 << (hs as u8 * 2 + hsl.min(1))) != 0;
+                        if self.side(hs).active_mon(hsl as usize).is_some_and(|m| (m.is_alive() || doomed) && m.effective_ability_id() == data::ability_id::SOULHEART) {
                             self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SOULHEART));
+                            let own = 1u16.checked_shl(hs as u32 * 8 + self.side(hs).active[hsl as usize] as u32).unwrap_or(0);
+                            let mut logged = 0;
                             if let Some(l) = self.protocol.log_mut() {
                                 l.faint_event_of = Some((side as u8, idx));
+                                logged = l.fainted_logged & own;
+                                l.fainted_logged &= !own;
                             }
                             self.apply_boosts(hs, hsl, &[(2, 1)], hs, hsl);
                             if let Some(l) = self.protocol.log_mut() {
                                 l.faint_event_of = None;
+                                l.fainted_logged |= logged;
                             }
                         }
                     }
