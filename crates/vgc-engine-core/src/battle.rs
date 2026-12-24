@@ -2994,6 +2994,14 @@ impl Battle {
         if gained == u16::MAX || ps_noentrain(gained) {
             return;
         }
+        if self.plog() && self.side(side).active_mon(holder as usize).is_some_and(crate::ability::has_ability_shield) {
+            // abilityshield onSetAbility names the effect first (data/items.ts).
+            self.p_tag_step(crate::protocol::step::AFTER_FAINT);
+            let idx = self.side(side).active[fainted as usize];
+            let tag = crate::battle_protocol::slot_tag(side, fainted);
+            let line = format!("|-ability|{}: {}|{}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx), crate::battle_protocol::ability_name(old));
+            self.p_push(line);
+        }
         if !self.set_ability_by_move(side, holder, gained) {
             return;
         }
