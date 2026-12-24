@@ -72,6 +72,7 @@ function table(rowId) {
 	const other = loadRow(from);
 	if (other.dex.currentMod !== row.dex.currentMod || other.doubles !== row.doubles) throw new Error(`${rowId} can't share ${from}'s scenarios`);
 	const { header, scenarios } = load(from);
+	if (header.showdown !== PIN) throw new Error(`${from}'s scenarios are from another Showdown: mine them again`);
 	const by = new Map(scenarios.map(s => [s.t, s]));
 	const st = status()[from];
 	const fails = !st || st.failing === 'all' ? null : new Set(st.failing);

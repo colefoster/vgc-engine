@@ -2,41 +2,41 @@
 
 Written by `node tools/allgens/allgens.js scoreboard` from `docs/accuracy/seeds.jsonl`. Do not edit by hand.
 
-Random legal games played on the pinned Pokemon Showdown and replayed on the engine. A game counts only if every log line, request, error and the end record match. Crashes, timeouts and refused games count as misses. A row passes with at most 12 misses in 20,000 games on seeds nobody has used; a `dev` score comes from a smaller batch whose misses may be read. Passing also needs scenarios for every legal move and ability, which this table does not show yet.
+Random legal games played on the pinned Pokemon Showdown and replayed on the engine. A game counts only if every log line, request, error and the end record match. Crashes, timeouts and refused games count as misses. A row passes with at most 12 misses in 20,000 games on seeds nobody has used; a `dev` score comes from a smaller batch whose misses may be read. Passing also needs a passing scenario for every legal move and ability, on the same engine commit: the Scenarios column, with details in `SCENARIOS.md`. A final batch that someone has read no longer counts.
 
 Coverage is species, moves, abilities and items actually played in that batch, out of those legal.
 
-| Row | Score | Batch | Games | Showdown | Engine | Coverage | Top remaining causes | Date |
-|---|---:|---|---:|---|---|---|---|---|
-| Gen 1 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 151/151, 162/164 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 2 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 251/251, 246/250, 62/62 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 3 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 389/389, 341/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 4 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 526/526, 440/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 5 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 691/695, 512/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 6 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 796/801, 555/617, 185/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 7 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 943/950, 590/673, 227/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 8 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 762/767, 542/643, 240/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 9 singles | 69.75% | dev | 400 | `fffbaec2` | `2c00b598` | 888/895, 544/684, 258/267, 249/249 | request: side.pokemon[].details: 105; log: \|poke\| differs: 14; log: \|-ability\| vs \|-sideend\| (Neutralizing Gas): 1 | 2026-12-24 |
-| Gen 3 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 389/389, 339/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 4 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 526/526, 442/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 5 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 693/695, 516/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 6 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 796/801, 554/617, 183/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 7 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 942/950, 579/673, 225/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 8 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 765/767, 543/643, 242/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 9 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 885/895, 560/684, 259/267, 249/249 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Champions Reg M-B VGC | 64.00% | dev | 400 | `fffbaec2` | `2c00b598` | 264/264, 441/495, 183/186, 148/148 | log: \|poke\| differs: 138; log: \|split\| vs \|\|: 2; log: \|move\| differs (Sucker Punch): 2 | 2026-12-24 |
-| Champions Reg M-C VGC | 67.50% | dev | 400 | `fffbaec2` | `2c00b598` | 293/293, 457/510, 202/202, 166/166 | log: \|poke\| differs: 120; log: \|move\| differs (Sucker Punch): 6; log: \|move\| differs (Trick): 2 | 2026-12-24 |
-| Champions Reg M-D VGC | 66.50% | dev | 400 | `fffbaec2` | `2c00b598` | 319/319, 458/520, 211/213, 178/178 | log: \|poke\| differs: 132; log: \|split\| vs \|\|: 1; log: \|move\| differs (Sucker Punch): 1 | 2026-12-24 |
-| Champions Reg M-C BSS | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | 293/293, 444/510, 198/202, 166/166 | log: \|poke\| differs: 124 | 2026-12-24 |
-| Champions Reg M-D BSS | 67.75% | dev | 400 | `fffbaec2` | `2c00b598` | 319/319, 443/520, 209/213, 178/178 | log: \|poke\| differs: 129 | 2026-12-24 |
-| Champions OU | not run | | | | | | | |
-| Champions UU | not run | | | | | | | |
-| Champions Draft | not run | | | | | | | |
-| Champions National Dex | not run | | | | | | | |
-| Champions NatDex Draft | not run | | | | | | | |
-| Champions Doubles OU | not run | | | | | | | |
-| Champions 4v4 Doubles Draft | not run | | | | | | | |
-| Champions 4v4 Doubles UU | not run | | | | | | | |
+| Row | Score | Batch | Games | Showdown | Engine | Scenarios | Coverage | Top remaining causes | Date |
+|---|---:|---|---:|---|---|---:|---|---|---|
+| Gen 1 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/164 (not run) | 151/151, 162/164 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 2 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/250 (not run) | 251/251, 246/250, 62/62 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 3 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/429 (not run) | 389/389, 341/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 4 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/589 (not run) | 526/526, 440/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 5 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/722 (not run) | 691/695, 512/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 6 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/808 (not run) | 796/801, 555/617, 185/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 7 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/941 (not run) | 943/950, 590/673, 227/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 8 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 0/938 (not run) | 762/767, 542/643, 240/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 9 singles | 69.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (957) | 888/895, 544/684, 258/267, 249/249 | request: side.pokemon[].details: 105; log: \|poke\| differs: 14; log: \|-ability\| vs \|-sideend\| (Neutralizing Gas): 1 | 2026-12-24 |
+| Gen 3 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (429) | 389/389, 339/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 4 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (589) | 526/526, 442/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 5 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (722) | 693/695, 516/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 6 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (808) | 796/801, 554/617, 183/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 7 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (941) | 942/950, 579/673, 225/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 8 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (938) | 765/767, 543/643, 242/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Gen 9 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (957) | 885/895, 560/684, 259/267, 249/249 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
+| Champions Reg M-B VGC | 64.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (695) | 264/264, 441/495, 183/186, 148/148 | log: \|poke\| differs: 138; log: \|split\| vs \|\|: 2; log: \|move\| differs (Sucker Punch): 2 | 2026-12-24 |
+| Champions Reg M-C VGC | 67.50% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (725) | 293/293, 457/510, 202/202, 166/166 | log: \|poke\| differs: 120; log: \|move\| differs (Sucker Punch): 6; log: \|move\| differs (Trick): 2 | 2026-12-24 |
+| Champions Reg M-D VGC | 66.50% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 458/520, 211/213, 178/178 | log: \|poke\| differs: 132; log: \|split\| vs \|\|: 1; log: \|move\| differs (Sucker Punch): 1 | 2026-12-24 |
+| Champions Reg M-C BSS | 69.00% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (725) | 293/293, 444/510, 198/202, 166/166 | log: \|poke\| differs: 124 | 2026-12-24 |
+| Champions Reg M-D BSS | 67.75% | dev | 400 | `fffbaec2` | `2c00b598` | not recorded (748) | 319/319, 443/520, 209/213, 178/178 | log: \|poke\| differs: 129 | 2026-12-24 |
+| Champions OU | not run | | | | | not recorded (724) | | | |
+| Champions UU | not run | | | | | not recorded (664) | | | |
+| Champions Draft | not run | | | | | not recorded (739) | | | |
+| Champions National Dex | not run | | | | | not recorded (1102) | | | |
+| Champions NatDex Draft | not run | | | | | not recorded (1137) | | | |
+| Champions Doubles OU | not run | | | | | not recorded (736) | | | |
+| Champions 4v4 Doubles Draft | not run | | | | | not recorded (748) | | | |
+| Champions 4v4 Doubles UU | not run | | | | | not recorded (668) | | | |
 
 ## Formats
 
