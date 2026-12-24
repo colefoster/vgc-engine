@@ -54,6 +54,7 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
         scratch: EffectState { target: NONE, source: NONE, ..Default::default() },
         mask: 0,
         poke_mask: [0; 4],
+        poke_other: [0; 4],
         reach: [0; 4],
         mask_dirty: true,
         new_requests: false,

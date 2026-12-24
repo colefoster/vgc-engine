@@ -37,6 +37,31 @@ impl Battle {
     pub fn action_speed(&mut self, a: &mut Action) {
         if a.ch == Ch::Move {
             let d = self.md(a.mv);
+            // Nothing can change the priority: the same without making the active moves.
+            if a.max_move == 0 && a.zmove == 0 && d.hit.eff.mask >> ev::MODIFY_PRIORITY & 1 == 0 {
+                let t = self.get_target(a.pokemon, a.mv, d.tg, a.target_loc, NONE);
+                if self.no_handlers(ev::MODIFY_PRIORITY, a.pokemon, t) {
+                    a.prio = d.prio;
+                    a.priority = d.prio as f32 + a.fractional;
+                } else {
+                    self.modified_priority(a, Some(t));
+                }
+            } else {
+                self.modified_priority(a, None);
+            }
+        }
+        a.speed = if a.pokemon == NONE {
+            1.0
+        } else if self.gen_ <= 4 && a.ch == Ch::Move && a.fractional < 0.0 {
+            -self.get_stat(a.pokemon, SPE, false, false) as f32
+        } else {
+            self.pokemon_action_speed(a.pokemon) as f32
+        };
+    }
+    /// `target`: the move's target, when it was already picked.
+    fn modified_priority(&mut self, a: &mut Action, target: Option<P>) {
+        {
+            let d = self.md(a.mv);
             // The queued move is an active move; Prankster marks it.
             let base = self.new_move(a.mv);
             self.mm(base).prankster = a.prankster;
@@ -55,7 +80,7 @@ impl Battle {
             let _ = self.hold(base);
             let id = self.m(m).id;
             let mut p = Val::N(self.md(id).prio as f64);
-            let t = self.get_target(a.pokemon, a.mv, d.tg, a.target_loc, NONE);
+            let t = target.unwrap_or_else(|| self.get_target(a.pokemon, a.mv, d.tg, a.target_loc, NONE));
             p = self.single(ev::MODIFY_PRIORITY, pre::ON, Eff::mv(id), StRef::default(), a.pokemon, t, Fx::NONE, p);
             p = self.run_event(ev::MODIFY_PRIORITY, a.pokemon, t, self.mfx(m), p);
             a.prankster = self.m(base).prankster;
@@ -63,13 +88,6 @@ impl Battle {
             a.prio = if self.gen_ > 5 { p.n0() as i8 } else { d.prio };
             a.priority = p.n0() as f32 + a.fractional;
         }
-        a.speed = if a.pokemon == NONE {
-            1.0
-        } else if self.gen_ <= 4 && a.ch == Ch::Move && a.fractional < 0.0 {
-            -self.get_stat(a.pokemon, SPE, false, false) as f32
-        } else {
-            self.pokemon_action_speed(a.pokemon) as f32
-        };
     }
     /// `resolveAction`: the action filled out, after the actions that come before it (a Mega Evolution and a move's
     /// `beforeTurnCallback` can both do).
@@ -107,8 +125,11 @@ impl Battle {
                 if plain && self.md(a.mv).hit.eff.has(ev::PRIORITY_CHARGE_CALLBACK, pre::ON) {
                     out.unshift(self.resolve_action(Action { mv: a.mv, ..Action::new(Ch::PriorityCharge, a.pokemon) }, false).last());
                 }
-                let m = self.new_move(a.mv);
-                a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, self.mfx(m), Val::ZERO).n0() as f32;
+                a.fractional = 0.0;
+                if !self.no_handlers(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE) {
+                    let m = self.new_move(a.mv);
+                    a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, self.mfx(m), Val::ZERO).n0() as f32;
+                }
             } else if matches!(a.ch, Ch::Switch | Ch::Instaswitch) {
                 let f = self.p(a.pokemon).switch_flag;
                 if !matches!(f, SW_NO | SW_YES) {
@@ -178,9 +199,8 @@ impl Battle {
         self.insert_choice(a);
     }
     pub fn sort_queue(&mut self) {
-        let mut q = self.queue;
-        self.speed_sort(&mut q.v[..q.n as usize], cmp);
-        self.queue = q;
+        let q = &mut self.queue;
+        crate::battle::speed_sort(&mut self.prng, &mut q.v[..q.n as usize], cmp);
     }
     pub fn will_act(&self) -> bool {
         self.queue.list().iter().any(|a| matches!(a.ch, Ch::Move | Ch::Switch | Ch::Instaswitch))

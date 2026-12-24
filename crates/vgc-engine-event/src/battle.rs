@@ -94,6 +94,37 @@ fn cmp_priority(a: &Hdl, b: &Hdl) -> f64 {
     a.effect_order as f64 - b.effect_order as f64
 }
 
+/// `speedSort`: a selection sort that shuffles ties.
+pub fn speed_sort<T: Copy>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
+    if l.len() < 2 {
+        return;
+    }
+    let mut sorted = 0;
+    let mut next = [0u8; 96];
+    while sorted + 1 < l.len() {
+        next[0] = sorted as u8;
+        let mut n = 1;
+        for i in sorted + 1..l.len() {
+            let d = cmp(&l[next[0] as usize], &l[i]);
+            if d < 0.0 {
+                continue;
+            }
+            if d > 0.0 {
+                n = 0;
+            }
+            next[n] = i as u8;
+            n += 1;
+        }
+        for (i, &x) in next[..n].iter().enumerate() {
+            l.swap(sorted + i, x as usize);
+        }
+        if n > 1 {
+            prng.shuffle(&mut l[sorted..sorted + n]);
+        }
+        sorted += n;
+    }
+}
+
 /// Stable insertion sort (`Array.sort` with a comparator).
 fn stable_sort<T: Copy>(l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
     for i in 1..l.len() {
@@ -184,6 +215,8 @@ pub struct Battle {
     pub mask: u128,
     /// The same for each active Pokemon alone, by `side * 2 + position`.
     pub poke_mask: [u128; 4],
+    /// Their handlers for others' events: ally, foe, source and any.
+    pub poke_other: [u128; 4],
     /// Events that reach a handler when their target is the Pokemon at `side * 2 + position`, whatever their source.
     pub reach: [u128; 4],
     pub mask_dirty: bool,
@@ -323,7 +356,7 @@ impl Battle {
             let d = self.dex;
             let mut m = 0u128;
             let mut each = [0u128; 4];
-            let (mut reach, mut all) = ([0u128; 4], 0u128);
+            let (mut reach, mut others, mut all) = ([0u128; 4], [0u128; 4], 0u128);
             let mut add = |e: &EffData| {
                 m |= e.mask;
                 all |= e.on;
@@ -345,11 +378,11 @@ impl Battle {
                     if p == NONE {
                         continue;
                     }
-                    let (mut one, mut on) = (0u128, 0u128);
+                    let (mut one, mut on, mut other) = (0u128, 0u128, 0u128);
                     let mut add = |e: &EffData| {
                         one |= e.mask;
                         on |= e.on;
-                        all |= e.other;
+                        other |= e.other;
                     };
                     for c in s.slot_conds[i].list() {
                         add(&d.conds[c.id as usize]);
@@ -364,11 +397,14 @@ impl Battle {
                             add(&d.conds[v.id as usize]);
                         }
                     }
+                    all |= other;
+                    others[si * 2 + i] = other;
                     each[si * 2 + i] = one;
                     reach[si * 2 + i] |= on;
                 }
             }
             self.poke_mask = each;
+            self.poke_other = others;
             self.reach = reach.map(|x| x | all);
             self.mask = each.iter().fold(m, |a, x| a | x);
             self.mask_dirty = false;
@@ -500,35 +536,8 @@ impl Battle {
 
     // ---- sorting ----
 
-    /// `speedSort`: a selection sort that shuffles ties.
     pub fn speed_sort<T: Copy>(&mut self, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
-        if l.len() < 2 {
-            return;
-        }
-        let mut sorted = 0;
-        let mut next = [0u8; 96];
-        while sorted + 1 < l.len() {
-            next[0] = sorted as u8;
-            let mut n = 1;
-            for i in sorted + 1..l.len() {
-                let d = cmp(&l[next[0] as usize], &l[i]);
-                if d < 0.0 {
-                    continue;
-                }
-                if d > 0.0 {
-                    n = 0;
-                }
-                next[n] = i as u8;
-                n += 1;
-            }
-            for (i, &x) in next[..n].iter().enumerate() {
-                l.swap(sorted + i, x as usize);
-            }
-            if n > 1 {
-                self.prng.shuffle(&mut l[sorted..sorted + n]);
-            }
-            sorted += n;
-        }
+        speed_sort(&mut self.prng, l, cmp);
     }
 
     // ---- finding handlers ----
@@ -596,7 +605,8 @@ impl Battle {
         if e == ev::SWITCH_IN {
             bits |= 1 << ev::START;
         }
-        if !dur && !self.mask_dirty && k.is_active && self.poke_mask[(k.side * 2 + k.position) as usize] & bits == 0 {
+        let masks = if pr == pre::ON { &self.poke_mask } else { &self.poke_other };
+        if !dur && !self.mask_dirty && k.is_active && masks[(k.side * 2 + k.position) as usize] & bits == 0 {
             return;
         }
         let want = |x: &EffData, st: &EffectState| x.mask & bits != 0 || (dur && st.duration != 0);
@@ -767,7 +777,7 @@ impl Battle {
 
     /// Nothing in play handles this event.
     #[inline(always)]
-    fn no_handlers(&mut self, e: u8, target: P, source: P) -> bool {
+    pub fn no_handlers(&mut self, e: u8, target: P, source: P) -> bool {
         if is_poke(source) && !self.p(source).is_active {
             return false;
         }
@@ -1003,6 +1013,17 @@ impl Battle {
     /// `eachEvent`.
     pub fn each_event(&mut self, e: u8, fx: Fx, relay: Val) {
         let mut l = self.all_active(false);
+        // Nobody answers: only the ties draw random numbers.
+        let speed = |i: usize| self.p(l.v[i]).speed;
+        if e != ev::WEATHER && (1..l.n).all(|i| (0..i).all(|j| speed(i) != speed(j))) {
+            let mut quiet = true;
+            for p in l {
+                quiet &= self.no_handlers(e, p, NONE);
+            }
+            if quiet {
+                return;
+            }
+        }
         let fx = if fx.is_none() { self.effect } else { fx };
         let mut k = l.v.map(|p| (p, if p == NONE { 0.0 } else { self.p(p).speed }));
         self.speed_sort(&mut k[..l.n], |a, b| (b.1 - a.1) as f64);
@@ -1017,8 +1038,14 @@ impl Battle {
 
     /// `fieldEvent` ('Residual' and 'SwitchIn').
     pub fn field_event(&mut self, e: u8, targets: Option<&Mons>) {
+        if !self.field_event_in::<12>(e, targets) {
+            self.field_event_in::<96>(e, targets);
+        }
+    }
+    /// `false`, with nothing done, when there are more than `N` handlers.
+    fn field_event_in<const N: usize>(&mut self, e: u8, targets: Option<&Mons>) -> bool {
         let dur = e == ev::RESIDUAL;
-        let mut l = Hdls::<96>::new();
+        let mut l = Hdls::<N>::new();
         self.find_field(&mut l, e, pre::FIELD, dur, NONE);
         for s in 0..SIDES as u8 {
             self.find_side(&mut l, s, e, pre::SIDE, dur, NONE);
@@ -1038,7 +1065,12 @@ impl Battle {
                 self.find_field(&mut l, e, pre::ON, false, a);
             }
         }
-        self.fits(!l.full, "overflow: handlers of one field event");
+        if l.full {
+            if N < 96 {
+                return false;
+            }
+            self.stop("overflow: handlers of one field event");
+        }
         let n = l.n;
         self.speed_sort(l.list(), cmp_priority);
         for i in 0..n {
@@ -1053,7 +1085,7 @@ impl Battle {
                 if s.duration == 0 {
                     self.end_effect(&h);
                     if self.ended {
-                        return;
+                        return true;
                     }
                     continue;
                 }
@@ -1065,7 +1097,7 @@ impl Battle {
                 }
                 self.field_event_call(&h, e);
                 if self.ended {
-                    return;
+                    return true;
                 }
                 continue;
             };
@@ -1082,9 +1114,10 @@ impl Battle {
             }
             self.field_event_call(&h, e);
             if self.ended {
-                return;
+                return true;
             }
         }
+        true
     }
     fn field_event_call(&mut self, h: &Hdl, e: u8) {
         let pr = match h.holder {
