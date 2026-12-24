@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen3singles-dev-uniform-700",
+  "batch": "gen3singles-dev-uniform-1000",
   "games": 300,
   "species": "",
-  "moves": "Frenzy Plant, Outrage, Minimize, Kinesis, Mach Punch, Jump Kick, Blaze Kick, Pain Split, Spider Web, Spike Cannon, Pay Day, Weather Ball, Hyper Fang, Extreme Speed, Bone Club, Dizzy Punch, Octazooka, Lovely Kiss, Sketch, Slack Off, Arm Thrust",
-  "abilities": "Plus, Minus, Magma Armor, Stench, Sticky Hold, Immunity, Suction Cups",
-  "items": "Charcoal, Dragon Fang, Sharp Beak, Silver Powder, Twisted Spoon, Deep Sea Scale, Deep Sea Tooth, Stick, Thick Club, Belue Berry, Bluk Berry, Cornn Berry, Durin Berry, Hondew Berry, Kelpsy Berry, Leppa Berry, Mail, Magost Berry, Nanab Berry, Nomel Berry, Pamtre Berry, Pomeg Berry, Qualot Berry, Rabuta Berry, Razz Berry, Spelon Berry, Tamato Berry, Watmel Berry, Wepear Berry, Old Amber, Dome Fossil, Helix Fossil, Root Fossil, Fire Stone, Great Ball, Luxury Ball, Master Ball, Moon Stone, Nest Ball, Net Ball, Poke Ball, Premier Ball, Repeat Ball, Sun Stone, Ultra Ball, Water Stone",
-  "formes": ""
+  "moves": "Blast Burn, Twineedle, Submission, Triple Kick, Leaf Blade, Weather Ball, Razor Wind, Super Fang, Spore, Lovely Kiss, Conversion 2, Sketch, Luster Purge, Milk Drink",
+  "abilities": "Marvel Scale, Run Away, Plus, Minus, Early Bird, Magma Armor, Illuminate, White Smoke, Pickup, Stench, Sticky Hold, Water Veil",
+  "items": "Dragon Fang, Hard Stone, Light Ball, Spell Tag, Deep Sea Scale, Stick, Belue Berry, Cornn Berry, Grepa Berry, Kelpsy Berry, Leppa Berry, Mail, Magost Berry, Nanab Berry, Nomel Berry, Pamtre Berry, Pinap Berry, Pomeg Berry, Spelon Berry, Tamato Berry, Watmel Berry, Wepear Berry, Old Amber, Soul Dew, Claw Fossil, Dome Fossil, Helix Fossil, Root Fossil, Metal Powder, Up-Grade, Dive Ball, Fire Stone, Leaf Stone, Luxury Ball, Master Ball, Moon Stone, Nest Ball, Net Ball, Poke Ball, Premier Ball, Sun Stone, Thunder Stone, Timer Ball, Ultra Ball, Water Stone",
+  "formes": "Castform-Sunny, Castform-Snowy"
  },
  "mechanics": {
-  "batch": "gen3singles-dev-mechanics-700",
+  "batch": "gen3singles-dev-mechanics-1000",
   "games": 300,
   "species": "",
-  "moves": "Twineedle, Recycle, Jump Kick, Triple Kick, Leaf Blade, Barrage, Weather Ball, Hyper Fang, Spore, Bonemerang, Dizzy Punch, Sharpen, Needle Arm, Sketch, Luster Purge, Mist Ball, Aeroblast, Arm Thrust",
-  "abilities": "Limber, Plus, Minus, Magma Armor, Illuminate, Magnet Pull, Stench, Sticky Hold, Lightning Rod, Water Veil, Rain Dish",
-  "items": "Dragon Fang, Light Ball, Miracle Seed, Spell Tag, Twisted Spoon, Deep Sea Tooth, Aspear Berry, Belue Berry, Bluk Berry, Cornn Berry, Durin Berry, Grepa Berry, Hondew Berry, Kelpsy Berry, Mail, Nanab Berry, Nomel Berry, Pamtre Berry, Pinap Berry, Qualot Berry, Rabuta Berry, Rawst Berry, Razz Berry, Tamato Berry, Watmel Berry, Old Amber, Claw Fossil, Dome Fossil, Helix Fossil, Root Fossil, Dragon Scale, Up-Grade, Dive Ball, Friend Ball, Great Ball, Master Ball, Moon Stone, Nest Ball, Net Ball, Poke Ball, Premier Ball, Repeat Ball, Sun Stone, Timer Ball, Ultra Ball, Water Stone",
-  "formes": ""
+  "moves": "Twineedle, Meteor Mash, Recycle, Jump Kick, Comet Punch, Leaf Blade, Muddy Water, Spike Cannon, Tail Glow, Lovely Kiss, Conversion, Needle Arm, Sketch, Luster Purge, Mist Ball, Aeroblast, Arm Thrust, Sacred Fire",
+  "abilities": "Damp, Run Away, Plus, Minus, Magma Armor, Illuminate, Pickup, Stench, Sticky Hold, Lightning Rod, Water Veil, Suction Cups, Rain Dish",
+  "items": "Dragon Fang, Light Ball, Silver Powder, Belue Berry, Bluk Berry, Grepa Berry, Hondew Berry, Kelpsy Berry, Mail, Magost Berry, Nanab Berry, Nomel Berry, Pamtre Berry, Pomeg Berry, Qualot Berry, Rawst Berry, Razz Berry, Tamato Berry, Watmel Berry, Old Amber, Claw Fossil, Helix Fossil, Root Fossil, Dragon Scale, Metal Powder, Up-Grade, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Luxury Ball, Master Ball, Moon Stone, Nest Ball, Poke Ball, Premier Ball, Thunder Stone, Timer Ball, Ultra Ball",
+  "formes": "Castform-Rainy, Castform-Snowy"
  }
 }

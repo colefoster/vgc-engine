@@ -20,19 +20,19 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 |---|---:|---:|---|---|---|---:|---|---|---|
 | Gen 1 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 164/164 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
 | Gen 2 singles | 100.00% dev | 100.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 250/250 `8621bb3e` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Gen 3 singles | 1.00% dev | 3.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
-| Gen 4 singles | 0.33% dev | 1.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
-| Gen 5 singles | 0.67% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
-| Gen 6 singles | 0.33% dev | 1.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
-| Gen 7 singles | 0.33% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
-| Gen 8 singles | 0.33% dev | 0.67% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 3 singles | 11.67% dev | 9.33% dev | 300 | `fffbaec2` | `00df3aab` | 0/429 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 singles | 4.00% dev | 4.67% dev | 300 | `fffbaec2` | `00df3aab` | 0/589 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 singles | 2.33% dev | 3.00% dev | 300 | `fffbaec2` | `00df3aab` | 0/722 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 singles | 1.33% dev | 2.00% dev | 300 | `fffbaec2` | `00df3aab` | 0/808 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 singles | 0.00% dev | 2.67% dev | 300 | `fffbaec2` | `00df3aab` | 0/941 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 singles | 1.33% dev | 2.33% dev | 300 | `fffbaec2` | `00df3aab` | 0/938 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
 | Gen 9 singles | 100.00% dev | 99.80% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
-| Gen 3 doubles | 1.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/429 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
-| Gen 4 doubles | 0.67% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/589 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
-| Gen 5 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/722 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
-| Gen 6 doubles | 0.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/808 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
-| Gen 7 doubles | 0.33% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/941 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
-| Gen 8 doubles | 0.00% dev | 0.00% dev | 300 | `fffbaec2` | `9ba2cfc9` | 0/938 (not run) | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
+| Gen 3 doubles | 9.00% dev | 8.00% dev | 300 | `fffbaec2` | `00df3aab` | 0/429 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/429 |
+| Gen 4 doubles | 2.67% dev | 3.67% dev | 300 | `fffbaec2` | `00df3aab` | 0/589 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/589 |
+| Gen 5 doubles | 0.33% dev | 2.00% dev | 300 | `fffbaec2` | `00df3aab` | 0/722 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/722 |
+| Gen 6 doubles | 1.00% dev | 0.00% dev | 300 | `fffbaec2` | `00df3aab` | 0/808 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/808 |
+| Gen 7 doubles | 0.67% dev | 1.00% dev | 300 | `fffbaec2` | `00df3aab` | 0/941 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/941 |
+| Gen 8 doubles | 2.00% dev | 2.67% dev | 300 | `fffbaec2` | `00df3aab` | 0/938 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/938 |
 | Gen 9 doubles | 99.60% dev | 99.60% dev | 1000 | `fffbaec2` | `041da0b2` | 954/957 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 954/957 |
 | Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 695/695 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 | Champions Reg M-C VGC | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 725/725 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
@@ -42,8 +42,8 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 | Champions OU | 99.70% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 724/724 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 | Champions UU | 100.00% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 664/664 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 | Champions Draft | 99.80% dev | 100.00% dev | 1000 | `fffbaec2` | `041da0b2` | 739/739 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
-| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1102 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1102 |
-| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | none of 1137 | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1137 |
+| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | 278/1102 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 278/1102 |
+| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | 290/1137 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 290/1137 |
 | Champions Doubles OU | 99.80% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 736/736 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 | Champions 4v4 Doubles Draft | 99.90% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 748/748 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
 | Champions 4v4 Doubles UU | 100.00% dev | 99.90% dev | 1000 | `fffbaec2` | `041da0b2` | 668/668 `041da0b2` | no | 2026-12-24 | no uniform final; no mechanics final |
@@ -61,19 +61,19 @@ First differences in the newest development batches. The causes of a final are n
 |---|---|---|
 | Gen 1 singles |  |  |
 | Gen 2 singles |  |  |
-| Gen 3 singles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 29; refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 27; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 27 | crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 30; refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 27; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 23 |
-| Gen 4 singles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 36; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 22; refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 17 | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 21; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 18; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 17 |
-| Gen 5 singles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 32; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 17; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 14 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 20; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 16; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 15 |
-| Gen 6 singles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 25; crash: exit #: error: gen # not ported: move:toxic.onPrepareHit (#ab#b#d): 14; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 11 | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 18; crash: exit #: error: gen # not ported: move:toxic.onPrepareHit (#ab#b#d): 16; crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 16 |
-| Gen 7 singles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 18; crash: exit #: error: gen # not ported: move:toxic.onPrepareHit (#ab#b#d): 11; crash: exit #: error: gen # not ported: ability:snowcloak.onModifyAccuracy (#ddfce#): 10 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 23; crash: exit #: error: gen # not ported: move:toxic.onPrepareHit (#ab#b#d): 15; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 14 |
-| Gen 8 singles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 32; crash: exit #: error: gen # not ported: ability:telepathy.onTryHit (#ab#b): 9; crash: exit #: error: gen # not ported: ability:sheerforce.onModifyMove (f#d#c#f): 8 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 13; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 13; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 11 |
+| Gen 3 singles | crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 62; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 61; crash: exit #: error: gen # not ported: move:solarbeam.onBasePower (fa#e#df): 23 | crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 70; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 60; crash: exit #: error: gen # not ported: move:solarbeam.onBasePower (fa#e#df): 16 |
+| Gen 4 singles | crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 38; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 34; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 25 | crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 31; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 29; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 28 |
+| Gen 5 singles | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 33; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 20; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 19 | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 36; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 32; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 12 |
+| Gen 6 singles | crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 30; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 30; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 24 | crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 18; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 18; crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb): 17 |
+| Gen 7 singles | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 27; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 26; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 14 | crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 21; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 17; crash: exit #: error: gen # not ported: move:solarbeam.onBasePower (fa#e#df): 15 |
+| Gen 8 singles | crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 24; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 23; crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb): 12 | crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 29; crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb): 21; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 20 |
 | Gen 9 singles |  | log: \|split\| vs \|-activate\| (ability: Hydration): 1; log: \|\| vs \|-activate\| (ability: Dancer): 1 |
-| Gen 3 doubles | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 44; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 23; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 21 | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 44; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 29; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 24 |
-| Gen 4 doubles | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 33; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 20; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 20 | refused: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 34; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 16; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 14 |
-| Gen 5 doubles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 35; crash: exit #: error: gen # not ported: ability:shedskin.onResidual (#f#d): 17; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 12 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 28; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 20; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 12 |
-| Gen 6 doubles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 31; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 13; crash: exit #: error: gen # not ported: move:toxic.onPrepareHit (#ab#b#d): 13 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 32; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 17; crash: exit #: error: gen # not ported: ability:serenegrace.onModifyMove (#e#f#c#): 10 |
-| Gen 7 doubles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 21; crash: exit #: error: gen # not ported: move:psychup.onHit (#ba#f#): 12; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 11 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 19; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 11; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 10 |
-| Gen 8 doubles | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 26; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 11; crash: exit #: error: gen # not ported: move:grassknot.onTryHit (#e#d#): 10 | crash: exit #: error: gen # not ported: ability:swiftswim.onModifySpe (#f#): 22; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 12; crash: exit #: error: gen # not ported: ability:snowwarning.onStart (#a#b#b): 10 |
+| Gen 3 doubles | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 76; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 64; crash: exit #: error: gen # not ported: move:solarbeam.onBasePower (fa#e#df): 19 | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 67; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 62; crash: exit #: error: gen # not ported: move:solarbeam.onBasePower (fa#e#df): 17 |
+| Gen 4 doubles | crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 48; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 44; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 37 | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 39; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 31; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 31 |
+| Gen 5 doubles | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 36; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 24; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 22 | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 30; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 30; crash: exit #: error: gen # not ported: move:naturalgift.onModifyType (#fc#b): 18 |
+| Gen 6 doubles | crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 30; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 26; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 20 | crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 26; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 23; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 19 |
+| Gen 7 doubles | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 34; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 28; crash: exit #: error: gen # not ported: move:secretpower.onModifyMove (f#cc#b): 27 | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 25; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 24; crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb): 22 |
+| Gen 8 doubles | crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 28; crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 22; crash: exit #: error: gen # not ported: move:fling.onPrepareHit (#b#a#): 13 | crash: exit #: error: gen # not ported: move:round.onTry (#e#b#a): 32; crash: exit #: error: gen # not ported: condition:substitute.onTryPrimaryHit (c#c#dfb): 16; crash: exit #: error: gen # not ported: move:facade.onBasePower (#b#): 16 |
 | Gen 9 doubles | log: \|-enditem\| vs \|move\| (Mirror Herb): 1; log: \|-unboost\| vs \|-hint\| (spe): 1; log: \|-damage\| differs: 1 | log: \|-end\| differs (Protosynthesis): 1; log: \|faint\| vs \|-status\| (ability: Static): 1; log: \|-damage\| differs: 1 |
 | Champions Reg M-B VGC |  |  |
 | Champions Reg M-C VGC | log: \|-block\| vs \|cant\| (recharge): 1; log: \|move\| differs (Trick): 1 | log: \|-damage\| differs: 1 |
@@ -99,32 +99,32 @@ Out of what is legal in the row, how much the batch above exercised: species see
 | Gen 1 singles | mechanics | 151/151, 162/164 |  |
 | Gen 2 singles | uniform | 251/251, 243/250, 33/62 |  |
 | Gen 2 singles | mechanics | 250/251, 239/250, 33/62 |  |
-| Gen 3 singles | uniform | 389/389, 332/353, 69/76, 60/106 | formes 3/3 |
-| Gen 3 singles | mechanics | 389/389, 335/353, 65/76, 60/106 | formes 3/3 |
-| Gen 4 singles | uniform | 526/526, 427/466, 107/123, 160/210 | formes 2/4 |
-| Gen 4 singles | mechanics | 525/526, 426/466, 102/123, 157/210 | formes 3/4 |
-| Gen 5 singles | uniform | 688/695, 508/558, 138/164, 195/239 | formes 5/6 |
-| Gen 5 singles | mechanics | 691/695, 509/558, 127/164, 179/239 | formes 4/6 |
-| Gen 6 singles | uniform | 788/801, 542/617, 154/186, 224/284 | formes 5/57, mega 1 |
-| Gen 6 singles | mechanics | 787/801, 536/617, 142/186, 200/284 | formes 35/57, mega 60, primal 2 |
-| Gen 7 singles | uniform | 909/950, 558/673, 167/227, 221/339 | formes 9/64, Z-Moves 14/35, zmove 24, mega 2 |
-| Gen 7 singles | mechanics | 914/950, 571/673, 169/227, 178/339 | formes 20/64, Z-Moves 23/35, zmove 458, mega 12, ultraburst 1 |
-| Gen 8 singles | uniform | 754/767, 526/643, 190/243, 238/354 | formes 24/47, Max Moves 22/52, gigantamax 23, dynamax 570 |
-| Gen 8 singles | mechanics | 759/767, 529/643, 187/243, 217/354 | formes 21/47, Max Moves 23/52, dynamax 579, gigantamax 16 |
+| Gen 3 singles | uniform | 389/389, 339/353, 64/76, 61/106 | formes 1/3 |
+| Gen 3 singles | mechanics | 389/389, 335/353, 63/76, 67/106 | formes 1/3 |
+| Gen 4 singles | uniform | 526/526, 428/466, 98/123, 157/210 | formes 2/4 |
+| Gen 4 singles | mechanics | 524/526, 434/466, 98/123, 156/210 | formes 1/4 |
+| Gen 5 singles | uniform | 694/695, 508/558, 137/164, 194/239 | formes 4/6 |
+| Gen 5 singles | mechanics | 683/695, 505/558, 125/164, 177/239 | formes 4/6 |
+| Gen 6 singles | uniform | 786/801, 552/617, 153/186, 221/284 | formes 5/57 |
+| Gen 6 singles | mechanics | 778/801, 541/617, 148/186, 203/284 | formes 38/57, mega 57, primal 1 |
+| Gen 7 singles | uniform | 918/950, 565/673, 179/227, 237/339 | formes 11/64, Z-Moves 10/35, zmove 24 |
+| Gen 7 singles | mechanics | 913/950, 563/673, 166/227, 168/339 | formes 27/64, Z-Moves 23/35, zmove 453, ultraburst 1, mega 19 |
+| Gen 8 singles | uniform | 756/767, 540/643, 194/243, 234/354 | formes 18/47, Max Moves 24/52, dynamax 586, gigantamax 13 |
+| Gen 8 singles | mechanics | 749/767, 524/643, 184/243, 203/354 | formes 21/47, Max Moves 24/52, dynamax 579, gigantamax 16 |
 | Gen 9 singles | uniform | 895/895, 609/684, 235/267, 248/249 | formes 12/16, tera 2000 |
 | Gen 9 singles | mechanics | 895/895, 615/684, 225/267, 243/249 | formes 13/16, tera 1962 |
-| Gen 3 doubles | uniform | 389/389, 335/353, 70/76, 66/106 | formes 2/3 |
-| Gen 3 doubles | mechanics | 389/389, 333/353, 69/76, 62/106 | formes 2/3 |
-| Gen 4 doubles | uniform | 523/526, 424/466, 108/123, 161/210 | formes 3/4 |
-| Gen 4 doubles | mechanics | 525/526, 430/466, 109/123, 159/210 | formes 3/4 |
-| Gen 5 doubles | uniform | 689/695, 491/558, 136/164, 187/239 | formes 1/6, swap 5 |
-| Gen 5 doubles | mechanics | 693/695, 502/558, 135/164, 184/239 | formes 2/6, swap 2 |
-| Gen 6 doubles | uniform | 784/801, 534/617, 151/186, 219/284 | formes 4/57, swap 1 |
-| Gen 6 doubles | mechanics | 794/801, 536/617, 154/186, 206/284 | formes 41/57, mega 67, swap 18, primal 2 |
-| Gen 7 doubles | uniform | 920/950, 561/673, 182/227, 230/339 | formes 9/64, Z-Moves 9/35, zmove 24, swap 6, mega 1 |
-| Gen 7 doubles | mechanics | 915/950, 557/673, 186/227, 184/339 | formes 19/64, Z-Moves 24/35, zmove 464, mega 13, ultraburst 2, swap 46 |
-| Gen 8 doubles | uniform | 755/767, 525/643, 199/243, 242/354 | formes 20/47, Max Moves 24/52, dynamax 580, gigantamax 19, swap 39 |
-| Gen 8 doubles | mechanics | 760/767, 531/643, 195/243, 222/354 | formes 21/47, Max Moves 26/52, dynamax 577, gigantamax 18, swap 52 |
+| Gen 3 doubles | uniform | 389/389, 330/353, 67/76, 69/106 | formes 3/3 |
+| Gen 3 doubles | mechanics | 389/389, 338/353, 66/76, 68/106 | formes 3/3 |
+| Gen 4 doubles | uniform | 526/526, 429/466, 103/123, 162/210 | formes 1/4 |
+| Gen 4 doubles | mechanics | 525/526, 434/466, 102/123, 163/210 | formes 3/4 |
+| Gen 5 doubles | uniform | 692/695, 503/558, 143/164, 196/239 | formes 3/6, swap 3 |
+| Gen 5 doubles | mechanics | 687/695, 497/558, 141/164, 191/239 | formes 2/6, swap 9 |
+| Gen 6 doubles | uniform | 791/801, 528/617, 159/186, 215/284 | formes 5/57, mega 2, swap 1 |
+| Gen 6 doubles | mechanics | 786/801, 536/617, 152/186, 219/284 | formes 37/57, mega 66, swap 3, primal 4 |
+| Gen 7 doubles | uniform | 906/950, 552/673, 185/227, 248/339 | formes 9/64, Z-Moves 9/35, swap 28, zmove 22 |
+| Gen 7 doubles | mechanics | 919/950, 559/673, 185/227, 191/339 | formes 24/64, Z-Moves 24/35, zmove 468, swap 46, primal 1, ultraburst 3, mega 15 |
+| Gen 8 doubles | uniform | 757/767, 525/643, 201/243, 252/354 | formes 14/47, Max Moves 21/52, dynamax 586, gigantamax 13, swap 54 |
+| Gen 8 doubles | mechanics | 758/767, 532/643, 196/243, 253/354 | formes 16/47, Max Moves 21/52, dynamax 582, swap 30, gigantamax 12 |
 | Gen 9 doubles | uniform | 895/895, 601/684, 248/267, 247/249 | formes 13/16, tera 2000, swap 19 |
 | Gen 9 doubles | mechanics | 895/895, 610/684, 240/267, 241/249 | formes 12/16, tera 1984, swap 28 |
 | Champions Reg M-B VGC | uniform | 264/264, 471/495, 164/186, 148/148 | formes 19/83, swap 41, mega 12 |
