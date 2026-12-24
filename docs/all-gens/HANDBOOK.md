@@ -32,7 +32,7 @@ is a development batch: final scores need new seeds. If Showdown has a bug, matc
 ## Machines
 
 - Heavy builds and batches: `~/Dev/headquarters/bin/unraid-run` (read `--help`). Prefix names with `ag-`. Ask for the
-  memory you need: 2 GB for game batches and test runs of built code, 4 GB for builds and full suites, always with `--wait 60`.
+  memory you need: 3 GB for game batches (they hold up to 1.8 GB, 2.1 GB with cache), 2 GB for scenarios, lines and test runs of built code, 4 GB for builds and full suites, always with `--wait 60`.
   Memory caps, not CPUs, are what makes others wait: run the slow vgc-solver tests as a job of their own at 2 GB.
   Use at most 4 CPUs a run, and at most one heavy job on the Mac. No containers outside it. Touch no container,
   folder or job you did not start. Remove your own with `--clean NAME --apply` when done.
