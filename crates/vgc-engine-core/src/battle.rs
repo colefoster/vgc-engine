@@ -20195,7 +20195,10 @@ self.trigger_emergency_exits();
                         // sim/battle.ts); ties among the leads keep collection order.
                         let older_tie = spe == best_spe
                             && best.is_some_and(|(bs, bsl)| self.side(bs).active_mon(bsl as usize).is_some_and(|b| p.ability_order < b.ability_order));
-                        if best.is_none() || spe > best_spe || older_tie {
+                        // compareRedirectOrder reads `pokemon.speed`, which Trick Room turns
+                        // round (sim/pokemon.ts getActionSpeed).
+                        let ahead = if self.trick_room_turns > 0 { spe < best_spe } else { spe > best_spe };
+                        if best.is_none() || ahead || older_tie {
                             best = Some((side, slot));
                             best_spe = spe;
                         }
