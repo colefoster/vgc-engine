@@ -36,6 +36,10 @@ const HELP = `node tools/allgens/allgens.js <command>
   coverage BATCH [--all]                     what the batch exercised and never did
   clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
+  scenarios mine [ROWS] [--budget N] [--jobs N]  find and record scenarios for every move, ability and handler
+  scenarios gate [ROWS] [--engine DIR] [--update]  run them on an engine (lib/gate.js does it without Showdown)
+  scenarios report                           rewrite docs/accuracy/SCENARIOS.md
+  scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
   selfcheck [ROWS] [--games N]               prove the comparer: Showdown against itself, and six planted faults
 
@@ -259,23 +263,11 @@ const commands = {
 			.map(d => path.join(batches, d, 'summary.json')).filter(f => fs.existsSync(f)).map(readJson);
 		const { options = {} } = summaries.find(x => x.from <= +n && +n < x.from + x.count) || {};
 		const game = playGame(row, pool, key, gameOptions(row, pool, options));
-		const { runEngine } = require('./lib/engine.js');
-		const { compare } = require('./lib/compare.js');
-		const answer = await runEngine(game.writes, [path.join(engine.dir, 'vgc'), 'sim']);
-		const diff = compare(game.segments, answer);
-		const out = path.join(CACHE, 'replay');
-		fs.mkdirSync(out, { recursive: true });
-		fs.writeFileSync(path.join(out, 'game.in'), `${game.writes.join('\n')}\n`);
-		fs.writeFileSync(path.join(out, 'game.ps'), game.segments.flat().join('\n\n'));
-		fs.writeFileSync(path.join(out, 'game.vgc'), answer.segments.flat().join('\n\n'));
-		console.log(diff ? `${diff.bucket}, turn ${diff.turn}` : 'identical');
-		if (diff) print(diff);
-		console.log(`${out}/game.{in,ps,vgc}`);
+		await compareWrites(game.writes, engine, game.segments);
 	},
 
 	async inputs() {
 		const engine = findEngine(flag('engine'), 'mac');
-		const { BattleStream } = require('./lib/ps.js');
 		const { runEngine } = require('./lib/engine.js');
 		const { compare } = require('./lib/compare.js');
 		const games = fs.readFileSync(argv[1], 'utf8').split('\n').filter(Boolean).map(JSON.parse);
@@ -284,15 +276,7 @@ const commands = {
 		await Promise.all(Array.from({ length: 6 }, async () => {
 			while (next < games.length) {
 				const g = games[next++];
-				const stream = new BattleStream({ keepAlive: true });
-				const segments = [];
-				stream.push = m => segments.at(-1).push(m);
-				for (const line of g.input_log) {
-					segments.push([]);
-					stream.write(line);
-					// Some logs go on after the end, and then only say that the game is over.
-					if (segments.at(-1).some(m => m.startsWith('end\n'))) break;
-				}
+				const segments = showdownSegments(g.input_log);
 				const diff = compare(segments, await runEngine(g.input_log.slice(0, segments.length), [path.join(engine.dir, 'vgc'), 'sim']));
 				if (!diff) same++;
 				else console.log(`game ${g.game}: ${diff.bucket}, turn ${diff.turn}`);
@@ -308,6 +292,34 @@ const commands = {
 			console.log(`${kind}: ${c.played}/${c.legal} played${c.onTeams === undefined ? '' : `, ${c.onTeams} on teams`}`);
 			if (c.never.length) console.log(`  never: ${(every ? c.never : c.never.slice(0, 40)).join(', ')}${!every && c.never.length > 40 ? ` and ${c.never.length - 40} more` : ''}`);
 		}
+	},
+
+	async scenarios() {
+		const { mine, report } = require('./lib/scenarios.js');
+		const { recorded } = require('./lib/gate.js');
+		const what = argv[1];
+		const jobs = +flag('jobs', 6);
+		if (what === 'mine') {
+			const budget = +flag('budget', 600);
+			const own = ROWS.filter(r => !r.scenariosFrom && (r.scoreboard !== false || r.clauses)).map(r => r.id);
+			for (const id of argv[2] ? rowList(argv[2]) : own) await mine(id, { budget, jobs });
+		} else if (what === 'gate') {
+			const engine = findEngine(flag('engine'), 'mac');
+			const status = run(process.execPath, [path.join(__dirname, 'lib/gate.js'), '--engine', path.join(engine.dir, 'vgc'), '--jobs', String(jobs),
+				'--commit', engine.commit + (engine.dirty ? '-dirty' : ''), ...(has('update') ? ['--update'] : []), '--rows', argv[2] || recorded().join(',')]);
+			if (status) process.exitCode = status;
+		} else if (what === 'report') report();
+		else throw new Error('scenarios mine, gate or report');
+	},
+
+	async scenario() {
+		const { load, writes } = require('./lib/gate.js');
+		const { source } = require('./lib/scenarios.js');
+		const { header, scenarios } = load(source(argv[1]));
+		const s = scenarios.find(x => x.t === argv[2]);
+		if (!s) throw new Error(`${argv[1]} has no scenario for ${argv[2]}`);
+		const engine = findEngine(flag('engine'), 'mac');
+		await compareWrites(writes(header, s), engine);
 	},
 
 	formats() {
@@ -335,6 +347,37 @@ const commands = {
 	scoreboard: () => require('./lib/scoreboard.js').write(),
 	selfcheck: () => require('./lib/selfcheck.js').run(rowList(argv[1] && !argv[1].startsWith('--') ? argv[1] : 'all'), +flag('games', 5)),
 };
+
+/** Showdown's answers to the writes, up to the end of the game. */
+function showdownSegments(writes) {
+	const { BattleStream } = require('./lib/ps.js');
+	const stream = new BattleStream({ keepAlive: true });
+	const segments = [];
+	stream.push = m => segments.at(-1).push(m);
+	for (const line of writes) {
+		segments.push([]);
+		stream.write(line);
+		// Some logs go on after the end, and then only say that the game is over.
+		if (segments.at(-1).some(m => m.startsWith('end\n'))) break;
+	}
+	return segments;
+}
+
+/** Plays the writes on both, leaves the text in .cache/allgens/replay and prints the first difference. */
+async function compareWrites(writes, engine, segments = showdownSegments(writes)) {
+	const { runEngine } = require('./lib/engine.js');
+	const { compare } = require('./lib/compare.js');
+	const answer = await runEngine(writes.slice(0, segments.length), [path.join(engine.dir, 'vgc'), 'sim']);
+	const diff = compare(segments, answer);
+	const out = path.join(CACHE, 'replay');
+	fs.mkdirSync(out, { recursive: true });
+	fs.writeFileSync(path.join(out, 'game.in'), `${writes.join('\n')}\n`);
+	fs.writeFileSync(path.join(out, 'game.ps'), segments.flat().join('\n\n'));
+	fs.writeFileSync(path.join(out, 'game.vgc'), answer.segments.flat().join('\n\n'));
+	console.log(diff ? `${diff.bucket}, turn ${diff.turn}` : 'identical');
+	if (diff) print(diff);
+	console.log(`${out}/game.{in,ps,vgc}`);
+}
 
 const LIMIT = 300e6;
 const size = f => {

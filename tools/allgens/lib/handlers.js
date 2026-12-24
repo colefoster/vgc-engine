@@ -115,11 +115,11 @@ class Recorder {
 		battle.actions.useMove = function (move, pokemon, ...rest) {
 			const at = battle.log.length;
 			const result = useMove.call(this, move, pokemon, ...rest);
-			if (result) {
-				// The log has the name it was used by: a Z-Move or Max Move, not the move it is based on.
-				const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === `${pokemon}`);
-				rec.hit(`move:${battle.dex.moves.get(line ? line.split('|')[3] : move).id}.(worked)`);
-			}
+			// The log has the name it was used by: a Z-Move or Max Move, not the move it is based on.
+			const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === `${pokemon}`);
+			const { id } = battle.dex.moves.get(line ? line.split('|')[3] : move);
+			rec.hit(`move:${id}.(used)`);
+			if (result) rec.hit(`move:${id}.(worked)`);
 			return result;
 		};
 		for (const pokemon of battle.getAllPokemon()) {

@@ -1,6 +1,7 @@
 // Compares what two simulators wrote for the same writes: every log line, request and error, and the end record.
 // |t:| timestamps are the only value normalized.
 'use strict';
+const { createHash } = require('crypto');
 
 const norm = text => text.replace(/^\|t:\|\d+$/gm, '|t:|');
 
@@ -117,4 +118,10 @@ function compare(psSegments, engine) {
 	return res;
 }
 
-module.exports = { compare, digest };
+/** A short hash of what one write was answered with, as compare() sees it: scenarios store these instead of the text. */
+function segmentHash(messages) {
+	const d = digest([messages]);
+	return createHash('sha1').update(JSON.stringify(Object.values(d).map(list => list.map(x => x[0])))).digest('hex').slice(0, 8);
+}
+
+module.exports = { compare, digest, segmentHash };
