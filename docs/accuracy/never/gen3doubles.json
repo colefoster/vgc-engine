@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen3doubles-dev-uniform-1000",
-  "games": 300,
+  "batch": "gen3doubles-dev-uniform-1300",
+  "games": 1000,
   "species": "",
-  "moves": "Heat Wave, Blast Burn, Twineedle, Kinesis, Triple Kick, Leaf Blade, Blaze Kick, Pain Split, Sonic Boom, Spider Web, Tail Glow, Hyper Fang, Spore, Bone Club, Dizzy Punch, Camouflage, Sharpen, Doom Desire, Needle Arm, Sketch, Luster Purge, Milk Drink, Poison Tail",
-  "abilities": "Marvel Scale, Inner Focus, Minus, Magma Armor, Illuminate, Pickup, Stench, Immunity, Rain Dish",
-  "items": "Dragon Fang, Magnet, Deep Sea Scale, Lucky Punch, Stick, Thick Club, Aspear Berry, Belue Berry, Bluk Berry, Cornn Berry, Kelpsy Berry, Leppa Berry, Magost Berry, Pinap Berry, Pomeg Berry, Qualot Berry, Rabuta Berry, Spelon Berry, Wepear Berry, Old Amber, Claw Fossil, Dome Fossil, Helix Fossil, Root Fossil, Metal Powder, Up-Grade, Fire Stone, Great Ball, Leaf Stone, Master Ball, Nest Ball, Net Ball, Poke Ball, Sun Stone, Thunder Stone, Timer Ball, Ultra Ball",
+  "moves": "Blaze Kick, Tail Glow, Doom Desire, Sketch",
+  "abilities": "Plus, Stench, Sticky Hold",
+  "items": "Dragon Fang, Light Ball, Deep Sea Tooth, Mail, Nanab Berry, Pomeg Berry, Spelon Berry, Dome Fossil, Dragon Scale, Friend Ball, Great Ball, Leaf Stone, Premier Ball, Thunder Stone, Timer Ball",
   "formes": ""
  },
  "mechanics": {
-  "batch": "gen3doubles-dev-mechanics-1000",
-  "games": 300,
+  "batch": "gen3doubles-dev-mechanics-1300",
+  "games": 1000,
   "species": "",
-  "moves": "Frenzy Plant, Twineedle, Jump Kick, Triple Kick, Barrage, Egg Bomb, Weather Ball, Hyper Fang, Super Fang, Bonemerang, Dizzy Punch, Doom Desire, Sketch, Luster Purge, Aeroblast",
-  "abilities": "Marvel Scale, Plus, Minus, Magma Armor, Illuminate, Pickup, Liquid Ooze, Stench, Water Veil, Rain Dish",
-  "items": "Poison Barb, Spell Tag, Twisted Spoon, Aspear Berry, Durin Berry, Grepa Berry, Hondew Berry, Kelpsy Berry, Leppa Berry, Mail, Nomel Berry, Pamtre Berry, Pinap Berry, Pomeg Berry, Qualot Berry, Rabuta Berry, Rawst Berry, Razz Berry, Tamato Berry, Old Amber, Claw Fossil, Dome Fossil, Helix Fossil, Root Fossil, Dragon Scale, Dive Ball, Friend Ball, Great Ball, Leaf Stone, Moon Stone, Nest Ball, Net Ball, Poke Ball, Premier Ball, Repeat Ball, Sun Stone, Timer Ball, Water Stone",
+  "moves": "Jump Kick, Sketch, Milk Drink",
+  "abilities": "Plus, Illuminate",
+  "items": "Belue Berry, Hondew Berry, Nomel Berry, Rawst Berry, Spelon Berry, Tamato Berry, Wepear Berry, Old Amber, Fire Stone, Nest Ball, Net Ball, Poke Ball, Sun Stone, Water Stone",
   "formes": ""
  }
 }

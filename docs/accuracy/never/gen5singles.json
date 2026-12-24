@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen5singles-dev-uniform-1000",
-  "games": 300,
-  "species": "Azelf",
-  "moves": "Blast Burn, Volt Tackle, Meteor Mash, Minimize, Submission, Kinesis, Psycho Cut, Steamroller, Eruption, Comet Punch, Synchronoise, Metal Burst, Shadow Punch, Slack Off, Aura Sphere, Arm Thrust, Camouflage, Fiery Dance, Barrage, Pay Day, Tail Glow, Heart Stamp, Icicle Crash, Magma Storm, Spore, Bone Club, Bone Rush, Conversion 2, Psystrike, Dark Void, Heal Order, Heart Swap, Psycho Boost, Seed Flare, Sketch, Luster Purge, Mist Ball, Searing Shot, V-create, Attack Order, Blue Flare, Bolt Strike, Crush Grip, Defend Order, Freeze Shock, Fusion Bolt, Glaciate, Ice Burn, Sacred Fire, Chatter",
-  "abilities": "Rain Dish, Friend Guard, Damp, Filter, Plus, Healer, Steadfast, Vital Spirit, Marvel Scale, Sand Rush, Sand Force, Poison Touch, Harvest, Magma Armor, Illuminate, Flower Gift, Pickpocket, Pickup, Liquid Ooze, Immunity, Light Metal, Honey Gather, Poison Heal, Heavy Metal, Flare Boost, Heatproof, Bad Dreams",
-  "items": "Babiri Berry, Chople Berry, Cornn Berry, Electric Gem, Fighting Gem, Grepa Berry, Haban Berry, Kasib Berry, Kelpsy Berry, Leppa Berry, Nomel Berry, Pamtre Berry, Pinap Berry, Poison Gem, Water Gem, Cover Fossil, Plume Fossil, Skull Fossil, Sky Plate, Spooky Plate, Toxic Plate, Chill Drive, Deep Sea Scale, Douse Drive, Dragon Scale, Magmarizer, Protector, Rock Incense, Up-Grade, Cell Battery, Destiny Knot, Float Stone, Friend Ball, Icy Rock, Leaf Stone, Magnet, Moon Stone, Oval Stone, Premier Ball, Pretty Feather, Prism Scale, Quick Ball, Reaper Cloth, Shiny Stone, Ultra Ball",
-  "formes": "Castform-Snowy, Cherrim-Sunshine"
+  "batch": "gen5singles-dev-uniform-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Blast Burn, Soft-Boiled, Triple Kick, Gear Grind, Magma Storm, Crabhammer, Psystrike, Relic Song, Dark Void, Sketch, Head Charge, Milk Drink, Mist Ball, Searing Shot, V-create, Aeroblast, Freeze Shock, Glaciate, Night Daze, Sacred Fire",
+  "abilities": "Tangled Feet, Friend Guard, Minus, Harvest, Magma Armor, Illuminate, Immunity, Light Metal, Honey Gather, Toxic Boost, Flare Boost",
+  "items": "Steel Gem, Root Fossil, Dragon Scale",
+  "formes": "Castform-Rainy, Meloetta-Pirouette"
  },
  "mechanics": {
-  "batch": "gen5singles-dev-mechanics-1000",
-  "games": 300,
-  "species": "Bulbasaur, Hitmonchan, Servine, Flygon, Shiftry, Umbreon, Pupitar, Nosepass, Rotom-Mow, Herdier, Golurk, Durant",
-  "moves": "Frenzy Plant, Present, Meteor Mash, Kinesis, Leaf Blade, Steamroller, Eruption, Cotton Spore, Mach Punch, Rolling Kick, Triple Kick, Dizzy Punch, Heat Crash, Razor Shell, Fiery Dance, Barrage, Spike Cannon, Pay Day, Tail Glow, Heart Stamp, Icicle Crash, Sharpen, Magma Storm, Lunar Dance, Spore, Crabhammer, Bone Club, Bonemerang, Octazooka, Lovely Kiss, Storm Throw, Conversion, Psystrike, Horn Leech, Relic Song, Dark Void, Heal Order, Heart Swap, Sketch, Head Charge, Milk Drink, Mist Ball, Searing Shot, V-create, Aeroblast, Attack Order, Blue Flare, Crush Grip, Doom Desire, Freeze Shock, Fusion Bolt, Ice Burn, Chatter",
-  "abilities": "Rain Dish, Tangled Feet, Lightning Rod, Friend Guard, Damp, Filter, Plus, Healer, Leaf Guard, Run Away, Steadfast, Limber, Reckless, Telepathy, Minus, Sand Rush, Sand Force, Harvest, Magma Armor, Water Veil, Oblivious, Pickpocket, Pickup, Liquid Ooze, Hydration, Skill Link, Immunity, Multiscale, Magic Bounce, Light Metal, Contrary, Honey Gather, Suction Cups, Poison Heal, Heavy Metal, Toxic Boost, Flare Boost, Heatproof, Bad Dreams",
-  "items": "Chople Berry, Cornn Berry, Dragon Gem, Grepa Berry, Ground Gem, Kelpsy Berry, Leppa Berry, Nanab Berry, Payapa Berry, Qualot Berry, Rawst Berry, Rock Gem, Steel Gem, Water Gem, Old Amber, Armor Fossil, Big Nugget, Claw Fossil, Mind Plate, Plume Fossil, Root Fossil, Skull Fossil, Burn Drive, Chill Drive, Douse Drive, Dragon Scale, Dubious Disc, Electirizer, Metal Powder, Protector, Shock Drive, Big Root, Black Belt, Cell Battery, Charcoal, Damp Rock, Dawn Stone, Destiny Knot, Dragon Fang, Dusk Ball, Friend Ball, Leaf Stone, Magnet, Metal Coat, Miracle Seed, Moon Stone, Net Ball, Poison Barb, Poke Ball, Premier Ball, Pretty Feather, Quick Ball, Rare Bone, Repeat Ball, Shed Shell, Shiny Stone, Silver Powder, Smooth Rock, Spell Tag, Sun Stone, Timer Ball, Ultra Ball",
-  "formes": "Castform-Snowy, Meloetta-Pirouette"
+  "batch": "gen5singles-dev-mechanics-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Volt Tackle, Soft-Boiled, Arm Thrust, Tail Glow, Rock Wrecker, Magma Storm, Bonemerang, Lovely Kiss, Dark Void, Heal Order, Psycho Boost, Sketch, Head Charge, Luster Purge, Milk Drink, Attack Order, Bolt Strike, Freeze Shock, Glaciate, Ice Burn, Sacred Fire, Chatter",
+  "abilities": "Healer, Illuminate, Sticky Hold, Light Metal, Toxic Boost, Flare Boost",
+  "items": "Watmel Berry, Claw Fossil, Dusk Stone, Friend Ball, Master Ball, Timer Ball, Ultra Ball",
+  "formes": "Meloetta-Pirouette"
  }
 }
