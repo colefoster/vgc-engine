@@ -16723,8 +16723,11 @@ self.trigger_emergency_exits();
         if k == 0 {
             return;
         }
-        // The dance's own AfterMove: a lock on its last turn confuses its user first.
-        self.locked_move_after_move();
+        // The dance's own AfterMove: a lock on its last turn confuses its user first,
+        // and White Herbs restore.
+        let deferred = self.white_herb_move_defer;
+        self.white_herb_after_move();
+        self.white_herb_move_defer = deferred;
         // Slowest stored Speed first; at equal Speed the newer abilityState
         // (sim/battle-actions.ts runMove's dancers sort).
         dancers[..k].sort_by_key(|d| (d.2, std::cmp::Reverse(d.3)));
