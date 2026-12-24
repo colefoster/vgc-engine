@@ -508,6 +508,9 @@ pub struct Battle {
     /// RedirectTarget comes before PrepareHit (sim/battle-actions.ts useMoveInner).
     #[serde(skip)]
     pub(crate) grass_before_protean: Option<bool>,
+    /// A called Curse whose user was no Ghost at useMove: aimed at the user, even if
+    /// Protean makes it a Ghost before the hit (data/moves.ts curse onModifyMove).
+    curse_called_at_self: bool,
     /// Slots (`1 << side * 2 + slot`) whose Mycelium Might gave this turn's action its
     /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
     /// Serialized: a mid-turn switch request comes before the actions it still orders.
@@ -1503,6 +1506,7 @@ impl Battle {
             endless: Default::default(),
             queued_switch_ins: [0; 2],
             grass_before_protean: None,
+            curse_called_at_self: false,
             user_up_after_loop: false,
             enigma_status_before: None,
             between_turns: false,
@@ -5027,6 +5031,7 @@ self.trigger_emergency_exits();
     #[inline]
     fn clear_move_scratch(&mut self) {
         self.grass_before_protean = None;
+        self.curse_called_at_self = false;
         self.user_up_after_loop = false;
         self.move_sheer_force = false;
         self.hit_shelled = false;
@@ -12715,6 +12720,9 @@ self.trigger_emergency_exits();
         };
         // Ahead of the PP: Pressure's extra follows the target this ends on.
         if move_id == data::move_id::CURSE {
+            let (types, n) = attacker.effective_types();
+            self.curse_called_at_self =
+                self.called_from != u16::MAX && !(types[..n as usize].contains(&13) || attacker.added_type == 13);
             let aimed = target;
             target = self.ghost_curse_target(actor_side, actor_slot, &attacker, target);
             if target != aimed {
@@ -26704,7 +26712,10 @@ self.trigger_emergency_exits();
     /// resolveAction made it, whatever its user's type is now. A called
     /// Curse is a fresh dex move (sim/battle-actions.ts useMove).
     pub(crate) fn curse_pinned_self(&self, side: SideRef, slot: u8) -> bool {
-        self.called_from == u16::MAX && self.curse_self_queued[side as usize][(slot as usize).min(1)]
+        if self.called_from != u16::MAX {
+            return self.curse_called_at_self;
+        }
+        self.curse_self_queued[side as usize][(slot as usize).min(1)]
     }
 
     /// The foe a Ghost's Curse goes to. Aimed at the partner, standing or fallen, curse
