@@ -876,6 +876,7 @@ impl Battle {
         k.transformed = false;
         k.illusion = NONE;
         k.ability = k.base_ability;
+        (k.hp_type, k.hp_power) = k.base_hp;
         if switch_flags {
             k.switch_flag = SW_NO;
             k.force_switch_flag = false;
@@ -911,7 +912,6 @@ impl Battle {
         k.added_type = 0;
         k.known_type = true;
         k.apparent = d.types;
-        (k.hp_type, k.hp_power) = k.base_hp;
         k.weighthg = d.weighthg;
         let s = stats(&d.base, k);
         if k.maxhp == 0 {
