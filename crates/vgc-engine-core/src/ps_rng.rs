@@ -200,11 +200,15 @@ pub mod phase {
     /// The hit loop's per-hit and closing Updates
     /// (data/mods/champions/scripts.ts hitStepMoveHitLoop), which the engine
     /// draws once the move resolved.
-    pub const LOOP_UPDATE: u8 = 6;
+    pub const LOOP_SORT: u8 = 6;
+    /// What the per-hit Update's handlers draw, after its sort (Starf Berry).
+    pub const LOOP_UPDATE: u8 = 7;
+    /// The closing Update.
+    pub const LOOP_END: u8 = 8;
     /// afterMoveSecondaryEvent's speedSort across the targets.
-    pub const AFTER_SECONDARY: u8 = 7;
+    pub const AFTER_SECONDARY: u8 = 9;
     /// Everything after it: EmergencyExit, AfterMoveSecondarySelf (Life Orb).
-    pub const POST: u8 = 8;
+    pub const POST: u8 = 10;
 }
 
 /// A reorder window over the next draws: the engine's i-th draw inside it

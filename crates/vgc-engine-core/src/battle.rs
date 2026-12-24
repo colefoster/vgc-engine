@@ -6111,7 +6111,7 @@ self.trigger_emergency_exits();
         }
         if windowed {
             if let Some(p) = self.rng.ps_mut() {
-                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_SORT));
             }
             // Drawn after the whole move resolved, Life Orb included, so
             // only a user KO'd inside the hit stays marked: it is `fainted`
@@ -6123,6 +6123,9 @@ self.trigger_emergency_exits();
             self.ps_hit_update();
             self.ps_hit_dead = dead;
             self.ps_update_gone = gone;
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_END));
+            }
         }
         self.ps_apply_disguise_speed_due();
         self.ps_hit_loop_faint_ends();
