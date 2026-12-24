@@ -163,6 +163,7 @@ pub fn typed_item_g3(b: &mut Battle, a: &Args, t: u8) -> Val {
     if a.fx.m != NOMV && b.mt(a) == t { b.chain_modify(1.1, 1.0) } else { Val::U }
 }
 /// A Gem's `onSourceTryPrimaryHit(target, source, move)`.
+/// The Fire, Water, Grass, Electric and Normal Gems also leave a `pledgecombo` move alone; check that first.
 pub fn use_gem(b: &mut Battle, a: &Args, t: u8) -> Val {
     let p = a.source;
     if a.target != p && b.mc(a) != Cat::Status && b.mt(a) == t && b.use_item(p, NONE, Fx::NONE) {
