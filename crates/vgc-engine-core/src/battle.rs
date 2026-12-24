@@ -8153,7 +8153,11 @@ self.trigger_emergency_exits();
             // runAction's phazing after `|upkeep|`: a Red Card a residual Future Sight
             // hit set drags its source out (sim/battle.ts runAction, data/items.ts redcard).
             self.run_pending_drags(None);
-            self.residual_emergency_exits(hp_before);
+            if self.revive_waiting != 0 {
+                self.run_waiting_revives();
+            } else {
+                self.residual_emergency_exits(hp_before);
+            }
         }
         // A battle that ended at the turn's last action never reaches the
         // residual action (sim/battle.ts runAction checkWin).
@@ -24741,6 +24745,13 @@ self.trigger_emergency_exits();
         m.current_hp = (m.stats.hp / 2).max(1);
         // `-heal` names it as an inactive mon (`p1: Name`), then it is back.
         self.p_hp_idx("-heal", side, idx, "|[from] move: Revival Blessing");
+        if let Some(sl) = active_slot.filter(|_| self.revive_waits) {
+            let m = &mut self.side_mut(side).team[idx as usize];
+            m.fainted = true;
+            m.current_hp = 0;
+            self.revive_waiting |= 1 << (side as u8 * 2 + sl.min(1) as u8);
+            return;
+        }
         if let Some(l) = self.protocol.log_mut() {
             l.fainted_logged &= !(1u16 << (side as u16 * 8 + idx as u16));
         }
@@ -24753,6 +24764,41 @@ self.trigger_emergency_exits();
             self.replaced_mid_turn[side as usize][sl.min(1)] = true;
             self.ability_switch_in(side, sl as u8);
             crate::item::on_switch_in(self, side, sl as u8);
+        }
+    }
+
+    /// The revivalblessing action adds the revived mon's instaswitch at the end of the
+    /// queue, and only a move action next sorts it to the front: after the turn's last
+    /// move it runs behind the residual (sim/battle.ts runAction 'revivalblessing',
+    /// sim/battle-queue.ts addChoice). Off the field until then, it takes no residual.
+    /// https://bulbapedia.bulbagarden.net/wiki/Revival_Blessing_(move)
+    #[inline(never)]
+    fn run_waiting_revives(&mut self) {
+        let waiting = std::mem::take(&mut self.revive_waiting);
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..2u8 {
+                if waiting & (1 << (side as u8 * 2 + slot)) == 0 {
+                    continue;
+                }
+                let idx = self.side(side).active[slot as usize];
+                if let Some(m) = self.side_mut(side).team.get_mut(idx as usize) {
+                    m.fainted = false;
+                    m.current_hp = (m.stats.hp / 2).max(1);
+                }
+                if let Some(l) = self.protocol.log_mut() {
+                    l.fainted_logged &= !(1u16 << (side as u16 * 8 + idx as u16));
+                }
+                self.do_switch(side, slot, idx);
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
+                    self.ps_active_ties(true, "shuffle");
+                }
+                self.ability_switch_in(side, slot);
+                crate::item::on_switch_in(self, side, slot);
+                self.faint_forme_cleanup();
+            }
         }
     }
 
@@ -33675,6 +33721,7 @@ self.trigger_emergency_exits();
                 if any_fainted {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_revive();
+                        self.revive_waits = !will_act;
                     }
                 }
             }
