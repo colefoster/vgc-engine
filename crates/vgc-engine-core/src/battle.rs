@@ -25042,8 +25042,11 @@ self.trigger_emergency_exits();
         if m.item_id == data::item_id::SAFETYGOGGLES {
             return true;
         }
+        // Breakable: a Mycelium Might or Mold Breaker user's powder goes through
+        // (data/abilities.ts overcoat).
         if m.effective_ability_id() == data::ability_id::OVERCOAT {
-            return true;
+            return !self.after_move_user.is_some_and(|(us, usl, _)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl))
+                || crate::ability::has_ability_shield(m);
         }
         false
     }
