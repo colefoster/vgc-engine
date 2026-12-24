@@ -27872,6 +27872,8 @@ self.trigger_emergency_exits();
                     let _ = slot;
                 }
             }
+            // eachEvent('Weather')'s closing Update.
+            self.p_res_update(1);
             self.update_hp_berries();
         }
         // Rain Dish (data/abilities.ts:3759) and Ice Body (:1955) onWeather:
