@@ -5150,7 +5150,7 @@ self.trigger_emergency_exits();
     /// original index now at `k`).
     #[cfg(feature = "ps-rng")]
     #[track_caller]
-    fn ps_shuffle_ties(&mut self, keys: &[i64], op: &'static str) -> [u8; 8] {
+    pub(crate) fn ps_shuffle_ties(&mut self, keys: &[i64], op: &'static str) -> [u8; 8] {
         let n = keys.len().min(8);
         let mut perm = [0u8, 1, 2, 3, 4, 5, 6, 7];
         let mut st = 0;
@@ -27370,6 +27370,18 @@ self.trigger_emergency_exits();
             // noguard onAnyAccuracy returns true, on either side (data/abilities.ts noguard).
             let no_guard = src_mon.effective_ability_id() == data::ability_id::NOGUARD
                 || self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.effective_ability_id() == data::ability_id::NOGUARD);
+            let src_slot = if src_active {
+                self.side(src_side).active.iter().position(|&a| a as usize == src_idx).unwrap_or(255) as u8
+            } else {
+                255
+            };
+            if !self.side(tside).active_mon(tslot as usize)
+                .is_some_and(|d| crate::damage::effectiveness_for_attack(&src_mon, entry.move_id, m.type_, d).is_immune())
+            {
+                self.ps_accuracy_ties(src_side, src_slot, tside, tslot);
+                self.ps_accuracy_boost_ties((src_side, src_slot), (tside, tslot), m);
+                self.ps_no_guard_ties();
+            }
             let (immune, acc, crit_stage, crit_immune) = {
                 let attacker = &src_mon;
                 let Some(defender) = self.side(tside).active_mon(tslot as usize) else { return };
@@ -27379,11 +27391,6 @@ self.trigger_emergency_exits();
                 // Powder, Sand Veil ...; the source's Wide Lens while it is on the field)
                 // and then the accuracy and evasion stages (sim/battle-actions.ts:752-816).
                 // The target has moved by now, for Zoom Lens.
-                let src_slot = if src_active {
-                    self.side(src_side).active.iter().position(|&a| a as usize == src_idx).unwrap_or(255) as u8
-                } else {
-                    255
-                };
                 let acc = crate::accuracy::effective_accuracy(
                     self, attacker, defender, m, entry.move_id, src_side, src_slot, tside, tslot,
                     attacker.effective_ability_id(), attacker.effective_item_id(), no_guard, true, &[[0; 2]; 2],

@@ -340,6 +340,27 @@ impl Battle {
         }
     }
 
+    /// A future move's runEvent('Accuracy') sorts every No Guard on the field
+    /// (sim/battle-actions.ts hitStepAccuracy, data/abilities.ts noguard onAnyAccuracy).
+    pub(crate) fn ps_no_guard_ties(&mut self) {
+        let ng = |m: &crate::pokemon::Pokemon| m.is_alive() && m.effective_ability_id() == data::ability_id::NOGUARD;
+        if !self.p1.any_active(ng) && !self.p2.any_active(ng) {
+            return;
+        }
+        let mut keys = [0i64; 4];
+        let mut n = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                if self.side(side).active_mon(slot).is_some_and(ng) {
+                    keys[n] = self.ps_speed(side, slot).unwrap_or(0);
+                    n += 1;
+                }
+            }
+        }
+        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
+        let _ = self.ps_shuffle_ties(&keys[..n], "acc_sort");
+    }
+
     /// runStatusImmunity(type)'s runEvent('Immunity', target) sort
     /// (sim/pokemon.ts runStatusImmunity), run once the type chart let the
     /// type through; the caller checks that.
