@@ -105,7 +105,7 @@ pub fn leppaberry_eat(b: &mut Battle, a: &Args) -> Val {
     s.pp = (s.pp + more).min(s.maxpp);
     let id = s.id;
     k.share_slot(i);
-    add!(b, "|-activate|{}|item: Leppa Berry|{}|[consumed]", b.nm(p), b.name(Eff::mv(id)));
+    add!(b, "|-activate|{}|item: Leppa Berry|{}|[consumed]", b.nm(p), b.slot_name(p, id));
     Val::U
 }
 //= 454a290f item:liechiberry.onEat
