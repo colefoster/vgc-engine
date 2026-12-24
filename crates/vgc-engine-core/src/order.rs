@@ -359,7 +359,8 @@ pub(crate) fn fractional_key(battle: &Battle, side: SideRef, actor_slot: u8, mid
         -1
     } else if m.item_id == data::item_id::LAGGINGTAIL
         || m.item_id == data::item_id::FULLINCENSE
-        || m.effective_ability_id() == data::ability_id::STALL
+        || (m.effective_ability_id() == data::ability_id::STALL
+            && !battle.mega_late_stall[side as usize][(actor_slot as usize).min(1)])
         || battle.mega_keeps_stall[side as usize][(actor_slot as usize).min(1)]
     {
         1

@@ -802,6 +802,9 @@ pub struct Battle {
     /// resolveAction, before the megaEvo action (sim/battle-queue.ts:249), and sticks.
     #[serde(default)]
     pub(crate) mega_keeps_stall: [[bool; 2]; 2],
+    /// The other way round: a Stall it gains by Mega Evolution (Trace) comes too late.
+    #[serde(default)]
+    pub(crate) mega_late_stall: [[bool; 2]; 2],
     /// Move slot each active queued this turn (`[side][slot]`, 255 = no
     /// move). With `pending_kind` it answers PS `queue.willMove(target)`
     /// for Upper Hand's priority check.
@@ -1410,6 +1413,7 @@ impl Battle {
             wonder_room_ran: false,
             status_bounced: false,
             mega_keeps_stall: [[false; 2]; 2],
+            mega_late_stall: [[false; 2]; 2],
             queued_move_slot: [[255; 2]; 2],
             curse_self_queued: [[false; 2]; 2],
             pursuit_intercepting: false,
@@ -4407,6 +4411,7 @@ self.trigger_emergency_exits();
                 self.zero_hit_this_move = false;
                 self.multihit_now = false;
                 self.mega_keeps_stall = [[false; 2]; 2];
+                self.mega_late_stall = [[false; 2]; 2];
                 // Unserialized step-local records of the last sorts.
                 self.ps_weather_change_order = ([0; 4], 0);
                 self.ps_set_status_order = ([0; 6], 0);
@@ -7061,11 +7066,12 @@ self.trigger_emergency_exits();
         //     `apply_megas` is a no-op for sides with no `MegaEvolve` choice.
         let any_mega = megas.1 > 0;
         self.mega_keeps_stall = [[false; 2]; 2];
+        self.mega_late_stall = [[false; 2]; 2];
         for &(side, slot) in &megas.0[..megas.1] {
-            self.mega_keeps_stall[side as usize][(slot as usize).min(1)] = self
-                .side(side)
-                .active_mon(slot as usize)
+            let stall = self.side(side).active_mon(slot as usize)
                 .is_some_and(|m| m.effective_ability_id() == data::ability_id::STALL);
+            self.mega_keeps_stall[side as usize][(slot as usize).min(1)] = stall;
+            self.mega_late_stall[side as usize][(slot as usize).min(1)] = !stall;
         }
         self.apply_megas(megas);
         // The megaEvo action's runAction ends with eachEvent('Update')
