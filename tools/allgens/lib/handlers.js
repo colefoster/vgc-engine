@@ -89,7 +89,9 @@ class Recorder {
 		const wrapper = function (...args) {
 			rec.called[name] = (rec.called[name] || 0) + 1;
 			const before = rec.state();
-			const holder = rec.doubles && /^ability:/.test(name) ? (this.effectState && this.effectState.target) || args[0] : null;
+			// Whose ability it is, who used the move, or who set up what the move left behind.
+			const holder = !rec.doubles ? null : /^ability:/.test(name) ? (this.effectState && this.effectState.target) || args[0]
+				: /^move:\w+\.condition\./.test(name) ? this.effectState && this.effectState.source : /^move:/.test(name) ? this.activePokemon : null;
 			const ally = rec.partner(holder);
 			const passed = args.map(a => (a && typeof a === 'object' && a.effectType === 'Move' ? moveText(a) : isPlain(a) ? JSON.stringify(a) : null));
 			const result = original.apply(this, args);
