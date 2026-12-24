@@ -46,7 +46,8 @@ use crate::side::{Side, SideConditions, SideRef};
 use crate::terrain::Terrain;
 use crate::weather::Weather;
 
-/// Canonical projection of one Pokémon — every field that the engine
+/// Canonical projection of one Pokémon (the flag: the format has Endless Battle
+/// Clause, so staleness counts) — every field that the engine
 /// genuinely consults from this state onward. Notable OMISSIONS (all
 /// proven safe in PR-J by the cited reset sites):
 ///
@@ -62,7 +63,7 @@ use crate::weather::Weather;
 /// - `can_mega_evolve` and `move_locks` are already `#[serde(skip)]`
 ///   on `Pokemon` (derived caches of `item_id` / `species_id` and the
 ///   volatile bitset respectively), so they're inert here too.
-struct CanonicalPokemonView<'a>(&'a Pokemon);
+struct CanonicalPokemonView<'a>(&'a Pokemon, bool);
 
 /// PR-K1 — universal coarse 8-bucket HP hash projection.
 ///
@@ -197,7 +198,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         // Field count below MUST equal the number of `serialize_field`
         // calls — serde checks this in debug builds.
         let mimic = (p.mimic.slot != 255) as usize;
-        let mut s = ser.serialize_struct("Pokemon", 49 + mimic)?;
+        let mut s = ser.serialize_struct("Pokemon", 52 + mimic)?;
         s.serialize_field("species_id", &p.species_id)?;
         // The forme a non-permanent change returns to (`forme_origin_key`).
         // A legacy core Minior that still knows its colour hashes like a
@@ -236,6 +237,10 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("evs", &p.evs)?;
         s.serialize_field("nature_id", &p.nature_id)?;
         s.serialize_field("status", &(p.status as u8))?;
+        // Sleep Clause Mod counts only sleep a foe caused.
+        s.serialize_field("slept_by_ally", &(p.status == crate::pokemon::Status::Sleep && p.slept_by_ally))?;
+        s.serialize_field("stale", &if self.1 { p.stale } else { 0 })?;
+        s.serialize_field("ignore_ability_move", &p.ignore_ability_move)?;
         s.serialize_field("boosts", &p.boosts)?;
         s.serialize_field("fainted", &p.fainted)?;
         s.serialize_field("turns_active", &p.turns_active)?;
@@ -416,6 +421,11 @@ struct CanonicalSideView<'a> {
 #[derive(Serialize)]
 struct CanonicalBattleView<'a> {
     decision_phases: bool,
+    // Rules a battle keeps from start to end.
+    sleep_clause_mod: bool,
+    endless: crate::endless::EndlessClause,
+    // The clause's loser goes by each side's order, where its sets can cycle a Berry.
+    cycling_order: [[u8; 6]; 2],
     config: &'a BattleConfig,
     p1: CanonicalSideView<'a>,
     p2: CanonicalSideView<'a>,
@@ -461,6 +471,11 @@ fn fainted_since(b: &Battle) -> u8 {
         })
     };
     if bits != 0 && possible() { bits } else { 0 }
+}
+
+fn cycling_order(b: &Battle) -> [[u8; 6]; 2] {
+    let order = |i: usize, s: &Side| if b.endless.berry[i] != 0 && b.endless.cycle[i] != 0 { s.ps_order } else { [0; 6] };
+    [order(0, &b.p1), order(1, &b.p2)]
 }
 
 fn no_echoed_voice(v: &crate::battle::EchoedVoice) -> bool {
@@ -516,11 +531,11 @@ fn forme_origin_key(p: &Pokemon) -> u16 {
     }
 }
 
-fn canonical_side<'a>(side: &'a Side) -> CanonicalSideView<'a> {
+fn canonical_side<'a>(side: &'a Side, endless: bool) -> CanonicalSideView<'a> {
     let a0 = side.active[0];
     let a1 = side.active[1];
-    let active_0 = (a0 != 255).then(|| CanonicalPokemonView(&side.team[a0 as usize]));
-    let active_1 = (a1 != 255).then(|| CanonicalPokemonView(&side.team[a1 as usize]));
+    let active_0 = (a0 != 255).then(|| CanonicalPokemonView(&side.team[a0 as usize], endless));
+    let active_1 = (a1 != 255).then(|| CanonicalPokemonView(&side.team[a1 as usize], endless));
     let mut bench: Vec<&Pokemon> = side
         .team
         .iter()
@@ -530,7 +545,7 @@ fn canonical_side<'a>(side: &'a Side) -> CanonicalSideView<'a> {
         .collect();
     bench.sort_by_key(|p| bench_sort_key(p));
     let bench_views: Vec<CanonicalPokemonView<'a>> =
-        bench.into_iter().map(CanonicalPokemonView).collect();
+        bench.into_iter().map(|p| CanonicalPokemonView(p, endless)).collect();
     CanonicalSideView {
         active_0,
         active_1,
@@ -571,10 +586,13 @@ impl Battle {
     pub fn canonical_hash_reference(&self) -> u64 {
         let view = CanonicalBattleView {
             decision_phases: self.decision_phases,
+            sleep_clause_mod: self.sleep_clause_mod,
+            endless: self.endless,
+            cycling_order: cycling_order(self),
             ally_targets: self.ally_targets,
             config: &self.config,
-            p1: canonical_side(&self.p1),
-            p2: canonical_side(&self.p2),
+            p1: canonical_side(&self.p1, self.endless.on),
+            p2: canonical_side(&self.p2, self.endless.on),
             weather: &self.weather,
             weather_turns: self.weather_turns,
             primal_weather_src: self.primal_weather_src,
@@ -615,7 +633,7 @@ impl Battle {
 /// Bytes one Pokémon writes (see `key_mon`), rounded up to whole 32-byte rows.
 const MON_BLOCK: usize = 224;
 const SIDE_BLOCK: usize = 32;
-const BATTLE_BLOCK: usize = 96;
+const BATTLE_BLOCK: usize = 128;
 
 struct Cursor<'a> {
     b: &'a mut [u8],
@@ -686,7 +704,7 @@ impl Lanes {
 
 /// `CanonicalPokemonView` as a fixed-layout block. Field order and widths
 /// are free; what matters is that every field of the serde view is here.
-fn key_mon(l: &mut Lanes, p: &Pokemon) {
+fn key_mon(l: &mut Lanes, p: &Pokemon, endless: bool) {
     let mut buf = [0u8; MON_BLOCK];
     let mut w = Cursor { b: &mut buf, p: 0 };
     w.u16(p.species_id);
@@ -708,6 +726,9 @@ fn key_mon(l: &mut Lanes, p: &Pokemon) {
     key_spread(&mut w, &p.evs);
     w.u8(p.nature_id);
     w.u8(p.status as u8);
+    w.bool(p.status == crate::pokemon::Status::Sleep && p.slept_by_ally);
+    w.u8(if endless { p.stale } else { 0 });
+    w.bool(p.ignore_ability_move);
     w.bytes(p.boosts.map(|b| b as u8));
     w.bool(p.fainted);
     w.u8(p.turns_active);
@@ -813,7 +834,7 @@ fn key_spread(w: &mut Cursor, s: &crate::pokemon::StatSpread) {
 /// `CanonicalSideView`: a header (which active slots are filled, the bench
 /// length, the persistent side conditions), then the active mons, then the
 /// bench in `bench_sort_key` order (stable: ties keep team order).
-fn key_side(l: &mut Lanes, side: &Side) {
+fn key_side(l: &mut Lanes, side: &Side, endless: bool) {
     let (a0, a1) = (side.active[0], side.active[1]);
     let c = &side.conditions;
     let mut buf = [0u8; SIDE_BLOCK];
@@ -839,10 +860,10 @@ fn key_side(l: &mut Lanes, side: &Side) {
     w.u8(c.water_pledge_turns);
     l.absorb(&buf);
     if a0 != 255 {
-        key_mon(l, &side.team[a0 as usize]);
+        key_mon(l, &side.team[a0 as usize], endless);
     }
     if a1 != 255 {
-        key_mon(l, &side.team[a1 as usize]);
+        key_mon(l, &side.team[a1 as usize], endless);
     }
     // Stable insertion sort of the bench by `bench_sort_key` — the order
     // `sort_by_key` gives — without allocating for any real team size.
@@ -869,7 +890,7 @@ fn key_side(l: &mut Lanes, side: &Side) {
         n += 1;
     }
     for &(_, i) in bench.iter() {
-        key_mon(l, &side.team[i]);
+        key_mon(l, &side.team[i], endless);
     }
 }
 
@@ -879,6 +900,14 @@ fn fast_key(b: &Battle) -> u64 {
     let mut w = Cursor { b: &mut buf, p: 0 };
     w.bool(b.decision_phases);
     w.bool(b.ally_targets);
+    w.bool(b.sleep_clause_mod);
+    let crate::endless::EndlessClause { on, berry, cycle } = b.endless;
+    w.bool(on);
+    w.bytes(berry);
+    w.bytes(cycle);
+    for order in cycling_order(b) {
+        w.bytes(order);
+    }
     let BattleConfig { format, seed } = &b.config;
     w.u8(*format as u8);
     w.u64(*seed);
@@ -935,8 +964,8 @@ fn fast_key(b: &Battle) -> u64 {
     });
     debug_assert!(w.p <= BATTLE_BLOCK);
     l.absorb(&buf);
-    key_side(&mut l, &b.p1);
-    key_side(&mut l, &b.p2);
+    key_side(&mut l, &b.p1, b.endless.on);
+    key_side(&mut l, &b.p2, b.endless.on);
     l.finish()
 }
 
@@ -1006,6 +1035,126 @@ mod tests {
         let p1 = TeamBuilder::from_json(P1).unwrap();
         let p2 = TeamBuilder::from_json(P2).unwrap();
         Battle::new(BattleConfig { format: Format::Doubles, seed: 42 }, p1, p2)
+    }
+
+    /// Saved and loaded again, by JSON and by bincode, the battle is the same node.
+    fn assert_survives_a_reload(b: &Battle) {
+        let json = serde_json::to_value(b).unwrap();
+        let mut j: Battle = serde_json::from_value(json.clone()).unwrap();
+        let mut c: Battle = bincode::deserialize(&bincode::serialize(b).unwrap()).unwrap();
+        for x in [&mut j, &mut c] {
+            x.rehydrate_caches();
+            assert_eq!(json, serde_json::to_value(&*x).unwrap());
+            assert_eq!(x.canonical_hash(), b.canonical_hash());
+            assert_eq!(x.canonical_hash_reference(), b.canonical_hash_reference());
+        }
+    }
+
+    /// Each rule and mon state of Sleep Clause Mod, Endless Battle Clause and `ignoreAbility`
+    /// moves makes its own node, in both walks, and outlives a save.
+    #[test]
+    fn clause_state_splits_the_hash_and_survives_a_reload() {
+        use crate::endless::{EXTERNAL, INTERNAL, ITEM_GAINED, VOLATILE};
+        type Set = fn(&mut Battle);
+        let on: Set = |b| {
+            b.sleep_clause_mod = true;
+            b.endless.on = true;
+            b.p1.team[0].status = crate::pokemon::Status::Sleep;
+        };
+        let states: [(&str, Set); 14] = [
+            ("sleep clause", |b| b.sleep_clause_mod = false),
+            ("endless clause", |b| b.endless.on = false),
+            ("berry sets", |b| b.endless.berry[0] = 1),
+            ("cycling sets", |b| b.endless.cycle[1] = 2),
+            ("berry and cycling sets", |b| (b.endless.berry[0], b.endless.cycle[0]) = (1, 2)),
+            ("berry and cycling sets, another order", |b| {
+                (b.endless.berry[0], b.endless.cycle[0]) = (1, 2);
+                b.p1.ps_order.swap(2, 3);
+            }),
+            ("slept by an ally", |b| b.p1.team[0].slept_by_ally = true),
+            ("internal", |b| b.p1.team[0].stale = INTERNAL),
+            ("external", |b| b.p1.team[0].stale = EXTERNAL),
+            ("volatile", |b| b.p1.team[0].stale = VOLATILE),
+            ("item gained", |b| b.p1.team[0].stale = ITEM_GAINED),
+            ("benched, external", |b| b.p1.team[2].stale = EXTERNAL),
+            ("ignores abilities", |b| b.p1.team[0].ignore_ability_move = true),
+            ("none", |_| ()),
+        ];
+        let mut seen: Vec<(&str, u64, u64)> = Vec::new();
+        for (name, set) in states {
+            let mut b = fixture();
+            on(&mut b);
+            set(&mut b);
+            assert_survives_a_reload(&b);
+            let (h, r) = (b.canonical_hash(), b.canonical_hash_reference());
+            for (other, h2, r2) in &seen {
+                assert!(h != *h2 && r != *r2, "{name} and {other} merge");
+            }
+            seen.push((name, h, r));
+        }
+        // Without the clause staleness does nothing, so it splits nothing.
+        let (a, mut b) = (fixture(), fixture());
+        b.p1.team[0].stale = EXTERNAL;
+        assert_eq!(a.canonical_hash(), b.canonical_hash());
+        assert_eq!(a.canonical_hash_reference(), b.canonical_hash_reference());
+    }
+
+    // Serialized but not in the key. Most live within one turn, are caches, or only shape
+    // the log. This records what the key leaves out; it doesn't claim each omission is sound.
+    const NOT_KEYED_POKEMON: &[&str] = &[
+        "set_species_id", "happiness", "stats_at_50", "apparent_tera", "mega_stone_gained",
+        "stats_raised_this_turn", "stats_lowered_this_turn", "last_foe_damage", "hurt_this_turn",
+        "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
+        "last_move_id", "last_called_move", "ps_resolve_pick", "foe_hit_slot", "foe_hits", "commanded_by",
+        "foe_boosts_pending", "foe_boosts_order", "used_item_this_turn", "ate_berry", "ssa_contact",
+        "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "borrowed_slot",
+        "move_this_turn_result", "once_boosts", "ability_order", "set_ability_id", "illusion",
+    ];
+    const NOT_KEYED_BATTLE: &[&str] = &[
+        "champions", "champions_mb", "zero_hit_this_move", "eject_cancel_self_switch", "ps_damaged_by",
+        "move_sub_absorbed", "sub_recoil_done", "gas_ended", "disguise_hit_this_move", "run_switch_waiting",
+        "revive_waits", "revive_waiting", "status_sure_hit", "status_acc_boost", "status_acc_pair",
+        "status_pending_kind", "called_ran", "last_success_move", "fainted_last_turn", "retaliate_possible",
+        "last_move_any", "last_move_before", "fling_pending", "healing_wish", "effect_order", "status_hit_failed",
+        "last_hit_crit", "ps_status_sub_null", "charge_end_after_yield", "round_chain", "pledge_chain",
+        "turn_keys", "boost_changes", "wonder_room_ran", "mega_keeps_stall", "mega_late_stall",
+        "queued_move_slot", "curse_self_queued", "pursuit_intercepting", "pursuit_consumed", "replaced_mid_turn",
+        "hp_before_action", "force_switch_flags", "mid_turn_picks_used", "copy_volatiles_next_switch",
+        "shed_tail_next_switch", "ally_switch_pending", "ability_restamped", "track_orig", "rng",
+        "residual_index", "ps_field_seen", "ps_loop_hits", "ps_lock_lent", "ps_scripted_pick", "ps_original_idx",
+        "ps_fainted_transform_moves", "receiver_possible", "ps_speed_cache", "ps_status_missed", "ps_action_live",
+        "ps_hit_dead", "ps_update_gone", "tera_shifted", "ps_twoturn_release", "ps_charge_volatile",
+        "ps_recharge_changed", "ps_status_fnt", "ps_move_used", "ps_commit_moves", "ps_commit_megas",
+        "ps_commit_teras",
+    ];
+    const NOT_KEYED_CONDITIONS: &[&str] = &[
+        "hazard_order", "res_order", "pledge_order", "revived_faints", "faint_handled",
+    ];
+    const NOT_KEYED_SIDE: &[&str] = &[
+        "format",
+    ];
+
+    /// Every serialized field of `Pokemon`, `Side`, `SideConditions` and `Battle` is keyed
+    /// or named here. A new field fails this test until it is one or the other.
+    #[test]
+    fn fast_key_classifies_every_serialized_field() {
+        const SOURCE: &str = include_str!("canonical_hash.rs");
+        let views = &SOURCE[SOURCE.find("struct CanonicalPokemonView").unwrap()..SOURCE.find("// ---- Fast key").unwrap()];
+        let keyed = |k: &str| {
+            views.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == k)
+        };
+        let json = serde_json::to_value(fixture()).unwrap();
+        let (side, mon) = (&json["p1"], &json["p1"]["team"][0]);
+        for (what, v, not_keyed) in [
+            ("Pokemon", mon, NOT_KEYED_POKEMON),
+            ("Side", side, NOT_KEYED_SIDE),
+            ("SideConditions", &side["conditions"], NOT_KEYED_CONDITIONS),
+            ("Battle", &json, NOT_KEYED_BATTLE),
+        ] {
+            for k in v.as_object().unwrap().keys() {
+                assert!(keyed(k) != not_keyed.contains(&k.as_str()), "{what}::{k}: key it, or list it as not keyed");
+            }
+        }
     }
 
     #[test]
