@@ -2607,7 +2607,7 @@ impl Battle {
             // runEvent('TryHit') sorts every target's handlers by priority
             // first: the priority class is the major nibble, then the rank.
             w.key = if step == crate::protocol::step::TRYHIT {
-                (w.hit as u32) << 16 | (step as u32) << 8 | 2 << 4 | rank as u32
+                (w.hit as u32) << 16 | (step as u32) << 8 | 3 << 4 | rank as u32
             } else if step == crate::protocol::step::DAMAGING_HIT {
                 // runEvent('DamagingHit', targets) sorts every target's handlers by
                 // onDamagingHitOrder before the target's index (sim/battle.ts
@@ -2635,7 +2635,7 @@ impl Battle {
     }
 
     /// A TryHit line from a handler with `onTryHitPriority` (class 0 =
-    /// Psychic Terrain's 4, 1 = Protect's 3; default handlers are class 2).
+    /// Psychic Terrain's 4, 1 = Protect's 3, 2 = Sap Sipper's 1; default handlers are class 3).
     #[inline(always)]
     pub(crate) fn p_tag_tryhit(&mut self, class: u8, side: SideRef, slot: u8) {
         if self.plog() {

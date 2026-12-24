@@ -14378,7 +14378,8 @@ self.trigger_emergency_exits();
             if absorb_type == 4 {
                 let def_ability = defender.effective_ability_id();
                 if def_ability == data::ability_id::SAPSIPPER && !attacker_breaks_mold {
-                    self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
+                    // onTryHitPriority 1 (data/abilities.ts sapsipper).
+                    self.p_tag_tryhit(2, tside, tslot);
                     self.p_absorb_boost_fx(tside, tslot, def_ability, 0, 1);
                     self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
                     continue;
