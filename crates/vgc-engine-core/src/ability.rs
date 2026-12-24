@@ -663,6 +663,24 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
     }
 }
 
+/// checkMoveMakesContact with `announcePads`: Rough Skin, Iron Barbs, Gooey,
+/// Tangling Hair and Aftermath name themselves and the Protective Pads that
+/// stopped them (sim/battle.ts checkMoveMakesContact; data/abilities.ts gooey).
+/// <https://bulbapedia.bulbagarden.net/wiki/Protective_Pads>.
+#[cold]
+#[inline(never)]
+pub(crate) fn announce_pads(battle: &mut Battle, move_id: u16, user: (SideRef, u8), holder: (SideRef, u8)) {
+    let pads = battle.side(user.0).active_mon(user.1 as usize).is_some_and(|a| {
+        a.effective_item_id() == data::item_id::PROTECTIVEPADS && a.effective_ability_id() != data::ability_id::LONGREACH
+    });
+    if !pads || !data::MOVES[move_id as usize].makes_contact {
+        return;
+    }
+    let Some(ab) = battle.side(holder.0).active_mon(holder.1 as usize).map(|m| m.effective_ability_id()) else { return };
+    pmon!(battle, "-activate", holder.0, holder.1, "|ability: {}", crate::battle_protocol::ability_name(ab));
+    pmon!(battle, "-activate", user.0, user.1, "|item: Protective Pads");
+}
+
 /// Run all on-switch-in ability hooks for a single newly-active Pokémon.
 ///
 /// Called from Battle::new (for initial sendouts) and from
@@ -2616,6 +2634,8 @@ pub(crate) fn on_damaging_hit_parts(
             // no `secondaries` (data/abilities.ts clearbody onTryBoost).
             battle.p_drop_blocked(attacker_side, attacker_slot, &[4]);
             battle.with_rng_installed(rng, |b| b.apply_foe_stat_drop(attacker_side, attacker_slot, &[4], -1, target_side, target_slot));
+        } else if battle.plog() {
+            announce_pads(battle, move_id, (attacker_side, attacker_slot), (target_side, target_slot));
         }
     }
     // Seed Sower — PS data/abilities.ts:4119 seedsower onDamagingHit:
@@ -2869,6 +2889,10 @@ pub(crate) fn on_damaging_hit_parts(
                 pmon!(battle, "-activate", target_side, target_slot, "|ability: {}", crate::battle_protocol::ability_name(ability_id));
                 battle.p_sub(3);
             }
+        } else if battle.plog() {
+            battle.p_sub(1);
+            announce_pads(battle, move_id, (attacker_side, attacker_slot), (target_side, target_slot));
+            battle.p_sub(3);
         }
     }
     // Contact-status abilities — Static (paralyze), Flame Body (burn),

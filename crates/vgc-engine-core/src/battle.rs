@@ -18382,6 +18382,15 @@ self.trigger_emergency_exits();
             }
         }
 
+        // Aftermath's contact check announces Protective Pads (data/abilities.ts aftermath).
+        if self.plog() && !hit_sub && hp_lost > 0 && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            d.current_hp == 0 && d.effective_ability_id() == data::ability_id::AFTERMATH
+        }) {
+            self.p_sub(1);
+            crate::ability::announce_pads(self, move_id, (actor_side, actor_slot), (tside, tslot));
+            self.p_sub(3);
+        }
+
         // Innards Out (onDamagingHitOrder 1): a holder KO'd by the hit deals
         // the HP it lost (plus earlier hits of a multi-hit move) to the
         // attacker (data/abilities.ts:2140-2147).
