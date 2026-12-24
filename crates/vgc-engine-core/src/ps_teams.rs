@@ -15,6 +15,13 @@ use crate::team::TeamMember;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
+/// A species' id: `toID` drops a precomposed `é`, and the alias `flabb` brings Flabébé back
+/// (data/aliases.ts).
+fn species_key_id(s: &str) -> String {
+    let id = to_id(s);
+    if id == "flabb" { "flabebe".to_string() } else { id }
+}
+
 /// PS `toID`.
 pub fn to_id(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric()).map(|c| c.to_ascii_lowercase()).collect()
@@ -67,7 +74,7 @@ enum Table {
 }
 
 fn dex_name(t: Table, name: &str) -> Option<String> {
-    let id = to_id(name);
+    let id = if matches!(t, Table::Species) { species_key_id(name) } else { to_id(name) };
     let n = names();
     match t {
         Table::Species => n.species.get(&id).map(|e| e.0.clone()),
@@ -201,7 +208,7 @@ pub fn unpack(buf: &str) -> Option<Vec<Json>> {
         let ability = &buf[i..j];
         let ab = if ["", "0", "1", "H", "S"].contains(&ability) {
             let slot = if ability.is_empty() { "0" } else { ability };
-            let species_id = to_id(set.str_of("species"));
+            let species_id = species_key_id(set.str_of("species"));
             let found = names().species.get(&species_id).and_then(|e| e.2.iter().find(|(k, _)| k == slot).map(|(_, n)| n.clone()));
             match found {
                 Some(n) if !n.is_empty() => n,
@@ -420,7 +427,7 @@ pub fn normalize_set(set: &mut Json) -> Result<(), String> {
         let s = set.str_of("species");
         if s.is_empty() { set.str_of("name").to_string() } else { s.to_string() }
     };
-    let Some((_, base, _)) = names().species.get(&to_id(&species_key)).cloned() else {
+    let Some((_, base, _)) = names().species.get(&species_key_id(&species_key)).cloned() else {
         return Err(format!("Unidentified species: {species_key}"));
     };
     let name = set.get("name").cloned();
