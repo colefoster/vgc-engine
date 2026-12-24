@@ -35917,6 +35917,12 @@ self.trigger_emergency_exits();
                 if grounded && matches!(self.terrain, crate::terrain::Terrain::Misty) {
                     return;
                 }
+                // setStatus's runEvent('SetStatus') sorts its handlers: two Flower Veils tie.
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    let us = (actor_side, actor_slot);
+                    let _ = self.ps_event_order(crate::ps_events::PsEvent::SetStatus, us, Some(us), "shuffle");
+                }
                 // conditions.ts slp onStart draws its duration even for Rest,
                 // which then overwrites it (data/moves.ts rest onHit).
                 let _ = self.rng.range(3);
