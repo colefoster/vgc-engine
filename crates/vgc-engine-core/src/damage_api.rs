@@ -251,6 +251,35 @@ mod tests {
             .expect("one mon")
     }
 
+    /// ignoreAbility moves pass Multiscale (data/moves.ts sunsteelstrike,
+    /// moongeistbeam, photongeyser).
+    /// <https://bulbapedia.bulbagarden.net/wiki/Sunsteel_Strike_(move)>.
+    #[test]
+    fn ability_ignoring_moves_pass_multiscale() {
+        let def = |ability: &str| build_mon(&format!("Dragonite\nAbility: {ability}\nLevel: 50\n- Splash\n"));
+        for (mon, mv, passes) in [
+            ("Solgaleo", "Sunsteel Strike", true),
+            ("Lunala", "Moongeist Beam", true),
+            ("Necrozma", "Photon Geyser", true),
+            ("Necrozma", "Psychic", false),
+        ] {
+            let atk = build_mon(&format!("{mon}\nAbility: Prism Armor\nLevel: 50\n- {mv}\n"));
+            let run = |d: Pokemon| {
+                damage_only(&DamageQuery {
+                    move_id: atk.moves[0],
+                    attacker: atk.clone(),
+                    defender: d,
+                    weather: Weather::None,
+                    terrain: Terrain::None,
+                    is_crit: false,
+                    is_spread: false,
+                    champions: false,
+                })
+            };
+            assert_eq!(run(def("Multiscale")) == run(def("Inner Focus")), passes, "{mv}");
+        }
+    }
+
     #[test]
     fn life_orb_cc_matches_calc() {
         // scenario-cc-lifeorb.calc.json (Lucario CC into Garchomp).
