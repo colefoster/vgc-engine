@@ -15353,6 +15353,8 @@ self.trigger_emergency_exits();
                     && ctx.any_damage_dealt == dealt_before;
                 if !multiacc_miss {
                     hits_done = hits_done.saturating_add(1);
+                } else if ctx.sub_hits > 0 {
+                    self.multiaccuracy_miss_after_substitute(&ctx);
                 }
                 if ctx.target_fainted_this_hit {
                     break;
@@ -19431,12 +19433,30 @@ self.trigger_emergency_exits();
         out
     }
 
+    /// hitStepMoveHitLoop copies `targets` again at the top of each hit, before a
+    /// multiaccuracy move's roll: a miss after a hit the Substitute took leaves the target
+    /// in targetsCopy, so it was attacked and its AfterMoveSecondary handlers (Eject Button,
+    /// Red Card, Pickpocket) run (data/mods/champions/scripts.ts, sim/battle-actions.ts).
+    /// https://bulbapedia.bulbagarden.net/wiki/Triple_Axel_(move)
+    #[inline(never)]
+    fn multiaccuracy_miss_after_substitute(&mut self, ctx: &PerTargetContext) {
+        if let Some(d) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+            d.times_attacked = d.times_attacked.saturating_add(ctx.sub_hits);
+        }
+        for p in self.after_secondary_pending.iter_mut().flatten() {
+            if (p.0, p.1) == (ctx.tside, ctx.tslot) {
+                p.2 = false;
+            }
+        }
+    }
+
     fn after_secondary_sort(&mut self) -> ([u8; 3], [u8; 3]) {
         // ((priority, speed, subOrder), target index, Eject Button)
         let mut h = [((0i64, 0i64, 0i64), 0u8, false); 12];
         let mut n = 0;
         for i in 0..3u8 {
-            let Some((ts, tsl, ..)) = self.after_secondary_pending[i as usize] else { continue };
+            // A Substitute that took the hit nulled its target: no handlers.
+            let Some((ts, tsl, false, ..)) = self.after_secondary_pending[i as usize] else { continue };
             let Some(m) = self.side(ts).active_mon(tsl as usize) else { continue };
             // A target with none of the handlers below adds nothing: skip its Speed.
             let frz = m.status == Status::Freeze;
