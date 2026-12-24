@@ -83,6 +83,10 @@ pub fn softsand_modify_atk(b: &mut Battle, a: &Args) -> Val {
 pub fn spelltag_modify_atk(b: &mut Battle, a: &Args) -> Val {
     typed_item_g3(b, a, ty::GHOST)
 }
+//= b5a37f3e item:salacberry.onEat
+pub fn salacberry_eat(b: &mut Battle, _: &Args) -> Val {
+    raise(b, SPE)
+}
 //= 515e1c4c item:seaincense.onModifySpA
 pub fn seaincense_modify_spa(b: &mut Battle, a: &Args) -> Val {
     if a.fx.m != NOMV && b.mt(a) == ty::WATER { b.chain_modify(1.05, 1.0) } else { Val::U }
@@ -95,4 +99,19 @@ pub fn souldew_base_power(b: &mut Battle, a: &Args) -> Val {
 //= b6931479 item:souldew.onModifySpD
 pub fn souldew_modify_special(b: &mut Battle, a: &Args) -> Val {
     if matches!(base_num(b, a.target), 380 | 381) { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= ac62919e item:starfberry.onEat
+pub fn starfberry_eat(b: &mut Battle, a: &Args) -> Val {
+    let (mut l, mut n) = ([ATK; 5], 0);
+    for s in [ATK, DEF, SPA, SPD, SPE] {
+        if b.p(a.target).boosts[s] < 6 {
+            l[n] = s;
+            n += 1;
+        }
+    }
+    if n > 0 {
+        let s = l[b.prng.random(n as u32) as usize];
+        b.boost(Boosts::of(&[(s, 2)]), NONE, NONE, Fx::NONE, false, false);
+    }
+    Val::U
 }

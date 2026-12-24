@@ -23,6 +23,10 @@ pub fn grassgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn groundgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
     use_gem(b, a, ty::GROUND)
 }
+//= 3150a0dc item:ganlonberry.onEat item:keeberry.onEat
+pub fn ganlonberry_eat(b: &mut Battle, _: &Args) -> Val {
+    raise(b, DEF)
+}
 //= 216dba73 item:griseouscore.onBasePower item:griseousorb.onBasePower
 pub fn griseousorb_base_power(b: &mut Battle, a: &Args) -> Val {
     if base_num(b, a.target) == 487 { orb_power(b, a, [ty::GHOST, ty::DRAGON]) } else { Val::U }

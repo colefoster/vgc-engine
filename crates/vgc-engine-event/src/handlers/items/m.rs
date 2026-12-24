@@ -81,6 +81,53 @@ pub fn miracleseed_modify_spa(b: &mut Battle, a: &Args) -> Val {
 pub fn mysticwater_modify_spa(b: &mut Battle, a: &Args) -> Val {
     typed_item_g3(b, a, ty::WATER)
 }
+//= 1c80c3b3 item:magoberry.onEat
+pub fn magoberry_eat(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 3.0, SPE)
+}
+//= 24433047 item:magoberry.onEat
+pub fn magoberry_eat_g7(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 2.0, SPE)
+}
+//= 7998a640 item:magoberry.onEat
+pub fn magoberry_eat_g6(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 8.0, SPE)
+}
+//= 59959bef item:marangaberry.onAfterMoveSecondary
+pub fn marangaberry_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
+    if b.mc(a) == Cat::Special {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 2c621330 item:micleberry.onResidual
+pub fn micleberry_residual(b: &mut Battle, a: &Args) -> Val {
+    if b.pinch_berry(a.target) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 88712fda item:micleberry.onEat
+pub fn micleberry_eat(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::MICLEBERRY, NONE, Fx::NONE);
+    Val::U
+}
+//= d1777788 condition:micleberry.onSourceAccuracy
+/// `onSourceAccuracy(accuracy, target, source, move)`
+pub fn micleberry_accuracy(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).is(mp::OHKO) {
+        return Val::U;
+    }
+    add!(b, "|-enditem|{}|Micle Berry", b.nm(a.source));
+    b.remove_volatile(a.source, cn::MICLEBERRY);
+    if matches!(a.relay, Val::N(_)) { b.chain_modify(4915.0, 4096.0) } else { Val::U }
+}
+//= 81074905 condition:micleberry.onSourceModifyAccuracy
+pub fn micleberry_modify_accuracy_g4(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-enditem|{}|Micle Berry", b.nm(a.source));
+    b.remove_volatile(a.source, cn::MICLEBERRY);
+    if let Val::N(x) = a.relay { Val::N(x * 1.2) } else { Val::U }
+}
 //= 31e9d5cf item:muscleband.onBasePower
 pub fn muscleband_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.mc(a) == Cat::Physical { b.chain_modify(4505.0, 4096.0) } else { Val::U }

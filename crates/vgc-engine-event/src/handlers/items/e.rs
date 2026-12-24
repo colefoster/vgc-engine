@@ -20,3 +20,11 @@ pub fn earthplate_base_power(b: &mut Battle, a: &Args) -> Val {
 pub fn electricgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).flag(mf::PLEDGECOMBO) { Val::U } else { use_gem(b, a, ty::ELECTRIC) }
 }
+//= 8f03c1b3 item:enigmaberry.onHit
+pub fn enigmaberry_hit(b: &mut Battle, a: &Args) -> Val {
+    let t = a.target;
+    if a.fx.m != NOMV && b.hit_data(a, t).type_mod > 0 && b.eat_item(t, false, NONE, Fx::NONE) {
+        b.heal_t(b.base_maxhp(t) / 4.0);
+    }
+    Val::U
+}

@@ -18,3 +18,15 @@ pub fn insectplate_base_power(b: &mut Battle, a: &Args) -> Val {
 pub fn ironplate_base_power(b: &mut Battle, a: &Args) -> Val {
     typed_item(b, a, ty::STEEL)
 }
+//= e621e7b1 item:iapapaberry.onEat
+pub fn iapapaberry_eat(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 3.0, DEF)
+}
+//= 7e8bd229 item:iapapaberry.onEat
+pub fn iapapaberry_eat_g7(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 2.0, DEF)
+}
+//= 2e241b52 item:iapapaberry.onEat
+pub fn iapapaberry_eat_g6(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 8.0, DEF)
+}

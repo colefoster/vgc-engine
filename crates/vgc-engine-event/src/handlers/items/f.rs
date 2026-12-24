@@ -66,3 +66,15 @@ pub fn firegem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn flyinggem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
     use_gem(b, a, ty::FLYING)
 }
+//= 52b15d3c item:figyberry.onEat
+pub fn figyberry_eat(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 3.0, ATK)
+}
+//= 0ec7deb0 item:figyberry.onEat
+pub fn figyberry_eat_g7(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 2.0, ATK)
+}
+//= bf1a7f58 item:figyberry.onEat
+pub fn figyberry_eat_g6(b: &mut Battle, a: &Args) -> Val {
+    flavor_berry(b, a, 8.0, ATK)
+}

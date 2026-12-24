@@ -19,3 +19,19 @@ pub fn kingsrock_modify_move_g2(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= d71c0c9d item:kasibberry.onSourceModifyDamage
+pub fn kasibberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::GHOST)
+}
+//= 55528bbb item:kebiaberry.onSourceModifyDamage
+pub fn kebiaberry_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    resist_berry(b, a, ty::POISON)
+}
+//= e2e49a9e item:keeberry.onAfterMoveSecondary
+pub fn keeberry_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
+    let k = b.m(a.fx.m);
+    if k.cat == Cat::Physical && !(k.id == mv::PRESENT && k.main.heal.is_some()) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}

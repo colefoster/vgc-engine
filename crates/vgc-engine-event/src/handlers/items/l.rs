@@ -65,6 +65,37 @@ pub fn lifeorb_after_move_secondary_self_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn luckypunch_modify_crit_ratio_g2(b: &mut Battle, a: &Args) -> Val {
     if b.p(a.target).species == sp::CHANSEY { Val::N(3.0) } else { Val::U }
 }
+//= f34034ba item:lansatberry.onEat
+pub fn lansatberry_eat(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::FOCUSENERGY, NONE, Fx::NONE);
+    Val::U
+}
+//= e2bbbf02 item:leppaberry.onUpdate
+pub fn leppaberry_update(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if k.hp != 0 && k.slots().iter().any(|s| s.pp == 0) {
+        b.eat_item(a.target, false, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= d7bcaf49 item:leppaberry.onEat
+pub fn leppaberry_eat(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let l = b.p(p).slots();
+    let Some(i) = l.iter().position(|s| s.pp == 0).or_else(|| l.iter().position(|s| s.pp < s.maxpp)) else { return Val::U };
+    let more = if b.has_ability(p, ab::RIPEN) { 20 } else { 10 };
+    let k = b.pm(p);
+    let s = &mut k.slots_mut()[i];
+    s.pp = (s.pp + more).min(s.maxpp);
+    let id = s.id;
+    k.share_slot(i);
+    add!(b, "|-activate|{}|item: Leppa Berry|{}|[consumed]", b.nm(p), b.name(Eff::mv(id)));
+    Val::U
+}
+//= 454a290f item:liechiberry.onEat
+pub fn liechiberry_eat(b: &mut Battle, _: &Args) -> Val {
+    raise(b, ATK)
+}
 //= 790d5368 item:lightball.onBasePower
 //= fe753e3b item:lightball.onModifySpA
 pub fn lightball_g4(b: &mut Battle, a: &Args) -> Val {
