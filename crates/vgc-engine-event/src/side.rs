@@ -182,8 +182,11 @@ impl Battle {
         if let Some(id) = lock {
             a.mv = id;
             // Solar Beam and others have no condition: `twoturnmove` keeps their `targetLoc`.
-            let own = if id == mv::NONE { 0 } else { cn::NAMES.iter().position(|n| *n == mv::NAMES[id as usize]).unwrap_or(cn::TWOTURNMOVE as usize) as u16 };
-            a.target_loc = self.vol(p, own).filter(|s| own != 0 && s.target_loc != 0).map_or(self.p(p).last_move_target_loc, |s| s.target_loc);
+            let own = match crate::handlers::util::charge_cond(id) {
+                0 => cn::TWOTURNMOVE,
+                c => c,
+            };
+            a.target_loc = self.vol(p, own).map(|s| s.target_loc).filter(|&l| l != 0).unwrap_or(self.p(p).last_move_target_loc);
             self.sides[si].choice.cant_undo |= self.p(p).maybe_locked;
             self.push_choice(s, a, original);
             return Ok(());
