@@ -19921,7 +19921,11 @@ self.trigger_emergency_exits();
         let mut min = 3u8;
         // Every target's damage and drain come before any DamagingHit: a Rowap Berry
         // the first hit set off waits for the later drains (sim/battle.ts spreadDamage).
-        let drains = self.dh_deferred[0].is_some_and(|e| self.moves()[e.4 as usize].drain_num > 0);
+        // So does the Intimidate a Wandering Spirit gets: a mon at 0 HP takes no drop.
+        let drains = self.dh_deferred.iter().flatten().any(|e| {
+            self.moves()[e.4 as usize].drain_num > 0
+                || self.side(e.0).active_mon(e.1 as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::WANDERINGSPIRIT)
+        });
         for s in [SideRef::P1, SideRef::P2] {
             for sl in 0..self.format().active_count().min(2) as u8 {
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl)) == 0 {
