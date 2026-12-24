@@ -812,6 +812,7 @@ fn key_mon(l: &mut Lanes, p: &Pokemon, endless: bool) {
         w.u8(p.mimic.slot + 1);
         w.u8(p.mimic.pp);
         w.u8(p.mimic.max_pp);
+        w.u8(p.mimic.target);
     }
     debug_assert!(w.p <= MON_BLOCK);
     l.absorb(&buf);

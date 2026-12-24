@@ -486,11 +486,18 @@ pub struct MimicSlot {
     pub slot: u8,
     pub pp: u8,
     pub max_pp: u8,
+    /// The copied move's target code where its last use had changed it, 255 = its own.
+    #[serde(default = "no_target")]
+    pub target: u8,
+}
+
+fn no_target() -> u8 {
+    255
 }
 
 impl Default for MimicSlot {
     fn default() -> Self {
-        MimicSlot { slot: 255, pp: 0, max_pp: 0 }
+        MimicSlot { slot: 255, pp: 0, max_pp: 0, target: 255 }
     }
 }
 
@@ -2133,7 +2140,7 @@ impl Pokemon {
         }
         // Mimic's slot comes back with the PP it had (sim/pokemon.ts clearVolatile:
         // moveSlots = baseMoveSlots).
-        let MimicSlot { slot, pp, max_pp } = std::mem::take(&mut self.mimic);
+        let MimicSlot { slot, pp, max_pp, .. } = std::mem::take(&mut self.mimic);
         if let Some(i) = Some(slot as usize).filter(|&i| i < 4) {
             self.moves[i] = data::move_id::MIMIC;
             self.pp[i] = pp;

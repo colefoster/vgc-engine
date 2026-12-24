@@ -711,7 +711,11 @@ impl Battle {
                     continue;
                 }
                 let d = &self.moves()[mv as usize];
-                let target = target_str(self.effective_move_target(m, mv));
+                // Mimic keeps the target of the move as its user used it (data/moves.ts mimic).
+                let target = target_str(match self.effective_move_target(m, mv) {
+                    t if m.mimic.slot as usize == i && m.mimic.target != 255 && !(mv == data::move_id::CURSE && t == 1) => m.mimic.target,
+                    t => t,
+                });
                 let dis = self.ps_move_disabled(side, m, i);
                 let disabled = match dis {
                     Some(true) => true,

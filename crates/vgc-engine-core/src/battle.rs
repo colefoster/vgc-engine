@@ -33011,13 +33011,20 @@ self.trigger_emergency_exits();
                 let Some(i) = a.moves.iter().position(|&x| x == data::move_id::MIMIC) else { return };
                 let md = &self.moves()[last as usize];
                 let (pp, name) = (md.pp, md.name);
+                // `target: move.target`, which onModifyMove changed when the target used it
+                // (data/moves.ts curse, expandingforce, terastarstorm).
+                let target = match self.side(ts).active_mon(tslot as usize) {
+                    Some(t) if last == data::move_id::EXPANDINGFORCE && self.terrain == crate::terrain::Terrain::Psychic && t.is_grounded() => 6,
+                    Some(t) if matches!(last, data::move_id::CURSE | data::move_id::TERASTARSTORM) => self.effective_move_target(t, last),
+                    _ => 255,
+                };
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     // choicelock onDisableMove drops a lock on a move that is gone
                     // (data/conditions.ts choicelock).
                     if a.locked_move_slot() as usize == i {
                         a.set_locked_move_slot(255);
                     }
-                    a.mimic = crate::pokemon::MimicSlot { slot: i as u8, pp: a.pp[i], max_pp: a.max_pp_override[i] };
+                    a.mimic = crate::pokemon::MimicSlot { slot: i as u8, pp: a.pp[i], max_pp: a.max_pp_override[i], target };
                     a.moves[i] = last;
                     a.pp[i] = pp;
                     a.max_pp_override[i] = pp;
