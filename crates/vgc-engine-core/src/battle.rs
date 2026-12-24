@@ -17559,7 +17559,8 @@ self.trigger_emergency_exits();
         }
         // Prankster + Dark-type immunity (gen 7+). PS data/abilities.ts:prankster.
         let prankster_boosted = attacker.effective_ability_id() == data::ability_id::PRANKSTER;
-        let opposing_targeting = is_targeting_move(m.target);
+        // A non-Ghost's Curse goes to its user (data/moves.ts curse nonGhostTarget).
+        let opposing_targeting = is_targeting_move(m.target) && !self.curse_on_self(move_id, attacker);
         if prankster_boosted && opposing_targeting {
             let opp = actor_side.opposing();
             let n = self.format().active_count() as u8;
