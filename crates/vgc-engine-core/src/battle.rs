@@ -10794,7 +10794,7 @@ self.trigger_emergency_exits();
             // emits a quick `-enditem`-style log but no field-state
             // change. Bulbapedia:
             // <https://bulbapedia.bulbagarden.net/wiki/Heavy-Duty_Boots>.
-            if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
+            if mon.effective_item_id() == data::item_id::HEAVYDUTYBOOTS {
                 return;
             }
             let mg = crate::ability::has_magic_guard(mon);
@@ -10909,7 +10909,7 @@ self.trigger_emergency_exits();
                 let has_type = |t: u8| (0..num as usize).any(|i| types[i] == t);
                 if has_type(7) {
                     Outcome::Absorb
-                } else if has_type(16) || mon.item_id == data::item_id::HEAVYDUTYBOOTS {
+                } else if has_type(16) || mon.effective_item_id() == data::item_id::HEAVYDUTYBOOTS {
                     Outcome::None
                 } else if self.side(side).conditions.toxic_spikes_layers >= 2 {
                     Outcome::Toxic
@@ -10974,7 +10974,7 @@ self.trigger_emergency_exits();
             if !self.hazard_grounded(mon) {
                 return;
             }
-            if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
+            if mon.effective_item_id() == data::item_id::HEAVYDUTYBOOTS {
                 return;
             }
             // damageAmounts = [0, 3, 4, 6] indexed by layers (1..=3).
@@ -11028,7 +11028,7 @@ self.trigger_emergency_exits();
             if !self.hazard_grounded(mon) {
                 return;
             }
-            if mon.item_id == data::item_id::HEAVYDUTYBOOTS {
+            if mon.effective_item_id() == data::item_id::HEAVYDUTYBOOTS {
                 return;
             }
             // Clear Body family / Clear Amulet veto the opposing Spe drop;
