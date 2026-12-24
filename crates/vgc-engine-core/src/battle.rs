@@ -36638,6 +36638,14 @@ fn pressure_extra_pp(
     // `mustpressure` moves (data/moves.ts) take Pressure from every foe
     // (sim/pokemon.ts getMoveTargets).
     if matches!(m.slug, "imprison" | "snatch" | "spikes" | "stealthrock" | "toxicspikes" | "terablast") {
+        // A fallen partner ends getMoveTargets before the flag is read.
+        if m.slug == "terablast" && chosen.is_some_and(|t| t.side == actor_side && t.slot != actor_slot && !battle.listed_target(t.side, t.slot))
+            && battle.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
+                battle.final_single_target(actor_side, actor_slot, data::move_id::TERABLAST, a, m, chosen).is_none_or(|(s, sl)| !battle.listed_target(s, sl))
+            })
+        {
+            return 0;
+        }
         return count_listed();
     }
     // Expanding Force from a grounded user in Psychic Terrain is
