@@ -9362,13 +9362,13 @@ self.trigger_emergency_exits();
                 incoming.crit_stage_volatile = crit;
                 incoming.ability_suppressed = suppressed;
                 incoming.sync_ability();
-                if vols.has(V::PowerTrick) {
-                    // powertrick onCopy swaps the recipient's own two stats (data/moves.ts).
+                if vols.has(V::PowerTrick) != vols.has(V::PowerShift) {
+                    // powertrick / powershift onCopy swaps the recipient's own two stats (data/moves.ts).
                     let st = &mut incoming.stats;
                     std::mem::swap(&mut st.atk, &mut st.def);
                 }
                 for v in &vols.items[..vols.len as usize] {
-                    if matches!(v.kind, V::PowerTrick | V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
+                    if matches!(v.kind, V::PowerTrick | V::PowerShift | V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
                         | V::LeechSeed | V::Curse | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise
                         | V::Telekinesis | V::GastroAcid | V::FocusEnergy | V::LaserFocus | V::Charge
                         | V::Tarshot | V::DragonCheer | V::Stall | V::Flinch | V::HelpingHand | V::NoRetreat | V::Electrify)
@@ -30989,24 +30989,25 @@ self.trigger_emergency_exits();
                     pmon!(self, "-activate", actor_side, actor_slot, "|move: Power Split|[of] {of}");
                 }
             }
-            data::move_id::POWERTRICK => {
+            data::move_id::POWERTRICK | data::move_id::POWERSHIFT => {
                 // data/moves.ts powertrick condition: swap stored Atk and Def;
-                // a second use ends it. clearVolatile recomputes stats on switch.
+                // a second use ends it. powershift is the same, its own volatile. clearVolatile recomputes stats on switch.
                 use crate::pokemon::VolatileKind as V;
+                let (kind, name) = if move_id == data::move_id::POWERSHIFT { (V::PowerShift, "Power Shift") } else { (V::PowerTrick, "Power Trick") };
                 // A new powertrick volatile sorts Immunity and TryAddVolatile; an
                 // existing one restarts (sim/pokemon.ts addVolatile).
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(V::PowerTrick)) {
+                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(kind)) {
                     self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 }
                 let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) else { return };
-                let on = a.volatiles.has(V::PowerTrick);
+                let on = a.volatiles.has(kind);
                 std::mem::swap(&mut a.stats.atk, &mut a.stats.def);
                 if on {
-                    a.volatiles.remove(V::PowerTrick);
-                    pmon!(self, "-end", actor_side, actor_slot, "|Power Trick");
+                    a.volatiles.remove(kind);
+                    pmon!(self, "-end", actor_side, actor_slot, "|{name}");
                 } else {
-                    let _ = a.volatiles.add(crate::pokemon::Volatile { kind: V::PowerTrick, turns_remaining: 0, payload: 0 });
-                    pmon!(self, "-start", actor_side, actor_slot, "|Power Trick");
+                    let _ = a.volatiles.add(crate::pokemon::Volatile { kind, turns_remaining: 0, payload: 0 });
+                    pmon!(self, "-start", actor_side, actor_slot, "|{name}");
                 }
             }
             data::move_id::REFLECTTYPE => {

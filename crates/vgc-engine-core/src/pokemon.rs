@@ -457,6 +457,8 @@ pub enum VolatileKind {
     /// Uproar (data/moves.ts uproar condition), duration 3. Payload: remaining
     /// residuals. The move itself is locked through `lockin_turns`.
     Uproar,
+    /// Power Shift (data/moves.ts powershift): as Power Trick, its own volatile.
+    PowerShift,
 }
 
 fn no_metronome_move() -> u16 {
