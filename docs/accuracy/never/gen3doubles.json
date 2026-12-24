@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen3doubles-dev-uniform-0",
-  "games": 400,
+  "batch": "gen3doubles-dev-uniform-700",
+  "games": 300,
   "species": "",
-  "moves": "Twineedle, Volt Tackle, Soft-Boiled, Recycle, Jump Kick, Triple Kick, Blaze Kick, Muddy Water, Barrage, Spike Cannon, Weather Ball, Dizzy Punch, Camouflage, Lovely Kiss, Sharpen, Sketch, Psycho Boost, Luster Purge, Milk Drink, Sacred Fire",
-  "abilities": "Sturdy, Magma Armor, Illuminate, Sticky Hold, Shell Armor, Battle Armor",
-  "items": "Metal Coat, Poison Barb, Silver Powder, Deep Sea Scale, Deep Sea Tooth, Lucky Punch, Stick, Belue Berry, Bluk Berry, Cheri Berry, Cornn Berry, Durin Berry, Grepa Berry, Hondew Berry, Magost Berry, Nanab Berry, Pinap Berry, Qualot Berry, Rabuta Berry, Razz Berry, Watmel Berry, Wepear Berry, Old Amber, Soul Dew, Claw Fossil, Helix Fossil, Root Fossil, Dragon Scale, Up-Grade, Dive Ball, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Luxury Ball, Moon Stone, Premier Ball, Repeat Ball, Sun Stone, Ultra Ball",
+  "moves": "Frenzy Plant, Withdraw, Meteor Mash, Aromatherapy, Kinesis, Recycle, Muddy Water, Spider Web, Assist, Tail Glow, Bone Rush, Camouflage, Lovely Kiss, Sharpen, Sketch, Luster Purge, Milk Drink, Arm Thrust",
+  "abilities": "Plus, Minus, Magma Armor, Pickup, Stench, Sticky Hold",
+  "items": "Black Glasses, Light Ball, Metal Coat, Spell Tag, Deep Sea Scale, Lucky Punch, Stick, Belue Berry, Bluk Berry, Grepa Berry, Hondew Berry, Kelpsy Berry, Leppa Berry, Magost Berry, Pinap Berry, Pomeg Berry, Rabuta Berry, Razz Berry, Wepear Berry, Soul Dew, Dome Fossil, Helix Fossil, Root Fossil, Dragon Scale, Metal Powder, Up-Grade, Dive Ball, Fire Stone, Friend Ball, Leaf Stone, Master Ball, Moon Stone, Poke Ball, Premier Ball, Repeat Ball, Sun Stone, Thunder Stone, Timer Ball, Ultra Ball, Water Stone",
   "formes": "Castform-Snowy"
  },
  "mechanics": {
-  "batch": "gen3doubles-dev-mechanics-0",
-  "games": 400,
+  "batch": "gen3doubles-dev-mechanics-700",
+  "games": 300,
   "species": "",
-  "moves": "Kinesis, Jump Kick, Triple Kick, Leaf Blade, Blaze Kick, Shadow Punch, Super Fang, Crabhammer, Bonemerang, Dizzy Punch, Camouflage, Lovely Kiss, Conversion, Conversion 2, Sharpen, Doom Desire, Sketch, Milk Drink, Arm Thrust",
-  "abilities": "Plus, Minus, Magma Armor, Pickup, Liquid Ooze, Stench, Water Veil, Battle Armor, Suction Cups, Rain Dish",
-  "items": "Sharp Beak, Spell Tag, Aspear Berry, Belue Berry, Bluk Berry, Cornn Berry, Durin Berry, Grepa Berry, Kelpsy Berry, Mail, Magost Berry, Nomel Berry, Pamtre Berry, Pomeg Berry, Qualot Berry, Rabuta Berry, Watmel Berry, Claw Fossil, Helix Fossil, Dragon Scale, Up-Grade, Dive Ball, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Master Ball, Nest Ball, Net Ball, Poke Ball, Thunder Stone, Timer Ball, Ultra Ball, Water Stone",
-  "formes": ""
+  "moves": "Jump Kick, Triple Kick, Blaze Kick, Vise Grip, Magic Coat, Sonic Boom, Egg Bomb, Tail Glow, Weather Ball, Bonemerang, Camouflage, Lovely Kiss, Conversion, Doom Desire, Sketch, Luster Purge, Milk Drink, Mist Ball, Slack Off, Aeroblast",
+  "abilities": "Marvel Scale, Plus, Minus, Magma Armor, Stench, Sticky Hold, Water Veil",
+  "items": "Metal Coat, Poison Barb, Silver Powder, Twisted Spoon, Deep Sea Scale, Belue Berry, Bluk Berry, Cornn Berry, Durin Berry, Grepa Berry, Hondew Berry, Leppa Berry, Mail, Nomel Berry, Pamtre Berry, Pinap Berry, Pomeg Berry, Qualot Berry, Rabuta Berry, Rawst Berry, Razz Berry, Spelon Berry, Tamato Berry, Watmel Berry, Wepear Berry, Old Amber, Claw Fossil, Helix Fossil, Root Fossil, Up-Grade, Fire Stone, Focus Band, Friend Ball, Great Ball, Leaf Stone, Luxury Ball, Master Ball, Moon Stone, Nest Ball, Net Ball, Repeat Ball, Sun Stone, Timer Ball, Water Stone",
+  "formes": "Castform-Snowy"
  }
 }

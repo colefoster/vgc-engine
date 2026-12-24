@@ -1,14 +1,14 @@
 {
  "uniform": {
-  "batch": "gen1singles-dev-uniform-2400",
-  "games": 2000,
+  "batch": "gen1singles-dev-uniform-24400",
+  "games": 300,
   "species": "",
-  "moves": ""
+  "moves": "High Jump Kick, Rolling Kick, Dizzy Punch"
  },
  "mechanics": {
-  "batch": "gen1singles-dev-mechanics-2400",
-  "games": 2000,
+  "batch": "gen1singles-dev-mechanics-24400",
+  "games": 300,
   "species": "",
-  "moves": ""
+  "moves": "Conversion, Sharpen"
  }
 }
