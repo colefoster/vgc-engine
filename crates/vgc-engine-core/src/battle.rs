@@ -2992,11 +2992,13 @@ impl Battle {
                     self.primal_weather_end(side, slot);
                     // This sweep runs again before the slot refills: once per faint.
                     let bit = 1u8 << (side as u8 * 2 + slot.min(1));
-                    if self.gas_ended & bit == 0
-                        && self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS)
-                    {
+                    // Marked whatever its ability: clearVolatile gives back a Neutralizing
+                    // Gas an Entrainment had taken, and that one has nothing to end.
+                    if self.gas_ended & bit == 0 {
                         self.gas_ended |= bit;
-                        crate::ability::neutralizing_gas_end(self, side, slot, true);
+                        if self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
+                            crate::ability::neutralizing_gas_end(self, side, slot, true);
+                        }
                     }
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
