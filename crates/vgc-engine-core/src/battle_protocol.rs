@@ -2081,11 +2081,12 @@ impl Battle {
             *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
         }
         if !blocked.contains(&true) {
-        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
-            self.p_unboost_fail(side, slot, ab, 0);
         } else if amulet {
+            // clearamulet onTryBoostPriority 1: ahead of the ability (data/items.ts).
             let of = self.p_ident(side, slot);
             pmon!(self, "-fail", side, slot, "|unboost|[from] item: Clear Amulet|[of] {of}");
+        } else if matches!(ab, data::ability_id::CLEARBODY | data::ability_id::WHITESMOKE | data::ability_id::FULLMETALBODY) {
+            self.p_unboost_fail(side, slot, ab, 0);
         } else {
             for (&b, &st) in blocked.iter().zip(stats) {
                 if b {
