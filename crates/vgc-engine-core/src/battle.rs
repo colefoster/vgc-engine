@@ -26464,6 +26464,11 @@ self.trigger_emergency_exits();
             )
         };
         if dmg > 0 {
+            // The hit uses up a Stellar user's boost for the type, benched or not
+            // (sim/battle-actions.ts modifyDamage).
+            if src_mon.terastallized && src_mon.tera_type == 255 && src_mon.species_id != data::species_id::TERAPAGOSSTELLAR {
+                self.side_mut(src_side).team[src_idx].stellar_boosted_types |= crate::damage::stellar_bit(future_type);
+            }
             if self.plog() {
                 let attacker = self.side(src_side).team[src_idx].clone();
                 if let Some(defender) = self.side(tside).active_mon(tslot as usize).cloned() {
