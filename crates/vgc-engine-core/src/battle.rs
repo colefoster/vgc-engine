@@ -1333,6 +1333,7 @@ impl Battle {
         switch_ins: bool,
         proto: Option<(&crate::protocol::ProtocolOptions, &str, Option<&[Vec<u8>; 2]>)>,
     ) -> Self {
+        let proto_picks = proto.is_some_and(|(_, _, picks)| picks.is_some());
         // Resolve unspecified gender exactly as PS does at `>player`
         // (team construction): a flat 50/50 roll per ratio'd individual
         // via `sample(['M','F'])`, walking the FULL team in slot order,
@@ -1575,6 +1576,9 @@ impl Battle {
             // Field-wide suppression is state, not a switch-in effect.
             crate::ability::recompute_neutralizing_gas(&mut b);
         }
+        // A session built from its team picks asks for an Eject Pack's replacement
+        // before turn 1 (sim/battle.ts runAction's switch request).
+        b.decision_phases = proto_picks;
         if switch_ins {
             // The start action's switchIns, side by side and slot by slot,
             // each with a new abilityState (sim/battle.ts start, sim/battle-actions.ts switchIn).
@@ -1605,6 +1609,10 @@ impl Battle {
         }
         // endTurn's `|turn|1` (sim/battle.ts:1785).
         b.p_faint_messages();
+        if b.decision_phases && b.needs_replacements() {
+            b.p_step_sync(StepResult::Continue);
+            return b;
+        }
         plog!(b, "|turn|{}", b.turn + 1);
         b.p_sync(crate::protocol::SyncKind::Move);
         b
