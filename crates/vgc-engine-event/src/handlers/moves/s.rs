@@ -1247,12 +1247,12 @@ pub fn switcheroo_try_immunity(b: &mut Battle, a: &Args) -> Val {
 }
 //= d1acca08 move:switcheroo.onHit
 pub fn switcheroo_hit(b: &mut Battle, a: &Args) -> Val {
-    let (t, p) = (a.target, a.source);
-    let had = (b.p(t).item, b.p(p).item);
-    let (yours, mine) = (b.take_item(t, p), b.take_item(p, NONE));
-    // `takeItem` gives `false` when the item stays, `undefined` when there is none.
-    let kept = (had.0 != 0 && yours == 0) || (had.1 != 0 && mine == 0);
-    swap_items(b, a, yours, mine, kept, "Switcheroo")
+    trade_items(b, a, "Switcheroo")
+}
+/// Trick, and Switcheroo of gens 8 and 9: they fail when `takeItem` gives `false`.
+pub fn trade_items(b: &mut Battle, a: &Args, name: &str) -> Val {
+    let (yours, mine) = (try_take(b, a.target, a.source), try_take(b, a.source, a.source));
+    swap_items(b, a, yours.unwrap_or(0), mine.unwrap_or(0), yours.is_err() || mine.is_err(), name)
 }
 //= daeb289c move:switcheroo.onHit
 pub fn switcheroo_hit_g7(b: &mut Battle, a: &Args) -> Val {
@@ -1262,7 +1262,7 @@ pub fn switcheroo_hit_g7(b: &mut Battle, a: &Args) -> Val {
     swap_items(b, a, yours, mine, kept, "Switcheroo")
 }
 /// The rest of Trick and Switcheroo, with both items taken. `kept`: one of them stayed.
-pub fn swap_items(b: &mut Battle, a: &Args, yours: u16, mine: u16, kept: bool, name: &str) -> Val {
+fn swap_items(b: &mut Battle, a: &Args, yours: u16, mine: u16, kept: bool, name: &str) -> Val {
     let (t, p) = (a.target, a.source);
     let may = |b: &mut Battle, item: u16, from: P, to: P| {
         let e = Eff::it(item);
