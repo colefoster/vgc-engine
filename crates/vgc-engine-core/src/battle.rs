@@ -21596,6 +21596,14 @@ self.trigger_emergency_exits();
         target: Option<Target>,
     ) -> ChargeOutcome {
         let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        // twoturnmove onStart: a called move keeps the slot its first turn's redirection
+        // gave it, not the chosen one (data/conditions.ts twoturnmove).
+        let loc = if self.called_from != u16::MAX && matches!(m.target, 0 | 4 | 10 | 13) {
+            self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target)
+                .map_or(loc, |(side, slot)| enc_target(Some(Target { side, slot })))
+        } else {
+            loc
+        };
         // Two-turn semi-invulnerable charge moves (Fly / Dig / Dive /
         // Bounce / Phantom Force / Shadow Force). PS handler pattern
         // (data/moves.ts:fly:5894, dig:3578, dive:3737, bounce:1709,
