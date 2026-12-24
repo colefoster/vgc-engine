@@ -2599,6 +2599,8 @@ impl Battle {
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.ability_order = o;
             m.unnerved = false;
+            // unburden onEnd (data/abilities.ts): a lost Unburden comes back idle.
+            m.unburden_active = false;
             // cudchew keeps its berry in abilityState (data/abilities.ts cudchew).
             m.cud_chew_berry = u16::MAX;
             m.cud_chew_counter = 0;

@@ -1973,6 +1973,9 @@ pub(crate) fn try_consume_eject_button(
         // after the move (sim/battle.ts runAction -> makeRequest('switch')).
         // With decision phases the caller's queued pick is honoured.
         if phases {
+            // useItem's AfterUseItem: the holder's Unburden doubles the Speed its
+            // switch action sorts on.
+            t.unburden_active |= t.effective_ability_id() == data::ability_id::UNBURDEN;
             t.set_pending_forced_switch();
             return true;
         }
