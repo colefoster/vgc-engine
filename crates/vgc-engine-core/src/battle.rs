@@ -1268,6 +1268,10 @@ pub struct Battle {
     /// DamagingHit handlers still see it standing. Cleared as a move starts.
     #[serde(skip)]
     pub(crate) destiny_bond_downed: u8,
+    /// Bit `side * 2 + slot`: the mon's own Disguise chip took it down in this action, which
+    /// is no Move's KO (data/abilities.ts disguise onUpdate, moxie onSourceAfterFaint).
+    #[serde(skip)]
+    bust_downed: u8,
     /// runMove's hint after a `cantusetwice` move used twice running
     /// (sim/battle-actions.ts runMove). Log only.
     #[serde(skip)]
@@ -1597,6 +1601,7 @@ impl Battle {
             commit_switch_order: None,
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
+            bust_downed: 0,
             twice_hint: false,
             db_deferred: [None; 2],
             ps_set_status_order: ([0; 6], 0),
@@ -7929,6 +7934,7 @@ self.trigger_emergency_exits();
         }
         self.white_herb_move_defer = true;
         self.destiny_bond_downed = 0;
+        self.bust_downed = 0;
         self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
         // PS `Battle.queue.willAct()` (sim/battle-queue.ts:315): true iff any
         // action after the current one this turn is a move/switch/instaswitch/
@@ -15649,7 +15655,10 @@ self.trigger_emergency_exits();
         self.apply_after_hit_hazards(actor_side, actor_slot, move_id, m, any_damage_dealt);
         // runEvent('AfterFaint') once for the loop's faintMessages, with the number
         // of faints as its length: Moxie's +2 on a double KO (sim/battle.ts faintMessages).
-        let kos = targets.iter().filter(|&&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|d| d.current_hp == 0)).count() as u8;
+        let kos = targets.iter().filter(|&&(s, sl)| {
+            self.side(s).active_mon(sl as usize).is_some_and(|d| d.current_hp == 0)
+                && self.bust_downed & (1 << (s as u8 * 2 + sl.min(1))) == 0
+        }).count() as u8;
         if kos > 0 {
             let saved = self.p_key_save();
             self.p_set_hit(255);
@@ -17997,6 +18006,9 @@ self.trigger_emergency_exits();
         if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             d.disguise_busted = true;
             d.current_hp = d.current_hp.saturating_sub(chip);
+            if d.current_hp == 0 {
+                self.bust_downed |= 1 << (tside as u8 * 2 + tslot.min(1));
+            }
         }
         self.note_hurt(tside, tslot);
         // disguise onUpdate: formeChange(..., isPermanent) then
