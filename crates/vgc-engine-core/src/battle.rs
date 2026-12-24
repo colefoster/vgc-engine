@@ -34978,7 +34978,9 @@ self.trigger_emergency_exits();
                         let Some(hurt) = *hurt else { continue };
                         if hurt && !dew_blocked[slot] {
                             any = true;
-                            self.p_heal(actor_side, slot as u8, "");
+                            // heal() comes before cureStatus(): its line still shows the status.
+                            let st = if cured[slot] == Status::None { "" } else { crate::battle_protocol::status_id(cured[slot]) };
+                            self.p_heal(actor_side, slot as u8, &if st.is_empty() { String::new() } else { format!(" {st}") });
                         }
                         if cured[slot] != Status::None {
                             any = true;
