@@ -621,8 +621,7 @@ pub fn stall_restart_g2(b: &mut Battle, _: &Args) -> Val {
 pub fn stall_stall_move(b: &mut Battle, _: &Args) -> Val {
     let n = b.st().d[0].max(1);
     if n >= 256 {
-        // randomChance(1, 2 ** 32): random(2 ** 32) is the raw draw.
-        return Val::b(b.prng.range(0, u32::MAX) == 0);
+        return Val::b(b.prng.one_in_2_pow_32());
     }
     Val::b(b.random_chance(1.0, n as u32))
 }
