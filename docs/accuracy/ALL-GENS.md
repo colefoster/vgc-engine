@@ -16,19 +16,19 @@ Coverage is species, moves, abilities and items actually played in that batch, o
 | Gen 6 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 796/801, 555/617, 185/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 7 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 943/950, 590/673, 227/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 8 singles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 762/767, 542/643, 240/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 9 singles | 99.10% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 895/895, 616/684, 266/267, 249/249 | log: \|-ability\| vs \|split\| (Neutralizing Gas): 3; log: \|-fail\| differs (item: Clear Amulet): 1; log: \|-damage\| differs: 1 | 2026-12-24 |
+| Gen 9 singles | 99.75% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 895/895, 647/684, 267/267, 249/249 | log: \|split\| differs: 1; log: \|-activate\| vs \|split\| (ability: Protosynthesis): 1; log: \|faint\| differs: 1 | 2026-12-24 |
 | Gen 3 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 389/389, 339/353, 76/76, 106/106 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 4 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 526/526, 442/466, 123/123, 210/210 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 5 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 693/695, 516/558, 164/164, 239/239 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 6 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 796/801, 554/617, 183/186, 284/284 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 7 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 942/950, 579/673, 225/227, 339/339 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
 | Gen 8 doubles | 0.00% | dev | 400 | `fffbaec2` | `2c00b598` | 765/767, 543/643, 242/243, 354/354 | refused: exit #: error: Unidentified format (vgc-engine knows gen # and Champions formats): 400 | 2026-12-24 |
-| Gen 9 doubles | 99.50% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 895/895, 627/684, 267/267, 249/249 | log: \|-unboost\| vs \|faint\| (spe): 1; log: \|-activate\| vs \|-immune\| (item: Safety Goggles): 1; log: \|-damage\| differs: 1 | 2026-12-24 |
-| Champions Reg M-B VGC | 99.80% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 264/264, 481/495, 186/186, 148/148 | log: \|move\| differs (Round): 1; log: \|-start\| vs \|\| (confusion): 1 | 2026-12-24 |
-| Champions Reg M-C VGC | 99.90% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 293/293, 489/510, 202/202, 166/166 | log: \|-activate\| vs \|move\| (ability: Mimicry): 1 | 2026-12-24 |
-| Champions Reg M-D VGC | 99.40% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 319/319, 499/520, 213/213, 178/178 | log: \|-damage\| differs (Leech Seed): 1; log: \|move\| differs (Dragon Rush): 1; log: \|-activate\| vs \|split\| (ability: Telepathy): 1 | 2026-12-24 |
-| Champions Reg M-C BSS | 100.00% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 293/293, 480/510, 202/202, 166/166 |  | 2026-12-24 |
-| Champions Reg M-D BSS | 100.00% | dev | 1000 | `fffbaec2` | `9f4249f0-dirty` | 319/319, 467/520, 213/213, 178/178 |  | 2026-12-24 |
+| Gen 9 doubles | 99.55% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 895/895, 651/684, 267/267, 249/249 | log: \|-boost\| differs (item: Starf Berry): 1; log: \|-activate\| vs \|-end\| (move: Destiny Bond): 1; log: \|-boost\| vs \|faint\| (item: Kee Berry): 1 | 2026-12-24 |
+| Champions Reg M-B VGC | 99.95% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 264/264, 490/495, 186/186, 148/148 | log: \|-end\| differs (move: Future Sight): 1 | 2026-12-24 |
+| Champions Reg M-C VGC | 99.80% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 293/293, 507/510, 202/202, 166/166 | log: \|-start\| vs \|move\| (ability: Mimicry): 1; log: \|drag\| differs: 1; log: \|move\| differs (Sucker Punch): 1 | 2026-12-24 |
+| Champions Reg M-D VGC | 99.85% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 319/319, 511/520, 213/213, 178/178 | log: \|-damage\| differs: 1; log: \|move\| differs (Metal Burst): 1; log: \|cant\| vs \|move\| (Focus Punch): 1 | 2026-12-24 |
+| Champions Reg M-C BSS | 100.00% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 293/293, 503/510, 202/202, 166/166 |  | 2026-12-24 |
+| Champions Reg M-D BSS | 99.85% | dev | 2000 | `fffbaec2` | `658e75ed-dirty` | 319/319, 504/520, 213/213, 178/178 | log: \|-start\| vs \|turn\| (ability: Mimicry): 1; log: \|-end\| vs \|-unboost\| (Syrup Bomb): 1; log: \|-damage\| differs: 1 | 2026-12-24 |
 
 ## Formats
 
