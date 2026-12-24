@@ -18414,9 +18414,10 @@ self.trigger_emergency_exits();
                 if ctx.move_id == data::move_id::KNOCKOFF && d.item_id == u16::MAX {
                     ctx.defender.item_id = u16::MAX;
                     ctx.defender.sync_item();
-                } else if ctx.move_id == data::move_id::ASSURANCE && !d.hurt_this_turn {
-                    // The first hit went into a Substitute: the second isn't doubled.
-                    ctx.defender.hurt_this_turn = true;
+                } else if ctx.move_id == data::move_id::ASSURANCE {
+                    // hurtThisTurn is live: Parental Bond's first hit set it, unless a
+                    // Substitute took that one (data/moves.ts assurance).
+                    ctx.defender.hurt_this_turn = d.hurt_this_turn;
                 } else if matches!(ctx.move_id, data::move_id::SUPERFANG | data::move_id::RUINATION) {
                     ctx.per_hit_inv.base_hit_dmg = (d.current_hp / 2).max(1);
                     ctx.per_hit_inv.fixed_dmg_snapshot = Some(ctx.per_hit_inv.base_hit_dmg);
@@ -20928,10 +20929,6 @@ self.trigger_emergency_exits();
                 inp.parental_bond_hit = hit_idx == 1 && data::MOVES[inv.move_id as usize].multihit_min == 0;
                 let bp_ov = if ramped {
                     Some(inv.base_power * (hit_idx + 1))
-                } else if inv.move_id == data::move_id::ASSURANCE && !defender.hurt_this_turn {
-                    // The first hit of Parental Bond set hurtThisTurn; `defender`
-                    // is the snapshot from before it (data/moves.ts assurance).
-                    Some(inv.base_power * 2)
                 } else {
                     None
                 };
