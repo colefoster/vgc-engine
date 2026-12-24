@@ -7041,7 +7041,8 @@ self.trigger_emergency_exits();
             if own_loc && matches!(tcode, 0 | 2 | 10) {
                 let rolling = user.lockin_turns > 0
                     && user.moves.get(user.lockin_move_slot as usize).is_some_and(|&id| matches!(id, data::move_id::ICEBALL | data::move_id::ROLLOUT));
-                if user.charging_turns == 0 && !rolling {
+                // A fainted user's volatiles are gone (sim/pokemon.ts clearVolatile).
+                if !user.is_alive() || user.charging_turns == 0 && !rolling {
                     return None;
                 }
             }
