@@ -8541,12 +8541,7 @@ self.trigger_emergency_exits();
                 self.sync_weather_terrain_cache();
                 // Refresh paradox boosters — Quark Drive users drop
                 // their volatile when E-Terrain expires.
-                let n = self.format().active_count() as u8;
-                for s in [SideRef::P1, SideRef::P2] {
-                    for slot in 0..n {
-                        crate::ability::refresh_paradox_booster(self, s, slot);
-                    }
-                }
+                self.refresh_paradox_boosters();
             }
         }
 
@@ -8878,12 +8873,7 @@ self.trigger_emergency_exits();
                 self.terrain = crate::terrain::Terrain::None;
                 self.terrain_turns = 0;
                 self.sync_weather_terrain_cache();
-                let n = self.format().active_count() as u8;
-                for s in [SideRef::P1, SideRef::P2] {
-                    for sl in 0..n {
-                        crate::ability::refresh_paradox_booster(self, s, sl);
-                    }
-                }
+                self.refresh_paradox_boosters();
             }
         }
     }
@@ -10249,7 +10239,13 @@ self.trigger_emergency_exits();
         self.refresh_forecast_formes();
         // setWeather's eachEvent('WeatherChange'): Protosynthesis starts or
         // ends (data/abilities.ts protosynthesis onWeatherChange).
-        let (order, k) = self.actives_by_speed();
+        self.refresh_paradox_boosters();
+    }
+
+    /// Protosynthesis and Quark Drive's onWeatherChange / onTerrainChange: eachEvent goes by
+    /// `pokemon.speed`, read before a booster ends (sim/battle.ts eachEvent).
+    fn refresh_paradox_boosters(&mut self) {
+        let (order, k) = self.update_event_order();
         for &(s, slot) in &order[..k] {
             crate::ability::refresh_paradox_booster(self, s, slot);
         }
@@ -18478,11 +18474,7 @@ self.trigger_emergency_exits();
             // quarkdrive onTerrainChange (data/abilities.ts).
             let saved = self.p_key_save();
             self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
-            for s in [SideRef::P1, SideRef::P2] {
-                for slot in 0..self.format().active_count() as u8 {
-                    crate::ability::refresh_paradox_booster(self, s, slot);
-                }
-            }
+            self.refresh_paradox_boosters();
             self.p_key_restore(saved);
         }
         if hit_sub {
@@ -27920,15 +27912,7 @@ self.trigger_emergency_exits();
         self.primal_weather_src = 255;
         // PR-LC1: weather field changed — refresh cache.
         self.sync_weather_terrain_cache();
-        // Weather just expired — refresh paradox boosters on
-        // both sides so Protosynthesis users drop their volatile.
-        let n = self.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                crate::ability::refresh_paradox_booster(self, s, slot);
-            }
-        }
-        // Weather gone — Forecast Castforms revert to base forme.
+        // Weather gone: Castforms revert, Protosynthesis ends, by Speed.
         self.refresh_forecast_formes();
     }
 
@@ -29683,11 +29667,7 @@ self.trigger_emergency_exits();
         {
             self.ps_action_live = saved;
         }
-        // eachEvent('TerrainChange') goes by Speed (sim/battle.ts eachEvent).
-        let (order, k) = self.actives_by_speed();
-        for &(s, slot) in &order[..k] {
-            crate::ability::refresh_paradox_booster(self, s, slot);
-        }
+        self.refresh_paradox_boosters();
     }
 
     /// A side has nothing left: the residual's next faintMessages ends the
@@ -30010,12 +29990,7 @@ self.trigger_emergency_exits();
             .map(|m| m.effective_item_id())
             .unwrap_or(u16::MAX);
         self.terrain_turns = if setter_item == data::item_id::TERRAINEXTENDER { 8 } else { 5 };
-        let n = self.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n {
-                crate::ability::refresh_paradox_booster(self, s, slot);
-            }
-        }
+        self.refresh_paradox_boosters();
         // eachEvent('TerrainChange'): the actives in speed order.
         let (order, k) = self.actives_by_speed();
         for &(s, slot) in &order[..k] {
