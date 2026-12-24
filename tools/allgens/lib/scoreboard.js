@@ -70,7 +70,7 @@ function write() {
 		const { state, why } = verdict({ all, row: row.id, parts: PARTS, scenarios: t, tests: suite, current });
 		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}` : `none of ${t.all.length}`;
 		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
-		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? short(b.fixes) : ''} |`);
+		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? `game ${b.fixes.game} of ${b.fixes.batch}` : ''} |`);
 		causes.push(`| ${row.label} | ${parts.map(p => ((p.dev || {}).causes || []).slice(0, 3).map(([k, n]) => `${cell(k)}: ${n}`).join('; ')).join(' | ')} |`);
 		PARTS.forEach((p, i) => { if (shown[i]) coverage.push(`| ${row.label} | ${p} | ${ofLegal(shown[i].coverage)} | ${special(shown[i])} |`); });
 	}

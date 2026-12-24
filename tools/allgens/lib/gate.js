@@ -98,9 +98,11 @@ function builtFrom(engine) {
 async function main() {
 	const arg = (name, fallback) => (process.argv.includes(`--${name}`) ? process.argv[process.argv.indexOf(`--${name}`) + 1] : fallback);
 	const sets = arg('sets') ? arg('sets').split(',') : recorded();
-	const [engine, match] = [arg('engine', process.env.VGC_BIN), arg('match')];
+	const [given, match] = [arg('engine', process.env.VGC_BIN), arg('match')];
 	const update = process.argv.includes('--update');
-	if (!engine) throw new Error('--engine <vgc>');
+	if (!given) throw new Error('--engine <vgc>');
+	// A bare name would be looked up on PATH.
+	const engine = given === 'showdown' ? given : path.resolve(given);
 	// `--engine showdown` runs them on Showdown itself, to check the recording.
 	const command = engine === 'showdown' ? [process.execPath, path.join(__dirname, 'ps-stdio.js')] : [engine, 'sim'];
 	fs.accessSync(command[0], fs.constants.X_OK);
