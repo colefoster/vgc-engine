@@ -11330,6 +11330,14 @@ self.trigger_emergency_exits();
                 if self.rng.is_ps() && !ps_committed {
                     ps_committed = true;
                     self.ps_update_speed_all();
+                    // Then resolveAction's getActionSpeed for each mon leaving.
+                    for sd in [SideRef::P1, SideRef::P2] {
+                        for sl in 0..self.format().active_count() as u8 {
+                            if (sd, sl) == (side, slot) && !revives || self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.pending_self_switch()) {
+                                self.ps_get_stat_ties(sd, sl, crate::ps_events::PsEvent::ModifySpe);
+                            }
+                        }
+                    }
                 }
                 let team_index = deferred[pos].1;
                 if revives {
