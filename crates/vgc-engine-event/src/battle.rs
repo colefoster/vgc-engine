@@ -225,8 +225,6 @@ pub struct Battle {
     pub scratch: EffectState,
     /// The relay variable of `ModifySecondaries`: `Val::S`.
     pub secs: Secs,
-    /// `Queued::source_ignores`, for the next `use_move`.
-    pub source_ignores: bool,
     /// Events some effect in play has a handler for; valid unless `mask_dirty`.
     pub mask: u128,
     /// The same for each active Pokemon alone, by `side * 2 + position`.
@@ -327,10 +325,10 @@ impl Battle {
         self.et(fx.e) == Et::Move
     }
     pub fn fullname(&self, e: Eff) -> &'static str {
-        self.dex.eff(e).fullname
+        if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).fullname }
     }
     pub fn name(&self, e: Eff) -> &'static str {
-        self.dex.eff(e).name
+        if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).name }
     }
 
     /// Ends the battle with an error: something this core does not have. Name it as `kind:effect.callback` where one
@@ -2143,8 +2141,19 @@ impl Battle {
                 } else {
                     Power::None
                 };
-                self.queued = Some(Queued { source_ignores: a.source_ignores, prio: a.prio, prankster: a.prankster, power });
-                self.run_move(a.mv, p, a.target_loc, Fx::of(a.source_effect), false, a.original_target);
+                self.queued = Some(Queued { prio: a.prio, prankster: a.prankster, power });
+                let held = self.held;
+                let mut source = Fx::NONE;
+                if !a.source_effect.is_none() {
+                    let m = self.new_move(a.source_effect.id());
+                    if a.source_ignores_ability {
+                        self.mm(m).props |= crate::dex::mp::IGNORE_ABILITY;
+                    }
+                    let _ = self.hold(m);
+                    source = self.mfx(m);
+                }
+                self.run_move(a.mv, p, a.target_loc, source, false, a.original_target);
+                self.held = held;
             }
             Ch::BeforeTurnMove => {
                 if !self.p(p).is_active || self.p(p).fainted {

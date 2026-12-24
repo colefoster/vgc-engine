@@ -441,6 +441,8 @@ pub struct Dex {
     pub empty: EffData,
     /// The moves Metronome can call before what its handler leaves out, by number.
     pub metronome: Vec<u16>,
+    /// What every [`Eff::named`] has in common.
+    pub named: EffData,
 }
 
 /// Gen 9 whole, then each older generation as changes to the next newer one.
@@ -524,6 +526,7 @@ impl Dex {
             Kind::Cond => &self.conds[i],
             Kind::Species => &self.species[i].eff,
             Kind::Rule => &self.rules[i],
+            Kind::Named => &self.named,
             _ => &self.empty,
         }
     }
@@ -904,5 +907,5 @@ fn build(v: &Value) -> Dex {
     let called = |i: &u16| moves[*i as usize].flag(mf::METRONOME) && !moves[*i as usize].is(mp::NONSTANDARD);
     let mut metronome: Vec<u16> = (1..moves.len() as u16).filter(called).collect();
     metronome.sort_by_key(|&i| moves[i as usize].num);
-    Dex { scripts: crate::gens::scripts(gen_), gen_, metronome, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default() }
+    Dex { scripts: crate::gens::scripts(gen_), gen_, metronome, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default(), named: EffData { et: Et::Condition, ..Default::default() } }
 }

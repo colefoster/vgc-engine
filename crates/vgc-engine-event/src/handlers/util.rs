@@ -413,10 +413,7 @@ pub fn pledge_prepare(b: &mut Battle, a: &Args, partners: [u16; 2]) -> Val {
             continue;
         }
         if b.is_ally(x.pokemon, a.source) && partners.contains(&x.mv) {
-            // `queue.prioritizeAction(action, move)`
-            b.queue.remove(i);
-            let ignores = b.m(a.fx.m).is(mp::IGNORE_ABILITY);
-            b.queue.insert(0, Action { order: 3, source_effect: a.fx.e, source_ignores: ignores, ..x });
+            b.prioritize_action(i, a.fx.m);
             add!(b, "|-waiting|{}|{}", b.nm(a.source), b.nm(x.pokemon));
             return Val::Null;
         }
