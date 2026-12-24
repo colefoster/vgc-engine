@@ -59,7 +59,8 @@ fn check_mon(m: &Pokemon, team: usize) -> Result<(), String> {
 
 fn check_side(s: &Side) -> Result<(), String> {
     check((1..=6).contains(&s.team.len()), "team size")?;
-    check(s.active.iter().all(|&a| a == 255 || (a as usize) < s.team.len()), "active slot")?;
+    // A team too short for doubles leaves its second slot pointing past the end.
+    check(s.active.iter().enumerate().all(|(k, &a)| a == 255 || (a as usize) < s.team.len() || a as usize == k), "active slot")?;
     let mut order = s.ps_order;
     order.sort_unstable();
     check(order == [0, 1, 2, 3, 4, 5], "team order")?;

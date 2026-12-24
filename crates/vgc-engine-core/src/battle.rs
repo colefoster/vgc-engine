@@ -490,7 +490,7 @@ pub struct Battle {
     sub_recoil_done: u16,
     /// The format doesn't enforce legal abilities, so requests don't hint at a
     /// foe's possible trapping abilities (sim/battle.ts getRequests).
-    #[serde(skip)]
+    #[serde(default)]
     pub(crate) ps_no_maybe_trap: bool,
     /// Sleep Clause Mod: a side puts one foe to sleep at a time.
     #[serde(default)]
@@ -508,7 +508,8 @@ pub struct Battle {
     pub(crate) grass_before_protean: Option<bool>,
     /// Slots (`1 << side * 2 + slot`) whose Mycelium Might gave this turn's action its
     /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
-    #[serde(skip)]
+    /// Serialized: a mid-turn switch request comes before the actions it still orders.
+    #[serde(default)]
     pub(crate) mycelium_slow: u8,
     /// The move's user still stood at the hit loop's resolveFaints ([`Battle::note_user_up`]).
     #[serde(skip)]
@@ -529,6 +530,12 @@ pub struct Battle {
     /// `trace_updates` follows and samples for this Update.
     #[serde(skip)]
     pub(crate) trace_later: bool,
+    /// A hit's Update is running for a mon whose breakable ability the move ignores.
+    #[serde(skip)]
+    pub(crate) hit_update_mold: bool,
+    /// `do_switch` is bringing in a dragged mon (Roar, Red Card).
+    #[serde(skip)]
+    pub(crate) dragging: bool,
     /// Tera Shell took this hit as resisted.
     #[serde(skip)]
     pub(crate) hit_shelled: bool,
@@ -651,7 +658,8 @@ pub struct Battle {
     /// wait for its runSwitch (`ability::on_switch_in`), which PS runs after
     /// every switch of the batch (sim/battle-actions.ts runSwitch). Zero
     /// between actions.
-    #[serde(skip)]
+    /// Serialized: a mid-turn switch request can come before that runSwitch.
+    #[serde(default)]
     pub(crate) hazards_pending: u8,
     /// Bit `side * 2 + slot`: a replacement on the field whose runSwitch is still
     /// queued behind a second replacement request ([`Battle::replacement_request_left`]).
@@ -1499,6 +1507,8 @@ impl Battle {
             move_stopped: false,
             hit_shelled: false,
             trace_later: false,
+            hit_update_mold: false,
+            dragging: false,
             move_sheer_force: false,
             user_exit_set: 0,
             self_drops_done: false,
@@ -4971,6 +4981,12 @@ self.trigger_emergency_exits();
                 self.boost_changes = 0;
                 self.zero_hit_this_move = false;
                 self.multihit_now = false;
+                self.mycelium_slow = 0;
+                self.hazards_pending = 0;
+                self.item_fresh = 0;
+                // The next turn's resolveAction draws come before it is set again.
+                self.curse_self_queued = [[false; 2]; 2];
+                self.clear_move_scratch();
                 self.mega_keeps_stall = [[false; 2]; 2];
                 self.mega_late_stall = [[false; 2]; 2];
                 // Unserialized step-local records of the last sorts.
@@ -4979,6 +4995,24 @@ self.trigger_emergency_exits();
                 StepProgress::Done(r)
             }
         }
+    }
+
+    /// What one move's resolution keeps for itself. Showdown holds it on the ActiveMove or in
+    /// locals of runMove, which are gone by the next decision and in the residual, so it
+    /// isn't serialized.
+    #[inline]
+    fn clear_move_scratch(&mut self) {
+        self.grass_before_protean = None;
+        self.user_up_after_loop = false;
+        self.move_sheer_force = false;
+        self.hit_shelled = false;
+        self.move_stopped = false;
+        self.enigma_status_before = None;
+        self.self_drops_done = false;
+        self.after_move_user = None;
+        self.berserk_unchecked = 0;
+        self.encore_queued_loc = None;
+        self.pledge_combo = 0;
     }
 
     /// Apply a resolved `PendingYield` to the battle. Called from
@@ -11053,6 +11087,7 @@ self.trigger_emergency_exits();
     }
 
     fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
+        self.clear_move_scratch();
         self.p_mid_turn_resumed = false;
         // runAction's switch request comes before any pending switch runs.
         self.p_mid_turn_sync();
@@ -28324,7 +28359,7 @@ self.trigger_emergency_exits();
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
     fn eot_future_sight_delivery(&mut self) {
-        self.hit_shelled = false;
+        self.clear_move_scratch();
         // 3. Future Sight / Doom Desire delivery — PS `data/conditions.ts`
         //    `futuremove` `onResidualOrder: 3`. Fires after weather chip but
         //    BEFORE Wish (4), Leftovers (5), and all status chip (>=9). Each
