@@ -34226,19 +34226,14 @@ self.trigger_emergency_exits();
                             .unwrap_or(u16::MAX);
                         if target_eff_id != u16::MAX {
                             let old_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, current_ability);
-                            // setAbility runs the old ability's End first: an
-                            // Illusion ends (data/abilities.ts illusion onEnd).
-                            if old_id == data::ability_id::ILLUSION {
-                                self.p_illusion_break(actor_side, actor_slot);
+                            if !self.set_ability_by_move(actor_side, actor_slot, target_eff_id) {
+                                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::ability::has_ability_shield) {
+                                    self.p_attr("[still]");
+                                } else {
+                                    self.p_try_fail(actor_side, actor_slot);
+                                }
+                                return;
                             }
-                            // Flash Fire's End drops its boost (data/abilities.ts flashfire onEnd).
-                            self.p_swap_end_lines(actor_side, actor_slot, old_id);
-                            if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                                s.ability_override = target_eff_id;
-                                s.sync_ability();
-                                s.protean_used = false;
-                            }
-                            self.stamp_ability_order(actor_side, actor_slot);
                             // setAbility's `-ability|user|new|old|[from] move:
                             // Role Play|[of] target` (sim/pokemon.ts setAbility).
                             if self.plog() {
@@ -34361,23 +34356,11 @@ self.trigger_emergency_exits();
                         if old_id == target_id || (old_id != u16::MAX && ps_cantsuppress(old_id)) {
                             continue;
                         }
-                        // abilityshield onSetAbility: its own line, and setAbility's null
-                        // (data/items.ts), which is not a failure.
-                        if crate::ability::has_ability_shield(p) {
-                            pmon!(self, "-block", actor_side, slot, "|item: Ability Shield");
-                            shielded = true;
+                        // Ability Shield gives setAbility's null, which is not a failure.
+                        shielded |= crate::ability::has_ability_shield(p);
+                        if !self.set_ability_by_move(actor_side, slot, target_id) {
                             continue;
                         }
-                        if old_id == data::ability_id::ILLUSION {
-                            self.p_illusion_break(actor_side, slot);
-                        }
-                        self.p_swap_end_lines(actor_side, slot, old_id);
-                        if let Some(p) = self.side_mut(actor_side).active_mon_mut(slot as usize) {
-                            p.ability_override = target_id;
-                            p.sync_ability();
-                            p.protean_used = false;
-                        }
-                        self.stamp_ability_order(actor_side, slot);
                         // setAbility with no source: `-ability|mon|new|old|[from] move: Doodle`.
                         if self.plog() {
                             let new = crate::battle_protocol::ability_name(target_id);
