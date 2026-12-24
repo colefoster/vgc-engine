@@ -791,6 +791,8 @@ fn key_mon(l: &mut Lanes, p: &Pokemon, endless: bool) {
     w.bool(p.item_suppressed);
     w.u8(p.slow_start_active_turns);
     w.bool(p.truant_loafing);
+    w.bool(p.trace_stopped);
+    w.bool(p.embodied);
     w.u8(p.times_attacked);
     w.bytes(p.type_override);
     w.bool(p.protean_used);

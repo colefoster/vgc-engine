@@ -332,7 +332,7 @@ pub fn on_after_damage(
     // Beside a Gulp Missile it samples with the Update's other draws (`trace_seek`).
     if battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0
         && !(trace_seeks_with_ties(rng) && battle.side(side.opposing()).any_active(|m| m.effective_ability_id() == data::ability_id::GULPMISSILE))
-        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m))
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m) && !m.trace_stopped)
     {
         // Its `sample` comes from the battle's stream, lent to this Update.
         std::mem::swap(battle.rng_mut(), rng);

@@ -1131,6 +1131,14 @@ pub struct Pokemon {
     /// on switch-in with `effectState.loafing = false`; we initialise
     /// to false (uses move on turn 1) and flip in the before-move arm.
     pub truant_loafing: bool,
+    /// Embody Aspect has given its boost since the last switch-in: a Neutralizing Gas's
+    /// end gives no second one (`effectState.embodied`, data/abilities.ts).
+    #[serde(default)]
+    pub embodied: bool,
+    /// Trace started behind an Ability Shield, so `seek` is false until its next
+    /// start, even once the shield is gone (data/abilities.ts trace onStart).
+    #[serde(default)]
+    pub trace_stopped: bool,
     /// PS `timesAttacked`: hits taken from moves since switching in (Rage
     /// Fist's power). Champions resets it in clearVolatile
     /// (data/mods/champions/scripts.ts:169), i.e. on every switch.
@@ -1489,6 +1497,8 @@ impl Pokemon {
             volatiles: VolatileSet::default(),
             slow_start_active_turns: 0,
             truant_loafing: false,
+            trace_stopped: false,
+            embodied: false,
             times_attacked: 0,
             foe_hit_slot: 0,
             foe_hits: [0; 4],

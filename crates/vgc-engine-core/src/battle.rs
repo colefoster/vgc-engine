@@ -8509,7 +8509,7 @@ self.trigger_emergency_exits();
         use crate::ability::current_ability;
         let gulp = |m: &Pokemon| m.is_alive() && current_ability(m) == data::ability_id::GULPMISSILE;
         let seeking = self.side(side).active_mon(slot as usize).is_some_and(|m| {
-            current_ability(m) == data::ability_id::TRACE && !m.ability_suppressed && !crate::ability::has_ability_shield(m)
+            current_ability(m) == data::ability_id::TRACE && !m.ability_suppressed && !crate::ability::has_ability_shield(m) && !m.trace_stopped
         });
         if seeking && !self.trace_later && self.side(side.opposing()).any_active(gulp) {
             let n = (0..self.format().active_count())
@@ -8525,7 +8525,7 @@ self.trigger_emergency_exits();
     pub(crate) fn trace_seek(&mut self, side: SideRef) {
         for slot in 0..self.format().active_count() as u8 {
             if self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
+                m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m) && !m.trace_stopped
             }) {
                 crate::ability::trace_update(self, side, slot);
             }
@@ -8551,7 +8551,7 @@ self.trigger_emergency_exits();
         };
         for &(side, slot) in &order[..k] {
             if !unstarted.iter().any(|u| (u.1, u.2) == (side, slot)) && self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m)
+                m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m) && !m.trace_stopped
             }) {
                 crate::ability::trace_update(self, side, slot);
             }
@@ -10217,6 +10217,8 @@ self.trigger_emergency_exits();
             incoming.sync_ability();
             incoming.ability_order = ability_order;
             incoming.clear_type_override(); // Protean / Color Change typing clears on switch-out.
+            incoming.trace_stopped = false;
+            incoming.embodied = false;
             incoming.protean_used = false; // Protean / Libero once-per-switch latch resets.
             incoming.crit_stage_volatile = 0; // Focus Energy / Laser Focus clear on switch-out.
             incoming.micle_next_move = false; // Micle Berry accuracy latch clears on switch-out.

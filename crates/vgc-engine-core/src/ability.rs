@@ -1521,6 +1521,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             .side(side)
             .active_mon(slot as usize)
             .is_some_and(has_ability_shield);
+        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+            m.trace_stopped = user_shielded;
+        }
         if !user_shielded {
             trace_update(battle, side, slot);
         } else {
