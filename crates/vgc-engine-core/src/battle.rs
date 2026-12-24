@@ -6079,8 +6079,11 @@ self.trigger_emergency_exits();
         if self.wonder_room_turns > 0 { push(&mut h, (27, 0, 0, 5), 0, 0, self.wonder_room_turns == 1); }
         if self.magic_room_turns > 0 { push(&mut h, (27, 0, 0, 6), 0, 0, self.magic_room_turns == 1); }
         // Fairy Lock: no onFieldResidualOrder, a field condition's subOrder 5.
-        if self.fairy_lock_turns > 0 { push(&mut h, (NONE, 0, 0, 5), 0, 0, false); }
-        if self.echoed_voice.turns > 0 { push(&mut h, (NONE, 0, 0, 5), 0, 0, self.echoed_voice.turns == 1); }
+        // It is 2, a plain condition's, until some runEvent sets the state's target to the
+        // field: Fairy Lock's onTrapPokemon at the end of its first turn, nothing for
+        // Echoed Voice (sim/battle.ts resolvePriority, runEvent).
+        if self.fairy_lock_turns > 0 { push(&mut h, (NONE, 0, 0, if self.fairy_lock_turns == 1 { 5 } else { 2 }), 0, 0, false); }
+        if self.echoed_voice.turns > 0 { push(&mut h, (NONE, 0, 0, 2), 0, 0, self.echoed_voice.turns == 1); }
         if !matches!(self.weather, crate::weather::Weather::None) {
             push(&mut h, (1, 0, 0, 5), 0, 0, false);
         }
