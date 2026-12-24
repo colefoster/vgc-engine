@@ -91,7 +91,8 @@ pub fn try_consume_type_resist_berry(
     attacker: Option<(SideRef, u8)>,
 ) -> bool {
     let breaks_mold = attacker.is_some_and(|(s, sl)| battle.move_breaks_mold(s, sl));
-    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold) {
+    let category = attacker.map_or(battle.moves()[move_id as usize].category, |(s, sl)| battle.hit_category(s, sl, move_id));
+    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold, category) {
         return false;
     }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
@@ -126,6 +127,7 @@ pub fn try_consume_type_resist_berry(
 /// `move.type` after onModifyType), and the super-effective gate is PS's
 /// `getMoveHitData(move).typeMod > 0`: effectiveness against the
 /// defender's current (Tera, Soak, Burn Up ...) types.
+#[allow(clippy::too_many_arguments)]
 pub fn type_resist_berry_fires(
     battle: &Battle,
     target_side: SideRef,
@@ -134,6 +136,7 @@ pub fn type_resist_berry_fires(
     move_type: u8,
     defender: &crate::pokemon::Pokemon,
     breaks_mold: bool,
+    category: u8,
 ) -> bool {
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
@@ -200,7 +203,7 @@ pub fn type_resist_berry_fires(
     if requires_se {
         // An intact Disguise's onEffectiveness makes typeMod 0 (data/abilities.ts disguise).
         if !breaks_mold
-            && defender.intact_shield_forme(battle.moves()[move_id as usize].category)
+            && defender.intact_shield_forme(category)
         {
             return false;
         }
@@ -1426,7 +1429,7 @@ fn hit_is_super_effective(
     ) {
         // disguise onEffectiveness: the hit an intact Disguise takes is neutral
         // (data/abilities.ts disguise; it is breakable).
-        (a, Some(d)) if d.intact_shield_forme(battle.moves()[move_id as usize].category)
+        (a, Some(d)) if d.intact_shield_forme(battle.hit_category(attacker_side, attacker_slot, move_id))
             && !a.is_some_and(|a| a.breaks_mold()) => false,
         // A future move whose source has left the field hits with its own type.
         (None, Some(d)) => {

@@ -14268,7 +14268,7 @@ self.trigger_emergency_exits();
                 // disguise onDamage (priority 1) takes any Move's damage to 0, ahead of
                 // Sturdy, Endure and Focus Sash; the 0 still prints and the bust waits
                 // for the hit's Update (data/abilities.ts disguise).
-                let disguised = !attacker_breaks_mold && defender.intact_shield_forme(m.category);
+                let disguised = !attacker_breaks_mold && defender.intact_shield_forme(self.hit_category(actor_side, actor_slot, move_id));
                 if disguised {
                     self.disguise_hit_this_move = true;
                     self.zero_hit_this_move = true;
@@ -15697,7 +15697,7 @@ self.trigger_emergency_exits();
                 // holder's Substitute takes (data/items.ts chopleberry et al.).
                 defender_resist_berry: fixed_damage.is_none()
                     && !(defender.substitute_hp() > 0 && !is_sound_move_def(m) && !attacker_bypasssub)
-                    && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender, attacker_breaks_mold),
+                    && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender, attacker_breaks_mold, self.hit_category(actor_side, actor_slot, move_id)),
                 parental_bond_hit: false,
             };
             // Fickle Beam — PS data/moves.ts:ficklebeam onBasePower:
@@ -19374,7 +19374,7 @@ self.trigger_emergency_exits();
                             champions: self.champions,
                             ..DamageContext::default()
                         });
-                        fires = crate::item::type_resist_berry_fires(self, ctx.tside, ctx.tslot, ctx.move_id, ty, d, ctx.attacker_breaks_mold);
+                        fires = crate::item::type_resist_berry_fires(self, ctx.tside, ctx.tslot, ctx.move_id, ty, d, ctx.attacker_breaks_mold, self.hit_category(ctx.actor_side, ctx.actor_slot, ctx.move_id));
                         if fires {
                             later_berry = Some((ty, d.clone()));
                         }
@@ -27741,7 +27741,7 @@ self.trigger_emergency_exits();
                 let hits_sub = d.substitute_hp() > 0 && src_mon.effective_ability_id() != data::ability_id::INFILTRATOR;
                 let berry = !hits_sub && crate::item::type_resist_berry_fires(
                     self, tside, tslot, entry.move_id, future_type, &d,
-                    src_mon.breaks_mold(),
+                    src_mon.breaks_mold(), self.moves()[entry.move_id as usize].category,
                 );
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
                     || (d.effective_item_id() == data::item_id::EVIOLITE && data::SPECIES[d.mega_check_species() as usize].is_nfe);

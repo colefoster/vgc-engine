@@ -1110,7 +1110,7 @@ impl Battle {
     pub(crate) fn p_hit_messages(
         &mut self,
         a_side: SideRef,
-        _a_slot: u8,
+        a_slot: u8,
         t_side: SideRef,
         t_slot: u8,
         move_id: u16,
@@ -1155,7 +1155,7 @@ impl Battle {
         let mut crit = crit;
         let breaks_mold = attacker.breaks_mold();
         if !breaks_mold
-            && defender.intact_shield_forme(self.moves()[move_id as usize].category)
+            && defender.intact_shield_forme(self.hit_category(a_side, a_slot, move_id))
             // hitSub: a Substitute stops it unless the move bypasses or
             // infiltrates (data/abilities.ts disguise onEffectiveness).
             && (defender.substitute_hp() == 0
