@@ -22,7 +22,7 @@ pub fn quickclaw_before_turn(b: &mut Battle, a: &Args) -> Val {
         if !b.queue.list().iter().any(|x| x.ch == Ch::Move && x.pokemon != p) {
             return Val::U;
         }
-        let m = b.queue.v[i];
+        let m = b.queue[i];
         b.insert_choice(Action { event: ev::CUSTAP, priority: m.priority + 0.1, mv: m.mv, target_loc: m.target_loc, ..Action::new(Ch::Event, p) });
     }
     Val::U
@@ -30,7 +30,7 @@ pub fn quickclaw_before_turn(b: &mut Battle, a: &Args) -> Val {
 //= dd226092 item:quickclaw.onCustap
 pub fn quickclaw_custap(b: &mut Battle, a: &Args) -> Val {
     if let Some(i) = b.will_move(a.target) {
-        let action = b.queue.v[i];
+        let action = b.queue[i];
         b.cancel_action(a.target);
         add!(b, "|-activate|{}|item: Quick Claw", b.nm(a.target));
         b.rerun_action(action);
