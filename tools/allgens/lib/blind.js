@@ -133,6 +133,31 @@ const parts = expression => {
 	}).join('');
 	return /\|\||\?/.test(flat) ? null : flat.split('&&').map(x => x.trim());
 };
+/** The condition right before a block, or before the rest of the condition that `at` is in; '' when there is none. */
+function guard(t, from, at) {
+	const before = t.slice(from, at).trimEnd().replace(/\{$/, '').trimEnd();
+	if (before.endsWith(')')) {
+		const i = opening(before, before.length - 1);
+		return i >= 0 && /\bif $/.test(before.slice(0, i)) ? before.slice(i + 1, -1) : '';
+	}
+	return /(&&|\?)$/.test(before) ? before.slice(before.lastIndexOf('(') + 1) : '';
+}
+/** Whether a place is about moves, abilities or items that a row does not have, going by the names in it. */
+function foreign(row, t, from, at, code) {
+	const has = foreign[row.id] ||= (() => {
+		const all = legal(row.id);
+		return new Set([...all.moves, ...all.zMoves, ...all.maxMoves, ...all.abilities, ...all.formeAbilities, ...all.items].map(x => x.toLowerCase().replace(/[^a-z0-9]+/g, '')));
+	})();
+	const { dex } = row;
+	const absent = names => names.length > 0 && names.every(n => {
+		const id = n.toLowerCase().replace(/[^a-z0-9]+/g, '');
+		return !has.has(id) && !dex.data.Conditions[id] && (dex.data.Moves[id] || dex.data.Abilities[id] || dex.data.Items[id]);
+	});
+	const g = guard(t, from, at);
+	const quoted = x => [...x.matchAll(/"([a-z0-9]+)"/g)].map(m => m[1]);
+	if (!g.includes('!') && !g.includes('||') && absent(quoted(g))) return true;
+	return absent([...code.matchAll(/(?:ability|item|move): ([A-Z][\w' -]*)/g)].map(m => m[1]));
+}
 /** Whether what stands around `at` keeps this generation out. */
 function shut(t, from, at, gen) {
 	const is = (c, yes) => {
@@ -195,7 +220,8 @@ function tsAt(file, offset) {
  * The row's blind spots: { games, functions, spots: [{ rank, where, name, calls, code }], shut }. Ranks:
  *   1  rows of the same game type did run it, so it can happen, and it only has to be made to
  *   2  code of a legal move, ability or item, or in a condition or rule that did run
- *   3  the simulator's own code and conditions that no row of this game type ever ran, and errors: rare, or never possible
+ *   3  the simulator's own code and conditions that no row of this game type ever ran, and errors: rare, or never possible; and
+ *      what names only things that the row does not have
  */
 function spots(rowId) {
 	const row = loadRow(rowId);
@@ -224,7 +250,7 @@ function spots(rowId) {
 			const [line, column] = tsAt(f.file, s);
 			list.push({
 				at: s, where: `${f.file.replace(/\.js$/, '.ts')}:${line}:${column}`,
-				rank: /^(throw |this\.debug\([^;]*\);?$|return this\.emitChoiceError)/.test(code) ? 3 : elsewhere ? 1 : f.kind === 'sim' || whole && f.kind === 'condition' ? 3 : 2, file: f.file, line, last: tsAt(f.file, e - 1)[0], name: f.name, whole,
+				rank: /^(throw |this\.debug\([^;]*\);?$|return this\.emitChoiceError)/.test(code) || foreign(row, t, f.from, s, code) ? 3 : elsewhere ? 1 : f.kind === 'sim' || whole && f.kind === 'condition' ? 3 : 2, file: f.file, line, last: tsAt(f.file, e - 1)[0], name: f.name, whole,
 				calls: countAt(steps, f.from), code: code.replace(/\s+/g, ' ').slice(0, 110),
 			});
 		}
