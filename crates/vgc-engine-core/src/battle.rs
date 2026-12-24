@@ -8684,31 +8684,45 @@ self.trigger_emergency_exits();
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() && self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive()) {
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
+            let hp_in = self.side(side).team.get(team_index as usize).map_or(0, |m| m.current_hp);
             if self.do_switch(side, actor_slot, team_index) {
-                // PS: the switch action ends with eachEvent('Update'); the
-                // queued runSwitch then speed-sorts all actives.
+                // The switch action ends with eachEvent('Update') (sim/battle.ts
+                // runAction), before the newcomer's runSwitch: a seeking Trace finds
+                // it (its own hasn't started), Attract from the mon that left ends,
+                // and a Berry that mon's Unnerve held back is eaten.
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
+                }
+                self.trace_updates(&[(0, side, actor_slot)]);
+                self.attract_update();
+                self.unnerve_unstarted = 1 << (side as u8 * 2 + actor_slot.min(1));
+                self.update_hp_berries();
+                self.unnerve_unstarted = 0;
+                // The queued runSwitch speed-sorts all actives.
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
                     self.ps_active_ties(true, "shuffle");
                 }
-                // The switch action's Update: a seeking Trace finds the newcomer
-                // (data/abilities.ts trace onUpdate); the newcomer's own Trace
-                // hasn't started seeking yet.
-                self.trace_updates(&[(0, side, actor_slot)]);
                 // Switch-in `onStart` fires immediately as this mon enters
                 // (PS order: hazards — already in do_switch — then ability
                 // then item onStart). Forme changes remain a per-species TBD.
                 self.ability_switch_in(side, actor_slot);
                 crate::item::on_switch_in(self, side, actor_slot);
-                // A switched-out source ends Attract at this Update (data/conditions.ts attract onUpdate).
-                self.attract_update();
+                // A newcomer its hazards knocked out faints before the next switch
+                // (sim/battle.ts runAction)...
+                self.faint_forme_cleanup();
                 // ...and the runSwitch action's own eachEvent('Update').
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
                     self.ps_update_volatile_ties();
+                }
+                if self.switch_in_emergency_exit(&[(side, actor_slot, hp_in)]) {
+                    self.apply_self_switches(p1_choices, p2_choices);
                 }
             }
         }
@@ -8784,7 +8798,9 @@ self.trigger_emergency_exits();
         }
         let mut entered: [(u16, SideRef, u8); 4] = [(0, SideRef::P1, 0); 4];
         let mut n = 0usize;
+        let mut hp_in = [[0u16; 2]; 2];
         for &(side, actor_slot, team_index) in &picks[..k] {
+            hp_in[side as usize][(actor_slot as usize).min(1)] = self.side(side).team.get(team_index as usize).map_or(0, |m| m.current_hp);
             if n < entered.len() && self.do_switch(side, actor_slot, team_index) {
                 entered[n] = (0, side, actor_slot);
                 n += 1;
@@ -8963,6 +8979,11 @@ self.trigger_emergency_exits();
             self.batch_balloons_before(i, &by_prio[..n], &item_order[..n]);
             let (side, slot) = by_prio[i];
             self.batch_switch_in_one(side, slot);
+            // fieldEvent's faintMessages after each handler: one its hazards knocked
+            // out faints before the next one's hazards (sim/battle.ts fieldEvent).
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
+                self.faint_forme_cleanup();
+            }
         }
         self.batch_balloons_end(&item_order[..n]);
         self.defer_white_herb = false;
@@ -8998,6 +9019,12 @@ self.trigger_emergency_exits();
                 self.restore_rng(rng);
             }
         }
+        // An Emergency Exit asks for another replacement before the turn ends.
+        let mut ins = [(SideRef::P1, 0u8, 0u16); 4];
+        for (i, e) in ins.iter_mut().zip(&entered[..n]) {
+            *i = (e.1, e.2, hp_in[e.1 as usize][(e.2 as usize).min(1)]);
+        }
+        let _ = self.switch_in_emergency_exit(&ins[..n]);
     }
 
     /// Pursuit switch-interception. `switcher_side`/`switcher_slot` is the
@@ -10135,6 +10162,8 @@ self.trigger_emergency_exits();
         let mut n_entered = 0usize;
         let mut any_switched = false;
         let mut update_due = false;
+        let mut ins = [(SideRef::P1, 0u8, 0u16); 4];
+        let mut n_ins = 0usize;
         // The action speeds of the runSwitch actions queued so far this request.
         #[cfg(feature = "ps-rng")]
         let mut run_switch_spe = [0i64; 4];
@@ -10310,7 +10339,12 @@ self.trigger_emergency_exits();
                         self.p_set_switch_ctx("switch", format!("|[from] {}", crate::battle_protocol::move_name(mv)));
                     }
                 }
+                let hp_in = self.side(side).team.get(team_index as usize).map_or(0, |m| m.current_hp);
                 let switched = self.do_switch(side, slot, team_index);
+                if switched && n_ins < ins.len() {
+                    ins[n_ins] = (side, slot, hp_in);
+                    n_ins += 1;
+                }
                 self.copy_volatiles_next_switch = false;
                 self.shed_tail_next_switch = false;
                 // switchIn's insertChoice of its runSwitch: a queued runSwitch of
@@ -10405,6 +10439,14 @@ self.trigger_emergency_exits();
                     j -= 1;
                 }
             }
+            // One its entry hazards knocked out faints before the next SwitchIn
+            // handler (sim/battle.ts fieldEvent's faintMessages).
+            for &(side, slot) in &entered[..n_entered] {
+                if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
+                    self.p_queue_faint_if_down(side, slot);
+                    self.faint_forme_cleanup();
+                }
+            }
             for &(side, slot) in &entered[..n_entered] {
                 self.ability_switch_in(side, slot);
             }
@@ -10437,6 +10479,9 @@ self.trigger_emergency_exits();
                 }
             }
             self.faint_forme_cleanup();
+            if self.switch_in_emergency_exit(&ins[..n_ins]) {
+                self.apply_self_switches(p1_choices, p2_choices);
+            }
         }
     }
 
@@ -24001,6 +24046,44 @@ self.trigger_emergency_exits();
                 }
             }
         }
+    }
+
+    /// The runSwitch action's own EmergencyExit (sim/battle.ts runAction, after its
+    /// Update): entry hazards took the newcomer from above half HP to half or less.
+    /// `entered` holds each newcomer and its HP before them; a batch is one action,
+    /// its first (fastest) mon's. Returns whether a switch request is now open.
+    #[inline(never)]
+    fn switch_in_emergency_exit(&mut self, entered: &[(SideRef, u8, u16)]) -> bool {
+        let Some(&(side, slot, before)) = entered.iter().max_by_key(|&&(s, sl, _)| self.handler_speed(s, sl)) else { return false };
+        let fires = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            let half = m.stats.hp / 2;
+            m.is_alive()
+                && m.effective_ability_id() == data::ability_id::EMERGENCYEXIT
+                && before > half
+                && m.current_hp <= half
+                && !m.pending_self_switch()
+        }) && !self.p1.is_defeated()
+            && !self.p2.is_defeated()
+            && self.first_bench_index(side).is_some();
+        if !fires {
+            return false;
+        }
+        if let Some(l) = self.protocol.log_mut() {
+            l.ee_announced = 0;
+        }
+        self.p_emergency_exit(side, slot);
+        if let Some(l) = self.protocol.log_mut() {
+            l.ee_announced = 0;
+        }
+        self.emergency_exit_clear_switch_flags();
+        if self.decision_phases {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.set_pending_forced_switch();
+            }
+        } else {
+            self.force_switch_auto(side, slot);
+        }
+        self.decision_phases
     }
 
     /// Record every active slot's HP before a move action (Emergency Exit).
