@@ -16415,7 +16415,8 @@ self.trigger_emergency_exits();
         let (side, slot) = (action.side, action.actor_slot);
         let Some(user) = self.side(side).active_mon(slot as usize) else { return };
         let Some(&move_id) = user.moves.get(move_slot as usize) else { return };
-        if move_id == u16::MAX {
+        // Mimic's slot already holds the move it took: Mimic was the one used.
+        if move_id == u16::MAX || self.last_move_any == data::move_id::MIMIC {
             return;
         }
         // battle.activeMove is the called move after Copycat, Metronome or Sleep
