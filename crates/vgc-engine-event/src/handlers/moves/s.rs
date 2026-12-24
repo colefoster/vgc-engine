@@ -625,3 +625,26 @@ pub fn skydrop_faint(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+
+// ---- Secret Power ----
+
+//= f5cc707b move:secretpower.onModifyMove
+pub fn secretpower_modify_move(b: &mut Battle, a: &Args) -> Val {
+    use std::sync::LazyLock;
+    static PAR: LazyLock<HitFx> = LazyLock::new(|| HitFx { status: cn::PAR, chance: 30, ..Default::default() });
+    static SLP: LazyLock<HitFx> = LazyLock::new(|| HitFx { status: cn::SLP, chance: 30, ..Default::default() });
+    static SPA1: LazyLock<HitFx> = LazyLock::new(|| HitFx { boosts: Boosts::of(&[(SPA, -1)]), chance: 30, ..Default::default() });
+    static SPE1: LazyLock<HitFx> = LazyLock::new(|| HitFx { boosts: Boosts::of(&[(SPE, -1)]), chance: 30, ..Default::default() });
+    if b.is_terrain(0) {
+        return Val::U;
+    }
+    let mut l = Secs::default();
+    for (id, fx) in [(cn::ELECTRICTERRAIN, &PAR), (cn::GRASSYTERRAIN, &SLP), (cn::MISTYTERRAIN, &SPA1), (cn::PSYCHICTERRAIN, &SPE1)] {
+        if b.is_terrain(id) {
+            l.push(fx, 30);
+            break;
+        }
+    }
+    b.mm(a.fx.m).secs = Some(l);
+    Val::U
+}
