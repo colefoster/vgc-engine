@@ -91,7 +91,8 @@ pub fn mirrormove_hit_g2(b: &mut Battle, a: &Args) -> Val {
 }
 /// `source.moveSlots[i] = {...}`: the other slots stay the base ones.
 fn learn(b: &mut Battle, p: P, i: usize, id: u16, pp: u8) {
-    let maxpp = b.full_pp(id);
+    // `ppUps[i]` belongs to the user's own set: a slot past it counts none.
+    let maxpp = if i < b.p(p).n_base_slots as usize { b.full_pp(id) } else { b.md(id).pp };
     let k = b.pm(p);
     if k.own_slots.is_none() {
         k.own_slots = Some((k.base_slots, k.n_base_slots));
