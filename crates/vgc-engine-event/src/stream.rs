@@ -153,9 +153,12 @@ impl BattleStream {
         }
         match res {
             Err(e) => {
-                let kind = if e.update { "Unavailable" } else { "Invalid" };
                 update = e.update;
-                self.push("sideupdate", &format!("p{}\n|error|[{kind} choice] {}", s + 1, e.message));
+                // The Fight button's test has no message: only the request changes.
+                if !e.message.is_empty() {
+                    let kind = if e.update { "Unavailable" } else { "Invalid" };
+                    self.push("sideupdate", &format!("p{}\n|error|[{kind} choice] {}", s + 1, e.message));
+                }
             }
             Ok(()) if message != "undo" => {
                 let b = self.live()?;

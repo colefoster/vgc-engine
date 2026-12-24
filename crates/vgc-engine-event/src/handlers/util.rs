@@ -106,7 +106,19 @@ impl Battle {
     }
     /// `checkMoveBypassesProtect(move, attacker, defender)`.
     pub fn bypasses_protect(&mut self, m: Fx, attacker: P, defender: P) -> bool {
-        !(self.m(m.m).flag(mf::PROTECT) && self.run_event(ev::HIT_PROTECT, attacker, defender, m, Val::U).truthy())
+        self.bypasses(m, attacker, defender, true)
+    }
+    /// `checkMoveBypassesProtect` with its last argument: whether status moves are blocked too.
+    pub fn bypasses(&mut self, m: Fx, attacker: P, defender: P, status: bool) -> bool {
+        let k = *self.m(m.m);
+        if (k.cat != Cat::Status || status) && k.flag(mf::PROTECT) && self.run_event(ev::HIT_PROTECT, attacker, defender, m, Val::U).truthy() {
+            return false;
+        }
+        if k.z_or_max && !matches!(k.id, mv::GMAXONEBLOW | mv::GMAXRAPIDFLOW) {
+            let at = self.slot_ix(defender) as usize;
+            self.mm(m.m).hits[at].bypass_protect = true;
+        }
+        true
     }
 }
 pub fn side_line(b: &mut Battle, a: &Args, head: &str, what: &str) -> Val {

@@ -1039,7 +1039,7 @@ impl Battle {
                 mv::POLLENPUFF if healblock => Tg::AdjacentFoe,
                 _ => self.md(s.id).tg,
             };
-            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, disabled_source: None, tg };
+            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, refused: false, tg };
             r.n += 1;
         }
         if valid { r } else { MoveReq::default() }

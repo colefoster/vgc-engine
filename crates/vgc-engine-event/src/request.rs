@@ -81,12 +81,12 @@ impl Battle {
                 if r.locked {
                     return format!("{{\"move\":{name},\"id\":\"{id}\"}}");
                 }
-                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},\"target\":\"{}\",\"disabled\":{}}}", m.pp, m.maxpp, m.tg.name(), m.disabled)
+                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},\"target\":\"{}\",\"disabled\":{}{}}}", m.pp, m.maxpp, m.tg.name(), m.disabled, if m.refused { ",\"disabledSource\":\"\"" } else { "" })
             })
             .collect();
         let mut o = format!("{{\"moves\":[{}]", l.join(","));
         let target = |id: u16| self.md(id).tg.name();
-        for (on, key) in [(r.trapped, "trapped"), (r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.maybe_trapped, "maybeTrapped")] {
+        for (on, key) in [(r.trapped && !r.late_trapped, "trapped"), (r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.maybe_trapped, "maybeTrapped")] {
             if on {
                 let _ = write!(o, ",\"{key}\":true");
             }
@@ -124,6 +124,9 @@ impl Battle {
                 let _ = write!(o, ",\"gigantamax\":{}", quote(self.name(Eff::mv(k.gmax))));
             }
             o.push('}');
+        }
+        if r.late_trapped {
+            o.push_str(",\"trapped\":true");
         }
         o.push('}');
         o

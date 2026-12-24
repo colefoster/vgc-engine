@@ -598,7 +598,8 @@ pub struct ReqMove {
     pub maxpp: u8,
     pub disabled: bool,
     /// Not in a new request: only a refused choice adds it.
-    pub disabled_source: Option<Eff>,
+    /// Refused as disabled: the request then has an empty `disabledSource`.
+    pub refused: bool,
     pub tg: Tg,
 }
 /// `getMoveRequestData`.
@@ -610,6 +611,8 @@ pub struct MoveReq {
     pub locked: bool,
     pub struggle: bool,
     pub trapped: bool,
+    /// Learned from a refused switch, so the last key of the request.
+    pub late_trapped: bool,
     pub maybe_trapped: bool,
     pub maybe_disabled: bool,
     pub maybe_locked: bool,
