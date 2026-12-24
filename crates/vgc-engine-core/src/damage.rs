@@ -1736,11 +1736,11 @@ pub(crate) fn calculate_damage_with_bp(
     // PS data/moves.ts:helpinghand condition `onBasePower` priority 10:
     // `chainModify(this.effectState.multiplier)` (multiplier = 1.5).
     // Volatile is set by `Battle::resolve_status_move` "helpinghand"
-    // and cleared at end of turn. Stacking (multiple allies helping
-    // the same target in one turn) is not modelled — Doubles only
-    // has one ally.
-    if attacker.helping_handed_this_turn() {
-        bp_mod = chain_modify(bp_mod, 3, 2);
+    // and cleared at end of turn. A repeat (Instruct) multiplies it by 1.5
+    // again (onRestart); `payload` counts the uses.
+    if let Some(v) = attacker.volatiles.get(crate::pokemon::VolatileKind::HelpingHand) {
+        let n = (v.payload.max(1) as u32).min(8);
+        bp_mod = chain_modify(bp_mod, 3u32.pow(n) as _, 1 << n);
     }
 
     // Charge — ×2 BP on the holder's next Electric move. PS

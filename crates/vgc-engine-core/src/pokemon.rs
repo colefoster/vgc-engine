@@ -2997,6 +2997,14 @@ impl Pokemon {
         self.volatiles.has(VolatileKind::HelpingHand)
     }
 
+    /// Another Helping Hand on this mon this turn: ×1.5 more, held as a count
+    /// (data/moves.ts helpinghand onRestart `multiplier *= 1.5`; Instruct
+    /// repeats the move).
+    pub fn stack_helping_hand(&mut self) {
+        let n = self.volatiles.get(VolatileKind::HelpingHand).map_or(0, |v| v.payload);
+        self.volatiles.add(Volatile { kind: VolatileKind::HelpingHand, turns_remaining: 0, payload: n + 1 });
+    }
+
     /// Set or clear the Helping Hand volatile. Setting to `true` adds a
     /// duration-1 entry (PS clears it at end of turn via the per-turn
     /// volatile reset, which calls this with `false`).

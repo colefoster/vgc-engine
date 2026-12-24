@@ -29286,7 +29286,7 @@ self.trigger_emergency_exits();
                 }
                 if let Some(p) = self.side_mut(actor_side).active_mon_mut(partner_slot as usize) {
                     if p.is_alive() {
-                        p.set_helping_handed(true);
+                        p.stack_helping_hand();
                     }
                 }
                 if self.plog() && self.side(actor_side).active_mon(partner_slot as usize).is_some_and(|p| p.is_alive()) {
