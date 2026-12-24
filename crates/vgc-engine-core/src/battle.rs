@@ -29591,6 +29591,14 @@ self.trigger_emergency_exits();
                 self.end_charge(side, slot);
             }
         }
+        // spitup onAfterMove, whatever became of the move (data/moves.ts spitup).
+        if self.last_move_any == data::move_id::SPITUP {
+            if let Some((side, slot, _)) = self.after_move_user {
+                if self.side(side).active_mon(slot as usize).is_some_and(|a| a.last_move_id == data::move_id::SPITUP) {
+                    self.end_stockpile(side, slot);
+                }
+            }
+        }
         self.locked_move_after_move();
         if self.eject_pack_due != 0 && self.white_herb_move_defer {
             // Both items' onAnyAfterMove sort by their holders' Speed.
