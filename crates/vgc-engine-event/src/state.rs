@@ -216,6 +216,8 @@ pub struct Pokemon {
     pub force_switch_flag: bool,
     pub being_called_back: bool,
     pub pursuit_activated: bool,
+    /// `showCure`: whether Natural Cure may be shown; not decided yet if `None`.
+    pub show_cure: Option<bool>,
     pub skip_pursuit: bool,
     pub newly_switched: bool,
     pub maybe_trapped: bool,
@@ -258,6 +260,9 @@ pub enum Ch {
     Instaswitch,
     BeforeTurn,
     BeforeTurnMove,
+    /// `team`: a party place filled at Team Preview (`target_loc` is its index).
+    Team,
+    PriorityCharge,
     RunSwitch,
     Switch,
     Move,

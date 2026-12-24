@@ -40,12 +40,14 @@ impl Battle {
     fn resolve_action(&mut self, mut a: Action, mid_turn: bool) -> (Option<Action>, Action) {
         if a.order == 0 {
             a.order = match a.ch {
+                Ch::Team => 1,
                 Ch::Start => 2,
                 Ch::Instaswitch => 3,
                 Ch::BeforeTurn => 4,
                 Ch::BeforeTurnMove => 5,
                 Ch::RunSwitch => 101,
                 Ch::Switch => 103,
+                Ch::PriorityCharge => 107,
                 Ch::Residual => 300,
                 Ch::Move | Ch::Event | Ch::Pass => 200,
             };
@@ -56,6 +58,9 @@ impl Battle {
                 if self.md(a.mv).hit.eff.has(ev::BEFORE_TURN_CALLBACK, pre::ON) {
                     let b = Action { mv: a.mv, target_loc: a.target_loc, ..Action::new(Ch::BeforeTurnMove, a.pokemon) };
                     first = Some(self.resolve_action(b, false).1);
+                }
+                if self.md(a.mv).hit.eff.has(ev::PRIORITY_CHARGE_CALLBACK, pre::ON) {
+                    first = Some(self.resolve_action(Action { mv: a.mv, ..Action::new(Ch::PriorityCharge, a.pokemon) }, false).1);
                 }
                 a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, Fx::of(Eff::mv(a.mv)), Val::ZERO).n0() as f32;
             } else if matches!(a.ch, Ch::Switch | Ch::Instaswitch) {

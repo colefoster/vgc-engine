@@ -84,7 +84,11 @@ impl Battle {
                 let t: Vec<String> = side.move_req[..n].iter().map(|r| self.active_json(r)).collect();
                 format!("{{\"active\":[{}],\"side\":{own}", t.join(","))
             }
-            _ => return "null".into(),
+            Req::TeamPreview => {
+                let n = if self.format.picked > 0 { format!("\"maxChosenTeamSize\":{},", self.format.picked) } else { String::new() };
+                format!("{{\"teamPreview\":true,{n}\"side\":{own}")
+            }
+            Req::None => return "null".into(),
         };
         let many = self.sides.iter().filter(|x| !x.wait && x.req != Req::None).count() >= 2;
         if !self.format.cancel || !many {

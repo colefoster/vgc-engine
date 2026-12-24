@@ -4,6 +4,7 @@
 
 mod abilities;
 mod conditions;
+mod gen5;
 mod items;
 mod moves;
 mod rules;
@@ -13,8 +14,8 @@ use std::collections::HashMap;
 
 pub type List = &'static [(u32, HFn)];
 
-pub const FILES: [(&str, List); 5] =
-    [("moves", moves::H), ("abilities", abilities::H), ("items", items::H), ("conditions", conditions::H), ("rules", rules::H)];
+pub const FILES: [(&str, List); 6] =
+    [("moves", moves::H), ("abilities", abilities::H), ("items", items::H), ("conditions", conditions::H), ("rules", rules::H), ("gen5", gen5::H)];
 
 pub fn registry() -> HashMap<u32, HFn> {
     let mut m = HashMap::new();

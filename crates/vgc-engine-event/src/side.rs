@@ -72,6 +72,9 @@ impl Battle {
         if self.sides[s as usize].req == Req::None {
             return true;
         }
+        if self.sides[s as usize].req == Req::TeamPreview {
+            return self.sides[s as usize].choice.n as usize >= self.picked(s);
+        }
         if self.sides[s as usize].choice.forced_switches > 0 {
             return false;
         }
@@ -276,6 +279,41 @@ impl Battle {
         }
         self.choose_switch(s, slot)
     }
+    fn picked(&self, s: u8) -> usize {
+        let n = self.sides[s as usize].n_pokemon as usize;
+        if self.format.picked > 0 { n.min(self.format.picked as usize) } else { n }
+    }
+    /// `chooseTeam` with 1-based places; the rest follow in order.
+    pub fn choose_team(&mut self, s: u8, data: &str) -> Result<(), Refused> {
+        if self.sides[s as usize].req != Req::TeamPreview {
+            return no("Can't choose for Team Preview: You're not in a Team Preview phase");
+        }
+        let (n, size) = (self.sides[s as usize].n_pokemon as usize, self.picked(s));
+        let mut l: Vec<usize> = if data.contains(',') {
+            data.split(',').map(|x| x.trim().parse().unwrap_or(0)).collect()
+        } else {
+            data.chars().map(|c| c.to_digit(10).unwrap_or(0) as usize).collect()
+        };
+        l.truncate(size);
+        for i in 1..=size {
+            if l.len() < size && !l.contains(&i) {
+                l.push(i);
+            }
+        }
+        for (i, &x) in l.iter().enumerate() {
+            if x == 0 || x > n {
+                return no(format!("Can't choose for Team Preview: You do not have a Pokémon in slot {x}"));
+            }
+            if l[..i].contains(&x) {
+                return no(format!("Can't choose for Team Preview: The Pokémon in slot {x} can only switch in once"));
+            }
+        }
+        for (i, &x) in l.iter().enumerate() {
+            let p = self.sides[s as usize].order[x - 1];
+            self.push_choice(s, Action { target_loc: i as i8, priority: -(i as f32), ..Action::new(Ch::Team, p) }, None);
+        }
+        Ok(())
+    }
     /// `autoChoose`.
     pub fn auto_choose(&mut self, s: u8) -> Result<(), Refused> {
         for _ in 0..10 {
@@ -285,6 +323,7 @@ impl Battle {
             match self.sides[s as usize].req {
                 Req::Switch => self.auto_switch(s)?,
                 Req::Move => self.choose_move(s, None, 0)?,
+                Req::TeamPreview => self.choose_team(s, "")?,
                 _ => break,
             }
         }
@@ -300,6 +339,9 @@ impl Battle {
             return no("Can't undo: A trapping/disabling effect would cause undo to leak information");
         }
         self.clear_choice(s);
+        if let Some(data) = input.strip_prefix("team ") {
+            return self.choose_team(s, data);
+        }
         let n = input.split(',').count();
         if n > self.per_half as usize {
             let kind = if self.per_half == 1 { "singles" } else { "doubles" };
@@ -408,6 +450,7 @@ impl Battle {
                     format!("move {name}{at}")
                 }
                 Ch::Switch | Ch::Instaswitch => format!("switch {}", self.p(x.a.target).position + 1),
+                Ch::Team => format!("team {}", self.p(x.a.pokemon).position + 1),
                 _ => "pass".into(),
             })
             .collect();

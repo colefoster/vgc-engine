@@ -184,9 +184,6 @@ impl BattleStream {
         let o = Json::parse(message)?;
         let id = o.str_of("formatid");
         let (dex, format) = Dex::format(id).ok_or_else(|| format!("Unidentified format: {id}"))?;
-        if format.team_preview {
-            return Err(format!("{id}: Team Preview is not ported to this core yet"));
-        }
         self.seed = match o.get("seed") {
             Some(Json::Str(s)) if !s.is_empty() => s.clone(),
             Some(Json::Arr(a)) if !a.is_empty() => {

@@ -346,7 +346,7 @@ pub struct Dex {
     pub empty: EffData,
 }
 
-const FILES: [Option<&str>; 10] = [None, None, None, None, Some(include_str!("../data/gen4.json")), None, None, None, None, None];
+const FILES: [Option<&str>; 10] = [None, None, None, None, Some(include_str!("../data/gen4.json")), Some(include_str!("../data/gen5.json")), None, None, None, None];
 
 impl Dex {
     /// Generation `g`'s data, if this build has it.

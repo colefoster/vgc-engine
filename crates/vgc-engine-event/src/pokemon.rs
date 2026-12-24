@@ -357,6 +357,26 @@ impl Battle {
         self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         true
     }
+    /// `takeItem(source)`: the item taken, or 0.
+    pub fn take_item(&mut self, p: P, source: P) -> u16 {
+        let k = *self.p(p);
+        let source = if source == NONE { p } else { source };
+        if k.item == 0 || !k.is_active || (self.gen_ <= 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
+            return 0;
+        }
+        let item = Eff::it(k.item);
+        if !self.run_event(ev::TAKE_ITEM, p, source, Fx::NONE, Val::E(item)).truthy() {
+            return 0;
+        }
+        let k = self.pm(p);
+        k.item = 0;
+        Battle::clear_state(&mut k.item_state);
+        k.pending_staleness = 0;
+        self.touch();
+        self.single(ev::END, pre::ON, item, self.iref(p), p, NONE, Fx::NONE, Val::U);
+        self.run_event(ev::AFTER_TAKE_ITEM, p, NONE, Fx::NONE, Val::E(item));
+        item.id()
+    }
     /// `setItem(item)`; 0 clears it.
     pub fn set_item(&mut self, p: P, item: u16, source: P, fx: Fx) -> bool {
         if self.p(p).hp == 0 || !self.p(p).is_active {

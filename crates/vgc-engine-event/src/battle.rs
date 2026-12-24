@@ -1773,6 +1773,20 @@ impl Battle {
                 }
                 self.callback(Eff::mv(a.mv), ev::BEFORE_TURN_CALLBACK, p, t, Fx::NONE);
             }
+            Ch::PriorityCharge => {
+                if !self.p(p).is_active || self.p(p).fainted {
+                    return false;
+                }
+                self.callback(Eff::mv(a.mv), ev::PRIORITY_CHARGE_CALLBACK, p, NONE, Fx::NONE);
+            }
+            Ch::Team => {
+                let s = self.p(p).side as usize;
+                let i = a.target_loc as u8;
+                self.sides[s].order[i as usize] = p;
+                self.sides[s].n_pokemon = i + 1;
+                self.pm(p).position = i;
+                return false;
+            }
             Ch::Event => {
                 self.run_event(a.event, p, NONE, Fx::NONE, Val::U);
             }
@@ -1975,9 +1989,25 @@ impl Battle {
         for r in &self.format.rule_lines {
             add!(self, "|rule|{r}");
         }
+        if self.format.team_preview {
+            add!(self, "|clearpoke");
+            for s in 0..SIDES as u8 {
+                for p in self.party(s) {
+                    let item = if self.gen_ <= 7 && self.p(p).item != 0 { "item" } else { "" };
+                    add!(self, "|poke|p{}|{}|{item}", s + 1, self.details(p).replace(", shiny", ""));
+                }
+            }
+            self.make_request(Req::TeamPreview);
+        }
         self.add_choice(Action::new(Ch::Start, NONE));
         self.mid_turn = true;
-        self.turn_loop();
+        if self.req == Req::None {
+            self.turn_loop();
+        }
+    }
+    /// `getOverflowedTurnCount`.
+    pub fn overflowed_turn(&self) -> i16 {
+        if self.gen_ >= 8 { ((self.turn as i32 - 1) & 0xFF) as i16 } else { self.turn as i16 }
     }
     pub fn party(&self, side: u8) -> Mons {
         let s = &self.sides[side as usize];
