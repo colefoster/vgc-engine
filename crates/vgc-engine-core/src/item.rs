@@ -1285,7 +1285,9 @@ pub fn on_attacker_contact_hit(
         let attacker_holds_nothing = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
-            .is_some_and(|a| a.is_alive() && a.item_id == u16::MAX);
+            // onHit runs ahead of the DamagingHit handlers, so an attacker Rough Skin
+            // then knocked out still took it.
+            .is_some_and(|a| a.item_id == u16::MAX);
         if attacker_holds_nothing {
             // Move the Barb item id from defender to attacker. Read the
             // numeric id once to avoid a double-borrow.
