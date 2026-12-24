@@ -60,14 +60,18 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 
 - There is one final for each row, part and engine commit. It can't be voided, and the scoreboard lists every one ever
   opened with its attempt number.
-- After a final that failed, was read or never finished, the next needs a newer engine commit with changes in `crates/`,
-  and before it a development batch of 20,000 games on that commit with at most 12 misses.
+- After a final that failed, was read or never finished, the next needs a newer engine commit whose code differs
+  (`lib/rust.js`: comments, tests and white space do not count), the commit in between that fixed a miss (`--fixes`), and
+  before it a development batch of 20,000 games on that engine with at most 12 misses.
 - A final that broke or was cut off can be finished: `finish BATCH` plays the same games on the same engine.
 - A final that passed can be played again on its engine once the tool, the pool or Showdown's build has changed. Then all
   finals on that engine have to pass.
 - The engine has to come from a clean commit with the known dex data, and the tool has to be committed.
 - The keys of its games hold a salt drawn when its range is taken, so nobody can play them before.
-- Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`.
+- Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`. They
+  refuse a final that did not fail, unless `--give-up-final`.
+- A development batch can be voided, but a bad one still counts against a row that passed, and the scoreboard lists it with
+  the reason.
 
 ## Rows
 
@@ -125,8 +129,8 @@ not enough.
 ## Scenarios
 
 `scenarios/<set>.jsonl.br` has short battles recorded from Showdown, at least one for each legal move and ability that can
-be used, plus more for the handlers those did not show. Rows on one mod share a set (`scenarioSets` in `rows.json`):
-a target is looked for in singles first, then in doubles. `scenarios mine` plays small random games around the target and
+be used, plus more for the handlers those did not show. Rows of one game type on one mod share a set (`scenarioSets` in
+`rows.json`); singles and doubles never do. `scenarios mine` plays small random games around the target and
 keeps the shortest of the first three in which `handlers.js` saw it take effect. Each scenario has the teams, the choices
 and a hash of Showdown's answer to every write. How good it is (`p`):
 
@@ -147,7 +151,7 @@ node tools/allgens/lib/gate.js --engine <vgc> --sets gen4 --match move:surf
 ```
 
 It fails when a scenario changes from what `docs/accuracy/scenarios.json` records, in either direction. `--update` records
-the new state with the engine commit and the hash of the scenario file; a record for another file counts for nothing.
+the new state with the hash of the scenario file and the engine commit, taken from the `engine.json` next to the binary; a record for another file counts for nothing.
 `--engine showdown` checks the recordings themselves. `docs/accuracy/SCENARIOS.md` lists, for each row, what passes, what
 fails and what has no scenario. Mine again after moving the Showdown pin.
 

@@ -10,7 +10,7 @@ const { addLines, blind, countAt } = require('./lines.js');
 const { loadPool } = require('./pool.js');
 const { DIST_SHA, PS_DIR } = require('./ps.js');
 const { Rng } = require('./rng.js');
-const { ROWS, REPO, loadRow } = require('./rows.js');
+const { DOCS, ROWS, loadRow } = require('./rows.js');
 const { prepare, randomTeam } = require('./team.js');
 
 const DIST = path.join(PS_DIR, 'dist');
@@ -263,7 +263,7 @@ function spots(rowId) {
 /** docs/accuracy/blind/<row>.txt */
 function write(rowId) {
 	const { games, functions, spots: list, shut: closed } = spots(rowId);
-	const dir = path.join(REPO, 'docs/accuracy/blind');
+	const dir = path.join(DOCS, 'blind');
 	fs.mkdirSync(dir, { recursive: true });
 	const n = r => list.filter(s => s.rank === r).length;
 	const lines = [

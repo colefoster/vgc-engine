@@ -9,10 +9,11 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 const { checkDist, DIST_SHA, PIN, PS_DIR } = require('./lib/ps.js');
-const { ROWS, REPO, SETS, loadRow } = require('./lib/rows.js');
+const { DOCS, ROWS, REPO, SETS, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
+const { unfit } = require('./lib/finals.js');
 const ledger = require('./lib/ledger.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
@@ -27,10 +28,11 @@ const HELP = `node tools/allgens/allgens.js <command>
   engines                                    the engines built so far
   pool [ROWS]                                build the legal pools and print their sizes
   batch ROWS --count N [--space dev|final] [--part uniform|mechanics] [--engine DIR] [--where mac|unraid] [--jobs N]
-        [--from N]                           take fresh seeds in the ledger, N games for each part, play and score them
+        [--from N] [--fixes COMMIT]          take fresh seeds in the ledger, N games for each part, play and score them. After
+                                             a final that did not pass, --fixes names the commit that fixed a miss
   finish BATCH [--where mac|unraid] [--jobs N]
                                              play a batch that broke or was cut off: the same games on the same engine
-  tests [--src DIR]                          run the full test suite of a commit on unraid and record the result
+  tests [--src DIR]                          run CI's test and Python jobs for a commit on unraid and record the result
   probe ROWS --count N [--from N] [--part P] [--want LIST] [--plain] [--engine DIR] [--where mac|unraid]
         [--jobs N]                           games for finding bugs, never a score and not in the ledger. --want leans on
                                              mechanics: move:surf,ability:drizzle,item:sitrusberry or any handler name;
@@ -46,6 +48,8 @@ const HELP = `node tools/allgens/allgens.js <command>
   triage BATCH [--limit N]                   misses by first difference, biggest group first (marks the batch read)
   show BATCH GAME [--full]                   one miss, both sides (marks the batch read)
   replay BATCH GAME --engine DIR             play a game of a batch again, on any engine (marks the batch read)
+                                             these three refuse a final that did not fail, unless --give-up-final: reading
+                                             its games takes its pass away
   inputs FILE --engine DIR                   compare saved games: input logs as ps-fuzz.cjs writes them (no ledger)
   coverage BATCH [--all] [--publish]         what the batch exercised and never did; --publish writes the names to
                                              docs/accuracy/never/<row>.json, as scoring a batch does
@@ -58,7 +62,7 @@ const HELP = `node tools/allgens/allgens.js <command>
   scenarios report                           rewrite docs/accuracy/SCENARIOS.md
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
-  selfcheck [ROWS] [--games N]               prove the comparer: Showdown against itself, and planted faults
+  selfcheck [ROWS] [--games N] [--only TEXT] prove the comparer: Showdown against itself, and planted faults
 
 ROWS is a comma-separated list of row ids, or 'all' (the scoreboard rows). An engine is a folder made by build.`;
 
@@ -82,6 +86,9 @@ const rowList = text => (!text || text === 'all' ? ROWS.filter(r => r.scoreboard
 const batchDir = id => path.join(CACHE, 'batches', id);
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
+
+// The self-check tries finals on a throwaway ledger while the tool is being changed.
+const toolDirty = () => !(process.env.ALLGENS_LEDGER && process.env.ALLGENS_ANY_TOOL) && git(REPO, 'status', '--porcelain', '--', 'tools/allgens') !== '';
 
 function findEngine(dir, where) {
 	const suffix = where === 'unraid' ? '-linux' : `-${process.platform}`;
@@ -142,20 +149,17 @@ const commands = {
 		const from = flag('from');
 		const part = flag('part');
 		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
+		const fixes = flag('fixes');
 		const engine = findEngine(flag('engine'), where);
 		if (argv.length > 2) throw new Error(`batch does not take ${argv.slice(2).join(' ')}`);
 		const rows = rowList(argv[1]);
 		const parts = part ? [part] : ledger.PARTS;
-		const toolDirty = git(REPO, 'status', '--porcelain', '--', 'tools/allgens') !== '';
-		if (space === 'final') {
-			if (engine.dirty) throw new Error('a final score needs an engine built from a clean commit');
-			if (engine.dex !== DEX) throw new Error(`the engine was built from other dex data (${engine.dex}, not ${DEX})`);
-			if (toolDirty) throw new Error('a final score needs tools/allgens committed');
-		}
+		const no = space === 'final' && unfit({ engine, dex: DEX, toolDirty: toolDirty() });
+		if (no) throw new Error(no);
 		heavy(where === 'mac' && rows.length * parts.length * count > 2000);
 		const opened = rows.flatMap(row => parts.map(p => ledger.open({
-			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), showdown: PIN, dist: DIST_SHA, version: toolVersion(), engine: engine.commit + (engine.dirty ? '-dirty' : ''),
-			engineSha: engine.sha256.slice(0, 12), tool: git(REPO, 'rev-parse', '--short=12', 'HEAD') + (toolDirty ? '-dirty' : ''), pool: loadPool(loadRow(row)).sha,
+			row, space, part: p, count, ...(from === undefined ? {} : { from: +from }), ...(fixes ? { fixes: git(REPO, 'rev-parse', `${fixes}^{commit}`) } : {}), showdown: PIN, dist: DIST_SHA, version: toolVersion(), engine: engine.commit + (engine.dirty ? '-dirty' : ''),
+			engineSha: engine.sha256.slice(0, 12), tool: git(REPO, 'rev-parse', '--short=12', 'HEAD') + (toolDirty() ? '-dirty' : ''), pool: loadPool(loadRow(row)).sha,
 		})));
 		await playOpened(opened, engine, where, jobs);
 	},
@@ -166,7 +170,9 @@ const commands = {
 		const b = ledger.batches().find(x => x.batch === argv[1]);
 		if (!b || b.scored) throw new Error(b ? `${b.batch} already has a score` : `no batch ${argv[1]}`);
 		const engine = findEngine(flag('engine') || `${b.engine.slice(0, 12)}-${where === 'unraid' ? 'linux' : process.platform}`, where);
-		if (engine.commit !== b.engine) throw new Error(`${b.batch} is for engine ${b.engine}`);
+		if (engine.commit + (engine.dirty ? '-dirty' : '') !== b.engine) throw new Error(`${b.batch} is for engine ${b.engine}, not ${engine.commit}${engine.dirty ? ' with changes' : ''}`);
+		const no = b.space === 'final' && unfit({ engine, dex: DEX, toolDirty: toolDirty() });
+		if (no) throw new Error(no);
 		for (const [k, now] of [['showdown', PIN], ['dist', DIST_SHA], ['version', toolVersion()], ['pool', loadPool(loadRow(b.row)).sha]]) {
 			if (b[k] !== now) throw new Error(`${b.batch} was opened with ${k} ${b[k]}, and it is ${now} now: its games would be others`);
 		}
@@ -327,7 +333,7 @@ const commands = {
 	triage() {
 		const id = argv[1];
 		const limit = +flag('limit', 25);
-		const rows = misses(id);
+		const rows = misses(id, has('give-up-final'));
 		const groups = new Map();
 		for (const r of rows) {
 			const g = groups.get(r.bucket) || { games: [], moves: {} };
@@ -348,7 +354,8 @@ const commands = {
 	show() {
 		const [, id, n] = argv;
 		const full = has('full');
-		const r = misses(id).find(x => x.n === +n);
+		const giveUp = has('give-up-final');
+		const r = misses(id, giveUp).find(x => x.n === +n);
 		if (!r) throw new Error(`game ${n} of ${id} is not a miss`);
 		console.log(`${r.bucket}, turn ${r.turn}`);
 		print(r);
@@ -363,9 +370,10 @@ const commands = {
 
 	async replay() {
 		const wanted = flag('engine');
+		const giveUp = has('give-up-final');
 		const [, id, n] = argv;
 		// Only games that were played: a final's must not be seen before its batch takes them.
-		const known = ledger.markRead(id);
+		const known = ledger.markRead(id, giveUp);
 		const saved = path.join(batchDir(id || ''), 'summary.json');
 		if (!known && !(id && fs.existsSync(saved))) throw new Error(`no batch ${id}`);
 		const b = known ? { ...known, prefix: ledger.prefix(known), options: { part: known.part } } : readJson(saved);
@@ -437,7 +445,7 @@ const commands = {
 			const engine = findEngine(flag('engine'), 'mac');
 			const match = flag('match');
 			const status = run(process.execPath, [path.join(__dirname, 'lib/gate.js'), '--engine', path.join(engine.dir, 'vgc'), '--jobs', String(jobs),
-				'--commit', engine.commit + (engine.dirty ? '-dirty' : ''), ...(has('update') ? ['--update'] : []), ...(match ? ['--match', match] : []), '--sets', argv[2] || recorded().join(',')]);
+				...(has('update') ? ['--update'] : []), ...(match ? ['--match', match] : []), '--sets', argv[2] || recorded().join(',')]);
 			if (status) process.exitCode = status;
 		} else if (what === 'report') report();
 		else throw new Error('scenarios mine, gate or report');
@@ -476,7 +484,7 @@ const commands = {
 	},
 
 	scoreboard: () => require('./lib/scoreboard.js').write(),
-	selfcheck: () => require('./lib/selfcheck.js').run(rowList(argv[1] && !argv[1].startsWith('--') ? argv[1] : 'all'), +flag('games', 5)),
+	selfcheck: () => require('./lib/selfcheck.js').run(rowList(argv[1] && !argv[1].startsWith('--') ? argv[1] : 'all'), +flag('games', 5), flag('only')),
 };
 
 /** Showdown's answers to the writes, up to the end of the game. */
@@ -541,10 +549,10 @@ function print(r) {
 	if (r.failure) console.log(`    ${r.failure.kind} at write ${r.failure.write}: ${clip(r.failure.text)}`);
 }
 
-function misses(id) {
+function misses(id, giveUp) {
 	const dir = batchDir(id || '');
 	if (!id || !fs.existsSync(path.join(dir, 'summary.json'))) throw new Error(`no batch ${id} here; batches: ${ledger.batches().map(b => b.batch).join(', ')}`);
-	const b = ledger.markRead(id);
+	const b = ledger.markRead(id, giveUp);
 	return readResults(dir, b && b.salt).filter(r => r.identical === false);
 }
 
@@ -564,18 +572,25 @@ async function runBatch(b, vgc, jobs) {
 
 /** Plays batches the ledger has opened, and gives each its score or the reason it has none. */
 async function playOpened(opened, engine, where, jobs) {
+	// What an earlier batch of the same name left here must not be taken for this one's result.
+	for (const b of opened) fs.rmSync(batchDir(b.batch), { recursive: true, force: true });
 	if (where === 'unraid') {
-		onUnraid({
-			rows: opened.map(b => b.row), engine, jobs, get: opened.map(b => `.cache/allgens/batches/${b.batch}`), args: ['run-opened', ...opened.map(b => b.batch)],
-		});
+		try {
+			onUnraid({
+				rows: opened.map(b => b.row), engine, jobs, get: opened.map(b => `.cache/allgens/batches/${b.batch}`), args: ['run-opened', ...opened.map(b => b.batch)],
+			});
+		} catch (e) {
+			console.error(e.message); // the batches without a result are recorded as such below
+		}
 	} else for (const b of opened) await runBatch(b, path.join(engine.dir, 'vgc'), jobs);
 	for (const b of opened) {
-		if (fs.existsSync(path.join(batchDir(b.batch), 'summary.json'))) {
+		const [summary, why] = ['summary.json', 'broke.txt'].map(f => path.join(batchDir(b.batch), f));
+		const s = fs.existsSync(summary) && readJson(summary);
+		if (s && s.prefix === ledger.prefix(b) && s.from === b.from && s.count === b.count && s.games === b.count) {
 			score(b);
 			continue;
 		}
-		const why = path.join(batchDir(b.batch), 'broke.txt');
-		const text = fs.existsSync(why) ? fs.readFileSync(why, 'utf8') : 'it did not come back';
+		const text = s ? 'what came back is the result of other games' : fs.existsSync(why) ? fs.readFileSync(why, 'utf8') : 'it did not come back';
 		ledger.failed(b.batch, text);
 		console.log(`${b.batch}: NO SCORE: ${text}. \`finish ${b.batch}\` plays the same games again`);
 		process.exitCode = 1;
@@ -607,7 +622,7 @@ function recordLines(row, id) {
 
 /** docs/accuracy/never/<row>.json: what the newest batch of each part never exercised, by name. */
 function writeNever(b, kinds) {
-	const dir = path.join(REPO, 'docs/accuracy/never');
+	const dir = path.join(DOCS, 'never');
 	const file = path.join(dir, `${b.row}.json`);
 	const all = fs.existsSync(file) ? readJson(file) : {};
 	all[b.part] = { batch: b.batch, games: b.count, ...Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c.never.join(', ')])) };
