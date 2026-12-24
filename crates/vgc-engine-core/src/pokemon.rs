@@ -1976,6 +1976,10 @@ impl Pokemon {
             && !(self.lockin_turns > 0 && self.lockin_move_slot == 3)
             && !(self.charging_turns > 0 && self.charging_move_slot == 3)
         {
+            // A Disable names the lent move, which leaves with it (data/moves.ts disable).
+            if self.disable_turns() > 0 && self.disabled_move_slot() == 3 && self.disabled_move_id() == self.moves[3] {
+                self.set_disable_move(self.disable_turns(), DISABLE_NO_SLOT, self.moves[3]);
+            }
             (self.moves[3], self.pp[3]) = self.real_slot3();
             self.borrowed_slot = (u16::MAX, 0);
         }
