@@ -1264,6 +1264,10 @@ pub struct Pokemon {
     /// only for one (data/moves.ts firepledge onModifyMove).
     #[serde(default)]
     pub pledge_type: u8,
+    /// Asleep by its own or an ally's doing (`statusState.source.isAlly`), which Sleep Clause
+    /// Mod doesn't count. Only kept in a format with that rule.
+    #[serde(default)]
+    pub slept_by_ally: bool,
     /// The move this mon is making has `ignoreAbility` (Moongeist Beam, Photon Geyser, Sunsteel Strike): it hits as a
     /// Mold Breaker's would ([`Pokemon::breaks_mold`]). Cleared once the move is over.
     #[serde(default)]
@@ -1495,6 +1499,7 @@ impl Pokemon {
             ssa_contact: false,
             pledge_type: 0,
             ignore_ability_move: false,
+            slept_by_ally: false,
             ripen_weaken: false,
             defense_curl: false,
             unnerved: false,

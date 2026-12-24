@@ -28,6 +28,8 @@ pub struct PsFormat {
     pub support_cancel: bool,
     /// Endless Battle Clause (sim/battle.ts maybeTriggerEndlessBattleClause).
     pub endless_battle_clause: bool,
+    /// Sleep Clause Mod (data/rulesets.ts sleepclausemod).
+    pub sleep_clause_mod: bool,
     /// Obtainable Abilities: a species may only have its own abilities.
     pub obtainable_abilities: bool,
     /// The `|raw|` text that lists custom rules ([`crate::ps_custom_rules`]).
@@ -67,6 +69,7 @@ fn table() -> &'static [PsFormat] {
                             debug: f["debug"].as_bool().unwrap_or(false),
                             support_cancel: f["supportCancel"].as_bool().unwrap_or(false),
                             endless_battle_clause: f["rules"].as_array().is_some_and(|r| r.iter().any(|x| x.as_str().is_some_and(|x| x.starts_with("Endless Battle Clause")))),
+                            sleep_clause_mod: f["rules"].as_array().is_some_and(|r| r.iter().any(|x| x.as_str().is_some_and(|x| x.starts_with("Sleep Clause Mod")))),
                             obtainable_abilities: !crate::format_rules::lacks_obtainable_abilities(s("id")),
                             custom_rules: None,
                         }

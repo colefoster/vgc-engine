@@ -492,6 +492,12 @@ pub struct Battle {
     /// foe's possible trapping abilities (sim/battle.ts getRequests).
     #[serde(skip)]
     pub(crate) ps_no_maybe_trap: bool,
+    /// Sleep Clause Mod: a side puts one foe to sleep at a time.
+    #[serde(default)]
+    pub(crate) sleep_clause_mod: bool,
+    /// The Yawn whose sleep is being set came from a foe.
+    #[serde(skip)]
+    pub(crate) yawn_from_foe: bool,
     /// Opt-in: `legal_choices` also offers the adjacent ally as the target
     /// of a `normal` / `any` move in doubles, as PS accepts (`move N -1/-2`,
     /// sim/battle.ts:2399-2429 validTargetLoc). Off by default: turning it
@@ -1437,6 +1443,8 @@ impl Battle {
             move_sub_absorbed: 0,
             sub_recoil_done: 0,
             ps_no_maybe_trap: false,
+            sleep_clause_mod: false,
+            yawn_from_foe: false,
             ally_targets: false,
             defer_white_herb: false,
             defer_commander: false,
@@ -1632,6 +1640,7 @@ impl Battle {
             b.champions |= crate::format_rules::is_champions_format(format_id);
             b.champions_mb |= crate::format_rules::is_champions_mb_format(format_id);
             b.apply_champions_mb_pp();
+            b.sleep_clause_mod |= crate::format_rules::has_sleep_clause_mod(format_id);
             b.p_init(opts, format_id);
             if let Some(picks) = picks {
                 b.p_apply_team_picks(picks);
@@ -2114,6 +2123,18 @@ impl Battle {
         self.champions_mb = crate::format_rules::is_champions_mb_format(id);
         self.apply_champions_mb_pp();
         self.ps_no_maybe_trap = crate::format_rules::lacks_obtainable_abilities(id);
+        self.sleep_clause_mod = crate::format_rules::has_sleep_clause_mod(id);
+    }
+
+    /// Sleep Clause Mod's onSetStatus (data/rulesets.ts sleepclausemod): a foe can't put a
+    /// second mon of the side to sleep. Without Speed, it runs after the mons' own handlers.
+    fn sleep_clause_stops(&mut self, side: SideRef) -> bool {
+        let stops = self.side(side).team.iter().any(|m| m.is_alive() && m.status == Status::Sleep && !m.slept_by_ally);
+        if stops && self.plog() {
+            self.p_push("|-message|Sleep Clause Mod activated.".to_string());
+            self.p_push("|-hint|Sleep Clause Mod prevents players from putting more than one of their opponent's Pokemon to sleep at a time".to_string());
+        }
+        stops
     }
 
     /// Effective weather as seen by damage formula and weather residuals.
@@ -26497,6 +26518,10 @@ self.trigger_emergency_exits();
         if immune || terrain_blocks || ability_blocks || ally_veil_blocks || sun_blocks_freeze {
             return;
         }
+        let slept_by_ally = self.sleep_clause_mod && source_side == side && !self.yawn_from_foe;
+        if self.sleep_clause_mod && status == Status::Sleep && !slept_by_ally && self.sleep_clause_stops(side) {
+            return;
+        }
         // Sleep duration roll. PS `data/conditions.ts:59` slp.onStart:
         //   `this.effectState.startTime = this.random(2, 5);`
         // = uniform integer in [2, 5) = 2/3/4 turns. PS records this
@@ -26527,6 +26552,7 @@ self.trigger_emergency_exits();
             }
             if matches!(status, Status::Sleep) {
                 m.set_sleep_turns(sleep_turns);
+                m.slept_by_ally = slept_by_ally;
             }
             // Champions freeze counter (data/mods/champions/conditions.ts
             // frz onStart: `time = 3`).
@@ -29435,11 +29461,12 @@ self.trigger_emergency_exits();
                     }
                     // safeguard onSetStatus lets `effect.id === 'yawn'` through
                     // (data/moves.ts safeguard).
-                    let _ = src_side;
+                    self.yawn_from_foe = src_side != side;
                     // The yawn condition is the effect, not a move: no `[from]`,
                     // whatever move a residual before it named (partial trap).
                     self.p_status_fx(crate::protocol::StatusFx::Bare);
                     self.try_set_status_from(side, slot, Status::Sleep, side);
+                    self.yawn_from_foe = false;
                     self.p_status_fx(crate::protocol::StatusFx::Plain);
                     // lumberry onAfterSetStatus (data/items.ts).
                     if self.side(side).active_mon(slot as usize).is_some_and(|m| m.status == Status::Sleep && m.effective_item_id() == data::item_id::LUMBERRY) {
@@ -34832,8 +34859,10 @@ self.trigger_emergency_exits();
                 // conditions.ts slp onStart draws its duration even for Rest,
                 // which then overwrites it (data/moves.ts rest onHit).
                 let _ = self.rng.range(3);
+                let slept_by_ally = self.sleep_clause_mod;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.status = Status::Sleep;
+                    a.slept_by_ally = slept_by_ally;
                     // Forced 3-turn sleep: PS sets time=startTime=3 after
                     // setStatus. Engine onBeforeMove decrements first +
                     // wakes on 0 — value 3 yields two skipped turns then

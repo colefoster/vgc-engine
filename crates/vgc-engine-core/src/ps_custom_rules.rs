@@ -243,6 +243,7 @@ fn build(base: &'static PsFormat, custom: &str) -> Result<PsFormat, String> {
         open_team_sheets: table.has("openteamsheets"),
         support_cancel: table.has("cancelmod"),
         endless_battle_clause: table.has("endlessbattleclause"),
+        sleep_clause_mod: table.has("sleepclausemod"),
         obtainable_abilities: table.has("obtainableabilities"),
         custom_rules: Some(leak(&raw)),
         ..base.clone()

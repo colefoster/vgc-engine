@@ -266,6 +266,11 @@ pub fn lacks_obtainable_abilities(id: &str) -> bool {
     norm.ends_with("customgame") || norm.contains("hackmons")
 }
 
+/// Sleep Clause Mod is in the format's rules (data/rulesets.ts sleepclausemod).
+pub fn has_sleep_clause_mod(id: &str) -> bool {
+    crate::ps_formats::lookup(id).is_some_and(|f| f.sleep_clause_mod)
+}
+
 /// Whether a format argument selects Champions rules and data, or `None` for
 /// an unrecognised id. The bare game types `"doubles"` / `"singles"` (and an
 /// empty id) are the engine's target format, Champions; a PS id (`gen9...`)
