@@ -40,7 +40,7 @@ fn check_mon(m: &Pokemon, team: usize) -> Result<(), String> {
     check((m.nature_id as usize) < 25, "nature")?;
     check(m.stats.hp > 0 && m.current_hp <= m.stats.hp, "HP")?;
     check(m.boosts.iter().chain(&m.foe_boosts_pending).all(|b| (-12..=12).contains(b)), "stat stage")?;
-    let types = [m.type_override[0], m.type_override[1], m.added_type, m.tera_type];
+    let types = [m.type_override[0], m.type_override[1], m.added_type, m.tera_type, m.pledge_type];
     check(types.into_iter().all(type_code), "type")?;
     check(m.mimic.slot < 4 || m.mimic.slot == 255, "Mimic slot")?;
     let slots = [m.last_used_move_slot, m.charging_move_slot, m.lockin_move_slot];
