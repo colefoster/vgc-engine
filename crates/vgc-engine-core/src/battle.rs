@@ -13038,7 +13038,7 @@ self.trigger_emergency_exits();
                 !(types[..n as usize].contains(&13) || attacker.added_type == 13);
         }
         // A foe-targeting move with every foe down has no target either.
-        let foes_down = {
+        let foes_down = !self.curse_on_self(move_id, &attacker) && {
             let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive());
             let n = self.format().active_count();
             let foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
@@ -13099,7 +13099,13 @@ self.trigger_emergency_exits();
             // A single-target status move resolves its target like an attack:
             // getTarget's retarget, or a fainted ally kept as the target (the
             // move then fails), then RedirectTarget.
-            let Some(target) = self.status_move_final_target(actor_side, actor_slot, move_id, &attacker, m, target) else {
+            // (A non-Ghost's Curse is at its user, whatever became of the partner it was aimed at.)
+            let picked = if self.curse_on_self(move_id, &attacker) {
+                Some(target)
+            } else {
+                self.status_move_final_target(actor_side, actor_slot, move_id, &attacker, m, target)
+            };
+            let Some(target) = picked else {
                 // A fainted ally left as the target: getMoveTargets finds
                 // none, `[notarget]` + `-fail` (sim/battle-actions.ts:427-431).
                 self.p_attr("[notarget]");
