@@ -9163,9 +9163,10 @@ self.trigger_emergency_exits();
                 }
                 self.primal_weather_end(side, actor_slot);
                 // switchIn runs the leaving mon's ability End
-                // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`).
+                // (sim/battle-actions.ts switchIn, `if (unfaintedActive)`), suppressed or not:
+                // singleEvent skips ignoringAbility for End (sim/battle.ts singleEvent).
                 #[cfg(feature = "ps-rng")]
-                if let Some(ab) = self.side(side).active_mon(actor_slot as usize).filter(|m| m.is_alive()).map(|m| m.effective_ability_id()) {
+                if let Some(ab) = self.side(side).active_mon(actor_slot as usize).filter(|m| m.is_alive()).map(current_ability) {
                     self.ps_weather_suppressor_ties(ab);
                 }
                 // cloudnine onEnd's WeatherChange, with its abilityState.ending set
@@ -32486,6 +32487,11 @@ self.trigger_emergency_exits();
                     }
                     // gastroacid onStart runs the ability's End (data/moves.ts).
                     self.primal_weather_end(opp, slot);
+                    // Cloud Nine's sorts every active for WeatherChange (data/abilities.ts).
+                    #[cfg(feature = "ps-rng")]
+                    if let Some(old) = self.side(opp).active_mon(slot as usize).map(current_ability) {
+                        self.ps_weather_suppressor_ties(old);
+                    }
                 }
             }
             data::move_id::DESTINYBOND => {
