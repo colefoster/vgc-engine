@@ -768,3 +768,207 @@ fn swallow_heals(b: &mut Battle, a: &Args) -> bool {
     b.remove_volatile(p, cn::STOCKPILE);
     done
 }
+
+// ---- Shell Side Arm, Shell Trap, Spiky Shield, Spotlight, Snatch, Sticky Web, Smack Down ----
+
+//= b472e8d3 move:shellsidearm.onPrepareHit
+pub fn shellsidearm_prepare(b: &mut Battle, a: &Args) -> Val {
+    if !b.is_ally(a.source, a.target) {
+        b.attr_last_move(match b.mc(a) {
+            Cat::Physical => "[anim] Shell Side Arm Physical",
+            _ => "[anim] Shell Side Arm Special",
+        });
+    }
+    Val::U
+}
+//= 93b14073 move:shellsidearm.onModifyMove
+/// `onModifyMove(move, pokemon, target)`
+pub fn shellsidearm_modify_move(b: &mut Battle, a: &Args) -> Val {
+    let (p, t) = (a.target, a.source);
+    if !is_poke(t) {
+        return Val::U;
+    }
+    let atk = b.get_stat(p, ATK, false, true);
+    let spa = b.get_stat(p, SPA, false, true);
+    let def = b.get_stat(t, DEF, false, true);
+    let spd = b.get_stat(t, SPD, false, true);
+    let n = (2.0 * b.p(p).level as f64 / 5.0 + 2.0).floor() * 90.0;
+    let physical = ((n * atk).floor() / def).floor() / 50.0;
+    let special = ((n * spa).floor() / spd).floor() / 50.0;
+    let (physical, special) = (physical.floor(), special.floor());
+    if physical > special || (physical == special && b.random_chance(1.0, 2)) {
+        let k = b.mm(a.fx.m);
+        k.cat = Cat::Physical;
+        k.flags |= mf::CONTACT;
+    }
+    Val::U
+}
+//= 3424aa74 move:shellsidearm.onHit
+//= 4eccfb66 move:shellsidearm.onAfterSubDamage
+pub fn shellsidearm_hit(b: &mut Battle, a: &Args) -> Val {
+    if !b.is_ally(a.source, a.target) {
+        let physical = b.mc(a) == Cat::Physical;
+        b.hint(if physical { "Physical Shell Side Arm" } else { "Special Shell Side Arm" }, false, NONE);
+    }
+    Val::U
+}
+//= 4654ec75 move:shelltrap.priorityChargeCallback
+pub fn shelltrap_priority_charge(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::SHELLTRAP, NONE, Fx::NONE);
+    Val::U
+}
+//= 58d6c615 move:shelltrap.onTryMove
+pub fn shelltrap_try_move(b: &mut Battle, a: &Args) -> Val {
+    if b.vol(a.target, cn::SHELLTRAP).is_some_and(|s| s.d[0] != 0) {
+        return Val::U;
+    }
+    b.attr_last_move("[still]");
+    add!(b, "|cant|{}|Shell Trap|Shell Trap", b.nm(a.target));
+    Val::Null
+}
+//= 724d47e9 condition:shelltrap.onStart
+/// `d[0]`: `gotHit`.
+pub fn shelltrap_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singleturn|{}|move: Shell Trap", b.nm(a.target));
+    Val::U
+}
+//= b4e3f879 condition:shelltrap.onHit
+pub fn shelltrap_hit(b: &mut Battle, a: &Args) -> Val {
+    if !b.is_ally(a.target, a.source) && b.mc(a) == Cat::Physical {
+        b.stm().d[0] = 1;
+        if let Some(i) = b.will_move(a.target) {
+            // `queue.prioritizeAction(action)`
+            let mut x = b.queue.remove(i);
+            x.source_effect = Eff::NONE;
+            x.order = 3;
+            b.queue.insert(0, x);
+        }
+    }
+    Val::U
+}
+fn spikes_hurt(b: &mut Battle, a: &Args) {
+    if b.makes_contact(a.fx.m, a.source) {
+        b.damage(b.base_maxhp(a.source) / 8.0, a.source, a.target, Fx::NONE);
+    }
+}
+//= b04b6a50 condition:spikyshield.onTryHit
+pub fn spikyshield_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let r = super::p::protect_try_hit(b, a);
+    if r == Val::NotFail {
+        spikes_hurt(b, a);
+    }
+    r
+}
+//= 37c1d5be condition:spikyshield.onHit
+pub fn spikyshield_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).z_or_max {
+        spikes_hurt(b, a);
+    }
+    Val::U
+}
+//= 1a70a5e5 move:spotlight.onTryHit
+pub fn spotlight_try_hit(b: &mut Battle, _: &Args) -> Val {
+    if b.per_half == 1 { Val::F } else { Val::U }
+}
+//= 5bcafa3d condition:spotlight.onStart
+pub fn spotlight_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singleturn|{}|move: Spotlight", b.nm(a.target));
+    Val::U
+}
+//= 50e57a2b condition:spotlight.onFoeRedirectTarget
+/// `onFoeRedirectTarget(target, source, source2, move)`: `a.target` is the user.
+pub fn spotlight_redirect(b: &mut Battle, a: &Args) -> Val {
+    let me = b.st().target;
+    if b.valid_target_loc(b.loc_of(a.target, me), a.target, b.m(a.fx.m).tg) { Val::P(me) } else { Val::U }
+}
+//= c7c8641b condition:snatch.onStart
+pub fn snatch_start(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-singleturn|{}|Snatch", b.nm(a.target));
+    Val::U
+}
+/// Takes the move: the snatcher, or `None` when it stays with its user.
+fn snatch(b: &mut Battle, a: &Args) -> Option<P> {
+    let by = b.st().source;
+    if b.is_sky_dropped(by) || a.fx.m == NOMV {
+        return None;
+    }
+    let k = b.m(a.fx.m);
+    if k.is(mp::IS_Z | mp::IS_MAX) || !k.flag(mf::SNATCH) || (b.gen_ >= 5 && k.source_effect.slug() == "snatch") {
+        return None;
+    }
+    b.remove_volatile(by, cn::SNATCH);
+    add!(b, "|-activate|{}|move: Snatch|[of] {}", b.nm(by), b.nm(a.target));
+    Some(by)
+}
+//= cc250f60 condition:snatch.onAnyPrepareHit
+/// `onAnyPrepareHit(source, target, move)`: `a.target` is the user.
+pub fn snatch_prepare(b: &mut Battle, a: &Args) -> Val {
+    let id = a.fx.e.id();
+    let Some(by) = snatch(b, a) else { return Val::U };
+    b.use_move_id(id, by, None, Fx::NONE);
+    Val::Null
+}
+//= 20d3edc7 condition:snatch.onAnyPrepareHit
+pub fn snatch_prepare_g4(b: &mut Battle, a: &Args) -> Val {
+    let id = a.fx.e.id();
+    let own = b.st().source_effect;
+    let Some(by) = snatch(b, a) else { return Val::U };
+    let extra = b.run_event(ev::DEDUCT_PP, a.target, by, Fx::of(own), Val::U).n0();
+    if extra > 0.0 {
+        b.deduct_pp(by, own.id(), extra as u8);
+    }
+    b.use_move_id(id, by, None, Fx::NONE);
+    Val::Null
+}
+//= 86bbbbbd condition:stickyweb.onSideStart
+pub fn stickyweb_start(b: &mut Battle, a: &Args) -> Val {
+    side_line(b, a, "-sidestart", "move: Sticky Web")
+}
+//= 2d3cc43f condition:stickyweb.onSwitchIn
+pub fn stickyweb_switch_in(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.is_grounded(p, false).truthy() || b.has_item(p, it::HEAVYDUTYBOOTS) {
+        return Val::U;
+    }
+    add!(b, "|-activate|{}|move: Sticky Web", b.nm(p));
+    let by = b.st().source;
+    let m = b.new_move(mv::STICKYWEB);
+    b.boost(Boosts::of(&[(SPE, -1)]), p, by, b.mfx(m), false, false);
+    Val::U
+}
+/// `pokemon.removeVolatile('fly') || pokemon.removeVolatile('bounce')`, and the move is off.
+fn knocked_down(b: &mut Battle, p: P) -> bool {
+    let down = b.remove_volatile(p, cn::FLY) || b.remove_volatile(p, cn::BOUNCE);
+    if down {
+        b.cancel_move(p);
+        b.remove_volatile(p, cn::TWOTURNMOVE);
+    }
+    down
+}
+//= 9b0531ae condition:smackdown.onStart
+pub fn smackdown_start(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let mut applies = b.has_type(p, ty::FLYING) || b.has_ability(p, ab::LEVITATE) || b.has_ability(p, ab::EELEVATE);
+    if b.has_item(p, it::IRONBALL) || b.has_vol(p, cn::INGRAIN) || b.field.pseudo.get(cn::GRAVITY).is_some() {
+        applies = false;
+    }
+    applies |= knocked_down(b, p);
+    for v in [cn::MAGNETRISE, cn::TELEKINESIS] {
+        if b.has_vol(p, v) {
+            applies = true;
+            b.delete_vol(p, v);
+        }
+    }
+    if !applies {
+        return Val::F;
+    }
+    add!(b, "|-start|{}|Smack Down", b.nm(p));
+    Val::U
+}
+//= d7247260 condition:smackdown.onRestart
+pub fn smackdown_restart(b: &mut Battle, a: &Args) -> Val {
+    if knocked_down(b, a.target) {
+        add!(b, "|-start|{}|Smack Down", b.nm(a.target));
+    }
+    Val::U
+}
