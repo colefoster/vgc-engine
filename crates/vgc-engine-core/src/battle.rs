@@ -13586,6 +13586,18 @@ self.trigger_emergency_exits();
             let is_ohko = matches!(move_id,
                 data::move_id::FISSURE | data::move_id::HORNDRILL
                     | data::move_id::GUILLOTINE | data::move_id::SHEERCOLD);
+            // Telepathy's onTryHit comes ahead of the type immunity and the accuracy these
+            // moves check here (data/abilities.ts telepathy, sim/battle-actions.ts trySpreadMoveHit).
+            if tside == actor_side && tslot != actor_slot
+                && !attacker_breaks_mold
+                && defender.effective_ability_id() == data::ability_id::TELEPATHY
+                && (is_ohko || crate::item::is_fixed_damage_move(move_id))
+                && !(m.blocked_by_protect && defender.protect_stops(m))
+            {
+                self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
+                pmon!(self, "-activate", tside, tslot, "|ability: Telepathy");
+                continue;
+            }
             if is_ohko {
                 // Protect's onTryHit (hitStepTryHitEvent) stops it before
                 // hitStepTypeImmunity and hitStepAccuracy's level check and
