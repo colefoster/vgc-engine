@@ -175,8 +175,12 @@ fn tox_residual(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 fn confusion_start(b: &mut Battle, a: &Args) -> Val {
-    let s = if a.fx.e == Eff::cn(cn::LOCKEDMOVE) { "|[fatigue]".into() } else { by_ability(b, a) };
-    add!(b, "|-start|{}|confusion{s}", b.nm(a.target));
+    if a.fx.e == Eff::cn(cn::LOCKEDMOVE) {
+        add!(b, "|-start|{}|confusion|[fatigue]", b.nm(a.target));
+    } else {
+        let s = by_ability(b, a);
+        add!(b, "|-start|{}|confusion{s}", b.nm(a.target));
+    }
     let min = if a.fx.e == Eff::mv(mv::AXEKICK) { 3 } else { 2 };
     b.stm().d[0] = b.prng.range(min, 6) as i16;
     Val::U
