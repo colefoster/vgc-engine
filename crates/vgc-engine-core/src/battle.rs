@@ -2039,7 +2039,9 @@ impl Battle {
     /// in Speed order.
     pub(crate) fn batch_balloons_end(&mut self, speed: &[(SideRef, u8)]) {
         for &(s, sl) in speed {
-            if self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0) {
+            if self.tera_shifted & (1u8 << (s as u8 * 2 + sl.min(1))) != 0
+                || self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0)
+            {
                 self.run_pending_hazards(s, sl);
                 if self.plog() {
                     self.p_air_balloon_early(s, sl);
