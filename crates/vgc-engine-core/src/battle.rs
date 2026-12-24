@@ -23112,7 +23112,8 @@ self.trigger_emergency_exits();
                 let ds = attacker.disabled_move_slot();
                 ds != 255 && ds != crate::pokemon::DISABLE_NO_SLOT && own_move(attacker, ds) == move_id
             } else {
-                attacker.disabled_move_slot() == move_slot && !borrowed_other
+                attacker.disabled_move_slot() == move_slot
+                    && (!borrowed_other || (attacker.disable_turns() > 0 && attacker.moves[3] == move_id && attacker.lockin_turns > 0))
             };
         if disabled {
             pmon!(self, "cant", actor_side, actor_slot, "|Disable|{}", m.name);
