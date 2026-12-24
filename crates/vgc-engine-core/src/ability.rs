@@ -950,7 +950,9 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.sync_weather_terrain_cache();
         battle.refresh_forecast_formes();
     }
-    if ability_id == data::ability_id::MIMICRY && battle.terrain != crate::terrain::Terrain::None {
+    // mimicry onStart is its onTerrainChange: with no terrain, a holder that got it by
+    // Skill Swap returns to its species' types (data/abilities.ts mimicry).
+    if ability_id == data::ability_id::MIMICRY {
         battle.apply_mimicry(side, slot);
     }
     // Forecast — a Castform switching into existing weather adopts the
