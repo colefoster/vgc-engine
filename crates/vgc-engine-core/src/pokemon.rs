@@ -447,7 +447,9 @@ pub enum VolatileKind {
     /// dropped when the source switches out, ignored once it has fainted.
     /// Payload: `side << 16 | team index` of the source.
     Trapped,
-    /// Power Trick (data/moves.ts powertrick): Atk and Def swapped in `stats`.
+    /// Power Trick (data/moves.ts powertrick): Atk and Def swapped in `stats`. Power
+    /// Shift does the same with a volatile of its own. Payload: 0 = Power Trick,
+    /// 1 = Power Shift, 2 = both (swapped back).
     PowerTrick,
     /// Lock-On (data/moves.ts lockon), duration 2. Payload: `side << 1 | slot`
     /// of the locked target.
@@ -457,9 +459,10 @@ pub enum VolatileKind {
     /// Uproar (data/moves.ts uproar condition), duration 3. Payload: remaining
     /// residuals. The move itself is locked through `lockin_turns`.
     Uproar,
-    /// Power Shift (data/moves.ts powershift): as Power Trick, its own volatile.
-    PowerShift,
 }
+
+/// `VolatileSet::present` has 64 bits: a new kind past that needs a wider mask.
+const _: () = assert!((VolatileKind::Uproar as u8) < 64);
 
 fn no_metronome_move() -> u16 {
     u16::MAX
