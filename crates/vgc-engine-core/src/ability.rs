@@ -633,7 +633,7 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
             continue;
         }
         // unnerve onStart returns once it has announced (abilityState.unnerved).
-        if m.effective_ability_id() == data::ability_id::UNNERVE && m.unnerved {
+        if unnerves(m.effective_ability_id()) && m.unnerved {
             continue;
         }
         on_start(battle, s, sl);
@@ -757,6 +757,16 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
     }
 }
 
+/// Unnerve, and As One's Unnerve half (data/abilities.ts asoneglastrier,
+/// asonespectrier `onFoeTryEatItem`).
+#[inline]
+pub(crate) fn unnerves(ability_id: u16) -> bool {
+    matches!(
+        ability_id,
+        data::ability_id::UNNERVE | data::ability_id::ASONEGLASTRIER | data::ability_id::ASONESPECTRIER
+    )
+}
+
 /// An ability's `onSwitchInPriority` (data/abilities.ts; the same in the
 /// Champions mod): the SwitchIn handler order before Speed. 0 for the rest.
 pub fn switch_in_priority(ability_id: u16) -> i8 {
@@ -846,7 +856,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // Announce-only onStart handlers (data/abilities.ts: Mold Breaker,
     // Pressure, Unnerve, the Ruin quartet, auras, ...).
-    if ability_id == data::ability_id::UNNERVE {
+    if unnerves(ability_id) {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.unnerved = true;
         }

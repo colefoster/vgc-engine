@@ -1324,7 +1324,12 @@ impl Battle {
             return;
         }
         for &(s, sl) in order {
-            if self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::UNNERVE) {
+            let ability = self.side(s).active_mon(sl as usize).filter(|m| m.is_alive()).map_or(u16::MAX, |m| m.effective_ability_id());
+            if crate::ability::unnerves(ability) {
+                // As One's onStart prints both names (data/abilities.ts asoneglastrier).
+                if ability != data::ability_id::UNNERVE {
+                    pmon!(self, "-ability", s, sl, "|As One");
+                }
                 pmon!(self, "-ability", s, sl, "|Unnerve");
                 if let Some(l) = self.protocol.log_mut() {
                     l.pre_announced |= 1 << (s as u8 * 2 + sl.min(1));
@@ -1795,7 +1800,7 @@ impl Battle {
     fn p_ability_announce_cold(&mut self, side: SideRef, slot: u8, ability: u16) {
         use data::ability_id as a;
         let bit = 1u8 << (side as u8 * 2 + slot.min(1));
-        if ability == a::UNNERVE
+        if crate::ability::unnerves(ability)
             && self.protocol.log_mut().is_some_and(|l| {
                 let was = l.pre_announced & bit != 0;
                 l.pre_announced &= !bit;
@@ -1803,6 +1808,10 @@ impl Battle {
             })
         {
             return;
+        }
+        if matches!(ability, a::ASONEGLASTRIER | a::ASONESPECTRIER) {
+            pmon!(self, "-ability", side, slot, "|As One");
+            pmon!(self, "-ability", side, slot, "|Unnerve");
         }
         let announce = matches!(
             ability,

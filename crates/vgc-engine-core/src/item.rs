@@ -37,7 +37,7 @@ pub fn foe_has_unnerve(battle: &Battle, side: SideRef) -> bool {
                 .side(opp)
                 .active_mon(s)
                 .is_some_and(|m| {
-                    m.is_alive() && m.effective_ability_id() == data::ability_id::UNNERVE
+                    m.is_alive() && crate::ability::unnerves(m.effective_ability_id())
                 })
     })
 }
@@ -152,7 +152,7 @@ pub fn type_resist_berry_fires(
         && (0..battle.format().active_count()).any(|s| {
             battle.spread_hit_before & (1 << (opp as u8 * 2 + s as u8)) != 0
                 && battle.unnerve_unstarted & (1 << (opp as u8 * 2 + s as u8)) == 0
-                && battle.side(opp).active_mon(s).is_some_and(|m| m.current_hp == 0 && m.effective_ability_id() == data::ability_id::UNNERVE)
+                && battle.side(opp).active_mon(s).is_some_and(|m| m.current_hp == 0 && crate::ability::unnerves(m.effective_ability_id()))
         })
     {
         return false;
