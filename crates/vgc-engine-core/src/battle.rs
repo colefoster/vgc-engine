@@ -14053,11 +14053,10 @@ self.trigger_emergency_exits();
             // any other holder on the field — including the defender's own
             // ally — still reduces its Def/SpD. ×0.75 once, no stacking.
             // See attacker-side notes above for the PS handler shape/cites.
-            // PR-LC5: single ruin scan per target-iter (was 2 scans). PS
-            // re-evaluates Ruin per target during spread moves (e.g. if a
-            // holder faints mid-loop), so the helper is called inside the
-            // per-target loop rather than hoisted to action setup.
-            let def_ruin = self.compute_ruin_flags();
+            // A spread move's damage is worked out for every target before any
+            // takes it, so a holder an earlier target's hit knocked out still
+            // counts (sim/battle-actions.ts getSpreadDamage, spreadMoveHit).
+            let def_ruin = off_ruin;
             if defender.effective_ability_id() != data::ability_id::SWORDOFRUIN
                 && def_ruin.sword
                 && reads_def
