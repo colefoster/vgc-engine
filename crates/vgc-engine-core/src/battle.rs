@@ -22932,6 +22932,14 @@ self.trigger_emergency_exits();
             self.ps_accuracy_boost_ties((us, usl), (ts, tsl), m);
         }
         if m.accuracy == 255 || self.status_sure_hit {
+            // The Accuracy event still runs, so Micle Berry's volatile goes
+            // (data/items.ts micleberry condition onSourceAccuracy).
+            if let Some((us, usl, ts, tsl)) = self.status_acc_pair.filter(|&(us, usl, ts, tsl)| (us, usl) != (ts, tsl)) {
+                let _ = (ts, tsl);
+                if self.side(us).active_mon(usl as usize).is_some_and(|a| a.micle_next_move) {
+                    crate::item::use_up_micle(self, us, usl);
+                }
+            }
             return true;
         }
         // The user's Lock-On on this target: lockon's onSourceAccuracy returns
