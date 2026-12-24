@@ -259,6 +259,9 @@ pub fn is_champions_mb_format(id: &str) -> bool {
 /// A custom game or hackmons format doesn't enforce legal abilities
 /// (`!ruleTable.has('obtainableabilities')`, sim/battle.ts getRequests).
 pub fn lacks_obtainable_abilities(id: &str) -> bool {
+    if id.contains("@@@") {
+        return crate::ps_formats::lookup(id).is_some_and(|f| !f.obtainable_abilities);
+    }
     let norm = id.to_ascii_lowercase().replace(['-', '_', ' '], "");
     norm.ends_with("customgame") || norm.contains("hackmons")
 }

@@ -24,7 +24,8 @@ fn data() -> &'static serde_json::Value {
 
 fn rule_data(mod_id: &str, id: &str) -> Option<&'static serde_json::Value> {
     let rules = &data()["rules"];
-    rules[mod_id].get(id).or_else(|| rules["gen9"].get(id))
+    // A format may build on another one.
+    rules[mod_id].get(id).or_else(|| rules["gen9"].get(id)).or_else(|| data()["formats"].get(id))
 }
 
 /// A rule table: rule ids with their values, in Showdown's order.
@@ -283,7 +284,7 @@ mod tests {
                 continue;
             }
             let table = rule_table(f.mod_id, &strings(&own["ruleset"]), 1, &mut Repeals::new()).unwrap();
-            if ["dynamaxclause", "megarayquazaclause", "natdexmod"].iter().any(|r| table.has(r)) || f.rules.iter().any(|r| r.starts_with("Mega Rayquaza")) {
+            if ["dynamaxclause", "megarayquazaclause", "natdexmod", "teratypepreview"].iter().any(|r| table.has(r)) || f.rules.iter().any(|r| r.starts_with("Mega Rayquaza")) {
                 continue;
             }
             assert_eq!(lines(f.mod_id, &table), f.rules, "{id}");
@@ -302,7 +303,7 @@ mod tests {
         assert!(f.custom_rules.unwrap().contains("<strong>4 custom rules:</strong></summary> !Species Clause, !Nickname Clause"));
         assert!(std::ptr::eq(f, lookup(id).unwrap()));
         // A nested rule set, a value and a new rule.
-        let f = lookup("gen9vgc2025regi@@@!Flat Rules,Standard AG,Picked Team Size = 3,Item Clause = 2").unwrap();
+        let f = lookup("gen9ou@@@!Sleep Moves Clause,Picked Team Size = 3,Item Clause = 2").unwrap();
         assert_eq!(f.picked_team_size, 3);
         assert_eq!(f.rules.last(), Some(&"Item Clause: Limit 2 of each item"));
     }

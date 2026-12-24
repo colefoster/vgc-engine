@@ -78,6 +78,11 @@ fn dex_name(t: Table, name: &str) -> Option<String> {
     }
 }
 
+/// Whether `id` is a species, item, ability, move or nature.
+pub(crate) fn is_dex_name(id: &str) -> bool {
+    [Table::Species, Table::Items, Table::Abilities, Table::Moves, Table::Natures].into_iter().any(|t| dex_name(t, id).is_some())
+}
+
 /// `Teams.unpackName` (sim/teams.ts:355-365).
 fn unpack_name(name: &str, t: Table) -> String {
     if name.is_empty() {

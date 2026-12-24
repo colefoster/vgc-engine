@@ -545,6 +545,9 @@ impl Battle {
         for r in pre.rules {
             self.p_push(format!("|rule|{r}"));
         }
+        if let Some(raw) = pre.custom_rules {
+            self.p_push(format!("|raw|{raw}"));
+        }
         if pre.team_preview {
             self.p_push("|clearpoke".to_string());
             let reveal = pre.rules.iter().any(|r| r.starts_with("Species Reveal Clause"));

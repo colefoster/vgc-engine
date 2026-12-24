@@ -51,6 +51,7 @@ mod accuracy;
 pub mod battle;
 mod battle_protocol;
 mod protocol_residual;
+pub mod ps_custom_rules;
 pub mod ps_formats;
 pub mod ps_json;
 pub mod ps_teams;

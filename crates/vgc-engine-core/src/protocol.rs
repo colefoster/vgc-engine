@@ -115,6 +115,8 @@ pub struct FormatPreamble {
     /// A `debug` format reports exact HP to everyone (`reportExactHP =
     /// !!format.debug`, sim/battle.ts:227; sim/pokemon.ts:2064).
     pub exact_hp: bool,
+    /// The `|raw|` text that lists custom rules, after the `|rule|` lines (sim/battle.ts:1993).
+    pub custom_rules: Option<&'static str>,
 }
 
 const CHAMPIONS_RULES: &[&str] = &[
@@ -135,6 +137,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: true,
             picked_team_size: 4,
             exact_hp: false,
+            custom_rules: None,
         },
         "gen9championsvgc2026regmb" | "regmb" => FormatPreamble {
             tier: "[Gen 9 Champions] VGC 2026 Reg M-B",
@@ -143,6 +146,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: true,
             picked_team_size: 4,
             exact_hp: false,
+            custom_rules: None,
         },
         "regmd" => format_preamble("gen9championsvgc2026regmd", doubles),
         // "[Gen 9] (Doubles) Custom Game" (config/formats.ts:149-156,
@@ -155,10 +159,12 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: false,
             picked_team_size: 0,
             exact_hp: true,
+            custom_rules: None,
         },
         // Every other gen 9 / Champions format PS knows (ps_formats.json).
-        other if crate::ps_formats::lookup(other).is_some() => {
-            let f = crate::ps_formats::lookup(other).expect("checked");
+        // As written: the custom rules after `@@@` are printed back.
+        _ if crate::ps_formats::lookup(format_id).is_some() => {
+            let f = crate::ps_formats::lookup(format_id).expect("checked");
             FormatPreamble {
                 tier: f.name,
                 rules: f.rules,
@@ -166,6 +172,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
                 open_team_sheets: f.open_team_sheets,
                 picked_team_size: f.picked_team_size,
                 exact_hp: f.debug,
+                custom_rules: f.custom_rules,
             }
         }
         _ => FormatPreamble {
@@ -175,6 +182,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: false,
             picked_team_size: 0,
             exact_hp: false,
+            custom_rules: None,
         },
     }
 }

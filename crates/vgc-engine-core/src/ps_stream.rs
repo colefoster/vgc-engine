@@ -394,7 +394,7 @@ impl BattleStream {
     fn start(&mut self, message: &str) -> Result<(), String> {
         let opts = Json::parse(message)?;
         let fid = opts.str_of("formatid");
-        let format = crate::ps_formats::lookup(fid).ok_or_else(|| format!("Unidentified format: {fid} (vgc-engine knows gen 9 and Champions formats)"))?;
+        let format = crate::ps_custom_rules::lookup(fid)?;
         self.seed = match opts.get("seed") {
             Some(Json::Str(s)) if !s.is_empty() => s.clone(),
             Some(Json::Arr(a)) if !a.is_empty() => a.iter().map(|v| match v {

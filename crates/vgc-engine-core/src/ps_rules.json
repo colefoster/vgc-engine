@@ -802,7 +802,10 @@
 				]
 			},
 			"teratypepreview": {
-				"name": "Tera Type Preview"
+				"name": "Tera Type Preview",
+				"play": [
+					"the battle asks for it"
+				]
 			},
 			"tiershiftmod": {
 				"name": "Tier Shift Mod",
@@ -877,7 +880,10 @@
 			},
 			"zmoveclause": {
 				"name": "Z-Move Clause",
-				"line": "|rule|Z-Move Clause: Z-Moves are banned"
+				"line": "|rule|Z-Move Clause: Z-Moves are banned",
+				"play": [
+					"the battle asks for it"
+				]
 			}
 		},
 		"gen9predlc": {},

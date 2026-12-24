@@ -50,6 +50,12 @@ function atStart(rule) {
 	return { lines, play };
 }
 
+for (const mod of MODS) {
+	const dex = Dex.mod(mod);
+	for (const id of Object.keys(dex.data.Rulesets)) {
+		for (const what of atStart(dex.formats.get(id)).play) if (what.startsWith('asks ')) asked.add(what.slice(5));
+	}
+}
 const rules = {};
 for (const mod of MODS) {
 	const dex = Dex.mod(mod);
