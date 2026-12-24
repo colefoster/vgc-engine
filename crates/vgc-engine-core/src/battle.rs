@@ -3111,7 +3111,7 @@ impl Battle {
                     // (sim/pokemon.ts clearVolatile, `this.transformed`), so
                     // a fainted Ditto's request shows its own moves and PP.
                     #[cfg(feature = "ps-rng")]
-                    if let Some(m) = self.side(side).active_mon(slot as usize).filter(|m| m.transform_base.is_some()) {
+                    if let Some(m) = self.side(side).active_mon(slot as usize).filter(|m| m.transform_base.is_some() || m.mimic.slot != 255) {
                         self.ps_fainted_transform_moves[side as usize][(slot as usize).min(1)] = m.moves;
                     }
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
