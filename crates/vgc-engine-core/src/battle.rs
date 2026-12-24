@@ -28241,7 +28241,7 @@ self.trigger_emergency_exits();
         // The abilities' handlers (subOrder 7) and the items' (8) by Speed, then subOrder.
         const FAMS29: [u8; 2] = [rf::ABIL29, rf::ITEM29];
         let few = self.res_group_few(&FAMS29, |m, fam| match fam {
-            rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH),
+            rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH | data::ability_id::OPPORTUNIST),
             _ => (m.item_id == data::item_id::WHITEHERB) | (m.item_id == data::item_id::MICLEBERRY) | m.micle_next_move,
         });
         let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS29));
@@ -28251,6 +28251,11 @@ self.trigger_emergency_exits();
             }
             self.p_res(29, 0, Some((side, slot)));
             if fam == rf::ABIL29 {
+                // Opportunist's own order-29 handler, sorted with these by Speed.
+                if self.boost_copy_pending() && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::OPPORTUNIST) {
+                    self.flush_foe_boost_copies();
+                    self.p_res(29, 0, Some((side, slot)));
+                }
                 self.shields_down_update(side, slot);
                 self.hunger_switch_update(side, slot);
             } else {
