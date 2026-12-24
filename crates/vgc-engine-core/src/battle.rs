@@ -33511,8 +33511,7 @@ self.trigger_emergency_exits();
                     self.ps_status_failed();
                     return;
                 }
-                let behind_sub = ts != actor_side
-                    && self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
+                let behind_sub = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
                 if behind_sub || !self.set_ability_by_move(ts, tslot, src) {
                     self.ps_status_failed();
                     return;
@@ -33541,8 +33540,7 @@ self.trigger_emergency_exits();
                     self.ps_status_failed();
                     return;
                 }
-                let behind_sub = ts != actor_side
-                    && self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
+                let behind_sub = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
                 if behind_sub || !self.set_ability_by_move(ts, tslot, data::ability_id::INSOMNIA) {
                     self.ps_status_failed();
                     return;
