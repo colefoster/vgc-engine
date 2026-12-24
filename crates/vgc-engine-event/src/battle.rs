@@ -189,8 +189,7 @@ pub struct Battle {
     pub field: Field,
     pub sides: [Side; SIDES],
     pub pokes: [Pokemon; MONS],
-    pub vols: [Vols; VOL_SETS],
-    pub vols_used: u8,
+    pub vols: Vols,
     pub queue: Queue,
     pub faint_queue: [FaintData; MONS],
     pub n_faint: u8,
@@ -348,8 +347,8 @@ impl Battle {
         }
     }
     pub fn put_vol(&mut self, p: P, s: EffectState) {
-        let ok = self.vol_set(p).insert(s);
-        self.fits(ok, "overflow: volatiles on one Pokemon");
+        let ok = self.vols.insert(p, s);
+        self.fits(ok, "overflow: volatiles");
         self.touch_poke(p);
     }
     pub fn put_pseudo(&mut self, s: EffectState) {
@@ -440,10 +439,8 @@ impl Battle {
                     add(&d.abilities[k.ability as usize]);
                     add(&d.items[k.item as usize].eff);
                     add(&d.species[k.base_species as usize].eff);
-                    if k.vols != NONE {
-                        for v in self.vols[k.vols as usize].list() {
-                            add(&d.conds[v.id as usize]);
-                        }
+                    for v in self.vols.list(p) {
+                        add(&d.conds[v.id as usize]);
                     }
                 }
                 self.poke_mask[at] = one;
@@ -460,10 +457,7 @@ impl Battle {
     }
 
     pub fn vols(&self, p: P) -> &[EffectState] {
-        match self.p(p).vols {
-            NONE => &[],
-            i => self.vols[i as usize].list(),
-        }
+        self.vols.list(p)
     }
     pub fn vol(&self, p: P, id: u16) -> Option<&EffectState> {
         self.vols(p).iter().find(|s| s.id == id)
@@ -472,37 +466,16 @@ impl Battle {
         self.vol(p, id).is_some()
     }
     pub fn vol_mut(&mut self, p: P, id: u16) -> Option<&mut EffectState> {
-        match self.p(p).vols {
-            NONE => None,
-            i => self.vols[i as usize].get_mut(id),
-        }
-    }
-    /// The volatile set of a Pokemon, given one if it has none.
-    pub fn vol_set(&mut self, p: P) -> &mut Vols {
-        if self.p(p).vols == NONE {
-            let i = (0..VOL_SETS as u8).find(|i| self.vols_used >> i & 1 == 0).unwrap_or_else(|| {
-                self.stop("overflow: volatile sets");
-                0
-            });
-            self.vols_used |= 1 << i;
-            self.vols[i as usize] = Vols::default();
-            self.pm(p).vols = i;
-        }
-        let i = self.p(p).vols as usize;
-        &mut self.vols[i]
+        self.vols.get_mut(p, id)
     }
     pub fn drop_vols(&mut self, p: P) {
-        let i = self.p(p).vols;
-        if i != NONE {
-            self.vols_used &= !(1 << i);
-            self.pm(p).vols = NONE;
+        if self.vols.clear(p) {
             self.touch_poke(p);
         }
     }
     /// `delete pokemon.volatiles[id]`.
     pub fn delete_vol(&mut self, p: P, id: u16) {
-        let i = self.p(p).vols;
-        if i != NONE && self.vols[i as usize].remove(id) {
+        if self.vols.remove(p, id) {
             self.touch_poke(p);
         }
     }
@@ -554,12 +527,10 @@ impl Battle {
     }
     pub fn lookup_mut(&mut self, r: StRef) -> &mut EffectState {
         let o = r.owner as usize;
-        let i = if r.loc == Loc::Vol { self.pokes[o].vols } else { NONE };
         let s = match r.loc {
             Loc::None | Loc::Format | Loc::Species => None,
             Loc::Status => Some(&mut self.pokes[o].status_state),
-            Loc::Vol if i == NONE => None,
-            Loc::Vol => self.vols[i as usize].get_mut(r.id),
+            Loc::Vol => self.vols.get_mut(r.owner, r.id),
             Loc::Ability => Some(&mut self.pokes[o].ability_state),
             Loc::Item => Some(&mut self.pokes[o].item_state),
             Loc::Slot => self.sides[o >> 1].slot_conds[o & 1].get_mut(r.id),

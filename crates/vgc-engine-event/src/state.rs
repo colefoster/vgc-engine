@@ -109,9 +109,83 @@ impl<const N: usize> Set<N> {
     }
 }
 
-pub type Vols = Set<16>;
-/// Volatile sets: one per active slot, and spares for a switch that copies them (Baton Pass).
-pub const VOL_SETS: usize = 6;
+/// Room for the volatiles of all Pokemon together. Showdown has no limit, and one Pokemon can have 17 in a legal game
+/// (tests/gate/limits.txt). For gens 1-8: at most 29 kinds last until something ends them, so 116 on four active Pokemon.
+/// The timed ones take a move each to keep up: four moves a turn hold up at most 26, and items, abilities and extra moves
+/// add at most 4 a Pokemon.
+pub const VOLS: usize = 160;
+/// The volatiles of every Pokemon, each one's together and in insertion order, with no gaps.
+#[derive(Clone, Copy, Debug)]
+pub struct Vols {
+    n: u8,
+    at: [u8; MONS],
+    len: [u8; MONS],
+    v: [EffectState; VOLS],
+}
+impl Default for Vols {
+    fn default() -> Self {
+        Vols { n: 0, at: [0; MONS], len: [0; MONS], v: [EffectState::default(); VOLS] }
+    }
+}
+impl Vols {
+    #[inline(always)]
+    pub fn list(&self, p: P) -> &[EffectState] {
+        let at = self.at[p as usize] as usize;
+        &self.v[at..at + self.len[p as usize] as usize]
+    }
+    pub fn get_mut(&mut self, p: P, id: u16) -> Option<&mut EffectState> {
+        let at = self.at[p as usize] as usize;
+        self.v[at..at + self.len[p as usize] as usize].iter_mut().find(|s| s.id == id)
+    }
+    /// False when there is no room; the caller reports it (`Battle::fits`).
+    #[must_use]
+    pub fn insert(&mut self, p: P, s: EffectState) -> bool {
+        if let Some(x) = self.get_mut(p, s.id) {
+            *x = s;
+            return true;
+        }
+        let (n, i) = (self.n as usize, p as usize);
+        if n == VOLS {
+            return false;
+        }
+        if self.len[i] == 0 {
+            self.at[i] = self.n;
+        }
+        let end = self.at[i] + self.len[i];
+        self.v.copy_within(end as usize..n, end as usize + 1);
+        self.v[end as usize] = s;
+        for q in (0..MONS).filter(|&q| q != i) {
+            self.at[q] += (self.len[q] > 0 && self.at[q] >= end) as u8;
+        }
+        self.len[i] += 1;
+        self.n += 1;
+        true
+    }
+    /// Takes out `count` entries of `p`'s from place `from` on.
+    fn cut(&mut self, p: P, from: usize, count: u8) {
+        self.v.copy_within(from + count as usize..self.n as usize, from);
+        for q in 0..MONS {
+            if self.len[q] > 0 && self.at[q] as usize > from {
+                self.at[q] -= count;
+            }
+        }
+        self.len[p as usize] -= count;
+        self.n -= count;
+    }
+    pub fn remove(&mut self, p: P, id: u16) -> bool {
+        let Some(i) = self.list(p).iter().position(|s| s.id == id) else { return false };
+        self.cut(p, self.at[p as usize] as usize + i, 1);
+        true
+    }
+    /// False when there were none.
+    pub fn clear(&mut self, p: P) -> bool {
+        let n = self.len[p as usize];
+        if n > 0 {
+            self.cut(p, self.at[p as usize] as usize, n);
+        }
+        n > 0
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MoveSlot {
@@ -210,8 +284,6 @@ pub struct Pokemon {
     pub status_state: EffectState,
     pub ability_state: EffectState,
     pub item_state: EffectState,
-    /// Index into the battle's volatile sets, or `NONE`.
-    pub vols: u8,
     pub switch_flag: u16,
     pub last_move: u16,
     /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.

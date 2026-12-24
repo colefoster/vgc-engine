@@ -14,7 +14,7 @@ const JOBS = +val('--jobs', 8);
 const ROWS = val('--rows', [1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}singles`, ...(g > 2 ? [`gen${g}doubles`] : [])]).join(',')).split(',');
 /** What the core allows. */
 const LIMITS = {
-	'volatiles on one Pokemon': 16, 'active Pokemon with volatiles, both sides': 6, 'conditions on one side': 16, 'conditions on one slot': 5,
+	'volatiles, both sides': 160, 'conditions on one side': 16, 'conditions on one slot': 5,
 	'field conditions': 9, 'action queue': 16, 'handlers of one event': 48, 'handlers of one field event': 96, 'moves in use at once': 8,
 	'live secondaries of one move': 3, 'choices of one side': 6, 'attackers of one Pokemon': 12,
 };
@@ -53,15 +53,15 @@ if (!process.send) {
 	const recorder = {
 		watch(battle) {
 			const look = () => {
-				let mons = 0;
+				let all = 0;
 				for (const p of battle.getAllPokemon()) {
 					const n = Object.keys(p.volatiles).length;
-					if (n) mons++;
+					all += n;
 					see('volatiles on one Pokemon', n, keys(p.volatiles));
 					// One entry a source with a damage number and one without: see Battle::got_attacked.
 					see('attackers of one Pokemon', new Set(p.attackedBy.map(a => `${a.source} ${typeof a.damageValue}`)).size);
 				}
-				see('active Pokemon with volatiles, both sides', mons);
+				see('volatiles, both sides', all);
 				for (const s of battle.sides) {
 					see('conditions on one side', Object.keys(s.sideConditions).length, keys(s.sideConditions));
 					for (const c of s.slotConditions) see('conditions on one slot', Object.keys(c).length, keys(c));

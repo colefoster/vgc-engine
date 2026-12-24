@@ -138,8 +138,7 @@ The game ends with an error that the scorer's triage counts by name:
 
 | Buffer | Most seen | Limit |
 |---|---|---|
-| volatiles on one Pokemon | 5 | 16 |
-| Pokemon with volatiles at once | 4 | 6 |
+| volatiles on one Pokemon | 5 | 17 in a legal game (`limits.cjs`); all Pokemon share 160 |
 | conditions on one side | 3 | 16 |
 | conditions on one slot | 2 | 5 (all that exist) |
 | field conditions | 3 | 9 (all that exist) |
