@@ -10248,6 +10248,7 @@ self.trigger_emergency_exits();
             .is_some_and(|m| {
                 m.is_alive()
                     && m.effective_ability_id() == data::ability_id::FORECAST
+                    && m.transform_base.is_none()
                     && m.species().slug.starts_with("castform")
             });
         if !is_forecast_castform {
