@@ -2410,6 +2410,8 @@ impl Battle {
             }
             match m.minior_core_species() {
                 Some(core) => core,
+                // A set that names Minior-Meteor "returns" to it, line and all.
+                None if m.set_species_id == MINIORMETEOR => MINIORMETEOR,
                 None => return,
             }
         };
