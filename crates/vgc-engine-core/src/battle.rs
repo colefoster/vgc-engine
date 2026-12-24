@@ -24686,7 +24686,7 @@ self.trigger_emergency_exits();
     }
 
     /// Magic Bounce detection — PS `data/abilities.ts:2392` onTryHit.
-    /// Returns the (side, slot) of an opposing Magic Bounce holder that
+    /// Returns the (side, slot) of the Magic Bounce holder that
     /// will reflect a reflectable status move cast by `actor_side`, or
     /// `None` if the move resolves normally.
     ///
@@ -24694,12 +24694,12 @@ self.trigger_emergency_exits();
     /// semi-invulnerable, and is the mon the move would target, and the
     /// caster has no Mold Breaker (the ability is `breakable`). The
     /// `target === source` and `move.hasBounced` guards can't fire here —
-    /// the caster and bouncer are on opposite sides, and a bounced copy is
+    /// no reflectable move is aimed at its user, and a bounced copy is
     /// re-dispatched via `resolve_status_move_inner` (which has no bounce
     /// hook).
     ///
-    ///   * Single-target opposing moves (codes 0 / 4 / 10) bounce only when
-    ///     the specific resolved target slot holds Magic Bounce.
+    ///   * Single-target moves (codes 0 / 4 / 10) bounce only when the
+    ///     specific resolved target, a foe or an ally, holds Magic Bounce.
     ///   * Side-targeted reflectable moves (foeSide hazards, code 11 —
     ///     Stealth Rock / Toxic Spikes / Spikes) bounce when ANY alive foe
     ///     active holds Magic Bounce; the one with the highest Speed stat
@@ -24725,8 +24725,8 @@ self.trigger_emergency_exits();
         // A protected holder blocks the move first: Protect's onTryHit runs
         // at priority 3, Magic Bounce's at 1 (data/moves.ts protect,
         // data/abilities.ts magicbounce).
-        let eligible = |slot: u8| -> bool {
-            self.side(opp).active_mon(slot as usize).is_some_and(|t| {
+        let eligible = |side: SideRef, slot: u8| -> bool {
+            self.side(side).active_mon(slot as usize).is_some_and(|t| {
                 t.is_alive()
                     && t.semi_invuln == 0
                     && !(m.blocked_by_protect && t.protect_stops(m))
@@ -24734,18 +24734,13 @@ self.trigger_emergency_exits();
             })
         };
         match m.target {
-            // Single-target opposing: only the resolved target slot bounces.
+            // Single target: only that mon bounces it, an ally too.
             0 | 4 | 10 => {
-                let tslot = match target {
-                    Some(t) if t.side == opp => t.slot,
-                    Some(_) => return None,
-                    None => self.resolve_status_target(opp)?.1,
+                let (side, slot) = match target {
+                    Some(t) => (t.side, t.slot),
+                    None => self.resolve_status_target(opp)?,
                 };
-                if eligible(tslot) {
-                    Some((opp, tslot))
-                } else {
-                    None
-                }
+                eligible(side, slot).then_some((side, slot))
             }
             // foeSide hazards: TryHitSide runs on `foes(true)[0]`, so onAllyTryHitSide
             // asks whether the foe in slot 0 is semi-invulnerable, not the holder. The
