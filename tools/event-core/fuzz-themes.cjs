@@ -18,7 +18,8 @@ teams.randomTeam = (row, pool, rng) => {
 	const { dex } = row;
 	const has = (kind, l) => list(l).map(x => dex[kind].get(x)).filter(x => x.exists && x.gen <= row.gen && x.isNonstandard !== 'Future').map(x => x.name);
 	const [species, moves, abilities, items] = [has('species', theme.species), has('moves', theme.moves), has('abilities', theme.abilities), has('items', theme.items)];
-	const n = theme.size || 4;
+	// Showdown crashes on a side of one in doubles, which its validator refuses.
+	const n = Math.max(theme.size || 4, row.rules.minTeamSize || 1);
 	return Array.from({ length: n }, () => {
 		const s = dex.species.get(rng.pick(species));
 		const own = Object.entries(s.abilities).filter(([k]) => k !== 'H' || row.gen > 4).map(x => x[1]);
