@@ -634,6 +634,10 @@ impl Battle {
         }
         if is_poke(holder) {
             h.speed = self.p(holder).speed;
+            if eff == Eff::ab(ab::MAGICBOUNCE) && e == ev::TRY_HIT_SIDE && pr == pre::ALLY {
+                // `getStat('spe', true, true)`.
+                h.speed = self.p(holder).stored[SPE] as f32;
+            }
             if e == ev::SWITCH_IN {
                 let n = self.per_half * 2;
                 let at = self.speed_order[..n as usize].iter().position(|&x| x == self.field_position(holder)).map_or(-1.0, |i| i as f32);
