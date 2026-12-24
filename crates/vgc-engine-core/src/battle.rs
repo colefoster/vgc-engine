@@ -27764,7 +27764,7 @@ self.trigger_emergency_exits();
                         if !self.side(side).active_mon(slot).is_some_and(|m| {
                             matches!(m.effective_ability_id(), data::ability_id::SANDFORCE | data::ability_id::SANDRUSH
                                 | data::ability_id::SANDVEIL | data::ability_id::OVERCOAT)
-                                || m.item_id == data::item_id::SAFETYGOGGLES
+                                || m.effective_item_id() == data::item_id::SAFETYGOGGLES
                                 || matches!(m.semi_invuln, 1 | 2)
                         }) {
                             self.ps_damage_event((side, slot as u8));
@@ -27788,7 +27788,7 @@ self.trigger_emergency_exits();
                                 if matches!(m.effective_ability_id(),
                                     data::ability_id::SANDFORCE | data::ability_id::SANDRUSH
                                         | data::ability_id::SANDVEIL | data::ability_id::OVERCOAT)
-                                    || m.item_id == data::item_id::SAFETYGOGGLES
+                                    || m.effective_item_id() == data::item_id::SAFETYGOGGLES
                                     || matches!(m.semi_invuln, 1 | 2)
                                 {
                                     true
