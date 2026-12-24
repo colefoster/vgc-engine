@@ -2220,7 +2220,7 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
         match battle.effective_weather() {
             crate::weather::Weather::Rain => {
                 let mut healed = false;
-                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize).filter(|m| !m.is_heal_blocked()) {
                     let heal = (m.stats.hp / 8).max(1);
                     healed = m.current_hp < m.stats.hp;
                     m.current_hp = m.current_hp.saturating_add(heal).min(m.stats.hp);
