@@ -896,8 +896,10 @@ pub struct Battle {
     pub(crate) ally_switch_pending: Option<SideRef>,
     /// An active's ability changed since the last action's Update: a Trace still
     /// seeking may now find one to copy.
+    #[serde(default)]
     ability_restamped: bool,
     /// Magician took the item its user now holds during this move.
+    #[serde(skip)]
     magician_stole: bool,
     /// Per acting slot `[side][slot]`: the team index of the Pokémon that
     /// stood at the move's chosen location when the turn was committed (the

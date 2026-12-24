@@ -277,6 +277,8 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("fainted_last_turn", serde_json::json!([false, false])),
                     ("fainted_seen", serde_json::json!([0, 0])),
                     ("retaliate_possible", serde_json::Value::Null),
+                    ("ability_restamped", serde_json::json!(false)),
+                    ("mega_late_stall", serde_json::json!([[false, false], [false, false]])),
                 ] {
                     if battle[key] == rest {
                         battle.as_object_mut().unwrap().remove(key);
