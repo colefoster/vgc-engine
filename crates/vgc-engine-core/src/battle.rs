@@ -22687,7 +22687,7 @@ self.trigger_emergency_exits();
                 // `self` runs in the first hit's selfDrops (sim/battle-actions.ts).
                 self.p_set_hit(0);
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
-                pmon!(self, "-mustrecharge", actor_side, actor_slot);
+                self.p_must_recharge(actor_side, actor_slot);
                 self.p_set_hit(255);
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
             }

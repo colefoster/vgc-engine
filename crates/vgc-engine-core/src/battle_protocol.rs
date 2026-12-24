@@ -284,6 +284,21 @@ impl Battle {
         self.p_push(format!("|-end|{id}|Illusion"));
     }
 
+    /// `-mustrecharge` in selfDrops, before the DamagingHit that can end the user's
+    /// Illusion (Mummy): the name is the one its `|move|` line gave.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn p_must_recharge(&mut self, side: SideRef, slot: u8) {
+        let tag = slot_tag(side, slot);
+        let tag = std::str::from_utf8(&tag).unwrap_or("p1a");
+        let named = self.protocol.log().and_then(|l| {
+            let id = l.lines.get(l.last_move_line?)?.strip_prefix("|move|")?.split('|').next()?;
+            id.starts_with(tag).then(|| id.to_string())
+        });
+        let id = named.unwrap_or_else(|| self.p_ident(side, slot));
+        self.p_push(format!("|-mustrecharge|{id}"));
+    }
+
     /// `|tag|<ident>{rest}` for the mon in active `slot`.
     #[inline(always)]
     pub(crate) fn p_mon(&mut self, tag: &str, side: SideRef, slot: u8, rest: &str) {
