@@ -297,6 +297,9 @@ pub fn effective_speed(
     // chainModify(2) in Electric Terrain (no grounding check).
     let surge_double = ability == data::ability_id::SURGESURFER
         && matches!(terrain, crate::terrain::Terrain::Electric);
+    // effectiveWeather() is '' for a Utility Umbrella holder in sun or rain
+    // (sim/pokemon.ts effectiveWeather; data/abilities.ts chlorophyll, swiftswim).
+    let weather_double = weather_double && crate::damage::weather_for_holder(weather, mon) == weather;
     if weather_double || surge_double {
         chain(8192);
     }
