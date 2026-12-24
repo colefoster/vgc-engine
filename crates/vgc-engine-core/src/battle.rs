@@ -502,6 +502,14 @@ pub struct Battle {
     /// while an earlier one's Eject Pack or Emergency Exit asks for a replacement.
     #[serde(skip)]
     pub(crate) queued_switch_ins: [u8; 2],
+    /// The user of the move being resolved was a Grass type before Protean retyped it:
+    /// RedirectTarget comes before PrepareHit (sim/battle-actions.ts useMoveInner).
+    #[serde(skip)]
+    pub(crate) grass_before_protean: Option<bool>,
+    /// Slots (`1 << side * 2 + slot`) whose Mycelium Might gave this turn's action its
+    /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
+    #[serde(skip)]
+    pub(crate) mycelium_slow: u8,
     /// The Yawn whose sleep is being set came from a foe.
     #[serde(skip)]
     pub(crate) yawn_from_foe: bool,
@@ -1453,6 +1461,8 @@ impl Battle {
             sleep_clause_mod: false,
             endless: Default::default(),
             queued_switch_ins: [0; 2],
+            grass_before_protean: None,
+            mycelium_slow: 0,
             yawn_from_foe: false,
             ally_targets: false,
             defer_white_herb: false,
@@ -7608,6 +7618,15 @@ self.trigger_emergency_exits();
         #[cfg(not(feature = "ps-rng"))]
         let ps = false;
         self.quick_frac = Some([[false; 2]; 2]);
+        self.grass_before_protean = None;
+        self.mycelium_slow = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count() as u8 {
+                if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT) {
+                    self.mycelium_slow |= 1 << (side as u8 * 2 + slot.min(1));
+                }
+            }
+        }
         self.last_success_move = u16::MAX;
         if self.retaliate_possible != Some(false) {
             self.note_fainted_last_turn();
@@ -12722,7 +12741,7 @@ self.trigger_emergency_exits();
                 4 | 6 | 13 => !foe_up,
                 5 => !foe_up && !ally_up,
                 // A fallen partner stays the target (sim/pokemon.ts getMoveTargets).
-                0 | 10 if m.category != 2 && target.is_some_and(|t| t.side == actor_side && t.slot != actor_slot) => !ally_up,
+                0 | 10 if target.is_some_and(|t| t.side == actor_side && t.slot != actor_slot) => !ally_up,
                 0 | 10 => !foe_up,
                 _ => false,
             }
@@ -12732,7 +12751,12 @@ self.trigger_emergency_exits();
             self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
             return;
         }
+        self.grass_before_protean = None;
         if !is_stall_prepare_hit_move(move_id) && !ally_down && !foes_down {
+            let grass = {
+                let (types, n) = attacker.effective_types();
+                types[..n as usize].contains(&4)
+            };
             if let Some(t) = self.protean_prepare_hit(actor_side, actor_slot, move_id, &attacker) {
                 // Refresh the attacker SNAPSHOT (cloned at the top of this
                 // fn, before this retype) so the damage calc sees the new
@@ -12740,6 +12764,7 @@ self.trigger_emergency_exits();
                 // Protean/Libero — PS `onPrepareHit` retypes before the move
                 // resolves. Same snapshot-refresh idiom as Stance Change
                 // above. Without this the STAB check reads the stale clone.
+                self.grass_before_protean = Some(grass);
                 attacker.set_type_override(t, None);
             }
         }
@@ -20821,7 +20846,7 @@ self.trigger_emergency_exits();
                 let powder_immune = {
                     // runStatusImmunity('powder') reads the live typing (sim/pokemon.ts).
                     let (types, nt) = attacker.effective_types();
-                    let grass_attacker = types[..nt as usize].contains(&4);
+                    let grass_attacker = self.grass_before_protean.unwrap_or(types[..nt as usize].contains(&4));
                     grass_attacker
                         || attacker.item_id == data::item_id::SAFETYGOGGLES
                         || attacker.effective_ability_id() == data::ability_id::OVERCOAT
