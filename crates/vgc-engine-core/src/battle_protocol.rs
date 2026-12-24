@@ -1463,7 +1463,8 @@ impl Battle {
             }
             // A switch-out sets beingCalledBack, which skips the line
             // (sim/battle-actions.ts switchIn).
-            data::ability_id::SUPREMEOVERLORD if fainting => {
+            // A suppressed one too: singleEvent('End') doesn't ask ignoringAbility.
+            _ if fainting && crate::ability::current_ability(m) == data::ability_id::SUPREMEOVERLORD => {
                 // No line without fallen allies (data/abilities.ts supremeoverlord
                 // onEnd, PS d39cea805).
                 let n = m.supreme_overlord_fallen;
