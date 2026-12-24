@@ -59,6 +59,10 @@ pub fn softsand_base_power(b: &mut Battle, a: &Args) -> Val {
 pub fn spelltag_base_power(b: &mut Battle, a: &Args) -> Val {
     typed_item(b, a, ty::GHOST)
 }
+//= 3ffa40a7 item:steelgem.onSourceTryPrimaryHit
+pub fn steelgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::STEEL)
+}
 //= e7eba665 item:sharpbeak.onModifyAtk
 pub fn sharpbeak_modify_atk(b: &mut Battle, a: &Args) -> Val {
     typed_item_g3(b, a, ty::FLYING)

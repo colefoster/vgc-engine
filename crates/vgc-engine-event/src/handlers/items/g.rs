@@ -11,6 +11,18 @@ pub fn goldberry_eat(b: &mut Battle, _: &Args) -> Val {
     b.heal_t(30.0);
     Val::U
 }
+//= 735b0837 item:ghostgem.onSourceTryPrimaryHit
+pub fn ghostgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::GHOST)
+}
+//= 8fdbbec8 item:grassgem.onSourceTryPrimaryHit
+pub fn grassgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::PLEDGECOMBO) { Val::U } else { use_gem(b, a, ty::GRASS) }
+}
+//= d951fb3f item:groundgem.onSourceTryPrimaryHit
+pub fn groundgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::GROUND)
+}
 //= 216dba73 item:griseouscore.onBasePower item:griseousorb.onBasePower
 pub fn griseousorb_base_power(b: &mut Battle, a: &Args) -> Val {
     if base_num(b, a.target) == 487 { orb_power(b, a, [ty::GHOST, ty::DRAGON]) } else { Val::U }

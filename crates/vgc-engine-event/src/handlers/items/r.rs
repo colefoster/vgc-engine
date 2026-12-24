@@ -23,6 +23,10 @@ pub fn redorb_switch_in(b: &mut Battle, a: &Args) -> Val {
 pub fn redorb_take_item(b: &mut Battle, a: &Args) -> Val {
     Val::b(b.base_base(a.target) != sp::GROUDON)
 }
+//= bcf8c8b0 item:rockgem.onSourceTryPrimaryHit
+pub fn rockgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::ROCK)
+}
 //= 376f1ba9 item:rockincense.onBasePower item:stoneplate.onBasePower
 pub fn rockincense_base_power(b: &mut Battle, a: &Args) -> Val {
     typed_item(b, a, ty::ROCK)

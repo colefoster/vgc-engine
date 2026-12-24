@@ -16,3 +16,7 @@ pub fn expertbelt_modify_damage(b: &mut Battle, a: &Args) -> Val {
 pub fn earthplate_base_power(b: &mut Battle, a: &Args) -> Val {
     typed_item(b, a, ty::GROUND)
 }
+//= 50a944bd item:electricgem.onSourceTryPrimaryHit
+pub fn electricgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::PLEDGECOMBO) { Val::U } else { use_gem(b, a, ty::ELECTRIC) }
+}

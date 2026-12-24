@@ -26,6 +26,14 @@ pub fn persimberry_eat(b: &mut Battle, a: &Args) -> Val {
 pub fn poisonbarb_base_power(b: &mut Battle, a: &Args) -> Val {
     typed_item(b, a, ty::POISON)
 }
+//= c863a0c7 item:poisongem.onSourceTryPrimaryHit
+pub fn poisongem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::POISON)
+}
+//= ac161268 item:psychicgem.onSourceTryPrimaryHit
+pub fn psychicgem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::PSYCHIC)
+}
 //= 96af3034 item:poisonbarb.onModifyAtk
 pub fn poisonbarb_modify_atk(b: &mut Battle, a: &Args) -> Val {
     typed_item_g3(b, a, ty::POISON)

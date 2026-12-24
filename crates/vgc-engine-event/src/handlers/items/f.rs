@@ -50,3 +50,19 @@ pub fn focusband_damage_g2(b: &mut Battle, a: &Args) -> Val {
 pub fn fairyfeather_base_power(b: &mut Battle, a: &Args) -> Val {
     typed_item(b, a, ty::FAIRY)
 }
+//= 5c15da97 item:fairygem.onSourceTryPrimaryHit
+pub fn fairygem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::FAIRY)
+}
+//= fadb5825 item:fightinggem.onSourceTryPrimaryHit
+pub fn fightinggem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::FIGHTING)
+}
+//= 9aaa6e08 item:firegem.onSourceTryPrimaryHit
+pub fn firegem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::PLEDGECOMBO) { Val::U } else { use_gem(b, a, ty::FIRE) }
+}
+//= 0cddd808 item:flyinggem.onSourceTryPrimaryHit
+pub fn flyinggem_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
+    use_gem(b, a, ty::FLYING)
+}
