@@ -19148,7 +19148,10 @@ self.trigger_emergency_exits();
             if let Some(a) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize) {
                 // Immunity was settled before the hit loop: a Scrappy user Mummy has just
                 // changed still hits a Ghost (sim/battle-actions.ts hitStepTypeImmunity).
-                if !matches!(ctx.attacker.effective_ability_id(), data::ability_id::SCRAPPY | data::ability_id::MINDSEYE) {
+                if !matches!(
+                    ctx.attacker.effective_ability_id(),
+                    data::ability_id::SCRAPPY | data::ability_id::MINDSEYE
+                ) {
                     ctx.attacker.ability_override = a.ability_override;
                     ctx.attacker.sync_ability();
                 }
