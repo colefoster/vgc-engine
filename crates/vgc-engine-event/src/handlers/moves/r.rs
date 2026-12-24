@@ -47,8 +47,11 @@ pub fn roost_start(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= 11ff2b20 condition:roost.onType
-pub fn roost_type(_: &mut Battle, a: &Args) -> Val {
-    if let Val::Ty(t) = a.relay { Val::Ty(t.without(ty::FLYING)) } else { Val::U }
+/// `d`: typeWas, for Transform.
+pub fn roost_type(b: &mut Battle, a: &Args) -> Val {
+    let Val::Ty(t) = a.relay else { return Val::U };
+    b.stm().d = t.to_d();
+    Val::Ty(t.without(ty::FLYING))
 }
 //= a646fa03 condition:reflect.onSideStart
 pub fn reflect_start(b: &mut Battle, a: &Args) -> Val {

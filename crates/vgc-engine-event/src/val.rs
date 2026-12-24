@@ -232,6 +232,15 @@ impl Types {
     pub fn has(&self, x: u8) -> bool {
         self.list().contains(&x)
     }
+    /// For a state's numbers (Roost's `typeWas`).
+    pub fn to_d(&self) -> [i16; 4] {
+        std::array::from_fn(|i| self.list().get(i).map_or(-1, |&t| t as i16))
+    }
+    pub fn from_d(d: [i16; 4]) -> Types {
+        let mut t = Types::default();
+        d.iter().filter(|&&x| x >= 0).for_each(|&x| t.push(x as u8));
+        t
+    }
     /// `types.join('/')`.
     pub fn join(&self) -> String {
         self.list().iter().map(|&t| ty::NAMES[t as usize]).collect::<Vec<_>>().join("/")
@@ -262,13 +271,19 @@ impl PartialEq for Sec {
 }
 impl Secs {
     pub fn list(&self) -> &[Sec] {
-        &self.e[..self.n as usize]
+        &self.e[..self.e.len().min(self.n as usize)]
     }
     /// `secondaries.push({chance, ...})`. What it does lives in a `static` (King's Rock) or in the data. No move of gens
-    /// 1-8 has more than 2 of its own, and at most two effects add one.
+    /// 1-8 has more than 2 of its own, and at most two effects add one. One too many is left out and counted, and
+    /// `run_move_effects` ends the battle.
     pub fn push(&mut self, fx: &'static HitFx, chance: u16) {
-        self.e[self.n as usize] = Sec { fx: Some(fx), chance };
+        if let Some(e) = self.e.get_mut(self.n as usize) {
+            *e = Sec { fx: Some(fx), chance };
+        }
         self.n += 1;
+    }
+    pub fn overflowed(&self) -> bool {
+        self.n as usize > self.e.len()
     }
     /// `secondaries.filter(f)`.
     pub fn retain(&mut self, f: impl Fn(&'static HitFx) -> bool) {

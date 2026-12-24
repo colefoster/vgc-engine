@@ -1098,6 +1098,9 @@ impl Battle {
         }
         if data.is_none() {
             if let Some(l) = self.m(m).secs {
+                if l.overflowed() {
+                    self.stop("overflow: secondaries of a move");
+                }
                 self.secondaries(targets, p, m, l, is_self);
             }
         }

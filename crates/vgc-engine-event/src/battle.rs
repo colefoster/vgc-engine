@@ -521,6 +521,12 @@ impl Battle {
         if e == ev::SWITCH_IN && pr == pre::ON && is_poke(holder) && call.is_none() && matches!(d.et, Et::Ability | Et::Item) && !d.has(e, pre::ANY) {
             call = d.find(ev::START, pre::ON).filter(|h| h.callable());
         }
+        // Gen 3: weather abilities, on turn 0 only. Later `switchIn` has already run them.
+        if self.gen_ == 3 && e == ev::SWITCH_IN && pr == pre::ON && is_poke(holder) && d.et == Et::Ability {
+            if let Some(h) = d.find(ev::AFTER_ENTRY_HAZARD, pre::ON) {
+                call = (self.turn == 0).then_some(h);
+            }
+        }
         if call.is_none() && !by_duration {
             return;
         }
