@@ -12184,7 +12184,12 @@ self.trigger_emergency_exits();
             let (ts, tsl) = targets[0];
             let other = (ts, tsl ^ 1);
             let valid = (other.0, other.1) != (actor_side, actor_slot)
-                && self.side(other.0).active_mon(other.1 as usize).is_some_and(|d| d.is_alive());
+                && self.side(other.0).active_mon(other.1 as usize).is_some_and(|d| d.is_alive())
+                // A Follow Me or Rage Powder user that drew the move takes both hits
+                // (data/moves.ts followme onFoeRedirectTarget: smartTarget = false).
+                && !(ts != actor_side && self.side(ts).active_mon(tsl as usize).is_some_and(|d| {
+                    d.redirecting_this_turn() && !(d.redirecting_is_powder() && self.target_is_powder_immune(actor_side, actor_slot))
+                }));
             if valid {
                 let mut buf = TargetBuf::new();
                 for t in [targets[0], other, targets[0], other] {
@@ -12756,8 +12761,14 @@ self.trigger_emergency_exits();
             } else {
                 targets.iter().take(ti).fold(0u8, |m, &(s, sl)| m | 1 << (s as u8 * 2 + sl.min(1)))
             };
-            if darts_phase[ti] == 2 && !darts_pass[ti - 2] {
-                continue;
+            if darts_phase[ti] == 2 {
+                if !darts_pass[ti - 2] {
+                    continue;
+                }
+                // Each dart runs its own getDamage: the first one's Spicy Spray burned the user.
+                if let Some(live) = self.side(actor_side).active_mon(actor_slot as usize) {
+                    attacker.status = live.status;
+                }
             }
             // A Stellar boost an earlier target's hit used up: the type is in
             // stellarBoostedTypes now, so no 60 BP floor for this target, but
