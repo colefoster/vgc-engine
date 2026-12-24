@@ -7711,6 +7711,8 @@ self.trigger_emergency_exits();
         // (sim/battle.ts:2917-2924).
         let replaced = |b: &Self, a: &ScheduledAction| {
             b.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
+                // Gravity's cancelMove (data/moves.ts gravity).
+                || b.pursuit_consumed[a.side as usize][(a.actor_slot as usize).min(1)]
                 || b.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.commanding)
         };
         let next_is_move = rest.iter().find(|a| !replaced(self, a)).is_some_and(|a| {
