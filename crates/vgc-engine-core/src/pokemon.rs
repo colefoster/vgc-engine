@@ -2129,6 +2129,13 @@ impl Pokemon {
             )
     }
 
+    /// [`Self::breaks_mold`] against `target`: its Ability Shield keeps the ability working
+    /// (sim/battle.ts suppressingAbility).
+    #[inline(always)]
+    pub(crate) fn breaks_mold_of(&self, target: &Self) -> bool {
+        self.breaks_mold() && target.effective_item_id() != data::item_id::ABILITYSHIELD
+    }
+
     /// PS `canTerastallize` is null for a mon that can Mega Evolve
     /// (sim/battle-actions.ts canTerastallize: `pokemon.canMegaEvo`) or did
     /// (formeChange from a Mega Stone nulls it, sim/pokemon.ts), and false

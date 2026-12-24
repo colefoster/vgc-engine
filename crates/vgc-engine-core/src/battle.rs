@@ -5860,10 +5860,9 @@ self.trigger_emergency_exits();
 
     /// Shield Dust / Covert Cloak's ModifySecondaries empties the list.
     fn secondaries_filtered(&self, tside: SideRef, tslot: u8, attacker: &Pokemon) -> bool {
-        let breaks_mold = attacker.breaks_mold();
         self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
             d.effective_item_id() == data::item_id::COVERTCLOAK
-                || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
+                || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !attacker.breaks_mold_of(d))
         })
     }
 
@@ -18420,8 +18419,9 @@ self.trigger_emergency_exits();
         let breaks = self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| {
             a.breaks_mold()
         });
-        let blocks = !breaks && self.side(side).active_mon(slot as usize).is_some_and(|t| {
+        let blocks = self.side(side).active_mon(slot as usize).is_some_and(|t| {
             t.is_alive()
+                && !(breaks && t.effective_item_id() != data::item_id::ABILITYSHIELD)
                 && t.effective_ability_id() == data::ability_id::STICKYHOLD
                 && t.item_id != u16::MAX
                 && t.item_id != data::item_id::STICKYBARB
@@ -27064,10 +27064,9 @@ self.trigger_emergency_exits();
         let wonder_guarded = {
             let attacker = &src_mon;
             let ty = self.moves()[entry.move_id as usize].type_;
-            let breaks = attacker.breaks_mold();
-            !breaks
-                && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                     d.effective_ability_id() == data::ability_id::WONDERGUARD
+                        && !attacker.breaks_mold_of(d)
                         && !matches!(
                             crate::damage::effectiveness_for_attack(attacker, entry.move_id, ty, d),
                             crate::damage::TypeEff::DoubleX | crate::damage::TypeEff::QuadrupleX | crate::damage::TypeEff::OctupleX
@@ -27339,9 +27338,9 @@ self.trigger_emergency_exits();
             }
             // disguise onDamage takes any Move effect (data/abilities.ts disguise): the 0 still
             // prints and the bust waits for the Update.
-            let disguised = !src_mon.breaks_mold()
-                && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            let disguised = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                     !d.disguise_busted
+                        && !src_mon.breaks_mold_of(d)
                         && d.effective_ability_id() == data::ability_id::DISGUISE
                         && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
                 });
@@ -27361,7 +27360,8 @@ self.trigger_emergency_exits();
             }
             let capped = if endured { self.side(tside).active_mon(tslot as usize).map_or(0, |d| d.current_hp - 1) } else { dmg };
             // spreadDamage's onDamage: Sturdy first (data/abilities.ts sturdy, breakable)...
-            let sturdy = !src_mon.breaks_mold() && self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+            let sturdy = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
+                !src_mon.breaks_mold_of(d) &&
                 d.effective_ability_id() == data::ability_id::STURDY && d.current_hp == d.stats.hp && capped >= d.current_hp
             });
             let capped = if sturdy {
@@ -37462,10 +37462,9 @@ fn adds_flinch_roll(battle: &Battle, target: Option<(SideRef, u8)>, attacker_sid
         return false;
     }
     let category = data::MOVES.iter().find(|mv| mv.slug == move_slug).map_or(2, |mv| mv.category);
-    let breaks_mold = a.breaks_mold();
     let filtered = target.and_then(|(s, sl)| battle.side(s).active_mon(sl as usize)).is_some_and(|d| {
         d.effective_item_id() == data::item_id::COVERTCLOAK
-            || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !breaks_mold)
+            || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !a.breaks_mold_of(d))
     });
     // kingsrock onModifyMove returns on any flinch secondary of the move's,
     // Triple Arrows' second one included (data/items.ts kingsrock,
