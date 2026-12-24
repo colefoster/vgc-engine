@@ -428,10 +428,17 @@ thread_local! {
 /// Run `f` (a battle build) with `reseeds` handed to the protocol log it
 /// creates; reseeds the build never takes are dropped.
 pub(crate) fn build_with_reseeds<R>(reseeds: Vec<(usize, crate::Rng)>, f: impl FnOnce() -> R) -> R {
+    // Dropped on a panic in `f` too: a caller that catches it (Python does)
+    // must not have the next battle on this thread start on these.
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            BUILD_RESEEDS.with(|r| r.borrow_mut().clear());
+        }
+    }
+    let _clear = Clear;
     BUILD_RESEEDS.with(|r| *r.borrow_mut() = reseeds);
-    let out = f();
-    BUILD_RESEEDS.with(|r| r.borrow_mut().clear());
-    out
+    f()
 }
 
 /// The reseeds [`build_with_reseeds`] set for this build (once).
@@ -1112,5 +1119,19 @@ mod tests {
         l.push_move("|move|p1b: Gallade|Protect|p1b: Gallade".into());
         l.attr_last_move("[still]");
         assert_eq!(l.lines[0], "|move|p1b: Gallade|Protect||[still]");
+    }
+}
+
+#[cfg(test)]
+mod build_reseed_tests {
+    use super::*;
+
+    #[test]
+    fn a_build_that_panics_leaves_no_reseeds_behind() {
+        let r = std::panic::catch_unwind(|| {
+            build_with_reseeds(vec![(0, crate::Rng::new(5))], || panic!("a build that fails"));
+        });
+        assert!(r.is_err());
+        assert!(take_build_reseeds().is_empty(), "the next build on this thread would start on the old reseed");
     }
 }
