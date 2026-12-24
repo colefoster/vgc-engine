@@ -325,10 +325,10 @@ impl Battle {
         self.et(fx.e) == Et::Move
     }
     pub fn fullname(&self, e: Eff) -> &'static str {
-        self.dex.eff(e).fullname
+        if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).fullname }
     }
     pub fn name(&self, e: Eff) -> &'static str {
-        self.dex.eff(e).name
+        if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).name }
     }
 
     /// Ends the battle with an error: something this core does not have. Name it as `kind:effect.callback` where one

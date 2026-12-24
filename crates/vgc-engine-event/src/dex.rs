@@ -437,6 +437,8 @@ pub struct Dex {
     /// Handlers without a Rust function: (source hash, `not ported: effect.callback (hash)`).
     pub missing: Vec<(u32, String)>,
     pub empty: EffData,
+    /// What every [`Eff::named`] has in common.
+    pub named: EffData,
 }
 
 /// Gen 9 whole, then each older generation as changes to the next newer one.
@@ -520,6 +522,7 @@ impl Dex {
             Kind::Cond => &self.conds[i],
             Kind::Species => &self.species[i].eff,
             Kind::Rule => &self.rules[i],
+            Kind::Named => &self.named,
             _ => &self.empty,
         }
     }
@@ -896,5 +899,5 @@ fn build(v: &Value) -> Dex {
         banned_abilities: f["noab"].as_array().into_iter().flatten().filter_map(|a| abil.get(a.as_str()?).copied()).collect(),
     });
     let formats = formats.collect();
-    Dex { scripts: crate::gens::scripts(gen_), gen_, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default() }
+    Dex { scripts: crate::gens::scripts(gen_), gen_, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default(), named: EffData { et: Et::Condition, ..Default::default() } }
 }
