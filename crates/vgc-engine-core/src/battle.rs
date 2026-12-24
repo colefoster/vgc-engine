@@ -12374,10 +12374,14 @@ self.trigger_emergency_exits();
             // data/moves.ts fling onPrepareHit: ignoringItem(true) (Embargo, Magic
             // Room), the item's TakeItem (own Mega Stone), then `item.fling`.
             // No target left: useMoveInner fails before onPrepareHit.
+            // A fainted partner is not replaced by a foe (sim/pokemon.ts getMoveTargets).
             let foe = actor_side.opposing();
-            if !(0..self.format().active_count()).any(|s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive()))
-                && target.is_none_or(|t| t.side == foe)
-            {
+            let up = |side: SideRef, s: usize| self.side(side).active_mon(s).is_some_and(|d| d.is_alive());
+            let gone = match target.filter(|t| t.side != foe) {
+                Some(t) => !up(t.side, t.slot as usize),
+                None => !(0..self.format().active_count()).any(|s| up(foe, s)),
+            };
+            if gone {
                 self.p_attr("[notarget]");
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
