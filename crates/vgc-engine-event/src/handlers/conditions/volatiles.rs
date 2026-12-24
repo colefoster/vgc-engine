@@ -306,3 +306,154 @@ pub fn partiallytrapped_trap(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 0623f207 condition:twoturnmove.onStart
+/// `d[0]`: 1 while it stands in for the volatile of a move without a condition (`Battle::end_charge`).
+pub fn twoturnmove_start(b: &mut Battle, a: &Args) -> Val {
+    let (p, id) = (a.target, a.fx.e.id());
+    let own = charge_cond(id);
+    b.stm().mv = id;
+    if own != 0 {
+        b.add_volatile(p, own, NONE, Fx::NONE);
+    } else {
+        // The events of `addVolatile` still run, for their speed ties.
+        b.run_event(ev::IMMUNITY, p, NONE, Fx::NONE, Val::E(Eff::NONE));
+        b.run_event(ev::TRY_ADD_VOLATILE, p, a.source, b.effect, Val::E(Eff::NONE));
+        b.stm().d[0] = 1;
+    }
+    let mut loc = b.p(p).last_move_target_loc;
+    if !b.m(a.fx.m).source_effect.is_none() && b.md(id).tg != crate::dex::Tg::Self_ {
+        let mut t = a.source;
+        if b.p(t).fainted {
+            let l = b.foes(p, true);
+            t = l.v[b.prng.random(l.n as u32) as usize];
+        }
+        loc = b.loc_of(p, t);
+    }
+    if own == 0 {
+        b.stm().target_loc = loc;
+    } else if let Some(s) = b.vol_mut(p, own) {
+        s.target_loc = loc;
+    }
+    b.attr_last_move("[still]");
+    b.run_event(ev::PREPARE_HIT, p, a.source, a.fx, Val::U);
+    Val::U
+}
+//= bf98d249 condition:twoturnmove.onEnd
+pub fn twoturnmove_end(b: &mut Battle, a: &Args) -> Val {
+    let own = charge_cond(b.st().mv);
+    if own != 0 {
+        b.remove_volatile(a.target, own);
+    }
+    Val::U
+}
+//= bb4b3443 condition:twoturnmove.onLockMove
+pub fn twoturnmove_lock_move(b: &mut Battle, _: &Args) -> Val {
+    Val::E(Eff::mv(b.st().mv))
+}
+//= 3bd2dba0 condition:twoturnmove.onMoveAborted
+pub fn twoturnmove_move_aborted(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::TWOTURNMOVE);
+    Val::U
+}
+//= 6e88b9b4 condition:gem.onBasePower
+pub fn gem_base_power_g5(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(1.5, 1.0)
+}
+//= 2843c2d4 condition:gem.onBasePower
+pub fn gem_base_power(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(5325.0, 4096.0)
+}
+//= 80acf199 condition:rolloutstorage.onBasePower
+/// `d[0]`: contactHitCount, set by whoever adds it.
+pub fn rolloutstorage_base_power(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let hits = b.vol(p, cn::ROLLOUTSTORAGE).map_or(0, |s| s.d[0]);
+    let mut bp = b.m(a.fx.m).bp.max(1) as f64 * 2f64.powi(hits as i32);
+    if b.has_vol(p, cn::DEFENSECURL) {
+        bp *= 2.0;
+    }
+    b.remove_volatile(p, cn::ROLLOUTSTORAGE);
+    Val::N(bp)
+}
+//= 2a649ced condition:healreplacement.onStart
+pub fn healreplacement_start(b: &mut Battle, a: &Args) -> Val {
+    b.stm().source_effect = a.fx.e;
+    add!(b, "|-activate|{}|healreplacement", b.nm(a.source));
+    Val::U
+}
+//= 9bb9d508 condition:healreplacement.onSwitchIn
+pub fn healreplacement_switch_in(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let k = *b.p(p);
+    if !k.fainted {
+        b.heal_hp(p, k.maxhp as f64);
+        let tail = if b.log.is_some() { format!("|[from] move: {}|[zeffect]", b.name(b.st().source_effect)) } else { String::new() };
+        b.add_hp("|-heal", p, &tail);
+        b.remove_slot_condition(k.side, k.position, cn::HEALREPLACEMENT);
+    }
+    Val::U
+}
+//= 7696c385 condition:futuremove.onStart
+/// `d[0]`: endingTurn. The move that adds it sets `mv`, `source`, in gens 2-5 `duration` = 3, and in gens 2-4 `d[1]`, the
+/// `damage` it worked out. `targetSlot` is the slot the condition is on.
+pub fn futuremove_start(b: &mut Battle, _: &Args) -> Val {
+    let end = b.turn as i16 - 1 + 2;
+    b.stm().d[0] = end;
+    if b.gen_ >= 8 && end >= 256 {
+        b.hint("In Gen 8+, Future attacks will never resolve when used on the 255th turn or later.", false, NONE);
+    }
+    Val::U
+}
+//= 711f3bc6 condition:futuremove.onRestart
+pub fn futuremove_restart(b: &mut Battle, _: &Args) -> Val {
+    if b.gen_ >= 8 && b.st().d[0] >= 256 {
+        b.hint("A previous future attack is stuck on this slot and will never resolve.", false, NONE);
+    }
+    Val::F
+}
+//= 31742949 condition:futuremove.onResidual
+pub fn futuremove_residual(b: &mut Battle, _: &Args) -> Val {
+    if b.overflowed_turn() >= b.st().d[0] {
+        let slot = b.state.owner;
+        b.remove_slot_condition(slot >> 1, slot & 1, cn::FUTUREMOVE);
+    }
+    Val::U
+}
+//= b3e350ef condition:futuremove.onEnd
+pub fn futuremove_end(b: &mut Battle, a: &Args) -> Val {
+    let (t, s) = (a.target, b.st());
+    let (p, id) = (s.source, s.mv);
+    if b.p(t).fainted || t == p {
+        b.hint(match (id == mv::FUTURESIGHT, b.p(t).fainted) {
+            (true, true) => "Future Sight did not hit because the target is fainted.",
+            (true, false) => "Future Sight did not hit because the target is the user.",
+            (false, true) => "Doom Desire did not hit because the target is fainted.",
+            (false, false) => "Doom Desire did not hit because the target is the user.",
+        }, false, NONE);
+        return Val::U;
+    }
+    add!(b, "|-end|{}|move: {}", b.nm(t), b.name(Eff::mv(id)));
+    let m = b.new_move(id);
+    let old = b.gen_ <= 4;
+    let k = b.mm(m);
+    k.ignore_immunity = Some(false);
+    if old {
+        k.bp = 0;
+        k.ty = ty::UNKNOWN;
+        k.damage = Some(s.d[1] as u16);
+    }
+    if b.gen_ >= 6 && b.has_ability(p, ab::INFILTRATOR) {
+        b.mm(m).infiltrates = true;
+    }
+    if b.gen_ >= 6 && b.has_ability(p, ab::NORMALIZE) {
+        b.mm(m).ty = ty::NORMAL;
+    }
+    b.delayed_hit(t, p, m);
+    if b.gen_ >= 5 && b.p(p).is_active && b.has_item(p, it::LIFEORB) {
+        let item = Eff::it(b.p(p).item);
+        b.single(ev::AFTER_MOVE_SECONDARY_SELF, crate::dex::pre::ON, item, b.iref(p), p, t, Fx::of(item), Val::U);
+    }
+    b.active_move = NOMV;
+    b.check_win(None);
+    Val::U
+}
