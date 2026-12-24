@@ -755,7 +755,7 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.apply_boosts(opp, s, &[(0, -1)], side, slot);
         // Defiant / Competitive, Eject Pack; White Herb waits for the
         // Update after the whole ability (data/items.ts whiteherb onUpdate).
-        battle.after_drop_no_herb(opp, s, before, true, true);
+        battle.after_drop_no_herb(opp, s, before, true);
         if !floored {
             adrenaline_orb(battle);
         }

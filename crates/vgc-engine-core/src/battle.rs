@@ -532,6 +532,11 @@ pub struct Battle {
     /// in the move lands first. Cleared by [`Battle::white_herb_after_move`].
     #[serde(skip)]
     white_herb_move_defer: bool,
+    /// Bit `side * 2 + slot`: an Eject Pack holder whose stats fell (its
+    /// `effectState.eject`), until the event that uses it: the end of the move
+    /// or switch-in, a Mega Evolution, the residual (data/items.ts ejectpack).
+    #[serde(skip)]
+    eject_pack_due: u8,
     /// Bit `side * 2 + slot`: a Berserk holder a single-hit move has just
     /// damaged. Its `checkedBerserk` is false until the move's
     /// AfterMoveSecondary, and its onTryEatItem keeps the healing berries
@@ -1347,6 +1352,7 @@ impl Battle {
             dancing: false,
             spin_cleared: false,
             white_herb_move_defer: false,
+            eject_pack_due: 0,
             berserk_unchecked: 0,
             #[cfg(feature = "ps-rng")]
             ps_disguise_speed_due: 0,
@@ -3409,7 +3415,10 @@ impl Battle {
             // Defiant / Competitive (they skip an ally's drop), Eject Pack,
             // White Herb.
             if let Some(before) = source_before.filter(|_| source_alive && source_side != target_side) {
-                self.after_foe_drop(source_side, source_slot, before, true);
+                self.after_foe_drop(source_side, source_slot, before);
+                if self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTPACK && (0..7).any(|i| m.boosts[i] < before[i])) {
+                    self.note_eject_pack(source_side, source_slot);
+                }
             }
             return;
         }
@@ -3422,6 +3431,11 @@ impl Battle {
         }
         if capped.iter().take(deltas.len()).any(|&(_, c)| c != 0) {
             self.boost_changes = self.boost_changes.wrapping_add(1);
+            if self.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTPACK)
+                && capped.iter().take(deltas.len()).any(|&(_, c)| c < 0)
+            {
+                self.note_eject_pack(target_side, target_slot);
+            }
         }
         if let Some(m) = self.side_mut(target_side).active_mon_mut(target_slot as usize) {
             let mut changed = false;
@@ -3504,10 +3518,66 @@ impl Battle {
             let [a, b, c, d, e, f, g] = m.foe_boosts_pending.map(|x| x as u8);
             u64::from_le_bytes([a, b, c, d, e, f, g, 0]) != 0
         };
+        if self.eject_pack_due != 0 {
+            self.flush_eject_packs();
+            return;
+        }
         if !self.p1.any_active(pending) && !self.p2.any_active(pending) {
             return;
         }
         self.flush_foe_boost_copies_cold();
+    }
+
+    /// ejectpack onAfterBoost: a drop marks the holder, but not one from Parting
+    /// Shot (data/items.ts ejectpack `this.activeMove?.id === 'partingshot'`).
+    /// <https://bulbapedia.bulbagarden.net/wiki/Eject_Pack>.
+    #[inline(never)]
+    fn note_eject_pack(&mut self, side: SideRef, slot: u8) {
+        if self.white_herb_move_defer && self.last_move_any == data::move_id::PARTINGSHOT {
+            return;
+        }
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_item_id() == data::item_id::EJECTPACK) {
+            self.eject_pack_due |= 1 << (side as u8 * 2 + slot.min(1));
+        }
+    }
+
+    /// Eject Pack's handlers on the event that ends a move, a switch-in, a Mega
+    /// Evolution or the residual, one priority after Mirror Herb's. The holder's
+    /// player picks the replacement at the switch request; one holder at a time, and
+    /// not beside another item's or ability's switch (data/items.ts ejectpack
+    /// onUseItem: `active.switchFlag === true`).
+    #[inline(never)]
+    fn flush_eject_packs(&mut self) {
+        let due = std::mem::take(&mut self.eject_pack_due);
+        self.flush_foe_boost_copies_cold();
+        let (order, k) = self.residual_speed_order();
+        for &(side, slot) in &order[..k] {
+            if due & (1 << (side as u8 * 2 + slot.min(1))) == 0
+                || !self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                    m.is_alive() && m.effective_item_id() == data::item_id::EJECTPACK && !m.commanding && !m.commanded
+                })
+                || self.commander_pair_due(side)
+                || self.first_bench_index(side).is_none()
+                || self.p1.any_active(|m| m.is_alive() && m.pending_switch_is_forced())
+                || self.p2.any_active(|m| m.is_alive() && m.pending_switch_is_forced())
+            {
+                continue;
+            }
+            if self.in_residual {
+                self.p_res(29, 8, Some((side, slot)));
+            }
+            self.p_item_line("-enditem", side, slot, data::item_id::EJECTPACK, "");
+            let phases = self.decision_phases;
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                m.consume_item();
+                if phases {
+                    m.set_pending_forced_switch();
+                }
+            }
+            if !phases {
+                self.force_switch_auto(side, slot);
+            }
+        }
     }
 
     #[inline(never)]
@@ -8833,6 +8903,7 @@ self.trigger_emergency_exits();
     fn do_switch(&mut self, side: SideRef, actor_slot: u8, team_index: u8) -> bool {
         // attackedBy belongs to the mon, and a source that left no longer counts.
         let seat = side as usize * 2 + (actor_slot as usize).min(1);
+        self.eject_pack_due &= !(1 << seat);
         self.ps_damaged_by[seat] = 0;
         for m in self.ps_damaged_by.iter_mut() {
             *m &= !(1u8 << seat);
@@ -9749,7 +9820,7 @@ self.trigger_emergency_exits();
         self.apply_boosts(side, slot, &[(4, -1)], source_side, 0);
         // A foe-sourced drop: Defiant / Competitive, Eject Pack, White Herb.
         if let Some(before) = before {
-            self.after_foe_drop(side, slot, before, true);
+            self.after_foe_drop(side, slot, before);
         }
     }
 
@@ -21623,19 +21694,6 @@ self.trigger_emergency_exits();
                 }
                 // White Herb consumes itself to restore negative stages.
                 crate::item::try_consume_white_herb(self, actor_side, actor_slot);
-                // Eject Pack reacts to the self-drop. PS
-                // `data/items.ts:ejectpack.onAfterEachBoost` fires on any
-                // negative stage change regardless of source; self-drop
-                // moves (Overheat, Leaf Storm, Draco Meteor, Close Combat
-                // etc.) qualify. White Herb runs first per PS handler
-                // order (item priority) — if it cleared the drop, Eject
-                // Pack still fires (PS triggers on the boost CALL, not on
-                // the surviving stage), but the holder is the same mon and
-                // can't hold both items, so the ordering is moot in
-                // practice.
-                let _ = crate::item::try_consume_eject_pack(
-                    self, actor_side, actor_slot, true,
-                );
             }
         }
 
@@ -21664,7 +21722,6 @@ self.trigger_emergency_exits();
             self.apply_boosts(actor_side, actor_slot, &[(1, -1), (4, 1)], actor_side, actor_slot);
             // Mirror Herb copies the spe raise onto a foe.
             crate::item::try_consume_white_herb(self, actor_side, actor_slot);
-            let _ = crate::item::try_consume_eject_pack(self, actor_side, actor_slot, true);
         }
 
         // Clanging Scales — PS `data/moves.ts:clangingscales` carries a
@@ -21682,7 +21739,6 @@ self.trigger_emergency_exits();
             self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
             self.apply_boosts(actor_side, actor_slot, &[(1, -1)], actor_side, actor_slot);
             crate::item::try_consume_white_herb(self, actor_side, actor_slot);
-            let _ = crate::item::try_consume_eject_pack(self, actor_side, actor_slot, true);
         }
 
         // Move recoil — Flare Blitz / Wild Charge / Brave Bird /
@@ -24491,7 +24547,7 @@ self.trigger_emergency_exits();
                 if k > 0 {
                     let before = self.side(atk_side).active_mon(atk_slot as usize).map_or([0; 7], |a| a.boosts);
                     self.apply_boosts(atk_side, atk_slot, &buf[..k], def_side, def_slot);
-                    self.after_foe_drop(atk_side, atk_slot, before, true);
+                    self.after_foe_drop(atk_side, atk_slot, before);
                 }
             }
             _ => {}
@@ -27127,15 +27183,14 @@ self.trigger_emergency_exits();
         }
         let before = t.boosts;
         self.apply_boosts(side, slot, &deltas[..k], src_side, src_slot);
-        self.after_foe_drop(side, slot, before, true) > 0
+        self.after_foe_drop(side, slot, before) > 0
     }
 
     /// The reactions to a foe-sourced stat drop, in PS's order. boost()
     /// runs AfterEachBoost once per stat it changed (sim/battle.ts boost
     /// loop), so Defiant / Competitive rebound once per lowered stat; then
-    /// Eject Pack (onAfterBoost; `eject` false for Parting Shot, which it
-    /// ignores, data/items.ts:1712) and White Herb, which restores what is
-    /// still negative. Returns how many stats fell.
+    /// White Herb, which restores what is still negative. Returns how many
+    /// stats fell.
     pub(crate) fn defer_white_herb_batch(&self) -> bool {
         self.defer_white_herb
     }
@@ -27287,16 +27342,16 @@ self.trigger_emergency_exits();
         }
     }
 
-    pub(crate) fn after_foe_drop(&mut self, side: SideRef, slot: u8, before: [i8; 7], eject: bool) -> usize {
-        self.after_drop(side, slot, before, eject, true)
+    pub(crate) fn after_foe_drop(&mut self, side: SideRef, slot: u8, before: [i8; 7]) -> usize {
+        self.after_drop(side, slot, before, true)
     }
 
     /// `after_foe_drop` for a drop whose source may be the target's ally:
     /// Defiant / Competitive return on `target.isAlly(source)` (PS
     /// data/abilities.ts defiant / competitive onAfterEachBoost), while
-    /// Eject Pack and White Herb react to any drop.
-    pub(crate) fn after_drop(&mut self, side: SideRef, slot: u8, before: [i8; 7], eject: bool, foe_source: bool) -> usize {
-        let lowered = self.after_drop_no_herb(side, slot, before, eject, foe_source);
+    /// White Herb reacts to any drop.
+    pub(crate) fn after_drop(&mut self, side: SideRef, slot: u8, before: [i8; 7], foe_source: bool) -> usize {
+        let lowered = self.after_drop_no_herb(side, slot, before, foe_source);
         if lowered > 0 {
             crate::item::try_consume_white_herb(self, side, slot);
         }
@@ -27305,7 +27360,7 @@ self.trigger_emergency_exits();
 
     /// [`Self::after_drop`] without White Herb, for a caller that runs the
     /// Update (White Herb's onUpdate) itself once its whole effect is done.
-    pub(crate) fn after_drop_no_herb(&mut self, side: SideRef, slot: u8, before: [i8; 7], eject: bool, foe_source: bool) -> usize {
+    pub(crate) fn after_drop_no_herb(&mut self, side: SideRef, slot: u8, before: [i8; 7], foe_source: bool) -> usize {
         let lowered = self
             .side(side)
             .active_mon(slot as usize)
@@ -27389,9 +27444,6 @@ self.trigger_emergency_exits();
                     && self.side(side).active_mon(slot as usize).is_some_and(|m| m.boosts[r] > -6);
                 self.p_push(if off { line.replacen("|-unboost|", "|-boost|", 1) } else { line });
             }
-        }
-        if eject {
-            let _ = crate::item::try_consume_eject_pack(self, side, slot, true);
         }
         lowered
     }
@@ -29348,7 +29400,7 @@ self.trigger_emergency_exits();
                         self.apply_boosts(ts, tslot, &[(6, -1)], actor_side, actor_slot);
                         defog_success |= self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.boosts != before);
                         if ts != actor_side {
-                            self.after_foe_drop(ts, tslot, before, true);
+                            self.after_foe_drop(ts, tslot, before);
                         }
                     }
                     // removeTarget, in data/moves.ts defog onHit order.
@@ -30423,7 +30475,7 @@ self.trigger_emergency_exits();
                 }
                 let dropped = self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.boosts != before);
                 if ts != actor_side {
-                    self.after_foe_drop(ts, tslot, before, true);
+                    self.after_foe_drop(ts, tslot, before);
                 }
                 let had = self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.volatiles.has(V::Tarshot));
                 if !had {
@@ -30505,7 +30557,7 @@ self.trigger_emergency_exits();
                 let deltas: &[(u8, i8)] = if def_blocked { &[(0, 2)] } else { &[(0, 2), (1, -2)] };
                 self.apply_boosts(ts, tslot, deltas, actor_side, actor_slot);
                 if ts != actor_side {
-                    self.after_foe_drop(ts, tslot, before, true);
+                    self.after_foe_drop(ts, tslot, before);
                 }
             }
             data::move_id::SWALLOW => {
@@ -30769,7 +30821,7 @@ self.trigger_emergency_exits();
                     self.apply_boosts(ts, tslot, &[(4, stages)], actor_side, actor_slot);
                 }
                 if ts != actor_side {
-                    self.after_foe_drop(ts, tslot, before, true);
+                    self.after_foe_drop(ts, tslot, before);
                 }
                 self.apply_status_to_target(ts, tslot, Status::Poison, actor_side, actor_slot);
             }
@@ -31345,10 +31397,9 @@ self.trigger_emergency_exits();
                         self.p_try_fail(actor_side, actor_slot);
                     }
                     // Mirror Herb on a foe copies the Atk/Def rise; White Herb
-                    // / Eject Pack react to the Spe drop — mirror the
-                    // self-boost site's item handling.
+                    // reacts to the Spe drop — mirror the self-boost site's item
+                    // handling.
                     crate::item::try_consume_white_herb(self, actor_side, actor_slot);
-                    let _ = crate::item::try_consume_eject_pack(self, actor_side, actor_slot, true);
                     return;
                 }
                 // A Curse pinned to its user (queued before the user became a
@@ -32336,11 +32387,10 @@ self.trigger_emergency_exits();
                         let before = self.side(opp).active_mon(slot as usize).map_or([0; 7], |t| t.boosts);
                         self.apply_boosts(opp, slot, &drops[..k], actor_side, actor_slot);
                         let moved = self.side(opp).active_mon(slot as usize).is_some_and(|t| t.boosts != before);
-                        // Eject Pack ignores Parting Shot (data/items.ts:1712).
                         // Aimed at the user's ally, Defiant / Competitive
                         // stay quiet (data/abilities.ts:647, :903 return on
                         // `target.isAlly(source)`), as for Charm.
-                        self.after_drop(opp, slot, before, false, opp != actor_side);
+                        self.after_drop(opp, slot, before, opp != actor_side);
                         dropped_any = moved;
                     }
                     dropped_any |= mirror_armor;
@@ -32385,10 +32435,9 @@ self.trigger_emergency_exits();
                     let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                     self.apply_boosts(ts, tslot, &buf[..k], actor_side, actor_slot);
                     if ts != actor_side {
-                        self.after_foe_drop(ts, tslot, before, true);
+                        self.after_foe_drop(ts, tslot, before);
                     } else {
                         crate::item::try_consume_white_herb(self, ts, tslot);
-                        let _ = crate::item::try_consume_eject_pack(self, ts, tslot, true);
                     }
                 }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -32665,9 +32714,8 @@ self.trigger_emergency_exits();
                     blocked = self.side(opp).active_mon(ts as usize).is_some_and(|t| t.boosts[0] == before[0]);
                     // boost()'s AfterEachBoost: Defiant / Competitive answer the drop
                     // before the heal (sim/battle.ts boost; data/abilities.ts competitive).
-                    let _ = self.after_drop_no_herb(opp, ts, before, false, opp != actor_side);
+                    let _ = self.after_drop_no_herb(opp, ts, before, opp != actor_side);
                     crate::item::try_consume_white_herb(self, opp, ts);
-                    let _ = crate::item::try_consume_eject_pack(self, opp, ts, true);
                 }
                 // Heal user (a plain `-heal`, battle.heal with the move as effect).
                 // Its TryHeal event: Big Root's chainModify([5324, 4096]), and
@@ -33522,11 +33570,10 @@ self.trigger_emergency_exits();
                                 res[i] = SpreadHit::True;
                             }
                             if ts != actor_side {
-                                self.after_foe_drop(ts, tslot, before, true);
+                                self.after_foe_drop(ts, tslot, before);
                             } else {
                                 // Defiant / Competitive ignore an ally's drop.
                                 crate::item::try_consume_white_herb(self, ts, tslot);
-                                let _ = crate::item::try_consume_eject_pack(self, ts, tslot, true);
                             }
                         }
                     }
@@ -33711,9 +33758,6 @@ self.trigger_emergency_exits();
                     // needs a negative stage; Eject Pack needs a drop), and
                     // the holder can't carry both, so their order is moot.
                     crate::item::try_consume_white_herb(self, actor_side, actor_slot);
-                    let _ = crate::item::try_consume_eject_pack(
-                        self, actor_side, actor_slot, true,
-                    );
                     if move_id == data::move_id::HOWL {
                         // PS target "allies" in doubles: also boost the
                         // adjacent ally's Atk. Singles → ally slot is
@@ -35420,7 +35464,7 @@ fn apply_move_secondary(
                 // Herb (e.g. Crunch's Def drop, Lumina Crash's SpD drop).
                 // An ally's spread secondary (Bulldoze, Icy Wind) does not
                 // trigger Defiant / Competitive.
-                battle.after_drop(target_side, target_slot, before, true, attacker_side != target_side);
+                battle.after_drop(target_side, target_slot, before, attacker_side != target_side);
             }
         }
     }
@@ -35497,7 +35541,7 @@ fn apply_move_secondary(
                 let before = battle.side(target_side).active_mon(target_slot as usize).map_or([0; 7], |t| t.boosts);
                 battle.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
                 battle.apply_boosts_lent(rng, false, target_side, target_slot, &[(1, -1)], attacker_side, attacker_slot);
-                battle.after_drop(target_side, target_slot, before, true, attacker_side != target_side);
+                battle.after_drop(target_side, target_slot, before, attacker_side != target_side);
             }
         }
         // Secondary 2: 30% flinch. PS rolls unconditionally; Inner Focus then

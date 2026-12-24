@@ -2139,62 +2139,6 @@ pub(crate) fn try_consume_red_card(
     true
 }
 
-/// Reactive switch trigger — Eject Pack.
-///
-/// PS `data/items.ts:ejectpack`
-///   `onAfterEachBoost(boost, target, source, effect)`:
-///     `let activated = false;
-///      for (let i in boost) { if (boost[i] < 0) activated = true; }
-///      if (activated && target.useItem()) target.switchFlag = true;`
-/// Fires on any stat drop on the holder, regardless of source (opposing
-/// move secondary, Intimidate, self-drop from a move like Overheat,
-/// etc). Consumed on trigger; auto-replaces with the first eligible
-/// bench mon. If no bench mon is available, the item is NOT consumed
-/// (PS's `useItem` short-circuits when the switchFlag resolver can't
-/// find a target — verified in `onAfterEachBoost`).
-///
-/// Call this AFTER any code that lowers `boosts[i]` on the holder.
-/// The caller is responsible for tracking whether a drop actually
-/// happened; this function reads the holder's slug and only fires if
-/// `ejectpack` is held. The boolean parameter `dropped` lets callers
-/// gate on "this code path actually lowered a stat" so a no-op clamp
-/// from -6 doesn't spuriously trigger.
-///
-/// V1 simplification: deterministic first-bench-index replacement.
-///
-/// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Eject_Pack>.
-pub(crate) fn try_consume_eject_pack(
-    battle: &mut Battle,
-    side: SideRef,
-    slot: u8,
-    dropped: bool,
-) -> bool {
-    if !dropped {
-        return false;
-    }
-    let (alive, item_id) = match battle.side(side).active_mon(slot as usize) {
-        // Klutz, Embargo and Magic Room leave it unused.
-        Some(m) => (m.is_alive(), m.effective_item_id()),
-        None => return false,
-    };
-    if !alive || item_id != data::item_id::EJECTPACK {
-        return false;
-    }
-    // onUseItem: nor while either half of a Commander pair, which forms at priority
-    // -2 of the SwitchIn event, before Eject Pack's -4 (data/items.ts ejectpack).
-    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.commanding || m.commanded) || battle.commander_pair_due(side) {
-        return false;
-    }
-    if battle.first_bench_index(side).is_none() {
-        return false;
-    }
-    if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
-        t.consume_item();
-    }
-    battle.p_item_line("-enditem", side, slot, item_id, "");
-    battle.force_switch_auto(side, slot)
-}
-
 #[inline]
 /// data/items.ts whiteherb onStart from setItem: at once, not after the move.
 pub(crate) fn white_herb_on_start(battle: &mut Battle, side: SideRef, slot: u8) {
