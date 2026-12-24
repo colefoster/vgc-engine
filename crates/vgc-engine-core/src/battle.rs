@@ -541,6 +541,14 @@ pub struct Battle {
     /// whose End already ran.
     #[serde(skip)]
     gas_ended: u8,
+    /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry in
+    /// this residual, whose handler list was made before.
+    #[serde(skip)]
+    pub(crate) micle_fresh: u8,
+    /// `ps-rng` only: 1 while a hit's Update pass runs, 2 once an onEat roll in it
+    /// had to draw the Update's own sort first (`ps_update_sort_first`).
+    #[serde(skip)]
+    ps_update_first: u8,
     /// Bit `side * 2 + slot`: a Berserk holder a single-hit move has just
     /// damaged. Its `checkedBerserk` is false until the move's
     /// AfterMoveSecondary, and its onTryEatItem keeps the healing berries
@@ -1370,6 +1378,8 @@ impl Battle {
             white_herb_move_defer: false,
             eject_pack_due: 0,
             gas_ended: 0,
+            micle_fresh: 0,
+            ps_update_first: 0,
             berserk_unchecked: 0,
             #[cfg(feature = "ps-rng")]
             ps_disguise_speed_due: 0,

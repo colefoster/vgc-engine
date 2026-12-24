@@ -493,6 +493,12 @@ pub(crate) fn micle_residual(battle: &mut Battle, side: SideRef, slot: u8) {
         m.micle_turns = m.micle_turns.saturating_sub(1);
         m.micle_next_move = m.micle_turns > 0;
     }
+    let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+    if battle.micle_fresh & bit != 0 {
+        battle.micle_fresh &= !bit;
+        return;
+    }
+    let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
     if !m.is_alive() || m.effective_item_id() != item_id || !in_a_pinch(m) || !can_eat_berry(battle, side, item_id) {
         return;
     }
