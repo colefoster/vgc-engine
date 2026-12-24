@@ -81,7 +81,10 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	await search(handlers.map(l => l.filter(h => wanted.has(h))), Math.ceil(budget / 3));
 	const all = [...best].sort((a, b) => (a[0] < b[0] ? -1 : 1));
 	const none = all.filter(([t, r]) => !t.includes('.') && r.proof < 2).map(([t, r]) => [t, r.proof, r.tries]);
-	store(set, { set, formats: Object.fromEntries(rows.map(r => [r.id, r.format])), showdown: PIN, none, unshown: [...wanted].filter(h => !acted.has(h)).sort() }, all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario));
+	// Those for rare lines are found another way, and stay.
+	const before = recorded().includes(set) ? load(set) : { header: {}, scenarios: [] };
+	const rare = before.header.showdown === PIN ? before.scenarios.filter(s => s.t.startsWith('line:')) : [];
+	store(set, { set, formats: { ...(rare.length ? before.header.formats : {}), ...Object.fromEntries(rows.map(r => [r.id, r.format])) }, showdown: PIN, none, unshown: [...wanted].filter(h => !acted.has(h)).sort() }, [...all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario), ...rare]);
 	script(set);
 	console.log(`${said}; ${wanted.size} more handlers wanted, ${[...wanted].filter(h => acted.has(h)).length} shown; ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
@@ -105,7 +108,7 @@ function table(rowId, given = {}) {
 	const passing = t => !!run && !run.failing.has(t);
 	const names = listed(rowId, given.list);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
-	const extra = scenarios.filter(s => s.t.includes('.'));
+	const extra = scenarios.filter(s => s.t.includes('.') && (!s.t.startsWith('line:') || s.r === rowId));
 	const excused = at(1).filter(t => names.has(t));
 	const shown = [...at(3), ...at(2), ...excused];
 	return {
@@ -129,6 +132,18 @@ function script(set) {
 	for (const s of made) console.log(`${set} ${s.t}: ${s.c.split('\n').length} choices, ends with ${s.w}`);
 }
 
+/** Puts the scenarios that rare.js found into a row's set: { sha, added }. */
+function addRare(rowId, found) {
+	const set = setOf(rowId);
+	const { header, scenarios } = load(set);
+	header.formats[rowId] = loadRow(rowId).format;
+	const known = new Set(scenarios.map(s => s.t));
+	// The rows of a set share its file, so a place can be there for the other game type.
+	const added = found.map(s => (known.has(s.t) ? { ...s, t: `${s.t}@${rowId}` } : s)).filter(s => !known.has(s.t));
+	store(set, header, [...scenarios, ...added].sort((a, b) => (a.t < b.t ? -1 : 1)));
+	return added;
+}
+
 function report() {
 	const lines = [
 		'# Scenarios: every legal move and ability', '',
@@ -138,7 +153,7 @@ function report() {
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
 		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
 		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
-		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed.', '',
+		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`).', '',
 		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | From the other game type | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];
 	const details = [];
@@ -167,4 +182,4 @@ function report() {
 	console.log(REPORT);
 }
 
-module.exports = { mine, report, script, setOf, table };
+module.exports = { addRare, mine, report, script, setOf, table };

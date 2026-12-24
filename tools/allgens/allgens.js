@@ -40,6 +40,8 @@ const HELP = `node tools/allgens/allgens.js <command>
                                              docs/accuracy/blind/<row>.txt. Batches add to the counts by themselves; --count
                                              plays N more games a part on Showdown alone, --scenarios and --gate add
                                              recorded ones
+  rare ROWS [--budget N] [--jobs N] [--where mac|unraid]
+                                             aim games at those places, and keep each that reaches one as a scenario
   handlers BATCH [--called] [--match TEXT]   Showdown effect handlers a batch never ran (or ran to no effect)
   triage BATCH [--limit N]                   misses by first difference, biggest group first (marks the batch read)
   show BATCH GAME [--full]                   one miss, both sides (marks the batch read)
@@ -266,6 +268,47 @@ const commands = {
 		for (const row of rows) {
 			const r = write(row);
 			console.log(`${row}: ${r.games} games; ${r.places} places in ${r.functions} functions never ran: ${r.ranks[0]} that other rows ran, ${r.ranks[1]} in moves, abilities and items, ${r.ranks[2]} in the simulator`);
+		}
+	},
+
+	/** Looks for games that reach the blind places of a row, and keeps them as scenarios. */
+	async rare() {
+		const [where, inside] = [flag('where', 'mac'), flag('vgc')];
+		const jobs = +flag('jobs', where === 'unraid' ? 4 : 6);
+		const budget = +flag('budget', 60);
+		const rows = rowList(argv[1]);
+		const { mineRare } = require('./lib/rare.js');
+		const dir = row => batchDir(`${row}-rare`);
+		const file = row => path.relative(REPO, path.join(dir(row), 'spots.json'));
+		if (!inside) {
+			const { spots } = require('./lib/blind.js');
+			for (const row of rows) {
+				fs.mkdirSync(dir(row), { recursive: true });
+				fs.writeFileSync(path.join(dir(row), 'spots.json'), JSON.stringify(spots(row).spots.map(s => ({ where: s.where, file: s.file, at: s.at, name: s.name }))));
+			}
+		}
+		if (where === 'unraid' && !inside) {
+			onUnraid({ rows, engine: null, jobs, give: rows.map(file), get: rows.map(row => `.cache/allgens/batches/${row}-rare`), args: ['rare', rows.join(','), '--budget', String(budget)] });
+		} else {
+			heavy(!inside);
+			for (const row of rows) {
+				const spots = readJson(path.join(dir(row), 'spots.json'));
+				const r = await mineRare(row, spots, { budget, jobs });
+				fs.writeFileSync(path.join(dir(row), 'found.json'), JSON.stringify(r));
+				console.log(`${row}: ${spots.length - r.left} of ${spots.length} blind places reached by ${r.found.length} of ${r.games} games`);
+			}
+		}
+		if (inside) return;
+		const { addRare } = require('./lib/scenarios.js');
+		const { writes } = require('./lib/gate.js');
+		const { replay } = require('./lib/replays.js');
+		for (const row of rows) {
+			const added = addRare(row, readJson(path.join(dir(row), 'found.json')).found);
+			const id = `${row}-lines-rare-${Date.now().toString(36)}`;
+			await replay([{ dir: batchDir(id), games: added.map(s => writes({ formats: { [row]: loadRow(row).format } }, s)) }], Math.min(jobs, 4));
+			recordLines(row, id);
+			require('./lib/blind.js').write(row);
+			console.log(`${row}: ${added.length} scenarios added`);
 		}
 	},
 
@@ -577,7 +620,7 @@ function writeNever(b, kinds) {
  * Showdown, the rows' pools, the ledger and the engine. Every run has its own name, folder and stage, because several
  * worktrees share the machine; its folder there is removed once the results are here.
  */
-function onUnraid({ rows, engine, jobs, args, get }) {
+function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 	const name = `ag-oracle-${args[0]}-${Date.now().toString(36)}${process.pid.toString(36)}`;
 	const stage = path.join(CACHE, 'stage', name);
 	const sync = (from, to, ...more) => {
@@ -592,6 +635,7 @@ function onUnraid({ rows, engine, jobs, args, get }) {
 		// unraid-run leaves node_modules out, so Showdown's one runtime dependency goes under another name, on NODE_PATH.
 		sync(`${PS_DIR}/node_modules/ts-chacha20/`, 'ps/modules/ts-chacha20/');
 		fs.writeFileSync(path.join(stage, 'ps/COMMIT'), `${PIN}\n`);
+		for (const f of give) sync(path.join(REPO, f), f);
 		if (engine) sync(path.join(engine.dir, 'vgc'), 'vgc');
 		for (const row of new Set(rows)) {
 			loadPool(loadRow(row));
