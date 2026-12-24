@@ -1268,6 +1268,15 @@ impl Battle {
         pmon!(self, "-ability", side, slot, "|{}|{}|[from] move: {}{of}", ability_name(new), ability_name(old), move_name(move_id));
     }
 
+    /// Team preview comes before onBattleStart crowns a Zacian or Zamazenta
+    /// (data/conditions.ts zacian): `det` with the forme its set names.
+    pub(crate) fn p_preview_forme(&self, side: SideRef, idx: u8, det: String) -> String {
+        match self.side(side).team.get(idx as usize).map(|m| m.set_species_id) {
+            Some(data::species_id::ZACIAN | data::species_id::ZAMAZENTA) => det.replacen("-Crowned", "", 1),
+            _ => det,
+        }
+    }
+
     /// neutralizinggas onEnd's line for a fainting holder, still in its slot when
     /// faintMessages runs it (data/abilities.ts neutralizinggas).
     pub(crate) fn p_gas_end_line(&mut self, side: SideRef, slot: u8) {
@@ -2781,7 +2790,7 @@ impl Battle {
             let reveal = pre.rules.iter().any(|r| r.starts_with("Species Reveal Clause"));
             for side in [SideRef::P1, SideRef::P2] {
                 for i in 0..self.side(side).team.len() as u8 {
-                    let det = preview_details(&self.p_details(side, i), champions, reveal);
+                    let det = preview_details(&self.p_preview_forme(side, i, self.p_details(side, i)), champions, reveal);
                     self.p_push(format!("|poke|p{}|{det}|", side as u8 + 1));
                 }
             }

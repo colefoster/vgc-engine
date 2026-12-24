@@ -554,7 +554,7 @@ impl Battle {
                     if let Some(k) = det.find(", tera:") {
                         det.truncate(k);
                     }
-                    let det = preview_details(&det, champions, reveal);
+                    let det = preview_details(&self.p_preview_forme(side, i, det), champions, reveal);
                     self.p_push(format!("|poke|p{}|{det}|", side as u8 + 1));
                 }
             }

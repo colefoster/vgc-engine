@@ -1342,6 +1342,9 @@ impl Battle {
                 }
             }
         }
+        for mon in p1_team.iter_mut().chain(p2_team.iter_mut()) {
+            crate::pokemon::crown_at_battle_start(mon);
+        }
         let p1 = Side::new(p1_team, config.format);
         let p2 = Side::new(p2_team, config.format);
         let mut b = Self {

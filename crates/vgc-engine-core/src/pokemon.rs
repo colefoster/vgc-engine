@@ -653,6 +653,25 @@ fn full_happiness() -> u8 {
     255
 }
 
+/// A Zacian with a Rusted Sword or a Zamazenta with a Rusted Shield starts the
+/// battle Crowned, and its Iron Head is Behemoth Blade / Bash (data/conditions.ts
+/// zacian, zamazenta onBattleStart).
+/// <https://bulbapedia.bulbagarden.net/wiki/Rusted_Sword>.
+pub(crate) fn crown_at_battle_start(mon: &mut Pokemon) {
+    let (crowned, signature) = match (mon.species_id, mon.item_id) {
+        (data::species_id::ZACIAN, data::item_id::RUSTEDSWORD) => (data::species_id::ZACIANCROWNED, data::move_id::BEHEMOTHBLADE),
+        (data::species_id::ZAMAZENTA, data::item_id::RUSTEDSHIELD) => (data::species_id::ZAMAZENTACROWNED, data::move_id::BEHEMOTHBASH),
+        _ => return,
+    };
+    mon.change_forme(crowned, true);
+    mon.ability_id = data::SPECIES[crowned as usize].legal_abilities[0];
+    mon.sync_ability();
+    if let Some(i) = mon.moves.iter().position(|&m| m == data::move_id::IRONHEAD) {
+        mon.moves[i] = signature;
+        mon.pp[i] = crate::team::boosted_max_pp(signature);
+    }
+}
+
 /// A Minior core colour (Minior / -Orange / -Yellow / ...), not Meteor.
 /// One bit per species id that some `MEGA_STONES` row turns into, so
 /// [`mega_base_species`] rejects the (usual) non-Mega species without the
