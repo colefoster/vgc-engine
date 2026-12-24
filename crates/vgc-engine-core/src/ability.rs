@@ -3571,12 +3571,11 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
 /// a recipient with Symbiosis too, slower than its donor, takes the item it just
 /// got from itself and gives it back (data/abilities.ts symbiosis).
 #[inline(never)]
-fn symbiosis_to_self(battle: &mut Battle, side: SideRef, slot: u8, donor: u8, item: u16) {
+fn symbiosis_to_self(battle: &mut Battle, side: SideRef, slot: u8, item: u16) {
     let own = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
         m.is_alive() && m.item_id == item && m.effective_ability_id() == data::ability_id::SYMBIOSIS
     });
-    let (d, r) = (battle.handler_speed(side, donor), battle.handler_speed(side, slot));
-    if !own || d < r || (d == r && donor > slot) {
+    if !own {
         return;
     }
     battle.p_air_balloon(side, slot);
@@ -3607,6 +3606,15 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         if m.is_alive() && m.effective_ability_id() == data::ability_id::UNBURDEN {
             m.unburden_active = true;
         }
+    }
+    // AfterUseItem sorts the Symbiosis of both partners by Speed.
+    let both = battle.format().active_count() > 1
+        && (0..2).all(|s| battle.side(side).active_mon(s).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SYMBIOSIS));
+    #[allow(unused_mut)]
+    let mut second_first = both && battle.handler_speed(side, 1) > battle.handler_speed(side, 0);
+    #[cfg(feature = "ps-rng")]
+    if both && battle.rng.is_ps() && battle.handler_speed(side, 1) == battle.handler_speed(side, 0) {
+        second_first = battle.rng.ps_random_range("shuffle", 0, 2) == 1;
     }
     // Symbiosis only passes an item when the consumer now holds none.
     let needs_item = battle
@@ -3671,7 +3679,9 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);
             }
-            symbiosis_to_self(battle, side, slot, partner_slot, partner_item);
+            if both && (partner_slot == 1) == second_first {
+                symbiosis_to_self(battle, side, slot, partner_item);
+            }
             break;
         }
     }
