@@ -866,10 +866,12 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 let (t, k) = m.effective_types();
                 t[..k as usize].contains(&4) || m.added_type == 4
             });
-            if grass
-                && battle.side(opp).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
-                && battle.handler_speed(opp, h) > battle.handler_speed(opp, s)
-            {
+            let veil = battle.side(opp).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL);
+            let (veil_spe, own_spe) = (battle.handler_speed(opp, h), battle.handler_speed(opp, s));
+            let first = veil_spe > own_spe;
+            #[cfg(feature = "ps-rng")]
+            let first = first || (veil && veil_spe == own_spe && battle.rng_mut().is_ps() && battle.rng_mut().ps_random_range("shuffle", 0, 2) == 1);
+            if grass && veil && first {
                 if battle.plog() {
                     let of = battle.p_ident(opp, h);
                     pmon!(battle, "-block", opp, s, "|ability: Flower Veil|[of] {of}");
