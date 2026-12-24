@@ -432,6 +432,7 @@ struct CanonicalBattleView<'a> {
     // Skipped while 0 so every Fairy-Lock-free hash is unchanged.
     #[serde(skip_serializing_if = "crate::battle::is_zero_u8")]
     fairy_lock_turns: u8,
+    fainted_since: u8,
     #[serde(skip_serializing_if = "no_echoed_voice")]
     echoed_voice: crate::battle::EchoedVoice,
     #[serde(skip_serializing_if = "no_lunar_dance")]
@@ -445,6 +446,20 @@ struct CanonicalBattleView<'a> {
     wish_pending: &'a [[Option<WishEffect>; 2]; 2],
     turn: u32,
     ended: &'a Option<Option<SideRef>>,
+}
+
+/// Retaliate reads whether an ally fainted last turn: bit 0 and 1 for the sides with a
+/// faint the next turn start will count, 0 where nobody in the battle can use the move.
+fn fainted_since(b: &Battle) -> u8 {
+    let sides = [&b.p1, &b.p2];
+    let news = |i: usize| ((sides[i].total_fainted() > b.fainted_seen[i]) as u8) << i;
+    let bits = news(0) | news(1);
+    let possible = || {
+        sides.iter().any(|s| {
+            s.team.iter().any(|m| m.moves.iter().any(|&x| matches!(x, crate::data::move_id::RETALIATE | crate::data::move_id::METRONOME)))
+        })
+    };
+    if bits != 0 && possible() { bits } else { 0 }
 }
 
 fn no_echoed_voice(v: &crate::battle::EchoedVoice) -> bool {
@@ -569,6 +584,7 @@ impl Battle {
             magic_room_turns: self.magic_room_turns,
             wonder_room_turns: self.wonder_room_turns,
             fairy_lock_turns: self.fairy_lock_turns,
+            fainted_since: fainted_since(self),
             echoed_voice: self.echoed_voice,
             lunar_dance: self.lunar_dance,
             future_pending: &self.future_pending,
@@ -868,14 +884,7 @@ fn fast_key(b: &Battle) -> u64 {
     w.u8(b.weather as u8);
     w.u8(b.weather_turns);
     w.u8(b.primal_weather_src);
-    // Retaliate reads whether an ally fainted last turn.
-    for (tag, side, seen) in [(1, &b.p1, b.fainted_seen[0]), (2, &b.p2, b.fainted_seen[1])] {
-        if side.total_fainted() > seen
-            && side.team.iter().any(|m| m.is_alive() && m.moves.contains(&crate::data::move_id::RETALIATE))
-        {
-            w.u8(tag);
-        }
-    }
+    w.u8(fainted_since(b));
     w.u8(b.terrain as u8);
     w.u8(b.terrain_turns);
     w.u8(b.trick_room_turns);

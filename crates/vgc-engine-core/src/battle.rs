@@ -7435,6 +7435,8 @@ self.trigger_emergency_exits();
                 self.side(s).team.iter().any(|m| m.moves.iter().any(|&x| matches!(x, data::move_id::RETALIATE | data::move_id::METRONOME)))
             });
             self.retaliate_possible = Some(possible);
+            // A position set up with fainted mons doesn't say when they fell: before last turn.
+            self.fainted_seen = [self.p1.total_fainted(), self.p2.total_fainted()];
             if !possible {
                 return;
             }
