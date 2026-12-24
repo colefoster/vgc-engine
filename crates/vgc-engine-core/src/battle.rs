@@ -549,7 +549,7 @@ pub struct Battle {
     eject_pack_due: u8,
     /// Bit `side * 2 + slot`: a downed Neutralizing Gas holder still in the slot
     /// whose End already ran.
-    #[serde(skip)]
+    #[serde(default)]
     gas_ended: u8,
     /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry in
     /// this residual, whose handler list was made before.
