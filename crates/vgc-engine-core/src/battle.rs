@@ -23802,6 +23802,10 @@ self.trigger_emergency_exits();
         if let Some((us, usl, ts, tsl)) = self.status_acc_pair {
             self.ps_accuracy_ties(us, usl, ts, tsl);
             self.ps_accuracy_boost_ties((us, usl), (ts, tsl), m);
+            if (us, usl) != (ts, tsl) {
+                let id = if m.slug == "toxic" { data::move_id::TOXIC } else { u16::MAX };
+                self.ps_accuracy_event_ties(us, usl, ts, tsl, id);
+            }
         }
         if m.accuracy == 255 || self.status_sure_hit {
             // The Accuracy event still runs, so Micle Berry's volatile goes
