@@ -35144,6 +35144,13 @@ self.trigger_emergency_exits();
                     self.ps_instruct_pending = Some(action);
                     return;
                 }
+                if instruct_runs_callback(last_move_id) {
+                    if self.plog() {
+                        let of = self.p_ident(actor_side, actor_slot);
+                        pmon!(self, "-singleturn", ts, tslot, "|move: Instruct|[of] {of}");
+                    }
+                    return;
+                }
                 if self.plog() {
                     let of = self.p_ident(actor_side, actor_slot);
                     pmon!(self, "-singleturn", ts, tslot, "|move: Instruct|[of] {of}");
@@ -36472,6 +36479,14 @@ fn dec_target(enc: u8) -> Option<Target> {
         2 | 3 => Some(Target { side: SideRef::P2, slot: enc - 2 }),
         _ => None,
     }
+}
+
+/// Instruct queues the first of resolveAction's actions, which for these is the move's
+/// beforeTurnCallback or priorityChargeCallback: the move itself never runs
+/// (data/moves.ts instruct onHit, sim/battle-queue.ts resolveAction).
+fn instruct_runs_callback(move_id: u16) -> bool {
+    use data::move_id as X;
+    matches!(move_id, X::COUNTER | X::MIRRORCOAT | X::PURSUIT | X::CHILLYRECEPTION)
 }
 
 /// PS `flags.failinstruct` — moves Instruct cannot make the target repeat.
