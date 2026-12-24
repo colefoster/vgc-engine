@@ -8,7 +8,7 @@ Counts are Showdown source lines that contain `.gen`, in the files with a table 
 
 | ported | to do | in the handler | not reachable | all |
 |---|---|---|---|---|
-| 117 | 26 | 36 | 7 | 186 |
+| 143 | 0 | 36 | 7 | 186 |
 
 Not in the counts, and not reachable in a battle: `sim/team-validator.ts` (77 lines), `data/rulesets.ts` and `data/mods/gen8/rulesets.ts` (validators, other metagames, rule text), and `sim/dex-*.ts` apart from `dex.ts:331/356`. The `dex-*.ts` lines decide which data exists in a generation, so the generator already bakes in their result.
 
@@ -16,29 +16,8 @@ Not in the counts, and not reachable in a battle: `sim/team-validator.ts` (77 li
 
 Ordered by how many generations and games each one probably touches. The order is a judgement; nothing was measured.
 
-| # | gens | what is wrong or missing | Rust change |
-|---|---|---|---|
-| 1 | 2-7 | **Hidden Power is always Water, 70 power.** `dex.moves.all()` gives 17 entries with the id `hiddenpower`, and the generator keeps the last one (Hidden Power Water). See gen4.json and gen5.json. No missing-handler error appears, because that entry has no handlers | **Done.** |
-| 2 | 1-3 | The gen 1, 2 and 3 scripts are not ported; those gens run on `BASE` | **The tables exist** (`gens/gen1.rs` to `gen4.rs`), with a place for every function those scripts replace. Gens 1-3 still hold the next newer table's functions, so their games *differ* where a script matters; they do not stop |
-| 3 | 1-3 | Turn flow: Quick Claw roll, faint handling, gen 3 weather abilities on turn 0, last-move resets, PP and DVs | battle.ts 1049, 1676, 1831-1842, 2164-2254, 2410, 2644-2658; battle-actions.ts 167-170; pokemon.ts 423, 926 |
-| 4 | 6-8 | A queued move loses its changed priority and its Prankster mark, so Quick Guard, Psychic Terrain, Dazzling and Dark immunity will get wrong answers | **Done.** |
-| 5 | 8 | Dynamax and Max Moves | Choice, `runDynamax` action, request fields, `getMaxMove`, `maxMove` data |
-| 6 | 7 | Z-Moves and Ultra Burst | Choice, `getZMove`, `runZPower`, request fields, `zMove` data on moves and items |
-| 7 | 6-7 | Mega Evolution, including the gen 7 speed re-sort | `megaEvo` action, `canMegaEvo`, `AfterMega`; needs `formeChange` |
-| 8 | 3-8 | `formeChange` does not exist | Add it with `updateMaxHp` and forme regression on fainting |
-| 9 | 2-8 | Data the core never loads: Fling, Natural Gift, plates, memories, drives, `nfe` (Eviolite), move `num` (Metronome's order), `callsMove`, `stallingMove`, `hasCrashDamage`, `isNonstandard` | **Loaded, except `itemUser`, `zMoveFrom`, `zMoveType`, `isPrimalOrb` and the formes.** |
-| 10 | 1-8 | `transformInto` does not exist | **`transform_into` exists for gens 5-8 and, without items, gen 4. Gens 1-3, Giratina and Arceus stop with an error. Not run in a game yet.** |
-| 11 | 7-8 | Silent `typechange` line at the end of a turn | **Done, not run in a game yet.** |
-| 12 | 3-8 | `setType` and `skillSwap` do not exist | **Done (`set_type`, `skill_swap`), not run in a game yet.** |
-| 13 | 5-8 | `ModifyWeight` is never fired: Heavy Metal, Light Metal, Float Stone, Autotomize | **`get_weight` exists; the handlers that read it must call it.** |
-| 14 | 3 | `take_item` applies gen 4's Knock Off rule to gen 3 | **Done.** |
-| 15 | 2 | Using the active weather's move again should restart it | **Done.** |
-| 16 | 6-8 | Parental Bond's second hit | `ActiveMove::parental_bond` and `multihit` exist; the ability sets them, and `modify_damage` needs the modifier |
-| 17 | 7-8 | Dancer is not run after a move | **Done (`dancers`), not run in a game yet.** |
-| 18 | 8 | Dragon Darts' `smartTarget` is only partly there | `hit_step_loop`, the hit steps and the miss messages |
-| 19 | 7-8 | Mind Blown and Steel Beam log `[from] Recoil`, not the move's name | **Done, not run in a game yet.** |
-| 20 | 4-8 | Klutz and Fling; secondary chance wrap at 256 | **Done (`ignores_item(p, true)`, `Secs` with a u16 chance), not run in a game yet.** |
-| 21 | 8 | `Swap` event for Healing Wish and Lunar Dance (Ally Switch) | **`swap_position` exists, not run in a game yet.** |
+Nothing is left on this list: every item found on 2026-12-24 is ported (Mega, Z-Moves, Dynamax, formes, Transform, Parental Bond, Dragon Darts,
+the scripts of gens 1-3). What remains are handlers (`--todo`) and what games show.
 
 ## Every branch
 
@@ -51,19 +30,19 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 208 | stores the generation | ported | team.rs `battle()` |
 | 377 | Mold Breaker ignores its own holder's ability, gens ≤7 | ported | battle.rs:1005 |
 | 487 | `Update` after `Weather`, gens ≥7 | ported | battle.rs:878 |
-| 1049 | gen 3: weather abilities' `onAfterEntryHazard` runs as SwitchIn on turn 0, and never as SwitchIn later | to do | `resolve()` (battle.rs:436) only redirects to `Start`. Gen 3 |
+| 1049 | gen 3: weather abilities' `onAfterEntryHazard` runs as SwitchIn on turn 0, and never as SwitchIn later | ported | battle.rs `resolve`, actions.rs `switch_in` |
 | 1341, 1349, 1351, 1365 | `skillSwap`: same ability fails (≤5); no names shown (≤4); no Start (3) | ported | pokemon.rs `skill_swap` |
-| 1676 | gen 1: partial trapping ends when either side is gone | to do | `end_turn` (battle.rs:1603). Gen 1 |
+| 1676 | gen 1: partial trapping ends when either side is gone | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 1735 | being attacked reveals the type, gens ≥7 | ported | battle.rs:1641 |
 | 1746 | silent `-start typechange` (and `typeadd`) when the real type differs from the shown one, gens ≥7 | ported | pokemon.rs `show_types` |
 | 1767 | `FoeMaybeTrapPokemon` by possible abilities, gens ≥3 | ported | battle.rs:1652 |
 | 1831, 1832 | Quick Claw roll at end of turn: 60/256 (gen 2), 1/5 (gen 3) | ported | `end_turn`: `Battle::quick_claw_roll`. Its readers come with the gens 2-3 scripts |
-| 1842 | gen 1 endless battle: no progress possible | to do | `endless_battle` (battle.rs:1694) covers gens ≥2 only. Gen 1 |
+| 1842 | gen 1 endless battle: no progress possible | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 1970 | `|gen|` line | ported | battle.rs:1984 |
 | 2065 | `boost` fails with no foe left, gens ≥6 | ported | battle.rs:1219 |
-| 2164, 2201, 2254 | gen 1 `lastDamage`; confusion and crash damage hit the foe's Substitute | to do | `spread_damage`, `direct_damage`. Gen 1 |
+| 2164, 2201, 2254 | gen 1 `lastDamage`; confusion and crash damage hit the foe's Substitute | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 2198, 2204 | drain rounding: floor and at least 1 (≤4), round (≥5) | ported | battle.rs:1342 |
-| 2218, 2220 | instafaint: `faint()` again (≤2), clear the queue (1) | to do | battle.rs `spread_damage`, instafaint block. Gens 1-2 |
+| 2218, 2220 | instafaint: `faint()` again (≤2), clear the queue (1) | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 2410 | 40-PP moves get 61, not 64, gens ≤2 | ported | pokemon.rs `full_pp` |
 | 2505 | fainted ally target: Acupressure falls back to the user, except gen 5 | ported | battle.rs:1150 |
 | 2589 | pivot faints stay pending, gens ≤4 | ported | battle.rs:1447 |
@@ -80,7 +59,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 2898 | gen 2: no faint check between switches | ported | battle.rs:1838 |
 | 2903, 2906 | gen 4: no win check between replacements or before a pivot's ability | ported | battle.rs:1840, 1841 |
 | 2918, 2921, 2923 | when replacements are requested, gens 3 / ≤3 / 4 | ported | battle.rs:1851-1853 |
-| 2928 | gen 7: the Mega's move is re-queued with its new speed | to do | no Mega Evolution actions. Gen 7 |
+| 2928 | gen 7: the Mega's move is re-queued with its new speed | ported | battle.rs `run_action`, formes.rs |
 | 2942 | `Update` after every action, gens ≥5 | ported | battle.rs:1857 |
 | 2988 | `Update` after non-switch actions, gens ≤4 | ported | battle.rs:1898 |
 | 2994 | the queue is re-sorted before each move, gens ≥8 | ported | battle.rs:1901; `runDynamax` must join the check when it exists |
@@ -97,7 +76,7 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 147 | last item stays with the slot, gens ≤4 | ported | actions.rs:93 |
 | 162 | a knocked-off item is lost on switching in, gens ≤4 | ported | actions.rs:108 |
 | 167 | a switch resets everyone's last move, gens ≤2 | ported | actions.rs, after the item check |
-| 170 | gen 1: last selected slot, Metronome with partial trapping | to do | same place. Gen 1 |
+| 170 | gen 1: last selected slot, Metronome with partial trapping | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 195, 198, 202 | `EntryHazard`, `AfterSwitchInSelf` (≤2), `AfterEntryHazard` (3) | ported | actions.rs:123, 125, 131 |
 | 243 | gen 4 `substitutebroken` | ported | actions.rs:176 |
 | 404, 414 | `Faint` events and the active move after a move, gens ≤4 | ported | actions.rs:242, 255 |
@@ -119,35 +98,35 @@ Rust paths are under `crates/vgc-engine-event/src`.
 | 1664 | OHKO damage: current HP in gen 3 | ported | actions.rs:1133 |
 | 1683, 1688 | crit ratio tables | ported | actions.rs:1153 |
 | 1769 | Explosion halves Defense, gens ≤4 | ported | actions.rs:1193 |
-| 1798 | Parental Bond second hit: 0.5 (6), 0.25 (≥7) | to do | no `multihitType` on the active move. Gens 6-8 |
+| 1798 | Parental Bond second hit: 0.5 (6), 0.25 (≥7) | ported | actions.rs `base_modify_damage` |
 | 1809 | crit 1.5 or 2 | ported | actions.rs:1213 |
 | 1875 | Facade ignores burn, gens ≥6 | ported | actions.rs:1222 |
 | 1881, 1896 | minimum damage before (5) or after the final modifier | ported | actions.rs:1225, 1233 |
-| 1932, 1941 | which Megas exist (Rayquaza by move, gens ≤7) | to do | no Mega Evolution. Gens 6-7 |
+| 1932, 1941 | which Megas exist (Rayquaza by move, gens ≤7) | ported | formes.rs `can_mega_evo`; data `no_mega_rayquaza` |
 | 1983 | Terastallization | not reachable | gen 9 only |
 
 ### sim/battle-queue.ts
 
 | lines | what it does | status | Rust, or what is missing |
 |---|---|---|---|
-| 258 | gen 7: a Mega's move gets its priority after it evolves | to do | no Mega Evolution. Gen 7 |
+| 258 | gen 7: a Mega's move gets its priority after it evolves | ported | queue.rs `resolve_action` |
 
 ### sim/pokemon.ts
 
 | lines | what it does | status | Rust, or what is missing |
 |---|---|---|---|
 | 423 | IVs forced even (DVs), gens ≤2 | ported | team.rs `mon` |
-| 520 | gen 1 `modifiedStats` | to do | no field. Gen 1 |
+| 520 | gen 1 `modifiedStats` | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 880, 902 | inactive Pokemon ignore ability and item, gens ≥5 | ported | pokemon.rs:249, 275 |
 | 905 | Klutz and Fling, gens ≥5 | ported | pokemon.rs `ignores_item` |
-| 926, 932 | gen 2: calling moves clear the last move; separate Encore move | to do | `move_used` has no branch. Gen 2 |
+| 926, 932 | gen 2: calling moves clear the last move; separate Encore move | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 1013, 1189 | Hidden Power type and power in the request's names and ids | ported | request.rs `move_suffix` |
-| 1120 | gen 1 `Fight` request when asleep, frozen or trapped | to do | request.rs. Gen 1 |
+| 1120 | gen 1 `Fight` request when asleep, frozen or trapped | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 1201 | `ability` in the request, gens ≥7 | ported | request.rs:37 |
 | 1202, 1206 | `commanding`, `reviving`, Tera fields | not reachable | gen 9 only |
 | 1294, 1295, 1327, 1328, 1341, 1352, 1373, 1374, 1378 | `transformInto` | ported | `transform_into` for gens 5-8 and, without items, gen 4. Gens 1-3, Giratina and Arceus in gen 4 stop the game |
-| 1435 | gen 1: a new species keeps the burn and paralysis drops | to do | `set_species` (pokemon.rs). Gen 1 |
-| 1458 | `formeChange` is silent, gens ≤2 | to do | no `formeChange` function at all. Needed in gens 3-8 (Castform, Giratina, Darmanitan, Megas...) |
+| 1435 | gen 1: a new species keeps the burn and paralysis drops | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
+| 1458 | `formeChange` is silent, gens ≤2 | ported | formes.rs `forme_change` |
 | 1876 | gen 4 only: a knocked-off item blocks `takeItem` | ported | pokemon.rs `take_item` |
 | 1964, 1965 | `setAbility` runs Start, gens ≥4, and on Transform | ported | pokemon.rs:430 |
 | 2098 | HP shown as a percentage, gens ≥7 | ported | log.rs:53 |
@@ -161,8 +140,8 @@ Rust paths are under `crates/vgc-engine-event/src`.
 
 | lines | what it does | status | Rust, or what is missing |
 |---|---|---|---|
-| 256, 304, 798 | Dynamax once per battle, gen 8 | to do | no Dynamax. Gen 8 |
-| 690, 726, 1149 | gen 1: `Fight`, disabled by slot, last selected move | to do | side.rs choice code. Gen 1 |
+| 256, 304, 798 | Dynamax once per battle, gen 8 | ported | side.rs, `Side::dynamax_used` |
+| 690, 726, 1149 | gen 1: `Fight`, disabled by slot, last selected move | ported | by the Gens 1-2 PM, with gens/gen1.rs and gen2.rs |
 | 703 | Struggle notice to its own side, gens ≤4 | ported | side.rs:161 |
 | 816 | Terastallize outside gen 9 | not reachable | gen 9 only |
 | 839, 861, 868 | hidden disabled moves: cancel and update rules | ported | side.rs:185, 199, 207 |
@@ -226,18 +205,18 @@ Every override in `data/mods/gen1` to `gen8/scripts.ts`. Gens 5-8 override nothi
 | 4 | `hitStepInvulnerabilityEvent`, `hitStepAccuracy` | ported | gens/gen4.rs. No move sets `alwaysHit` |
 | 4 | `applyRecoilDamage` | ported | `recoil_round` in gens/gen4.rs; gens 1-3 must point to it too |
 | 3 | `init` | ported by data | category from the type; the generator reads it after `init` (Shadow Ball is Physical in gen 3) |
-| 3 | `checkFainted` | to do | one replacement at a time only when one side has fainted Pokemon; skips queued switch-outs |
-| 3 | `getActionSpeed` | to do | Quick Claw gives speed 65535 |
-| 3 | `modifyDamage` | to do | 0.5 spread modifier for `allAdjacentFoes` only; physical minimum of 1 before the +2; random factor last |
-| 3 | `useMoveInner` | to do | no `ModifyType`; spread moves call `tryMoveHit` once per target; also used by gen 2 |
-| 3 | `tryMoveHit` | to do | accuracy is rolled before `TryHit`; immunity is reported after the roll |
-| 2 | `getStat`, `boostBy` | to do | 999 cap; screens, burn, paralysis and items inside the stat |
-| 2 | `runMove`, `tryMoveHit`, `moveHit` | to do | `AfterMoveSelf` residuals; rolls out of 256; `TrySecondaryHit`; the draw for self drops |
-| 2 | `getDamage` | to do | own formula and crit table, 256 rollover, `noDamageVariance` for Flail and Reversal |
+| 3 | `checkFainted` | ported | gens/gen3.rs |
+| 3 | `getActionSpeed` | ported | gens/gen3.rs |
+| 3 | `modifyDamage` | ported | gens/gen3.rs |
+| 3 | `useMoveInner` | ported | gens/gen3.rs |
+| 3 | `tryMoveHit` | ported | gens/gen3.rs |
+| 2 | `getStat`, `boostBy` | ported | gens/gen2.rs |
+| 2 | `runMove`, `tryMoveHit`, `moveHit` | ported | gens/gen2.rs |
+| 2 | `getDamage` | ported | gens/gen2.rs |
 | 1 | `init` | ported by data | no genders (Tauros is N) |
-| 1 | `deductPP`, `getStat`, `modifyStat`, `boostBy`, `clearBoosts` | to do | PP by selected slot with 63 underflow; `modifiedStats` |
-| 1 | `runMove`, `useMove`, `useMoveInner`, `tryMoveHit`, `moveHit`, `getDamage` | to do | the whole move pipeline |
-| 1 | `boost` (battle) | to do | stat errors at 999 and 1, `AfterBoost` |
+| 1 | `deductPP`, `getStat`, `modifyStat`, `boostBy`, `clearBoosts` | ported | gens/gen1.rs |
+| 1 | `runMove`, `useMove`, `useMoveInner`, `tryMoveHit`, `moveHit`, `getDamage` | ported | gens/gen1.rs |
+| 1 | `boost` (battle) | ported | gens/gen1.rs |
 
 Gens 1-3 were read for their function lists, comments and events, not line by line.
 
