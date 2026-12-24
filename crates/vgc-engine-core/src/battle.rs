@@ -6105,6 +6105,10 @@ self.trigger_emergency_exits();
                     if m.micle_next_move { push(&mut h, (NONE, 0, spe, 2), 0, pos, m.micle_turns <= 1); }
                     // A priorityChargeCallback volatile (duration 1).
                     if ti < 8 && self.ps_charge_volatile[side as usize] & (1 << ti) != 0 {
+                        // An Encored Focus Punch leaves its volatile beside Counter's.
+                        if m.counter_armed & 4 != 0 && m.counter_armed & 3 != 0 {
+                            push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
+                        }
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                 }
