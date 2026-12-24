@@ -332,13 +332,24 @@ impl Battle {
         if slot >= side.n_pokemon as usize {
             return no(format!("Can't switch: You do not have a Pokémon in slot {} to switch to", slot + 1));
         }
-        if slot < self.per_half as usize {
+        let revives = self.reviving(p);
+        if slot < self.per_half as usize && !revives {
             return no("Can't switch: You can't switch to an active Pokémon");
         }
         if side.choice.switch_ins >> slot & 1 != 0 {
             return no(format!("Can't switch: The Pokémon in slot {} can only switch in once", slot + 1));
         }
         let t = side.order[slot];
+        if revives {
+            if !self.p(t).fainted {
+                return no("Can't switch: You have to pass to a fainted Pokémon");
+            }
+            let c = &mut self.sides[si].choice;
+            c.forced_switches = c.forced_switches.saturating_sub(1);
+            self.pm(p).switch_flag = SW_NO;
+            self.push_choice(s, Action { target: t, ..Action::new(Ch::Revive, p) }, None);
+            return Ok(());
+        }
         if self.p(t).fainted {
             return no("Can't switch: You can't switch to a fainted Pokémon");
         }
@@ -376,10 +387,14 @@ impl Battle {
     }
     /// `chooseSwitch()` with no slot: the first Pokemon that can come in.
     fn auto_switch(&mut self, s: u8) -> Result<(), Refused> {
-        self.switch_index(s)?;
+        let i = self.switch_index(s)?;
         let side = &self.sides[s as usize];
         if side.req != Req::Switch {
             return no("Can't switch: You need to select a Pokémon to switch in");
+        }
+        if self.reviving(side.active[i]) {
+            let slot = (0..side.n_pokemon as usize).find(|&k| self.p(side.order[k]).fainted);
+            return self.choose_switch(s, slot.unwrap_or(0));
         }
         if side.choice.forced_switches == 0 {
             return self.choose_pass(s);
@@ -620,7 +635,7 @@ impl Battle {
                     let at = if loc != 0 && self.per_half > 1 { format!(" {}{loc}", if loc > 0 { "+" } else { "" }) } else { String::new() };
                     format!("move {name}{at}{}{}", if extra == Extra::None { "" } else { " " }, extra.word())
                 }
-                Ch::Switch | Ch::Instaswitch => format!("switch {}", self.p(x.a.target).position + 1),
+                Ch::Switch | Ch::Instaswitch | Ch::Revive => format!("switch {}", self.p(x.a.target).position + 1),
                 Ch::Team => format!("team {}", self.p(x.a.pokemon).position + 1),
                 _ => "pass".into(),
             })

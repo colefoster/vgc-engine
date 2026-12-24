@@ -54,6 +54,14 @@ impl Battle {
         let mut secret = format!("{hp}/{max}");
         let mut shared = if self.format.debug {
             secret.clone()
+        } else if self.dex.champions {
+            let pct = (100 * hp / max).max(1);
+            let color = match pct {
+                20 => if hp * 5 > max { "y" } else { "r" },
+                50 => if hp * 2 > max { "g" } else { "y" },
+                _ => "",
+            };
+            format!("{pct}/100{color}")
         } else if self.format.percentages || self.gen_ >= 7 {
             let mut pct = (100 * hp).div_ceil(max);
             if pct == 100 && hp < max {
@@ -103,9 +111,14 @@ impl Battle {
     }
     /// The details Team Preview shows: some formes stay hidden.
     pub fn preview_details(&self, p: P) -> String {
-        let d = self.details(p).replace(", shiny", "");
+        let own = self.details(p);
+        let d = if self.dex.champions { own } else { own.replace(", shiny", "") };
         let (name, rest) = d.split_at(d.find(',').unwrap_or(d.len()));
         let base = name.split('-').next().unwrap_or("");
+        if self.dex.champions {
+            // data/mods/champions/rulesets.ts teampreview
+            return if matches!(base, "Xerneas" | "Zacian" | "Zamazenta") { format!("{base}-*{rest}") } else { d };
+        }
         let hidden = matches!(base, "Greninja" | "Gourgeist" | "Pumpkaboo" | "Xerneas" | "Silvally" | "Urshifu" | "Dudunsparce")
             || (matches!(base, "Arceus" | "Genesect") && self.gen_ <= 7)
             || (matches!(base, "Zacian" | "Zamazenta") && !name.ends_with("-Crowned"));

@@ -99,6 +99,7 @@ impl Battle {
                 Ch::Instaswitch => 3,
                 Ch::BeforeTurn => 4,
                 Ch::BeforeTurnMove => 5,
+                Ch::Revive => 6,
                 Ch::RunSwitch => 101,
                 Ch::Switch => 103,
                 Ch::MegaEvo => 104,

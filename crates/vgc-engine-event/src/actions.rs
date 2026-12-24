@@ -940,7 +940,7 @@ impl Battle {
             let w = self.p(p).hp == 0;
             self.resolve_faints(false, false, w);
         }
-        if multihit != Multihit::None && !darts {
+        if multihit != Multihit::None && !darts && !(self.dex.champions && self.m(m).hit == 1 && self.m(m).parental_bond) {
             add!(self, "|-hitcount|{}|{}", self.nm(targets[0]), hit - 1);
         }
         let total = self.m(m).total_damage;
@@ -968,7 +968,7 @@ impl Battle {
             return true;
         }
         self.each_event(ev::UPDATE, Fx::NONE, Val::U);
-        if !self.suppressing_secondaries() {
+        if self.dex.champions || !self.suppressing_secondaries() {
             let mut left = Mons::EMPTY;
             copy[..n].iter().filter(|&&t| is_poke(t)).for_each(|&t| left.push(t));
             self.single_mv(ev::AFTER_MOVE_SECONDARY, m, left.v[0], p, Val::U);
@@ -1138,7 +1138,7 @@ impl Battle {
             if self.gen_ >= 5 {
                 self.run_event_multi(ev::DAMAGING_HIT, hurt.list(), p, fx, &mut by[..hurt.n], true);
             }
-            if d.eff.has(ev::AFTER_HIT, pre::ON) && self.p(p).hp > 0 {
+            if d.eff.has(ev::AFTER_HIT, pre::ON) && (self.dex.champions || self.p(p).hp > 0) {
                 for t in hurt {
                     self.single_mv(ev::AFTER_HIT, m, t, p, Val::U);
                 }
@@ -1263,7 +1263,7 @@ impl Battle {
             if !is_self && !secondary && any == Val::F {
                 self.fail_still(p);
             }
-        } else if self.m(m).self_switch != SelfSwitch::No && self.p(p).hp > 0 && !self.has_vol(p, cn::COMMANDED) && self.can_switch(self.p(p).side) > 0 {
+        } else if self.m(m).self_switch != SelfSwitch::No && self.p(p).hp > 0 && !self.has_vol(p, cn::COMMANDED) && (self.can_switch(self.p(p).side) > 0 || id == mv::REVIVALBLESSING) {
             self.pm(p).switch_flag = id;
         }
     }
@@ -1299,7 +1299,7 @@ impl Battle {
             for &Sec { fx, chance } in l.list() {
                 let roll = self.prng.random(100);
                 let Some(s) = fx else { continue };
-                let wraps = !s.boosts.is_empty() || s.self_.is_some();
+                let wraps = self.gen_ <= 8 && (!s.boosts.is_empty() || s.self_.is_some());
                 if chance == 0 || roll < if wraps { chance as u32 % 256 } else { chance as u32 } {
                     self.move_hit(t, p, m, Some(s), true, is_self);
                 }
@@ -1446,14 +1446,26 @@ impl Battle {
             d = 1.0;
         }
         d = self.run_event(ev::MODIFY_DAMAGE, p, t, fx, Val::N(d)).n0();
+        let k = *self.m(m);
         if k.hits[slot].bypass_protect {
             d = modify(d, 0.25);
+            if k.hits[slot].bypass_by != 0 {
+                add!(self, "|-ability|{}|{}", self.nm(p), self.name(Eff::ab(k.hits[slot].bypass_by)));
+            }
             add!(self, "|-zbroken|{}", self.nm(t));
         }
         if self.gen_ != 5 && d == 0.0 {
             return 1.0;
         }
         trunc_bits(d, 16)
+    }
+    /// Champions tells 4x and 0.25x from 2x and 0.5x.
+    fn strength(&self, tm: i32) -> &'static str {
+        match tm.abs() {
+            _ if !self.dex.champions => "",
+            1 => "|1",
+            _ => "|2",
+        }
     }
     /// Type effectiveness and its messages, then `-crit`.
     pub fn type_damage(&mut self, d: f64, t: P, m: u8, quiet: bool) -> f64 {
@@ -1463,13 +1475,13 @@ impl Battle {
         self.mm(m).hits[slot].type_mod = tm as i8;
         if tm > 0 {
             if !quiet {
-                add!(self, "|-supereffective|{}", self.nm(t));
+                add!(self, "|-supereffective|{}{}", self.nm(t), self.strength(tm));
             }
             d *= (1 << tm) as f64;
         }
         if tm < 0 {
             if !quiet {
-                add!(self, "|-resisted|{}", self.nm(t));
+                add!(self, "|-resisted|{}{}", self.nm(t), self.strength(tm));
             }
             for _ in 0..-tm {
                 d = trunc(d / 2.0);

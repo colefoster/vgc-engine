@@ -280,6 +280,11 @@ pub struct Pokemon {
     /// `illusion`: the Pokemon it looks like, or `NONE`.
     pub illusion: P,
     pub bond_triggered: bool,
+    /// `shieldBoost`, `swordBoost`, `syrupTriggered`, `heroMessageDisplayed`: once per battle.
+    pub shield_boost: bool,
+    pub sword_boost: bool,
+    pub syrup_triggered: bool,
+    pub hero_shown: bool,
     /// `truantTurn` (gen 3).
     pub truant_turn: bool,
 }
@@ -321,6 +326,7 @@ pub enum Ch {
     Pass,
     Start,
     Instaswitch,
+    Revive,
     BeforeTurn,
     BeforeTurnMove,
     /// `team`: a party place filled at Team Preview (`target_loc` is its index).
@@ -489,6 +495,8 @@ pub struct HitData {
     pub crit: bool,
     pub type_mod: i8,
     pub bypass_protect: bool,
+    /// The ability that got through (Piercing Drill, Unseen Fist), or 0 for a Z-Move or Max Move.
+    pub bypass_by: u16,
 }
 
 /// The parts of a move's own `HitEffect` that handlers change.
@@ -514,6 +522,8 @@ pub enum OnHit {
 /// from the move's data.
 #[derive(Clone, Copy, Debug)]
 pub struct ActiveMove {
+    /// `ruinedAtk`, `ruinedDef`, `ruinedSpA`, `ruinedSpD`: whose Ruin ability lowers the stat; 0 or the Pokemon + 1.
+    pub ruined: [P; 4],
     pub id: u16,
     pub ty: u8,
     pub cat: Cat,
@@ -581,6 +591,7 @@ impl ActiveMove {
         let mut secs = Secs::default();
         d.secs.iter().for_each(|s| secs.push(s, s.chance.into()));
         ActiveMove {
+            ruined: [0; 4],
             id,
             ty: d.ty,
             cat: d.cat,

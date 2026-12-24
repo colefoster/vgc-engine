@@ -83,8 +83,7 @@ pub fn five_or_eight(b: &Battle, p: P, item: u16) -> Val {
 }
 /// `defender.effectiveWeather()` (Utility Umbrella).
 pub fn weather_on(b: &Battle, p: P, w: u16) -> bool {
-    let sunny_or_rainy = !matches!(w, cn::SANDSTORM | cn::HAIL);
-    b.effective_weather() == w && !(sunny_or_rainy && is_poke(p) && b.has_item(p, it::UTILITYUMBRELLA))
+    b.weather_of(p) == w
 }
 pub fn weather_name(b: &Battle) -> &'static str {
     match b.effect.e.id() {
@@ -101,9 +100,24 @@ pub fn weather_name(b: &Battle) -> &'static str {
 impl Battle {
     /// `pokemon.effectiveWeather()`: Utility Umbrella keeps sun and rain off.
     pub fn weather_of(&self, p: P) -> u16 {
+        if self.dex.champions && self.mega_sol() {
+            return cn::SUNNYDAY;
+        }
         let w = self.effective_weather();
-        let shut = matches!(w, cn::SUNNYDAY | cn::RAINDANCE | cn::DESOLATELAND | cn::PRIMORDIALSEA) && self.has_item(p, it::UTILITYUMBRELLA);
+        let shut = matches!(w, cn::SUNNYDAY | cn::RAINDANCE | cn::DESOLATELAND | cn::PRIMORDIALSEA) && is_poke(p) && self.has_item(p, it::UTILITYUMBRELLA);
         if shut { 0 } else { w }
+    }
+    /// Mega Sol: what its holder's moves ask about is in the sun.
+    fn mega_sol(&self) -> bool {
+        let (p, e) = (self.active_pokemon, self.effect.e);
+        is_poke(p) && self.has_ability(p, ab::MEGASOL) && (e == Eff::ab(ab::MEGASOL) || matches!(self.et(e), Et::Move | Et::Weather))
+    }
+    /// `effectiveWeather(undefined, true)`: says so when Mega Sol makes the sun.
+    pub fn weather_told(&mut self, p: P) -> u16 {
+        if self.dex.champions && self.mega_sol() && self.effective_weather() != cn::SUNNYDAY {
+            add!(self, "|-activate|{}|ability: Mega Sol", self.nm(p));
+        }
+        self.weather_of(p)
     }
     /// `checkMoveBypassesProtect(move, attacker, defender)`.
     pub fn bypasses_protect(&mut self, m: Fx, attacker: P, defender: P) -> bool {
@@ -257,9 +271,13 @@ impl Battle {
     }
     /// `getBestStat(true, true)`.
     pub fn best_stat(&mut self, p: P) -> usize {
+        self.best_stat_of(p, true)
+    }
+    /// `getBestStat(unboosted, true)`.
+    pub fn best_stat_of(&mut self, p: P, unboosted: bool) -> usize {
         let (mut best, mut most) = (ATK, 0.0);
         for s in [ATK, DEF, SPA, SPD, SPE] {
-            let x = self.get_stat(p, s, true, true);
+            let x = self.get_stat(p, s, unboosted, true);
             if x > most {
                 (best, most) = (s, x);
             }
@@ -401,4 +419,92 @@ pub fn persistent_duration(b: &mut Battle, p: P, name: &str, turns: f64) -> Val 
         return Val::N(turns + 2.0);
     }
     Val::N(turns)
+}
+/// `if (move.type === type) return this.chainModify(num / den)`.
+pub fn of_type(b: &mut Battle, a: &Args, t: u8, num: f64, den: f64) -> Val {
+    if b.mt(a) == t { b.chain_modify(num, den) } else { Val::U }
+}
+/// Beads, Sword, Tablets and Vessel of Ruin: `onStart`.
+pub fn ruin_start(b: &mut Battle, a: &Args) -> Val {
+    if !b.suppressing_ability(a.target) {
+        add!(b, "|-ability|{}|{}", b.nm(a.target), b.name(b.effect.e));
+    }
+    Val::U
+}
+/// A Ruin ability on the stat of `a.target`; `at`: its place in `move.ruined`. Beads and Sword give way when the
+/// Pokemon noted on the move no longer has the ability (`strict`).
+pub fn ruin(b: &mut Battle, a: &Args, at: usize, strict: bool) -> Val {
+    let (me, id) = (b.st().target, b.effect.e.id());
+    if b.has_ability(a.target, id) || a.fx.m == NOMV {
+        return Val::U;
+    }
+    let was = b.m(a.fx.m).ruined[at];
+    if was == 0 || (strict && !b.has_ability(was - 1, id)) {
+        b.mm(a.fx.m).ruined[at] = me + 1;
+    }
+    if b.m(a.fx.m).ruined[at] == me + 1 { b.chain_modify(0.75, 1.0) } else { Val::U }
+}
+/// `chainModify` for the stat that Protosynthesis or Quark Drive raises (`d[0]`: `bestStat` + 1).
+pub fn best_stat_boost(b: &mut Battle, a: &Args, stat: usize) -> Val {
+    if b.st().d[0] != stat as i16 + 1 || b.ignoring_ability(a.target) {
+        return Val::U;
+    }
+    if stat == SPE { b.chain_modify(1.5, 1.0) } else { b.chain_modify(5325.0, 4096.0) }
+}
+/// `onStart(pokemon, source, effect)` of Protosynthesis and Quark Drive; `d[1]`: `fromBooster`.
+pub fn best_stat_start(b: &mut Battle, a: &Args) -> Val {
+    let booster = a.fx.e == Eff::it(it::BOOSTERENERGY);
+    let (p, e) = (a.target, b.effect.e);
+    b.stm().d[1] = booster as i16;
+    add!(b, "|-activate|{}|ability: {}{}", b.nm(p), b.name(e), if booster { "|[fromitem]" } else { "" });
+    let s = b.best_stat_of(p, false);
+    b.stm().d[0] = s as i16 + 1;
+    add!(b, "|-start|{}|{}{}", b.nm(p), e.slug(), BOOST_NAMES[s]);
+    Val::U
+}
+/// Opportunist's and Mirror Herb's `effectState.boosts`: the raises of foes in the order they came. Packed into `d`:
+/// 7 bits each (stat, sum), their number from bit 49, and bit 52 once the table exists.
+fn pack(d: [i16; 4]) -> u64 {
+    d.iter().rev().fold(0, |x, &v| x << 16 | v as u16 as u64)
+}
+fn unpack(x: u64) -> [i16; 4] {
+    std::array::from_fn(|i| (x >> (16 * i)) as u16 as i16)
+}
+/// `onFoeAfterBoost(boost, target, source, effect)`.
+pub fn gather_boosts(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.e == Eff::ab(ab::OPPORTUNIST) || a.fx.e == Eff::it(it::MIRRORHERB) {
+        return Val::U;
+    }
+    let mut x = pack(b.st().d) | 1 << 52;
+    if let Val::B(l) = a.relay {
+        for (s, v) in l.iter().filter(|e| e.1 > 0) {
+            let n = x >> 49 & 7;
+            let at = (0..n).find(|i| x >> (7 * i) & 7 == s as u64);
+            let i = at.unwrap_or(n);
+            let sum = (x >> (7 * i + 3) & 15) + v as u64;
+            // A stat rises by 12 at most.
+            x = x & !(127 << (7 * i)) | (s as u64 | sum.min(12) << 3) << (7 * i);
+            if at.is_none() {
+                x += 1 << 49;
+            }
+        }
+    }
+    b.stm().d = unpack(x);
+    Val::U
+}
+/// The table, if there is one.
+pub fn gathered(d: [i16; 4]) -> Option<Boosts> {
+    let x = pack(d);
+    let mut l = Boosts::default();
+    (0..x >> 49 & 7).for_each(|i| l.set((x >> (7 * i) & 7) as usize, (x >> (7 * i + 3) & 15) as i8));
+    (x >> 52 & 1 != 0).then_some(l)
+}
+/// Nobody Terastallizes in the formats this core plays, so handlers that ask
+/// `pokemon.terastallized` first do nothing.
+pub fn needs_tera(_: &mut Battle, _: &Args) -> Val {
+    Val::U
+}
+/// `source.baseSpecies.baseSpecies === 'Ogerpon'` and the like: the item stays with that species.
+pub fn stays_with(b: &Battle, a: &Args, species: u16) -> Val {
+    Val::b(!is_poke(a.target) || b.base_base(a.target) != species)
 }

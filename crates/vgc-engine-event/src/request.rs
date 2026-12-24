@@ -1,7 +1,7 @@
 //! `|request|` JSON (`getRequests`, sim/battle.ts, and what it calls), rendered when it is sent.
 
 use crate::battle::Battle;
-use crate::ids::{ab, it, mv};
+use crate::ids::{ab, cn, it, mv};
 use crate::state::*;
 use crate::val::*;
 use std::fmt::Write;
@@ -36,6 +36,9 @@ impl Battle {
             );
             if self.gen_ > 6 {
                 let _ = write!(o, ",\"ability\":\"{}\"", ab::NAMES[k.ability as usize]);
+            }
+            if self.gen_ >= 9 {
+                let _ = write!(o, ",\"commanding\":{},\"reviving\":{}", self.has_vol(p, cn::COMMANDING) && !k.fainted, k.is_active && self.reviving(p));
             }
             o.push('}');
         }

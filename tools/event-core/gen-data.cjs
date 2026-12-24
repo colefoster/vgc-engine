@@ -20,8 +20,11 @@ const PS_DIST = process.env.PS_DIST || path.join(__dirname, '../../../ps-pin/dis
 const { Dex, Battle, Teams } = require(path.join(PS_DIST, 'index.js'));
 const ROWS = require('../allgens/rows.json').rows;
 const OUT = path.join(__dirname, '../../crates/vgc-engine-event');
-const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-const dexOf = g => Dex.mod(`gen${g}`);
+// 'champions' is data/mods/champions, a mod of gen 9.
+const ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'champions'];
+const dexOf = g => Dex.mod(g === 'champions' ? g : `gen${g}`);
+// The Champions formats this core plays; the current engine plays the others.
+const CHAMPIONS = ['gen9championsnationaldex', 'gen9championsnatdexdraft'];
 
 const hashes = new Map(); // hash -> { src, users, gens }
 let now = 0; // the generation being read
@@ -117,9 +120,10 @@ function conditionIds(dex, d) {
 	for (const x of ['recoil', 'drain', 'strugglerecoil', 'confused', 'trapped', 'fnt', 'skillswap', 'mustrecharge', 'nopp', 'mindblown', 'steelbeam', 'zpower']) ids.add(x);
 	return [...ids];
 }
-function gen(g) {
-	now = g;
-	const dex = dexOf(g);
+function gen(mod) {
+	now = mod === 'champions' ? 10 : mod;
+	const dex = dexOf(mod);
+	const g = dex.gen;
 	const d = { gen: g, types: [], moves: {}, abilities: {}, items: {}, conditions: {}, species: {}, rules: {}, formats: [] };
 	for (const t of dex.types.all()) d.types.push([t.name, Object.fromEntries(Object.entries(t.damageTaken).filter(([, v]) => v)), t.HPivs]);
 	for (const key in dex.data.Moves) {
@@ -157,18 +161,18 @@ function gen(g) {
 			if (x.gen <= g && x.exists) d.species[x.id] = { n: x.name, co: s.id };
 		}
 	}
-	d.formats = formats(g, d);
+	d.formats = mod === 'champions' ? formats(g, d, mod) : formats(g, d);
 	return d;
 }
 
 const SPECIES = ['Mew', 'Pikachu', 'Starmie', 'Snorlax', 'Gengar', 'Tauros'];
-function formats(g, d) {
+function formats(g, d, mod = `gen${g}`) {
 	const out = [];
-	if (g === 9) return out; // the current engine plays those
-	const rows = ROWS.filter(r => r.format.startsWith(`gen${g}`)).map(r => r.format);
-	const all = Dex.formats.all().filter(f => !rows.includes(f.id));
+	if (mod === 'gen9') return out; // the current engine plays those
+	const rows = mod === 'champions' ? CHAMPIONS : ROWS.filter(r => r.format.startsWith(`gen${g}`)).map(r => r.format);
+	const all = mod === 'champions' ? [] : Dex.formats.all().filter(f => !rows.includes(f.id));
 	for (const [id, f] of [...rows.map(r => [r, Dex.formats.get(r, true)]), ...all.map(f => [f.id, f])]) {
-		if (f.effectType !== 'Format' || f.mod !== `gen${g}` ) continue;
+		if (f.effectType !== 'Format' || f.mod !== mod ) continue;
 		if (!['singles', 'doubles'].includes(f.gameType || 'singles')) continue;
 		const dex = Dex.forFormat(f);
 		const team = Teams.pack(SPECIES.map(n => ({ name: '', species: n, item: '', ability: Object.values(dex.species.get(n).abilities)[0], moves: ['tackle'], nature: 'Hardy', gender: '', evs: {}, ivs: {}, level: 100 })));
@@ -214,6 +218,7 @@ function formats(g, d) {
 		put(o, 'illv', rt.has('illusionlevelmod') && 1);
 		put(o, 'nodmax', rt.has('dynamaxclause') && 1);
 		put(o, 'nomray', rt.has('megarayquazaclause') && 1);
+		put(o, 'lvl', rt.has('levelclausemod') && 1);
 		out.push(o);
 	}
 	return out;
@@ -290,15 +295,19 @@ function write() {
 	let newer = null;
 	let total = 0;
 	fs.mkdirSync(path.join(OUT, 'data'), { recursive: true });
-	for (const g of ALL.slice().reverse()) {
-		const d = gen(g);
+	// Gen 9 whole; the others as changes to the newer one, Champions to gen 9.
+	const [whole, ...older] = ALL.slice(0, 9).reverse();
+	const nine = gen(whole);
+	for (const g of [whole, 'champions', ...older]) {
+		const d = g === whole ? nine : gen(g);
+		if (g === 8) newer = nine;
 		// One effect per line: small diffs.
 		const tbl = t => '{\n' + Object.entries(t).map(([k, v]) => `${JSON.stringify(k)}:${JSON.stringify(v)}`).join(',\n') + '\n}';
 		const s = '{\n' + Object.entries(newer ? delta(newer, d) : d).map(([k, v]) => `${JSON.stringify(k)}:${v && typeof v === 'object' && !Array.isArray(v) ? tbl(v) : Array.isArray(v) ? '[\n' + v.map(x => JSON.stringify(x)).join(',\n') + '\n]' : JSON.stringify(v)}`).join(',\n') + '\n}\n';
 		JSON.parse(s);
-		fs.writeFileSync(path.join(OUT, `data/gen${g}.json`), s);
+		fs.writeFileSync(path.join(OUT, g === 'champions' ? 'data/champions.json' : `data/gen${g}.json`), s);
 		total += s.length;
-		console.error(`gen${g}: ${(s.length / 1024).toFixed(0)} KB`);
+		console.error(`${g}: ${(s.length / 1024).toFixed(0)} KB`);
 		newer = d;
 	}
 	console.error(`${(total / 1024).toFixed(0)} KB in all`);

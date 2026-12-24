@@ -2188,6 +2188,7 @@ impl Battle {
                 self.run_event(a.event, p, NONE, Fx::NONE, Val::U);
             }
             Ch::Pass => return false,
+            Ch::Revive => self.revive(p, a.target),
             Ch::Instaswitch | Ch::Switch => {
                 if a.ch == Ch::Switch && self.p(p).status != 0 {
                     self.single(ev::CHECK_SHOW, pre::ON, Eff::ab(ab::NATURALCURE), StRef::default(), p, NONE, Fx::NONE, Val::U);
@@ -2281,11 +2282,18 @@ impl Battle {
             }
             let act = Mons::of(&self.sides[s].active[..self.per_half as usize]);
             if self.can_switch(s as u8) == 0 {
-                act.into_iter().for_each(|k| self.pm(k).switch_flag = SW_NO);
-                switches[s] = false;
+                let mut revives = false;
+                for k in act {
+                    if self.reviving(k) {
+                        revives = true;
+                    } else {
+                        self.pm(k).switch_flag = SW_NO;
+                    }
+                }
+                switches[s] = revives;
             } else {
                 for k in act {
-                    if self.p(k).hp > 0 && self.p(k).switch_flag != SW_NO {
+                    if self.p(k).hp > 0 && !matches!(self.p(k).switch_flag, SW_NO | mv::REVIVALBLESSING) {
                         self.pursuit_activation(k);
                         if self.ended {
                             return true;
