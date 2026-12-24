@@ -38,7 +38,7 @@ fn recorded_games() {
             }
         }
     }
-    assert!(files >= 18 && writes > 900, "only {files} files, {writes} writes");
+    assert!(files >= 14 && writes > 5000, "only {files} files, {writes} writes");
     assert!(
         failures.is_empty(),
         "{} games differ. Showdown's side: node tools/event-core/gate.cjs --show 'ROW|KIND|N'\n\n{}",

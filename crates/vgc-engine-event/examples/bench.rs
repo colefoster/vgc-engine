@@ -12,7 +12,7 @@ use vgc_engine_core::ps_json::Json;
 use vgc_engine_event::battle::Battle;
 use vgc_engine_event::dex::Dex;
 use vgc_engine_event::pokemon::NATURES;
-use vgc_engine_event::state::{MoveReq, Req};
+use vgc_engine_event::state::{Extra, MoveReq, Req};
 use vgc_engine_event::team;
 
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
@@ -108,8 +108,8 @@ fn pick(b: &mut Battle, s: u8, r: &mut Rnd) {
     let q = b.sides[s as usize].move_req[0];
     let ok = q.list().iter().filter(|m| !m.disabled).count();
     let k = r.n(ok.max(1));
-    let f = move |q: &MoveReq| q.list().iter().enumerate().filter(|m| !m.1.disabled).nth(k).map(|m| m.0);
-    b.choose_move(s, Some(&f), 0).expect("a legal move");
+    let f = move |q: &MoveReq| q.list().iter().enumerate().filter(|m| !m.1.disabled).nth(k).map(|m| (m.0, Extra::None, false));
+    b.choose_move(s, Some(&f), 0, Extra::None).expect("a legal move");
 }
 
 fn main() {
