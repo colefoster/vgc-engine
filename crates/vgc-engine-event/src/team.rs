@@ -128,6 +128,7 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     let b_no_ray = b.format.no_mega_rayquaza;
     let pp_of: Vec<u8> = (0..b.dex.moves.len() as u16).map(|m| b.full_pp(m)).collect();
     let pps = |id: u16| pp_of[id as usize];
+    let dex = b.dex;
     let k = &mut b.pokes[p as usize];
     k.side = p / PARTY as u8;
     k.position = p % PARTY as u8;
@@ -166,8 +167,8 @@ fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
                 id = "hiddenpower".into();
             }
             let id = find(&mv::NAMES, &id, "move")?;
-            let pp = pps(id);
-            k.base_slots[k.n_base_slots as usize] = MoveSlot { id, pp, maxpp: pp, ..Default::default() };
+            let (pp, tg) = (pps(id), Some(dex.moves[id as usize].tg));
+            k.base_slots[k.n_base_slots as usize] = MoveSlot { id, pp, maxpp: pp, tg, ..Default::default() };
             k.n_base_slots += 1;
         }
     }

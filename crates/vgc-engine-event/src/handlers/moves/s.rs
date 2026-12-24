@@ -8,6 +8,14 @@ pub fn struggle_modify_move(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-activate|{}|move: Struggle", b.nm(a.target));
     Val::U
 }
+/// A Substitute's HP from gen 3 on: a number that Psywave below level 100 and Metal Burst leave with a fraction.
+fn sub_hp(b: &Battle, p: P) -> f64 {
+    b.vol(p, cn::SUBSTITUTE).map_or(0.0, |s| f64::from_bits(s.d.iter().fold(0, |x, &w| x << 16 | w as u16 as u64)))
+}
+fn sub_state(hp: f64) -> [i16; 4] {
+    let x = hp.to_bits();
+    [48, 32, 16, 0].map(|n| (x >> n) as i16)
+}
 //= 0ba0d124 condition:substitute.onTryPrimaryHit
 pub fn substitute_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
     substitute_takes(b, a, "Substitute")
@@ -26,14 +34,14 @@ fn substitute_takes(b: &mut Battle, a: &Args, name: &str) -> Val {
         b.fail_still(p);
         return Val::Null;
     }
-    let hp = b.vol(t, cn::SUBSTITUTE).map_or(0, |s| s.d[0]);
-    let d = d.n0().min(hp as f64);
+    let hp = sub_hp(b, t);
+    let d = d.n0().min(hp);
     if let Some(s) = b.vol_mut(t, cn::SUBSTITUTE) {
-        s.d[0] -= d as i16;
+        s.d = sub_state(hp - d);
     }
     b.pm(p).last_damage = d as i32;
     let id = b.m(m).id;
-    if hp as f64 - d <= 0.0 {
+    if hp - d <= 0.0 {
         if b.m(m).is(mp::OHKO) {
             add!(b, "|-ohko");
         }
@@ -120,12 +128,13 @@ pub fn substitute_hit(b: &mut Battle, a: &Args) -> Val {
     Val::U
 }
 //= 3be4caf1 condition:substitute.onStart
-/// `d[0]`: the Substitute's HP.
+/// `d`: the Substitute's HP, as `sub_state` holds it; in gen 2 `d[0]`.
 pub fn substitute_start(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
     let from = if a.fx.e == Eff::mv(mv::SHEDTAIL) { "|[from] move: Shed Tail" } else { "" };
     add!(b, "|-start|{}|Substitute{from}", b.nm(p));
-    b.stm().d[0] = (b.p(p).maxhp / 4) as i16;
+    let hp = b.p(p).maxhp / 4;
+    b.stm().d = if b.gen_ == 2 { [hp as i16, 0, 0, 0] } else { sub_state(hp as f64) };
     if let Some(by) = b.vol(p, cn::PARTIALLYTRAPPED).map(|s| s.source_effect) {
         add!(b, "|-end|{}|{}|[partiallytrapped]|[silent]", b.nm(p), b.name(by));
         b.delete_vol(p, cn::PARTIALLYTRAPPED);
@@ -143,14 +152,14 @@ pub fn substitute_try_primary_hit_g4(b: &mut Battle, a: &Args) -> Val {
         b.fail_still(p);
         return Val::Null;
     }
-    let hp = b.vol(t, cn::SUBSTITUTE).map_or(0, |s| s.d[0]);
-    let d = d.n0().min(hp as f64);
+    let hp = sub_hp(b, t);
+    let d = d.n0().min(hp);
     if let Some(s) = b.vol_mut(t, cn::SUBSTITUTE) {
-        s.d[0] -= d as i16;
+        s.d = sub_state(hp - d);
     }
     b.pm(p).last_damage = d as i32;
     let id = b.m(m).id;
-    if hp as f64 - d <= 0.0 {
+    if hp - d <= 0.0 {
         b.remove_volatile(t, cn::SUBSTITUTE);
         b.add_volatile(t, cn::SUBSTITUTEBROKEN, NONE, Fx::NONE);
         if let Some(s) = b.vol_mut(t, cn::SUBSTITUTEBROKEN) {
@@ -1012,10 +1021,10 @@ pub fn simplebeam_hit(b: &mut Battle, a: &Args) -> Val {
     if old.truthy() { Val::U } else { old }
 }
 /// `moveSlots[i] = baseMoveSlots[i] = sketchedMove`
-fn learn_for_good(b: &mut Battle, p: P, i: usize, id: u16, no_target: bool) {
+fn learn_for_good(b: &mut Battle, p: P, i: usize, id: u16, tg: Option<crate::dex::Tg>) {
     // Gens 3 and 4 count the slot's PP Ups, and Sketch takes none.
     let pp = b.md(id).pp;
-    let new = MoveSlot { id, pp, maxpp: pp, no_target, ..Default::default() };
+    let new = MoveSlot { id, pp, maxpp: pp, tg, ..Default::default() };
     let k = b.pm(p);
     k.base_slots[i] = new;
     k.sketched |= 1 << i;
@@ -1033,7 +1042,7 @@ pub fn sketch_hit(b: &mut Battle, a: &Args) -> Val {
         return Val::F;
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::SKETCH) else { return Val::F };
-    learn_for_good(b, p, i, id, false);
+    learn_for_good(b, p, i, id, Some(b.p(t).last_move_tg));
     add!(b, "|-activate|{}|move: Sketch|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }
@@ -1045,7 +1054,7 @@ pub fn sketch_hit_g4(b: &mut Battle, a: &Args) -> Val {
         return Val::F;
     }
     let Some(i) = b.p(p).slots().iter().position(|s| s.id == mv::SKETCH) else { return Val::F };
-    learn_for_good(b, p, i, id, true);
+    learn_for_good(b, p, i, id, None);
     add!(b, "|-activate|{}|move: Mimic|{}", b.nm(p), b.name(Eff::mv(id)));
     Val::U
 }
@@ -1238,12 +1247,12 @@ pub fn switcheroo_try_immunity(b: &mut Battle, a: &Args) -> Val {
 }
 //= d1acca08 move:switcheroo.onHit
 pub fn switcheroo_hit(b: &mut Battle, a: &Args) -> Val {
-    let (t, p) = (a.target, a.source);
-    let had = (b.p(t).item, b.p(p).item);
-    let (yours, mine) = (b.take_item(t, p), b.take_item(p, NONE));
-    // `takeItem` gives `false` when the item stays, `undefined` when there is none.
-    let kept = (had.0 != 0 && yours == 0) || (had.1 != 0 && mine == 0);
-    swap_items(b, a, yours, mine, kept, "Switcheroo")
+    trade_items(b, a, "Switcheroo")
+}
+/// Trick, and Switcheroo of gens 8 and 9: they fail when `takeItem` gives `false`.
+pub fn trade_items(b: &mut Battle, a: &Args, name: &str) -> Val {
+    let (yours, mine) = (try_take(b, a.target, a.source), try_take(b, a.source, a.source));
+    swap_items(b, a, yours.unwrap_or(0), mine.unwrap_or(0), yours.is_err() || mine.is_err(), name)
 }
 //= daeb289c move:switcheroo.onHit
 pub fn switcheroo_hit_g7(b: &mut Battle, a: &Args) -> Val {
@@ -1253,7 +1262,7 @@ pub fn switcheroo_hit_g7(b: &mut Battle, a: &Args) -> Val {
     swap_items(b, a, yours, mine, kept, "Switcheroo")
 }
 /// The rest of Trick and Switcheroo, with both items taken. `kept`: one of them stayed.
-pub fn swap_items(b: &mut Battle, a: &Args, yours: u16, mine: u16, kept: bool, name: &str) -> Val {
+fn swap_items(b: &mut Battle, a: &Args, yours: u16, mine: u16, kept: bool, name: &str) -> Val {
     let (t, p) = (a.target, a.source);
     let may = |b: &mut Battle, item: u16, from: P, to: P| {
         let e = Eff::it(item);

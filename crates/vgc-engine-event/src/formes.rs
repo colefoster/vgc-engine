@@ -231,8 +231,8 @@ impl Battle {
             }
             struggle &= s.disabled != 0;
             r.z[n] = self.z_move(s.id, p, true);
-            // A copied Hidden Power is looked up by its full name, which has the type.
-            if s.id == mv::HIDDENPOWER && s.virtual_ && i.z_from == 0 {
+            // Transform puts the type in the slot's name (sim/pokemon.ts:1333), by which the move is looked up. Mimic does not.
+            if s.id == mv::HIDDENPOWER && k.transformed && i.z_from == 0 {
                 r.z[n] = if k.hp_type == i.z_type { by_type(&Z_MOVES, k.hp_type) } else { 0 };
             }
             one |= r.z[n] != 0;
@@ -284,7 +284,8 @@ impl Battle {
 
     /// `getMaxMove`: the Max Move, or 0.
     pub fn max_move(&self, id: u16, p: P) -> u16 {
-        if id == mv::STRUGGLE {
+        // 0: Recharge, which is no move and has no Max Move.
+        if id == mv::STRUGGLE || id == 0 {
             return id;
         }
         let (k, d) = (self.p(p), self.md(id));

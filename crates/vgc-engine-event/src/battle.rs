@@ -634,6 +634,10 @@ impl Battle {
         }
         if is_poke(holder) {
             h.speed = self.p(holder).speed;
+            if eff == Eff::ab(ab::MAGICBOUNCE) && e == ev::TRY_HIT_SIDE && pr == pre::ALLY {
+                // `getStat('spe', true, true)`.
+                h.speed = self.p(holder).stored[SPE] as f32;
+            }
             if e == ev::SWITCH_IN {
                 let n = self.per_half * 2;
                 let at = self.speed_order[..n as usize].iter().position(|&x| x == self.field_position(holder)).map_or(-1.0, |i| i as f32);
@@ -2119,7 +2123,12 @@ impl Battle {
                 add!(self, "|start");
                 for s in 0..SIDES as u8 {
                     for k in self.party(s) {
-                        self.single(ev::BATTLE_START, pre::ON, Eff::sp(self.p(k).species), StRef::default(), k, NONE, Fx::NONE, Val::U);
+                        // `conditions.getByID(species.id)`: a forme has none of its own.
+                        let species = self.p(k).species;
+                        if self.species(k).base_id != species {
+                            continue;
+                        }
+                        self.single(ev::BATTLE_START, pre::ON, Eff::sp(species), StRef::default(), k, NONE, Fx::NONE, Val::U);
                     }
                 }
                 for s in 0..SIDES {

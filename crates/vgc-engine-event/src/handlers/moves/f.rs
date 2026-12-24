@@ -363,7 +363,7 @@ fn fling_berry_hit(b: &mut Battle, a: &Args) -> Val {
             b.pm(t).staleness = 2;
         }
     }
-    if b.dex.items[i as usize].eff.has(ev::EAT, crate::dex::pre::ON) {
+    if b.dex.items[i as usize].eff.truthy(ev::EAT, crate::dex::pre::ON) {
         b.pm(t).ate_berry = true;
     }
     Val::U
