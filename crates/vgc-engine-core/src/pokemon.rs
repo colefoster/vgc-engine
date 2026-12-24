@@ -596,14 +596,26 @@ impl VolatileSet {
         true
     }
 
+    /// Close the gap at `i`, keeping the others' order: PS's `volatiles` is an
+    /// object, whose keys stay in insertion order, and that is the order a tied
+    /// residual sort starts from (sim/battle.ts findPokemonEventHandlers).
+    #[inline(always)]
+    fn take_out(&mut self, i: usize) {
+        let last = (self.len as usize - 1).min(self.items.len() - 1);
+        let mut j = i;
+        while j < last {
+            self.items[j] = self.items[j + 1];
+            j += 1;
+        }
+        self.items[last] = Volatile::default();
+        self.len -= 1;
+    }
+
     /// Remove a volatile by kind. No-op if absent.
     #[inline(always)]
     pub fn remove(&mut self, k: VolatileKind) {
         if let Some(i) = self.position(k) {
-            let last = self.len as usize - 1;
-            self.items[i] = self.items[last];
-            self.items[last] = Volatile::default();
-            self.len -= 1;
+            self.take_out(i);
             self.present &= !(1u64 << (k as u8));
         }
     }
@@ -627,10 +639,7 @@ impl VolatileSet {
                 self.items[i].turns_remaining -= 1;
                 if self.items[i].turns_remaining == 0 {
                     let dropped_kind = self.items[i].kind;
-                    let last = self.len as usize - 1;
-                    self.items[i] = self.items[last];
-                    self.items[last] = Volatile::default();
-                    self.len -= 1;
+                    self.take_out(i);
                     self.present &= !(1u64 << (dropped_kind as u8));
                     continue;
                 }
