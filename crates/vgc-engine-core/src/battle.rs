@@ -14682,6 +14682,11 @@ self.trigger_emergency_exits();
                 }
                 if self.side(tside).active_mon(tslot as usize).is_some_and(|a| a.current_hp != before) {
                     self.p_heal(tside, tslot, "");
+                    // King's Rock, Razor Fang or Stench rolls on a mon it healed
+                    // (sim/battle-actions.ts secondaries).
+                    let mut rng = self.lend_rng();
+                    apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
+                    self.restore_rng(rng);
                 }
                 // The hit loop reports 0 for it, healed or not (hitStepMoveHitLoop,
                 // `damage[i] = md === true || !md ? 0 : md`), so trySpreadMoveHit keeps
