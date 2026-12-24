@@ -1405,6 +1405,17 @@ impl Battle {
                 }
             }
         }
+        // Team preview's actions sort on the Speeds before anyone is Crowned.
+        #[cfg(feature = "ps-rng")]
+        let mut preview_speeds = {
+            let mut s = [[0u16; 6]; 2];
+            for (row, team) in s.iter_mut().zip([&p1_team, &p2_team]) {
+                for (v, m) in row.iter_mut().zip(team.iter()) {
+                    *v = m.stats.spe;
+                }
+            }
+            s
+        };
         for mon in p1_team.iter_mut().chain(p2_team.iter_mut()) {
             crate::pokemon::crown_at_battle_start(mon);
         }
@@ -1620,6 +1631,13 @@ impl Battle {
             b.p_init(opts, format_id);
             if let Some(picks) = picks {
                 b.p_apply_team_picks(picks);
+                #[cfg(feature = "ps-rng")]
+                for (row, pick) in preview_speeds.iter_mut().zip(picks) {
+                    let given = *row;
+                    for (v, &i) in row.iter_mut().zip(pick) {
+                        *v = given.get(i as usize).copied().unwrap_or(0);
+                    }
+                }
             }
             b.illusion_leads();
             b.p_start();
@@ -1639,7 +1657,7 @@ impl Battle {
                     b.ps_speed_cache[side as usize][i] = b.side(side).team[i].stats.spe as i64;
                 }
             }
-            lead_order = Some(b.ps_start_draws());
+            lead_order = Some(b.ps_start_draws(&preview_speeds));
         }
         if !switch_ins {
             // Field-wide suppression is state, not a switch-in effect.
@@ -6372,17 +6390,16 @@ self.trigger_emergency_exits();
     /// Pokemon, and the action ends with `eachEvent('Update')`. Returns that
     /// runSwitch order, which the leads' SwitchIn handlers follow.
     #[cfg(feature = "ps-rng")]
-    fn ps_start_draws(&mut self) -> ([(SideRef, u8); 4], usize) {
+    fn ps_start_draws(&mut self, preview_speeds: &[[u16; 6]; 2]) -> ([(SideRef, u8); 4], usize) {
         // Team preview's commitChoices -> queue.sort(): one `team` action
         // per brought mon, priority -index, Speed getActionSpeed (no field
         // yet), so team slot i of each side ties when their Speeds match
         // (sim/side.ts:1086-1091, sim/battle.ts:2660).
-        let n_team = self.p1.team.len().min(self.p2.team.len());
+        let n_team = self.p1.team.len().min(self.p2.team.len()).min(6);
         for i in 0..n_team {
             // An inactive mon's getStat runs no ModifySpe handlers (sim/battle.ts findEventHandlers
             // reads target.isActive), so items and abilities don't count here.
-            let key = |m: &Pokemon| m.stats.spe;
-            if key(&self.p1.team[i]) == key(&self.p2.team[i]) {
+            if preview_speeds[0][i] == preview_speeds[1][i] {
                 let _ = self.rng.ps_random_range("shuffle", 2 * i as u32, 2 * i as u32 + 2);
             }
         }
