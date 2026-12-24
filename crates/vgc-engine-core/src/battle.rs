@@ -18871,6 +18871,12 @@ self.trigger_emergency_exits();
             self.apply_boosts(ctx.tside, ctx.tslot, &[(0, 12)], ctx.tside, ctx.tslot);
         }
 
+        // The move's volatile lands in runMoveEffects, before its Hit event (Beak Blast's
+        // burn) and the secondaries (sim/battle-actions.ts runMoveEffects): a partial trap's
+        // duration draw precedes them, the DamagingHit rolls and the hit's Update.
+        if !hit_sub && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|m| m.is_alive()) {
+            self.apply_partial_trap(ctx.actor_side, ctx.actor_slot, ctx.move_id, m, 1, Some((ctx.tside, ctx.tslot)));
+        }
         // Beak Blast's charge — PS data/moves.ts:1136 beakblast condition onHit, in
         // runMoveEffects' Hit event: a contact move burns its user, ahead of the
         // secondaries (the holder is the source).
@@ -18898,12 +18904,6 @@ self.trigger_emergency_exits();
         // (Sheer Force ablation + target faint + sub absorption);
         // per-secondary vetoes / draws live inside
         // `apply_secondary_effect`.
-        // The move's volatile lands in runMoveEffects, before the secondaries
-        // (sim/battle-actions.ts spreadMoveHit): a partial trap's duration draw
-        // precedes them, the DamagingHit rolls and the hit's Update.
-        if !hit_sub && alive_post {
-            self.apply_partial_trap(ctx.actor_side, ctx.actor_slot, ctx.move_id, m, 1, Some((ctx.tside, ctx.tslot)));
-        }
         // Outrage's `self: { volatileStatus: 'lockedmove' }`: selfDrops, on any
         // hit and before the secondaries, whose roll a King's Rock adds to
         // these moves (data/moves.ts outrage, data/conditions.ts lockedmove
