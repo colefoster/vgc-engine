@@ -47,6 +47,8 @@ class Miner {
 		const own = Object.keys(acted).filter(h => h.startsWith(`${target}.`) && !minor(h));
 		const [kind, id] = target.split(':');
 		if (kind !== 'move') return own.length ? 3 : game && kind === 'ability' && game.coverage.played.abilities[this.dex.abilities.get(id).name] ? 1 : 0;
+		// Teleport up to gen 7: all it does is fail.
+		if (acted[`${target}.onTry`] && this.recorder.refusals.has(`${target}.onTry`)) return 3;
 		if (!acted[`${target}.(worked)`]) return called[`${target}.(used)`] ? 1 : 0;
 		const code = paths(this.dex.data.Moves[target.slice(5)]);
 		return !code.length || own.length > 1 ? 3 : 2;

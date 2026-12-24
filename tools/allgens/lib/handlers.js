@@ -39,6 +39,7 @@ class Recorder {
 		this.called = {};
 		this.acted = {};
 		this.battle = null;
+		this.refusals = new Set(); // events an effect always answers with false
 		this.install();
 	}
 
@@ -82,7 +83,10 @@ class Recorder {
 		const out = { ...data };
 		for (const [k, v] of Object.entries(out)) {
 			if (isHandler(v, k)) out[k] = this.wrap(v, `${name}${k}`);
-			else if (isConstant(v, k)) out[k] = this.wrap(() => v, `${name}${k}`);
+			else if (isConstant(v, k)) {
+				if (v === false) this.refusals.add(`${name}${k}`);
+				out[k] = this.wrap(() => v, `${name}${k}`);
+			}
 			else if (Array.isArray(v) && k === 'secondaries') out[k] = v.map(x => this.wrapData(x, `${name}${k}.`, depth + 1));
 			else if (isPlain(v) && depth < 4) out[k] = this.wrapData(v, `${name}${k}.`, depth + 1);
 		}
