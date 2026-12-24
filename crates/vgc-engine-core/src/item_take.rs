@@ -31,6 +31,13 @@ pub(crate) fn allows(item: u16, target: &Pokemon, source: &Pokemon) -> bool {
         i::LUSTROUSGLOBE => !either(484),
         i::GRISEOUSCORE => !either(487),
         _ if plate_type(item).is_some() => !either(493),
+        // An orb looks at the holder's base species only.
+        i::REDORB => num(target) != 383,
+        i::BLUEORB => num(target) != 382,
+        i::DOUSEDRIVE | i::SHOCKDRIVE | i::BURNDRIVE | i::CHILLDRIVE => !either(649),
+        _ if data::ITEMS[item as usize].slug.ends_with("memory") => !either(773),
+        // Z-Crystals: `onTakeItem: false`.
+        _ if data::ITEMS[item as usize].slug.ends_with("iumz") => false,
         _ => true,
     }
 }
