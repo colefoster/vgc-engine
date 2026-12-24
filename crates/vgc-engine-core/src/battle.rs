@@ -25277,6 +25277,17 @@ self.trigger_emergency_exits();
         // The hit's own steps moved the log key: back to this residual handler.
         // (Its HP Berry Update ran inside the hit, `resolve_future_hit_inner`.)
         self.p_res(3, 0, Some((tside, tslot)));
+        let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
+        let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x == entry.source_team_idx);
+        // faintMessages' AfterFaint, for a source on the field: Moxie, Chilling Neigh,
+        // Beast Boost (sim/battle.ts faintMessages; data/abilities.ts moxie).
+        if let Some(sl) = src_slot.filter(|_| target_up && !self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive())) {
+            let saved = self.p_key_save();
+            self.p_queue_faint_if_down(tside, tslot);
+            self.p_res_after_faints(3, 0, tside, tslot);
+            self.ko_boost_triggers(src_side, sl as u8, entry.move_id, 1);
+            self.p_key_restore(saved);
+        }
         // The hit loop's faintMessages, then its closing Update: Attract ends once the
         // hit took its source (sim/battle-actions.ts hitStepMoveHitLoop, data/moves.ts
         // attract onUpdate), ahead of the source's Life Orb.
@@ -25293,8 +25304,6 @@ self.trigger_emergency_exits();
         }
         // futuremove onEnd runs the source's Life Orb after the hit, whatever came of it
         // (data/conditions.ts futuremove, data/items.ts lifeorb).
-        let src_side = if entry.source_side == 0 { SideRef::P1 } else { SideRef::P2 };
-        let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x == entry.source_team_idx);
         if let Some(sl) = src_slot.filter(|_| target_up) {
             let burns = self.side(src_side).active_mon(sl).is_some_and(|a| {
                 a.is_alive() && a.effective_item_id() == data::item_id::LIFEORB
