@@ -19695,7 +19695,7 @@ self.trigger_emergency_exits();
     /// One target's DamagingHit handlers of the given classes (bit 0: order 1,
     /// bit 1: Rocky Helmet, bit 2: unordered).
     fn dh_run_classes(&mut self, e: (SideRef, u8, SideRef, u8, u16, bool, bool, u16, bool, u8), classes: u8) {
-        let (tside, tslot, actor_side, actor_slot, move_id, contact, lost_hp, attacker_ability, crit, _) = e;
+        let (tside, tslot, actor_side, actor_slot, move_id, contact, _, attacker_ability, crit, _) = e;
         self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
         self.p_sub(3);
         let order1 = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
@@ -19715,9 +19715,8 @@ self.trigger_emergency_exits();
         if classes & 0b100 != 0 {
             // Illusion's onDamagingHit has no order, so the disguise still
             // names the holder in Rocky Helmet's line (data/abilities.ts illusion).
-            if lost_hp {
-                self.p_illusion_hit(tside, tslot);
-            }
+            // A hit endured for 0 damage ends it too.
+            self.p_illusion_hit(tside, tslot);
             if !order1
                 && crate::ability::damaging_hit_has_handler(
                     self.side(tside).active_mon(tslot as usize).map_or(u16::MAX, |d| d.effective_ability_id()),
