@@ -46,6 +46,14 @@ pub(crate) fn move_is_sheer_force_boosted(m: &data::MoveDef) -> bool {
 /// helper rather than reading `MoveDef::makes_contact` directly when an
 /// attacker is in hand.
 pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
+    // Protective Pads stop only checkMoveMakesContact (sim/battle.ts): the flag stays.
+    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protective_Pads>.
+    contact_flag(m, attacker) && attacker.effective_item_id() != data::item_id::PROTECTIVEPADS
+}
+
+/// The move's `flags.contact` in this use, which Tough Claws, Fluffy and Unseen
+/// Fist read (data/abilities.ts).
+pub fn contact_flag(m: &data::MoveDef, attacker: &Pokemon) -> bool {
     // A Physical Shell Side Arm has the contact flag for that use
     // (data/moves.ts shellsidearm onModifyMove: `move.flags.contact = 1`).
     if !m.makes_contact && !(attacker.ssa_contact && m.slug == "shellsidearm") {
@@ -1959,7 +1967,7 @@ pub(crate) fn calculate_damage_with_bp(
     // contact (`move.flags['contact']`). Mega Charizard-X / Aerodactyl-Mega
     // / Crawdaunt / Binacle line. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Tough_Claws_(Ability)>.
-    if move_makes_contact(m, attacker)
+    if contact_flag(m, attacker)
         && attacker.effective_ability_id() != u16::MAX
         && attacker.effective_ability_id() == data::ability_id::TOUGHCLAWS
     {
@@ -3010,7 +3018,7 @@ pub(crate) fn calculate_damage_with_bp(
     // Stufful / Bewear.
     if def_ab == data::ability_id::FLUFFY && !attacker_breaks_mold {
         let fire = move_type == 1;
-        let contact = move_makes_contact(m, attacker);
+        let contact = contact_flag(m, attacker);
         if fire && !contact {
             dmg_mod = chain_modify(dmg_mod, 2, 1);
         } else if contact && !fire {
