@@ -37788,12 +37788,14 @@ pub(crate) fn item_takeable(item_id: u16, mon: &Pokemon) -> bool {
     if item_id == u16::MAX {
         return true;
     }
+    // onTakeItem reads `baseSpecies`, which Transform leaves alone.
+    let own = mon.mega_check_species();
     // A Mega Stone can't leave, or go to, its own species (data/items.ts mega
     // stones onTakeItem).
-    if data::MEGA_STONES.iter().any(|m| m.item_id == item_id && (m.base_species_id == mon.species_id || m.mega_species_id == mon.species_id)) {
+    if data::MEGA_STONES.iter().any(|m| m.item_id == item_id && (m.base_species_id == own || m.mega_species_id == own)) {
         return false;
     }
-    let num = mon.species().num;
+    let num = data::SPECIES[own as usize].num;
     match item_id {
         data::item_id::CORNERSTONEMASK
         | data::item_id::HEARTHFLAMEMASK
