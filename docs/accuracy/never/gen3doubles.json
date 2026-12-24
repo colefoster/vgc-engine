@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen3doubles-dev-uniform-1300",
+  "batch": "gen3doubles-dev-uniform-7300",
   "games": 1000,
   "species": "",
-  "moves": "Blaze Kick, Tail Glow, Doom Desire, Sketch",
-  "abilities": "Plus, Stench, Sticky Hold",
-  "items": "Dragon Fang, Light Ball, Deep Sea Tooth, Mail, Nanab Berry, Pomeg Berry, Spelon Berry, Dome Fossil, Dragon Scale, Friend Ball, Great Ball, Leaf Stone, Premier Ball, Thunder Stone, Timer Ball",
+  "moves": "Jump Kick, Blaze Kick, Muddy Water, Sketch, Milk Drink",
+  "abilities": "Magma Armor, Illuminate, Stench, Water Veil",
+  "items": "Stick, Hondew Berry, Mail, Rawst Berry, Razz Berry, Watmel Berry, Claw Fossil, Dome Fossil, Root Fossil, Dragon Scale, Metal Powder, Up-Grade, Dive Ball, Friend Ball, Great Ball, Leaf Stone, Nest Ball, Sun Stone, Ultra Ball",
   "formes": ""
  },
  "mechanics": {
-  "batch": "gen3doubles-dev-mechanics-1300",
+  "batch": "gen3doubles-dev-mechanics-7300",
   "games": 1000,
   "species": "",
-  "moves": "Jump Kick, Sketch, Milk Drink",
-  "abilities": "Plus, Illuminate",
-  "items": "Belue Berry, Hondew Berry, Nomel Berry, Rawst Berry, Spelon Berry, Tamato Berry, Wepear Berry, Old Amber, Fire Stone, Nest Ball, Net Ball, Poke Ball, Sun Stone, Water Stone",
+  "moves": "Sketch",
+  "abilities": "Plus, Minus, Illuminate, Stench, Sticky Hold",
+  "items": "Hondew Berry, Magost Berry, Nanab Berry, Nomel Berry, Pamtre Berry, Qualot Berry, Helix Fossil, Dragon Scale, Up-Grade, Dive Ball, Fire Stone, Friend Ball, Leaf Stone, Luxury Ball, Net Ball, Poke Ball, Premier Ball, Ultra Ball, Water Stone",
   "formes": ""
  }
 }

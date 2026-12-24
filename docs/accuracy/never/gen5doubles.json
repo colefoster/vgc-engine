@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen5doubles-dev-uniform-1300",
+  "batch": "gen5doubles-dev-uniform-7300",
   "games": 1000,
   "species": "",
-  "moves": "Triple Kick, Arm Thrust, Fiery Dance, Barrage, Pay Day, Icicle Crash, Conversion, Horn Leech, Relic Song, Dark Void, Heart Swap, Sketch, Head Charge, Luster Purge, Mist Ball, Searing Shot, V-create, Aeroblast, Attack Order, Blue Flare, Crush Grip, Freeze Shock, Glaciate, Sacred Fire, Chatter",
-  "abilities": "Solar Power, Magma Armor, Illuminate, Pickup, Honey Gather, Toxic Boost",
-  "items": "Cover Fossil, Lucky Punch, Deep Sea Scale, Binding Band, Great Ball, Lustrous Orb",
-  "formes": "Castform-Rainy, Castform-Snowy, Meloetta-Pirouette"
+  "moves": "Volt Tackle, Kinesis, Fiery Dance, Magma Storm, Bone Club, Bonemerang, Lovely Kiss, Conversion, Psystrike, Horn Leech, Sketch, Head Charge, Luster Purge, Milk Drink, Mist Ball, Searing Shot, Defend Order, Sacred Fire, Chatter",
+  "abilities": "Run Away, Harvest, Magma Armor, Light Metal",
+  "items": "Rose Incense, Great Ball, Light Clay, Poke Ball, Twisted Spoon",
+  "formes": ""
  },
  "mechanics": {
-  "batch": "gen5doubles-dev-mechanics-1300",
+  "batch": "gen5doubles-dev-mechanics-7300",
   "games": 1000,
   "species": "",
-  "moves": "Soft-Boiled, Reflect Type, Razor Shell, Barrage, Lunar Dance, Lovely Kiss, Heart Swap, Psycho Boost, Seed Flare, Sketch, Luster Purge, Searing Shot, V-create, Aeroblast, Bolt Strike, Doom Desire, Glaciate, Ice Burn, Sacred Fire, Chatter",
-  "abilities": "Minus, Harvest, Magma Armor, Water Veil, Liquid Ooze, Contrary, Honey Gather, Toxic Boost, Flare Boost, Heatproof",
-  "items": "Moon Stone, Net Ball, Poke Ball",
-  "formes": ""
+  "moves": "Triple Kick, Fiery Dance, Egg Bomb, Spike Cannon, Tail Glow, Bone Club, Lovely Kiss, Psystrike, Horn Leech, Dark Void, Sketch, Mist Ball, Aeroblast, Bolt Strike, Doom Desire, Freeze Shock, Night Daze",
+  "abilities": "Healer, Leaf Guard, Run Away, Unburden, Harvest, Magma Armor, Water Veil, Illuminate, Flower Gift, Honey Gather, Heavy Metal, Toxic Boost, Flare Boost",
+  "items": "Fire Stone, Great Ball, Net Ball, Water Stone",
+  "formes": "Cherrim-Sunshine"
  }
 }

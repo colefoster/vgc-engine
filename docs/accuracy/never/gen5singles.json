@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen5singles-dev-uniform-1300",
+  "batch": "gen5singles-dev-uniform-7300",
   "games": 1000,
   "species": "",
-  "moves": "Blast Burn, Soft-Boiled, Triple Kick, Gear Grind, Magma Storm, Crabhammer, Psystrike, Relic Song, Dark Void, Sketch, Head Charge, Milk Drink, Mist Ball, Searing Shot, V-create, Aeroblast, Freeze Shock, Glaciate, Night Daze, Sacred Fire",
-  "abilities": "Tangled Feet, Friend Guard, Minus, Harvest, Magma Armor, Illuminate, Immunity, Light Metal, Honey Gather, Toxic Boost, Flare Boost",
-  "items": "Steel Gem, Root Fossil, Dragon Scale",
-  "formes": "Castform-Rainy, Meloetta-Pirouette"
+  "moves": "Barrage, Egg Bomb, Magma Storm, Psystrike, Relic Song, Heal Order, Sketch, Luster Purge, V-create, Aeroblast, Attack Order, Crush Grip, Doom Desire, Glaciate, Sacred Fire",
+  "abilities": "Steadfast, Illuminate, Honey Gather, Suction Cups, Heavy Metal, Toxic Boost, Flare Boost",
+  "items": "Plume Fossil, Deep Sea Scale, Dusk Stone, Grip Claw, Master Ball, Quick Ball, Timer Ball",
+  "formes": "Meloetta-Pirouette"
  },
  "mechanics": {
-  "batch": "gen5singles-dev-mechanics-1300",
+  "batch": "gen5singles-dev-mechanics-7300",
   "games": 1000,
   "species": "",
-  "moves": "Volt Tackle, Soft-Boiled, Arm Thrust, Tail Glow, Rock Wrecker, Magma Storm, Bonemerang, Lovely Kiss, Dark Void, Heal Order, Psycho Boost, Sketch, Head Charge, Luster Purge, Milk Drink, Attack Order, Bolt Strike, Freeze Shock, Glaciate, Ice Burn, Sacred Fire, Chatter",
-  "abilities": "Healer, Illuminate, Sticky Hold, Light Metal, Toxic Boost, Flare Boost",
-  "items": "Watmel Berry, Claw Fossil, Dusk Stone, Friend Ball, Master Ball, Timer Ball, Ultra Ball",
-  "formes": "Meloetta-Pirouette"
+  "moves": "Triple Kick, Fiery Dance, Barrage, Egg Bomb, Spike Cannon, Pay Day, Bonemerang, Lovely Kiss, Relic Song, Techno Blast, Dark Void, Luster Purge, Milk Drink, Searing Shot, Attack Order, Crush Grip, Doom Desire, Freeze Shock, Ice Burn, Night Daze, Chatter",
+  "abilities": "Tangled Feet, Lightning Rod, Friend Guard, Filter, Plus, Healer, Leaf Guard, Run Away, Steadfast, Telepathy, Harvest, Water Veil, Illuminate, Snow Cloak, Skill Link, Immunity, Honey Gather, Flare Boost, Heatproof",
+  "items": "Aspear Berry, Ghost Gem, Ground Gem, Old Amber, Plume Fossil, Chill Drive, Electirizer, Up-Grade, Friend Ball, Luxury Ball, Poke Ball, Quick Ball, Timer Ball",
+  "formes": "Castform-Sunny, Castform-Snowy, Meloetta-Pirouette"
  }
 }
