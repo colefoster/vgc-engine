@@ -530,7 +530,8 @@ pub struct Battle {
     pub(crate) dancing: bool,
     /// The foe or ally the last single-target dance went for (`enc_target`), after
     /// retargeting and redirection: battle.activeTarget at runMove's Dancer loop.
-    #[serde(skip)]
+    /// 255 between moves.
+    #[serde(skip, default = "no_target")]
     dance_target: u8,
     /// A Rapid / Mortal Spin's clears already ran at a Substitute hit this move.
     #[serde(skip)]
@@ -8016,6 +8017,7 @@ self.trigger_emergency_exits();
             self.last_success_move = self.last_move_any;
         }
         self.run_dancers(action, pending_kind, will_act);
+        self.dance_target = no_target();
         #[cfg(feature = "ps-rng")]
         {
             self.ps_inline_hit_updates = false;
@@ -36438,6 +36440,11 @@ fn gravity_stops_move(move_id: u16) -> bool {
 #[inline(always)]
 pub(crate) fn is_pledge(move_id: u16) -> bool {
     matches!(move_id, data::move_id::FIREPLEDGE | data::move_id::GRASSPLEDGE | data::move_id::WATERPLEDGE)
+}
+
+/// `enc_target(None)`.
+fn no_target() -> u8 {
+    255
 }
 
 /// Decode a `side*2 + slot` target back to an `Option<Target>` (255 → None).
