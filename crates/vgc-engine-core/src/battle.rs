@@ -12987,7 +12987,12 @@ self.trigger_emergency_exits();
                 4 | 6 | 13 => !foe_up,
                 5 => !foe_up && !ally_up,
                 // A fallen partner stays the target (sim/pokemon.ts getMoveTargets).
-                0 | 10 if target.is_some_and(|t| t.side == actor_side && t.slot != actor_slot) => !ally_up,
+                // unless a Lightning Rod or Storm Drain draws the move in.
+                0 | 10 if target.is_some_and(|t| t.side == actor_side && t.slot != actor_slot) => {
+                    !ally_up
+                        && !self.final_single_target(actor_side, actor_slot, move_id, &attacker, m, target)
+                            .is_some_and(|(s, sl)| up(s, sl as usize))
+                }
                 0 | 10 => !foe_up,
                 _ => false,
             }
