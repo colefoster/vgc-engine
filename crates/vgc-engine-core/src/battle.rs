@@ -2632,7 +2632,9 @@ impl Battle {
         if gained == u16::MAX || ps_noentrain(gained) {
             return;
         }
-        if !self.set_ability_by_move(side, holder, gained) {
+        if self.side(side).active_mon(holder as usize).is_some_and(crate::ability::has_ability_shield)
+            || !self.set_ability_by_move(side, holder, gained)
+        {
             return;
         }
         if self.plog() {
@@ -22490,7 +22492,12 @@ self.trigger_emergency_exits();
     fn set_ability_by_move(&mut self, side: SideRef, slot: u8, ability: u16) -> bool {
         let Some(t) = self.side(side).active_mon(slot as usize) else { return false };
         let old = current_ability(t);
-        if !t.is_alive() || ps_cantsuppress(ability) || ps_cantsuppress(old) || crate::ability::has_ability_shield(t) {
+        if !t.is_alive() || ps_cantsuppress(ability) || ps_cantsuppress(old) {
+            return false;
+        }
+        if crate::ability::has_ability_shield(t) {
+            // abilityshield onSetAbility's own line, and no `-fail` (data/items.ts).
+            pmon!(self, "-block", side, slot, "|item: Ability Shield");
             return false;
         }
         // setAbility runs the old ability's End: Illusion ends (data/abilities.ts
