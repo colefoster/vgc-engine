@@ -3665,12 +3665,7 @@ impl Battle {
                 .side(target_side)
                 .active_mon(target_slot as usize)
                 .is_some_and(|m| m.effective_ability_id() == data::ability_id::MIRRORARMOR);
-        let source_breaks_mold = self
-            .side(source_side)
-            .active_mon(source_slot as usize)
-            .is_some_and(|m| {
-                m.breaks_mold()
-            });
+        let source_breaks_mold = target_mirror_armor && self.move_breaks_mold(source_side, source_slot);
         if target_mirror_armor && !source_breaks_mold {
             // Reflect each negative delta onto the source; positive boosts
             // still apply to the holder normally.
