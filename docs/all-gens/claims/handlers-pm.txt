@@ -1,5 +1,16 @@
-# Handlers PM (allgens/handlers), from 2026-12-24: everything gens 3-8 use, but not the forme, Dynamax and Z-Move handlers.
-ability:*
-item:*
-move:*
-condition:*
+# Handlers PM (allgens/handlers), from 2026-12-24: moves E to S, with their conditions, for gens 3-8 (T to Z: core-tz.txt)
+move:e*
+move:f*
+move:g*
+move:h*
+move:i*
+move:j*
+move:k*
+move:l*
+move:m*
+move:n*
+move:o*
+move:p*
+move:q*
+move:r*
+move:s*

@@ -1325,9 +1325,13 @@ impl Battle {
         let k = self.p(p);
         k.side * 2 + (k.position & 1)
     }
+    /// `getSlot()`, as `at_slot` takes it. A benched source (Doom Desire) has a slot too, and nobody is there.
+    pub fn get_slot(&self, p: P) -> u8 {
+        if self.p(p).position < self.per_half { self.slot_ix(p) + 1 } else { NO_SLOT }
+    }
     /// `getAtSlot(sourceSlot)`.
     pub fn at_slot(&self, slot: u8) -> P {
-        if slot == 0 { NONE } else { self.sides[(slot as usize - 1) >> 1].active[(slot as usize - 1) & 1] }
+        if slot == 0 || slot == NO_SLOT { NONE } else { self.sides[(slot as usize - 1) >> 1].active[(slot as usize - 1) & 1] }
     }
     pub fn at_loc(&self, p: P, loc: i8) -> P {
         let side = if loc < 0 { self.p(p).side } else { self.p(p).side ^ 1 };
@@ -2437,6 +2441,8 @@ impl<const N: usize> Push for Hdls<N> {
     }
 }
 
+/// A slot nobody can be in.
+const NO_SLOT: u8 = 0xFF;
 /// Format rules with handlers sit among the pseudo-weathers; their ids start here.
 pub const RULE0: u16 = 0x800;
 pub fn pseudo_eff(id: u16) -> Eff {

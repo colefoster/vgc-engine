@@ -156,6 +156,7 @@ pub const TRAPPED: u8 = 2;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Attacker {
     pub source: P,
+    /// `Battle::get_slot`.
     pub slot: u8,
     pub mv: u16,
     /// -1: not a number.

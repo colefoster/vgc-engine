@@ -984,7 +984,7 @@ impl Battle {
         k.move_this_turn = id;
     }
     pub fn got_attacked(&mut self, p: P, id: u16, damage: Val, source: P) {
-        let slot = self.slot_ix(source);
+        let slot = self.get_slot(source);
         let damage = damage.num().map_or(-1, |d| d as i16);
         let k = self.pm(p);
         // Showdown's list grows without end. Its readers want the last entry, the last with a number, and whether a
