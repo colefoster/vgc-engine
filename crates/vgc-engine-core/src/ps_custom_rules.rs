@@ -12,7 +12,7 @@ use std::sync::{Mutex, OnceLock};
 
 /// Rules that change play and that the engine follows, present or not.
 const FOLLOWED: &[&str] =
-    &["cancelmod", "endlessbattleclause", "hppercentagemod", "obtainableabilities", "openteamsheets", "speciesrevealclause", "teampreview"];
+    &["cancelmod", "endlessbattleclause", "hppercentagemod", "obtainableabilities", "openteamsheets", "sleepclausemod", "speciesrevealclause", "teampreview"];
 
 /// Abilities whose ban changes the `maybeTrapped` a request shows (sim/battle.ts:1787).
 const TRAPPERS: &[&str] = &["arenatrap", "magnetpull", "shadowtag"];
@@ -223,6 +223,10 @@ fn build(base: &'static PsFormat, custom: &str) -> Result<PsFormat, String> {
         Some(n) => n.parse().map_err(|_| refuse("pickedteamsize"))?,
         None => 0,
     };
+    // sim/dex-formats.ts getRuleTable's gameTypeMinTeamSize.
+    if picked == 1 && base.doubles {
+        return Err("Chosen team size 1 must be at least 2 for a doubles game.".to_string());
+    }
     if picked > 0 && !table.has("teampreview") {
         // runPickTeam's private preview (sim/battle.ts:2025).
         return Err(refuse("!teampreview"));
