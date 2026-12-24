@@ -31,23 +31,13 @@ pub fn magnitude_message(b: &mut Battle, a: &Args) -> Val {
 pub fn miracleeye_try_hit(b: &mut Battle, a: &Args) -> Val {
     if b.has_vol(a.target, cn::FORESIGHT) { Val::F } else { Val::U }
 }
-/// The moves Metronome can call before what the user knows is left out, by number.
-fn metronome_pool(b: &Battle) -> &'static [u16] {
-    static POOL: [std::sync::OnceLock<Vec<u16>>; 10] = [const { std::sync::OnceLock::new() }; 10];
-    let dex = b.dex;
-    POOL[b.gen_ as usize].get_or_init(|| {
-        let mut l: Vec<u16> = (1..dex.moves.len() as u16).filter(|&i| dex.moves[i as usize].flag(mf::METRONOME) && !dex.moves[i as usize].is(mp::NONSTANDARD)).collect();
-        l.sort_by_key(|&i| dex.moves[i as usize].num);
-        l
-    })
-}
 //= b26bd72c move:metronome.onHit
 pub fn metronome_hit_g4(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
     let gravity = b.field.pseudo.get(cn::GRAVITY).is_some();
     let healblock = b.has_vol(p, cn::HEALBLOCK);
     let own = matches!(b.gen_, 2 | 4);
-    let pool = metronome_pool(b);
+    let pool = &b.dex.metronome;
     let ok = |b: &Battle, id: u16| {
         let d = b.md(id);
         !(own && b.p(p).has_move(id) || gravity && d.flag(mf::GRAVITY) || healblock && d.flag(mf::HEAL))
@@ -63,7 +53,7 @@ pub fn metronome_hit_g4(b: &mut Battle, a: &Args) -> Val {
 }
 //= 68be0e45 move:metronome.onHit
 pub fn metronome_hit_g1(b: &mut Battle, a: &Args) -> Val {
-    let pool = metronome_pool(b);
+    let pool = &b.dex.metronome;
     let id = pool[b.prng.random(pool.len() as u32) as usize];
     call_g1(b, a.target, id)
 }

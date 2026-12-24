@@ -574,7 +574,7 @@ impl Battle {
         r
     }
     /// `trySpreadMoveHit`.
-    pub fn try_spread_move_hit(&mut self, targets: Mons, p: P, m: u8) -> bool {
+    fn try_spread_move_hit(&mut self, targets: Mons, p: P, m: u8) -> bool {
         if targets.n > 1 && !self.m(m).is(mp::SMART_TARGET) {
             self.mm(m).spread_hit = true;
         }
