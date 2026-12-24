@@ -2870,6 +2870,10 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_switch_in_cold(&mut self, side: SideRef, slot: u8) {
+        // A mon gone before its own Start leaves its early announcement unspent.
+        if let Some(l) = self.protocol.log_mut() {
+            l.pre_announced &= !(1 << (side as u8 * 2 + slot.min(1)));
+        }
         let (tag, suffix) = self
             .protocol
             .log_mut()
