@@ -4266,7 +4266,6 @@ impl Battle {
                 }
                 let mult = prev.map_or(1, |p| (p * 2).min(4));
                 if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
-                    a.volatiles.remove(V::FuryCutter);
                     let _ = a.volatiles.add(Volatile { kind: V::FuryCutter, turns_remaining: 2, payload: mult });
                 }
                 40 * mult
@@ -4280,7 +4279,6 @@ impl Battle {
                     if a.status != Status::Sleep {
                         let hits = v.payload + 1;
                         let turns_remaining = if hits < 5 { 2 } else { v.turns_remaining };
-                        a.volatiles.remove(V::Rollout);
                         let _ = a.volatiles.add(Volatile { kind: V::Rollout, turns_remaining, payload: hits });
                     }
                 }
@@ -4344,11 +4342,14 @@ impl Battle {
                 }
                 for kind in [V::FuryCutter, V::Rollout] {
                     let Some(mut v) = m.volatiles.get(kind).copied() else { continue };
-                    m.volatiles.remove(kind);
                     v.turns_remaining = v.turns_remaining.saturating_sub(1);
                     if v.turns_remaining > 0 {
+                        // In place: PS's `volatiles` keep their order, which a tied sort starts from.
                         let _ = m.volatiles.add(v);
-                    } else if kind == V::Rollout {
+                        continue;
+                    }
+                    m.volatiles.remove(kind);
+                    if kind == V::Rollout {
                         m.lockin_turns = 0;
                         m.lockin_move_slot = 255;
                         m.release_borrowed_slot();
@@ -28782,19 +28783,20 @@ self.trigger_emergency_exits();
                 }
                 for k in [V::LockOn, V::Electrify] {
                     if let Some(v) = m.volatiles.get(k).copied() {
-                        m.volatiles.remove(k);
                         if v.turns_remaining > 1 {
                             let _ = m.volatiles.add(crate::pokemon::Volatile { turns_remaining: v.turns_remaining - 1, ..v });
+                        } else {
+                            m.volatiles.remove(k);
                         }
                     }
                 }
                 // data/moves.ts magnetrise condition: residual order 18, `-end`.
                 let mut rise_over = false;
                 if let Some(v) = m.volatiles.get(V::MagnetRise).copied() {
-                    m.volatiles.remove(V::MagnetRise);
                     if v.turns_remaining > 1 {
                         let _ = m.volatiles.add(crate::pokemon::Volatile { turns_remaining: v.turns_remaining - 1, ..v });
                     } else {
+                        m.volatiles.remove(V::MagnetRise);
                         rise_over = m.is_alive();
                     }
                 }
@@ -28890,9 +28892,9 @@ self.trigger_emergency_exits();
                     return;
                 }
                 let chop = m.volatiles.has(V::ThroatChop);
-                m.volatiles.remove(V::Uproar);
                 let left = v.payload.saturating_sub(1);
                 if left == 0 || chop {
+                    m.volatiles.remove(V::Uproar);
                     let down = !m.is_alive();
                     m.lockin_turns = 0;
                     m.lockin_move_slot = 255;
@@ -29653,8 +29655,8 @@ self.trigger_emergency_exits();
             let Some(v) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.volatiles.get(V::SyrupBomb).copied()) else { continue };
             self.p_res(14, 0, Some((side, slot)));
             let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
-            m.volatiles.remove(V::SyrupBomb);
             if v.turns_remaining <= 1 {
+                m.volatiles.remove(V::SyrupBomb);
                 pmon!(self, "-end", side, slot, "|Syrup Bomb|[silent]");
                 continue;
             }
