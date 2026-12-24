@@ -22480,9 +22480,12 @@ self.trigger_emergency_exits();
     /// veil (sweetveil, flowerveil), Electric Terrain and Safeguard (data/moves.ts).
     fn yawn_blocked(&mut self, side: SideRef, slot: u8, src_side: SideRef, src_slot: u8) -> bool {
         use data::ability_id as a;
-        let mold = self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| {
-            matches!(s.effective_ability_id(), a::MOLDBREAKER | a::TERAVOLT | a::TURBOBLAZE)
-        });
+        // shieldsdown onTryAddVolatile isn't breakable (data/abilities.ts).
+        if self.side(side).active_mon(slot as usize).is_some_and(Self::shields_down_shielded) {
+            pmon!(self, "-immune", side, slot, "|[from] ability: Shields Down");
+            return true;
+        }
+        let mold = self.move_breaks_mold(src_side, src_slot);
         let Some(t) = self.side(side).active_mon(slot as usize) else { return false };
         let ab = t.effective_ability_id();
         let grounded = t.is_grounded();
@@ -23451,10 +23454,16 @@ self.trigger_emergency_exits();
     /// (data/abilities.ts moldbreaker onModifyMove, sim/pokemon.ts ignoringAbility).
     pub(crate) fn move_breaks_mold(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|a| {
-            matches!(
-                a.effective_ability_id(),
-                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-            )
+            match a.effective_ability_id() {
+                data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE => true,
+                // Status moves only (data/abilities.ts myceliummight onModifyMove).
+                data::ability_id::MYCELIUMMIGHT => {
+                    self.white_herb_move_defer
+                        && self.last_move_any != u16::MAX
+                        && self.moves()[self.last_move_any as usize].category == 2
+                }
+                _ => false,
+            }
         })
     }
 
@@ -24978,12 +24987,7 @@ self.trigger_emergency_exits();
                     let (types, n) = m.effective_types();
                     types[..n as usize].contains(&4)
                 })
-                && !self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
-                    matches!(
-                        m.effective_ability_id(),
-                        data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE
-                    )
-                })
+                && !self.move_breaks_mold(source_side, source_slot)
                 && holder(data::ability_id::FLOWERVEIL);
             (veil_id != u16::MAX && holder(veil_id) && !source_breaks_mold) || flower_veil
         };
@@ -31627,13 +31631,10 @@ self.trigger_emergency_exits();
                     return;
                 }
                 if let Some((opp, slot)) = opp_target {
-                    // Shields Down's onTryAddVolatile blocks Yawn on an
-                    // untransformed Minior-Meteor (data/abilities.ts:4273-4278).
                     let appliable = self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         t.is_alive()
                             && matches!(t.status, Status::None)
                             && !t.volatiles.has(crate::pokemon::VolatileKind::Yawn)
-                            && !Self::shields_down_shielded(t)
                     });
                     // onTryHit's runStatusImmunity('slp'), then addVolatile's
                     // runStatusImmunity('yawn') for a target not yet drowsy
