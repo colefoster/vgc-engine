@@ -18797,7 +18797,7 @@ self.trigger_emergency_exits();
                 champions: self.champions,
                 ..DamageContext::default()
             });
-            if ctx.move_id != data::move_id::STRUGGLE {
+            if ctx.move_id != data::move_id::STRUGGLE && !crate::item::is_fixed_damage_move(ctx.move_id) {
                 self.mark_stellar_boost(ctx.actor_side, ctx.actor_slot as u8, move_type);
             }
         }
@@ -18819,8 +18819,9 @@ self.trigger_emergency_exits();
                 move_category: m.category,
                 // Struggle's '???' skips the whole STAB step, Stellar's
                 // included: no type to use up (sim/battle-actions.ts
-                // modifyDamage). 254 has no Stellar bit.
-                move_type: if ctx.move_id == data::move_id::STRUGGLE { 254 } else { move_type },
+                // modifyDamage). 254 has no Stellar bit. Nor does a set damage
+                // (Night Shade, Counter) reach modifyDamage.
+                move_type: if ctx.move_id == data::move_id::STRUGGLE || crate::item::is_fixed_damage_move(ctx.move_id) { 254 } else { move_type },
             });
             // spreadDamage's `-damage` (sim/battle.ts:2153-2154).
             self.p_damage(ctx.tside, ctx.tslot, "");

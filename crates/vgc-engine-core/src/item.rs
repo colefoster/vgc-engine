@@ -2453,7 +2453,7 @@ mod inert_tests {
 
 /// PS moves with a fixed `damage` or a `damageCallback` (data/moves.ts):
 /// their hit carries no type-effectiveness for items that read typeMod.
-fn is_fixed_damage_move(move_id: u16) -> bool {
+pub(crate) fn is_fixed_damage_move(move_id: u16) -> bool {
     matches!(
         move_id,
         data::move_id::SEISMICTOSS | data::move_id::NIGHTSHADE
