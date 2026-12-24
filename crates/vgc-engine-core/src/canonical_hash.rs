@@ -1107,7 +1107,7 @@ mod tests {
         "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
         "last_move_id", "last_called_move", "ps_resolve_pick", "foe_hit_slot", "foe_hits", "commanded_by",
         "foe_boosts_pending", "foe_boosts_order", "used_item_this_turn", "ate_berry", "ssa_contact",
-        "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "borrowed_slot",
+        "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "type_unknown", "borrowed_slot",
         "move_this_turn_result", "once_boosts", "ability_order", "set_ability_id", "illusion",
     ];
     const NOT_KEYED_BATTLE: &[&str] = &[

@@ -3499,6 +3499,7 @@ impl Battle {
                     t.type_unseen
                 })
             });
+            let target_unknown = self.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.type_unknown);
             if let Some((crit, crit_vols, unseen)) = copied {
                 let mut had_laser = false;
                 if let Some(a) = self.side_mut(user_side).active_mon_mut(user_slot as usize) {
@@ -3511,6 +3512,7 @@ impl Battle {
                         let _ = a.volatiles.add(v);
                     }
                     a.type_unseen = unseen && !a.terastallized;
+                    a.type_unknown = !a.terastallized && (target_side != user_side || target_unknown);
                 }
                 if had_laser {
                     pmon!(self, "-end", user_side, user_slot, "|move: Laser Focus|[silent]");
@@ -7825,6 +7827,7 @@ self.trigger_emergency_exits();
                     m.set_damaged_this_turn(false);
                 }
                 m.lost_focus = false;
+                m.type_unknown &= m.last_attacker == (255, 255);
                 m.last_attacker = (255, 255);
                 m.last_attacker_category = 255;
                 m.last_damage_taken = 0;
@@ -10045,6 +10048,7 @@ self.trigger_emergency_exits();
             incoming.move_actions = 0;
             incoming.added_type = 255;
             incoming.type_unseen = false;
+            incoming.type_unknown = false;
             // Baton Pass's copyVolatileFrom runs clearVolatile on the newcomer too: its
             // apparentType is its species' again (sim/pokemon.ts copyVolatileFrom, setSpecies).
             incoming.apparent_tera &= !copy_volatiles;
@@ -33286,6 +33290,7 @@ self.trigger_emergency_exits();
                 if n == 0 { return; }
                 let (first, second) = (types[0], (n > 1).then_some(types[1]));
                 let added = t.added_type;
+                let unknown = ts != actor_side || t.type_unknown;
                 // onHit returns nothing from here, even onto the same types.
                 self.status_hit_failed = false;
                 if self.plog() {
@@ -33302,6 +33307,7 @@ self.trigger_emergency_exits();
                     // apparentType: sim/battle.ts nextTurn shows a real change at
                     // the next turn (data/moves.ts reflecttype).
                     let (new, n_new) = a.effective_types();
+                    a.type_unknown = unknown;
                     a.type_unseen = ts != actor_side && (was_unseen || old[..n_old as usize] != new[..n_new as usize]);
                 }
             }

@@ -603,6 +603,12 @@ impl Battle {
         }
         let foe = side.opposing();
         let my_ability = m.effective_ability_id();
+        // `!pokemon.knownType` might be anything: no Ghost or Flying type spares it, and
+        // Magnet Pull might hold it.
+        let unknown = m.type_unknown && m.last_attacker == (255, 255);
+        // singleEvent('FoeMaybeTrapPokemon') does nothing on a mon whose own ability is
+        // suppressed: `target.ignoringAbility()` asks the trapped one (sim/battle.ts singleEvent).
+        let ignoring = my_ability != crate::ability::current_ability(m);
         for fs in 0..self.format().active_count() {
             let Some(f) = self.side(foe).active_mon(fs) else { continue };
             if !f.is_alive() {
@@ -621,7 +627,7 @@ impl Battle {
             }
             // MaybeTrapPokemon runs the foes' real abilities; the species'
             // other abilities run FoeMaybeTrapPokemon (Ghosts skip both).
-            if ghost {
+            if ghost && !unknown {
                 continue;
             }
             // `(source.illusion || source).species`: an Illusion foe is scanned
@@ -634,8 +640,8 @@ impl Battle {
             let hide_others = self.ps_no_maybe_trap;
             let hits = |ab: u16| match ab {
                 data::ability_id::SHADOWTAG => my_ability != data::ability_id::SHADOWTAG,
-                data::ability_id::ARENATRAP => m.is_grounded(),
-                data::ability_id::MAGNETPULL => steel,
+                data::ability_id::ARENATRAP => m.is_grounded() || (unknown && m.is_grounded_untyped()),
+                data::ability_id::MAGNETPULL => steel || unknown,
                 _ => false,
             };
             if hits(fa) {
@@ -644,7 +650,7 @@ impl Battle {
             // The species loop compares an ability name to `source.ability`, an
             // id, so it never skips the foe's current ability
             // (sim/battle.ts endTurn, `abilityName === source.ability`).
-            if !hide_others && species.legal_abilities.iter().any(|&a| a != u16::MAX && hits(a)) {
+            if !hide_others && !ignoring && species.legal_abilities.iter().any(|&a| a != u16::MAX && hits(a)) {
                 maybe_species = true;
             }
         }

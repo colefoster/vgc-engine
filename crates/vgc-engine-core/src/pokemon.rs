@@ -1297,6 +1297,11 @@ pub struct Pokemon {
     /// Types changed but not yet shown (Reflect Type off a foe; sim/battle.ts nextTurn).
     #[serde(default)]
     pub type_unseen: bool,
+    /// `!knownType`: transformed into a foe or given its types by Reflect Type, and not hit
+    /// since (sim/pokemon.ts transformInto, data/moves.ts reflecttype, sim/battle.ts endTurn).
+    /// Only `maybeTrapped` reads it.
+    #[serde(default)]
+    pub type_unknown: bool,
     /// Slot 3's real move and PP while a called move holds it, `u16::MAX` = none.
     /// Mimic's own slot while a copied move sits in it (`MimicSlot::slot` 255 = none).
     #[serde(default)]
@@ -1509,6 +1514,7 @@ impl Pokemon {
             unnerved: false,
             added_type: 255,
             type_unseen: false,
+            type_unknown: false,
             mimic: MimicSlot::default(),
             borrowed_slot: (u16::MAX, 0),
             move_this_turn_result: MoveResult::None,
@@ -1607,6 +1613,11 @@ impl Pokemon {
         self.is_grounded_internal(true, false)
     }
 
+    /// isGrounded(negateImmunity): whatever its type (sim/pokemon.ts isGrounded).
+    pub(crate) fn is_grounded_untyped(&self) -> bool {
+        self.is_grounded_internal(false, true)
+    }
+
     /// isGrounded during a move whose user `breaks` abilities: Levitate and Eelevate don't
     /// count, unless Ability Shield keeps them (sim/battle.ts suppressingAbility).
     pub fn is_grounded_against(&self, breaks: bool) -> bool {
@@ -1676,6 +1687,7 @@ impl Pokemon {
         self.added_type = 255;
         // setType refreshes apparentType (sim/pokemon.ts setType).
         self.type_unseen = false;
+        self.type_unknown = false;
     }
 
     /// Burn Up's self effect (PS data/moves.ts:2092 burnup `self.onHit`):
@@ -1703,6 +1715,7 @@ impl Pokemon {
     pub fn clear_type_override(&mut self) {
         self.type_override = [255, 255];
         self.type_unseen = false;
+        self.type_unknown = false;
     }
 
     /// Effective crit stage from on-mon contributors (held item,
