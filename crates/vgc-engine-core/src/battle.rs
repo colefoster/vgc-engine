@@ -14347,7 +14347,7 @@ self.trigger_emergency_exits();
                 && is_targeting_move(m.target)
             {
                 self.p_tag_tryhit(1, tside, tslot);
-                pmon!(self, "-activate", tside, tslot, "|move: Mat Block");
+                pmon!(self, "-activate", tside, tslot, "|move: Mat Block|{}", m.name);
                 n_protected += 1;
                 continue;
             }
