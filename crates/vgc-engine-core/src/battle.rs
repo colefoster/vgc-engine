@@ -19521,10 +19521,13 @@ self.trigger_emergency_exits();
         if !redirected
             && !tracks_target
             && self.format().active_count() >= 2
-            && matches!(m.target, 0 | 4 | 10)
+            && matches!(m.target, 0 | 4 | 10 | 13)
+            && move_id != data::move_id::WATERPLEDGE
             && targets.len() == 1
         {
-            // Aura Wheel's onModifyType (Dark as Morpeko-Hangry) runs
+            // Water Pledge isn't drawn in (`flags.pledgecombo`), and Uproar's random
+            // foe counts as a normal target (data/abilities.ts stormdrain
+            // onAnyRedirectTarget). Aura Wheel's onModifyType (Dark as Morpeko-Hangry) runs
             // before the RedirectTarget event reads `move.type`.
             let redirect_type = if move_id == data::move_id::AURAWHEEL {
                 crate::damage::aura_wheel_type(attacker)
