@@ -17870,6 +17870,16 @@ self.trigger_emergency_exits();
                                 self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
                             }
                             pmon!(self, "-immune", opp2, ts);
+                            // A spread move answers for each foe, and `[spread]` lists nobody.
+                            if m.target == 6 && n > 1 && self.side(opp2).active_mon((ts ^ 1) as usize).is_some_and(|d| {
+                                d.is_alive() && d.semi_invuln == 0 && !(m.blocked_by_protect && d.protect_stops(m))
+                            }) {
+                                self.p_attr("[spread] ");
+                                if !prankster_immunity_is_known(m.slug, self.side(opp2).active_mon((ts ^ 1) as usize)) {
+                                    self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
+                                }
+                                pmon!(self, "-immune", opp2, ts ^ 1);
+                            }
                         }
                     }
                 }
