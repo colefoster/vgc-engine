@@ -21886,7 +21886,7 @@ self.trigger_emergency_exits();
         // getTarget's null (sim/battle.ts): useMoveInner's `[notarget]` and `-fail`
         // right after the `|move|` line (sim/battle-actions.ts:525-529). runMove
         // has spent the PP; Pressure's extra comes later.
-        if self.target_is_own_loc(actor_side, actor_slot, m, attacker, target) {
+        if !focus_lost && self.target_is_own_loc(actor_side, actor_slot, m, attacker, target) {
             self.p_attr("[notarget]");
             pmon!(self, "-fail", actor_side, actor_slot);
             if let Some(mon) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
