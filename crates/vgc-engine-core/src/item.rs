@@ -342,7 +342,7 @@ pub fn on_after_damage(
 }
 
 /// A bitset of ids, for handlers that every active asks about after every hit.
-const fn id_mask<const N: usize>(ids: [u16; N]) -> [u64; 16] {
+pub(crate) const fn id_mask<const N: usize>(ids: [u16; N]) -> [u64; 16] {
     let mut mask = [0u64; 16];
     let mut k = 0;
     while k < N {
@@ -354,7 +354,7 @@ const fn id_mask<const N: usize>(ids: [u16; N]) -> [u64; 16] {
 }
 
 #[inline]
-fn in_mask(mask: &[u64; 16], id: u16) -> bool {
+pub(crate) fn in_mask(mask: &[u64; 16], id: u16) -> bool {
     mask.get((id >> 6) as usize).is_some_and(|w| w >> (id & 63) & 1 != 0)
 }
 

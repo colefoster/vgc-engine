@@ -178,6 +178,36 @@ impl<'a> IntoIterator for &'a ActionOrder {
     }
 }
 
+/// The items other than Choice Scarf with an onModifySpe (data/items.ts).
+const SPEED_ITEMS: [u64; 16] = crate::item::id_mask([
+    data::item_id::IRONBALL,
+    data::item_id::MACHOBRACE,
+    data::item_id::POWERANKLET,
+    data::item_id::POWERBAND,
+    data::item_id::POWERBELT,
+    data::item_id::POWERBRACER,
+    data::item_id::POWERLENS,
+    data::item_id::POWERWEIGHT,
+    data::item_id::QUICKPOWDER,
+]);
+
+/// The chainModify of one of the [`SPEED_ITEMS`]: Quick Powder doubles an
+/// untransformed Ditto's Speed, the rest halve the holder's (data/items.ts
+/// quickpowder, ironball, machobrace, poweranklet ... onModifySpe).
+/// <https://bulbapedia.bulbagarden.net/wiki/Power_item>,
+/// <https://bulbapedia.bulbagarden.net/wiki/Quick_Powder>.
+#[cold]
+#[inline(never)]
+fn speed_item_modifier(mon: &Pokemon, item: u16) -> u32 {
+    if item != data::item_id::QUICKPOWDER {
+        2048
+    } else if mon.species_id == data::species_id::DITTO && mon.transform_base.is_none() {
+        8192
+    } else {
+        4096
+    }
+}
+
 /// Speed of `mon` after stage boosts, paralysis, side conditions
 /// (Tailwind), held item (Choice Scarf), Paradox booster, and weather-
 /// keyed speed abilities (Swift Swim / Chlorophyll / Sand Rush / Slush
@@ -232,12 +262,8 @@ pub fn effective_speed(
     let item = mon.effective_item_id();
     if item == data::item_id::CHOICESCARF {
         chain(6144);
-    } else if item == data::item_id::IRONBALL {
-        // Iron Ball — PS `data/items.ts:ironball` `onModifySpe`:
-        //   `return this.chainModify(0.5);`
-        // Halves the holder's speed unconditionally. Bulbapedia:
-        // <https://bulbapedia.bulbagarden.net/wiki/Iron_Ball>.
-        chain(2048);
+    } else if crate::item::in_mask(&SPEED_ITEMS, item) {
+        chain(speed_item_modifier(mon, item));
     }
     // Paradox booster on Spe (index 4): ×1.5 to speed. PS chainModify(1.5)
     // for protosynthesisspe / quarkdrivespe volatile flavors.
