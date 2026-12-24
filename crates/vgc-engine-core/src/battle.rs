@@ -30001,7 +30001,11 @@ self.trigger_emergency_exits();
         // charge onAfterMove runs for a failed Electric move too: no target left, a
         // failed onTry (data/moves.ts charge, sim/battle-actions.ts runMove).
         if let Some((side, slot, _)) = self.after_move_user {
-            let last = self.side(side).active_mon(slot as usize).map_or(u16::MAX, |a| a.last_move_id);
+            let last = match self.side(side).active_mon(slot as usize).map_or(u16::MAX, |a| a.last_move_id) {
+                // The active move is the called one (sim/battle-actions.ts runMove).
+                data::move_id::METRONOME | data::move_id::COPYCAT | data::move_id::SLEEPTALK if self.last_move_any != u16::MAX => self.last_move_any,
+                id => id,
+            };
             if last != u16::MAX && self.charge_spent_by(side, slot, last) {
                 // Mirror Herb's and Opportunist's onAnyAfterMove sort with it by Speed.
                 if self.boost_copier_outspeeds(side, slot) {
