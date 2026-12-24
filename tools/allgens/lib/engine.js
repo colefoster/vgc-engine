@@ -6,13 +6,14 @@ const { spawn } = require('child_process');
 const WRITE_LIMIT_MS = 20_000;
 const GAME_LIMIT_MS = 180_000;
 const MESSAGE_BREAK = /\n\n(?=(?:update|sideupdate|end|requesteddata)\n)/;
-const BARRIER = '>requestteam p1';
 
-const splitMessages = text => text.split(MESSAGE_BREAK).map(m => m.replace(/\n+$/, '')).filter(Boolean);
+// Each message is followed by a blank line; any other line break in it is its own.
+const splitMessages = text => text.replace(/\n\n$/, '').split(MESSAGE_BREAK).filter(Boolean);
 
 /**
  * Feeds the engine one write per read of its stdin, as Showdown's stream gets them. Writes merged into one read lose the
- * requests between them, so each write carries a read-only `>requestteam` and the next one waits for its answer.
+ * requests between them, so each write carries a read-only question. Its answer comes before the write's own log and
+ * requests, which Showdown sends when the read is done, so a second question, alone in its read, marks where those end.
  * Resolves to { segments, failure }: segments[i] holds the messages answering write i, and failure is null or
  * { kind: 'refused' | 'crash' | 'timeout', text, write }.
  */
@@ -24,6 +25,7 @@ function runEngine(writes, command, { writeLimit = WRITE_LIMIT_MS, gameLimit = G
 		let stderr = '';
 		let at = -1; // the write being answered
 		let sent = 0;
+		let asked = 0;
 		let ended = false;
 		let done = false;
 		let timer = null;
@@ -61,12 +63,10 @@ function runEngine(writes, command, { writeLimit = WRITE_LIMIT_MS, gameLimit = G
 			}
 			at = sent;
 			segments[at] = [];
-			// p1's team can't be asked for before p1 exists, so write 0 goes without a barrier.
-			const barrier = sent > 0;
-			child.stdin.write(`${writes[sent++]}\n${barrier ? `${BARRIER}\n` : ''}`);
+			asked = 1;
+			child.stdin.write(`${writes[sent++]}\n${at ? '>requestteam p1' : '>requestlog'}\n`);
 			const left = Math.min(writeLimit, gameLimit - (Date.now() - started));
 			timer = setTimeout(() => failed('timeout', `no answer to write ${at} (${writes[at].slice(0, 80)}) in ${Math.max(left, 0)} ms`), Math.max(left, 0));
-			if (!barrier) setImmediate(send);
 		};
 
 		child.stdout.setEncoding('utf8');
@@ -75,11 +75,18 @@ function runEngine(writes, command, { writeLimit = WRITE_LIMIT_MS, gameLimit = G
 		child.stdout.on('data', d => {
 			if (done) return;
 			buffer += d;
-			// An answer is complete once the barrier's reply and its closing blank line are in, or the game's end is.
-			const reply = buffer.startsWith('requesteddata\n') ? 0 : buffer.indexOf('\n\nrequesteddata\n') + 2;
-			const answered = reply !== 1 && buffer.startsWith('requesteddata\n', reply) && buffer.endsWith('\n\n');
 			const over = /(?:^|\n\n)end\n[^\n]*\n\n$/.test(buffer);
-			if (!answered && !over) return;
+			if (!over) {
+				const answers = [...buffer.matchAll(/(?:^|\n\n)requesteddata\n/g)];
+				if (!answers.length) return;
+				if (asked === 1) {
+					asked = 2;
+					child.stdin.write(at ? '>requestteam p1\n' : '>requestlog\n');
+					return;
+				}
+				// Both answers are in, and the second is complete: it closes with the first blank line after it starts.
+				if (answers.length < 2 || buffer.indexOf('\n\n', answers[1].index + 2) !== buffer.length - 2) return;
+			}
 			flush();
 			if (ended) {
 				clearTimeout(timer);

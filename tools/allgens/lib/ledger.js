@@ -1,30 +1,89 @@
-// docs/accuracy/seeds.jsonl: an append-only list of events. A batch's state is what its events add up to.
+// The seeds ledger: an append-only list of events, one JSON object a line.
 //   open    a seed range was taken, before any game was played
 //   scored  the batch ran; score and coverage. Until someone reads its misses it is unseen
-//   void    the batch never was a score; why says it
+//   void    the batch no longer counts; why says it
 //   read    someone opened its misses (triage or show), so it is a development batch from then on
+//
+// There is one live file for every worktree, in the repository's common git folder, and a lock around each change, so two
+// runs can't take the same games. docs/accuracy/seeds.jsonl is a copy of it for the record. A clone without a live file
+// starts from that copy; lines that only the copy has (from another clone) are taken in.
 'use strict';
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { REPO } = require('./rows.js');
 
-const FILE = process.env.ALLGENS_LEDGER || path.join(REPO, 'docs/accuracy/seeds.jsonl');
+const COPY = path.join(REPO, 'docs/accuracy/seeds.jsonl');
 const SPACES = ['dev', 'final'];
 
-const events = () => (fs.existsSync(FILE) ? fs.readFileSync(FILE, 'utf8').split('\n').filter(Boolean).map(JSON.parse) : []);
-const append = event => fs.appendFileSync(FILE, `${JSON.stringify({ ...event, at: new Date().toISOString() })}\n`);
+let live = process.env.ALLGENS_LEDGER;
+function file() {
+	live ||= path.join(execFileSync('git', ['-C', REPO, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim(), 'allgens/seeds.jsonl');
+	return live;
+}
+const read = f => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n').filter(Boolean) : []);
+const alive = pid => {
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch (e) {
+		return e.code === 'EPERM';
+	}
+};
 
-/** Every batch, in the order it was opened, with its events merged. */
+/** Runs change(append) alone. What it appends is on disk before the lock goes. */
+function locked(change) {
+	const lock = `${file()}.lock`;
+	fs.mkdirSync(path.dirname(lock), { recursive: true });
+	for (const start = Date.now(); ;) {
+		try {
+			fs.writeFileSync(lock, String(process.pid), { flag: 'wx' });
+			break;
+		} catch (e) {
+			if (e.code !== 'EEXIST') throw e;
+			if (Date.now() - start > 30_000) {
+				const pid = +fs.readFileSync(lock, 'utf8');
+				throw new Error(`the ledger is locked by process ${pid}${pid && alive(pid) ? '' : ', which is gone: delete the file'} (${lock})`);
+			}
+			Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 + Math.random() * 30);
+		}
+	}
+	try {
+		const own = !process.env.ALLGENS_LEDGER;
+		if (own) {
+			const have = new Set(read(file()));
+			const more = read(COPY).filter(l => !have.has(l));
+			if (more.length) fs.appendFileSync(file(), `${more.join('\n')}\n`);
+		}
+		const result = change(event => fs.appendFileSync(file(), `${JSON.stringify({ ...event, at: new Date().toISOString() })}\n`));
+		if (own) fs.copyFileSync(file(), COPY);
+		return result;
+	} finally {
+		fs.unlinkSync(lock);
+	}
+}
+
+const overlap = (a, b) => a.row === b.row && a.space === b.space && a.from < b.from + b.count && b.from < a.from + a.count;
+
+/** Every batch, in the order it was opened, with its events merged. Throws when the events contradict each other. */
 function batches() {
+	const lines = read(file());
+	if (!process.env.ALLGENS_LEDGER) for (const l of read(COPY)) if (!lines.includes(l)) lines.push(l);
 	const out = new Map();
-	for (const { event, at, ...rest } of events()) {
+	for (const { event, at, ...rest } of lines.map(JSON.parse)) {
 		const b = out.get(rest.batch) || { status: 'open' };
-		Object.assign(b, rest);
-		if (event === 'open') b.opened = at;
-		if (event === 'scored') Object.assign(b, { status: b.status === 'read' ? 'read' : 'scored', scored: at });
+		if (event === 'open') {
+			const clash = [...out.values()].find(x => overlap(x, rest));
+			if (clash) throw new Error(`the ledger has two batches on the same games: ${clash.batch} (${clash.opened}) and ${rest.batch} (${at})`);
+			b.opened = at;
+		}
+		if (event === 'scored') {
+			if (b.scored) throw new Error(`the ledger has two scores for ${rest.batch}`);
+			Object.assign(b, { status: b.status === 'read' ? 'read' : 'scored', scored: at });
+		}
 		if (event === 'void') b.void = true;
 		if (event === 'read') Object.assign(b, { status: 'read', read: at });
-		out.set(rest.batch, b);
+		out.set(rest.batch, Object.assign(b, rest));
 	}
 	return [...out.values()];
 }
@@ -32,26 +91,36 @@ function batches() {
 /** Takes games [from, from + count) of a row's seed space. A range that was ever taken is refused, whatever became of it. */
 function open({ row, space, from, count, ...rest }) {
 	if (!SPACES.includes(space)) throw new Error(`space is dev or final, not ${space}`);
-	if (!(count > 0)) throw new Error('count must be positive');
-	const taken = batches().filter(b => b.row === row && b.space === space);
-	// The first gap that fits.
-	let next = 0;
-	for (const b of taken.sort((a, b) => a.from - b.from)) if (b.from < next + count && next < b.from + b.count) next = b.from + b.count;
-	const start = from ?? next;
-	const clash = taken.find(b => start < b.from + b.count && b.from < start + count);
-	if (clash) throw new Error(`${row} ${space} games ${start}..${start + count - 1} were already used by batch ${clash.batch} (${clash.status}); the next free game is ${next}`);
-	const batch = `${row}-${space}-${start}`;
-	append({ event: 'open', batch, row, space, from: start, count, ...rest });
-	return { batch, row, space, from: start, count, ...rest };
+	if (!(Number.isInteger(count) && count > 0)) throw new Error('count must be a positive whole number');
+	return locked(append => {
+		const taken = batches().filter(b => b.row === row && b.space === space).sort((a, b) => a.from - b.from);
+		// The first gap that fits.
+		let next = 0;
+		for (const b of taken) if (b.from < next + count && next < b.from + b.count) next = b.from + b.count;
+		const start = from ?? next;
+		const wanted = { row, space, from: start, count };
+		const clash = taken.find(b => overlap(b, wanted));
+		if (clash) throw new Error(`${row} ${space} games ${start}..${start + count - 1} were already used by batch ${clash.batch} (${clash.status}); the next free game is ${next}`);
+		const batch = { batch: `${row}-${space}-${start}`, ...wanted, ...rest };
+		append({ event: 'open', ...batch });
+		return batch;
+	});
 }
 
-const scored = (batch, result) => append({ event: 'scored', batch, ...result });
+/** Records a batch's score, once. */
+function scored(batch, result) {
+	locked(append => {
+		const b = batches().find(x => x.batch === batch);
+		if (!b) throw new Error(`batch ${batch} was never opened`);
+		if (b.scored) throw new Error(`batch ${batch} already has a score, and a score is never replaced`);
+		append({ event: 'scored', batch, ...result });
+	});
+}
 function markRead(batch) {
 	const b = batches().find(x => x.batch === batch);
-	if (b && b.status !== 'read') append({ event: 'read', batch });
+	if (b && b.status !== 'read') locked(append => append({ event: 'read', batch }));
 	return b;
 }
+const voided = (batch, why) => locked(append => append({ event: 'void', batch, why }));
 
-const voided = (batch, why) => append({ event: 'void', batch, why });
-
-module.exports = { batches, FILE, markRead, open, scored, voided };
+module.exports = { batches, file, markRead, open, scored, voided };

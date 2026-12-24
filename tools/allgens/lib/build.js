@@ -1,0 +1,90 @@
+// Builds the engine of one commit, so that the binary can only come from that commit: the source is a fresh `git archive`
+// in a folder of its own, with a target folder of its own. A shared target is not safe. Cargo goes by file times, and an
+// older checkout looks unchanged to it.
+'use strict';
+const { execFileSync, spawnSync } = require('child_process');
+const { createHash } = require('crypto');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { CACHE } = require('./pool.js');
+
+const ENGINES = path.join(CACHE, 'engine');
+const UNRAID = path.join(os.homedir(), 'Dev/headquarters/bin/unraid-run');
+const UNRAID_DEX = '/mnt/cache/share/vgc-parity/dex';
+// What the engine's build reads from the repository, besides the dex folder.
+const INPUTS = ['crates', 'data', 'Cargo.toml', 'Cargo.lock', '.cargo', 'rust-toolchain', 'rust-toolchain.toml'];
+// The hash of those files that scores are made with, the same on the Mac and on unraid.
+const DEX = '751189d6920f';
+const DEX_FILES = ['abilities.json', 'items.json', 'learnsets.json', 'moves.json', 'pokedex.json', 'typechart.json'];
+
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', maxBuffer: 1 << 28 });
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+const dexDir = () => process.env.VGC_DEX_DIR || path.join(os.homedir(), 'Dev/localdex/data');
+const dexText = hashes => sha256(DEX_FILES.map((f, i) => `${hashes[i]}  ${f}\n`).join('')).slice(0, 12);
+
+/** Copies what is to be built into an empty folder: the commit, or for uncommitted changes the files as they are now. */
+function exportSource(src, to) {
+	const top = git(src, 'rev-parse', '--show-toplevel').trim();
+	const head = git(top, 'rev-parse', 'HEAD').trim();
+	// The last commit that changed the engine, when HEAD has just what it had: a new tool commit is not a new engine.
+	const last = git(top, 'log', '-1', '--format=%H', 'HEAD', '--', ...INPUTS).trim();
+	const commit = last && !git(top, 'diff', '--name-only', last, head, '--', ...INPUTS) ? last : head;
+	const dirty = git(top, 'status', '--porcelain', '--', ...INPUTS) !== '';
+	fs.rmSync(to, { recursive: true, force: true });
+	fs.mkdirSync(to, { recursive: true });
+	if (!dirty) {
+		execFileSync('tar', ['-x', '-C', to], { input: execFileSync('git', ['-C', top, 'archive', commit], { maxBuffer: 1 << 30 }) });
+		return { commit, dirty, id: commit.slice(0, 12) };
+	}
+	const files = git(top, 'ls-files', '-z', '-co', '--exclude-standard').split('\0').filter(f => f && fs.existsSync(path.join(top, f)));
+	const hash = createHash('sha256');
+	for (const f of files) {
+		const data = fs.readFileSync(path.join(top, f));
+		if (INPUTS.some(i => f === i || f.startsWith(`${i}/`))) hash.update(`${f}\0${data.length}\0`).update(data);
+		fs.mkdirSync(path.dirname(path.join(to, f)), { recursive: true });
+		fs.writeFileSync(path.join(to, f), data);
+	}
+	return { commit, dirty, id: `${commit.slice(0, 12)}-dirty-${hash.digest('hex').slice(0, 8)}` };
+}
+
+/** Builds a checkout's engine into <engines>/<id>-<os> and returns that folder. */
+function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engines = ENGINES, scratch = path.join(CACHE, 'build') }) {
+	const work = path.join(scratch, String(process.pid));
+	try {
+		const source = path.join(work, 'src');
+		const { commit, dirty, id } = exportSource(src, source);
+		const out = path.join(engines, `${id}-${where === 'unraid' ? 'linux' : process.platform}`);
+		let binary;
+		let dex;
+		const run = (command, args, options) => {
+			const r = spawnSync(command, args, { stdio: 'inherit', ...options });
+			if (r.error) throw r.error;
+			if (r.status) throw new Error(`${path.basename(command)} exited ${r.status}`);
+		};
+		if (where === 'unraid') {
+			const name = `ag-oracle-build-${id}`;
+			binary = path.join(source, 'built');
+			run(UNRAID, [name, source, '--cargo', '--cpus', '6', '--memory', '4', '--minutes', '60', '--wait', '60',
+				'--mount', `${UNRAID_DEX}:/dex`, '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'built', '--get', 'dex-hashes', '--', 'sh', '-c',
+				`cargo build --release -p ${pkg} --bin ${bin} -j 6 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
+			dex = dexText(fs.readFileSync(path.join(source, 'dex-hashes'), 'utf8').trim().split('\n').map(l => l.split(' ')[0]));
+			run(UNRAID, ['--clean', name, '--apply']);
+		} else {
+			const target = path.join(work, 'target');
+			run('nice', ['cargo', 'build', '--release', '--quiet', '-p', pkg, '--bin', bin, '-j', '6'], { cwd: source, env: { ...process.env, CARGO_TARGET_DIR: target } });
+			binary = path.join(target, 'release', bin);
+			dex = pkg === 'vgc-engine-cli' ? dexText(DEX_FILES.map(f => sha256(fs.readFileSync(path.join(dexDir(), f))))) : null;
+		}
+		fs.mkdirSync(out, { recursive: true });
+		fs.copyFileSync(binary, path.join(out, 'vgc'));
+		fs.chmodSync(path.join(out, 'vgc'), 0o755);
+		const info = { commit, dirty, sha256: sha256(fs.readFileSync(path.join(out, 'vgc'))), dex, from: dirty ? 'working files' : 'git archive', built: new Date().toISOString() };
+		fs.writeFileSync(path.join(out, 'engine.json'), `${JSON.stringify(info)}\n`);
+		return out;
+	} finally {
+		fs.rmSync(work, { recursive: true, force: true });
+	}
+}
+
+module.exports = { build, DEX, ENGINES, UNRAID };

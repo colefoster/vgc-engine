@@ -1,12 +1,19 @@
 // Proves the comparer. Showdown behind the engine's interface must match itself in every row, and each planted fault
 // must be caught and named for what it is.
 'use strict';
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { execFile, execFileSync } = require('child_process');
+const { build } = require('./build.js');
+const { runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
+const { file } = require('./ledger.js');
 const { playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
+const { enough, percent } = require('./scoreboard.js');
 const { prepare } = require('./team.js');
 
 const PS = [process.execPath, path.join(__dirname, 'ps-stdio.js')];
@@ -14,10 +21,99 @@ const FAULTS = {
 	line: d => d.kind === 'log' && d.bucket.startsWith('log: |-damage| differs'),
 	request: d => d.bucket.startsWith('request: ') && d.at && d.at.path.endsWith('.pp'),
 	truncate: d => d.kind === 'end' && d.vgc === null,
+	inputlog: d => d.kind === 'end' && d.at && d.at.path.startsWith('inputLog.'),
+	order: d => d.kind === 'stream' && d.bucket.includes('order of messages'),
+	late: d => d.kind === 'stream' && d.bucket.includes('after another write'),
+	split: d => d.kind === 'stream' && d.bucket.includes('split'),
 	crash: d => d.failure && d.failure.kind === 'crash',
 	hang: d => d.failure && d.failure.kind === 'timeout',
 	refuse: d => d.failure && d.failure.kind === 'refused',
 };
+
+/** Checks of the machinery around the comparer. Each resolves to null, or to what went wrong. */
+const MACHINERY = {
+	'a killed worker fails the batch': async row => {
+		let shot = false;
+		const onWorker = w => w.on('message', m => {
+			if (shot || m.idle) return;
+			shot = true;
+			w.kill('SIGKILL');
+		});
+		try {
+			const s = await scratch(dir => runGames({ row, space: 'selfcheck', from: 0, count: 40, command: PS, dir, jobs: 3, quiet: true, onWorker }));
+			return `the batch went through with ${s.games} of 40 games`;
+		} catch (e) {
+			return /no score/.test(e.message) ? null : e.message;
+		}
+	},
+	'a miss that can not be saved is still a miss': async row => {
+		const s = await scratch(dir => runGames({
+			row, space: 'selfcheck', from: 0, count: 4, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 1, quiet: true,
+			onWorker: (w, at) => fs.rmSync(path.join(at, 'misses'), { recursive: true }),
+		}));
+		return s.games === 4 && s.identical === 0 && s.refused === 4 && !s.toolErrors ? null : `${s.games} games, ${s.refused} refused, ${s.toolErrors} tool errors`;
+	},
+	'games without a result count against the score': () => {
+		const b = { space: 'final', status: 'scored', count: 20000, games: 19610, identical: 19610, toolErrors: 0, showdownCrashes: 390 };
+		return enough(b) || percent(b) !== '98.05%' ? `${percent(b)}${enough(b) ? ', pass' : ''}` : null;
+	},
+	'runs at the same time never share games, and a score is never replaced': () => scratch(async dir => {
+		const ledger = JSON.stringify(path.join(__dirname, 'ledger.js'));
+		const go = code => new Promise(resolve => {
+			execFile(process.execPath, ['-e', `const l = require(${ledger}); ${code}`], { env: { ...process.env, ALLGENS_LEDGER: `${dir}.jsonl` } }, (e, out) => resolve(e ? null : out.trim()));
+		});
+		const any = await Promise.all(Array.from({ length: 12 }, () => go("console.log(l.open({ row: 'x', space: 'final', count: 10 }).from)")));
+		if (any.includes(null) || new Set(any).size !== 12) return `12 runs got games ${any}`;
+		const same = await Promise.all(Array.from({ length: 6 }, () => go("l.open({ row: 'x', space: 'final', from: 5000, count: 10 })")));
+		if (same.filter(x => x !== null).length !== 1) return `${same.filter(x => x !== null).length} runs took the same games`;
+		const scores = [await go("l.scored('x-final-5000', { identical: 1 })"), await go("l.scored('x-final-5000', { identical: 10 })"), await go("console.log(l.batches().find(b => b.from === 5000).identical)")];
+		return scores[0] === null || scores[1] !== null || scores[2] !== '1' ? `a second score: ${scores}` : null;
+	}),
+	'every worktree has the same ledger': () => {
+		const here = file();
+		const common = execFileSync('git', ['-C', __dirname, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8' }).trim();
+		return here.startsWith(common) ? null : here;
+	},
+	'the pool has the moves that getMovePool leaves out': () => {
+		const has = (id, species, move) => {
+			const pool = loadPool(loadRow(id));
+			return pool.species.find(s => s.name === species).moves.some(m => pool.moves[m[0]] === move);
+		};
+		return has('gen7singles', 'Rockruff', 'Happy Hour') && has('gen9singles', 'Raichu-Alola', 'Volt Tackle') ? null : 'a legal move is missing';
+	},
+	'two commits build two engines, each its own': () => scratch(dir => {
+		// A small crate with the engine's build, the older commit built last: its files look old to a shared target.
+		const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=x', '-c', 'user.email=x@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+		fs.mkdirSync(path.join(dir, 'crates/toy/src'), { recursive: true });
+		fs.writeFileSync(path.join(dir, 'Cargo.toml'), '[workspace]\nmembers = ["crates/toy"]\nresolver = "2"\n');
+		fs.writeFileSync(path.join(dir, 'crates/toy/Cargo.toml'), '[package]\nname = "toy"\nversion = "0.1.0"\nedition = "2021"\n');
+		git('init', '-q');
+		const commits = ['one', 'two'].map(word => {
+			fs.writeFileSync(path.join(dir, 'crates/toy/src/main.rs'), `fn main() { println!("${word}"); }\n`);
+			git('add', '-A');
+			git('commit', '-qm', word);
+			return git('rev-parse', 'HEAD');
+		});
+		for (const [i, word] of [[1, 'two'], [0, 'one']]) {
+			git('checkout', '-q', commits[i]);
+			const out = build({ src: dir, pkg: 'toy', bin: 'toy', engines: path.join(dir, '../engines'), scratch: path.join(dir, '../build') });
+			const said = execFileSync(path.join(out, 'vgc'), { encoding: 'utf8' }).trim();
+			const { commit, dirty } = JSON.parse(fs.readFileSync(path.join(out, 'engine.json'), 'utf8'));
+			if (commit !== commits[i] || dirty) return `the engine is recorded as ${commit}${dirty ? ', dirty' : ''}`;
+			if (said !== word) return `the engine recorded as commit '${word}' is '${said}'`;
+		}
+		return null;
+	}),
+};
+
+async function scratch(use) {
+	const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-'));
+	try {
+		return await use(path.join(dir, 'x'));
+	} finally {
+		fs.rmSync(dir, { recursive: true, force: true });
+	}
+}
 
 async function run(rows, games) {
 	let bad = 0;
@@ -44,6 +140,10 @@ async function run(rows, games) {
 		const answer = await runEngine(game.writes, PS, { env: { ALLGENS_FAULT: fault }, writeLimit: 3000 });
 		const d = compare(game.segments, answer);
 		say(d && caught(d), `planted fault '${fault}': ${d ? d.bucket : 'not caught'}`);
+	}
+	for (const [name, check] of Object.entries(MACHINERY)) {
+		const wrong = await check(id);
+		say(!wrong, `${name}${wrong ? `: ${wrong}` : ''}`);
 	}
 	if (bad) throw new Error(`${bad} checks failed`);
 }
