@@ -2779,7 +2779,7 @@ pub(crate) fn on_damaging_hit_parts(
     // fire (sheerforce sets `move.hasSheerForce` which the damage event
     // suppresses). Tatsugiri signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>.
-    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !foes_all_down(battle, target_side) {
+    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !battle.multihit_now && !foes_all_down(battle, target_side) {
         let sheer_force_strip = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
@@ -3470,10 +3470,11 @@ pub(crate) fn on_damaging_hit_parts(
 pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, move_id: u16, a_side: SideRef, a_slot: u8, total: u16) {
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(a_side).active_mon(a_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
-    if sheer_force || !battle.side(ts).active_mon(tsl as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK) {
+    if sheer_force {
         return;
     }
-    berserk_check(battle, ts, tsl, total as u32);
+    // Anger Shell waits for the last hit and reads the total too (data/abilities.ts angershell).
+    future_hit_after_move_secondary(battle, ts, tsl, total);
 }
 
 /// A Future Sight / Doom Desire hit's AfterMoveSecondary: futuremove onEnd runs
