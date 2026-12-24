@@ -497,7 +497,7 @@ pub struct Battle {
     /// onAnySwitchIn (priority -2, data/items.ts:7692) waits until every
     /// ability handler (Intimidate, priority 0) has run.
     #[serde(skip)]
-    defer_white_herb: bool,
+    pub(crate) defer_white_herb: bool,
     /// A batch of switch-ins is running its priority-0 handlers: Commander's
     /// onAnySwitchIn (priority -2) waits until they are done.
     #[serde(skip)]

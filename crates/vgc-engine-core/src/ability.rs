@@ -774,9 +774,19 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
             battle.apply_boosts(opp, s, &[(4, 1)], opp, s);
         }
     }
-    for s in 0..n {
-        if battle.side(opp).active_mon(s as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB) {
-            crate::item::try_consume_white_herb(battle, opp, s);
+    white_herbs_after_ability(battle, opp);
+}
+
+/// White Herb's onAnySwitchIn for the foes of the ability that just lowered them,
+/// fastest first (data/items.ts whiteherb; sim/battle.ts fieldEvent's sort).
+fn white_herbs_after_ability(battle: &mut Battle, side: SideRef) {
+    let holds = |b: &Battle, s: u8| b.side(side).active_mon(s as usize).is_some_and(|m| m.item_id == data::item_id::WHITEHERB);
+    let n = battle.format().active_count() as u8;
+    let second_first = n > 1 && holds(battle, 0) && holds(battle, 1) && battle.handler_speed(side, 1) > battle.handler_speed(side, 0);
+    for i in 0..n {
+        let s = if second_first { 1 - i } else { i };
+        if holds(battle, s) {
+            crate::item::try_consume_white_herb(battle, side, s);
         }
     }
 }
@@ -1520,6 +1530,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             pmon!(battle, "-ability", side, slot, "|Supersweet Syrup");
             let opp = side.opposing();
             let n = battle.format().active_count() as u8;
+            // White Herb's onAnySwitchIn waits for the whole ability (data/items.ts whiteherb).
+            let deferred = std::mem::replace(&mut battle.defer_white_herb, true);
             for s in 0..n {
                 let alive = battle.side(opp).active_mon(s as usize).is_some_and(|t| t.is_alive());
                 let drop = battle.side(opp).active_mon(s as usize).is_some_and(|t| {
@@ -1544,6 +1556,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                     battle.apply_foe_stat_drop(opp, s, &[6], -1, side, slot);
                 }
             }
+            battle.defer_white_herb = deferred;
+            white_herbs_after_ability(battle, opp);
         }
     }
 
