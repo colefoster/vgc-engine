@@ -28912,7 +28912,7 @@ self.trigger_emergency_exits();
                         } else {
                             self.p_damage(source_side, source_slot, &format!("|[from] ability: Liquid Ooze|[of] {holder}"));
                         }
-                    } else if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before)
+                    } else if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before && s.is_alive())
                         || (source_side, source_slot) == (target_side, target_slot) && src_hp_before > actual && actual > 0
                             && self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.is_alive() && !s.is_heal_blocked())
                     {
