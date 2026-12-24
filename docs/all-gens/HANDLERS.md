@@ -148,7 +148,7 @@ The game ends with an error that the scorer's triage counts by name:
 | moves in use at once | 4 | 8 |
 | secondaries of one move | 2 | 5 |
 | choices of one side | 6 (Team Preview) | 6 |
-| attackers of one Pokemon | 7 | 12 |
+| attackers of one Pokemon | 7 | 22 (two for each of the 11 others) |
 
 The counts of all that exist, and the lists of lasting and timed volatiles behind the 160: `node tools/event-core/limit-counts.cjs --kinds`.
 

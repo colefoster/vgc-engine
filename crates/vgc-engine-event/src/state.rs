@@ -303,8 +303,9 @@ pub struct Pokemon {
     /// HP after this turn's damage; -1 = not hurt.
     pub hurt_this_turn: i16,
     pub last_damage: i32,
-    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`.
-    pub attacked_by: [Attacker; 12],
+    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`. At most two
+    /// for each other Pokemon.
+    pub attacked_by: [Attacker; 2 * (MONS - 1)],
     pub n_attacked: u8,
     pub times_attacked: u8,
     pub active_turns: u16,
