@@ -8328,6 +8328,14 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// An active mon holds a Starf Berry, whose onEat draws (data/items.ts starfberry).
+    #[cfg(feature = "ps-rng")]
+    #[inline(always)]
+    fn starf_held(&self) -> bool {
+        let held = |m: &Pokemon| m.item_id == data::item_id::STARFBERRY;
+        self.p1.any_active(held) || self.p2.any_active(held)
+    }
+
     fn update_hp_berries(&mut self) {
         // Nothing to run when every active is idle: skip the speed sort. The
         // loop below only mutates state through a non-idle holder, so an
@@ -8364,6 +8372,8 @@ self.trigger_emergency_exits();
         //     `Battle.runSelfSwitch` (sim/battle.ts).
         self.apply_self_switches(p1_choices, p2_choices);
         self.tera_shifted = 0;
+        #[allow(unused_mut)]
+        let mut starf = false;
 
         // 3. End-of-turn residuals (weather damage, future leftovers /
         //    status damage / Speed Boost / etc.). Runs BEFORE timer
@@ -8418,7 +8428,14 @@ self.trigger_emergency_exits();
             }
             // PS: the residual action ends with eachEvent('Update').
             self.attract_update();
-            self.update_hp_berries();
+            // Starf Berry's pick comes after that Update's own tie draws, below.
+            #[cfg(feature = "ps-rng")]
+            {
+                starf = self.rng.is_ps() && self.starf_held();
+            }
+            if !starf {
+                self.update_hp_berries();
+            }
             self.in_residual = false;
             self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
@@ -8441,6 +8458,9 @@ self.trigger_emergency_exits();
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
             self.ps_active_ties(false, "shuffle");
             self.ps_update_volatile_ties();
+            if starf {
+                self.update_hp_berries();
+            }
             // runAction's switch check: each living mon the residual flagged to
             // switch (Emergency Exit) runs runPursuitActivation's
             // eachEvent('Update') before the request (sim/battle.ts runAction,
@@ -17992,6 +18012,10 @@ self.trigger_emergency_exits();
             self.ps_loop_hits = 1;
             if self.ps_inline_hit_updates {
                 self.ps_hit_update();
+                // Substitute's cost: the first Update eats, before the loop's closing one draws.
+                if self.starf_held() {
+                    self.update_hp_berries();
+                }
             }
             self.status_emergency_exit(actor_side, actor_slot, m, target);
         }
