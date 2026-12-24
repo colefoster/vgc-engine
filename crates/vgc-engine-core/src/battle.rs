@@ -3600,9 +3600,10 @@ impl Battle {
         } else {
             deltas
         };
-        // A user's boost of its own stats runs TryBoost's sort too.
+        // boost() runs TryBoost for any source; one that breaks the mold leaves no
+        // handler to tie (sim/battle.ts boost, runEvent).
         #[cfg(feature = "ps-rng")]
-        if (source_side, source_slot) == (target_side, target_slot) && !crate::ability::foes_all_down(self, target_side) {
+        if !boost_breaks_mold && !crate::ability::foes_all_down(self, target_side) {
             self.ps_try_boost_ties((target_side, target_slot));
         }
         // Mirror Armor — PS `data/abilities.ts:2612` `onTryBoost`:
@@ -29615,10 +29616,12 @@ self.trigger_emergency_exits();
                 k += 1;
             }
         }
+        let before = t.boosts;
         if k == 0 {
+            #[cfg(feature = "ps-rng")]
+            self.ps_try_boost_ties((side, slot));
             return false;
         }
-        let before = t.boosts;
         self.apply_boosts(side, slot, &deltas[..k], src_side, src_slot);
         // Defiant / Competitive ignore a partner's Gooey (`target.isAlly(source)`).
         self.after_drop(side, slot, before, side != src_side) > 0
