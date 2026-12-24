@@ -28203,8 +28203,22 @@ self.trigger_emergency_exits();
                 // leechseed onResidual: damage `[from] Leech Seed|[of] source`,
                 // then the source's heal `[silent]` (sim/battle.ts:2278-2280).
                 if self.plog() {
-                    let of = self.p_ident(source_side, source_slot);
-                    self.p_damage(target_side, target_slot, &format!("|[from] Leech Seed|[of] {of}"));
+                    if (source_side, source_slot) == (target_side, target_slot) {
+                        // Ally Switch put the seeded mon in the seeder's slot: it is its own
+                        // source, so no `[of]` (sim/battle.ts damage), and its heal comes after.
+                        let healed = self.side(target_side).active_mon(target_slot as usize).map_or(0, |m| m.current_hp);
+                        let down = src_hp_before.saturating_sub(actual);
+                        if let Some(m) = self.side_mut(target_side).active_mon_mut(target_slot as usize) {
+                            m.current_hp = down;
+                        }
+                        self.p_damage(target_side, target_slot, "|[from] Leech Seed");
+                        if let Some(m) = self.side_mut(target_side).active_mon_mut(target_slot as usize) {
+                            m.current_hp = healed;
+                        }
+                    } else {
+                        let of = self.p_ident(source_side, source_slot);
+                        self.p_damage(target_side, target_slot, &format!("|[from] Leech Seed|[of] {of}"));
+                    }
                     if ooze {
                         let holder = self.p_ident(target_side, target_slot);
                         if ooze_guarded {
@@ -28212,7 +28226,10 @@ self.trigger_emergency_exits();
                         } else {
                             self.p_damage(source_side, source_slot, &format!("|[from] ability: Liquid Ooze|[of] {holder}"));
                         }
-                    } else if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before) {
+                    } else if self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.current_hp != src_hp_before)
+                        || (source_side, source_slot) == (target_side, target_slot) && actual > 0
+                            && self.side(source_side).active_mon(source_slot as usize).is_some_and(|s| s.is_alive() && !s.is_heal_blocked())
+                    {
                         self.p_hp("-heal", source_side, source_slot, "|[silent]");
                     }
                 } else {
