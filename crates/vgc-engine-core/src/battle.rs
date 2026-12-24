@@ -12280,7 +12280,7 @@ self.trigger_emergency_exits();
         {
             self.p_attr("[still]");
             pmon!(self, "-fail", actor_side, actor_slot, "|move: Aura Wheel");
-            if !self.champions && self.plog() {
+            if self.plog() {
                 self.p_push("|-hint|Only a Pokemon whose form is Morpeko or Morpeko-Hangry can use this move.".to_string());
             }
             return;
