@@ -26431,7 +26431,12 @@ self.trigger_emergency_exits();
                 })
                 && !self.move_breaks_mold(source_side, source_slot)
                 && holder(data::ability_id::FLOWERVEIL);
-            (veil_id != u16::MAX && holder(veil_id) && !source_breaks_mold) || flower_veil
+            // suppressingAbility goes by the active move, so an ability's status on a Mold
+            // Breaker attacker (Effect Spore) passes its partner's veil (sim/battle.ts).
+            let mold_user = matches!(fx, crate::protocol::StatusFx::Ability(..))
+                && self.after_move_user.is_some_and(|(us, usl, _)| (us, usl) == (side, slot) && self.move_breaks_mold(us, usl))
+                && self.side(side).active_mon(slot as usize ^ 1).is_some_and(|m| m.effective_ability_id() == veil_id && !crate::ability::has_ability_shield(m));
+            (veil_id != u16::MAX && holder(veil_id) && !source_breaks_mold && !mold_user) || flower_veil
         };
         // Harsh sunlight prevents freeze. PS `data/conditions.ts` sunnyday /
         // desolateland `onImmunity(type) { if (type === 'frz') return false; }`
@@ -26451,7 +26456,7 @@ self.trigger_emergency_exits();
                     && self.moves().get(self.last_move_any as usize).is_some_and(|m| m.category != 2)))
         {
             if let Some(h) = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL) {
-                if self.plog() {
+                if self.plog() && ally_veil_blocks {
                     let of = self.p_ident(side, h);
                     pmon!(self, "-block", side, slot, "|ability: Sweet Veil|[of] {of}");
                 }
