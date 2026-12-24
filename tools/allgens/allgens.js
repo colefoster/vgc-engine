@@ -12,6 +12,7 @@ const { PIN, PS_DIR } = require('./lib/ps.js');
 const { ROWS, REPO, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { runGames } = require('./lib/batch.js');
+const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const ledger = require('./lib/ledger.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
@@ -64,8 +65,6 @@ const rowList = text => (!text || text === 'all' ? ROWS.filter(r => r.scoreboard
 });
 const batchDir = id => path.join(CACHE, 'batches', id);
 const readJson = f => JSON.parse(fs.readFileSync(f, 'utf8'));
-const ENGINES = path.join(CACHE, 'engine');
-const UNRAID = path.join(os.homedir(), 'Dev/headquarters/bin/unraid-run');
 const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
 
 function findEngine(dir, where) {
@@ -79,6 +78,7 @@ function findEngine(dir, where) {
 		dir = path.join(ENGINES, dir);
 	}
 	const info = readJson(path.join(dir, 'engine.json'));
+	if (!info.from) throw new Error(`${dir} was built in a shared target folder, so its commit is not certain; build it again`);
 	const sha = createHash('sha256').update(fs.readFileSync(path.join(dir, 'vgc'))).digest('hex');
 	if (sha !== info.sha256) throw new Error(`${dir}/vgc is not the binary its engine.json describes`);
 	return { dir, ...info };
@@ -90,37 +90,22 @@ function run(command, args, options) {
 	return r.status;
 }
 
+/** A long job on this Mac waits its turn: Cole's bot must be fine, and the lock keeps heavy jobs one at a time. */
+function heavy(needed) {
+	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin') return;
+	const check = [path.join(os.homedir(), 'Dev/headquarters/bin/harvest'), path.join(os.homedir(), 'Dev/headquarters/operations/harvest/bin/harvest')].find(f => fs.existsSync(f));
+	if (check && run(check, ['bot-check'], { stdio: ['ignore', 'ignore', 'inherit'] })) throw new Error('bot-check says no heavy jobs on this Mac now');
+	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
+}
+
 const commands = {
 	help: () => console.log(HELP),
 
 	build() {
-		const src = path.resolve(flag('src', REPO));
-		const where = flag('where', 'unraid');
-		const commit = git(src, 'rev-parse', 'HEAD');
-		const dirty = git(src, 'status', '--porcelain', '--', 'crates', 'Cargo.toml', 'Cargo.lock') !== '';
-		const name = `${commit.slice(0, 12)}${dirty ? '-dirty' : ''}-${where === 'unraid' ? 'linux' : process.platform}`;
-		const out = path.join(ENGINES, name);
-		let binary;
-		if (where === 'unraid') {
-			binary = path.join(src, 'vgc-linux');
-			const status = run(UNRAID, [flag('name', 'ag-oracle-build'), src, '--cargo', '--cpus', '6', '--memory', '4', '--minutes', '60', '--wait', '60',
-				'--mount', '/mnt/cache/share/vgc-parity/dex:/dex', '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'vgc-linux', '--',
-				'sh', '-c', 'cargo build --release -p vgc-engine-cli --bin vgc -j 6 && cp "${CARGO_TARGET_DIR:-target}/release/vgc" vgc-linux']);
-			if (status) throw new Error(`unraid-run exited ${status}`);
-		} else {
-			const target = path.join(CACHE, 'target');
-			const status = run('lockf', ['/tmp/sp_heavy.lock', 'nice', 'cargo', 'build', '--release', '-p', 'vgc-engine-cli', '--bin', 'vgc', '-j', '6'],
-				{ cwd: src, env: { ...process.env, CARGO_TARGET_DIR: target } });
-			if (status) throw new Error(`cargo exited ${status}`);
-			binary = path.join(target, 'release/vgc');
-		}
-		fs.mkdirSync(out, { recursive: true });
-		fs.copyFileSync(binary, path.join(out, 'vgc'));
-		fs.chmodSync(path.join(out, 'vgc'), 0o755);
-		if (where === 'unraid') fs.unlinkSync(binary);
-		const sha256 = createHash('sha256').update(fs.readFileSync(path.join(out, 'vgc'))).digest('hex');
-		fs.writeFileSync(path.join(out, 'engine.json'), `${JSON.stringify({ commit, dirty, sha256, src })}\n`);
-		console.log(out);
+		const [src, where] = [path.resolve(flag('src', REPO)), flag('where', 'unraid')];
+		heavy(where === 'mac');
+		console.log(build({ src, where }));
+		prune();
 	},
 
 	engines() {
@@ -146,6 +131,7 @@ const commands = {
 		const toolDirty = git(REPO, 'status', '--porcelain', '--', 'tools/allgens') !== '';
 		if (space === 'final') {
 			if (engine.dirty) throw new Error('a final score needs an engine built from a clean commit');
+			if (engine.dex !== DEX) throw new Error(`the engine was built from other dex data (${engine.dex}, not ${DEX})`);
 			if (toolDirty) throw new Error('a final score needs tools/allgens committed');
 			if (handlers) throw new Error('--handlers instruments Showdown; it is for development batches');
 		}
@@ -392,7 +378,7 @@ function prune(limit = LIMIT * 0.9) {
 	const batches = path.join(CACHE, 'batches');
 	const victims = () => [
 		...oldest(batches, limit ? 6 : 0).map(d => path.join(d, 'misses')), path.join(CACHE, 'stage'), ...oldest(batches, limit ? 6 : 0),
-		...oldest(ENGINES, 4), path.join(CACHE, 'target'), ...oldest(batches, 0),
+		...oldest(ENGINES, 4), ...oldest(batches, 0),
 	];
 	let total = size(CACHE);
 	for (const f of total > limit ? victims() : []) {

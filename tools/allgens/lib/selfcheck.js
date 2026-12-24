@@ -4,6 +4,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { execFileSync } = require('child_process');
+const { build } = require('./build.js');
 const { runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
@@ -39,6 +41,29 @@ const MACHINERY = {
 			return /no score/.test(e.message) ? null : e.message;
 		}
 	},
+	'two commits build two engines, each its own': () => scratch(dir => {
+		// A small crate with the engine's build, the older commit built last: its files look old to a shared target.
+		const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=x', '-c', 'user.email=x@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+		fs.mkdirSync(path.join(dir, 'crates/toy/src'), { recursive: true });
+		fs.writeFileSync(path.join(dir, 'Cargo.toml'), '[workspace]\nmembers = ["crates/toy"]\nresolver = "2"\n');
+		fs.writeFileSync(path.join(dir, 'crates/toy/Cargo.toml'), '[package]\nname = "toy"\nversion = "0.1.0"\nedition = "2021"\n');
+		git('init', '-q');
+		const commits = ['one', 'two'].map(word => {
+			fs.writeFileSync(path.join(dir, 'crates/toy/src/main.rs'), `fn main() { println!("${word}"); }\n`);
+			git('add', '-A');
+			git('commit', '-qm', word);
+			return git('rev-parse', 'HEAD');
+		});
+		for (const [i, word] of [[1, 'two'], [0, 'one']]) {
+			git('checkout', '-q', commits[i]);
+			const out = build({ src: dir, pkg: 'toy', bin: 'toy', engines: path.join(dir, '../engines'), scratch: path.join(dir, '../build') });
+			const said = execFileSync(path.join(out, 'vgc'), { encoding: 'utf8' }).trim();
+			const { commit, dirty } = JSON.parse(fs.readFileSync(path.join(out, 'engine.json'), 'utf8'));
+			if (commit !== commits[i] || dirty) return `the engine is recorded as ${commit}${dirty ? ', dirty' : ''}`;
+			if (said !== word) return `the engine recorded as commit '${word}' is '${said}'`;
+		}
+		return null;
+	}),
 };
 
 async function scratch(use) {
