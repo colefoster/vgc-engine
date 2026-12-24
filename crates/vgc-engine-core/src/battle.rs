@@ -4648,6 +4648,8 @@ impl Battle {
                     });
                     // endTurn after the replacements (sim/battle.ts:1785).
                     if self.ended.is_none() && !self.needs_replacements() {
+                        // The replacements' Updates end an Attract whose source left.
+                        self.attract_update();
                         self.p_type_unseen_lines();
                     plog!(self, "|turn|{}", self.turn + 1);
                     }
@@ -18517,6 +18519,12 @@ self.trigger_emergency_exits();
         // Fell Stinger — onAfterMoveSecondarySelf: +3 Atk when the target
         // fainted (data/moves.ts:5211-5212). After Moxie's AfterFaint.
         let fell_stinger = move_id == data::move_id::FELLSTINGER;
+        if fell_stinger {
+            // The hit loop's last Update came first: an Attract from the mon it downed ends.
+            if self.eot_any_active_has_volatile(self.format().active_count() as u8, crate::pokemon::VolatileKind::Attract) {
+                self.attract_update_cold(true);
+            }
+        }
         use data::ability_id as A;
         let attacker_ability = self
             .side(side)
