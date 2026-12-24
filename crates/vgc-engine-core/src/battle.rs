@@ -29728,6 +29728,12 @@ self.trigger_emergency_exits();
                 } else {
                     actor.set_stall(0, true);
                     self.p_try_fail(actor_side, actor_slot);
+                    // An instructed repeat's failed roll never reaches the hit loop,
+                    // though the first Endure is still up (data/moves.ts endure).
+                    #[cfg(feature = "ps-rng")]
+                    {
+                        self.ps_status_missed = true;
+                    }
                 }
             }
             data::move_id::HAZE => {
