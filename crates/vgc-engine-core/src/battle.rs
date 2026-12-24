@@ -7527,7 +7527,10 @@ self.trigger_emergency_exits();
         self.p_move_end_win_check();
         self.ps_inline_hit_updates = false;
         self.trace_after_ability_change();
-        self.update_hp_berries();
+        // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
+        if !self.p1.is_defeated() && !self.p2.is_defeated() {
+            self.update_hp_berries();
+        }
         self.multi_targeted_defenders = 0;
         self.white_herb_after_move();
         self.attract_update();
