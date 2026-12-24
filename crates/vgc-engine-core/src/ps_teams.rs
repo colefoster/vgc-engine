@@ -15,11 +15,14 @@ use crate::team::TeamMember;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
-/// A species' id: `toID` drops a precomposed `é`, and the alias `flabb` brings Flabébé back
-/// (data/aliases.ts).
+/// A species' id: `toID` drops a precomposed `é`, and the alias `flabb` brings Flabébé back,
+/// its cosmetic formes too (data/aliases.ts).
 fn species_key_id(s: &str) -> String {
     let id = to_id(s);
-    if id == "flabb" { "flabebe".to_string() } else { id }
+    match id.strip_prefix("flabb") {
+        Some(forme) => format!("flabebe{forme}"),
+        None => id,
+    }
 }
 
 /// PS `toID`.
