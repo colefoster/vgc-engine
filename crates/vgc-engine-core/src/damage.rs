@@ -1940,12 +1940,12 @@ pub(crate) fn calculate_damage_with_bp(
     // `chainModify(2)`); Reg M-B inherits that too.
     let boost_ab = attacker.effective_ability_id();
     if boost_ab == data::ability_id::TOXICBOOST
-        && m.category == 0
+        && physical
         && matches!(attacker.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic)
     {
         bp_mod = if ctx.champions { chain_modify(bp_mod, 8192, 4096) } else { chain_modify(bp_mod, 6144, 4096) };
     }
-    if boost_ab == data::ability_id::FLAREBOOST && m.category == 1 && matches!(attacker.status, crate::pokemon::Status::Burn) {
+    if boost_ab == data::ability_id::FLAREBOOST && !physical && m.category != 2 && matches!(attacker.status, crate::pokemon::Status::Burn) {
         bp_mod = chain_modify(bp_mod, 6144, 4096);
     }
 
@@ -2024,7 +2024,8 @@ pub(crate) fn calculate_damage_with_bp(
     // Battery — PS `data/abilities.ts:332`: identical to Power Spot but
     // additionally gated on `move.category === 'Special'`. Special = 1.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Battery_(Ability)>.
-    if ctx.ally_battery && m.category == 1 {
+    // move.category is read after onModifyMove: not for a physical Tera Blast.
+    if ctx.ally_battery && !physical && m.category != 2 {
         bp_mod = chain_modify(bp_mod, 5325, 4096);
     }
     // Steely Spirit — PS `data/abilities.ts:4581`:
