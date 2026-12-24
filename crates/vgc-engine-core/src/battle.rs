@@ -27218,8 +27218,13 @@ self.trigger_emergency_exits();
                     let saved = self.ps_action_live;
                     self.ps_action_live = live;
                     self.ps_hit_update();
+                    // The loop's faintMessages took the target; a user its Life Orb
+                    // took down is not `fainted` until the handler is through.
+                    if probe(self).0 == 0 {
+                        self.ps_action_live &= !(1 << (tside as usize * 2 + tslot.min(1)));
+                    }
+                    let _ = self.ps_field_change_ties(true);
                     self.ps_action_live = saved;
-                    self.ps_active_ties(false, "shuffle");
                 }
                 #[cfg(not(feature = "ps-rng"))]
                 let _ = (probe, before);
