@@ -1805,6 +1805,10 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.flush_foe_boost_copies();
     }
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
+    // A batch of replacements has its own pass after all of it.
+    if battle.defer_white_herb_batch() && battle.turn() > 1 {
+        return;
+    }
     let mut rng = battle.lend_rng();
     on_after_damage(battle, side, slot, &mut rng);
     battle.restore_rng(rng);
