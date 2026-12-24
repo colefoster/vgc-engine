@@ -2981,8 +2981,9 @@ pub(crate) fn calculate_damage_with_bp(
         dmg_mod = chain_modify(dmg_mod, 3, 4); // 3072/4096
     }
 
-    // PS data/abilities.ts:310: Aura Guard halves contact damage; Mold Breaker bypasses.
-    if def_ab == data::ability_id::AURAGUARD && m.makes_contact && !attacker_breaks_mold {
+    // Aura Guard halves the damage of a move with the contact flag, so not for Long Reach or a
+    // punch with Punching Glove (data/abilities.ts auraguard); Mold Breaker bypasses.
+    if def_ab == data::ability_id::AURAGUARD && contact_flag(m, attacker) && !attacker_breaks_mold {
         dmg_mod = chain_modify(dmg_mod, 1, 2);
     }
 
