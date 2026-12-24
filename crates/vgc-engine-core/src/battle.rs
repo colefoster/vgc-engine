@@ -12074,6 +12074,14 @@ self.trigger_emergency_exits();
                 return;
             }
         };
+        // Ahead of the PP: Pressure's extra follows the target this ends on.
+        if move_id == data::move_id::CURSE {
+            let aimed = target;
+            target = self.ghost_curse_target(actor_side, actor_slot, &attacker, target);
+            if target != aimed {
+                ps_pick = target;
+            }
+        }
         // Electro Shot / Meteor Beam boost SpA in onTryMove, before a Rain /
         // Power Herb skip (PS data/moves.ts:4644); the hit reads the boosted
         // stat, so refresh the snapshot taken before the boost.
@@ -25642,6 +25650,42 @@ self.trigger_emergency_exits();
         self.called_from == u16::MAX && self.curse_self_queued[side as usize][(slot as usize).min(1)]
     }
 
+    /// The foe a Ghost's Curse goes to. Aimed at the partner, standing or fallen, curse
+    /// onModifyMove makes it randomNormal (data/moves.ts curse), so useMoveInner re-picks a
+    /// random foe twice, after the singleEvent and again after the runEvent ModifyMove; the
+    /// second pick stands (sim/battle-actions.ts useMoveInner). Queued without a target by a
+    /// user that was no Ghost yet (it Terastallized since), it goes to resolveAction's pick
+    /// (sim/battle-queue.ts resolveAction).
+    #[inline(never)]
+    fn ghost_curse_target(&mut self, side: SideRef, slot: u8, attacker: &Pokemon, target: Option<Target>) -> Option<Target> {
+        let (types, n) = attacker.effective_types();
+        let ghost = types[..n as usize].contains(&13) || attacker.added_type == 13;
+        if !ghost || self.curse_pinned_self(side, slot) {
+            return target;
+        }
+        match target {
+            Some(t) if t.side == side && t.slot != slot => {
+                let _ = self.random_target_for(side, slot, data::move_id::CURSE);
+                let pick = self.random_target_for(side, slot, data::move_id::CURSE);
+                if let Some(t) = pick {
+                    self.p_retarget(t.side, t.slot);
+                }
+                pick
+            }
+            #[cfg(feature = "ps-rng")]
+            None if self.called_from == u16::MAX && self.rng.is_ps() => {
+                let foe = side.opposing();
+                let picked = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
+                let pick = Some(picked).filter(|&p| p < 2 && self.side(foe).active_mon(p as usize).is_some_and(|m| m.is_alive()));
+                if let Some(p) = pick {
+                    self.p_retarget(foe, p);
+                }
+                pick.map(|slot| Target { side: foe, slot })
+            }
+            _ => target,
+        }
+    }
+
     fn random_target_for(&mut self, side: SideRef, slot: u8, mid: u16) -> Option<Target> {
         let n_active = self.format().active_count();
         let tcode = self.moves()[mid as usize].target;
@@ -33143,19 +33187,6 @@ self.trigger_emergency_exits();
                                 .is_some_and(|mm| mm.is_alive()) =>
                     {
                         Some((t.side, t.slot))
-                    }
-                    // Aimed at the partner: curse onModifyMove makes it
-                    // randomNormal (data/moves.ts curse), so useMoveInner
-                    // re-picks a random foe twice, after the singleEvent and
-                    // again after the runEvent ModifyMove; the second pick
-                    // stands (sim/battle-actions.ts:430-442).
-                    Some(t) if forced_target.is_none() && t.side == actor_side && t.slot != actor_slot => {
-                        let _ = self.random_target_for(actor_side, actor_slot, move_id);
-                        let pick = self.random_target_for(actor_side, actor_slot, move_id).map(|t| (t.side, t.slot));
-                        if let Some((ps, pslot)) = pick {
-                            self.p_retarget(ps, pslot);
-                        }
-                        pick
                     }
                     _ => opp_target,
                 };
