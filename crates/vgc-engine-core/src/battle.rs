@@ -16983,7 +16983,7 @@ self.trigger_emergency_exits();
     /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Power_(Ability)>
     /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Rider_(Ability)>
     #[inline(never)]
-    fn tailwind_started(&mut self, side: SideRef) {
+    fn tailwind_started(&mut self, side: SideRef, mold: bool) {
         let (order, k) = self.actives_by_speed();
         for &(s, sl) in &order[..k] {
             let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| s == side && m.is_alive()) else { continue };
@@ -16994,7 +16994,8 @@ self.trigger_emergency_exits();
                         m.set_charged(true);
                     }
                 }
-                data::ability_id::WINDRIDER => {
+                // breakable: not under a Turboblaze user's own Tailwind.
+                data::ability_id::WINDRIDER if !mold || crate::ability::has_ability_shield(m) => {
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::WINDRIDER));
                     self.apply_boosts(s, sl, &[(0, 1)], s, sl);
                 }
@@ -31415,7 +31416,7 @@ self.trigger_emergency_exits();
                 if s.conditions.tailwind_turns == 0 {
                     s.conditions.tailwind_turns = 4;
                     s.conditions.note_res_cond(4);
-                    self.tailwind_started(actor_side);
+                    self.tailwind_started(actor_side, self.move_breaks_mold(actor_side, actor_slot));
                 }
             }
             data::move_id::SAFEGUARD => {
