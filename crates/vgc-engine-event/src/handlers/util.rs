@@ -221,3 +221,65 @@ pub fn flavor_berry(b: &mut Battle, a: &Args, part: f64, stat: usize) -> Val {
     }
     Val::U
 }
+impl Battle {
+    /// `checkMoveMakesContact(move, attacker, defender, true)`: says so when Protective Pads stop it.
+    pub fn makes_contact_aloud(&mut self, m: u8, attacker: P, defender: P) -> bool {
+        if self.m(m).flag(mf::CONTACT) && self.has_item(attacker, it::PROTECTIVEPADS) {
+            add!(self, "|-activate|{}|{}", self.nm(defender), self.fullname(self.effect.e));
+            add!(self, "|-activate|{}|item: Protective Pads", self.nm(attacker));
+            return false;
+        }
+        self.m(m).flag(mf::CONTACT)
+    }
+    /// `field.isTerrain(id)`: a Pokemon that is the event's target may be out of its reach.
+    pub fn is_terrain(&mut self, id: u16) -> bool {
+        self.run_event(ev::TRY_TERRAIN, self.event.target, NONE, Fx::NONE, Val::U).truthy() && self.field.terrain == id
+    }
+    /// `getBestStat(true, true)`.
+    pub fn best_stat(&mut self, p: P) -> usize {
+        let (mut best, mut most) = (ATK, 0.0);
+        for s in [ATK, DEF, SPA, SPD, SPE] {
+            let x = self.get_stat(p, s, true, true);
+            if x > most {
+                (best, most) = (s, x);
+            }
+        }
+        best
+    }
+}
+/// `effect?.status`: the effect is a move that gives a status.
+pub fn gives_status(b: &Battle, a: &Args) -> bool {
+    a.fx.e.kind() == Kind::Move && if a.fx.m == NOMV { b.md(a.fx.e.id()).hit.status } else { b.m(a.fx.m).main.status } != 0
+}
+/// `['sunnyday', 'desolateland'].includes(pokemon.effectiveWeather())`.
+pub fn sun_on(b: &Battle, p: P) -> bool {
+    weather_on(b, p, cn::SUNNYDAY) || weather_on(b, p, cn::DESOLATELAND)
+}
+/// An ability named `name` that keeps others from lowering its holder's stats, or just `only`. `octolock`: silent for Octolock.
+pub fn stat_guard(b: &mut Battle, a: &Args, only: Option<usize>, octolock: bool, name: &str) -> Val {
+    let Val::B(mut x) = a.relay else { return Val::U };
+    let lost = |s: usize, v: i8| v < 0 && only.is_none_or(|o| o == s);
+    if a.source == a.target || !x.iter().any(|(s, v)| lost(s, v)) {
+        return Val::U;
+    }
+    x.iter().filter(|e| lost(e.0, e.1)).for_each(|(s, _)| x.delete(s));
+    if !has_secondaries(b, a) && !(octolock && (a.fx.e == Eff::mv(mv::OCTOLOCK) || a.fx.e == Eff::cn(cn::OCTOLOCK))) {
+        let n = b.nm(a.target);
+        let stat = only.map_or(String::new(), |s| if b.log.is_some() { format!("|{}", BOOST_NAMES[s]) } else { String::new() });
+        add!(b, "|-fail|{n}|unboost{stat}|[from] ability: {name}|[of] {n}");
+    }
+    Val::B(x)
+}
+/// Defiant and Competitive: `stat` rises by 2 when a foe lowers any.
+pub fn on_foe_drop(b: &mut Battle, a: &Args, stat: usize, web: &'static str) -> Val {
+    if !is_poke(a.source) || b.is_ally(a.target, a.source) {
+        if a.fx.e.slug() == "stickyweb" && is_poke(a.source) {
+            b.hint(web, true, b.p(a.source).side);
+        }
+        return Val::U;
+    }
+    if matches!(a.relay, Val::B(x) if x.iter().any(|(_, v)| v < 0)) {
+        b.boost(Boosts::of(&[(stat, 2)]), a.target, a.target, Fx::NONE, false, true);
+    }
+    Val::U
+}

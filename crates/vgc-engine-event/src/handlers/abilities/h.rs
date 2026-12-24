@@ -44,3 +44,41 @@ pub fn heatproof_damage(_: &mut Battle, a: &Args) -> Val {
 pub fn heatproof_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.mt(a) == ty::FIRE { b.chain_modify(0.5, 1.0) } else { Val::U }
 }
+//= f9eb2156 ability:harvest.onResidual
+pub fn harvest_residual(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if matches!(b.effective_weather(), cn::SUNNYDAY | cn::DESOLATELAND) || b.random_chance(1.0, 2) {
+        let k = b.p(p);
+        let last = k.last_item;
+        if k.hp != 0 && k.item == 0 && b.dex.items[last as usize].is_berry {
+            b.set_item(p, last, NONE, Fx::NONE);
+            b.pm(p).last_item = 0;
+            add!(b, "|-item|{}|{}|[from] ability: Harvest", b.nm(p), b.name(Eff::it(b.p(p).item)));
+        }
+    }
+    Val::U
+}
+//= 3a1094d8 ability:hugepower.onModifyAtk +1
+pub fn hugepower_modify_atk(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(2.0, 1.0)
+}
+//= 35674b08 ability:hustle.onSourceModifyAccuracy
+pub fn hustle_modify_accuracy_g3(b: &mut Battle, a: &Args) -> Val {
+    let physical = matches!(
+        b.mt(a),
+        ty::NORMAL | ty::FIGHTING | ty::FLYING | ty::POISON | ty::GROUND | ty::ROCK | ty::BUG | ty::GHOST | ty::STEEL
+    );
+    if physical && matches!(a.relay, Val::N(_)) { b.chain_modify(3277.0, 4096.0) } else { Val::U }
+}
+//= 70695031 ability:hypercutter.onTryBoost
+pub fn hypercutter_try_boost(b: &mut Battle, a: &Args) -> Val {
+    stat_guard(b, a, Some(ATK), false, "Hyper Cutter")
+}
+//= 1432f205 ability:hydration.onWeather
+pub fn hydration_weather_g4(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.e == Eff::cn(cn::RAINDANCE) && b.p(a.target).status != 0 {
+        add!(b, "|-activate|{}|ability: Hydration", b.nm(a.target));
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
