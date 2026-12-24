@@ -21405,14 +21405,7 @@ self.trigger_emergency_exits();
         // (data/moves.ts wonderroom, gravity; sim/battle.ts speedSort).
         // A move stopped in BeforeMove or beforeMoveCallback never gets there
         // (sim/battle-actions.ts runMove).
-        let gravity_stops = self.gravity_turns > 0
-            && matches!(
-                move_id,
-                data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP
-                    | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK
-                    | data::move_id::SPLASH | data::move_id::MAGNETRISE
-                    | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS
-            );
+        let gravity_stops = self.gravity_turns > 0 && gravity_stops_move(move_id);
         let focus_lost = move_id == data::move_id::FOCUSPUNCH && (attacker.damaged_this_turn() || attacker.lost_focus);
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !gravity_stops && !focus_lost {
@@ -22162,6 +22155,13 @@ self.trigger_emergency_exits();
         // are exempt in PS, but the gen-9 dump strips Z/Max so it's a no-op.
         if attacker.heal_block_turns() > 0 && m.is_heal {
             pmon!(self, "cant", actor_side, actor_slot, "|move: Heal Block|{}", m.name);
+            return PreMoveOutcome::Abort;
+        }
+
+        // Gravity's onBeforeMove has the same priority 6, ahead of every roll
+        // below (data/moves.ts gravity condition).
+        if self.gravity_turns > 0 && gravity_stops_move(move_id) {
+            pmon!(self, "cant", actor_side, actor_slot, "|move: Gravity|{}", m.name);
             return PreMoveOutcome::Abort;
         }
 
@@ -36001,6 +36001,17 @@ fn enc_target(t: Option<Target>) -> u8 {
         Some(Target { side: SideRef::P2, slot }) => 2 + slot,
         None => 255,
     }
+}
+
+/// Moves with PS's `flags.gravity`.
+fn gravity_stops_move(move_id: u16) -> bool {
+    matches!(
+        move_id,
+        data::move_id::FLY | data::move_id::BOUNCE | data::move_id::SKYDROP
+            | data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK
+            | data::move_id::SPLASH | data::move_id::MAGNETRISE
+            | data::move_id::TELEKINESIS | data::move_id::FLYINGPRESS
+    )
 }
 
 /// Fire, Grass and Water Pledge (`flags.pledgecombo`).
