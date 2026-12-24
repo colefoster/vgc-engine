@@ -4,8 +4,9 @@ const { BattleStream, Teams } = require('./ps.js');
 const { randomTeam } = require('./team.js');
 const { Rng } = require('./rng.js');
 
-// How often a side does each thing when it can. Moves and targets are uniform otherwise.
-const RATES = { switch: 0.12, ally: 0.12, mega: 0.5, ultra: 0.5, zmove: 0.25, dynamax: 0.2, terastallize: 0.2, trySwitchWhenMaybeTrapped: 0.12 };
+// Games of the 'mechanics' part: how often a side does each thing when it can. Moves and targets are uniform otherwise.
+// Games of the 'uniform' part don't use these.
+const RATES = { switch: 0.12, ally: 0.12, mega: 0.5, ultra: 0.5, zmove: 0.25, dynamax: 0.2, terastallize: 0.2 };
 const FOE = new Set(['normal', 'any', 'adjacentFoe']);
 
 function targetText(target, slot, sides, rng) {
@@ -22,8 +23,39 @@ function targetText(target, slot, sides, rng) {
 	return '';
 }
 
+/** Every target Showdown accepts for the move, as text. */
+function targetTexts(target, slot) {
+	const ally = ` -${(slot ^ 1) + 1}`;
+	if (target === 'adjacentFoe') return [' 1', ' 2'];
+	if (FOE.has(target)) return [' 1', ' 2', ally];
+	if (target === 'adjacentAlly') return [ally];
+	if (target === 'adjacentAllyOrSelf') return [ally, ` -${slot + 1}`];
+	return [''];
+}
+
+/** Everything a slot can legally do, for games of the 'uniform' part. */
+function actions(active, slot, doubles, bench, used, byName) {
+	const out = active.trapped ? [] : bench.map(n => ({ n }));
+	const add = (m, n, event, kind) => {
+		const name = byName && event !== ' zmove' && active.moves[n - 1] === m && m.id ? m.id : n;
+		const target = m.target || (name === n ? '' : 'adjacentFoe');
+		for (const t of doubles ? targetTexts(target, slot) : ['']) out.push({ text: `move ${name}${t}${event}`, kind });
+	};
+	const moves = (list, event, kind) => list.forEach((m, i) => { if (!m.disabled) add(m, i + 1, event, kind); });
+	const max = active.maxMoves && active.maxMoves.maxMoves;
+	moves(max && !active.canDynamax ? max : active.moves, '');
+	for (const [can, event, kind] of [
+		['canUltraBurst', ' ultra', 'ultra'], ['canMegaEvo', ' mega', 'mega'], ['canMegaEvoX', ' megax', 'mega'], ['canMegaEvoY', ' megay', 'mega'],
+		['canDynamax', ' dynamax', 'dynamax'], ['canTerastallize', ' terastallize', 'terastallize'],
+	]) if (active[can] && !used[kind]) moves(event === ' dynamax' && max ? max : active.moves, event, kind);
+	// A Z-Move can be chosen while its base move is disabled (sim/side.ts chooseMove).
+	if (Array.isArray(active.canZMove) && !used.zmove) active.canZMove.forEach((m, i) => { if (m) add(m, i + 1, ' zmove', 'zmove'); });
+	return out;
+}
+
 /** A choice for the request, in the text a client sends. */
 function choose(request, battle, side, rng, byName, options = {}) {
+	const { uniform } = options;
 	const rates = options.rates ? { ...RATES, ...options.rates } : RATES;
 	// The moves a targeted game is about, picked nine times in ten.
 	const focused = list => {
@@ -60,12 +92,18 @@ function choose(request, battle, side, rng, byName, options = {}) {
 	return request.active.map((active, slot) => {
 		if (fainted(mons[slot]) || mons[slot].commanding) return 'pass';
 		const options = bench(false);
-		const trapped = active.trapped || (active.maybeTrapped && !rng.chance(rates.trySwitchWhenMaybeTrapped / RATES.switch));
-		if (options.length && !trapped && rng.chance(rates.switch)) return switchTo(rng.pick(options));
+		if (uniform) {
+			const all = actions(active, slot, request.active.length > 1, options, used, byName);
+			if (!all.length) return 'move 1';
+			const a = rng.pick(all);
+			if (a.kind) used[a.kind] = true;
+			return a.n ? switchTo(a.n) : a.text;
+		}
+		if (options.length && !active.trapped && rng.chance(rates.switch)) return switchTo(rng.pick(options));
 
 		const once = (kind, can) => can && !used[kind] && rng.chance(rates[kind]) && (used[kind] = true);
 		if (Array.isArray(active.canZMove) && !used.zmove) {
-			const z = active.canZMove.map((m, i) => (m ? { ...m, n: i + 1 } : null)).filter(m => m && !(active.moves[m.n - 1] || {}).disabled);
+			const z = active.canZMove.map((m, i) => (m ? { ...m, n: i + 1 } : null)).filter(Boolean); // also while the base move is disabled
 			if (z.length && once('zmove', true)) {
 				const m = rng.pick(focused(z));
 				return `move ${m.n}${request.active.length > 1 ? targetText(m.target, slot, sides, rng) : ''} zmove`;
@@ -140,9 +178,9 @@ class Coverage {
 }
 
 /**
- * One game. key names it: `<row>|<space>|<n>`. Returns { writes, segments, coverage, turns, crash, ... }; segments[i] holds the messages
+ * One game. key names it: `<row>|<space>|<part>|<n>`, with the batch's salt before the number in a final. Returns { writes, segments, coverage, turns, crash, ... }; segments[i] holds the messages
  * answering write i.
- * options.stop, asked after every round of choices, ends the game early (scenarios). options.foe holds p2's options when
+ * options.uniform plays the 'uniform' part: teams and choices uniform over what is legal. options.stop, asked after every round of choices, ends the game early (scenarios). options.foe holds p2's options when
  * they differ. options.recorder, a handlers.js Recorder, watches the battle. options.plain (check batches only) leaves out shiny Pokemon and cosmetic formes. crash is Showdown's own exception; its writes are kept so the game can be looked at.
  */
 function playGame(row, pool, key, options = {}) {

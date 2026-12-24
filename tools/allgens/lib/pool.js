@@ -51,7 +51,8 @@ function templates(row, species, as) {
 		if (s.changesFrom || s.baseSpecies !== s.name) chain.push(dex.species.get(s.changesFrom || s.baseSpecies));
 	}
 	for (const s of chain) {
-		for (const e of dex.species.getLearnsetData(s.id).eventData || []) {
+		const past = row.natdex && dex.currentMod !== `gen${row.gen}` ? dex.mod(`gen${row.gen}`).species.getLearnsetData(s.id).eventData || [] : [];
+		for (const e of [...dex.species.getLearnsetData(s.id).eventData || [], ...past]) {
 			if (e.generation > row.gen) continue;
 			const t = {};
 			if (e.shiny === true) t.shiny = true;
@@ -77,6 +78,8 @@ function build(row) {
 		if (!moveIndex.has(name)) moveIndex.set(name, moveNames.push(name) - 1);
 		return moveIndex.get(name);
 	};
+	// National Dex has a learnset check of its own (sim/team-validator.ts validateMoves).
+	const canLearn = (row.rules.checkCanLearn && row.rules.checkCanLearn[0]) || validator.checkCanLearn;
 	const species = [];
 	const rejected = [];
 	for (const s of dex.species.all()) {
@@ -90,7 +93,7 @@ function build(row) {
 		// counts as Dusk Rockruff. Showdown's list, getMovePool, leaves out some legal moves (Alolan Raichu's Volt Tackle).
 		const forms = as.map(x => [x, dex.species.getMovePool(x.id, row.natdex)]);
 		const plain = witnessSet(row, s.name, {}, abilities[0], []);
-		const candidates = allMoves.filter(m => forms.some(([x, learn]) => learn.has(m.id) || learn.has('sketch') || !validator.checkCanLearn(m, x, validator.allSources(x), plain)));
+		const candidates = allMoves.filter(m => forms.some(([x, learn]) => learn.has(m.id) || learn.has('sketch') || !canLearn.call(validator, m, x, validator.allSources(x), plain)));
 		if (s.requiredMove) candidates.sort((a, b) => (b.name === s.requiredMove) - (a.name === s.requiredMove));
 		const must = s.requiredMove ? [s.requiredMove] : [];
 		const legalMoves = [];
@@ -181,6 +184,8 @@ function loadPool(row) {
 		fs.mkdirSync(DIR, { recursive: true });
 		fs.writeFileSync(`${f}.${process.pid}`, JSON.stringify(pool));
 		fs.renameSync(`${f}.${process.pid}`, f);
+		const old = new RegExp(`^pool-${row.id}-(?!${made(row)})[-\\w]+\\.json$`);
+		for (const x of fs.readdirSync(DIR)) if (old.test(x)) fs.rmSync(path.join(DIR, x), { force: true });
 	}
 	const text = fs.readFileSync(f, 'utf8');
 	const pool = JSON.parse(text);

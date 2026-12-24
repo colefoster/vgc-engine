@@ -9,12 +9,14 @@
 // starts from that copy; lines that only the copy has (from another clone) are taken in.
 'use strict';
 const { execFileSync } = require('child_process');
+const { randomBytes } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { REPO } = require('./rows.js');
 
 const COPY = path.join(REPO, 'docs/accuracy/seeds.jsonl');
 const SPACES = ['dev', 'final'];
+const PARTS = ['uniform', 'mechanics'];
 
 let live = process.env.ALLGENS_LEDGER;
 function file() {
@@ -63,7 +65,7 @@ function locked(change) {
 	}
 }
 
-const overlap = (a, b) => a.row === b.row && a.space === b.space && a.from < b.from + b.count && b.from < a.from + a.count;
+const overlap = (a, b) => a.row === b.row && a.space === b.space && a.part === b.part && a.from < b.from + b.count && b.from < a.from + a.count;
 
 /** Every batch, in the order it was opened, with its events merged. Throws when the events contradict each other. */
 function batches() {
@@ -89,19 +91,22 @@ function batches() {
 }
 
 /** Takes games [from, from + count) of a row's seed space. A range that was ever taken is refused, whatever became of it. */
-function open({ row, space, from, count, ...rest }) {
+function open({ row, space, part, from, count, ...rest }) {
 	if (!SPACES.includes(space)) throw new Error(`space is dev or final, not ${space}`);
+	if (!PARTS.includes(part)) throw new Error(`part is uniform or mechanics, not ${part}`);
 	if (!(Number.isInteger(count) && count > 0)) throw new Error('count must be a positive whole number');
 	return locked(append => {
-		const taken = batches().filter(b => b.row === row && b.space === space).sort((a, b) => a.from - b.from);
+		const taken = batches().filter(b => b.row === row && b.space === space && b.part === part).sort((a, b) => a.from - b.from);
 		// The first gap that fits.
 		let next = 0;
 		for (const b of taken) if (b.from < next + count && next < b.from + b.count) next = b.from + b.count;
 		const start = from ?? next;
-		const wanted = { row, space, from: start, count };
+		const wanted = { row, space, part, from: start, count };
 		const clash = taken.find(b => overlap(b, wanted));
-		if (clash) throw new Error(`${row} ${space} games ${start}..${start + count - 1} were already used by batch ${clash.batch} (${clash.status}); the next free game is ${next}`);
-		const batch = { batch: `${row}-${space}-${start}`, ...wanted, ...rest };
+		if (clash) throw new Error(`${row} ${space} ${part} games ${start}..${start + count - 1} were already used by batch ${clash.batch} (${clash.status}); the next free game is ${next}`);
+		// A final's games can't be known, or played, before its range is taken: their keys have a salt drawn here.
+		const salt = space === 'final' ? { salt: randomBytes(8).toString('hex') } : {};
+		const batch = { batch: `${row}-${space}-${part}-${start}`, ...wanted, ...salt, ...rest };
 		append({ event: 'open', ...batch });
 		return batch;
 	});
@@ -123,4 +128,7 @@ function markRead(batch) {
 }
 const voided = (batch, why) => locked(append => append({ event: 'void', batch, why }));
 
-module.exports = { batches, file, markRead, open, scored, voided };
+/** The keys of a batch's games start with this; the game's number follows. */
+const prefix = b => [b.row, b.space, b.part, ...(b.salt ? [b.salt] : []), ''].join('|');
+
+module.exports = { batches, file, markRead, open, PARTS, prefix, scored, voided };
