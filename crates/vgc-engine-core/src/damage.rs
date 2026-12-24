@@ -51,8 +51,8 @@ pub fn move_makes_contact(m: &data::MoveDef, attacker: &Pokemon) -> bool {
     contact_flag(m, attacker) && attacker.effective_item_id() != data::item_id::PROTECTIVEPADS
 }
 
-/// The move's `flags.contact` in this use, which Tough Claws, Fluffy and Unseen
-/// Fist read (data/abilities.ts).
+/// The move's `flags.contact` in this use, which Tough Claws and Fluffy
+/// read (data/abilities.ts).
 pub fn contact_flag(m: &data::MoveDef, attacker: &Pokemon) -> bool {
     // A Physical Shell Side Arm has the contact flag for that use
     // (data/moves.ts shellsidearm onModifyMove: `move.flags.contact = 1`).
