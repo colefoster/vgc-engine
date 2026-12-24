@@ -13091,6 +13091,7 @@ self.trigger_emergency_exits();
             physical_move,
             special_move,
             self.champions_v13(),
+            move_id,
         );
         // `attacker_no_guard` was computed above using the same effective
         // ability read; keep it as a local for the existing call sites and
@@ -35910,12 +35911,14 @@ impl MoveResolveCtx {
         physical_move: bool,
         special_move: bool,
         champions_v13: bool,
+        move_id: u16,
     ) -> Self {
         Self {
             attacker_no_guard: attacker_effective_ability == data::ability_id::NOGUARD,
             attacker_infiltrates: attacker_effective_ability == data::ability_id::INFILTRATOR,
             attacker_bypasssub: attacker_effective_ability == data::ability_id::INFILTRATOR
-                || (champions_v13 && attacker_effective_ability == data::ability_id::STALWART),
+                || (champions_v13 && attacker_effective_ability == data::ability_id::STALWART)
+                || matches!(move_id, data::move_id::HYPERSPACEFURY | data::move_id::HYPERSPACEHOLE),
             attacker_breaks_mold,
             attacker_item_id,
             attacker_ability_id,
