@@ -2473,7 +2473,11 @@ pub(crate) fn on_damaging_hit_parts(
                 battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                 // Cotton Down lowers Spe of every other active; source is
                 // the Cotton Down holder that was hit.
+                let before = battle.side(sd).active_mon(s as usize).map_or([0; 7], |m| m.boosts);
                 battle.apply_boosts_lent(rng, true, sd, s, &[(4, -1)], target_side, target_slot);
+                std::mem::swap(battle.rng_mut(), rng);
+                battle.after_drop(sd, s, before, cross_side);
+                std::mem::swap(battle.rng_mut(), rng);
             }
         }
     }
