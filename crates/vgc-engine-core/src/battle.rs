@@ -8391,9 +8391,7 @@ self.trigger_emergency_exits();
         }
     }
 
-    /// The Update after an action that changed an ability (Skill Swap, Entrainment,
-    /// Mega Evolution): a Trace that found nothing to copy looks again.
-    #[inline(never)]
+    /// Every Trace holder of the side samples again.
     #[cfg(feature = "ps-rng")]
     #[inline(never)]
     pub(crate) fn trace_seek(&mut self, side: SideRef) {
@@ -8406,6 +8404,9 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// The Update after an action that changed an ability (Skill Swap, Entrainment,
+    /// Mega Evolution): a Trace that found nothing to copy looks again.
+    #[inline(never)]
     fn trace_after_ability_change(&mut self) {
         if std::mem::take(&mut self.ability_restamped) {
             self.trace_updates(&[]);
@@ -9397,7 +9398,9 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_update_ties_for_trace();
+                    self.trace_later = true;
                     self.ps_update_volatile_ties();
+                    self.trace_later = false;
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
@@ -9612,7 +9615,9 @@ self.trigger_emergency_exits();
                 len += 1;
             }
             self.ps_update_ties_for_trace();
+            self.trace_later = true;
             self.ps_update_volatile_ties();
+            self.trace_later = false;
             self.trace_updates(&entered[..n]);
             if !asks_again {
                 speed_order = self.ps_run_switch_order();

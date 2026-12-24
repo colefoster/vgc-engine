@@ -326,7 +326,9 @@ pub fn on_after_damage(
     }
     // trace onUpdate: still seeking a foe to copy (data/abilities.ts trace),
     // once its Start has run.
+    // Beside a Gulp Missile it samples with the Update's other draws (`trace_seek`).
     if battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0
+        && !(trace_seeks_with_ties(rng) && battle.side(side.opposing()).any_active(|m| m.effective_ability_id() == data::ability_id::GULPMISSILE))
         && battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::TRACE && !crate::ability::has_ability_shield(m))
     {
         // Its `sample` comes from the battle's stream, lent to this Update.
@@ -423,6 +425,18 @@ const UPDATE_ABILITIES: [u64; 16] = {
     mask[(t >> 6) as usize] |= 1 << (t & 63);
     mask
 };
+
+/// The Update's ties are drawn from a Showdown stream.
+#[inline]
+fn trace_seeks_with_ties(rng: &crate::rng::Rng) -> bool {
+    #[cfg(feature = "ps-rng")]
+    return rng.is_ps();
+    #[cfg(not(feature = "ps-rng"))]
+    {
+        let _ = rng;
+        false
+    }
+}
 
 /// `on_after_damage` has nothing to do for this mon. It runs for every active
 /// after every action and hit. The HP berries eat at half HP at most (a quarter,
