@@ -24494,6 +24494,40 @@ self.trigger_emergency_exits();
         (enc, self.random_target_for(side, slot, mid), true)
     }
 
+    /// The Quick Draw / Quick Claw roll of a mid-turn resolveAction
+    /// (sim/battle-queue.ts:249) for `mid`, with its `-activate`.
+    fn requeue_quick_roll(&mut self, ts: SideRef, tslot: u8, mid: u16) -> bool {
+        let mut rng = self.lend_rng();
+        let src = crate::order::quick_fractional_source(self, ts, tslot, mid, &mut rng);
+        self.restore_rng(rng);
+        if src != 0 {
+            let what = if src == 1 { "ability: Quick Draw" } else { "item: Quick Claw" };
+            pmon!(self, "-activate", ts, tslot, "|{what}");
+        }
+        src != 0
+    }
+
+    /// The FractionalPriority event of the action Instruct queues: the Quick
+    /// rolls, and a Custap Berry eaten at 1/4 HP or less (data/items.ts custapberry).
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    fn requeue_fractional(&mut self, ts: SideRef, tslot: u8, mid: u16) {
+        let quick = self.requeue_quick_roll(ts, tslot, mid);
+        if quick || crate::order::fractional_key(self, ts, tslot, mid, false) != -1 {
+            return;
+        }
+        let ate = self.side_mut(ts).active_mon_mut(tslot as usize).is_some_and(|m| {
+            let custap = m.item_id == data::item_id::CUSTAPBERRY;
+            if custap {
+                m.consume_item();
+            }
+            custap
+        });
+        if ate {
+            crate::ability::on_item_consumed(self, ts, tslot);
+        }
+    }
+
     /// Champions Encore's `queue.changeAction` (data/mods/champions/moves.ts:
     /// 307-339; sim/battle-queue.ts:301-305): the target's queued move is
     /// replaced by the Encored one (`enc`) at once. resolveAction picks its
@@ -24523,16 +24557,7 @@ self.trigger_emergency_exits();
         // Quick Claw on the Encore user's draw context, as at the PS site),
         // and the slot's fractional key is recomputed for the forced move,
         // so insertChoice and the re-sort below use it.
-        let mut rng = self.lend_rng();
-        let src = crate::order::quick_fractional_source(self, ts, tslot, mid, &mut rng);
-        let quick = src != 0;
-        self.restore_rng(rng);
-        // quickdraw / quickclaw onFractionalPriority's `-activate`, after
-        // Encore's `-start`.
-        if quick {
-            let what = if src == 1 { "ability: Quick Draw" } else { "item: Quick Claw" };
-            pmon!(self, "-activate", ts, tslot, "|{what}");
-        }
+        let quick = self.requeue_quick_roll(ts, tslot, mid);
         let (si, sl) = (ts as usize, (tslot as usize).min(1));
         if let Some(q) = self.quick_frac.as_mut() {
             q[si][sl] = quick;
@@ -33912,6 +33937,10 @@ self.trigger_emergency_exits();
                         let of = self.p_ident(actor_side, actor_slot);
                         pmon!(self, "-singleturn", ts, tslot, "|move: Instruct|[of] {of}");
                     }
+                    // resolveAction runs FractionalPriority first
+                    // (sim/battle-queue.ts:249); the action goes to the front
+                    // of the queue whatever it returns.
+                    self.requeue_fractional(ts, tslot, last_move_id);
                     if last_slot_unheld {
                         // resolveAction's getActionSpeed -> getTarget for the move itself.
                         self.ps_get_target_draw_with(ts, tslot, last_move_id, dec_target(last_tgt_enc), false);
