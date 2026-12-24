@@ -14184,7 +14184,7 @@ self.trigger_emergency_exits();
                             let (t, n) = defender.effective_types();
                             t[..n as usize].contains(&9)
                         };
-                        if matches!(defender.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE) && !attacker_breaks_mold && !flying {
+                        if matches!(defender.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE) && !attacker_breaks_mold && (!flying || defender.negates_type_immunity()) {
                             pmon!(self, "-immune", tside, tslot, "|[from] ability: {}", crate::battle_protocol::ability_name(defender.effective_ability_id()));
                         } else {
                             pmon!(self, "-immune", tside, tslot);
@@ -14966,7 +14966,7 @@ self.trigger_emergency_exits();
                     t[..n as usize].contains(&9)
                 };
                 if darts_phase[ti] == 1 && darts_smart {
-                } else if matches!(defender.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE) && !attacker_breaks_mold && !flying && !defender.is_grounded() {
+                } else if matches!(defender.effective_ability_id(), data::ability_id::LEVITATE | data::ability_id::EELEVATE) && !attacker_breaks_mold && (!flying || defender.negates_type_immunity()) && !defender.is_grounded() {
                     pmon!(self, "-immune", tside, tslot, "|[from] ability: {}", crate::battle_protocol::ability_name(defender.effective_ability_id()));
                 } else {
                     pmon!(self, "-immune", tside, tslot);
