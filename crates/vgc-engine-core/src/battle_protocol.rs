@@ -1443,10 +1443,17 @@ impl Battle {
     /// for the move already.
     #[inline]
     pub(crate) fn p_status_fail_fallback(&mut self, side: SideRef, slot: u8) {
-        // Protean's type change from onPrepareHit doesn't explain anything.
+        // Protean's type change from onPrepareHit doesn't explain anything, nor does
+        // the Micle Berry its accuracy check used up (data/items.ts micleberry
+        // condition onSourceAccuracy).
         let explained = self.protocol.log().is_some_and(|l| {
-            l.since_move > 1
-                || (l.since_move == 1 && !l.lines.last().is_some_and(|x| x.contains("|typechange|") && x.contains("[from] ability: ")))
+            let n = l.since_move as usize;
+            n > 2
+                || n > l.lines.len()
+                || l.lines[l.lines.len() - n..].iter().any(|x| {
+                    !(x.contains("|typechange|") && x.contains("[from] ability: "))
+                        && !(x.starts_with("|-enditem|") && x.ends_with("|Micle Berry"))
+                })
         });
         if !self.plog() || explained {
             return;
