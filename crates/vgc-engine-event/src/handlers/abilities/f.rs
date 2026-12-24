@@ -54,3 +54,179 @@ pub fn flashfire_end(b: &mut Battle, a: &Args) -> Val {
 pub fn flashfire_modify_damage(b: &mut Battle, a: &Args) -> Val {
     if b.mt(a) == ty::FIRE { b.chain_modify(1.5, 1.0) } else { Val::U }
 }
+//= 4f1038c3 ability:fairyaura.onStart
+pub fn fairyaura_start(b: &mut Battle, a: &Args) -> Val {
+    super::d::aura_start(b, a)
+}
+//= 1aee3966 ability:fairyaura.onAnyBasePower
+pub fn fairyaura_base_power(b: &mut Battle, a: &Args) -> Val {
+    super::d::aura_base_power(b, a, ty::FAIRY)
+}
+//= d43c7612 ability:filter.onSourceModifyDamage
+/// `onSourceModifyDamage(damage, source, target, move)`: `a.source` is hit.
+pub fn filter_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    if b.hit_data(a, a.source).type_mod > 0 { b.chain_modify(0.75, 1.0) } else { Val::U }
+}
+//= ef8ca090 ability:flamebody.onDamagingHit
+pub fn flamebody_damaging_hit_g4(b: &mut Battle, a: &Args) -> Val {
+    if touched(b, a) && b.random_chance(3.0, 10) {
+        b.try_set_status(a.source, cn::BRN, a.target, Fx::NONE);
+    }
+    Val::U
+}
+//= 5a366b95 ability:flamebody.onDamagingHit
+pub fn flamebody_damaging_hit_g3(b: &mut Battle, a: &Args) -> Val {
+    if touched(b, a) && b.random_chance(1.0, 3) {
+        b.try_set_status(a.source, cn::BRN, a.target, Fx::NONE);
+    }
+    Val::U
+}
+//= 08bd9326 ability:flareboost.onBasePower
+pub fn flareboost_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).status == cn::BRN && b.mc(a) == Cat::Special { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= a8da3921 ability:flashfire.onTryHit
+pub fn flashfire_try_hit_g3(b: &mut Battle, a: &Args) -> Val {
+    let t = a.target;
+    if t != a.source && b.mt(a) == ty::FIRE && b.m(a.fx.m).id == mv::WILLOWISP {
+        if b.has_type(t, ty::FIRE) || b.p(t).status != 0 || b.has_vol(t, cn::SUBSTITUTE) {
+            return Val::U;
+        }
+    }
+    flashfire_try_hit_g4(b, a)
+}
+fn flowergift(b: &mut Battle, a: &Args) -> Val {
+    let me = b.p(b.st().target).base_species;
+    if b.dex.species[me as usize].base_name == "Cherrim" && sun_on(b, a.target) { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= 37f8cdb1 ability:flowergift.onAllyModifyAtk
+pub fn flowergift_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    flowergift(b, a)
+}
+//= e8dce1e4 ability:flowergift.onAllyModifySpD
+pub fn flowergift_modify_spd(b: &mut Battle, a: &Args) -> Val {
+    flowergift(b, a)
+}
+//= 59b2e636 ability:flowergift.onAllyModifyAtk
+//= 7c77e25c ability:flowergift.onAllyModifySpD
+pub fn flowergift_boost_g4(b: &mut Battle, _: &Args) -> Val {
+    if b.effective_weather() == cn::SUNNYDAY { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+fn flowerveil_line(b: &mut Battle, a: &Args) {
+    add!(b, "|-block|{}|ability: Flower Veil|[of] {}", b.nm(a.target), b.nm(b.st().target));
+}
+//= b4eff4c7 ability:flowerveil.onAllyTryBoost
+pub fn flowerveil_try_boost(b: &mut Battle, a: &Args) -> Val {
+    let Val::B(mut x) = a.relay else { return Val::U };
+    if a.target == a.source || !b.has_type(a.target, ty::GRASS) || !x.iter().any(|(_, v)| v < 0) {
+        return Val::U;
+    }
+    x.iter().filter(|e| e.1 < 0).for_each(|(s, _)| x.delete(s));
+    if !has_secondaries(b, a) {
+        flowerveil_line(b, a);
+    }
+    Val::B(x)
+}
+//= 94eae6ee ability:flowerveil.onAllySetStatus
+pub fn flowerveil_set_status(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_type(a.target, ty::GRASS) || !is_poke(a.source) || a.target == a.source || a.fx.is_none() || a.fx.e.slug() == "yawn" {
+        return Val::U;
+    }
+    if a.fx.e == Eff::ab(ab::SYNCHRONIZE) || (b.is_move(a.fx) && !has_secondaries(b, a)) {
+        flowerveil_line(b, a);
+    }
+    Val::Null
+}
+//= ed614499 ability:flowerveil.onAllyTryAddVolatile
+pub fn flowerveil_try_add_volatile(b: &mut Battle, a: &Args) -> Val {
+    if b.has_type(a.target, ty::GRASS) && a.relay == Val::E(Eff::cn(cn::YAWN)) {
+        flowerveil_line(b, a);
+        return Val::Null;
+    }
+    Val::U
+}
+//= fa664ce2 ability:fluffy.onSourceModifyDamage
+pub fn fluffy_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    let mut x = 1.0;
+    if b.mt(a) == ty::FIRE {
+        x *= 2.0;
+    }
+    if b.m(a.fx.m).flag(mf::CONTACT) {
+        x /= 2.0;
+    }
+    b.chain_modify(x, 1.0)
+}
+/// The foes' strongest move by its listed power, one of the ties at random: (move, its user).
+fn forewarn(b: &mut Battle, p: P, ohko: u16, one_is_80: bool) -> Option<(u16, P)> {
+    let (mut l, mut n, mut most) = ([(0, NONE); 8], 0, 1);
+    for t in b.foes(p, false) {
+        for s in b.p(t).slots() {
+            let d = b.md(s.id);
+            let mut bp = if d.is(mp::OHKO) { ohko } else { d.bp };
+            if matches!(s.id, mv::COUNTER | mv::METALBURST | mv::MIRRORCOAT) {
+                bp = 120;
+            }
+            if (bp == 1 && one_is_80) || (bp == 0 && d.cat != Cat::Status) {
+                bp = 80;
+            }
+            if bp > most {
+                (n, most) = (0, bp);
+            }
+            if bp == most {
+                l[n] = (s.id, t);
+                n += 1;
+            }
+        }
+    }
+    (n > 0).then(|| l[b.prng.random(n as u32) as usize])
+}
+//= e31314be ability:forewarn.onStart
+pub fn forewarn_start(b: &mut Battle, a: &Args) -> Val {
+    if let Some((m, t)) = forewarn(b, a.target, 150, true) {
+        add!(b, "|-activate|{}|ability: Forewarn|{}|[of] {}", b.nm(a.target), b.name(Eff::mv(m)), b.nm(t));
+    }
+    Val::U
+}
+//= f583c45e ability:forewarn.onStart
+pub fn forewarn_start_g4(b: &mut Battle, a: &Args) -> Val {
+    if let Some((m, _)) = forewarn(b, a.target, 160, false) {
+        add!(b, "|-activate|{}|ability: Forewarn|{}", b.nm(a.target), b.name(Eff::mv(m)));
+    }
+    Val::U
+}
+//= f4067f39 ability:friendguard.onAnyModifyDamage
+pub fn friendguard_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    let me = b.st().target;
+    if a.source != me && b.is_ally(a.source, me) { b.chain_modify(0.75, 1.0) } else { Val::U }
+}
+//= 7bd915e4 ability:frisk.onStart
+pub fn frisk_start(b: &mut Battle, a: &Args) -> Val {
+    for t in b.foes(a.target, false) {
+        let i = b.p(t).item;
+        if i != 0 {
+            add!(b, "|-item|{}|{}|[from] ability: Frisk|[of] {}", b.nm(t), b.name(Eff::it(i)), b.nm(a.target));
+        }
+    }
+    Val::U
+}
+//= 02d2d34a ability:frisk.onStart
+pub fn frisk_start_g5(b: &mut Battle, a: &Args) -> Val {
+    let l = b.foes(a.target, false);
+    if l.n == 0 {
+        return Val::U;
+    }
+    let t = l.v[b.prng.random(l.n as u32) as usize];
+    let i = b.p(t).item;
+    if i != 0 {
+        add!(b, "|-item||{}|[from] ability: Frisk|[of] {}", b.name(Eff::it(i)), b.nm(a.target));
+    }
+    Val::U
+}
+//= 34a508df ability:fullmetalbody.onTryBoost
+pub fn fullmetalbody_try_boost(b: &mut Battle, a: &Args) -> Val {
+    stat_guard(b, a, None, true, "Full Metal Body")
+}
+//= d0464b11 ability:furcoat.onModifyDef
+pub fn furcoat_modify_def(b: &mut Battle, _: &Args) -> Val {
+    b.chain_modify(2.0, 1.0)
+}
