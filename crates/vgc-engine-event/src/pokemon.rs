@@ -878,8 +878,13 @@ impl Battle {
             self.put_vol(p, EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
         }
         self.clear_volatile(from, true);
-        for i in 0..self.vols(p).len() {
-            let id = self.vols(p)[i].id;
+        // Gastro Acid's handler can remove its own volatile, so the list may shrink on the way.
+        let mut ids = [0u16; 16];
+        let n = self.vols(p).len();
+        for (i, s) in ids.iter_mut().zip(self.vols(p)) {
+            *i = s.id;
+        }
+        for &id in &ids[..n] {
             self.single(ev::COPY, pre::ON, Eff::cn(id), self.vref(p, id), p, NONE, Fx::NONE, Val::U);
         }
         self.touch();
