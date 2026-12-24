@@ -19642,7 +19642,15 @@ self.trigger_emergency_exits();
         if let Some(ti) = ti {
             // The damage adds up over the hits (move.totalDamage for Berserk).
             let before = self.after_secondary_pending[ti].map_or(0, |p| p.3);
-            let dmg = if hit_idx > 0 { before.saturating_add(effective_dmg) } else { effective_dmg };
+            // Both darts at one target: gotAttacked keeps the first one's damage
+            // (hitStepMoveHitLoop's `moveDamage[i]`).
+            let dmg = if hit_idx > 0 && ctx.move_id == data::move_id::DRAGONDARTS {
+                before
+            } else if hit_idx > 0 {
+                before.saturating_add(effective_dmg)
+            } else {
+                effective_dmg
+            };
             self.after_secondary_pending[ti] = Some((ctx.tside, ctx.tslot, hit_sub, dmg, hit_idx as u8));
         }
         self.p_set_hit(hit_idx as u8);
@@ -23612,7 +23620,16 @@ self.trigger_emergency_exits();
                 // damage and the HP its Berries left (data/abilities.ts berserk
                 // onAfterMoveSecondary).
                 if self.multihit_now && !hit_sub && (ts, tsl) != (actor_side, actor_slot) {
-                    crate::ability::berserk_after_multihit(self, ts, tsl, move_id, actor_side, actor_slot, dmg);
+                    // Anger Shell reads move.totalDamage even for Dragon Darts, whose Berserk
+                    // reads the one hit's (data/abilities.ts angershell, berserk).
+                    let total = if move_id == data::move_id::DRAGONDARTS
+                        && self.side(ts).active_mon(tsl as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::ANGERSHELL)
+                    {
+                        any_damage_dealt
+                    } else {
+                        dmg
+                    };
+                    crate::ability::berserk_after_multihit(self, ts, tsl, move_id, actor_side, actor_slot, total);
                 }
                 self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id, false);
             }
