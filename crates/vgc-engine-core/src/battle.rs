@@ -1693,6 +1693,17 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if b.rng.is_ps() {
             b.ps_active_ties(false, "shuffle");
+            // A lead its Eject Pack takes out runs runPursuitActivation, with an Update of
+            // its own, before the switch request (sim/battle.ts runAction).
+            if b.decision_phases {
+                for side in [SideRef::P1, SideRef::P2] {
+                    for slot in 0..b.format().active_count() {
+                        if b.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && m.pending_switch_is_forced()) {
+                            b.ps_active_ties(false, "shuffle");
+                        }
+                    }
+                }
+            }
         }
         // endTurn's `|turn|1` (sim/battle.ts:1785).
         b.p_faint_messages();
