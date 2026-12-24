@@ -18482,7 +18482,8 @@ self.trigger_emergency_exits();
         // airballoon onAfterSubDamage (data/items.ts): a hit on the Substitute pops it,
         // after the Substitute's drain heal (data/moves.ts substitute onTryPrimaryHit).
         if hit_sub && ctx.move_def.drain_num == 0 {
-            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0 || ctx.move_id == data::move_id::STRUGGLE);
+            self.sub_air_balloon_pop(ctx.tside, ctx.tslot, ctx.move_def.recoil_num > 0
+                || matches!(ctx.move_id, data::move_id::STRUGGLE | data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST));
         }
         // timesAttacked += hit - 1, only for a target still in targetsCopy after the last
         // hit: a Substitute's hit nulls it, so a hit that stops at the doll doesn't count
