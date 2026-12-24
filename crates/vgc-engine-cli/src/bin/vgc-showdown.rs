@@ -6,7 +6,8 @@
 
 use std::process::ExitCode;
 
-use vgc_engine_core::ps_stream::{run_simulate_battle, Replay, StreamOptions};
+use vgc_engine_core::ps_stream::{Replay, StreamOptions};
+use vgc_engine_event::stream::run_simulate_battle;
 use vgc_engine_core::ProtocolMode;
 
 const USAGE: &str = "usage: vgc-showdown simulate-battle [--skip-build] [--debug] [--replay] [--spectate] [--protocol=ps|compact]";
