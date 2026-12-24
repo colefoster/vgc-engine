@@ -19123,6 +19123,7 @@ self.trigger_emergency_exits();
             && ctx.defender.effective_ability_id() == data::ability_id::TERASHELL
             && !ctx.attacker_breaks_mold
             && ctx.defender.current_hp >= ctx.defender.stats.hp;
+        self.hit_shelled = shell;
         if hit_idx >= 1 {
             if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
                 if !shell {
@@ -28169,6 +28170,7 @@ self.trigger_emergency_exits();
     /// remain at the top of the body. No RNG draws are added or
     /// removed; behavior is byte-identical.
     fn eot_future_sight_delivery(&mut self) {
+        self.hit_shelled = false;
         // 3. Future Sight / Doom Desire delivery — PS `data/conditions.ts`
         //    `futuremove` `onResidualOrder: 3`. Fires after weather chip but
         //    BEFORE Wish (4), Leftovers (5), and all status chip (>=9). Each

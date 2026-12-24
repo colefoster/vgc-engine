@@ -1431,6 +1431,8 @@ fn hit_is_super_effective(
                 TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
             )
         }
+        // Tera Shell made the hit resisted (sim/pokemon.ts runEffectiveness).
+        (_, Some(_)) if battle.hit_shelled => false,
         (Some(a), Some(d)) => {
             let move_type = crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
                 weather: battle.effective_weather(),
