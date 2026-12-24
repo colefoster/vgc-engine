@@ -429,7 +429,20 @@ impl Battle {
         let Some(m) = self.side(side).team.get(idx as usize) else { return };
         let (maxhp, status, now) = (m.stats.hp, status_id(m.status), m.current_hp);
         let head = format!("|-heal|{}|", self.p_ident_idx(side, idx));
-        let (sec, shr) = self.p_health_idx(side, idx);
+        let (mut sec, mut shr) = self.p_health_idx(side, idx);
+        // Every target's drain comes before the first reaction to the hit (sim/battle.ts
+        // spreadDamage), so a burn from Spicy Spray is not in these lines yet.
+        let status = match self.protocol.log().and_then(|l| l.window.as_deref()).and_then(|w| w.drains.first()) {
+            Some(first) if first.side == side as u8 && first.status != status => {
+                for text in [&mut sec, &mut shr] {
+                    if let Some(hp) = text.split(' ').next().map(str::to_string) {
+                        *text = if first.status.is_empty() { hp } else { format!("{hp} {}", first.status) };
+                    }
+                }
+                first.status
+            }
+            _ => status,
+        };
         let written = (hp_before < now).then(|| format!("{head}{sec}{suffix}"));
         let shared = written.is_some().then(|| format!("{head}{shr}{suffix}"));
         let champions = self.protocol_champions();
