@@ -1621,7 +1621,13 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     } else {
         let mut order = [(side, 0), (side, 1)];
         let n = battle.format().active_count().min(2);
-        if n == 2 && battle.p_res_speed(side, 1) > battle.p_res_speed(side, 0) {
+        // The order only matters to a Commander or White Herb holder: skip the speeds without one.
+        let ordered = |m: &crate::pokemon::Pokemon| {
+            m.effective_ability_id() == data::ability_id::COMMANDER || m.item_id == data::item_id::WHITEHERB
+        };
+        if n == 2
+            && (0..2).any(|s| battle.side(side).active_mon(s).is_some_and(ordered))
+            && battle.p_res_speed(side, 1) > battle.p_res_speed(side, 0) {
             order.swap(0, 1);
         }
         battle.commanders_and_white_herbs(&order[..n]);
