@@ -2737,7 +2737,14 @@ pub(crate) fn calculate_damage_with_bp(
         // TARGET's Utility Umbrella cancels the modifier.
         weather_for_holder(ctx.weather, defender)
     };
-    let (wn, wd) = effective_weather.damage_mult(move_type);
+    let (wn, wd) = if move_id == data::move_id::HYDROSTEAM
+        && matches!(mega_sol_weather(attacker, weather_for_holder(ctx.weather, attacker)), crate::weather::Weather::Sun)
+    {
+        // Hydro Steam in the sun its user sees (data/conditions.ts sunnyday onWeatherModifyDamage).
+        (3, 2)
+    } else {
+        effective_weather.damage_mult(move_type)
+    };
     if wn != wd {
         // PS applies weather via `modify` (pokeRound), not plain truncate.
         dmg = modify(dmg, wn as u64, wd as u64);
