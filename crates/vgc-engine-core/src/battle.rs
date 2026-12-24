@@ -9696,7 +9696,9 @@ self.trigger_emergency_exits();
         // Sides whose Emergency Exit user, still alive, left for its replacement.
         let mut exited = [false; 2];
         for &(side, actor_slot, team_index) in &picks[..k] {
-            exited[side as usize] |= self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive());
+            // Only when it leaves first: at any earlier instaswitch the side has nobody left
+            // to send, which clears its switchFlags (sim/battle.ts runAction).
+            exited[side as usize] |= n == 0 && self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive());
             hp_in[side as usize][(actor_slot as usize).min(1)] = self.side(side).team.get(team_index as usize).map_or(0, |m| m.current_hp);
             if n < entered.len() && self.do_switch(side, actor_slot, team_index) {
                 entered[n] = (0, side, actor_slot);
