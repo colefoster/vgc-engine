@@ -1315,9 +1315,10 @@ impl Battle {
                 pmon!(self, "-end", side, slot, "|Slow Start|[silent]");
             }
             // protosynthesis / quarkdrive onEnd: always a silent -end
-            // (data/abilities.ts).
-            data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE => {
-                let name = ability_name(m.effective_ability_id());
+            // (data/abilities.ts), a suppressed one too: singleEvent('End') doesn't
+            // ask ignoringAbility (sim/battle.ts singleEvent).
+            _ if matches!(crate::ability::current_ability(m), data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE) => {
+                let name = ability_name(crate::ability::current_ability(m));
                 pmon!(self, "-end", side, slot, "|{name}|[silent]");
             }
             // A switch-out sets beingCalledBack, which skips the line

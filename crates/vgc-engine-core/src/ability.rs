@@ -334,6 +334,11 @@ pub fn refresh_paradox_booster(battle: &mut Battle, side: SideRef, slot: u8) {
 }
 
 fn refresh_paradox_booster_inner(battle: &mut Battle, side: SideRef, slot: u8) {
+    // Another ability (Entrainment, Mummy) or a suppressed one runs no
+    // onWeatherChange / onTerrainChange (data/abilities.ts protosynthesis).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() != m.ability_id) {
+        return;
+    }
     let (ability_id, currently_active, locked) = match battle.side(side).active_mon(slot as usize) {
         Some(m) if m.is_alive() => {
             (m.ability_id, m.boosted_stat != 255, m.booster_locked)
