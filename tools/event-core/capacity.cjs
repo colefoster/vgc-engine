@@ -42,11 +42,10 @@ if (!process.send) {
 		});
 	}
 } else {
-	const { playGame } = require(`${LIB}/play.js`);
+	const { gameOptions, playGame } = require(`${LIB}/play.js`);
 	const { loadPool } = require(`${LIB}/pool.js`);
 	const { loadRow } = require(`${LIB}/rows.js`);
 	const { prepare } = require(`${LIB}/team.js`);
-	const { gameOptions } = require(`${LIB}/want.js`);
 	const max = {};
 	let key = '';
 	const see = (name, n, what = '') => { if (!max[name] || n > max[name][0]) max[name] = [n, `${key} ${what}`]; };

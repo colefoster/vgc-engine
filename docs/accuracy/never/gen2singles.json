@@ -1,0 +1,16 @@
+{
+ "uniform": {
+  "batch": "gen2singles-dev-uniform-400",
+  "games": 2000,
+  "species": "",
+  "moves": "",
+  "items": "Fast Ball, Level Ball, Thick Club, Up-Grade, Great Ball, Master Ball, Moon Stone, Sun Stone, Ultra Ball"
+ },
+ "mechanics": {
+  "batch": "gen2singles-dev-mechanics-400",
+  "games": 2000,
+  "species": "",
+  "moves": "",
+  "items": "Fast Ball, Heavy Ball, Light Ball, Love Ball, Metal Powder, Moon Ball, Mail, Fire Stone, Friend Ball, Great Ball, Master Ball, Moon Stone, Sun Stone, Thunder Stone, Ultra Ball"
+ }
+}
