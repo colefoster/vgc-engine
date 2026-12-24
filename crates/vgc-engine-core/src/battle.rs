@@ -15368,12 +15368,17 @@ self.trigger_emergency_exits();
         if self.plog() {
             pmon!(self, "-enditem", side, slot, "|{}|[eat]", crate::battle_protocol::item_name(berry));
         }
+        let ignored = self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == u16::MAX);
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
         }
-        let mut rng = self.lend_rng();
-        crate::item::eat_effect(self, side, slot, berry, &mut rng, of.filter(|&o| o != (side, slot)));
-        self.restore_rng(rng);
+        // Magic Room, Embargo or Klutz: the Berry is eaten, its Eat does nothing
+        // (sim/battle.ts singleEvent, ignoringItem).
+        if !ignored {
+            let mut rng = self.lend_rng();
+            crate::item::eat_effect(self, side, slot, berry, &mut rng, of.filter(|&o| o != (side, slot)));
+            self.restore_rng(rng);
+        }
         // eatItem's EatItem event after the berry's Eat (sim/pokemon.ts eatItem):
         // Ripen, Cud Chew's re-eat schedule, Cheek Pouch.
         crate::item::on_eat_item_event(self, side, slot, berry, of.filter(|&o| o != (side, slot)));
