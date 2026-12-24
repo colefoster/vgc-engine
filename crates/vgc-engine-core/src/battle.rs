@@ -32692,12 +32692,15 @@ self.trigger_emergency_exits();
                             if move_id == data::move_id::DARKVOID { Status::Sleep } else { Status::Poison },
                             self.side(ts).active_mon(tslot as usize).map(|t| t.status),
                         );
+                        let had_item = self.side(ts).active_mon(tslot as usize).map(|t| t.item_id);
                         if want == Status::Sleep {
                             self.apply_sleep_to_target(ts, tslot, false, actor_side, actor_slot);
                         } else {
                             self.apply_status_to_target(ts, tslot, want, actor_side, actor_slot);
                         }
-                        if had == Some(Status::None) && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.status == want) {
+                        // A Lum Berry may have cured it already (its onAfterSetStatus).
+                        let cured = |t: &Pokemon| t.status == Status::None && t.item_id == u16::MAX && had_item != Some(u16::MAX);
+                        if had == Some(Status::None) && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.status == want || cured(t)) {
                             res[i] = SpreadHit::True;
                         }
                     }
