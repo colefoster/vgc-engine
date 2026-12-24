@@ -495,6 +495,10 @@ pub struct Battle {
     /// Sleep Clause Mod: a side puts one foe to sleep at a time.
     #[serde(default)]
     pub(crate) sleep_clause_mod: bool,
+    /// Team indices the side's turn switches still queued will bring in (a bit each),
+    /// while an earlier one's Eject Pack or Emergency Exit asks for a replacement.
+    #[serde(skip)]
+    pub(crate) queued_switch_ins: [u8; 2],
     /// The Yawn whose sleep is being set came from a foe.
     #[serde(skip)]
     pub(crate) yawn_from_foe: bool,
@@ -1444,6 +1448,7 @@ impl Battle {
             sub_recoil_done: 0,
             ps_no_maybe_trap: false,
             sleep_clause_mod: false,
+            queued_switch_ins: [0; 2],
             yawn_from_foe: false,
             ally_targets: false,
             defer_white_herb: false,
@@ -9210,7 +9215,11 @@ self.trigger_emergency_exits();
                 if self.switch_in_emergency_exit(&[(side, actor_slot, hp_in)])
                     || (i + 1 < n && (self.p1.any_active(ejected) || self.p2.any_active(ejected)))
                 {
+                    for &(_, s, _, team_index) in &acts[i + 1..n] {
+                        self.queued_switch_ins[s as usize] |= 1u8.checked_shl(team_index as u32).unwrap_or(0);
+                    }
                     self.apply_self_switches(p1_choices, p2_choices);
+                    self.queued_switch_ins = [0; 2];
                 }
             }
         }

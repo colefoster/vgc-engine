@@ -702,6 +702,7 @@ impl<'a> Parser<'a> {
     fn clear(&mut self) {
         self.acts.clear();
         self.switch_ins.clear();
+        self.switch_ins.extend_from_slice(&self.req.queued);
         self.mega = false;
         self.tera = false;
         self.error = false;

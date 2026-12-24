@@ -223,6 +223,9 @@ pub struct SideReq {
     pub auto_pass: Vec<bool>,
     /// Revival Blessing pending on the active slot.
     pub reviving: Vec<bool>,
+    /// Positions a switch still queued will take, which can't be chosen again
+    /// (sim/side.ts clearChoice, `queue.getSwitches`).
+    pub queued: Vec<usize>,
     pub n_active: u8,
     /// Team preview: `maxChosenTeamSize` (0 = absent).
     pub picked: u8,
@@ -810,11 +813,15 @@ impl Battle {
                     }
                 })
                 .collect();
+            let positions = self.ps_positions(side);
             let mut r = SideReq {
                 state: ReqState::Wait,
                 mons,
                 active: Vec::new(),
                 force: Vec::new(),
+                queued: (0..positions.len())
+                    .filter(|&i| 1u8.checked_shl(positions[i] as u32).is_some_and(|b| self.queued_switch_ins[side as usize] & b != 0))
+                    .collect(),
                 auto_pass: Vec::new(),
                 reviving: (0..n_active).map(|sl| s.active_mon(sl).is_some_and(|m| m.pending_switch_revives())).collect(),
                 n_active: n_active as u8,
