@@ -2411,6 +2411,30 @@ impl Battle {
         }
     }
 
+    /// Whether the move's own onTry fails on the user or the field alone
+    /// (data/moves.ts belch, spitup, swallow, stockpile, steelroller, auroraveil,
+    /// noretreat, clangoroussoul, filletaway, teleport): PrepareHit never runs.
+    #[inline(never)]
+    fn own_try_fails(&self, side: SideRef, slot: u8, move_id: u16) -> bool {
+        use crate::pokemon::VolatileKind as V;
+        use data::move_id as m;
+        let Some(u) = self.side(side).active_mon(slot as usize) else { return false };
+        match move_id {
+            m::BELCH => !u.ate_berry,
+            m::SPITUP | m::SWALLOW => !u.volatiles.has(V::Stockpile),
+            m::STOCKPILE => u.volatiles.get(V::Stockpile).is_some_and(|v| v.payload & 3 == 3),
+            m::STEELROLLER => self.terrain == crate::terrain::Terrain::None,
+            m::AURORAVEIL => !matches!(self.effective_weather(), crate::weather::Weather::Snow),
+            m::NORETREAT => u.volatiles.has(V::NoRetreat),
+            m::CLANGOROUSSOUL => u.current_hp as u32 * 100 <= u.stats.hp as u32 * 33,
+            m::FILLETAWAY => u.current_hp as u32 * 2 <= u.stats.hp as u32,
+            m::TELEPORT => !self.has_eligible_bench(side),
+            m::FOLLOWME | m::RAGEPOWDER => self.format().active_count() < 2,
+            m::AURAWHEEL => !crate::pokemon::is_morpeko(u.species_id),
+            _ => false,
+        }
+    }
+
     /// Protean / Libero's onPrepareHit retype (see the call in
     /// `resolve_move_with_pending`). `attacker` supplies the move's type
     /// after onModifyType. Returns the new type when it retyped.
@@ -2431,6 +2455,7 @@ impl Battle {
                 || a.status == Status::Sleep
                 || matches!(ability, data::ability_id::INSOMNIA | data::ability_id::VITALSPIRIT | data::ability_id::COMATOSE)))
             || (move_id == data::move_id::SNORE && a.status != Status::Sleep)
+            || self.own_try_fails(side, slot, move_id)
         {
             return None;
         }
