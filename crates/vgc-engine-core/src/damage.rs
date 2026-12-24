@@ -917,6 +917,13 @@ fn normalizes(attacker: &Pokemon, move_id: u16) -> bool {
         && !(move_id == data::move_id::TERABLAST && attacker.terastallized)
 }
 
+/// Revelation Dance's type — PS data/moves.ts revelationdance `onModifyType`: the
+/// user's first type, or its second when Burn Up took the first.
+fn revelation_dance_type(attacker: &Pokemon) -> u8 {
+    let (types, n) = attacker.effective_types();
+    types[..n as usize].iter().copied().find(|&t| t < 18).unwrap_or(TYPELESS)
+}
+
 /// Aura Wheel's type — PS data/moves.ts:801-807 `onModifyType`: Dark when
 /// the user is Morpeko-Hangry, Electric otherwise.
 pub fn aura_wheel_type(attacker: &Pokemon) -> u8 {
@@ -1019,7 +1026,7 @@ fn base_move_type_in_ctx(
     } else if move_id == data::move_id::AURAWHEEL {
         aura_wheel_type(attacker)
     } else if move_id == data::move_id::REVELATIONDANCE && !ctx.champions {
-        attacker.effective_types().0[0]
+        revelation_dance_type(attacker)
     } else if move_id == data::move_id::IVYCUDGEL {
         ivy_cudgel_type(attacker)
     } else {
@@ -1158,7 +1165,7 @@ pub(crate) fn calculate_damage_with_bp(
         (aura_wheel_type(attacker), m.base_power as u32)
     } else if move_id == data::move_id::REVELATIONDANCE && !ctx.champions {
         // PS data/moves.ts revelationdance onModifyType: the user's first type.
-        (attacker.effective_types().0[0], m.base_power as u32)
+        (revelation_dance_type(attacker), m.base_power as u32)
     } else if move_id == data::move_id::IVYCUDGEL {
         (ivy_cudgel_type(attacker), m.base_power as u32)
     } else if matches!(move_id, data::move_id::HARDPRESS | data::move_id::CRUSHGRIP) {

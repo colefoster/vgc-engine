@@ -38,6 +38,7 @@ macro_rules! pmon {
 
 mod choice;
 mod format;
+mod choice_check;
 pub mod coverage;
 pub mod format_rules;
 mod pokemon;
@@ -75,6 +76,7 @@ pub mod ps_rng;
 #[cfg(feature = "ps-rng")]
 mod ps_events;
 mod secondary;
+mod snapshot_check;
 pub mod step_machine;
 pub mod terrain;
 pub mod weather;

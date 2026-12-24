@@ -303,6 +303,9 @@ fn target_from(target_side: i8, target_slot: i8) -> Option<core::Target> {
 /// so a caller can round-trip: read a legal choice → pass it to `step_move`.
 fn choice_from_tuple(c: &LegalChoice) -> PyResult<core::Choice> {
     let (kind, actor_slot, arg, ts, tl) = (c.0.as_str(), c.1, c.2, c.3, c.4);
+    if ts > 1 {
+        return Err(PyValueError::new_err("target_side must be 0, 1 or -1"));
+    }
     Ok(match kind {
         "move" => core::Choice::Move { actor_slot, move_slot: arg, target: target_from(ts, tl) },
         "tera" => {
@@ -326,6 +329,29 @@ pub struct PyBattle {
     session: Option<Box<core::ps_session::PsSession>>,
     /// `position_from_replay`'s provenance report (JSON).
     report: Option<String>,
+}
+
+/// Finish loading a deserialized battle: refuse one whose ids or indices are out
+/// of range, then recompute the `#[serde(skip)]` derived caches (move_locks /
+/// can_mega_evolve / cached weather and terrain), which come back at their
+/// defaults.
+fn prepare_loaded(inner: &mut core::Battle) -> PyResult<()> {
+    inner.check_snapshot().map_err(PyValueError::new_err)?;
+    inner.rehydrate_caches();
+    Ok(())
+}
+
+/// The moves with no implementation under a format's rules, as PS ids. A mon can
+/// still choose one, but it does nothing. None is legal in standard gen 9 or in
+/// a Champions regulation, so only custom games can meet them.
+/// `Battle.unimplemented_moves()` checks one battle's teams.
+#[pyfunction]
+#[pyo3(signature = (format = "doubles"))]
+fn unimplemented_moves(format: &str) -> PyResult<Vec<&'static str>> {
+    core::format_rules::check_generation(format).map_err(PyValueError::new_err)?;
+    core::format_rules::champions_for_format_arg(format)
+        .map(core::coverage::unimplemented_moves)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown format: {format}")))
 }
 
 /// `0` / `1` / `"p1"` / `"p2"` -> side.
@@ -382,7 +408,10 @@ impl PyBattle {
         format: Option<&str>,
         player_names: Option<(String, String)>,
     ) -> PyResult<Self> {
-        inner.rehydrate_caches();
+        prepare_loaded(&mut inner)?;
+        if let Some(f) = format.or(json_format.as_deref()) {
+            core::format_rules::check_generation(f).map_err(PyValueError::new_err)?;
+        }
         match ps_seed {
             None => {}
             #[cfg(feature = "ps-rng")]
@@ -500,7 +529,8 @@ impl PyBattle {
     /// rules and move data (PS `data/mods/champions`: paralysis 1/8, Iron
     /// Head 20% flinch, the base-power rebalances, ...) follow the format:
     /// any `gen9champions*` id (or `regmb` / `regmc` / `regmd`) is Champions, any other
-    /// PS id (`gen9vgc2025regh`, `gen9doublescustomgame`) is standard gen 9.
+    /// gen 9 PS id (`gen9vgc2025regh`, `gen9doublescustomgame`) is standard gen 9.
+    /// A format of another generation raises `ValueError`.
     /// The bare `"doubles"` / `"singles"` keep the engine's target format,
     /// Champions. `champions=True/False` overrides the format either way.
     ///
@@ -541,10 +571,11 @@ impl PyBattle {
             (p, _) => p,
         };
         let id = format.to_ascii_lowercase();
+        core::format_rules::check_generation(&id).map_err(PyValueError::new_err)?;
         let (fmt, format_champions) = match id.as_str() {
             "singles" => (core::Format::Singles, true),
             "doubles" => (core::Format::Doubles, true),
-            other if other.starts_with("gen") || core::format_rules::rules_for(other).is_some() => {
+            other if core::format_rules::champions_for_format_arg(other).is_some() => {
                 let doubles = other.contains("doubles") || other.contains("vgc") || core::format_rules::rules_for(other).is_some();
                 let fmt = if doubles { core::Format::Doubles } else { core::Format::Singles };
                 (fmt, core::format_rules::is_champions_format(other))
@@ -861,6 +892,7 @@ impl PyBattle {
             _ => return Err(PyValueError::new_err("side must be 0 or 1")),
         };
         let switch = core::Choice::Switch { actor_slot, team_index };
+        self.inner.check_choices(s, &[switch]).map_err(PyValueError::new_err)?;
         let n = self.inner.format().active_count() as u8;
         let mut p1: Vec<core::Choice> =
             (0..n).map(|i| core::Choice::Pass { actor_slot: i }).collect();
@@ -889,17 +921,30 @@ impl PyBattle {
     /// Returns the step result string (`"continue"` / `"p1_win"` /
     /// `"p2_win"` / `"tie"`). This is the general stepping primitive;
     /// `step_pass` / `step_switch` remain as convenience helpers.
-    #[pyo3(signature = (p1_choices, p2_choices))]
+    ///
+    /// Raises `ValueError`, with the battle unchanged, for a list that can't be a
+    /// turn: two actions for one slot, or a slot, move, target or team member that
+    /// doesn't exist. (A `switch` after a slot's action is a mid-turn pick, see
+    /// `mid_turn_picks`.) A slot may be left out. That check doesn't look at whether
+    /// an action is legal; `strict=True` also requires every one to be in
+    /// `legal_choices`, for every slot with something to choose, and rejects both
+    /// slots switching to one mon, Terastallizing or Mega Evolving.
+    #[pyo3(signature = (p1_choices, p2_choices, strict = false))]
     fn step_move(
         &mut self,
         p1_choices: Vec<LegalChoice>,
         p2_choices: Vec<LegalChoice>,
+        strict: bool,
     ) -> PyResult<&'static str> {
         self.no_session("step_move")?;
         let p1: Vec<core::Choice> =
             p1_choices.iter().map(choice_from_tuple).collect::<PyResult<_>>()?;
         let p2: Vec<core::Choice> =
             p2_choices.iter().map(choice_from_tuple).collect::<PyResult<_>>()?;
+        for (side, choices) in [(core::SideRef::P1, &p1), (core::SideRef::P2, &p2)] {
+            let ok = if strict { self.inner.check_choices_strict(side, choices) } else { self.inner.check_choices(side, choices) };
+            ok.map_err(|e| PyValueError::new_err(format!("p{}: {e}", side as u8 + 1)))?;
+        }
         Ok(step_result_str(self.inner.step(&p1, &p2)))
     }
 
@@ -941,8 +986,7 @@ impl PyBattle {
         let mut inner: core::Battle = bincode::deserialize(data)
             .map_err(|e| PyValueError::new_err(format!("deserialize failed: {e}")))?;
         inner.ally_targets = ally_targets;
-        // See `from_json`: recompute the `#[serde(skip)]` derived caches.
-        inner.rehydrate_caches();
+        prepare_loaded(&mut inner)?;
         Ok(Self { inner, session: None, report: None })
     }
 
@@ -962,10 +1006,7 @@ impl PyBattle {
         let mut inner: core::Battle = serde_json::from_str(data)
             .map_err(|e| PyValueError::new_err(format!("from_json failed: {e}")))?;
         inner.ally_targets = ally_targets;
-        // `#[serde(skip)]` derived caches (move_locks / can_mega_evolve /
-        // cached weather+terrain) come back at their Default after a
-        // round-trip; recompute them from canonical state.
-        inner.rehydrate_caches();
+        prepare_loaded(&mut inner)?;
         Ok(Self { inner, session: None, report: None })
     }
 
@@ -1036,6 +1077,15 @@ impl PyBattle {
                 }
             })
             .collect())
+    }
+
+    /// The moves on either team that have no implementation, so using one does
+    /// nothing: `(side, team_index, move_id)` tuples, empty for almost any team.
+    /// `vgc_engine.unimplemented_moves(format)` lists them all.
+    fn unimplemented_moves(&self) -> Vec<(u8, u8, &'static str)> {
+        self.inner.unimplemented_moves().into_iter()
+            .map(|(side, i, id)| (side as u8, i, core::data::MOVES[id as usize].slug))
+            .collect()
     }
 
     /// The mid-turn picks PS would request after `choice` (a `legal_choices`
@@ -2603,6 +2653,7 @@ fn vgc_engine(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<PyValueNet>()?;
     m.add_function(wrap_pyfunction!(value_net_spec, m)?)?;
     m.add_function(wrap_pyfunction!(value_net_encode, m)?)?;
+    m.add_function(wrap_pyfunction!(unimplemented_moves, m)?)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
 }

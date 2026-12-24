@@ -630,9 +630,9 @@ pub struct Battle {
     called_result: Option<crate::pokemon::MoveResult>,
     /// PS `battle.lastMove` (sim/battle.ts clearActiveMove), for Copycat.
     #[serde(default = "no_move")]
-    last_move_any: u16,
+    pub(crate) last_move_any: u16,
     #[serde(default = "no_move")]
-    last_move_before: u16,
+    pub(crate) last_move_before: u16,
     /// Item thrown by Fling: its `-enditem` waits for the next Update
     /// (data/moves.ts fling condition onUpdate).
     #[serde(default)]

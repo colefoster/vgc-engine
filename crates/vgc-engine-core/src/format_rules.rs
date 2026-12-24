@@ -266,13 +266,30 @@ pub fn lacks_obtainable_abilities(id: &str) -> bool {
 /// Whether a format argument selects Champions rules and data, or `None` for
 /// an unrecognised id. The bare game types `"doubles"` / `"singles"` (and an
 /// empty id) are the engine's target format, Champions; a PS id (`gen9...`)
-/// or a registered regulation follows [`is_champions_format`].
+/// or a registered regulation follows [`is_champions_format`]. Other generations
+/// are not recognised ([`check_generation`]).
 pub fn champions_for_format_arg(id: &str) -> Option<bool> {
     let norm = id.to_ascii_lowercase();
     match norm.as_str() {
         "" | "doubles" | "singles" => Some(true),
-        other if other.starts_with("gen") || rules_for(other).is_some() => Some(is_champions_format(other)),
+        other if generation(other) == Some(9) || rules_for(other).is_some() => Some(is_champions_format(other)),
         _ => None,
+    }
+}
+
+/// The generation in a PS format id: 9 for `gen9ou`, `None` for `doubles`.
+fn generation(id: &str) -> Option<u32> {
+    let digits = id.trim_start().to_ascii_lowercase().strip_prefix("gen")?.trim_start().to_string();
+    let end = digits.find(|c: char| !c.is_ascii_digit()).unwrap_or(digits.len());
+    digits[..end].parse().ok()
+}
+
+/// `Err` for a format of another generation, which the engine would otherwise
+/// play with gen 9 rules and data.
+pub fn check_generation(id: &str) -> Result<(), String> {
+    match generation(id) {
+        Some(g) if g != 9 => Err(format!("{id} is a gen {g} format; vgc-engine plays gen 9 only")),
+        _ => Ok(()),
     }
 }
 
@@ -858,6 +875,18 @@ mod tests {
         }
         for id in ["gen9vgc2025regh", "gen9doublescustomgame", "gen9customgame", "gen9ou", "doubles"] {
             assert!(!is_champions_format(id), "{id}");
+        }
+    }
+
+    #[test]
+    fn other_generations_are_rejected() {
+        for id in ["gen4ou", "gen8vgc2022", "gen1ou", "GEN2ubers", "gen10ou"] {
+            assert_eq!(champions_for_format_arg(id), None, "{id}");
+            assert!(check_generation(id).is_err(), "{id}");
+        }
+        for id in ["gen9ou", "gen9championsvgc2026regma", "regmc", "doubles", "singles", ""] {
+            assert!(champions_for_format_arg(id).is_some(), "{id}");
+            assert!(check_generation(id).is_ok(), "{id}");
         }
     }
 

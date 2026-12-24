@@ -372,6 +372,7 @@ fn run_battle(p1: &str, p2: &str, seed: u64, format_id: &str, protocol: &str, vi
     let mode = core::ProtocolMode::parse(protocol).ok_or_else(|| format!("--protocol: {protocol} (ps | compact)"))?;
     let view = core::ProtocolView::parse(view).ok_or_else(|| format!("--view: {view} (omniscient | spectator | p1 | p2)"))?;
     let id = format_id.to_ascii_lowercase();
+    core::format_rules::check_generation(&id)?;
     let doubles = id == "doubles" || core::format_rules::rules_for(&id).is_some() || id.contains("doubles") || id.contains("vgc");
     let fmt = if doubles { core::Format::Doubles } else { core::Format::Singles };
     let champions = matches!(id.as_str(), "doubles" | "singles") || core::format_rules::is_champions_format(&id);

@@ -25,10 +25,13 @@ pub enum Save {
 }
 
 fn reload(save: Save, b: &Battle) -> Result<Battle, String> {
-    match save {
+    let loaded: Battle = match save {
         Save::Json => serde_json::to_string(b).and_then(|t| serde_json::from_str(&t)).map_err(|e| e.to_string()),
         Save::Bincode => bincode::serialize(b).and_then(|t| bincode::deserialize(&t)).map_err(|e| e.to_string()),
-    }
+    }?;
+    // The loaders' own check must pass every battle the engine reaches.
+    loaded.check_snapshot()?;
+    Ok(loaded)
 }
 
 /// What one game showed.
