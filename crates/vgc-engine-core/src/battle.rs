@@ -11909,6 +11909,7 @@ self.trigger_emergency_exits();
         self.eject_cancel_self_switch = false;
         self.berserk_unchecked = 0;
         self.multihit_now = false;
+        self.move_stopped |= self.called_from == u16::MAX;
         self.double_shock_hit = false;
         // PS `runMove` (sim/battle-actions.ts:217) counts the action before
         // any beforeMove check can stop it.
@@ -22257,6 +22258,7 @@ self.trigger_emergency_exits();
         }
         self.after_move_user = Some((actor_side, actor_slot, self.side(actor_side).active[actor_slot as usize]));
         self.user_up_after_loop = false;
+        self.move_stopped = false;
         self.p_move_announce(actor_side, actor_slot, move_id, attacker, target);
         // getTarget's null (sim/battle.ts): useMoveInner's `[notarget]` and `-fail`
         // right after the `|move|` line (sim/battle-actions.ts:525-529). runMove
@@ -29611,6 +29613,10 @@ self.trigger_emergency_exits();
     }
 
     fn white_herb_after_move(&mut self) {
+        if std::mem::take(&mut self.move_stopped) {
+            self.white_herb_move_defer = false;
+            return;
+        }
         // The move is over: its Destiny Bond victims have fainted for good.
         self.destiny_bond_downed = 0;
         // charge onAfterMove runs for a failed Electric move too: no target left, a
