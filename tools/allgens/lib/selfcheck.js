@@ -147,7 +147,7 @@ const MACHINERY = {
 		if (wrong.length) return wrong[0];
 		const entry = (name, reason, rows, more) => ({ name, reason, rows, why: 'x', ...more });
 		const bad = [entry('ability:pickup', 'nothing', ['gen3singles']), entry('ability:levitate', 'nothing', ['gen4singles']), entry('ability:stench', 'nothing', ['gen5singles']), entry('ability:runaway', 'nothing', ['gen2singles']),
-			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
+			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['gen8singles'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
 		const taken = bad.find(l => !proveListed([l]).length);
 		return taken ? `${taken.name} was taken for ${taken.rows}` : null;
 	},
@@ -297,6 +297,11 @@ const MACHINERY = {
 		if (!/gen1singles-dev-uniform-0 .*the seed file was wrong/.test(board)) return 'the voided one is not there';
 		return /tried .*the coordinator \| the branch was dropped \| yes/.test(board) ? null : 'the dismissed one is not there';
 	}),
+	'a listed name counts as listed, whatever it showed in another row': () => {
+		const given = r => ({ file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:followme', r, p: 3 }], sha: 'x' }, status: {} });
+		const [there, own] = [table('champnd', given('champnddraft')), table('champnddraft', given('champnddraft'))];
+		return there.listed.length === 1 && !there.proven.length && !own.listed.length && own.proven.length === 1 ? null : `champnd ${there.listed.length}, champnddraft ${own.proven.length}`;
+	},
 	'a doubles row takes no scenario from singles': () => {
 		const { all } = table('gen9doubles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
 		try {
