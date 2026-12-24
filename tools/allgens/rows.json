@@ -2,7 +2,11 @@
   "notes": [
     "format is the exact formatid sent in >start. Rules after @@@ are Showdown custom rules; Battle reads them (sim/battle.ts, Dex.formats.get(id, true)).",
     "Every generation row reduces to the rule set of Anything Goes ('Standard AG'): Obtainable, Team Preview (gen 5+), HP Percentage Mod, Cancel Mod, Endless Battle Clause, plus Desync Clause Mod in gen 1, which can't be turned off. No Species, Sleep, Freeze, OHKO, Evasion, Nickname or Dynamax clause and no bans, so every obtainable species, move, ability and item is legal, Ubers and AG included.",
-    "Custom Game formats are not scored: they are debug formats, which add |debug| lines, show exact HP to both sides and skip the validator."
+    "Custom Game formats are not scored: they are debug formats, which add |debug| lines, show exact HP to both sides and skip the validator. The two Champions custom games are left out for the same reason.",
+    "Champions rows are the formats that both the engine's ps_formats.json and the pinned Showdown have. Dropped by Showdown, so not scoreable: Reg M-B BSS, Mega Evolution Battle and the old Champions Doubles id.",
+    "The Bo3 formats of Reg M-B, M-C and M-D have the same battle rules as their rows, so they get none. Their logs do differ: Force Open Team Sheets prints both teams as |showteam| lines at Team Preview, which the engine doesn't do yet (check row regmdbo3).",
+    "The clauses* rows only hold scenarios for Sleep and Freeze Clause Mod. Switch Priority Clause Mod has no battle code in Showdown: it only adds its |rule| line, which any gen3ou game shows.",
+    "scenariosFrom: rows on the same mod and game type share the scenarios of the row that allows the most."
   ],
   "rows": [
     { "id": "gen1singles", "label": "Gen 1 singles", "format": "gen1ubers@@@!Standard,Standard AG" },
@@ -22,12 +26,32 @@
     { "id": "gen8doubles", "label": "Gen 8 doubles", "format": "gen8doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause" },
     { "id": "gen9doubles", "label": "Gen 9 doubles", "format": "gen9doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause" },
     { "id": "regmb", "label": "Champions Reg M-B VGC", "format": "gen9championsvgc2026regmb" },
-    { "id": "regmc", "label": "Champions Reg M-C VGC", "format": "gen9championsvgc2026regmc" },
+    { "id": "regmc", "label": "Champions Reg M-C VGC", "format": "gen9championsvgc2026regmc", "scenariosFrom": "regmd" },
     { "id": "regmd", "label": "Champions Reg M-D VGC", "format": "gen9championsvgc2026regmd" },
-    { "id": "bssmc", "label": "Champions Reg M-C BSS", "format": "gen9championsbssregmc" },
+    { "id": "bssmc", "label": "Champions Reg M-C BSS", "format": "gen9championsbssregmc", "scenariosFrom": "bssmd" },
     { "id": "bssmd", "label": "Champions Reg M-D BSS", "format": "gen9championsbssregmd" },
+    { "id": "champou", "label": "Champions OU", "format": "gen9championsou", "scenariosFrom": "bssmd" },
+    { "id": "champuu", "label": "Champions UU", "format": "gen9championsuu", "scenariosFrom": "bssmd" },
+    { "id": "champdraft", "label": "Champions Draft", "format": "gen9championsdraft", "scenariosFrom": "bssmd" },
+    { "id": "champnd", "label": "Champions National Dex", "format": "gen9championsnationaldex", "scenariosFrom": "champnddraft" },
+    { "id": "champnddraft", "label": "Champions NatDex Draft", "format": "gen9championsnatdexdraft" },
+    { "id": "champdou", "label": "Champions Doubles OU", "format": "gen9championsdoublesou", "scenariosFrom": "regmd" },
+    { "id": "champ4v4draft", "label": "Champions 4v4 Doubles Draft", "format": "gen9champions4v4doublesdraft", "scenariosFrom": "regmd" },
+    { "id": "champ4v4uu", "label": "Champions 4v4 Doubles UU", "format": "gen9champions4v4doublesuu", "scenariosFrom": "regmb" },
+    { "id": "regmdbo3", "label": "Champions Reg M-D VGC Bo3 (check only)", "format": "gen9championsvgc2026regmdbo3", "scoreboard": false },
     { "id": "regi", "label": "Gen 9 VGC Reg I (check only)", "format": "gen9vgc2025regi", "scoreboard": false },
     { "id": "gen9du", "label": "Gen 9 Doubles Ubers (check only)", "format": "gen9doublesubers", "scoreboard": false },
-    { "id": "gen9ou", "label": "Gen 9 OU (check only)", "format": "gen9ou", "scoreboard": false }
+    { "id": "gen9ou", "label": "Gen 9 OU (check only)", "format": "gen9ou", "scoreboard": false },
+    { "id": "clauses1", "label": "Gen 1 clause mods", "format": "gen1ubers", "scoreboard": false, "clauses": ["sleepclausemod", "freezeclausemod"] },
+    { "id": "clauses2", "label": "Gen 2 clause mods", "format": "gen2ubers", "scoreboard": false, "clauses": ["sleepclausemod", "freezeclausemod"] },
+    { "id": "clauses3", "label": "Gen 3 clause mods", "format": "gen3ou", "scoreboard": false, "clauses": ["sleepclausemod", "freezeclausemod"] },
+    { "id": "clauses4freeze", "label": "Gen 4 clause mods", "format": "gen4ou", "scoreboard": false, "clauses": ["freezeclausemod"] },
+    { "id": "clauses4sleep", "label": "Gen 4 clause mods", "format": "gen4ubers", "scoreboard": false, "clauses": ["sleepclausemod"] },
+    { "id": "clauses5", "label": "Gen 5 clause mods", "format": "gen5ubers", "scoreboard": false, "clauses": ["sleepclausemod"] },
+    { "id": "clauses6", "label": "Gen 6 clause mods", "format": "gen6ubers", "scoreboard": false, "clauses": ["sleepclausemod"] },
+    { "id": "clauses7", "label": "Gen 7 clause mods", "format": "gen7ubers", "scoreboard": false, "clauses": ["sleepclausemod"] },
+    { "id": "clauses8", "label": "Gen 8 clause mods", "format": "gen8ubers", "scoreboard": false, "clauses": ["sleepclausemod"] },
+    { "id": "clauses9", "label": "Gen 9 clause mods", "format": "gen9ubers", "scoreboard": false, "clauses": ["sleepclausemod"] },
+    { "id": "clausesdraft", "label": "Champions Draft clause mods", "format": "gen9championsdraft", "scoreboard": false, "clauses": ["sleepclausemod"] }
   ]
 }

@@ -1,9 +1,9 @@
-// What a row allows against what a batch put on teams and actually played.
+// What a row allows against what a batch put on teams and exercised.
 //   on a team  a set had it
-//   played     a species, ability or item: on an active Pokemon at some decision (once per Pokemon per game);
-//              a move: a |move| line
-//   shown      an ability or item the log named
+//   exercised  a species or forme: it was on the field at some decision; a move: it has a |move| line; an ability or item:
+//              some of its code had an effect (handlers.js), or the log named it. Being on the field is not enough.
 'use strict';
+const { universe } = require('./handlers.js');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
 
@@ -19,7 +19,7 @@ function legal(rowId) {
 	const formes = dex.species.all().filter(s => {
 		if (!s.exists || names.has(s.name)) return false;
 		if (s.name.endsWith('-Gmax')) return gen === 8 && names.has(s.baseSpecies) && !s.gmaxUnreleased || gen === 8 && names.has(s.changesFrom);
-		if (s.isNonstandard) return false;
+		if (!row.allows(s)) return false;
 		if (!(s.battleOnly || s.isMega || s.isPrimal)) return false;
 		const from = [s.battleOnly || s.changesFrom || s.baseSpecies].flat();
 		return from.some(n => names.has(n)) && (!s.requiredItems || s.requiredItems.some(i => itemSet.has(i))) &&
@@ -35,24 +35,39 @@ function legal(rowId) {
 	};
 }
 
-/** { kind: { legal, onTeams, played, never: [names] } } */
+/** { kinds: { kind: { legal, onTeams, exercised, never: [names] } }, mechanics: { mega: games' count, ... } } */
 function summarize(rowId, coverage) {
 	const all = legal(rowId);
-	const { team = {}, played = {} } = coverage;
-	const table = { formes: ['species', false], formeAbilities: ['abilities', false], zMoves: ['moves', false], maxMoves: ['moves', false] };
-	const out = {};
+	const { dex } = loadRow(rowId);
+	const { team = {}, played = {}, shown = {}, handlers } = coverage;
+	const acted = new Set(Object.keys((handlers && handlers.acted) || {}).map(h => h.split('.')[0]));
+	const named = (kind, api) => n => (shown[kind] || {})[n] > 0 || acted.has(`${kind === 'items' ? 'item' : 'ability'}:${dex[api].get(n).id}`);
+	const tests = {
+		species: n => (played.species || {})[n] > 0, moves: n => (played.moves || {})[n] > 0,
+		abilities: named('abilities', 'abilities'), items: named('items', 'items'),
+	};
+	const like = { formes: 'species', formeAbilities: 'abilities', zMoves: 'moves', maxMoves: 'moves' };
+	const kinds = {};
 	for (const [kind, names] of Object.entries(all)) {
 		if (!names.length) continue;
-		const [key, teamed] = table[kind] || [kind, true];
-		const has = (t, n) => (t[key] || {})[n] > 0;
-		out[kind] = {
-			legal: names.length,
-			...(teamed ? { onTeams: names.filter(n => has(team, n)).length } : {}),
-			played: names.filter(n => has(played, n)).length,
-			never: names.filter(n => !has(played, n)),
+		const test = tests[like[kind] || kind];
+		kinds[kind] = {
+			legal: names.length, ...(like[kind] ? {} : { onTeams: names.filter(n => (team[kind] || {})[n] > 0).length }),
+			exercised: names.filter(test).length, never: names.filter(n => !test(n)),
 		};
 	}
-	return out;
+	return { kinds, mechanics: played.mechanics || {} };
 }
 
-module.exports = { legal, summarize };
+/** Handler coverage of a batch: { total, called, acted, never, calledOnly } over the row's legal effects. */
+function summarizeHandlers(rowId, { called, acted }) {
+	const all = universe(loadRow(rowId), legal(rowId));
+	return {
+		total: all.length, called: all.filter(h => called[h]).length, acted: all.filter(h => acted[h]).length,
+		never: all.filter(h => !called[h]), calledOnly: all.filter(h => called[h] && !acted[h]),
+		// Statuses, weather and other conditions with their own table entry, which no legal list names.
+		conditions: Object.keys(called).filter(h => h.startsWith('condition:')).length,
+	};
+}
+
+module.exports = { legal, summarize, summarizeHandlers };

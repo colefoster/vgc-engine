@@ -16,6 +16,9 @@ function loadRow(id) {
 	return {
 		...row, psFormat: format, dex, rules, gen: dex.gen, speciesClause,
 		champions: dex.currentMod.startsWith('champions'),
+		// National Dex allows what later games left out; the validator says which of it.
+		natdex: rules.has('natdexmod'),
+		allows: x => x.exists && (!x.isNonstandard || (rules.has('natdexmod') && !['CAP', 'Custom', 'Future'].includes(x.isNonstandard))),
 		itemClause: rules.has('itemclause'),
 		doubles: format.gameType === 'doubles',
 		// A format that sets every level to 50 gets sets at 50, as players send them.

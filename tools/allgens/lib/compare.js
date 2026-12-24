@@ -1,7 +1,11 @@
-// Compares what two simulators wrote for the same writes: every log line, request and error, and the end record.
+// Compares what two simulators wrote for the same writes: every message, in order, after the same write. The first
+// difference is named by its log line, request, error or end record where it is in one.
 // |t:| timestamps are the only value normalized.
 'use strict';
+const { createHash } = require('crypto');
 
+// A message as it goes over the wire: Showdown closes one that has no line break at its end.
+const message = raw => norm(raw).replace(/\n$/, '');
 const norm = text => text.replace(/^\|t:\|\d+$/gm, '|t:|');
 
 /**
@@ -25,13 +29,7 @@ function digest(segments) {
 					list.push([list === out.errors ? `${seat} ${line}` : line, write]);
 				}
 			} else if (kind === 'end') {
-				let text = body;
-				try {
-					const { inputLog, ...record } = JSON.parse(body);
-					void inputLog; // the writes, which are the same by construction
-					text = JSON.stringify(record);
-				} catch {}
-				out.end.push([text, write]);
+				out.end.push([body, write]); // with the input log, which each simulator writes in its own words
 			} else {
 				out.other.push([m, write]);
 			}
@@ -85,6 +83,14 @@ function compare(psSegments, engine) {
 		const write = Math.min(a[i] ? a[i][1] : Infinity, b[i] ? b[i][1] : Infinity);
 		if (!first || write < first.write) first = { kind, index: i, write, ps: a[i] ? a[i][0] : null, vgc: b[i] ? b[i][0] : null };
 	}
+	// The same lines can still come in another order, in other messages or after another write.
+	for (let i = 0; !first && i < Math.max(psSegments.length, engine.segments.length); i++) {
+		const [a, b] = [psSegments, engine.segments].map(s => (s[i] || []).map(message));
+		const at = Array.from({ length: Math.max(a.length, b.length) }, (_, k) => k).find(k => a[k] !== b[k]);
+		if (at === undefined) continue;
+		const sorted = list => JSON.stringify([...list].sort());
+		first = { kind: 'stream', how: sorted(a) === sorted(b) ? 'order of messages' : 'messages split or sent after another write', index: at, write: i, ps: a[at] ?? null, vgc: b[at] ?? null };
+	}
 	if (!first && !engine.failure) return null;
 	const res = first ? { ...first } : { kind: 'exit', index: 0, write: engine.failure.write, ps: null, vgc: null };
 	// Where in the game: the turn and the last move, from Showdown's log up to the difference.
@@ -111,10 +117,20 @@ function compare(psSegments, engine) {
 		res.bucket = `${kind}: ${d ? d.path.replace(/\.\d+(?=\.|$)/g, '[]') : res.ps === null ? 'extra' : 'missing'}`;
 		return res;
 	}
+	if (res.kind === 'stream') {
+		const what = m => (m === null ? 'nothing' : m.split('\n').slice(0, m.startsWith('sideupdate') ? 2 : 1).join(' '));
+		res.bucket = `stream: ${res.how} (${what(res.ps)} vs ${what(res.vgc)})`;
+		return res;
+	}
 	const [a, b] = [tag(res.ps), tag(res.vgc)];
 	const about = effect(res.ps) || effect(res.vgc);
 	res.bucket = `${res.kind}: ${a === b ? `${a} differs` : `${a} vs ${b}`}${about ? ` (${noNumbers(about)})` : ''}`;
 	return res;
 }
 
-module.exports = { compare, digest };
+/** A short hash of what one write was answered with, as compare() sees it: scenarios store these instead of the text. */
+function segmentHash(messages) {
+	return createHash('sha1').update(JSON.stringify(messages.map(message))).digest('hex').slice(0, 8);
+}
+
+module.exports = { compare, digest, segmentHash };

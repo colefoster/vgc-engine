@@ -4,8 +4,9 @@ const { BattleStream, Teams } = require('./ps.js');
 const { randomTeam } = require('./team.js');
 const { Rng } = require('./rng.js');
 
-// How often a side does each thing when it can. Moves and targets are uniform otherwise.
-const RATES = { switch: 0.12, ally: 0.12, mega: 0.5, ultra: 0.5, zmove: 0.25, dynamax: 0.2, terastallize: 0.2, trySwitchWhenMaybeTrapped: 0.12 };
+// Games of the 'mechanics' part: how often a side does each thing when it can. Moves and targets are uniform otherwise.
+// Games of the 'uniform' part don't use these.
+const RATES = { switch: 0.12, ally: 0.12, mega: 0.5, ultra: 0.5, zmove: 0.25, dynamax: 0.2, terastallize: 0.2 };
 const FOE = new Set(['normal', 'any', 'adjacentFoe']);
 
 function targetText(target, slot, sides, rng) {
@@ -22,13 +23,52 @@ function targetText(target, slot, sides, rng) {
 	return '';
 }
 
+/** Every target Showdown accepts for the move, as text. */
+function targetTexts(target, slot) {
+	const ally = ` -${(slot ^ 1) + 1}`;
+	if (target === 'adjacentFoe') return [' 1', ' 2'];
+	if (FOE.has(target)) return [' 1', ' 2', ally];
+	if (target === 'adjacentAlly') return [ally];
+	if (target === 'adjacentAllyOrSelf') return [ally, ` -${slot + 1}`];
+	return [''];
+}
+
+/** Everything a slot can legally do, for games of the 'uniform' part. */
+function actions(active, slot, doubles, bench, used, byName) {
+	const out = active.trapped ? [] : bench.map(n => ({ n }));
+	const add = (m, n, event, kind) => {
+		const name = byName && event !== ' zmove' && active.moves[n - 1] === m && m.id ? m.id : n;
+		const target = m.target || (name === n ? '' : 'adjacentFoe');
+		for (const t of doubles ? targetTexts(target, slot) : ['']) out.push({ text: `move ${name}${t}${event}`, kind });
+	};
+	const moves = (list, event, kind) => list.forEach((m, i) => { if (!m.disabled) add(m, i + 1, event, kind); });
+	const max = active.maxMoves && active.maxMoves.maxMoves;
+	moves(max && !active.canDynamax ? max : active.moves, '');
+	for (const [can, event, kind] of [
+		['canUltraBurst', ' ultra', 'ultra'], ['canMegaEvo', ' mega', 'mega'], ['canMegaEvoX', ' megax', 'mega'], ['canMegaEvoY', ' megay', 'mega'],
+		['canDynamax', ' dynamax', 'dynamax'], ['canTerastallize', ' terastallize', 'terastallize'],
+	]) if (active[can] && !used[kind]) moves(event === ' dynamax' && max ? max : active.moves, event, kind);
+	// A Z-Move can be chosen while its base move is disabled (sim/side.ts chooseMove).
+	if (Array.isArray(active.canZMove) && !used.zmove) active.canZMove.forEach((m, i) => { if (m) add(m, i + 1, ' zmove', 'zmove'); });
+	return out;
+}
+
 /** A choice for the request, in the text a client sends. */
-function choose(request, battle, side, rng, byName) {
+function choose(request, battle, side, rng, byName, options = {}) {
+	const { uniform } = options;
+	const rates = options.rates ? { ...RATES, ...options.rates } : RATES;
+	// The moves a targeted game is about, picked nine times in ten.
+	const focused = list => {
+		if (!options.focus) return list;
+		const some = list.filter(m => options.focus.has(toID(m.move)) || options.focus.has(m.id));
+		return some.length && rng.chance(0.9) ? some : list;
+	};
 	const mons = request.side.pokemon;
 	const fainted = p => p.condition.endsWith(' fnt');
 	if (request.teamPreview) {
 		const n = mons.length;
-		const order = rng.shuffle([...Array(n).keys()].map(i => i + 1));
+		let order = rng.shuffle([...Array(n).keys()].map(i => i + 1));
+		if (options.lead) order = [1, ...order.filter(i => i !== 1)];
 		return `team ${order.slice(0, request.maxChosenTeamSize || n).join('')}`;
 	}
 	const taken = new Set();
@@ -52,14 +92,20 @@ function choose(request, battle, side, rng, byName) {
 	return request.active.map((active, slot) => {
 		if (fainted(mons[slot]) || mons[slot].commanding) return 'pass';
 		const options = bench(false);
-		const trapped = active.trapped || (active.maybeTrapped && !rng.chance(RATES.trySwitchWhenMaybeTrapped / RATES.switch));
-		if (options.length && !trapped && rng.chance(RATES.switch)) return switchTo(rng.pick(options));
+		if (uniform) {
+			const all = actions(active, slot, request.active.length > 1, options, used, byName);
+			if (!all.length) return 'move 1';
+			const a = rng.pick(all);
+			if (a.kind) used[a.kind] = true;
+			return a.n ? switchTo(a.n) : a.text;
+		}
+		if (options.length && !active.trapped && rng.chance(rates.switch)) return switchTo(rng.pick(options));
 
-		const once = (kind, can) => can && !used[kind] && rng.chance(RATES[kind]) && (used[kind] = true);
+		const once = (kind, can) => can && !used[kind] && rng.chance(rates[kind]) && (used[kind] = true);
 		if (Array.isArray(active.canZMove) && !used.zmove) {
-			const z = active.canZMove.map((m, i) => (m ? { ...m, n: i + 1 } : null)).filter(m => m && !(active.moves[m.n - 1] || {}).disabled);
+			const z = active.canZMove.map((m, i) => (m ? { ...m, n: i + 1 } : null)).filter(Boolean); // also while the base move is disabled
 			if (z.length && once('zmove', true)) {
-				const m = rng.pick(z);
+				const m = rng.pick(focused(z));
 				return `move ${m.n}${request.active.length > 1 ? targetText(m.target, slot, sides, rng) : ''} zmove`;
 			}
 		}
@@ -74,7 +120,7 @@ function choose(request, battle, side, rng, byName) {
 		if (active.maxMoves && (event === ' dynamax' || !active.canDynamax)) list = active.maxMoves.maxMoves;
 		const usable = list.map((m, i) => ({ ...m, n: i + 1 })).filter(m => !m.disabled);
 		if (!usable.length) return 'move 1';
-		const m = rng.pick(usable);
+		const m = rng.pick(focused(usable));
 		const name = byName && list === active.moves && m.id ? m.id : m.n;
 		// A locked move's request has no target. Showdown then refuses one after a slot number and wants one after a
 		// move id, where it reads the missing target as 'normal' (sim/side.ts chooseMove).
@@ -83,6 +129,7 @@ function choose(request, battle, side, rng, byName) {
 	}).join(', ');
 }
 
+const toID = text => `${text || ''}`.toLowerCase().replace(/[^a-z0-9]+/g, '');
 const count = (table, key) => { if (key) table[key] = (table[key] || 0) + 1; };
 
 /** What the game exercised: read from the battle at every decision, and from the log at the end. */
@@ -131,13 +178,14 @@ class Coverage {
 }
 
 /**
- * One game. key names it: `<row>|<space>|<n>`. Returns { writes, segments, coverage, turns, crash, ... }; segments[i] holds the messages
+ * One game. key names it: `<row>|<space>|<part>|<n>`, with the batch's salt before the number in a final. Returns { writes, segments, coverage, turns, crash, ... }; segments[i] holds the messages
  * answering write i.
- * options.plain (check batches only) leaves out shiny Pokemon and cosmetic formes. crash is Showdown's own exception; its writes are kept so the game can be looked at.
+ * options.uniform plays the 'uniform' part: teams and choices uniform over what is legal. options.stop, asked after every round of choices, ends the game early (scenarios). options.foe holds p2's options when
+ * they differ. options.recorder, a handlers.js Recorder, watches the battle. options.plain (check batches only) leaves out shiny Pokemon and cosmetic formes. crash is Showdown's own exception; its writes are kept so the game can be looked at.
  */
 function playGame(row, pool, key, options = {}) {
 	const rng = new Rng(key);
-	const teams = [randomTeam(row, pool, rng, options), randomTeam(row, pool, rng, options)];
+	const teams = [randomTeam(row, pool, rng, options), randomTeam(row, pool, rng, options.foe || options)];
 	const coverage = new Coverage();
 	const writes = [];
 	const segments = [];
@@ -160,15 +208,16 @@ function playGame(row, pool, key, options = {}) {
 		write(`>player p${i + 1} ${JSON.stringify({ name: `Player ${i + 1}`, team: Teams.pack(team) })}`);
 	}
 	const { battle } = stream;
+	if (options.recorder && battle) options.recorder.watch(battle);
 	const byName = rng.chance(0.3);
 	const errors = {};
-	while (battle && !battle.ended && !crash) {
+	while (battle && !battle.ended && !crash && !(options.stop && options.stop(battle))) {
 		coverage.look(battle);
 		const waiting = battle.sides.filter(s => s.requestState && !s.isChoiceDone() && s.activeRequest && !s.activeRequest.wait);
 		if (!waiting.length) throw new Error(`${key}: nobody can move but the battle goes on`);
 		for (const side of rng.chance(0.5) ? waiting : [...waiting].reverse()) {
 			for (let tries = 0; !battle.ended && !crash; tries++) {
-				const text = tries >= 6 ? 'default' : choose(side.activeRequest, battle, side, rng, byName && tries < 3);
+				const text = tries >= 6 ? 'default' : choose(side.activeRequest, battle, side, rng, byName && tries < 3, side.id === 'p1' ? options : options.foe || options);
 				if (!write(`>${side.id} ${text}`)) break;
 				rejected++;
 				const last = messages.findLast(m => m.includes('\n|error|'));
