@@ -128,7 +128,7 @@ pub fn infernalparade_base_power(b: &mut Battle, a: &Args) -> Val {
 //= 74a14aa9 move:ivycudgel.onPrepareHit
 pub fn ivycudgel_prepare_hit(b: &mut Battle, a: &Args) -> Val {
     let t = b.mt(a);
-    if t != ty::GRASS {
+    if t != ty::GRASS && b.log.is_some() {
         b.attr_last_move(&["[anim] Ivy Cudgel ", ty::NAMES[t as usize]].concat());
     }
     Val::U
