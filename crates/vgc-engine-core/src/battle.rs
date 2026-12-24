@@ -3618,6 +3618,9 @@ impl Battle {
                     if at_floor {
                         continue;
                     }
+                    // boost() caps the drop at the holder's own stage before
+                    // TryBoost (sim/battle.ts boost, getCappedBoost).
+                    let delta = holder_before.map_or(delta, |h| delta.max(-6 - h[idx as usize]));
                     // The bounce runs the source's TryBoost: an ally's Flower Veil
                     // (Grass source) or its side's Mist drops it, with its message,
                     // since Mirror Armor is no move secondary (data/abilities.ts
