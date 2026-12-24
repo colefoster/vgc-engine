@@ -23103,7 +23103,7 @@ self.trigger_emergency_exits();
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
             // skillSwap swaps (and succeeds) even when both have the same ability
             // (Reflect Type's own result is the arm above).
-            "skillswap" if self.status_effect_done => true,
+            "skillswap" | "speedswap" | "powerswap" | "guardswap" | "heartswap" if self.status_effect_done => true,
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // A drop Mirror Armor bounced failed on the target: the user's moved
@@ -30416,6 +30416,8 @@ self.trigger_emergency_exits();
                 if !tgt_alive {
                     return;
                 }
+                // onHit returns nothing: a swap of equal values still worked.
+                self.status_effect_done = true;
                 if move_id == data::move_id::SPEEDSWAP {
                     let user_spe = self
                         .side(actor_side)
