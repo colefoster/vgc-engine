@@ -1,0 +1,42 @@
+{
+  "notes": [
+    "format is the exact formatid sent in >start. Rules after @@@ are Showdown custom rules; Battle reads them (sim/battle.ts, Dex.formats.get(id, true)).",
+    "Every generation row reduces to the rule set of Anything Goes ('Standard AG'): Obtainable, Team Preview (gen 5+), HP Percentage Mod, Cancel Mod, Endless Battle Clause, plus Desync Clause Mod in gen 1, which can't be turned off. No Species, Sleep, Freeze, OHKO, Evasion, Nickname or Dynamax clause and no bans, so every obtainable species, move, ability and item is legal, Ubers and AG included.",
+    "Custom Game formats are not scored: they are debug formats, which add |debug| lines, show exact HP to both sides and skip the validator."
+  ],
+  "rows": [
+    { "id": "gen1singles", "label": "Gen 1 singles", "format": "gen1ubers@@@!Standard,Standard AG" },
+    { "id": "gen2singles", "label": "Gen 2 singles", "format": "gen2ubers@@@!Standard,Standard AG" },
+    { "id": "gen3singles", "label": "Gen 3 singles", "format": "gen3draft@@@!Standard Draft,Standard AG,+Assist" },
+    { "id": "gen4singles", "label": "Gen 4 singles", "format": "gen4anythinggoes" },
+    { "id": "gen5singles", "label": "Gen 5 singles", "format": "gen5ubers@@@!Standard,!Sleep Clause Mod,Standard AG" },
+    { "id": "gen6singles", "label": "Gen 6 singles", "format": "gen6anythinggoes" },
+    { "id": "gen7singles", "label": "Gen 7 singles", "format": "gen7anythinggoes" },
+    { "id": "gen8singles", "label": "Gen 8 singles", "format": "gen8anythinggoes" },
+    { "id": "gen9singles", "label": "Gen 9 singles", "format": "gen9anythinggoes" },
+    { "id": "gen3doubles", "label": "Gen 3 doubles", "format": "gen3doublesou@@@!Sleep Clause Mod,!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Items Clause,!Evasion Moves Clause,+Uber,+Quick Claw,+Soul Dew,+Explosion,+Self-Destruct,+Swagger" },
+    { "id": "gen4doubles", "label": "Gen 4 doubles", "format": "gen4vgc2010@@@!Flat Rules,Standard AG,+Soul Dew" },
+    { "id": "gen5doubles", "label": "Gen 5 doubles", "format": "gen5vgc2013@@@!Flat Rules,Standard AG,+Chatot,+Dark Void,+Sky Drop,+Soul Dew" },
+    { "id": "gen6doubles", "label": "Gen 6 doubles", "format": "gen6battlespotdoubles@@@!Flat Rules,!Min Source Gen,Standard AG,+Soul Dew" },
+    { "id": "gen7doubles", "label": "Gen 7 doubles", "format": "gen7battlespotdoubles@@@!Flat Rules,!Min Source Gen,Standard AG,+Battle Bond" },
+    { "id": "gen8doubles", "label": "Gen 8 doubles", "format": "gen8doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause" },
+    { "id": "gen9doubles", "label": "Gen 9 doubles", "format": "gen9doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause" },
+    { "id": "regmb", "label": "Champions Reg M-B VGC", "format": "gen9championsvgc2026regmb" },
+    { "id": "regmc", "label": "Champions Reg M-C VGC", "format": "gen9championsvgc2026regmc" },
+    { "id": "regmd", "label": "Champions Reg M-D VGC", "format": "gen9championsvgc2026regmd" },
+    { "id": "bssmc", "label": "Champions Reg M-C BSS", "format": "gen9championsbssregmc" },
+    { "id": "bssmd", "label": "Champions Reg M-D BSS", "format": "gen9championsbssregmd" },
+    { "id": "champou", "label": "Champions OU", "format": "gen9championsou" },
+    { "id": "champuu", "label": "Champions UU", "format": "gen9championsuu" },
+    { "id": "champdraft", "label": "Champions Draft", "format": "gen9championsdraft" },
+    { "id": "champnd", "label": "Champions National Dex", "format": "gen9championsnationaldex" },
+    { "id": "champnddraft", "label": "Champions NatDex Draft", "format": "gen9championsnatdexdraft" },
+    { "id": "champdou", "label": "Champions Doubles OU", "format": "gen9championsdoublesou" },
+    { "id": "champ4v4draft", "label": "Champions 4v4 Doubles Draft", "format": "gen9champions4v4doublesdraft" },
+    { "id": "champ4v4uu", "label": "Champions 4v4 Doubles UU", "format": "gen9champions4v4doublesuu" },
+    { "id": "regmdbo3", "label": "Champions Reg M-D VGC Bo3 (check only)", "format": "gen9championsvgc2026regmdbo3", "scoreboard": false },
+    { "id": "regi", "label": "Gen 9 VGC Reg I (check only)", "format": "gen9vgc2025regi", "scoreboard": false },
+    { "id": "gen9du", "label": "Gen 9 Doubles Ubers (check only)", "format": "gen9doublesubers", "scoreboard": false },
+    { "id": "gen9ou", "label": "Gen 9 OU (check only)", "format": "gen9ou", "scoreboard": false }
+  ]
+}
