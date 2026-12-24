@@ -33456,11 +33456,19 @@ self.trigger_emergency_exits();
                     || ability_fails_skill_swap(target_slug)
                     || matches!(target_slug, "flowergift" | "forecast" | "imposter" | "powerofalchemy" | "receiver" | "trace");
                 let mut success = false;
+                let mut shielded = false;
                 if !target_fails {
                     for slot in 0..self.format().active_count() as u8 {
                         let Some(p) = self.side(actor_side).active_mon(slot as usize).filter(|p| p.is_alive()) else { continue };
                         let old_id = current_ability(p);
                         if old_id == target_id || (old_id != u16::MAX && ps_cantsuppress(old_id)) {
+                            continue;
+                        }
+                        // abilityshield onSetAbility: its own line, and setAbility's null
+                        // (data/items.ts), which is not a failure.
+                        if crate::ability::has_ability_shield(p) {
+                            pmon!(self, "-block", actor_side, slot, "|item: Ability Shield");
+                            shielded = true;
                             continue;
                         }
                         if old_id == data::ability_id::ILLUSION {
@@ -33484,7 +33492,9 @@ self.trigger_emergency_exits();
                     }
                 }
                 // NOT_FAIL: the move doesn't count as failed.
-                if !success {
+                if !success && shielded {
+                    self.p_attr("[still]");
+                } else if !success {
                     self.p_try_fail(actor_side, actor_slot);
                 }
             }
