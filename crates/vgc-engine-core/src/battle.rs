@@ -17020,7 +17020,8 @@ self.trigger_emergency_exits();
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         let (types, n) = m.effective_types();
         let names: Vec<&str> = types[..n as usize].iter()
-            .map(|&t| if t == lost { "???" } else { crate::battle_protocol::type_name(t) })
+            // setType refuses Arceus, Silvally and a Terastallized mon; the line shows getTypes().
+            .map(|&t| if t == lost && m.can_set_type() { "???" } else { crate::battle_protocol::type_name(t) })
             .collect();
         let joined = names.join("/");
         pmon!(self, "-start", side, slot, "|typechange|{joined}|[from] move: {mv}");
@@ -19691,25 +19692,11 @@ self.trigger_emergency_exits();
         }
     }
 
-    fn double_shock_self_hit(&mut self, actor_side: SideRef, actor_slot: u8) {
-            // setType(types with Electric -> "???") (data/moves.ts doubleshock).
-            let shown = self.plog().then(|| {
-                self.side(actor_side).active_mon(actor_slot as usize).map(|a| {
-                    let (t, n) = a.effective_types();
-                    // setType refuses a Terastallized mon, whose getTypes()
-                    // is its Tera type (sim/pokemon.ts setType / getTypes).
-                    if a.terastallized {
-                        return t[..n as usize].iter().map(|&x| crate::battle_protocol::type_name(x)).collect::<Vec<_>>().join("/");
-                    }
-                    t[..n as usize].iter().map(|&x| if x == 3 { "???" } else { crate::battle_protocol::type_name(x) }).collect::<Vec<_>>().join("/")
-                })
-            }).flatten();
-            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                a.lose_type(3);
-            }
-            if let Some(types) = shown {
-                pmon!(self, "-start", actor_side, actor_slot, "|typechange|{types}|[from] move: Double Shock");
-            }
+    fn double_shock_self_hit(&mut self, side: SideRef, slot: u8) {
+        self.p_lose_type_line(side, slot, 3, "Double Shock");
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.lose_type(3);
+        }
     }
 
     /// finalgambit damageCallback's `pokemon.faint()`: the user is at 0 HP before the hit's

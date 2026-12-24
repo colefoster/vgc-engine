@@ -1687,6 +1687,9 @@ impl Pokemon {
 
     /// Burn Up / Double Shock's self effect: every `ty` type becomes '???'.
     pub fn lose_type(&mut self, ty: u8) {
+        if !self.can_set_type() {
+            return;
+        }
         let (types, n) = self.effective_types();
         match (n, types) {
             (2, [a, other]) | (2, [other, a]) if a == ty => self.set_type_override(other, None),
