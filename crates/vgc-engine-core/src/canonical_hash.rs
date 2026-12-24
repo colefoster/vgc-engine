@@ -756,6 +756,9 @@ fn key_mon(l: &mut Lanes, p: &Pokemon) {
     w.bool(p.disguise_busted);
     w.bool(p.syrup_triggered);
     w.bool(p.micle_next_move);
+    if p.micle_next_move {
+        w.u8(p.micle_turns);
+    }
     w.bool(p.unburden_active);
     w.bool(p.commanding);
     w.bool(p.commanded);

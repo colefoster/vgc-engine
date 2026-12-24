@@ -372,7 +372,6 @@ const HP_BERRIES: [u64; 16] = id_mask([
     data::item_id::PETAYABERRY,
     data::item_id::APICOTBERRY,
     data::item_id::SALACBERRY,
-    data::item_id::MICLEBERRY,
     data::item_id::LANSATBERRY,
     data::item_id::STARFBERRY,
 ]);
@@ -481,6 +480,45 @@ fn berry_focus_energy(battle: &mut Battle, side: SideRef, slot: u8) {
     let _ = m.volatiles.add(crate::pokemon::Volatile { kind: V::FocusEnergy, turns_remaining: 0, payload: 0 });
     m.crit_stage_volatile = m.crit_stage_volatile.saturating_add(2);
     pmon!(battle, "-start", side, slot, "|move: Focus Energy");
+}
+
+/// Micle Berry's two residual handlers, both without an order, so after every other
+/// one: the volatile's duration (2, counted from the residual after it was eaten)
+/// and the berry's own onResidual, which eats it in a pinch (data/items.ts
+/// micleberry; sim/battle.ts fieldEvent).
+/// <https://bulbapedia.bulbagarden.net/wiki/Micle_Berry>.
+#[inline(never)]
+pub(crate) fn micle_residual(battle: &mut Battle, side: SideRef, slot: u8) {
+    let item_id = data::item_id::MICLEBERRY;
+    let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
+    if m.micle_next_move {
+        m.micle_turns = m.micle_turns.saturating_sub(1);
+        m.micle_next_move = m.micle_turns > 0;
+    }
+    if !m.is_alive() || m.effective_item_id() != item_id || !in_a_pinch(m) || !can_eat_berry(battle, side, item_id) {
+        return;
+    }
+    battle.p_res(255, 8, Some((side, slot)));
+    battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
+    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        m.consume_item();
+        m.micle_next_move = true;
+        m.micle_turns = 2;
+    }
+    after_berry_eaten(battle, side, slot, item_id);
+    maybe_on_item_consumed(battle, side, slot, item_id);
+}
+
+/// The Micle volatile's onSourceAccuracy as the user's move checks accuracy: it
+/// announces itself and goes, sure hits included (data/items.ts micleberry
+/// condition; sim/battle-actions.ts hitStepAccuracy).
+#[inline(never)]
+pub(crate) fn use_up_micle(battle: &mut Battle, side: SideRef, slot: u8) {
+    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+        m.micle_next_move = false;
+        m.micle_turns = 0;
+    }
+    pmon!(battle, "-enditem", side, slot, "|Micle Berry");
 }
 
 fn hp_berries_on_update(
@@ -647,22 +685,6 @@ fn hp_berries_on_update(
     // apply_boosts (Clear Body / Clear Amulet don't block self-boosts).
     // Single use. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Starf_Berry>.
-    // Micle Berry — PS data/items.ts:micleberry (line 4067): onResidual
-    // eats at <=25% HP (Gluttony <=50%, deferred); onEat adds the
-    // `micleberry` volatile, which on the holder's NEXT non-OHKO move
-    // multiplies that move's accuracy by 4915/4096 (×1.2) and removes
-    // itself (`condition.onSourceAccuracy`). We model the volatile as the
-    // `micle_next_move` Copy latch: set it on eat, consume it in the
-    // damage.rs/battle.rs accuracy block on the next move. Deterministic
-    // eat — no RNG; the boost scales an existing accuracy roll.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Micle_Berry>.
-    if item_id == data::item_id::MICLEBERRY && quarter {
-        if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-            m.consume_item();
-            m.micle_next_move = true;
-        }
-        battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
-    }
     // Lansat Berry — PS data/items.ts:lansatberry (line 3248): onUpdate
     // eats at <=25% HP (Gluttony <=50%, deferred); onEat adds the
     // `focusenergy` volatile (+2 crit stage).
@@ -1101,6 +1123,7 @@ pub(crate) fn eat_effect(
     if berry_id == data::item_id::MICLEBERRY {
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.micle_next_move = true;
+            m.micle_turns = 2;
         }
         return;
     }

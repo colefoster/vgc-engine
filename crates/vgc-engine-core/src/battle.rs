@@ -178,6 +178,7 @@ pub(crate) mod rf {
     pub const ITEM28: u8 = 30;
     pub const ABIL29: u8 = 31;
     pub const ITEM29: u8 = 32;
+    pub const MICLE: u8 = 33;
 }
 
 /// `ps-rng` only, transient: the residual's per-mon handlers in the order
@@ -5358,6 +5359,7 @@ self.trigger_emergency_exits();
                     if ti < 8 && self.ps_twoturn_release[side as usize] & (1 << ti) != 0 {
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
+                    if m.micle_next_move { push(&mut h, (NONE, 0, spe, 2), 0, pos, m.micle_turns <= 1); }
                     // A priorityChargeCallback volatile (duration 1).
                     if ti < 8 && self.ps_charge_volatile[side as usize] & (1 << ti) != 0 {
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
@@ -5377,7 +5379,7 @@ self.trigger_emergency_exits();
                     data::item_id::LEFTOVERS | data::item_id::BLACKSLUDGE => Some((5, 4, rf::ITEM5)),
                     data::item_id::FLAMEORB | data::item_id::TOXICORB | data::item_id::STICKYBARB => Some((28, 3, rf::ITEM28)),
                     data::item_id::EJECTPACK | data::item_id::MIRRORHERB | data::item_id::WHITEHERB => Some((29, 8, rf::ITEM29)),
-                    data::item_id::MICLEBERRY => Some((NONE, 8, 0)),
+                    data::item_id::MICLEBERRY => Some((NONE, 8, rf::MICLE)),
                     _ => None,
                 };
                 if let Some((o, sub, fam)) = item { push(&mut h, (o, 0, spe, sub), fam, pos, false); }
@@ -19442,14 +19444,11 @@ self.trigger_emergency_exits();
             damaging,
             pending_kind,
         );
+        if acc_comp.consumed_micle && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.micle_next_move) {
+            self.p_tag(crate::protocol::step::ACCURACY, tside, tslot);
+            crate::item::use_up_micle(self, actor_side, actor_slot);
+        }
         if let Some(eff_acc) = acc_comp.threshold {
-            if acc_comp.consumed_micle {
-                if let Some(a) =
-                    self.side_mut(actor_side).active_mon_mut(actor_slot as usize)
-                {
-                    a.micle_next_move = false;
-                }
-            }
             // `damage_only` synth path forcing hook: skip the RNG
             // draw and pin the hit/miss outcome.
             let missed = match self.force_accuracy_hit {
@@ -22776,9 +22775,7 @@ self.trigger_emergency_exits();
                     acc = t;
                 }
                 if comp.consumed_micle {
-                    if let Some(a) = self.side_mut(us).active_mon_mut(usl as usize) {
-                        a.micle_next_move = false;
-                    }
+                    crate::item::use_up_micle(self, us, usl);
                 }
             }
         }
@@ -25652,7 +25649,7 @@ self.trigger_emergency_exits();
         const FAMS29: [u8; 2] = [rf::ABIL29, rf::ITEM29];
         let few = self.res_group_few(&FAMS29, |m, fam| match fam {
             rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH),
-            _ => m.item_id == data::item_id::WHITEHERB,
+            _ => m.item_id == data::item_id::WHITEHERB || m.item_id == data::item_id::MICLEBERRY || m.micle_next_move,
         });
         let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS29));
         for &(fam, side, slot) in &group[..g] {
@@ -25666,6 +25663,14 @@ self.trigger_emergency_exits();
             } else {
                 // whiteherb onResidual, order 29 (data/items.ts whiteherb).
                 crate::item::try_consume_white_herb(self, side, slot);
+            }
+        }
+        if g > 0 {
+            let (order, k) = self.res_order(rf::MICLE);
+            for &(side, slot) in &order[..k] {
+                if self.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::MICLEBERRY || m.micle_next_move) {
+                    crate::item::micle_residual(self, side, slot);
+                }
             }
         }
         }

@@ -1151,6 +1151,9 @@ pub struct Pokemon {
     /// move (in the accuracy block). Reset to `false` on switch-out
     /// alongside the other single-turn volatiles.
     pub micle_next_move: bool,
+    /// Residuals left before that volatile ends unused (its `duration: 2`).
+    #[serde(default)]
+    pub micle_turns: u8,
     /// Unburden (PS `data/abilities.ts:unburden`) — `true` once this mon's
     /// held item has been used up or taken away. While set AND the mon is
     /// currently itemless, `order::effective_speed` doubles its Speed
@@ -1431,6 +1434,7 @@ impl Pokemon {
             disguise_busted: false,
             syrup_triggered: false,
             micle_next_move: false,
+            micle_turns: 0,
             unburden_active: false,
             commanding: false,
             commanded: false,

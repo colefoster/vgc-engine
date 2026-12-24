@@ -304,6 +304,13 @@ impl Battle {
                 if let Some((o, sub)) = item {
                     push(&mut e, (o as i64, 0, spe, sub as i64), mon(o, sub), false, skip);
                 }
+                // Micle Berry's onResidual has no order (data/items.ts micleberry).
+                if m.item_id == vgc_engine_data::item_id::MICLEBERRY {
+                    push(&mut e, (NONE, 0, spe, 8), mon(255, 8), false, skip);
+                }
+                if m.micle_next_move && !skip {
+                    push(&mut e, (NONE, 0, spe, 2), mon(255, 2), m.micle_turns <= 1, false);
+                }
                 // Slot conditions (Wish 4, Future Sight 3; subOrder 3) end
                 // by duration when they land; never skipped.
                 if let Some(f) = self.future_pending[side as usize][slot as usize] {

@@ -142,13 +142,13 @@ pub(crate) fn effective_accuracy_at(
                 && crate::damage::move_makes_contact(m, attacker))));
 
     if base_acc == 255 || protect_blocked {
-        return AccuracyComputation { threshold: None, consumed_micle: false };
+        return AccuracyComputation { threshold: None, consumed_micle: attacker.micle_next_move && !protect_blocked && !later_hit };
     }
     // data/moves.ts lockon condition onSourceAccuracy.
     if attacker.volatiles.get(crate::pokemon::VolatileKind::LockOn)
         .is_some_and(|v| battle.lock_on_target_is(v.payload, tside, tslot))
     {
-        return AccuracyComputation { threshold: None, consumed_micle: false };
+        return AccuracyComputation { threshold: None, consumed_micle: attacker.micle_next_move && !later_hit };
     }
 
     let attacker_breaks_mold = matches!(
