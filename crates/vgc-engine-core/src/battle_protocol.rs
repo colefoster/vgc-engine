@@ -914,6 +914,7 @@ impl Battle {
             .enumerate()
             .filter(|(i, m)| !(m.fainted && logged & (1 << (bit_base + *i as u16)) != 0))
             .count()
+            + self.side(s).conditions.revive_waits as usize
     }
 
     /// PS `checkWin` by the faints already printed (`pokemonLeft`):

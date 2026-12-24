@@ -53,6 +53,11 @@ fn identity_order() -> [u8; 6] {
 /// add reflect/lightscreen/auroraveil/spikes/stickyweb here.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SideConditions {
+    /// A Revival Blessing's mon comes back after this residual: the side has it left
+    /// (pokemonLeft, sim/battle.ts runAction 'revivalblessing') while `fainted` keeps it
+    /// off the field. Off between steps.
+    #[serde(skip)]
+    pub(crate) revive_waits: bool,
     /// Tailwind: doubles speed of all mons on this side. PS duration 4
     /// (counted at end of step — so Tailwind used on turn N is active
     /// for turns N, N+1, N+2, N+3, gone end of N+3).
@@ -271,7 +276,7 @@ impl Side {
         if self.active.iter().any(|&i| self.team.get(i as usize).is_some_and(|m| m.is_alive())) {
             return false;
         }
-        self.team.iter().all(|m| !m.is_alive())
+        !self.conditions.revive_waits && self.team.iter().all(|m| !m.is_alive())
     }
 
     /// Cumulative count of this side's Pokémon that have fainted so far

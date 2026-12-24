@@ -25012,6 +25012,7 @@ self.trigger_emergency_exits();
             m.fainted = true;
             m.current_hp = 0;
             self.revive_waiting |= 1 << (side as u8 * 2 + sl.min(1) as u8);
+            self.side_mut(side).conditions.revive_waits = true;
             return;
         }
         if let Some(l) = self.protocol.log_mut() {
@@ -25038,6 +25039,7 @@ self.trigger_emergency_exits();
     fn run_waiting_revives(&mut self) {
         let waiting = std::mem::take(&mut self.revive_waiting);
         for side in [SideRef::P1, SideRef::P2] {
+            self.side_mut(side).conditions.revive_waits = false;
             for slot in 0..2u8 {
                 if waiting & (1 << (side as u8 * 2 + slot)) == 0 {
                     continue;
