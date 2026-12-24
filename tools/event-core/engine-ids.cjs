@@ -2,6 +2,8 @@
 // Ids that Showdown's engine code names itself ('blunderpolicy' in hitStepAccuracy): no handler, so --todo can't see them.
 // Lists those of gens 1-8 that the event core never names; exits 1 if there are any not explained below.
 //   node tools/event-core/engine-ids.cjs [--all]        --all also lists the explained ones
+//   node tools/event-core/engine-ids.cjs --write        writes every id to crates/vgc-engine-event/tests/engine-ids.txt,
+//                                                       which `cargo test` checks without Showdown
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -22,19 +24,23 @@ const words = new Set([...rust.matchAll(/"([^"\n]*)"/g)].map(m => m[1].toLowerCa
 const SIM = ['battle', 'battle-actions', 'battle-queue', 'field', 'pokemon', 'side'].map(f => `sim/${f}.ts`);
 const files = [...SIM, ...[1, 2, 3, 4].map(g => `data/mods/gen${g}/scripts.ts`)];
 const gens = [1, 2, 3, 4, 5, 6, 7, 8].map(g => Dex.mod(`gen${g}`));
-const missing = new Map();
+const all = new Map(); // id -> [kind, places]
 for (const f of files) {
 	fs.readFileSync(path.join(PS, f), 'utf8').split('\n').forEach((l, i) => {
 		const code = l.replace(/^\s*(\/\/|\*).*/, '').replace(/\s\/\/ .*/, '');
 		for (const [, a, b] of code.matchAll(/'([a-z0-9]+)'|volatiles\.([a-z]+)/g)) {
 			const id = a || b;
-			if (named.has(id) || words.has(id)) continue;
 			const mine = /gen(\d)/.exec(f);
 			const kind = ['moves', 'items', 'abilities', 'conditions'].find(k => gens.some(d => (!mine || d.gen <= +mine[1]) && Object.prototype.hasOwnProperty.call(d.data[k === 'moves' ? 'Moves' : k === 'items' ? 'Items' : k === 'abilities' ? 'Abilities' : 'Conditions'], id) && !['Future', 'CAP', 'LGPE'].includes(d[k].get(id).isNonstandard) && (d[k].get(id).gen || 0) <= d.gen));
-			if (kind) missing.set(id, [...(missing.get(id) || [kind]), `${f}:${i + 1}`]);
+			if (kind) all.set(id, [...(all.get(id) || [kind]), `${f}:${i + 1}`]);
 		}
 	});
 }
+if (process.argv.includes('--write')) {
+	const l = [...all].filter(([id]) => !FINE[id]).sort(([a], [b]) => (a < b ? -1 : 1)).map(([id, [kind, at]]) => `${id} ${kind} ${at}`);
+	fs.writeFileSync(path.join(ROOT, 'crates/vgc-engine-event/tests/engine-ids.txt'), `# Ids Showdown's engine code names, their kind and first place. Written by tools/event-core/engine-ids.cjs --write.\n${l.join('\n')}\n`);
+}
+const missing = [...all].filter(([id]) => !named.has(id) && !words.has(id));
 let bad = 0;
 for (const [id, [kind, ...at]] of missing) {
 	if (!FINE[id]) bad++;
