@@ -137,4 +137,14 @@ game(2, "Berserk Gene's 256 turns", [mon('Shuckle', ['Rest', 'Withdraw', 'Defens
 game(2, 'Swagger on an Attack of 999', [mon('Kingler', ['Swords Dance', 'Rest'])], [mon('Umbreon', ['Swagger', 'Moonlight'])],
 	[...times(2, ['move swordsdance', 'move moonlight']), ...times(4, ['move rest', 'move swagger'])], [/([^\n]*Swagger\|p1a[^]*?-miss\|p2a[^]*?){4}/]);
 
+game(1, 'Substitute at exactly a quarter faints its user', [mon('Alakazam', ['Substitute', 'Recover'], { ivs: { hp: 14, atk: 0, def: 30, spa: 30, spd: 30, spe: 30 }, evs: { ...FULL, hp: 232 } }), mon('Tauros', ['Body Slam'])], [mon('Tauros', ['Body Slam', 'Hyper Beam'])],
+	times(5, ['move substitute', 'move bodyslam']), [/Alakazam\|Substitute\|p1a[^\n]*\n([^\n]*\n){1,8}\|-damage\|p1a: Alakazam\|0 fnt\n/], { illegal: true });
+game(1, 'confusion ends a trapping lock', [mon('Dragonite', ['Wrap', 'Agility'])], [mon('Lapras', ['Confuse Ray', 'Mist'])], times(60, ['move wrap', 'move confuseray']),
+	[/(Dragonite\|Wrap\|p2a: Lapras\n((?!\|turn\|)[^])*-damage\|p2a((?!\|turn\|)[^])*\|turn\|\d+\n((?!\|turn\|)[^])*-damage\|p1a: Dragonite\|[^\n]*confusion((?!\|turn\|)[^])*\|turn\|\d+\n((?!\|turn\|)[^])*Dragonite\|Wrap\|p2a: Lapras\n[^]*){2}/], { seeds: 3000 });
+game(1, "Metronome's extra PP wraps on the slot under Transform", [mon('Mew', ['Transform', 'Pound']), mon('Chansey', ['Soft-Boiled'])], [mon('Clefable', ['Minimize', 'Metronome'])],
+	[['move transform', 'move minimize'], ...times(5, ['move metronome', 'move minimize']), ['switch 2', 'move minimize'], ['switch 2', 'move minimize'], ['move transform', 'move minimize'], ...times(4, ['move metronome', 'move minimize']), ['switch 2', 'move minimize'], ['switch 2', 'move minimize'], ['move pound', 'move minimize']],
+	[/"id":"pound","pp":0/], { seeds: 3000 });
+game(2, 'Outrage behind Safeguard', [mon('Dragonite', ['Outrage', 'Safeguard'])], [mon('Blissey', ['Soft-Boiled'])], [['move safeguard', 'move 1'], ...times(5, ['move outrage', 'move 1'])], ['Safeguard', '|Outrage|']);
+game(2, 'Conversion 2 after Hidden Power', [mon('Porygon2', ['Conversion 2', 'Recover'])], [mon('Skarmory', ['Hidden Power', 'Rest'], { ivs: { atk: 26 } })], times(6, ['move conversion2', 'move hiddenpower']), [/(Hidden Power[^]*typechange[^]*){4}/], { illegal: true });
+
 module.exports = cases;
