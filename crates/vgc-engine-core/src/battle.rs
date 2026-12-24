@@ -9495,6 +9495,15 @@ self.trigger_emergency_exits();
         self.eject_pack_due &= !(1 << seat);
         self.gas_ended &= !(1 << seat);
         self.ps_damaged_by[seat] = 0;
+        // A Chilly Reception / Counter volatile leaves with its mon, dragged back in
+        // the same turn or not (sim/pokemon.ts clearVolatile).
+        #[cfg(feature = "ps-rng")]
+        if self.ps_charge_volatile[side as usize] != 0 {
+            let i = self.side(side).active.get(actor_slot as usize).copied().unwrap_or(255);
+            if i < 8 {
+                self.ps_charge_volatile[side as usize] &= !(1 << i);
+            }
+        }
         let champions = self.champions;
         // PS fires the leaving mon's `onSwitchOut` BEFORE the active
         // slot is swapped — the hook reads the outgoing mon's current
