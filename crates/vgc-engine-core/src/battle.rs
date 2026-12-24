@@ -8927,6 +8927,7 @@ self.trigger_emergency_exits();
                 base.ability_id = mega_ability;
                 base.stats = m.stats;
                 m.transform_base = Some(base);
+                m.sync_can_mega_evolve();
             }
             m.set_permanent_ability(mega_ability);
             // formeChange -> setSpecies -> setType(species.types, true) drops a
