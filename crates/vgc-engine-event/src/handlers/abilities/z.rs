@@ -48,3 +48,19 @@ pub fn zenmode_end(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 2b116522 ability:zerotohero.onSwitchOut
+pub fn zerotohero_switch_out(b: &mut Battle, a: &Args) -> Val {
+    if b.base_base(a.target) == sp::PALAFIN && b.p(a.target).species != sp::PALAFINHERO {
+        b.forme_change(a.target, sp::PALAFINHERO, b.effect, true, "");
+        b.pm(a.target).hero_shown = false;
+    }
+    Val::U
+}
+//= d1136b0b ability:zerotohero.onSwitchIn
+pub fn zerotohero_switch_in(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).species == sp::PALAFINHERO && b.base_base(a.target) == sp::PALAFIN && !b.p(a.target).hero_shown {
+        add!(b, "|-activate|{}|ability: Zero to Hero", b.nm(a.target));
+        b.pm(a.target).hero_shown = true;
+    }
+    Val::U
+}

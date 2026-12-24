@@ -91,3 +91,38 @@ pub fn hydration_weather_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn hypercutter_try_boost(b: &mut Battle, a: &Args) -> Val {
     stat_guard(b, a, Some(ATK), false, "Hyper Cutter")
 }
+//= 816a8c52 ability:hadronengine.onStart
+pub fn hadronengine_start(b: &mut Battle, a: &Args) -> Val {
+    if !b.set_terrain(cn::ELECTRICTERRAIN, NONE, Fx::NONE).truthy() && b.is_terrain(cn::ELECTRICTERRAIN) {
+        add!(b, "|-activate|{}|ability: Hadron Engine", b.nm(a.target));
+    }
+    Val::U
+}
+//= 793d1464 ability:hadronengine.onModifySpA
+pub fn hadronengine_modify_sp_a(b: &mut Battle, _: &Args) -> Val {
+    if b.is_terrain(cn::ELECTRICTERRAIN) { b.chain_modify(5461.0, 4096.0) } else { Val::U }
+}
+//= 3d1a38fe ability:healer.onResidual
+pub fn healer_residual_champions(b: &mut Battle, a: &Args) -> Val {
+    for q in b.allies(b.p(a.target).side, false) {
+        if q != a.target && b.p(q).status != 0 && b.random_chance(1.0, 2) {
+            add!(b, "|-activate|{}|ability: Healer", b.nm(a.target));
+            b.cure_status(q, false);
+        }
+    }
+    Val::U
+}
+//= 8c447bed ability:heatproof.onSourceModifyAtk
+//= b875fc77 ability:heatproof.onSourceModifySpA
+pub fn heatproof_modify(b: &mut Battle, a: &Args) -> Val {
+    of_type(b, a, ty::FIRE, 0.5, 1.0)
+}
+//= 0e84a507 ability:hospitality.onStart
+pub fn hospitality_start(b: &mut Battle, a: &Args) -> Val {
+    for q in b.allies(b.p(a.target).side, false) {
+        if q != a.target {
+            b.heal(b.base_maxhp(q) / 4.0, q, a.target, Fx::NONE);
+        }
+    }
+    Val::U
+}

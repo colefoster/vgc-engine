@@ -260,3 +260,10 @@ pub fn flashfire_start(b: &mut Battle, a: &Args) -> Val {
 fn flowerveil_line(b: &mut Battle, a: &Args) {
     add!(b, "|-block|{}|ability: Flower Veil|[of] {}", b.nm(a.target), b.nm(b.st().target));
 }
+//= db5c4687 ability:firemane.onModifyAtk
+//= 17f20643 ability:firemane.onModifySpA
+//= 5938233f condition:flashfire.onModifyAtk
+//= 0918c936 condition:flashfire.onModifySpA
+pub fn firemane_modify(b: &mut Battle, a: &Args) -> Val {
+    of_type(b, a, ty::FIRE, 1.5, 1.0)
+}

@@ -1,6 +1,7 @@
 //! Handlers on abilities, and on their conditions: C.
 
 use super::super::prelude::*;
+use crate::dex::pre;
 
 //= 60e7b35e ability:cutecharm.onDamagingHit
 pub fn cutecharm_damaging_hit(b: &mut Battle, a: &Args) -> Val {
@@ -152,6 +153,70 @@ pub fn cursedbody_damaging_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn cutecharm_damaging_hit_g3(b: &mut Battle, a: &Args) -> Val {
     if touched(b, a) && b.random_chance(1.0, 3) {
         b.add_volatile(a.source, cn::ATTRACT, a.target, Fx::NONE);
+    }
+    Val::U
+}
+//= 34ad095b ability:commander.onAnySwitchIn
+//= a4603095 ability:commander.onStart
+//= cf6155df ability:commander.onUpdate
+/// Doubles only.
+pub fn commander_update(b: &mut Battle, _: &Args) -> Val {
+    if b.per_half > 1 {
+        b.stop("not ported: ability:commander.onUpdate (doubles)");
+    }
+    Val::U
+}
+//= 90ab0773 ability:costar.onStart
+/// Copies an ally: doubles only.
+pub fn costar_start(b: &mut Battle, _: &Args) -> Val {
+    if b.per_half > 1 {
+        b.stop("not ported: ability:costar.onStart (doubles)");
+    }
+    Val::U
+}
+/// Competitive and Defiant from gen 9 on.
+pub fn foe_drop(b: &mut Battle, a: &Args, stat: usize) -> Val {
+    if is_poke(a.source) && !b.is_ally(a.target, a.source) && matches!(a.relay, Val::B(x) if x.iter().any(|e| e.1 < 0)) {
+        b.boost(Boosts::of(&[(stat, 2)]), a.target, a.target, Fx::NONE, false, true);
+    }
+    Val::U
+}
+//= 88c8db5e ability:competitive.onAfterEachBoost
+pub fn competitive_after_each_boost_g9(b: &mut Battle, a: &Args) -> Val {
+    foe_drop(b, a, SPA)
+}
+//= b4732dc0 ability:cudchew.onEatItem
+/// `mv`: `effectState.berry`; `d[0]`: `counter`.
+pub fn cudchew_eat_item(b: &mut Battle, a: &Args) -> Val {
+    let Val::E(i) = a.relay else { return Val::U };
+    if i.kind() == Kind::Item && b.dex.items[i.id() as usize].is_berry && a.fx.e != Eff::mv(mv::BUGBITE) && a.fx.e != Eff::mv(mv::PLUCK) {
+        let last = b.queue.list().is_empty();
+        let s = b.stm();
+        s.mv = i.id();
+        s.d[0] = if last { 1 } else { 2 };
+    }
+    Val::U
+}
+//= d633f24f ability:cudchew.onResidual
+pub fn cudchew_residual(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.st().mv == 0 || b.p(p).hp == 0 {
+        return Val::U;
+    }
+    b.stm().d[0] -= 1;
+    if b.st().d[0] <= 0 {
+        let e = Eff::it(b.st().mv);
+        add!(b, "|-activate|{}|ability: Cud Chew", b.nm(p));
+        add!(b, "|-enditem|{}|{}|[eat]", b.nm(p), b.name(e));
+        if b.single(ev::EAT, pre::ON, e, StRef::default(), p, NONE, Fx::NONE, Val::U).truthy() {
+            b.run_event(ev::EAT_ITEM, p, NONE, Fx::NONE, Val::E(e));
+        }
+        if b.dex.eff(e).has(ev::EAT, pre::ON) {
+            b.pm(p).ate_berry = true;
+        }
+        let s = b.stm();
+        s.mv = 0;
+        s.d[0] = 0;
     }
     Val::U
 }

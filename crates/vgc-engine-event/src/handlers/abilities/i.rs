@@ -277,3 +277,15 @@ pub fn ironbarbs_damaging_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn ironfist_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).flag(mf::PUNCH) { b.chain_modify(4915.0, 4096.0) } else { Val::U }
 }
+//= 45cd956c ability:intrepidsword.onStart
+pub fn intrepidsword_start(b: &mut Battle, a: &Args) -> Val {
+    if !b.p(a.target).sword_boost {
+        b.pm(a.target).sword_boost = true;
+        raise(b, ATK);
+    }
+    Val::U
+}
+//= f6a7ff92 ability:illuminate.onTryBoost
+pub fn illuminate_try_boost(b: &mut Battle, a: &Args) -> Val {
+    stat_guard(b, a, Some(ACC), false, "Illuminate")
+}

@@ -1,6 +1,7 @@
 //! Handlers on abilities, and on their conditions: T.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= cadc4b99 ability:technician.onBasePower
 pub fn technician_base_power(b: &mut Battle, a: &Args) -> Val {
@@ -164,4 +165,71 @@ pub fn truant_residual_g3(b: &mut Battle, a: &Args) -> Val {
 //= 7145b952 ability:truant.onSwitchIn
 pub fn truant_switch_in_g3(b: &mut Battle, a: &Args) -> Val {
     set_truant_turn(b, a.target, b.turn != 0)
+}
+//= 5a1fa749 ability:tabletsofruin.onStart
+pub fn tabletsofruin_start(b: &mut Battle, a: &Args) -> Val {
+    ruin_start(b, a)
+}
+//= ee063fad ability:tabletsofruin.onAnyModifyAtk
+pub fn tabletsofruin_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    ruin(b, a, 0, false)
+}
+//= f1c367f3 ability:teraformzero.onAfterTerastallization
+pub fn teraformzero_after_terastallization(b: &mut Battle, a: &Args) -> Val {
+    needs_tera(b, a)
+}
+//= f14e0420 ability:terashift.onSwitchIn
+pub fn terashift_switch_in(b: &mut Battle, a: &Args) -> Val {
+    if b.base_base(a.target) == sp::TERAPAGOS && b.p(a.target).species != sp::TERAPAGOSTERASTAL {
+        add!(b, "|-activate|{}|ability: Tera Shift", b.nm(a.target));
+        b.forme_change(a.target, sp::TERAPAGOSTERASTAL, b.effect, true, "");
+    }
+    Val::U
+}
+//= 850892cd ability:toxicboost.onBasePower
+pub fn toxicboost_base_power_champions(b: &mut Battle, a: &Args) -> Val {
+    if matches!(b.p(a.target).status, cn::PSN | cn::TOX) && b.mc(a) == Cat::Physical { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= 32fd9fcb ability:toxicchain.onSourceDamagingHit
+pub fn toxicchain_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_ability(a.target, ab::SHIELDDUST) && !b.has_item(a.target, it::COVERTCLOAK) && b.random_chance(3.0, 10) {
+        b.try_set_status(a.target, cn::TOX, a.source, Fx::NONE);
+    }
+    Val::U
+}
+//= cb765cca ability:thermalexchange.onDamagingHit
+pub fn thermalexchange_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.mt(a) == ty::FIRE { raise(b, ATK) } else { Val::U }
+}
+//= 14eabf88 ability:thermalexchange.onUpdate
+pub fn thermalexchange_update(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).status == cn::BRN {
+        add!(b, "|-activate|{}|ability: Thermal Exchange", b.nm(a.target));
+        b.cure_status(a.target, false);
+    }
+    Val::U
+}
+//= a69ba499 ability:thermalexchange.onSetStatus
+pub fn thermalexchange_set_status(b: &mut Battle, a: &Args) -> Val {
+    if a.relay != Val::E(Eff::cn(cn::BRN)) {
+        return Val::U;
+    }
+    if gives_status(b, a) {
+        add!(b, "|-immune|{}|[from] ability: Thermal Exchange", b.nm(a.target));
+    }
+    Val::F
+}
+//= fd9408ee ability:toxicdebris.onDamagingHit
+pub fn toxicdebris_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    let side = b.p(a.target).side ^ 1;
+    if b.mc(a) == Cat::Physical && b.sides[side as usize].conds.get(cn::TOXICSPIKES).is_none_or(|s| s.d[0] < 2) {
+        add!(b, "|-activate|{}|ability: Toxic Debris", b.nm(a.target));
+        b.add_side_condition(side, cn::TOXICSPIKES, a.target, Fx::NONE);
+    }
+    Val::U
+}
+//= 8e4c4cf9 ability:transistor.onModifyAtk
+//= 29d6e875 ability:transistor.onModifySpA
+pub fn transistor_modify(b: &mut Battle, a: &Args) -> Val {
+    of_type(b, a, ty::ELECTRIC, 5325.0, 4096.0)
 }

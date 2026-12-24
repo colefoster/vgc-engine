@@ -130,3 +130,15 @@ pub fn roughskin_damaging_hit_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn roughskin_damaging_hit_g3(b: &mut Battle, a: &Args) -> Val {
     rough(b, a, 16.0)
 }
+//= 0fbdddcf ability:regenerator.onSwitchOut
+pub fn regenerator_switch_out_champions(b: &mut Battle, a: &Args) -> Val {
+    if b.heal_hp(a.target, b.base_maxhp(a.target) / 3.0).is_some_and(|n| n != 0) {
+        b.add_hp("|-heal", a.target, "|[from] ability: Regenerator|[silent]");
+    }
+    Val::U
+}
+//= 6e4c33a2 ability:rockypayload.onModifyAtk
+//= d22ec2ac ability:rockypayload.onModifySpA
+pub fn rockypayload_modify(b: &mut Battle, a: &Args) -> Val {
+    of_type(b, a, ty::ROCK, 1.5, 1.0)
+}

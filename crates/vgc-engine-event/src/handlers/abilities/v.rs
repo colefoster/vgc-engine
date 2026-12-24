@@ -30,3 +30,11 @@ pub fn vitalspirit_try_add_volatile(b: &mut Battle, a: &Args) -> Val {
 pub fn voltabsorb_try_hit_g3(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).id == mv::THUNDERWAVE { Val::U } else { absorb(b, a, ty::ELECTRIC) }
 }
+//= 9c8c22ef ability:vesselofruin.onStart
+pub fn vesselofruin_start(b: &mut Battle, a: &Args) -> Val {
+    ruin_start(b, a)
+}
+//= 528436ff ability:vesselofruin.onAnyModifySpA
+pub fn vesselofruin_modify_sp_a(b: &mut Battle, a: &Args) -> Val {
+    ruin(b, a, 2, false)
+}
