@@ -2,6 +2,8 @@
 // The recorded games that `cargo test -p vgc-engine-event --test gate` replays: a few per row, as Showdown played them.
 //
 //   node tools/event-core/gate.cjs --record [ROW,...] [--vgc target/debug/vgc]   picks games and writes tests/gate/*.txt
+//        [--tries 24] [--keep 4] [--out DIR]                                   more games, e.g. for GATE_DIR (tests/allocations.rs)
+//   node tools/event-core/gate.cjs --add NAME FILE                              adds a hand-made game (a write per line) to hand.txt
 //   node tools/event-core/gate.cjs --show 'KEY'                                  Showdown's output for a recorded game
 //
 // The teams come from the row's whole pool, less what still lacks a handler (ported.cjs), so most games reach the end.
@@ -25,11 +27,11 @@ const { runEngine } = require(`${LIB}/engine.js`);
 process.argv.push('--all-mechanics');
 const { filter } = require('./ported.cjs');
 process.argv.pop();
-const DIR = path.join(__dirname, '../../crates/vgc-engine-event/tests/gate');
 const arg = process.argv.slice(2);
 const val = (k, d) => (arg.includes(k) ? arg[arg.indexOf(k) + 1] : d);
+const DIR = path.resolve(val('--out', path.join(__dirname, '../../crates/vgc-engine-event/tests/gate')));
 const ROWS = [1, 2, 3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}singles`, ...(g > 2 ? [`gen${g}doubles`] : [])]);
-const [TRIES, KEEP] = [24, 4];
+const [TRIES, KEEP] = [+val('--tries', 24), +val('--keep', 4)];
 
 const text = messages => messages.join('\n\n').replace(/^\|t:\|\d+$/gm, '|t:|').replace(/\n+$/, '');
 function fnv(s) {
@@ -38,22 +40,28 @@ function fnv(s) {
 	return (h >>> 0).toString(16).padStart(8, '0');
 }
 const pools = new Map();
+/** Showdown's answers to some writes, up to the end of the game. */
+function answers(all) {
+	const { BattleStream } = require(process.env.PS_DIST);
+	const [writes, segments] = [[], []];
+	const s = new BattleStream({ keepAlive: true });
+	s.push = m => segments[segments.length - 1].push(m);
+	for (const w of all) {
+		writes.push(w);
+		segments.push([]);
+		s.write(w);
+		if (segments[segments.length - 1].some(m => m.startsWith('end\n'))) break;
+	}
+	return { writes, segments };
+}
 /** A recorded game again, from its writes: the pool it came from grows. */
 async function recorded(key) {
-	const { BattleStream } = require(process.env.PS_DIST);
 	const lines = fs.readFileSync(path.join(DIR, `${key.split('|')[0]}.txt`), 'utf8').split('\n');
 	const at = lines.findIndex(l => l.startsWith(`# ${key} `));
 	if (at < 0) throw new Error(`${key} is not recorded`);
-	const [writes, segments] = [[], []];
-	let out = [];
-	const s = new BattleStream({ keepAlive: true });
-	s.push = m => out.push(m);
-	for (let i = at + 1; lines[i] && !lines[i].startsWith('# '); i++) {
-		writes.push(JSON.parse(lines[i].slice(9)));
-		segments.push(out = []);
-		s.write(writes[writes.length - 1]);
-	}
-	return { writes, segments };
+	const writes = [];
+	for (let i = at + 1; lines[i] && !lines[i].startsWith('# '); i++) writes.push(JSON.parse(lines[i].slice(9)));
+	return answers(writes);
 }
 async function game(key) {
 	const [row, kind, n] = key.split('|');
@@ -70,7 +78,15 @@ async function game(key) {
 		g.segments.forEach((s, i) => console.log(`---- write ${i}: ${g.writes[i]}\n${text(s)}`));
 		return;
 	}
-	if (!arg.includes('--record')) throw new Error('--record or --show');
+	if (arg.includes('--add')) {
+		const [name, file] = arg.slice(arg.indexOf('--add') + 1);
+		const { writes, segments } = answers(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean));
+		const bad = segments.flat().find(m => m.includes('|error|'));
+		if (bad) throw new Error(bad);
+		fs.appendFileSync(path.join(DIR, 'hand.txt'), `# hand|${name} ${writes.length}/${writes.length}\n${writes.map((w, i) => `${fnv(text(segments[i]))} ${JSON.stringify(w)}\n`).join('')}`);
+		return;
+	}
+	if (!arg.includes('--record')) throw new Error('--record, --add or --show');
 	const vgc = [path.resolve(val('--vgc', 'target/debug/vgc')), 'sim'];
 	const only = val('--record');
 	fs.mkdirSync(DIR, { recursive: true });
