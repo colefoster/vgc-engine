@@ -3651,6 +3651,32 @@ impl Battle {
         if self.res_gas_down() {
             self.res_gas_end();
         }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && self.in_residual {
+            self.ps_res_suppressor_ends();
+        }
+    }
+
+    /// `ps-rng` only: the End sort of a Cloud Nine or Air Lock holder that a residual handler took
+    /// down comes with that handler's faintMessages (sim/battle.ts fieldEvent).
+    #[cfg(feature = "ps-rng")]
+    fn ps_res_suppressor_ends(&mut self) {
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let bit = 1u8 << (side as usize * 2 + slot);
+                if self.ps_suppressor_copy_down & (bit | bit << 4) == 0
+                    && self.ps_action_live & bit != 0
+                    && self.side(side).active_mon(slot).is_some_and(|m| {
+                        !m.is_alive() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                    })
+                {
+                    let saved = std::mem::replace(&mut self.ps_action_live, bit);
+                    self.ps_hit_loop_faint_ends();
+                    self.ps_action_live = saved;
+                    self.ps_suppressor_copy_down |= bit << 4;
+                }
+            }
+        }
     }
 
     /// Receiver / Power of Alchemy — PS data/abilities.ts:3787 receiver,
@@ -3851,7 +3877,8 @@ impl Battle {
                     if self.side(side).active_mon(slot as usize).is_some_and(|m| {
                         (m.transform_base.is_some() || m.ability_override != u16::MAX)
                             && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
-                    }) {
+                    }) && self.ps_suppressor_copy_down & bit << 4 == 0
+                    {
                         self.ps_suppressor_copy_down |= bit;
                     }
                     #[cfg(feature = "ps-rng")]
