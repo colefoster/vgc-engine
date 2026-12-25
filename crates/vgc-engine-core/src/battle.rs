@@ -2899,7 +2899,12 @@ impl Battle {
             return;
         }
         let n = self.format().active_count();
-        for side in [SideRef::P1, SideRef::P2] {
+        // The faint queue's order: a spread move takes the user's own side first, an exploding
+        // user at its head (sim/pokemon.ts getMoveTargets, sim/battle-actions.ts tryMoveHit).
+        let user_first = n > 1
+            && self.moves().get(self.last_move_any as usize).is_some_and(|m| matches!(m.target, 5 | 6))
+            && matches!(self.after_move_user, Some((SideRef::P2, ..)));
+        for side in if user_first { [SideRef::P2, SideRef::P1] } else { [SideRef::P1, SideRef::P2] } {
             for slot in 0..n {
                 let idx = self.side(side).active[slot];
                 let Some(bit) = 1u8.checked_shl(idx as u32) else { continue };
