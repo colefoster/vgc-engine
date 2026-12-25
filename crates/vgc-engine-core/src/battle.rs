@@ -516,7 +516,8 @@ pub struct Battle {
     #[serde(skip)]
     spread_downed: u8,
     /// Intimidate is still going round the foes: a White Herb its user needs after a Mirror
-    /// Armor waits (data/items.ts whiteherb onAnySwitchIn).
+    /// Armor waits (data/items.ts whiteherb onAnySwitchIn). So does one between a lone
+    /// newcomer's ability and its item.
     #[serde(skip)]
     pub(crate) herbs_wait: bool,
     /// Innards Out damage by target slot, held until a spread drain has healed its user.
@@ -2042,6 +2043,9 @@ impl Battle {
     /// which re-checks the side's Commander pair at its own priority.
     fn ability_switch_in(&mut self, side: SideRef, slot: u8) {
         let defer = std::mem::replace(&mut self.defer_commander, true);
+        // White Herb's onAnySwitchIn (-2) comes after the newcomer's item too: `item::on_switch_in` runs it.
+        let herb = |m: &Pokemon| m.item_id == data::item_id::WHITEHERB;
+        self.herbs_wait = !self.defer_white_herb && (self.p1.any_active(herb) || self.p2.any_active(herb));
         crate::ability::on_switch_in(self, side, slot);
         self.defer_commander = defer;
     }
@@ -27127,7 +27131,7 @@ self.trigger_emergency_exits();
 
     /// White Herb's onAnySwitchIn / onAnyAfterMove for each holder on the field,
     /// fastest first (data/items.ts whiteherb).
-    fn white_herb_any_switch_in(&mut self) {
+    pub(crate) fn white_herb_any_switch_in(&mut self) {
         let mut holders = [(SideRef::P1, 0u8, 0i64); 4];
         let mut k = 0;
         for sd in [SideRef::P1, SideRef::P2] {

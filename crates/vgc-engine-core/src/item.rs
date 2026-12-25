@@ -1820,6 +1820,9 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Room Service — PS `onStart`: consume for -1 Spe if Trick Room is
     // already active when the holder switches in.
     try_consume_room_service(battle, side, slot);
+    if std::mem::take(&mut battle.herbs_wait) {
+        battle.white_herb_any_switch_in();
+    }
     // Commander's onAnySwitchIn and White Herb's, both priority -2, after the
     // priority -1 seeds and Room Service (data/abilities.ts commander: having an
     // onAnySwitchIn, its onStart is no SwitchIn handler, sim/battle.ts getCallback).
