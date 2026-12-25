@@ -10967,7 +10967,7 @@ self.trigger_emergency_exits();
                 m.is_alive()
                     && m.effective_ability_id() == data::ability_id::FLOWERGIFT
                     && m.species().slug.starts_with("cherrim")
-                    && mold_user.is_none_or(|u| u == (side, s as u8))
+                    && mold_user.is_none_or(|u| u == (side, s as u8) || !m.ability_broken(true))
             })
         })
     }
@@ -14205,6 +14205,8 @@ self.trigger_emergency_exits();
                 _ => continue,
             };
             // Ability Shield keeps a target's own ability up (sim/battle.ts suppressingAbility).
+            // A partner's abilities answer for themselves.
+            let user_breaks_mold = attacker_breaks_mold;
             let attacker_breaks_mold = defender.ability_broken(attacker_breaks_mold);
             had_live_target = true;
             n_live += 1;
@@ -15754,7 +15756,7 @@ self.trigger_emergency_exits();
             if defender.effective_item_id() == data::item_id::ASSAULTVEST && !reads_def {
                 def_chain = crate::damage::chain_modify(def_chain, 3, 2);
             }
-            if !reads_def && !attacker_breaks_mold && self.flower_gift_boosts(tside, tslot, None) {
+            if !reads_def && self.flower_gift_boosts(tside, tslot, user_breaks_mold.then_some((actor_side, actor_slot))) {
                 def_chain = crate::damage::chain_modify(def_chain, 3, 2);
             }
             // Eviolite — PS `data/items.ts:eviolite` `onModifyDef` /
@@ -15920,7 +15922,6 @@ self.trigger_emergency_exits();
             // multiplier, so precomputing here cannot shift the draw order.
             // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Friend_Guard_(Ability)>.
             let defender_friend_guarded = is_doubles
-                && !attacker_breaks_mold
                 && {
                     let n = self.format().active_count() as u8;
                     let mut guarded = false;
@@ -15934,6 +15935,7 @@ self.trigger_emergency_exits();
                             if (ally.is_alive() || hit_by_this_spread)
                                 && ally.effective_ability_id()
                                     == data::ability_id::FRIENDGUARD
+                                && ((tside, s) == (actor_side, actor_slot) || !ally.ability_broken(user_breaks_mold))
                             {
                                 guarded = true;
                                 break;
