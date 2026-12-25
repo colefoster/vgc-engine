@@ -515,6 +515,10 @@ pub struct Battle {
     /// every target's damage before any secondary (sim/battle-actions.ts spreadMoveHit).
     #[serde(skip)]
     spread_downed: u8,
+    /// Intimidate is still going round the foes: a White Herb its user needs after a Mirror
+    /// Armor waits (data/items.ts whiteherb onAnySwitchIn).
+    #[serde(skip)]
+    pub(crate) herbs_wait: bool,
     /// Innards Out damage by target slot, held until a spread drain has healed its user.
     #[serde(skip)]
     innards_late: [u16; 4],
@@ -1515,6 +1519,7 @@ impl Battle {
             grass_before_protean: None,
             curse_called_at_self: false,
             spread_downed: 0,
+            herbs_wait: false,
             innards_late: [0; 4],
             user_up_after_loop: false,
             enigma_status_before: None,

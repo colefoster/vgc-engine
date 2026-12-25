@@ -797,6 +797,7 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
     let opp = side.opposing();
     let n = battle.format().active_count() as u8;
     let mut announced = false;
+    let herbs_wait = std::mem::replace(&mut battle.herbs_wait, true);
     for s in 0..n {
         let target_ability = match battle.side(opp).active_mon(s as usize) {
             Some(m) if m.is_alive() => m.effective_ability_id(),
@@ -910,7 +911,9 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
             battle.apply_boosts(opp, s, &[(4, 1)], opp, s);
         }
     }
+    battle.herbs_wait = herbs_wait;
     white_herbs_after_ability(battle, opp);
+    white_herbs_after_ability(battle, side);
 }
 
 /// White Herb's onAnySwitchIn for the foes of the ability that just lowered them,

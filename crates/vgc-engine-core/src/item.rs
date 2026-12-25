@@ -2238,7 +2238,7 @@ pub(crate) fn try_consume_white_herb(battle: &mut Battle, side: SideRef, slot: u
 }
 
 fn try_consume_white_herb_inner(battle: &mut Battle, side: SideRef, slot: u8) {
-    if battle.white_herb_deferred() {
+    if battle.herbs_wait || battle.white_herb_deferred() {
         return;
     }
     try_consume_white_herb_now(battle, side, slot);
