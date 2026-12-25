@@ -30512,6 +30512,10 @@ impl Battle {
             }
         }
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::LUMBERRY) {
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_try_eat_ties(side, slot);
+            }
             crate::item::eat_cure_berry(self, side, slot);
         }
     }
