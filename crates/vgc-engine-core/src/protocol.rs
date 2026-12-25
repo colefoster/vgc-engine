@@ -373,6 +373,8 @@ pub struct ProtocolLog {
     pub(crate) faint_prefix: Vec<(u8, u8, String)>,
     /// A faint another's onFaint causes: (holder, the mon it takes down, line).
     pub(crate) faint_chain: Vec<((u8, u8), (u8, u8), String)>,
+    /// The mons whose `|faint|` is still to print in the running faintMessages.
+    pub(crate) faint_rest: Vec<(u8, u8)>,
     /// Magic Room's setter, named again at its end.
     pub(crate) magic_room_source: String,
     /// That source as (side, team index), when this log saw the move.
@@ -670,6 +672,7 @@ impl ProtocolLog {
             loop_ended: false,
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),
+            faint_rest: Vec::new(),
             magic_room_source: String::new(),
             magic_room_holder: None,
             status_ctx: None,

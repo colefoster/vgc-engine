@@ -710,6 +710,9 @@ impl Battle {
         };
         let (a, b) = (line(first), line(other));
         let Some(l) = self.protocol.log() else { return false };
+        if l.faint_rest.contains(&(other.0 as u8, self.side(other.0).active.get(other.1 as usize).copied().unwrap_or(255))) {
+            return true;
+        }
         // Newest first: the window's lines, then the printed ones, back to the turn's start.
         let win = l.window.as_deref().into_iter().flat_map(|w| {
             w.entries.iter().rev().filter_map(|(_, e)| match e {
@@ -874,7 +877,7 @@ impl Battle {
             return;
         }
         let mut last = None;
-        for &(s, idx) in &queue {
+        for (at, &(s, idx)) in queue.iter().enumerate() {
             let side = if s == 0 { SideRef::P1 } else { SideRef::P2 };
             let pre: Vec<String> = match self.protocol.log_mut() {
                 Some(l) => {
@@ -904,7 +907,13 @@ impl Battle {
             if let Some(slot) = self.side(side).active.iter().position(|&a| a == idx).filter(|&s| s < self.format().active_count()) {
                 // The last KO's End comes before the win: no later sweep runs it.
                 if self.p1.is_defeated() || self.p2.is_defeated() {
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.faint_rest = queue[at + 1..].to_vec();
+                    }
                     self.last_gas_end(side, slot as u8);
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.faint_rest.clear();
+                    }
                     // So does Cloud Nine and Air Lock's: the weather is back
                     // (data/abilities.ts airlock onEnd).
                     if self.side(side).active_mon(slot).is_some_and(|m| {

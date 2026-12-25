@@ -693,7 +693,13 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
     let n = battle.format().active_count() as u8;
     for s in [SideRef::P1, SideRef::P2] {
         for sl in 0..n {
-            if (s, sl) != (side, slot) && battle.side(s).active_mon(sl as usize).is_some_and(neutralizing_gas_holder) {
+            // One behind it in the faint queue isn't `fainted` yet, and its gas goes on till then.
+            let queued = |m: &crate::pokemon::Pokemon| {
+                faint && !m.is_alive() && current_ability(m) == data::ability_id::NEUTRALIZINGGAS
+                    && m.transform_base.is_none() && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+                    && battle.p_faints_after((side, slot), (s, sl))
+            };
+            if (s, sl) != (side, slot) && battle.side(s).active_mon(sl as usize).is_some_and(|m| neutralizing_gas_holder(m) || queued(m)) {
                 return 0;
             }
         }
