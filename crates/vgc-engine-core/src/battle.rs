@@ -10339,6 +10339,11 @@ impl Battle {
             if self.side(side).active.get(actor_slot as usize).copied() != leaving[i] {
                 continue;
             }
+            // Nor does a Tatsugiri switch once a Dondozo came in beside it
+            // (data/abilities.ts commander onUpdate, queue.cancelAction).
+            if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.commanding) {
+                continue;
+            }
             let opp_choices = match side {
                 SideRef::P1 => p2_choices,
                 SideRef::P2 => p1_choices,
