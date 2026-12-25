@@ -14,10 +14,13 @@ const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const { finalsOf, unfit } = require('./lib/finals.js');
+const { check: checkListed, GAMES, prove } = require('./lib/listed.js');
 const ledger = require('./lib/ledger.js');
+const missed = require('./lib/missed.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
 const { seal, unseal } = require('./lib/seal.js');
+const { watchPasses } = require('./lib/unrepeated.js');
 const { toolVersion } = require('./lib/version.js');
 const { gameOptions } = require('./lib/play.js');
 const { wanted } = require('./lib/want.js');
@@ -60,11 +63,16 @@ const HELP = `node tools/allgens/allgens.js <command>
                                              docs/accuracy/never/<row>.json, as scoring a batch does
   clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
-  scenarios mine [SETS] [--only TARGETS | --scripted] [--budget N] [--jobs N] [--where mac|unraid]
+  scenarios mine [SETS] [--only TARGETS | --scripted | --twins] [--budget N] [--jobs N] [--where mac|unraid]
                                              find and record scenarios for every move, ability and handler
   scenarios gate [SETS] [--engine DIR] [--match TEXT] [--update]
                                              run them on an engine (lib/gate.js does it without Showdown)
   scenarios report                           rewrite docs/accuracy/SCENARIOS.md
+  repeat BATCH... [--where mac|unraid] [--jobs N]
+                                             play the coverage pass of scored finals again and name the games that differ from
+                                             the first pass; changes no score
+  listed [--games N] [--jobs N]              play every name of listed.json against a blank stand-in, and keep the counts
+                                             in docs/accuracy/stand-ins.json. A name that makes a difference can't be listed
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
   selfcheck [ROWS] [--games N] [--only TEXT] prove the comparer: Showdown against itself, and planted faults
@@ -119,11 +127,26 @@ function run(command, args, options) {
 	return r.status;
 }
 
+/** Whether this runs under a lockf that someone put in front: waiting for the same lock again would never end. */
+function underLock() {
+	for (let pid = process.ppid; pid > 1;) {
+		const [, parent, command] = spawnSync('ps', ['-o', 'ppid=,command=', '-p', `${pid}`], { encoding: 'utf8' }).stdout.match(/^\s*(\d+) (.*)/) || [];
+		if (!parent) return false;
+		if (/^(\S*\/)?lockf\b.*sp_heavy\.lock/.test(command)) return true;
+		pid = +parent;
+	}
+	return false;
+}
+
 /** A long job on this Mac waits its turn: Cole's bot must be fine, and the lock keeps heavy jobs one at a time. */
 function heavy(needed) {
 	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin') return;
 	const check = [path.join(os.homedir(), 'Dev/headquarters/bin/harvest'), path.join(os.homedir(), 'Dev/headquarters/operations/harvest/bin/harvest')].find(f => fs.existsSync(f));
 	if (check && run(check, ['bot-check'], { stdio: ['ignore', 'ignore', 'inherit'] })) throw new Error('bot-check says no heavy jobs on this Mac now');
+	if (underLock()) { // the lock is held already
+		if (os.getPriority() < 10) os.setPriority(10); // as nice does
+		return;
+	}
 	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
 }
 
@@ -339,6 +362,29 @@ const commands = {
 		for (const id of argv.slice(1)) await runBatch(ledger.batches().find(x => x.batch === id), vgc, jobs);
 	},
 
+	/** Plays the coverage pass of scored finals again, and says which games differ from the first pass. Changes no score. */
+	async repeat() {
+		const [where, inside, jobs] = [flag('where', 'mac'), flag('vgc'), +flag('jobs', 4)];
+		const ids = argv.slice(1);
+		const finals = ids.map(id => ledger.batches().find(b => b.batch === id && b.space === 'final' && b.scored) || (() => { throw new Error(`${id} is no scored final`); })());
+		if (where === 'unraid' && !inside) {
+			onUnraid({ rows: finals.map(b => b.row), engine: null, jobs, get: ids.map(id => `.cache/allgens/batches/${id}-repeat`), args: ['repeat', ...ids] });
+		} else {
+			heavy(!inside);
+			for (const b of finals) await runGames({ row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: null, dir: batchDir(`${b.batch}-repeat`), jobs, options: { part: b.part, handlers: true, lines: true, coverageOnly: true, seal: b.salt } });
+		}
+		if (inside) return;
+		for (const b of finals) {
+			// The cache is pruned; a copy of the first pass may be kept next to the ledger.
+			const first = [batchDir(b.batch), path.join(path.dirname(ledger.file()), 'repeat', b.batch)].find(d => fs.existsSync(path.join(d, 'results.sealed')));
+			if (!first) throw new Error(`the results of ${b.batch} are not here any more`);
+			const was = new Map(readResults(first, b.salt).map(x => [x.n, x]));
+			const other = readResults(batchDir(`${b.batch}-repeat`), b.salt).filter(x => !x.sha || x.sha !== was.get(x.n).sha);
+			console.log(`${b.batch}: ${other.length} of ${b.count} games differ from the first pass`);
+			for (const x of other) console.log(`  game ${x.n}: turns ${was.get(x.n).turns} and ${x.turns}, writes ${was.get(x.n).writes} and ${x.writes}${x.showdownCrash ? `, Showdown crashed: ${x.showdownCrash}` : ''}${x.toolError ? `, ${x.toolError}` : ''}`);
+		}
+	},
+
 	triage() {
 		const id = argv[1];
 		const limit = +flag('limit', 25);
@@ -428,7 +474,7 @@ const commands = {
 	},
 
 	async scenarios() {
-		const { mine, report, script } = require('./lib/scenarios.js');
+		const { mine, report, script, twins } = require('./lib/scenarios.js');
 		const { fileOf, recorded } = require('./lib/gate.js');
 		const what = argv[1];
 		const jobs = +flag('jobs', 6);
@@ -439,6 +485,11 @@ const commands = {
 			if (unknown) throw new Error(`no scenario set ${unknown}; sets: ${Object.keys(SETS).join(', ')}`);
 			if (has('scripted')) {
 				sets.forEach(script);
+				return;
+			}
+			if (has('twins')) {
+				heavy(true);
+				for (const set of sets) await twins(set, { jobs });
 				return;
 			}
 			if (where === 'unraid' && !inside) {
@@ -458,6 +509,14 @@ const commands = {
 			if (status) process.exitCode = status;
 		} else if (what === 'report') report();
 		else throw new Error('scenarios mine, gate or report');
+	},
+
+	async listed() {
+		heavy(true);
+		await prove({ jobs: +flag('jobs', 6), games: +flag('games', GAMES) });
+		const wrong = checkListed();
+		console.log(wrong.length ? wrong.join('\n') : 'every listed name is proven');
+		if (wrong.length) process.exitCode = 1;
 	},
 
 	async scenario() {
@@ -512,27 +571,39 @@ function showdownSegments(writes) {
 }
 
 /**
- * { batch, game }: a game that the last final of this part missed and that matches on this engine, if there is one. It is
- * the saved game, not one drawn again: another version of the tool or pool would draw another.
+ * { batch, game }: a game that the last final of this part missed, that its engine still misses and that matches on this
+ * engine, if there is one. It is the saved game, not one drawn again: another version of the tool or pool would draw another.
  */
 async function fixedMiss(row, part, engine, where) {
 	const last = finalsOf(ledger.batches(), row, part).at(-1);
-	if (!last || !last.scored || last.state === 'passed' || !(last.missed || []).length) return null;
-	let here = engine;
-	if (where !== 'mac') {
-		const name = `${engine.commit.slice(0, 12)}-${process.platform}`;
-		if (!fs.existsSync(path.join(ENGINES, name, 'engine.json'))) throw new Error(`${last.batch} missed games that are replayed here first, and there is no build of ${engine.commit.slice(0, 12)} for this machine: \`build\` it (${name})`);
-		here = findEngine(name, 'mac');
+	if (!last || !last.scored || last.state === 'passed' || last.reopened) return null;
+	const games = missed.usable(ledger.file(), last);
+	if (!games.length) return null;
+	const build = commit => {
+		const name = `${commit.slice(0, 12)}-${process.platform}`;
+		if (!fs.existsSync(path.join(ENGINES, name, 'engine.json'))) throw new Error(`${last.batch} missed games that are replayed here first, and there is no build of ${commit.slice(0, 12)} for this machine: \`build\` it (${name})`);
+		return findEngine(name, 'mac');
+	};
+	const here = where === 'mac' ? engine : build(engine.commit);
+	const before = build(last.engine);
+	for (const [e, commit] of [[here, engine.commit], [before, last.engine]]) {
+		const no = e.commit === commit ? unfit({ engine: e, dex: DEX, toolDirty: false }) : `it is a build of ${e.commit}`;
+		if (no) throw new Error(`${e.dir}: ${no}`);
 	}
-	const no = here.commit === engine.commit ? unfit({ engine: here, dex: DEX, toolDirty: false }) : `it is a build of ${here.commit}`;
-	if (no) throw new Error(`${here.dir}: ${no}`);
 	const { runEngine } = require('./lib/engine.js');
 	const { compare } = require('./lib/compare.js');
-	for (const game of last.missed) {
-		const file = path.join(finalMisses(last.batch), `${game}.json.gz.sealed`);
-		const { writes, showdown } = JSON.parse(zlib.gunzipSync(unseal(fs.readFileSync(file), last.salt)));
-		// Says nothing about the other games: their causes stay sealed.
-		if (!compare(showdown, await runEngine(writes, [path.join(here.dir, 'vgc'), 'sim']))) return { batch: last.batch, game };
+	// Says nothing about the games: their causes stay sealed.
+	const play = async (saved, e) => {
+		const answer = await runEngine(saved.writes, [path.join(e.dir, 'vgc'), 'sim']);
+		return missed.still(saved, answer, compare(saved.showdown, answer));
+	};
+	for (const game of games) {
+		const saved = missed.read(ledger.file(), last, game);
+		if (await play(saved, here) !== 'gone') continue;
+		const then = await play(saved, before);
+		if (then === 'misses') return { batch: last.batch, game };
+		if (then === 'gone') ledger.gone(last.batch, [game]); // It went away by itself, so it says nothing about a fix.
+		else console.error(`${last.batch}: the engine that failed broke down in another way than it did in the final, so this game shows no fix`);
 	}
 	return null;
 }
@@ -594,8 +665,10 @@ function misses(id, giveUp) {
 async function runBatch(b, vgc, jobs) {
 	if (!b.part) throw new Error(`${b.batch} is from before games had parts`);
 	const game = { row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: { part: b.part } };
+	const seen = watchPasses(game.dir);
 	try {
-		const s = await (b.space === 'final' ? runFinal(game, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true, lines: true } }));
+		const s = await (b.space === 'final' ? runFinal({ ...game, onWorker: seen.watch }, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true, lines: true } }));
+		if (b.space === 'final') seen.write(b.salt);
 		if (b.space === 'final') await playAgain(b, vgc).catch(e => console.error(`${b.batch}: its timeouts could not be played again: ${e.message}`));
 		if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
 	} catch (e) {
@@ -635,24 +708,21 @@ async function playOpened(opened, engine, where, jobs) {
 	prune();
 }
 
-/** Where a final's missed games are kept. */
-const finalMisses = id => path.join(path.dirname(ledger.file()), 'finals', id);
 /**
- * Which games a final missed, not why: a later final has to show that one of them is fixed. They are kept, still sealed,
- * next to the ledger, because the cache is pruned and other worktrees may play that final. Left out is what can't show a
+ * Keeps the games that a final missed, for a later one to show that one of them is fixed. Left out is what can't show a
  * fix: Showdown's own crashes, and timeouts and errors of this tool that did not come back (playAgain).
  */
 function keepMissed(b) {
-	const again = path.join(batchDir(b.batch), 'again.json');
-	const back = fs.existsSync(again) ? readJson(again) : [];
-	const sure = readResults(batchDir(b.batch), b.salt).filter(r => r.identical === false && !r.showdownCrash && (!passing(r) || back.includes(r.n)));
-	const from = n => path.join(batchDir(b.batch), 'misses', `${n}.json.gz.sealed`);
-	const missed = sure.map(r => r.n).filter(n => fs.existsSync(from(n))).slice(0, 50);
-	for (const n of missed) {
-		fs.mkdirSync(finalMisses(b.batch), { recursive: true });
-		fs.copyFileSync(from(n), path.join(finalMisses(b.batch), path.basename(from(n))));
+	try {
+		const again = path.join(batchDir(b.batch), 'again.json');
+		const back = fs.existsSync(again) ? readJson(again) : [];
+		const sure = readResults(batchDir(b.batch), b.salt).filter(r => r.identical === false && !r.showdownCrash && (!passing(r) || back.includes(r.n)));
+		return missed.keep(ledger.file(), b.batch, batchDir(b.batch), sure.map(r => r.n));
+	} catch (e) {
+		// The score stands whatever happens here.
+		console.error(`${b.batch}: its missed games were not kept: ${e.message}`);
+		return { missed: [], keepError: e.message };
 	}
-	return missed;
 }
 /** A miss that may go away by itself. */
 const passing = r => !!r.toolError || !!(r.failure && r.failure.kind === 'timeout');
@@ -665,20 +735,17 @@ async function playAgain(b, vgc) {
 	const { playGame } = require('./lib/play.js');
 	const row = loadRow(b.row);
 	const pool = prepare(row, loadPool(row));
-	const back = [];
-	// An engine that hangs does so in many games; a few of them are enough.
-	for (const { n } of doubtful.slice(0, 200)) {
-		if (back.length === 10) break;
+	const back = await missed.again(doubtful.map(r => r.n), async n => {
 		const key = `${ledger.prefix(b)}${n}`;
 		const game = playGame(row, pool, key, gameOptions(row, pool, { part: b.part }));
-		if (game.crash) continue;
+		if (game.crash) return false;
 		const engine = await runEngine(game.writes, [vgc, 'sim']);
 		const diff = compare(game.segments, engine);
-		if (!diff) continue;
-		back.push(n);
+		if (!diff) return false;
 		const text = zlib.gzipSync(JSON.stringify({ key, diff, writes: game.writes, showdown: game.segments, engine: engine.segments, failure: engine.failure }));
 		fs.writeFileSync(path.join(batchDir(b.batch), 'misses', `${n}.json.gz.sealed`), seal(text, b.salt));
-	}
+		return true;
+	});
 	fs.writeFileSync(path.join(batchDir(b.batch), 'again.json'), JSON.stringify(back));
 }
 
@@ -688,9 +755,10 @@ function score(b) {
 	const coverage = Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, [c.exercised, c.legal]]));
 	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors } = s;
 	// A final batch's causes stay out of the ledger: reading them would make it a development batch.
+	const other = path.join(batchDir(b.batch), 'unrepeated.json');
+	const unrepeated = fs.existsSync(other) ? readJson(other).slice(0, 100) : undefined;
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
-	const missed = b.space === 'final' ? keepMissed(b) : undefined;
-	ledger.scored(b.batch, { games, identical, missed, showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
+	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors, unrepeated });
 	writeNever(b, kinds);
 	recordLines(b.row, b.batch);
 	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
@@ -741,7 +809,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 			loadPool(loadRow(row));
 			sync(poolFile(loadRow(row)), `.cache/allgens/${path.basename(poolFile(loadRow(row)))}`);
 		}
-		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', ['run-opened', 'probe'].includes(args[0]) ? '3' : '2', '--minutes', '600', '--wait', '60',
+		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', ['run-opened', 'probe', 'repeat'].includes(args[0]) ? '3' : '2', '--minutes', '600', '--wait', '60',
 			'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...(process.env.ALLGENS_NEED ? ['--env', `ALLGENS_NEED=${process.env.ALLGENS_NEED}`] : []),
 			...get.flatMap(g => ['--get', g]), '--', 'node', 'tools/allgens/allgens.js', ...args, '--vgc', '/w/vgc', '--jobs', String(jobs)]);
 		let back = 0;

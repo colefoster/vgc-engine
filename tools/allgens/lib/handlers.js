@@ -86,6 +86,8 @@ class Recorder {
 	wrap(fn, name) {
 		const original = originals.get(fn) || fn;
 		const rec = this;
+		// It did something because of an ally. A move also asks for its allies when it then fails or only helps its user.
+		const asksAllies = /^ability:/.test(name) && /\b(adjacentAllies|allies)\(/.test(`${original}`);
 		const wrapper = function (...args) {
 			rec.called[name] = (rec.called[name] || 0) + 1;
 			const before = rec.state();
@@ -97,7 +99,7 @@ class Recorder {
 			const result = original.apply(this, args);
 			if (result !== undefined || rec.state() !== before || args.some((a, i) => passed[i] !== null && passed[i] !== (a.effectType === 'Move' ? moveText(a) : JSON.stringify(a)))) {
 				rec.acted[name] = (rec.acted[name] || 0) + 1;
-				if (ally && (/RedirectTarget$/.test(name) || args.includes(ally.p) || rec.partner(holder)?.state !== ally.state)) rec.hit(`${name.split('.')[0]}.(ally)`);
+				if (ally && (asksAllies || /RedirectTarget$/.test(name) || args.includes(ally.p) || rec.partner(holder)?.state !== ally.state)) rec.hit(`${name.split('.')[0]}.(ally)`);
 			}
 			if (TYPED[name] && args[1].ability === TYPED[name] && rec.typeMatters(args[1], result[0])) rec.hit(`ability:${TYPED[name]}.(typed)`);
 			return result;
@@ -152,9 +154,10 @@ class Recorder {
 		const { useMove } = battle.actions;
 		battle.actions.useMove = function (move, pokemon, ...rest) {
 			const at = battle.log.length;
+			const user = `${pokemon}`; // it has no position any more once it fainted
 			const result = useMove.call(this, move, pokemon, ...rest);
 			// The log has the name it was used by: a Z-Move or Max Move, not the move it is based on.
-			const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === `${pokemon}`);
+			const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === user);
 			const { id } = battle.dex.moves.get(line ? line.split('|')[3] : move);
 			rec.hit(`move:${id}.(used)`);
 			// Some moves that work still return false or null (Future Sight in the older generations, Nature Power), as a
@@ -164,7 +167,7 @@ class Recorder {
 			const worked = result || lines.includes('|-nothing') || !failed && lines.some(l => /^\|(-|move\|)/.test(l));
 			if (worked) rec.hit(`move:${id}.(worked)`);
 			if (worked && rec.doubles && line) {
-				const own = `${pokemon}`.slice(0, 3);
+				const own = user.slice(0, 3);
 				const touched = new Set([line.split('|')[4], ...lines.filter(l => /^\|-\w+\|/.test(l)).map(l => l.split('|')[2])].map(x => `${x}`.slice(0, 3)).filter(x => /^p\d[ab]$/.test(x) && x !== own));
 				const ally = [...touched].some(x => x[1] === own[1]);
 				const foes = [...touched].filter(x => x[1] !== own[1]).length;

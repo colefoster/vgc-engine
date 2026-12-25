@@ -30,7 +30,7 @@ const git = (...a) => spawnSync('git', ['-C', REPO, ...a], { encoding: 'utf8', m
 const clean = sha => `${sha}`.replace('-dirty', '');
 const repo = {
 	/** b has everything a has. */
-	contains: (b, a) => git('merge-base', '--is-ancestor', clean(a), clean(b)).status === 0,
+	contains: (b, a) => clean(a) === clean(b) || git('merge-base', '--is-ancestor', clean(a), clean(b)).status === 0,
 	/** Whether the engine's code differs between two commits. */
 	changed: (a, b) => {
 		const r = git('diff', '--name-status', '--no-renames', clean(a), clean(b), '--', 'crates');
@@ -77,15 +77,20 @@ function mayOpen(all, b, git = repo) {
 	if (!git.contains(b.engine, last.engine) || !git.changed(last.engine, b.engine)) return `${last.batch} is ${last.state}: the next final needs a newer engine commit that changes the engine's code, not only comments or tests`;
 	const { fixes } = b;
 	const missed = last.missed || [];
-	if (missed.length && !(fixes && fixes.batch === last.batch && missed.includes(fixes.game))) return `${last.batch} is ${last.state}, and none of the games it missed matches on this engine`;
-	if (misses(last) > 0 && !missed.length && !last.reopened) return `${last.batch} is ${last.state} by misses that did not come back or can't be replayed: another needs its cause and an approver, with \`reopen\``;
+	const fixed = fixes && fixes.batch === last.batch && missed.includes(fixes.game);
+	if (misses(last) > 0 && !fixed && !last.reopened) {
+		return missed.length ? `${last.batch} is ${last.state}, and none of the games it missed is shown to be fixed by this engine (\`reopen\` is for when none can be replayed)`
+			: `${last.batch} is ${last.state} by misses that did not come back or can't be replayed: another needs its cause and an approver, with \`reopen\``;
+	}
 	const ready = all.some(x => x.space === 'dev' && !x.void && x.row === b.row && x.part === b.part && x.engine === b.engine && same(x, b) &&
 		x.opened > last.opened && x.scored && x.count >= NEED && misses(x) <= ALLOWED);
 	return ready ? null : `${last.batch} is ${last.state}: the next final first needs a development batch of ${NEED} games on this engine commit with at most ${ALLOWED} misses`;
 }
 
+/** Whether a batch's engine is part of main or of the row's newest engine. */
+const inUse = (all, bad, git = repo) => git.contains('main', bad.engine) || git.contains(all.filter(b => b.row === bad.row).reduce((a, b) => (b.opened > a.opened ? b : a)).engine, bad.engine);
 /** Whether a bad batch was dismissed because its branch is abandoned. That ends when an engine with its changes is used again. */
-const abandoned = (all, bad, git = repo) => !!bad.dismissed && !all.some(b => b.batch !== bad.batch && b.opened > bad.dismissed.at && git.contains(b.engine, bad.engine));
+const abandoned = (all, bad, git = repo) => !!bad.dismissed && !inUse(all, bad, git) && !all.some(b => b.batch !== bad.batch && b.opened > bad.dismissed.at && git.contains(b.engine, bad.engine));
 
 /**
  * { state: 'yes' | 'no' | 'regressed', why } for a row. scenarios is scenarios.js's table, tests the suite's results by
@@ -97,13 +102,13 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	const last = finals.map(f => f.at(-1));
 	parts.forEach((part, i) => {
 		if (!last[i]) why.push(`no ${part} final`);
-		else if (last[i].state !== 'passed') why.push(`${part} final ${last[i].state}`);
+		else if (last[i].state !== 'passed') why.push(`${part} final ${last[i].state === 'unfinished' ? 'running, or cut off' : last[i].state}`);
 		else if (!same(last[i], current)) why.push(`${part} final made with another tool, pool or Showdown`);
 	});
 	const engine = last[0] && last[0].engine;
 	if (last.every(Boolean)) {
 		if (last.some(b => b.engine !== engine)) why.push('finals on two engine commits');
-		else if (finals.flat().some(b => b.engine === engine && b.state !== 'passed')) why.push('another final on this engine did not pass');
+		else if (finals.flat().some(b => b.engine === engine && b.state !== 'passed' && !last.includes(b))) why.push('another final on this engine did not pass');
 	}
 	const total = scenarios.all.length;
 	const good = (scenarios.pass || []).length;
@@ -126,4 +131,4 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	return { state: why.length ? 'regressed' : 'yes', why };
 }
 
-module.exports = { abandoned, ALLOWED, finalsOf, inLine, mayOpen, misses, NEED, state, unfit, verdict };
+module.exports = { abandoned, ALLOWED, finalsOf, inLine, inUse, mayOpen, misses, NEED, state, unfit, verdict };
