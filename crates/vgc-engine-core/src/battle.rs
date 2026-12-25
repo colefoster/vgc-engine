@@ -26567,7 +26567,15 @@ impl Battle {
         if user_update_due {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
-            self.start_closing_update(actor_side, actor_slot);
+            let on_sub = self.sub_recoil_done > 0 && recoil_dealt == 0
+                || user_recoiled && any_damage_dealt > 0 && self.move_sub_absorbed >= any_damage_dealt
+                    && !matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN);
+            if on_sub {
+                // A Substitute's recoil came in the hit: its own Update has the Berry, ahead of the closing sort.
+                self.closing_update = true;
+            } else {
+                self.start_closing_update(actor_side, actor_slot);
+            }
             // attract's onUpdate (subOrder 2) comes ahead of the item's (data/moves.ts attract).
             self.attract_update();
             let mut rng = self.lend_rng();
