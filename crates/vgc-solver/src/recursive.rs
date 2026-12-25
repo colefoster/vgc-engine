@@ -564,6 +564,19 @@ pub fn joint_actions(battle: &Battle, side: SideRef) -> Vec<Vec<Choice>> {
         true
     });
 
+    if acc.is_empty() {
+        // Every slot needs a replacement and too few are left: one slot takes
+        // the last mon and the rest pass, in any slot (sim/side.ts:1137-1138,
+        // forcedSwitchesLeft and forcedPassesLeft).
+        for (slot, choices) in per_slot.iter().enumerate() {
+            for &c in choices.iter().filter(|c| matches!(c, Choice::Switch { .. })) {
+                let mut joint: Vec<Choice> = (0..active).map(|i| Choice::Pass { actor_slot: i as u8 }).collect();
+                joint[slot] = c;
+                acc.push(joint);
+            }
+        }
+    }
+
     acc
 }
 
