@@ -853,7 +853,7 @@ impl Battle {
                 self.p_queue_faint_if_down(side, slot);
             }
         }
-        self.p_faint_print(check_win);
+        self.p_faint_print(check_win, check_win);
     }
 
     /// The mon waits behind the one faintMessages is printing now.
@@ -863,8 +863,8 @@ impl Battle {
     }
 
     /// Print the queued `|faint|` lines in queue-key order, then (with
-    /// `check_win`) the win check.
-    pub(crate) fn p_faint_print(&mut self, check_win: bool) {
+    /// `check_win`) the win check. `win_next`: that check comes now, here or in the caller.
+    pub(crate) fn p_faint_print(&mut self, check_win: bool, win_next: bool) {
         let queue = match self.protocol.log_mut() {
             Some(l) => {
                 let keys = std::mem::take(&mut l.faint_keys);
@@ -926,8 +926,9 @@ impl Battle {
                         l.faint_rest.clear();
                     }
                     // So does Cloud Nine and Air Lock's: the weather is back
-                    // (data/abilities.ts airlock onEnd).
-                    if self.side(side).active_mon(slot).is_some_and(|m| {
+                    // (data/abilities.ts airlock onEnd). With no win yet (the user still up at its loop's end)
+                    // the real End follows and prints it (`suppressor_down_at_loop_end`).
+                    if win_next && self.side(side).active_mon(slot).is_some_and(|m| {
                         matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
                     }) {
                         self.sync_weather_terrain_cache();
