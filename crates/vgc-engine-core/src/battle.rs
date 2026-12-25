@@ -20593,9 +20593,6 @@ impl Battle {
         if hit_sub {
             return;
         }
-        if ctx.move_id == data::move_id::FLING {
-            self.fling_on_hit(ctx);
-        }
         // volatileStatus 'partiallytrapped' is added in the hit's moveHit, before
         // the DamagingHit reactions, and never past a Substitute
         // (sim/battle-actions.ts runMoveEffects).
@@ -21336,6 +21333,10 @@ impl Battle {
         }
         if self.pledge_combo != 0 && is_pledge(ctx.move_id) {
             self.pledge_side_condition((ctx.actor_side, ctx.actor_slot), (ctx.tside, ctx.tslot), hit_sub);
+        }
+        // Fling's onHit, whose Berry may draw, runs before the secondaries (sim/battle-actions.ts spreadMoveHit).
+        if ctx.move_id == data::move_id::FLING && !hit_sub {
+            self.fling_on_hit(ctx);
         }
         let decision = crate::secondary::should_run_secondary_block(self, &ctx.attacker, m, alive_post, hit_sub);
         self.p_tag(crate::protocol::step::SECONDARY, ctx.tside, ctx.tslot);
