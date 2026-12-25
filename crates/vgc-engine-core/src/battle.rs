@@ -39793,8 +39793,8 @@ fn move_is_defrost(slug: &str) -> bool {
     matches!(
         slug,
         "scald" | "flareblitz" | "sacredfire" | "flamewheel" | "fusionflare"
-        | "pyroball" | "burnup" | "steameruption" | "searingshot" | "scorchingsands"
-        | "matchagotcha"
+        | "pyroball" | "burnup" | "steameruption" | "scorchingsands"
+        | "matchagotcha" | "hydrosteam"
     )
 }
 
