@@ -4,6 +4,7 @@
 //   node tools/event-core/gate.cjs --record [ROW,...] [--vgc target/debug/vgc]   picks games and writes tests/gate/*.txt
 //        [--tries 24] [--keep 4] [--out DIR]                                   more games, e.g. for GATE_DIR (tests/allocations.rs)
 //   node tools/event-core/gate.cjs --add NAME FILE                              adds a hand-made game (a write per line) to hand.txt
+//        [--refused]                                                            one in which Showdown refuses a choice
 //   node tools/event-core/gate.cjs --show 'KEY'                                  Showdown's output for a recorded game
 //
 // The teams come from the row's whole pool, less what still lacks a handler (ported.cjs), so most games reach the end.
@@ -82,7 +83,7 @@ async function game(key) {
 		const [name, file] = arg.slice(arg.indexOf('--add') + 1);
 		const { writes, segments } = answers(fs.readFileSync(file, 'utf8').split('\n').filter(Boolean));
 		const bad = segments.flat().find(m => m.includes('|error|'));
-		if (bad) throw new Error(bad);
+		if (bad && !arg.includes('--refused')) throw new Error(bad);
 		fs.appendFileSync(path.join(DIR, 'hand.txt'), `# hand|${name} ${writes.length}/${writes.length}\n${writes.map((w, i) => `${fnv(text(segments[i]))} ${JSON.stringify(w)}\n`).join('')}`);
 		return;
 	}
