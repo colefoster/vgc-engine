@@ -36366,7 +36366,8 @@ impl Battle {
                 if let Some((opp, slot)) = opp_target {
                     let fails = self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         let (types, n) = t.effective_types();
-                        t.is_alive() && (!t.can_set_type() || (n == 1 && types[0] == 2))
+                        // `getTypes().join() === 'Water'`: an added type counts.
+                        t.is_alive() && (!t.can_set_type() || (n == 1 && types[0] == 2 && t.added_type == 255))
                     });
                     if fails {
                         pmon!(self, "-fail", opp, slot);
@@ -36528,7 +36529,7 @@ impl Battle {
                 if !self.rolled_accuracy_passed(m) { return; }
                 let ok = self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                     let (types, n) = t.effective_types();
-                    t.is_alive() && t.substitute_hp() == 0 && t.can_set_type() && !(n == 1 && types[0] == 10)
+                    t.is_alive() && t.substitute_hp() == 0 && t.can_set_type() && !(n == 1 && types[0] == 10 && t.added_type == 255)
                 });
                 if !ok {
                     self.ps_status_failed();
