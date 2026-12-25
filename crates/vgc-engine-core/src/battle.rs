@@ -30109,7 +30109,7 @@ impl Battle {
             if slot as usize >= self.format().active_count() {
                 continue;
             }
-            self.p_res(29, 0, Some((side, slot)));
+            self.p_res(29, if fam == rf::ABIL29 { 7 } else { 8 }, Some((side, slot)));
             if fam == rf::ABIL29 {
                 self.opportunist_handler(side, slot);
                 self.shields_down_update(side, slot);
