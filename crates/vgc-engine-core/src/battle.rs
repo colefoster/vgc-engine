@@ -13747,6 +13747,10 @@ impl Battle {
             let ssa_target = match target {
                 // A fallen partner is still the one ModifyMove measures (sim/battle.ts getTarget).
                 Some(t) if t.side != actor_side && !self.side(t.side).active_mon(t.slot as usize).is_some_and(|d| d.is_alive()) => ps_pick,
+                // Champions' getTarget goes past a commanding foe (data/mods/champions/scripts.ts getTarget).
+                Some(t) if self.champions && t.side != actor_side && self.side(t.side).active_mon(t.slot as usize).is_some_and(|d| d.commanding) => {
+                    ps_pick.or(Some(Target { side: t.side, slot: t.slot ^ 1 }))
+                }
                 other => other,
             };
             self.shell_side_arm_modify_move(actor_side, &attacker, ssa_target, &mut m_owned);
