@@ -1,6 +1,6 @@
 # Oracle: state and how to go on
 
-Updated 2026-12-24 20:19. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
+Updated 2026-12-24 21:34. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
 
 ## First finals, Gens 1-8
 
@@ -10,10 +10,11 @@ Updated 2026-12-24 20:19. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/s
 
 | Row | Uniform | Mechanics |
 |---|---|---|
-| gen8doubles | 20,000 of 20,000 | 20,000 of 20,000 |
-| gen8singles | 20,000 of 20,000 | 20,000 of 20,000 |
+| gen8doubles, gen8singles, gen4singles, gen4doubles, gen7singles, gen3doubles, gen5singles | 20,000 of 20,000 | 20,000 of 20,000 |
 | gen7doubles | 20,000 of 20,000 | 19,999 of 20,000 |
-| gen4singles, gen7singles, gen4doubles | open | open |
+| gen6doubles | 20,000 of 20,000 | 19,998 of 20,000 |
+| gen6singles, gen5doubles, gen2singles | open | open |
+| gen3singles, gen1singles | not opened | not opened |
 
 What is open or scored now:
 
@@ -37,25 +38,24 @@ Every batch is named `<row>-final-<uniform|mechanics>-0`. Then start the driver 
 nohup caffeinate -i bash /Users/cole/Dev/vgc-engine/.git/allgens/first-finals.sh >> /Users/cole/Dev/vgc-engine/.git/allgens/first-finals.log 2>&1 &
 ```
 
-When all 14 rows are scored, publish from allgens/freeze (`59072fe3` or later): copy the scored lines, run `scoreboard`, commit with `docs/accuracy/never/`.
+When all 14 rows are scored, publish from allgens/freeze, with `adf4c267` merged: copy the scored lines, run `scoreboard`, commit with `docs/accuracy/never/`.
 
-## The list of names without an effect
+## The list of names without an effect: done
 
-- Data is fixed: `fcacd6a2` here, `b7215ee6` (branch allgens/freeze-singles, on `59072fe3`) for the freeze. The Core PM gates it again. Doubles names are clean.
-- **No singles row may be shown as passed until the full stand-in run is in**: 1,000 games per listed name and row, for abilities 1,000 more with forced ties. The counts go to `docs/accuracy/stand-ins.json`. It keeps what is done, so just run it again if it was cut off:
+- Every listed name had 3,000 games in play against a stand-in, abilities 3,000 more with forced ties: 229 runs, 689,442 games, none differs (`docs/accuracy/stand-ins.json`). `table()` asks for it, so a change to `lib/twin.js`, a file it requires or an entry takes the name off the scoreboard until `node tools/allgens/allgens.js listed` ran again. That command takes bot-check and the lock itself. About 35 minutes with 6 jobs.
+- For the freeze: branch allgens/freeze-tools, commit `adf4c267` on `59ee5ed8`, has the same tools and proof.
+
+## Games whose coverage pass did not repeat
+
+Three games: gen8singles uniform 2, gen8doubles uniform 1. They count nothing for the score. The Mac repeats 20,000 other gen8singles games exactly. Which three they were was not recorded; new finals keep that in the ledger (`unrepeated`).
+
+`/private/tmp/claude-501/s/546680153381/scratchpad/orc_rep.sh` waits for the finals' driver to end, then plays both parts' coverage pass again on unraid and compares with the sealed first pass, a copy of which is in `/Users/cole/Dev/vgc-engine/.git/allgens/repeat/`. Result: `orc_rep.log` in the same folder. By hand, once the finals are over:
 
 ```sh
 cd /Users/cole/Dev/vgc-engine-worktrees/allgens-oracle
 export PS_DIR=/Users/cole/Dev/vgc-engine-worktrees/ps-pin
-/Users/cole/Dev/headquarters/operations/harvest/bin/harvest bot-check && lockf /tmp/sp_heavy.lock nice -n 10 node tools/allgens/allgens.js listed --jobs 5
+node tools/allgens/allgens.js repeat gen8singles-final-uniform-0 gen8doubles-final-uniform-0 --where unraid --jobs 4
 ```
-
-  It must end with `every listed name is proven`. A name that differs comes off the list; `scenarios mine SET --twins` records a game for it.
-- `selfcheck` fails on the list until those counts are complete.
-
-## Games whose coverage pass did not repeat
-
-Three of the first 120,000 finals games came out different, or not at all, when Showdown played them again for coverage (gen8singles uniform 2, gen8doubles uniform 1). The cause is not known yet. It is being reproduced with 20,000 unscored games (keys `gen8singles|orc-repeat|uniform|N`), played twice plainly and once with the recorders. Never read a finals game for it.
 
 ## After that
 
