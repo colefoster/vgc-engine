@@ -11529,6 +11529,11 @@ self.trigger_emergency_exits();
         self.attract_update();
         self.ps_trace_order.1 = 0;
         self.ps_attract_order.1 = 0;
+        // (That Update's own ties are drawn above.)
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_update_gone = [0; 4];
+        }
         // An HP berry an Unnerve holder that just left held back is eaten in
         // this Update (data/items.ts sitrusberry onUpdate).
         self.unnerve_unstarted = unstarted;
@@ -11700,6 +11705,7 @@ self.trigger_emergency_exits();
                         m.is_alive() && !m.pending_switch_revives() && !m.pending_switch_copies() && !m.pending_switch_sheds_tail()
                     }) {
                         self.ps_active_ties(false, "shuffle");
+                        self.ps_update_volatile_ties();
                     }
                 }
             }
@@ -11761,6 +11767,7 @@ self.trigger_emergency_exits();
                     && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive())
                 {
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
                 }
                 // Find the first unconsumed deferred switch matching this
                 // slot and pop it. If none is queued, a self-switch silently
@@ -11886,6 +11893,7 @@ self.trigger_emergency_exits();
             #[cfg(feature = "ps-rng")]
             if n_switched > 0 && self.rng.is_ps() {
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
         }
         let unstarted = entered[..n_entered].iter().fold(0u8, |b, &(sd, sl)| b | 1 << (sd as u8 * 2 + sl.min(1)));
@@ -11932,6 +11940,7 @@ self.trigger_emergency_exits();
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
         }
         // PR-LC1: a self-switch (U-turn / Volt Switch / Flip Turn / Parting
