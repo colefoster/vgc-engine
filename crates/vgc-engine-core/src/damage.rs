@@ -956,7 +956,7 @@ pub fn ivy_cudgel_type(attacker: &Pokemon) -> u8 {
 /// (the user for Weather Ball / Solar Beam / Solar Power, the target for the
 /// Sun/Rain damage modifier).
 pub(crate) fn weather_for_holder(weather: crate::weather::Weather, mon: &Pokemon) -> crate::weather::Weather {
-    if mon.item_id == data::item_id::UTILITYUMBRELLA
+    if mon.effective_item_id() == data::item_id::UTILITYUMBRELLA
         && matches!(weather, crate::weather::Weather::Sun | crate::weather::Weather::Rain)
     {
         crate::weather::Weather::None

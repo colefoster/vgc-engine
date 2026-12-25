@@ -2619,7 +2619,7 @@ impl Battle {
         let holder_umbrella = self
             .side(side)
             .active_mon(slot as usize)
-            .map(|m| m.item_id == data::item_id::UTILITYUMBRELLA)
+            .map(|m| m.effective_item_id() == data::item_id::UTILITYUMBRELLA)
             .unwrap_or(false);
         if holder_umbrella
             && matches!(base, crate::weather::Weather::Sun | crate::weather::Weather::Rain)
@@ -11058,8 +11058,7 @@ self.trigger_emergency_exits();
     /// swaps the species (and thus the type via `effective_types`). Suppressed
     /// when the ability is (Gastro Acid / Neutralizing Gas → effective ability
     /// no longer Forecast). Cloud Nine / Air Lock are honored through
-    /// `effective_weather()`. (The Utility Umbrella per-holder sun/rain
-    /// negation is not modeled — a vanishingly rare interaction.)
+    /// `effective_weather_for`, a Utility Umbrella too.
     fn refresh_forecast(&mut self, side: SideRef, slot: u8) {
         let is_forecast_castform = self
             .side(side)
@@ -11073,7 +11072,7 @@ self.trigger_emergency_exits();
         if !is_forecast_castform {
             return;
         }
-        let target_slug = match self.effective_weather() {
+        let target_slug = match self.effective_weather_for(side, slot) {
             crate::weather::Weather::Sun => "castformsunny",
             crate::weather::Weather::Rain => "castformrainy",
             crate::weather::Weather::Snow => "castformsnowy",
@@ -25178,7 +25177,7 @@ self.trigger_emergency_exits();
             let (types, n) = t.effective_types();
             types[..n as usize].iter().any(|&x| crate::battle_protocol::type_name(x) == "Grass") || t.added_type == 4
         };
-        let sun = matches!(self.effective_weather(), crate::weather::Weather::Sun);
+        let sun = matches!(self.effective_weather_for(side, slot), crate::weather::Weather::Sun);
         // addVolatile's TryAddVolatile handlers run in speedSort order: the
         // target's own ability and each ally's veil by their holder's Speed
         // (a tie shuffles), then the terrain and Safeguard (sim/battle.ts
@@ -31111,7 +31110,7 @@ self.trigger_emergency_exits();
                     // veil stops the event first (data/abilities.ts sweetveil et al.).
                     let ability_first = {
                         use data::ability_id as a;
-                        let sun = matches!(self.effective_weather(), crate::weather::Weather::Sun);
+                        let sun = matches!(self.effective_weather_for(side, slot as u8), crate::weather::Weather::Sun);
                         let grass = self.side(side).active_mon(slot as usize).is_some_and(|m| {
                             let (t, n) = m.effective_types();
                             t[..n as usize].contains(&4) || m.added_type == 4
@@ -36594,7 +36593,7 @@ self.trigger_emergency_exits();
                 // Speed, ahead of the terrain's field handler (sim/battle.ts
                 // speedSort): it fails the move quietly.
                 if ability == "purifyingsalt"
-                    || (ability == "leafguard" && matches!(self.effective_weather(), crate::weather::Weather::Sun))
+                    || (ability == "leafguard" && matches!(self.effective_weather_for(actor_side, actor_slot), crate::weather::Weather::Sun))
                 {
                     return;
                 }

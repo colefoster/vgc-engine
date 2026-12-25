@@ -2386,8 +2386,9 @@ pub fn on_weather(battle: &mut Battle, side: SideRef, slot: u8) {
     // is unblockable (Magic Guard only affects damage). Toxicroak /
     // Croagunk / Parasect.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Dry_Skin_(Ability)>.
+    // `effectiveWeather`: a Utility Umbrella keeps both off.
     if ability_id == data::ability_id::DRYSKIN {
-        match battle.effective_weather() {
+        match battle.effective_weather_for(side, slot) {
             crate::weather::Weather::Rain => {
                 let mut healed = false;
                 if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize).filter(|m| !m.is_heal_blocked()) {
