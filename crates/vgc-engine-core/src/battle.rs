@@ -3118,6 +3118,37 @@ impl Battle {
         self.sync_weather_terrain_cache();
     }
 
+    /// A Castform the same hit took to 0 HP, still queued behind the suppressor `holder`: it changes
+    /// before its own `|faint|` (sim/battle.ts faintMessages, data/abilities.ts forecast). Log only.
+    #[cold]
+    #[inline(never)]
+    fn downed_castform(&self, holder: (SideRef, u8)) -> Option<(SideRef, u8, &'static str)> {
+        let queue = &self.protocol.log()?.faint_queue;
+        let place = |(s, sl): (SideRef, u8)| {
+            let idx = *self.side(s).active.get(sl as usize)?;
+            queue.iter().position(|&q| q == (s as u8, idx))
+        };
+        let first = place(holder)?;
+        [(SideRef::P1, 0), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)].into_iter().find_map(|(s, sl)| {
+            let m = self.side(s).active_mon(sl as usize)?;
+            if place((s, sl)).is_none_or(|p| p < first)
+                || current_ability(m) != data::ability_id::FORECAST
+                || m.ability_suppressed
+                || m.transform_base.is_some()
+                || !m.species().slug.starts_with("castform")
+            {
+                return None;
+            }
+            let slug = match self.effective_weather_for(s, sl) {
+                crate::weather::Weather::Sun => "castformsunny",
+                crate::weather::Weather::Rain => "castformrainy",
+                crate::weather::Weather::Snow => "castformsnowy",
+                _ => "castform",
+            };
+            data::SPECIES.iter().find(|d| d.slug == slug && d.slug != m.species().slug).map(|d| (s, sl, d.name))
+        })
+    }
+
     /// The hit loop's resolveFaints runs a fainted Cloud Nine or Air Lock holder's End:
     /// its eachEvent('WeatherChange') reaches Forecast and Protosynthesis ahead of
     /// `-hitcount` (sim/battle.ts resolveFaints, data/abilities.ts cloudnine, forecast).
@@ -3135,7 +3166,10 @@ impl Battle {
         let holder = [SideRef::P1, SideRef::P2].into_iter()
             .flat_map(|s| [(s, 0u8), (s, 1)])
             .find(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(down));
-        if let Some((hs, hsl)) = holder.filter(|_| self.cached_weather == self.weather && (self.p1.any_active(hears) || self.p2.any_active(hears))) {
+        let downed = holder.and_then(|h| self.downed_castform(h));
+        if let Some((hs, hsl)) = holder.filter(|_| {
+            self.cached_weather == self.weather && (downed.is_some() || self.p1.any_active(hears) || self.p2.any_active(hears))
+        }) {
             // After the loop's `|faint|` lines, which this prints first.
             let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
             self.p_loop_end();
@@ -3143,6 +3177,12 @@ impl Battle {
             // Right behind the holder's own `|faint|`.
             let mark = self.p_faint_event_mark();
             self.refresh_weather_formes(false);
+            if let Some((s, sl, name)) = downed {
+                // Its slot is still its own: `fainted` comes with its line.
+                let idx = self.side(s).active.get(sl as usize).copied().unwrap_or(255);
+                let who = format!("p{}{}: {}", s as u8 + 1, if sl == 0 { 'a' } else { 'b' }, self.p_name(s, idx));
+                self.p_push(format!("|-formechange|{who}|{name}|[msg]|[from] ability: Forecast"));
+            }
             self.p_faint_event_place(mark, hs, hsl);
             self.p_loop_hitcount(count);
         }
