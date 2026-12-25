@@ -29828,7 +29828,8 @@ impl Battle {
                 // Time's up: clear the slot, then deliver the hit.
                 self.future_pending[tside as usize][tslot] = None;
                 self.p_res(3, 0, Some((tside, tslot as u8)));
-                let probe = |b: &Self| b.side(tside).active_mon(tslot).map_or((0, 0), |m| (m.current_hp, m.substitute_hp()));
+                // (A landed hit can take no HP: Endure at 1 HP, a Disguise.)
+                let probe = |b: &Self| b.side(tside).active_mon(tslot).map_or((0, 0, 0), |m| (m.current_hp, m.substitute_hp(), m.times_attacked));
                 let before = probe(self);
                 #[cfg(feature = "ps-rng")]
                 let mut live = 0u8;
