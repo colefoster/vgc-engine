@@ -14572,7 +14572,7 @@ impl Battle {
         }
         // runMove's moveUsed runs for a locked move too (sim/battle-actions.ts
         // runMove): a called move's lock makes it the user's lastMove.
-        if !called && move_locked && move_slot == 3 && attacker.borrowed_slot.0 != u16::MAX {
+        if !called && move_locked {
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.last_move_id = move_id;
             }
