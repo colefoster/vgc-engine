@@ -5701,6 +5701,8 @@ impl Battle {
                 // runAction's Update eats an HP berry the self-hit enabled
                 // (sim/battle.ts:2357; items.ts sitrusberry onUpdate). None follows a win.
                 if !self.p1.is_defeated() && !self.p2.is_defeated() {
+                    #[cfg(feature = "ps-rng")]
+                    self.ps_action_update_ahead_of_berries();
                     self.update_hp_berries();
                 }
                 self.finalize_move_resolution(&mut order, idx, &mut pending_kind);
@@ -8427,6 +8429,7 @@ impl Battle {
         self.trace_after_ability_change();
         // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
         if !self.p1.is_defeated() && !self.p2.is_defeated() {
+            self.ps_action_update_ahead_of_berries();
             self.update_hp_berries();
         }
         self.mold_user = mold_user;
@@ -9265,14 +9268,8 @@ impl Battle {
             if self.plog() {
                 self.p_unnerve_user_down();
             }
-            // Starf Berry's pick comes after the Update's own tie draws.
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated())
-                && self.p1.any_active(crate::item::drawing_berry_due) | self.p2.any_active(crate::item::drawing_berry_due)
-            {
-                self.ps_active_ties(false, "shuffle");
-                self.ps_action_update_drawn = true;
-            }
+            self.ps_action_update_ahead_of_berries();
             // No Update of the action's follows a win (sim/battle.ts runAction).
             if self.status_hit_loop_ran() || !(self.p1.is_defeated() || self.p2.is_defeated()) {
                 self.update_hp_berries();
@@ -9405,6 +9402,17 @@ impl Battle {
             }) {
                 crate::ability::trace_update(self, side, slot);
             }
+        }
+    }
+
+    /// The action's Update sorts the actives before a due Starf or Figy Berry draws: do that
+    /// now, and leave `ps_post_action_update` the rest (sim/battle.ts runAction, eachEvent).
+    #[cfg(feature = "ps-rng")]
+    fn ps_action_update_ahead_of_berries(&mut self) {
+        let due = crate::item::drawing_berry_due;
+        if self.rng.is_ps() && !self.ps_action_update_drawn && !(self.p1.is_defeated() || self.p2.is_defeated()) && (self.p1.any_active(due) || self.p2.any_active(due)) {
+            self.ps_active_ties(false, "shuffle");
+            self.ps_action_update_drawn = true;
         }
     }
 
@@ -9544,10 +9552,12 @@ impl Battle {
             }
             // PS: the residual action ends with eachEvent('Update').
             self.attract_update();
+            // A Red Card's drag comes before the Update: `run_pending_drags` has the Berries then.
+            let dragging = self.force_switch_flags != [[false; 2]; 2];
             // Starf Berry's pick comes after that Update's own tie draws.
             #[cfg(feature = "ps-rng")]
             {
-                starf = self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
+                starf = !dragging && self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
                 if starf {
                     // The berries' Update is still ahead: these sorts are its own.
                     self.in_residual = false;
@@ -9556,7 +9566,9 @@ impl Battle {
                     self.in_residual = true;
                 }
             }
-            self.update_hp_berries();
+            if !dragging {
+                self.update_hp_berries();
+            }
             self.in_residual = false;
             self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
@@ -9577,10 +9589,12 @@ impl Battle {
         // residual action (sim/battle.ts runAction checkWin).
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
+            // `run_pending_drags` drew the sort ahead of a Berry's roll.
+            let drawn = std::mem::take(&mut self.ps_action_update_drawn);
             if !starf {
                 if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
                     self.ps_attract_tie(pair);
-                } else {
+                } else if !drawn {
                     self.ps_active_ties(false, "shuffle");
                 }
                 self.ps_update_volatile_ties();
@@ -28181,6 +28195,8 @@ impl Battle {
         self.end_active_move();
         // The action's Update comes after the drags (sim/battle.ts runAction): a
         // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
+        #[cfg(feature = "ps-rng")]
+        self.ps_action_update_ahead_of_berries();
         self.update_hp_berries();
         // The action's Update sees the source gone (data/moves.ts attract onUpdate).
         self.attract_update();
