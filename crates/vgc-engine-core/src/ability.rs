@@ -3896,8 +3896,9 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         .is_some_and(|m| m.is_alive() && m.item_id == u16::MAX);
     // Focus Sash and the Berries that halve a hit go in the damage itself, every other item once the spread move has
     // hit all its targets (sim/battle-actions.ts spreadMoveHit).
-    let in_damage = battle.side(side).active_mon(slot as usize)
-        .is_some_and(|m| m.consumed_item == data::item_id::FOCUSSASH || crate::item::is_resist_berry(m.consumed_item));
+    let resist_berry = battle.side(side).active_mon(slot as usize).is_some_and(|m| crate::item::is_resist_berry(m.consumed_item));
+    let in_damage = resist_berry
+        || battle.side(side).active_mon(slot as usize).is_some_and(|m| m.consumed_item == data::item_id::FOCUSSASH);
     // symbiosis `if (pokemon.switchFlag) return` (data/abilities.ts): a U-turn's, not a Red Card's forceSwitchFlag.
     if !needs_item || battle.side(side).active_mon(slot as usize).is_some_and(|m| m.pending_self_switch()) {
         return;
@@ -3913,7 +3914,10 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             match battle.side(side).active_mon(partner_slot as usize) {
                 // A partner this spread move also takes to 0 HP gives nothing once it is down
                 // (sim/pokemon.ts alliesAndSelf).
-                Some(p) if p.is_alive() && (in_damage || !battle.downed_by_spread(side, partner_slot)) => (
+                // A Berry that halves the hit goes in getDamage, before any target of the move
+                // loses HP: the partner is still up.
+                Some(p) if p.is_alive() && (in_damage || !battle.downed_by_spread(side, partner_slot))
+                    || resist_berry && battle.downed_by_spread(side, partner_slot) => (
                     p.effective_ability_id() == data::ability_id::SYMBIOSIS && p.item_for(p).is_some(),
                     p.item_id,
                 ),
