@@ -3635,10 +3635,9 @@ impl Battle {
     /// (sim/pokemon.ts:1418).
     pub(crate) fn gulp_missile_set_forme(&mut self, side: SideRef, slot: u8, forme: u16) {
         self.set_forme(side, slot, forme, true);
+        // (The battle's rng may be lent to a DamagingHit here: no `is_ps` test.)
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
-            self.ps_reset_speed(side, slot as usize);
-        }
+        self.ps_reset_speed(side, slot as usize);
     }
 
     /// The Gulp Missile forme is non-permanent: clearVolatile's
