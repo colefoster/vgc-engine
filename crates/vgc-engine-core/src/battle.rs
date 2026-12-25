@@ -26849,6 +26849,13 @@ impl Battle {
                     // (data/abilities.ts overcoat).
                     hit[i] = false;
                     pmon!(self, "-immune", ts, tsl, "|[from] ability: Overcoat");
+                } else if m.is_powder && (ts, tsl) != (us, usl) && !grass
+                    && self.side(ts).active_mon(tsl as usize).is_some_and(|t| t.effective_item_id() == data::item_id::SAFETYGOGGLES)
+                {
+                    // safetygoggles onTryHit, ahead of another target's powder immunity
+                    // (data/items.ts safetygoggles; sim/battle-actions.ts hitStepTryImmunity).
+                    hit[i] = false;
+                    self.p_powder_immune(ts, tsl, m.name);
                 }
             }
         }
