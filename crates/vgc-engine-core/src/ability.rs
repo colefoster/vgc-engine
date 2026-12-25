@@ -733,6 +733,28 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
 #[inline(never)]
 fn start_at_zero_hp(battle: &mut Battle, side: SideRef, slot: u8) {
     let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
+    // boost() and setAbility() need HP (sim/battle.ts boost, sim/pokemon.ts setAbility). Trace has sampled by then.
+    use data::ability_id as A;
+    match current_ability(m) {
+        A::TRACE => {
+            #[cfg(feature = "ps-rng")]
+            if !m.trace_stopped && !has_ability_shield(m) {
+                let foes = battle.side(side.opposing());
+                let n = (0..battle.format().active_count())
+                    .filter(|&s| foes.active_mon(s).is_some_and(|f| f.is_alive() && traceable(current_ability(f))))
+                    .count() as u32;
+                if n > 0 && battle.rng_mut().is_ps() {
+                    let _ = battle.rng_mut().ps_random_range("sample", 0, n);
+                }
+            }
+            return;
+        }
+        A::INTREPIDSWORD => return m.once_boosts |= 1,
+        A::DAUNTLESSSHIELD => return m.once_boosts |= 2,
+        A::EMBODYASPECTTEAL | A::EMBODYASPECTWELLSPRING | A::EMBODYASPECTHEARTHFLAME | A::EMBODYASPECTCORNERSTONE
+        | A::DOWNLOAD | A::SPECIALORDER | A::WINDRIDER => return,
+        _ => {}
+    }
     let was = (m.current_hp, m.fainted, m.ability_suppressed);
     (m.current_hp, m.fainted, m.ability_suppressed) = (1, false, false);
     m.sync_ability();
