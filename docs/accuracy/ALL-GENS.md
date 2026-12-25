@@ -20,35 +20,35 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 
 | Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Other scenarios | Passes | Date | What is missing |
 |---|---:|---:|---|---|---|---:|---:|---|---|---|
-| Gen 1 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 164/164 `8a333eb6` | 14/14 | **yes** | 2026-12-25 |  |
-| Gen 2 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 250/250 `8a333eb6` | 93/93 | **yes** | 2026-12-25 |  |
-| Gen 3 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `8a333eb6`, 4 of them listed | 158/158 | **yes** | 2026-12-25 |  |
-| Gen 4 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `8a333eb6`, 8 of them listed | 270/270 | **yes** | 2026-12-25 |  |
-| Gen 5 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `8a333eb6`, 5 of them listed | 349/349 | **yes** | 2026-12-25 |  |
-| Gen 6 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 7 of them listed | 418/418 | **yes** | 2026-12-25 |  |
-| Gen 7 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 5 of them listed | 489/489 | **yes** | 2026-12-25 |  |
-| Gen 8 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 7 of them listed | 390/390 | **yes** | 2026-12-25 |  |
-| Gen 9 singles | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 956/957 `3fe8aaac`, 11 of them listed | 464/469, **5 fail** | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 956/957 |
-| Gen 3 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `8a333eb6`, 3 of them listed | 144/144 | **yes** | 2026-12-25 |  |
-| Gen 4 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `8a333eb6`, 4 of them listed | 249/249 | **yes** | 2026-12-25 |  |
-| Gen 5 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `8a333eb6`, 3 of them listed | 301/301 | **yes** | 2026-12-25 |  |
-| Gen 6 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 3 of them listed | 381/381 | **yes** | 2026-12-25 |  |
-| Gen 7 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 3 of them listed | 477/477 | **yes** | 2026-12-25 |  |
-| Gen 8 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 4 of them listed | 359/359 | **yes** | 2026-12-25 |  |
-| Gen 9 doubles | 99.95% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 956/957 `3fe8aaac`, 2 of them listed | 427/434, **7 fail** | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 956/957 |
-| Champions Reg M-B VGC | 99.95% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 695/695 `3fe8aaac` | 317/318, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions Reg M-C VGC | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 725/725 `3fe8aaac` | 372/372 | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions Reg M-D VGC | 100.00% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 748/748 `3fe8aaac` | 371/372, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 725/725 `3fe8aaac`, 8 of them listed | 390/390 | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 748/748 `3fe8aaac`, 9 of them listed | 407/407 | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 724/724 `3fe8aaac`, 9 of them listed | 376/376 | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 664/664 `3fe8aaac`, 7 of them listed | 378/378 | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions Draft | 99.90% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 739/739 `3fe8aaac`, 9 of them listed | 391/392, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `3fe8aaac`, 11 of them listed | 675/675 | no | 2026-12-25 | scenarios 1098/1102 |
-| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `3fe8aaac`, 9 of them listed | 675/675 | no | 2026-12-25 | scenarios 1132/1137 |
-| Champions Doubles OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 736/736 `3fe8aaac` | 357/357 | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions 4v4 Doubles Draft | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 748/748 `3fe8aaac` | 381/382, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
-| Champions 4v4 Doubles UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 668/668 `3fe8aaac` | 312/312 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Gen 1 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 164/164 `1b3c9476` | 14/14 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 2 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 250/250 `1b3c9476` | 93/93 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 3 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `1b3c9476`, 4 of them listed | 158/158 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 4 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `1b3c9476`, 8 of them listed | 270/270 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 5 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `1b3c9476`, 5 of them listed | 349/349 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 6 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `1b3c9476`, 7 of them listed | 418/418 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 7 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `1b3c9476`, 5 of them listed | 489/489 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 8 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `1b3c9476`, 7 of them listed | 390/390 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 9 singles | 100.00% dev | 100.00% dev | 5000 | `fffbaec2` | `1b3c9476` | 957/957 `1b3c9476`, 11 of them listed | 469/469 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Gen 3 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `1b3c9476`, 3 of them listed | 144/144 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 4 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `1b3c9476`, 4 of them listed | 249/249 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 5 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `1b3c9476`, 3 of them listed | 301/301 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 6 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `1b3c9476`, 3 of them listed | 381/381 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 7 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `1b3c9476`, 3 of them listed | 477/477 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 8 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `1b3c9476`, 4 of them listed | 359/359 | no | 2026-12-25 | scenarios ran on another engine |
+| Gen 9 doubles | 99.98% dev | 99.97% dev | 40000, 20000 | `fffbaec2` | `1b3c9476` | 957/957 `1b3c9476`, 2 of them listed | 434/434 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-B VGC | 100.00% dev | 100.00% dev | 5000 | `fffbaec2` | `3d5d8d7f` | 695/695 `1b3c9476` | 318/318 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-C VGC | 99.98% dev | 100.00% dev | 5000 | `fffbaec2` | `3d5d8d7f` | 725/725 `1b3c9476` | 372/372 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-D VGC | 99.96% dev | 100.00% dev | 5000 | `fffbaec2` | `3d5d8d7f` | 748/748 `1b3c9476` | 372/372 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-C BSS | 100.00% dev | 99.98% dev | 5000 | `fffbaec2` | `1b3c9476` | 725/725 `1b3c9476`, 8 of them listed | 390/390 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 5000 | `fffbaec2` | `1b3c9476` | 748/748 `1b3c9476`, 9 of them listed | 407/407 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions OU | 100.00% dev | 99.98% dev | 5000 | `fffbaec2` | `1b3c9476` | 724/724 `1b3c9476`, 9 of them listed | 376/376 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions UU | 100.00% dev | 99.96% dev | 5000 | `fffbaec2` | `1b3c9476` | 664/664 `1b3c9476`, 7 of them listed | 378/378 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Draft | 100.00% dev | 100.00% dev | 5000 | `fffbaec2` | `1b3c9476` | 739/739 `1b3c9476`, 9 of them listed | 392/392 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `1b3c9476`, 11 of them listed | 675/675 | no | 2026-12-25 | scenarios 1098/1102 |
+| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `1b3c9476`, 9 of them listed | 675/675 | no | 2026-12-25 | scenarios 1132/1137 |
+| Champions Doubles OU | 99.99% dev | 99.94% dev | 10000 | `fffbaec2` | `1b3c9476` | 736/736 `1b3c9476` | 357/357 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles Draft | 100.00% dev | 99.96% dev | 5000 | `fffbaec2` | `1b3c9476` | 748/748 `1b3c9476` | 382/382 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles UU | 100.00% dev | 100.00% dev | 5000 | `fffbaec2` | `1b3c9476` | 668/668 `1b3c9476` | 312/312 | no | 2026-12-25 | no uniform final; no mechanics final |
 
 ## Finals
 
@@ -202,19 +202,19 @@ First differences in the newest development batches. The causes of a final are n
 | Gen 6 doubles |  |  |
 | Gen 7 doubles |  |  |
 | Gen 8 doubles |  |  |
-| Gen 9 doubles | log: \|\| vs \|-ability\| (Anger Shell): 1 | log: \|-unboost\| vs \|-hint\| (atk): 1 |
-| Champions Reg M-B VGC | log: \|move\| differs (Dragon Darts): 1 |  |
-| Champions Reg M-C VGC |  |  |
-| Champions Reg M-D VGC |  | log: \|move\| differs (Hypnosis): 1 |
-| Champions Reg M-C BSS |  |  |
+| Gen 9 doubles | log: \|-damage\| differs: 3; log: \|move\| vs \|-enditem\| (Lash Out): 1; log: \|cant\| vs \|move\| (Focus Punch): 1 | log: \|-damage\| differs: 1; log: \|-enditem\| differs (Blunder Policy): 1; log: \|-ability\| vs \|move\| (ability: Power of Alchemy): 1 |
+| Champions Reg M-B VGC |  |  |
+| Champions Reg M-C VGC | log: \|\| vs \|-ability\| (Berserk): 1 |  |
+| Champions Reg M-D VGC | log: \|move\| differs (Dazzling Gleam): 1; log: \|-end\| differs (Syrup Bomb): 1 |  |
+| Champions Reg M-C BSS |  | log: \|split\| vs \|-resisted\|: 1 |
 | Champions Reg M-D BSS |  |  |
-| Champions OU |  |  |
-| Champions UU |  |  |
-| Champions Draft | log: \|-damage\| differs: 1; log: \|-item\| vs \|-enditem\| (Air Balloon): 1 |  |
+| Champions OU |  | log: \|-enditem\| differs (Lum Berry): 1 |
+| Champions UU |  | log: \|-enditem\| vs \|upkeep\| (Red Card): 1; request: active[].trapped: 1 |
+| Champions Draft |  |  |
 | Champions National Dex | request: side.pokemon[].condition: 277; log: \|poke\| differs: 123 | request: side.pokemon[].condition: 266; log: \|poke\| differs: 130; request: side.pokemon[].moves[]: 2 |
 | Champions NatDex Draft | log: \|poke\| differs: 120; request: side.pokemon[].moves[]: 58; log: \|-damage\| differs: 16 | request: active[].canZMove: 196; log: \|poke\| differs: 106; request: side.pokemon[].moves[]: 67 |
-| Champions Doubles OU |  |  |
-| Champions 4v4 Doubles Draft |  |  |
+| Champions Doubles OU | log: \|-damage\| differs: 1 | log: \|-damage\| differs: 3; log: \|move\| differs (Rest): 1; log: \|-enditem\| vs \|-activate\| (gem): 1 |
+| Champions 4v4 Doubles Draft |  | log: \|-damage\| differs: 1; log: \|-enditem\| vs \|faint\| (Oran Berry): 1 |
 | Champions 4v4 Doubles UU |  |  |
 
 ## Coverage
@@ -239,8 +239,8 @@ Out of what is legal in the row, how much the batch above exercised: species see
 | Gen 7 singles | mechanics | 950/950, 672/673, 225/227, 339/339 | formes 64/64, Z-Moves 35/35, zmove 30410, mega 914, primal 41, ultraburst 52 |
 | Gen 8 singles | uniform | 767/767, 643/643, 240/243, 354/354 | formes 46/47, Max Moves 52/52, dynamax 38841, gigantamax 1077 |
 | Gen 8 singles | mechanics | 767/767, 643/643, 239/243, 354/354 | formes 47/47, Max Moves 52/52, dynamax 37981, gigantamax 1318 |
-| Gen 9 singles | uniform | 895/895, 650/684, 245/267, 249/249 | formes 14/16, tera 3988 |
-| Gen 9 singles | mechanics | 895/895, 662/684, 239/267, 249/249 | formes 14/16, tera 3928 |
+| Gen 9 singles | uniform | 895/895, 680/684, 258/267, 249/249 | formes 15/16, tera 9970 |
+| Gen 9 singles | mechanics | 895/895, 679/684, 256/267, 249/249 | formes 16/16, tera 9828 |
 | Gen 3 doubles | uniform | 389/389, 353/353, 76/76, 106/106 | formes 3/3 |
 | Gen 3 doubles | mechanics | 389/389, 353/353, 76/76, 106/106 | formes 3/3 |
 | Gen 4 doubles | uniform | 526/526, 466/466, 123/123, 210/210 | formes 4/4 |
@@ -253,34 +253,34 @@ Out of what is legal in the row, how much the batch above exercised: species see
 | Gen 7 doubles | mechanics | 950/950, 673/673, 227/227, 339/339 | formes 64/64, Z-Moves 35/35, zmove 31227, swap 3436, mega 942, ultraburst 45, primal 50 |
 | Gen 8 doubles | uniform | 767/767, 643/643, 243/243, 354/354 | formes 47/47, Max Moves 52/52, dynamax 38905, gigantamax 1064, swap 1908 |
 | Gen 8 doubles | mechanics | 767/767, 643/643, 242/243, 354/354 | formes 47/47, Max Moves 52/52, dynamax 38313, swap 4215, gigantamax 1325 |
-| Gen 9 doubles | uniform | 895/895, 642/684, 256/267, 249/249 | formes 13/16, tera 3997, swap 28 |
-| Gen 9 doubles | mechanics | 895/895, 649/684, 256/267, 249/249 | formes 14/16, tera 3964, swap 66 |
-| Champions Reg M-B VGC | uniform | 264/264, 489/495, 178/186, 148/148 | formes 35/83, swap 81, mega 32 |
-| Champions Reg M-B VGC | mechanics | 264/264, 490/495, 177/186, 148/148 | formes 83/83, mega 1365, swap 115 |
-| Champions Reg M-C VGC | uniform | 293/293, 503/510, 192/202, 166/166 | formes 30/89, mega 26, swap 76 |
-| Champions Reg M-C VGC | mechanics | 293/293, 503/510, 192/202, 166/166 | formes 89/89, mega 1251, swap 133 |
-| Champions Reg M-D VGC | uniform | 319/319, 514/520, 201/213, 178/178 | formes 31/95, swap 83, mega 26 |
-| Champions Reg M-D VGC | mechanics | 319/319, 515/520, 204/213, 178/178 | formes 95/95, mega 1303, swap 154 |
-| Champions Reg M-C BSS | uniform | 293/293, 495/510, 183/202, 166/166 | formes 23/89, mega 19 |
-| Champions Reg M-C BSS | mechanics | 293/293, 501/510, 185/202, 166/166 | formes 89/89, mega 991 |
-| Champions Reg M-D BSS | uniform | 319/319, 503/520, 186/213, 178/178 | formes 25/95, mega 19 |
-| Champions Reg M-D BSS | mechanics | 319/319, 513/520, 195/213, 177/178 | formes 95/95, mega 975 |
-| Champions OU | uniform | 315/315, 500/502, 197/207, 173/173 | formes 36/93, mega 33 |
-| Champions OU | mechanics | 315/315, 500/502, 196/207, 173/173 | formes 84/93, mega 1585 |
-| Champions UU | uniform | 258/258, 467/468, 176/182, 173/173 | formes 28/79, mega 35 |
-| Champions UU | mechanics | 258/258, 467/468, 176/182, 173/173 | formes 59/79, mega 1465 |
-| Champions Draft | uniform | 319/319, 513/513, 198/211, 177/177 | formes 35/95, mega 35 |
-| Champions Draft | mechanics | 319/319, 512/513, 195/211, 177/177 | formes 95/95, mega 1810 |
+| Gen 9 doubles | uniform | 895/895, 684/684, 267/267, 249/249 | formes 15/16, tera 79967, swap 674 |
+| Gen 9 doubles | mechanics | 895/895, 683/684, 266/267, 249/249 | formes 16/16, tera 39603, swap 589 |
+| Champions Reg M-B VGC | uniform | 264/264, 495/495, 184/186, 148/148 | formes 52/83, swap 191, mega 68 |
+| Champions Reg M-B VGC | mechanics | 264/264, 495/495, 185/186, 148/148 | formes 83/83, swap 397, mega 3497 |
+| Champions Reg M-C VGC | uniform | 293/293, 508/510, 200/202, 166/166 | formes 50/89, swap 158, mega 61 |
+| Champions Reg M-C VGC | mechanics | 293/293, 510/510, 201/202, 166/166 | formes 89/89, mega 3210, swap 336 |
+| Champions Reg M-D VGC | uniform | 319/319, 520/520, 211/213, 178/178 | formes 43/95, swap 217, mega 51 |
+| Champions Reg M-D VGC | mechanics | 319/319, 520/520, 211/213, 178/178 | formes 95/95, mega 3230, swap 339 |
+| Champions Reg M-C BSS | uniform | 293/293, 510/510, 194/202, 166/166 | formes 49/89, mega 51 |
+| Champions Reg M-C BSS | mechanics | 293/293, 509/510, 195/202, 166/166 | formes 89/89, mega 2501 |
+| Champions Reg M-D BSS | uniform | 319/319, 520/520, 203/213, 178/178 | formes 34/95, mega 40 |
+| Champions Reg M-D BSS | mechanics | 319/319, 519/520, 204/213, 178/178 | formes 95/95, mega 2483 |
+| Champions OU | uniform | 315/315, 502/502, 201/207, 173/173 | formes 59/93, mega 85 |
+| Champions OU | mechanics | 315/315, 502/502, 203/207, 173/173 | formes 84/93, mega 4209 |
+| Champions UU | uniform | 258/258, 468/468, 179/182, 173/173 | formes 44/79, mega 59 |
+| Champions UU | mechanics | 258/258, 468/468, 179/182, 173/173 | formes 59/79, mega 3694 |
+| Champions Draft | uniform | 319/319, 513/513, 204/211, 177/177 | formes 57/95, mega 88 |
+| Champions Draft | mechanics | 319/319, 513/513, 205/211, 177/177 | formes 95/95, mega 4446 |
 | Champions National Dex | uniform | 1172/1172, 796/809, 273/276, 490/490 | formes 34/111, mega 26 |
 | Champions National Dex | mechanics | 1172/1172, 790/809, 270/276, 490/490 | formes 96/111, mega 4517 |
 | Champions NatDex Draft | uniform | 1234/1234, 819/821, 291/296, 528/528 | formes 45/121, zmove 1063, mega 34, ultraburst 2, primal 1 |
 | Champions NatDex Draft | mechanics | 1234/1234, 818/821, 292/296, 528/528 | formes 115/121, zmove 32654, mega 1564, primal 42, ultraburst 3 |
-| Champions Doubles OU | uniform | 316/316, 508/511, 203/209, 178/178 | formes 37/95, swap 121, mega 44 |
-| Champions Doubles OU | mechanics | 316/316, 509/511, 204/209, 178/178 | formes 95/95, mega 1789, swap 155 |
-| Champions 4v4 Doubles Draft | uniform | 319/319, 514/520, 200/213, 178/178 | formes 25/95, swap 75, mega 20 |
-| Champions 4v4 Doubles Draft | mechanics | 319/319, 514/520, 201/213, 178/178 | formes 95/95, mega 1290, swap 144 |
-| Champions 4v4 Doubles UU | uniform | 242/242, 477/478, 171/176, 144/144 | formes 22/78, swap 108, mega 22 |
-| Champions 4v4 Doubles UU | mechanics | 242/242, 475/478, 172/176, 144/144 | formes 68/78, swap 183, mega 1227 |
+| Champions Doubles OU | uniform | 316/316, 511/511, 208/209, 178/178 | formes 87/95, mega 190, swap 532 |
+| Champions Doubles OU | mechanics | 316/316, 511/511, 208/209, 178/178 | formes 95/95, mega 8905, swap 1040 |
+| Champions 4v4 Doubles Draft | uniform | 319/319, 519/520, 211/213, 178/178 | formes 50/95, mega 57, swap 171 |
+| Champions 4v4 Doubles Draft | mechanics | 319/319, 520/520, 209/213, 178/178 | formes 95/95, mega 3180, swap 355 |
+| Champions 4v4 Doubles UU | uniform | 242/242, 478/478, 174/176, 144/144 | formes 51/78, mega 64, swap 185 |
+| Champions 4v4 Doubles UU | mechanics | 242/242, 478/478, 174/176, 144/144 | formes 68/78, mega 3099, swap 416 |
 
 ## Formats
 

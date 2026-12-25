@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "gen9doubles-dev-uniform-18400",
-  "games": 2000,
+  "batch": "gen9doubles-dev-uniform-210400",
+  "games": 40000,
   "species": "",
-  "moves": "Shell Side Arm, Soft-Boiled, Sparkling Aria, Fiery Wrath, Psystrike, Eerie Spell, Apple Acid, Armor Cannon, Attack Order, Aura Wheel, Behemoth Bash, Behemoth Blade, Blood Moon, Bolt Strike, Ceaseless Edge, Clangorous Soul, Court Change, Diamond Storm, Doodle, Doom Desire, Double Shock, Forest's Curse, Glaive Rush, Grav Apple, Happy Hour, Jaw Lock, Kowtow Cleave, Mighty Cleave, Milk Drink, Mist Ball, Rock Wrecker, Sketch, Spirit Shackle, Springtide Storm, Stone Axe, Sunsteel Strike, Surging Strikes, Tail Glow, Tar Shot, Thunder Cage, Triple Kick, Revival Blessing",
-  "abilities": "Surge Surfer, Limber, Harvest, Magma Armor, Poison Heal, Flare Boost, Suction Cups, Dazzling, Ripen, Commander, Armor Tail",
+  "moves": "",
+  "abilities": "",
   "items": "",
-  "formes": "Cramorant-Gulping, Zacian-Crowned, Zamazenta-Crowned",
-  "formeAbilities": "Teraform Zero"
+  "formes": "Zamazenta-Crowned",
+  "formeAbilities": ""
  },
  "mechanics": {
-  "batch": "gen9doubles-dev-mechanics-18400",
-  "games": 2000,
+  "batch": "gen9doubles-dev-mechanics-70400",
+  "games": 20000,
   "species": "",
-  "moves": "Chloroblast, Blaze Kick, Fiery Wrath, Infernal Parade, Aeroblast, Apple Acid, Armor Cannon, Astral Barrage, Baneful Bunker, Behemoth Bash, Blood Moon, Collision Course, Darkest Lariat, Doodle, Drum Beating, Dynamax Cannon, Flying Press, Fusion Bolt, Happy Hour, Hyperspace Hole, Ice Burn, Magic Powder, Make It Rain, No Retreat, Overdrive, Population Bomb, Shore Up, Sketch, Spirit Break, Victory Dance, Water Shuriken, Wicked Blow, Hyperspace Fury, Revival Blessing, Tera Starstorm",
-  "abilities": "Run Away, Limber, Honey Gather, Toxic Boost, Grass Pelt, Suction Cups, Gulp Missile, Punk Rock, Guard Dog, Commander, Armor Tail",
+  "moves": "Sketch",
+  "abilities": "Commander",
   "items": "",
-  "formes": "Cramorant-Gulping, Cramorant-Gorging",
-  "formeAbilities": "Teraform Zero"
+  "formes": "",
+  "formeAbilities": ""
  }
 }

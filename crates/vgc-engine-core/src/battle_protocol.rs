@@ -579,6 +579,16 @@ impl Battle {
         }
     }
 
+    /// A hit whose Damage event left 0: the line, without hurtThisTurn (sim/battle.ts spreadDamage).
+    pub(crate) fn p_zero_damage(&mut self, side: SideRef, slot: u8) {
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.gluttony_off = false;
+        }
+        if self.plog() {
+            self.p_damage_cold(side, slot, "");
+        }
+    }
+
     /// `|-damage|`, queueing a faint when the HP hit 0 (PS `damage` ->
     /// `faintQueue`, sim/battle.ts:2108-2142).
     #[inline(always)]
@@ -704,6 +714,14 @@ impl Battle {
             A::MAGMAARMOR => m.status == Status::Freeze,
             A::THERMALEXCHANGE | A::WATERBUBBLE | A::WATERVEIL => m.status == Status::Burn,
             A::OWNTEMPO => m.volatiles.has(VK::Confusion),
+            // Its own `-end` for the Attract; Taunt's never comes at 0 HP (sim/pokemon.ts removeVolatile).
+            A::OBLIVIOUS => {
+                if m.volatiles.has(VK::Attract) {
+                    pmon!(self, "-activate", side, slot, "|ability: Oblivious");
+                    pmon!(self, "-end", side, slot, "|move: Attract|[from] ability: Oblivious");
+                }
+                self.side(side).active_mon(slot as usize).is_some_and(|m| m.volatiles.has(VK::Taunt))
+            }
             _ => false,
         };
         if fires {

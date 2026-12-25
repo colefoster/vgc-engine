@@ -27,15 +27,16 @@
 //!   1. **Production (under test)** — the shipped [`vgc_solver::endgame_solve`]
 //!      with production settings: double-oracle + transposition table + BOTH
 //!      collapses ON (ko_split enrichment + mutual-focus joint collapse),
-//!      lossless damage (`lossy_damage_3bucket: false`,
+//!      every damage roll (`lossy_damage_3bucket: false`,
 //!      `auto_lossy_damage_threshold: None`). This is the code path a real
 //!      caller uses.
 //!
 //!   2. **Independent reference oracle** — a from-scratch recursion in THIS
 //!      file that, at EVERY node, materializes the FULL row×col payoff matrix
 //!      and calls [`vgc_solver::solve_zero_sum`] (plain simplex LP, NO
-//!      double-oracle, NO transposition table) over FULLY-LOSSLESS
-//!      enumeration (`set_ko_split_disabled(true)` +
+//!      double-oracle, NO transposition table) over the enumeration of
+//!      every roll, whose outcomes merge by `canonical_hash` alone: HP in one
+//!      bucket and a Substitute's HP count as equal, in both solvers (`set_ko_split_disabled(true)` +
 //!      `set_joint_collapse_disabled(true)` for the reference pass, restored
 //!      after). It enumerates joint actions itself (Cartesian product of
 //!      `legal_choices`, dropping the illegal double-switch-to-same-bench
@@ -73,6 +74,7 @@ use std::time::Instant;
 use vgc_engine_core::{
     set_ko_split_disabled, Battle, BattleConfig, Choice, Format, SideRef, Target, TeamBuilder,
 };
+use vgc_solver::classes::set_outcome_classes_disabled;
 use vgc_solver::{
     endgame_solve, enumerate_outcomes_with, hp_ratio_leaf, reset_tensor_coverage_counts,
     set_joint_collapse_disabled, solve_zero_sum, take_joint_collapse_engaged,
@@ -190,11 +192,16 @@ enum Engage {
 /// enumerate path and return whether the tensor engaged. Toggles are set to
 /// production (both collapses ON) here and restored by the caller's normal
 /// prod pass. Reads-and-clears the thread-local flag.
+///
+/// Outcome classes are off here: since 722dbe80 they answer every lossless
+/// cell before the tensor is asked, so with them on it never engages.
 fn probe_cell_engaged(battle: &Battle, p1: &[Choice], p2: &[Choice]) -> bool {
     set_ko_split_disabled(false);
     set_joint_collapse_disabled(false);
     let _ = take_joint_collapse_engaged(); // clear any stale flag
+    set_outcome_classes_disabled(true);
     let _ = enumerate_outcomes_with(battle, p1, p2, REF_SEED, PROD_OPTS);
+    set_outcome_classes_disabled(false);
     take_joint_collapse_engaged()
 }
 
@@ -1077,13 +1084,18 @@ fn run_scenario(s: &Scenario, max_abs_delta: &mut f64) -> Row {
 
     // ── ANTI-VACUOUS 2: whole-solve tensor coverage (process-global). ──
     // Reset counters, run the shipped solve, read (engaged, coupled_seen).
+    // This solve has the outcome classes off, or the tensor is never asked
+    // (see `probe_cell_engaged`); its value is checked below as well.
     reset_tensor_coverage_counts();
+    set_outcome_classes_disabled(true);
+    let tensor = endgame_solve(&prod_battle, &cfg, hp_ratio_leaf);
+    set_outcome_classes_disabled(false);
+    let (solve_engaged, solve_coupled_seen) = tensor_coverage_counts();
 
+    // The shipped default path: the values and policies below are its own.
     let t0 = Instant::now();
     let prod = endgame_solve(&prod_battle, &cfg, hp_ratio_leaf);
     let elapsed = t0.elapsed();
-
-    let (solve_engaged, solve_coupled_seen) = tensor_coverage_counts();
     // Invariant that must hold for EVERY scenario: engaged ≤ coupled_seen
     // (you can't tensor a cell that had no coupled defender).
     if solve_engaged > solve_coupled_seen {
@@ -1164,6 +1176,21 @@ fn run_scenario(s: &Scenario, max_abs_delta: &mut f64) -> Row {
         );
     }
 
+    // ── CHECK 1a: the tensor path gives the same value. ──
+    let tensor_delta = (tensor.value - ref_value).abs();
+    if tensor_delta >= VALUE_TOL {
+        panic!(
+            "\n\n*** TENSOR ACCURACY VIOLATION [{}] ({}) ***\n\
+             endgame_solve without outcome classes = {:.17}\n\
+             independent reference                 = {:.17}\n\
+             |Δ| = {:.3e}  (tolerance {:.0e})\n",
+            s.name, s.kind, tensor.value, ref_value, tensor_delta, VALUE_TOL
+        );
+    }
+    if tensor_delta > *max_abs_delta {
+        *max_abs_delta = tensor_delta;
+    }
+
     // ── CHECK 1b: first-class `exact_hp` toggle == the lossless reference. ──
     // The production pass above runs the shipped collapses ON (bit-exact for
     // the frontier). This check validates the NEW `SolverConfig::exact_hp`
@@ -1212,6 +1239,18 @@ fn run_scenario(s: &Scenario, max_abs_delta: &mut f64) -> Row {
              (col strategy must hold row to <= value + {:.0e}); production root policy\n\
              is NOT an equilibrium of the reference matrix.\n",
             s.name, s.kind, secured_col, ref_value, SECURE_TOL
+        );
+    }
+
+    // The tensor path's root policy too.
+    let secured_row_t = row_secured_value(&align_policy(&tensor.row_joint_policy, &row_actions), &ref_matrix);
+    let secured_col_t = col_secured_value(&align_policy(&tensor.col_joint_policy, &col_actions), &ref_matrix);
+    if secured_row_t < ref_value - SECURE_TOL || secured_col_t > ref_value + SECURE_TOL {
+        panic!(
+            "\n\n*** TENSOR POLICY VIOLATION [{}] ({}) ***\n\
+             without outcome classes the row policy secures {:.12} and the col policy\n\
+             allows {:.12}, but Nash value = {:.12} (tolerance {:.0e})\n",
+            s.name, s.kind, secured_row_t, secured_col_t, ref_value, SECURE_TOL
         );
     }
 

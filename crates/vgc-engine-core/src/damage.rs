@@ -1540,7 +1540,9 @@ pub(crate) fn calculate_damage_with_bp(
     }
     if normalizes(attacker, move_id) {
         move_type = 0;
-        ate_boost = true;
+        // A landing Future Sight or Doom Desire is made Normal by its own onEnd, with no ModifyType
+        // and so no typeChangerBoosted (data/conditions.ts futuremove).
+        ate_boost = !matches!(move_id, data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE);
     }
     if move_type == 0 // Normal
         && attacker.effective_ability_id() != u16::MAX
@@ -3106,6 +3108,9 @@ pub fn damage_range_in_ctx(
 pub(crate) struct PerHitInvariants {
     pub move_id: u16,
     pub base_power: u32,
+    /// The first hit's power where basePowerCallback changed it (Payback, Round ...): Parental
+    /// Bond's second hit has it too.
+    pub bp_override: Option<u32>,
     pub inputs: DamageInputs,
     pub beat_up_ctx_opt: Option<DamageContext>,
     pub beat_up_base_atks: [u16; 6],

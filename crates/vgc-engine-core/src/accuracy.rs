@@ -177,7 +177,10 @@ pub(crate) fn effective_accuracy_at(
     }
     // Victory Star, the user's or its partner's (data/abilities.ts victorystar onAnyModifyAccuracy).
     for sl in 0..battle.format().active_count() {
-        if battle.side(actor_side).active_mon(sl).is_some_and(|x| x.is_alive() && x.effective_ability_id() == data::ability_id::VICTORYSTAR) {
+        // One that this same spread move takes to 0 HP counts for the later targets too
+        // (sim/battle-actions.ts trySpreadMoveHit).
+        let downed = battle.downed_by_spread(actor_side, sl as u8);
+        if battle.side(actor_side).active_mon(sl).is_some_and(|x| (x.is_alive() || downed) && x.effective_ability_id() == data::ability_id::VICTORYSTAR) {
             mult(4506);
         }
     }

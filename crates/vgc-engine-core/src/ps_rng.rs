@@ -186,6 +186,20 @@ impl std::fmt::Debug for PsRng {
 /// Capacity of a [`DrawWindow`]: draws past it pass through unmapped.
 pub const WINDOW_CAP: usize = 64;
 
+/// How many draws of a window have a smaller tag, per tag.
+pub type WindowMap = [u8; phase::POST as usize * 8 + 8];
+
+/// The [`WindowMap`] of a run's tags.
+pub fn window_map(tags: &[u8]) -> WindowMap {
+    let mut map = [0; phase::POST as usize * 8 + 8];
+    for &t in tags {
+        for m in &mut map[t as usize + 1..] {
+            *m += 1;
+        }
+    }
+    map
+}
+
 /// Phase tags for [`PsRng::window_tags`] (`phase * 8 + target rank`), in
 /// PS's spread-hit order
 /// (sim/battle-actions.ts trySpreadMoveHit / spreadMoveHit): draws before
@@ -213,15 +227,18 @@ pub mod phase {
     pub const POST: u8 = 10;
 }
 
-/// A reorder window over the next draws: the engine's i-th draw inside it
-/// takes PS's draw at position `map[i]`. Lets the engine resolve a spread
+/// A reorder window over the next draws: the engine's `k`-th draw with a tag takes PS's
+/// draw `k` places behind every draw with a smaller tag. Lets the engine resolve a spread
 /// move target by target while PS draws step by step across all targets.
 #[derive(Debug, Clone)]
 struct DrawWindow {
     start: PsBackend,
     start_draws: u32,
     raws: [u32; WINDOW_CAP],
-    map: [u8; WINDOW_CAP],
+    /// Per tag, where its next draw stands ([`WindowMap`]); `None`: in order.
+    next: Option<WindowMap>,
+    /// Where each draw stood.
+    at: [u8; WINDOW_CAP],
     tags: [u8; WINDOW_CAP],
     n: usize,
     trace_from: usize,
@@ -424,7 +441,16 @@ impl PsRng {
                 // whatever decision context it carries.
                 w.hit_seen |= matches!(tag / 8, phase::ACCURACY | phase::DAMAGE);
                 w.tags[i] = if w.hit_seen || w.force != 0xFF { tag } else { phase::PRE };
-                return w.raws[w.map[i] as usize];
+                let pos = match w.next.as_mut() {
+                    Some(next) => {
+                        let p = &mut next[w.tags[i] as usize];
+                        *p += 1;
+                        *p - 1
+                    }
+                    None => i as u8,
+                };
+                w.at[i] = pos;
+                return w.raws[(pos as usize).min(WINDOW_CAP - 1)];
             }
             // Past the window: PS's own next draws, after everything mapped.
             let mut b = w.start.clone();
@@ -436,25 +462,21 @@ impl PsRng {
         self.backend.next()
     }
 
-    /// Open a reorder window over the next [`WINDOW_CAP`] draws; the
-    /// engine's i-th draw inside it returns PS's draw `map[i]` (a
-    /// permutation of `0..n`; `None` = in order).
-    pub fn window_begin(&mut self, map: Option<&[u8; WINDOW_CAP]>) {
+    /// Open a reorder window over the next [`WINDOW_CAP`] draws, placed by `map`
+    /// ([`window_map`] of an earlier run; `None` = in order).
+    pub fn window_begin(&mut self, map: Option<&WindowMap>) {
         let start = self.backend.clone();
         let mut b = start.clone();
         let mut raws = [0u32; WINDOW_CAP];
         for r in raws.iter_mut() {
             *r = b.next();
         }
-        let mut ident = [0u8; WINDOW_CAP];
-        for (i, v) in ident.iter_mut().enumerate() {
-            *v = i as u8;
-        }
         self.window = Some(DrawWindow {
             start,
             start_draws: self.draws,
             raws,
-            map: *map.unwrap_or(&ident),
+            next: map.copied(),
+            at: [0; WINDOW_CAP],
             tags: [0; WINDOW_CAP],
             n: 0,
             trace_from: self.trace.as_ref().map_or(0, |t| t.len()),
@@ -500,7 +522,7 @@ impl PsRng {
             let n = w.n.min(WINDOW_CAP).min(t.len() - w.trace_from);
             let seg: Vec<PsDraw> = t[w.trace_from..w.trace_from + n].to_vec();
             for (i, d) in seg.into_iter().enumerate() {
-                let pos = w.map[i] as usize;
+                let pos = w.at[i] as usize;
                 if pos < n {
                     let mut d = d;
                     d.seq = w.start_draws + pos as u32;

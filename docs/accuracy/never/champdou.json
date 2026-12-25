@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champdou-dev-uniform-17400",
-  "games": 2000,
+  "batch": "champdou-dev-uniform-59400",
+  "games": 10000,
   "species": "",
-  "moves": "Fiery Dance, Sparkling Aria, Trop Kick",
-  "abilities": "Minus, Liquid Ooze, Suction Cups, Run Away, Water Veil, Commander",
+  "moves": "",
+  "abilities": "Magma Armor",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-X, Blastoise-Mega, Beedrill-Mega, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Victreebel-Mega, Slowbro-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Dragonite-Mega, Meganium-Mega, Feraligatr-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Gardevoir-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Lopunny-Mega, Garchomp-Mega, Lucario-Mega-Z, Gallade-Mega, Emboar-Mega, Excadrill-Mega, Chandelure-Mega, Golurk-Mega, Chesnaught-Mega, Delphox-Mega, Greninja-Mega, Pyroar-Mega, Floette-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Malamar-Mega, Barbaracle-Mega, Dragalge-Mega, Crabominable-Mega, Golisopod-Mega, Drampa-Mega, Falinks-Mega, Tatsugiri-Curly-Mega, Tatsugiri-Droopy-Mega",
-  "formeAbilities": "Innards Out, Parental Bond, Aerilate, Mega Sol, Dragonize, Stalwart, Aura Guard, Water Compaction, Piercing Drill, Unseen Fist, Fire Mane, Fairy Aura"
+  "formes": "Blastoise-Mega, Scizor-Mega, Skarmory-Mega, Swampert-Mega, Sableye-Mega, Latios-Mega, Malamar-Mega, Barbaracle-Mega",
+  "formeAbilities": "Stalwart, Eelevate, Unseen Fist"
  },
  "mechanics": {
-  "batch": "champdou-dev-mechanics-17400",
-  "games": 2000,
+  "batch": "champdou-dev-mechanics-59400",
+  "games": 10000,
   "species": "",
-  "moves": "Mist Ball, Spirit Break",
-  "abilities": "Plus, Minus, Magma Armor, Poison Heal, Suction Cups",
+  "moves": "",
+  "abilities": "Magma Armor",
   "items": "",
   "formes": "",
   "formeAbilities": ""

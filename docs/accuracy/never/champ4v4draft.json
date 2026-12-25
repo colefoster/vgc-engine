@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champ4v4draft-dev-uniform-15400",
-  "games": 2000,
+  "batch": "champ4v4draft-dev-uniform-22400",
+  "games": 5000,
   "species": "",
-  "moves": "Shell Side Arm, King's Shield, Shelter, Spirit Shackle, Clanging Scales, Twin Beam",
-  "abilities": "Steadfast, Early Bird, Immunity, Minus, Liquid Ooze, Magma Armor, Toxic Boost, Sand Force, Poison Heal, Slush Rush, Cheek Pouch, Suction Cups, Water Veil",
+  "moves": "Clangorous Soul",
+  "abilities": "Sticky Hold, Water Veil",
   "items": "",
-  "formes": "Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Raichu-Mega-X, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Victreebel-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Pinsir-Mega, Aerodactyl-Mega, Dragonite-Mega, Meganium-Mega, Feraligatr-Mega, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Sableye-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Banette-Mega, Absol-Mega, Absol-Mega-Z, Glalie-Mega, Salamence-Mega, Metagross-Mega, Latias-Mega, Latios-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Garchomp-Mega-Z, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Heatran-Mega, Excadrill-Mega, Audino-Mega, Scolipede-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Chesnaught-Mega, Pyroar-Mega, Floette-Mega, Meowstic-F-Mega, Malamar-Mega, Barbaracle-Mega, Dragalge-Mega, Crabominable-Mega, Drampa-Mega, Scovillain-Mega, Glimmora-Mega, Tatsugiri-Curly-Mega, Tatsugiri-Droopy-Mega, Tatsugiri-Stretchy-Mega",
-  "formeAbilities": "Innards Out, Shadow Tag, Parental Bond, Aerilate, Mega Sol, Dragonize, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Spicy Spray, Special Order"
+  "formes": "Charizard-Mega-Y, Blastoise-Mega, Pidgeot-Mega, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Victreebel-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Gyarados-Mega, Meganium-Mega, Steelix-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Tyranitar-Mega, Blaziken-Mega, Gardevoir-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Camerupt-Mega, Absol-Mega, Absol-Mega-Z, Latios-Mega, Lopunny-Mega, Garchomp-Mega-Z, Lucario-Mega-Z, Abomasnow-Mega, Froslass-Mega, Excadrill-Mega, Audino-Mega, Scolipede-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Delphox-Mega, Floette-Mega, Malamar-Mega, Barbaracle-Mega, Crabominable-Mega, Drampa-Mega, Glimmora-Mega, Tatsugiri-Stretchy-Mega",
+  "formeAbilities": "Innards Out, Shadow Tag, Parental Bond, Mega Sol, Dragonize, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Spicy Spray"
  },
  "mechanics": {
-  "batch": "champ4v4draft-dev-mechanics-15400",
-  "games": 2000,
+  "batch": "champ4v4draft-dev-mechanics-22400",
+  "games": 5000,
   "species": "",
-  "moves": "Water Spout, Eerie Spell, Flying Press, Fire Lash, Apple Acid, Shift Gear",
-  "abilities": "Big Pecks, Hydration, Damp, Magma Armor, Toxic Boost, Poison Heal, Cheek Pouch, Grass Pelt, Suction Cups, Ripen, Water Veil, Commander",
+  "moves": "",
+  "abilities": "Magma Armor, Suction Cups, Water Veil, Commander",
   "items": "",
   "formes": "",
   "formeAbilities": "Piercing Drill"

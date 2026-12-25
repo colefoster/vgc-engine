@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "gen9singles-dev-uniform-16400",
-  "games": 2000,
+  "batch": "gen9singles-dev-uniform-28400",
+  "games": 5000,
   "species": "",
-  "moves": "Dragon Hammer, Chilly Reception, Aeroblast, Behemoth Bash, Behemoth Blade, Bitter Blade, Ceaseless Edge, Clanging Scales, Clangorous Soul, Collision Course, Crush Grip, Darkest Lariat, Dragon Energy, Drum Beating, Electro Drift, Fairy Lock, Fillet Away, Fire Lash, Flower Trick, Gigaton Hammer, Glaciate, Happy Hour, Headlong Rush, Jet Punch, Mortal Spin, Origin Pulse, Sketch, Snipe Shot, Stone Axe, Surging Strikes, Topsy-Turvy, Torch Song, Triple Kick, Zing Zap",
-  "abilities": "Run Away, Limber, Tangled Feet, Power of Alchemy, Healer, Plus, Curious Medicine, Magma Armor, Toxic Boost, Flare Boost, Flower Veil, Symbiosis, Battery, Receiver, Dazzling, Steely Spirit, Power Spot, Guard Dog, Costar, Commander, Armor Tail, Hospitality",
+  "moves": "Behemoth Bash, Behemoth Blade, Sketch, Revival Blessing",
+  "abilities": "Power of Alchemy, Magma Armor, Flare Boost, Flower Veil, Receiver, Power Spot, Costar, Commander, Hospitality",
   "items": "",
-  "formes": "Cramorant-Gorging, Zamazenta-Crowned",
-  "formeAbilities": ""
+  "formes": "Zacian-Crowned",
+  "formeAbilities": "Teraform Zero"
  },
  "mechanics": {
-  "batch": "gen9singles-dev-mechanics-16400",
-  "games": 2000,
+  "batch": "gen9singles-dev-mechanics-28400",
+  "games": 5000,
   "species": "",
-  "moves": "Chloroblast, Aqua Step, Astral Barrage, Baneful Bunker, Behemoth Bash, Behemoth Blade, Dire Claw, Doodle, Drum Beating, Esper Wing, Floral Healing, Flying Press, Glaciate, Hyperspace Hole, Mortal Spin, Overdrive, Precipice Blades, Pyro Ball, Sketch, Snipe Shot, Water Shuriken, Revival Blessing",
-  "abilities": "Surge Surfer, Friend Guard, Run Away, Pickup, Sticky Hold, Power of Alchemy, Healer, Immunity, Curious Medicine, Honey Gather, Telepathy, White Smoke, Toxic Boost, Flare Boost, Flower Veil, Symbiosis, Battery, Merciless, Queenly Majesty, Receiver, Dazzling, Gulp Missile, Wind Power, Rocky Payload, Earth Eater, Costar, Commander, Armor Tail",
+  "moves": "Clangorous Soul, Rising Voltage, Sketch, Thunderclap, Torch Song",
+  "abilities": "Power of Alchemy, Curious Medicine, Honey Gather, Magma Armor, Flare Boost, Symbiosis, Suction Cups, Battery, Receiver, Costar, Commander",
   "items": "",
-  "formes": "Cramorant-Gulping, Cramorant-Gorging",
+  "formes": "",
   "formeAbilities": ""
  }
 }

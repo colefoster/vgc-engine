@@ -100,6 +100,20 @@ impl Battle {
         if self.trick_room_turns > 0 { 10000 - spe } else { spe }
     }
 
+    /// The same as the residual's sort finds it: updateSpeed skips a fainted mon, which keeps the
+    /// bare stat clearVolatile gave it, Trick Room or not. Champions' Trick Room makes the others'
+    /// negative, so there it comes first (sim/battle.ts updateSpeed, sim/pokemon.ts setSpecies,
+    /// data/mods/champions/scripts.ts getActionSpeed).
+    pub(crate) fn p_res_start_speed(&self, side: SideRef, slot: u8) -> i64 {
+        match self.side(side).active_mon(slot as usize) {
+            Some(m) if !m.is_alive() => {
+                let spe = m.transform_base.map_or(m.stats.spe, |b| b.stats.spe) as i64;
+                if self.champions && self.trick_room_turns > 0 { 10000 + spe } else { spe }
+            }
+            _ => self.p_res_speed(side, slot),
+        }
+    }
+
     /// Take the next recorded shuffle draw of `kind` for this turn.
     fn p_take_shuffle(&mut self, kind: u8, a: u32, b: u32, ok: &mut bool) -> Option<u32> {
         if !*ok {
@@ -187,7 +201,7 @@ impl Battle {
             }
             for slot in 0..n_active as u8 {
                 let Some(m) = self.side(side).active_mon(slot as usize) else { continue };
-                let spe = self.p_res_speed(side, slot);
+                let spe = self.p_res_start_speed(side, slot);
                 let idx = self.side(side).active[slot as usize];
                 // A mon whose `|faint|` already printed is `fainted`: its
                 // handlers are skipped after the sort (sim/battle.ts:512-514).
@@ -275,10 +289,9 @@ impl Battle {
                 // volatiles (ps_residual_ties): no line, same sort.
                 #[cfg(feature = "ps-rng")]
                 if !skip && (idx as usize) < 8 {
-                    for mask in [self.ps_twoturn_release[side as usize], self.ps_charge_volatile[side as usize]] {
-                        if mask & (1 << idx) != 0 {
-                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
-                        }
+                    let released = (self.ps_twoturn_release[side as usize] >> idx & 1) as u16;
+                    for _ in 0..released + self.ps_charge_volatiles(side, idx as usize) {
+                        push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
                     }
                 }
                 // The ability, a suppressed one too, then the item (sim/battle.ts:1117-1130).

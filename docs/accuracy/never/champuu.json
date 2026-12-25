@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champuu-dev-uniform-20400",
-  "games": 2000,
+  "batch": "champuu-dev-uniform-27400",
+  "games": 5000,
   "species": "",
-  "moves": "Spirit Break",
-  "abilities": "Damp, Flower Veil, Symbiosis, Receiver, Run Away, Hospitality",
+  "moves": "",
+  "abilities": "Magma Armor, Symbiosis, Receiver",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Victreebel-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Gyarados-Mega, Aerodactyl-Mega, Meganium-Mega, Ampharos-Mega, Tyranitar-Mega, Gardevoir-Mega, Mawile-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Chimecho-Mega, Absol-Mega-Z, Glalie-Mega, Salamence-Mega, Metagross-Mega, Staraptor-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Emboar-Mega, Audino-Mega, Scrafty-Mega, Eelektross-Mega, Chesnaught-Mega, Delphox-Mega, Greninja-Mega, Floette-Mega, Meowstic-F-Mega, Barbaracle-Mega, Dragalge-Mega, Hawlucha-Mega, Crabominable-Mega, Golisopod-Mega, Drampa-Mega, Falinks-Mega, Scovillain-Mega",
-  "formeAbilities": "Drought, Innards Out, Shadow Tag, Parental Bond, Mega Sol, Dragonize, Aura Guard, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Spicy Spray"
+  "formes": "Venusaur-Mega, Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Raichu-Mega-X, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Pinsir-Mega, Gyarados-Mega, Meganium-Mega, Ampharos-Mega, Steelix-Mega, Heracross-Mega, Tyranitar-Mega, Gardevoir-Mega, Sableye-Mega, Medicham-Mega, Altaria-Mega, Absol-Mega-Z, Salamence-Mega, Metagross-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Froslass-Mega, Audino-Mega, Scrafty-Mega, Floette-Mega, Meowstic-M-Mega, Malamar-Mega, Barbaracle-Mega, Golisopod-Mega",
+  "formeAbilities": "Drought, Shadow Tag, Aerilate, Mega Sol, Aura Guard, Unseen Fist, Fairy Aura"
  },
  "mechanics": {
-  "batch": "champuu-dev-mechanics-20400",
-  "games": 2000,
+  "batch": "champuu-dev-mechanics-27400",
+  "games": 5000,
   "species": "",
-  "moves": "Triple Arrows",
-  "abilities": "Big Pecks, Minus, Pickup, Queenly Majesty, Receiver, Run Away",
+  "moves": "",
+  "abilities": "Receiver, Run Away, Hospitality",
   "items": "",
   "formes": "Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Meganium-Mega, Gardevoir-Mega, Medicham-Mega, Absol-Mega-Z, Salamence-Mega, Metagross-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Froslass-Mega, Floette-Mega, Barbaracle-Mega, Golisopod-Mega",
   "formeAbilities": "Drought, Shadow Tag, Mega Sol, Aura Guard, Fairy Aura"

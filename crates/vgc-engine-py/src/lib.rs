@@ -1638,7 +1638,9 @@ fn provenance_slug(p: vgc_solver::Provenance) -> &'static str {
 /// `provenance` reports whether the solve reached terminal exactly:
 ///   - `"terminal"` — the input state was already decided.
 ///   - `"exact"`    — every reachable leaf was a real terminal node; the
-///                    value is a true minimax win probability. **Trust as T2.**
+///                    value is exact up to two merges: positions whose HP
+///                    falls in one bucket, or whose Substitutes differ in
+///                    HP, count as one. **Trust as T2.**
 ///   - `"depth_limit"` / `"node_limit"` — at least one branch bottomed
 ///     out on the `max_depth` / `node_budget` budget and was leaf-estimated
 ///     via `hp_ratio_leaf`. **NOT an exact value** — the position was too
