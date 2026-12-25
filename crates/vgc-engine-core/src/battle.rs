@@ -28041,7 +28041,13 @@ impl Battle {
             || (!matches!(
                 move_id,
                 data::move_id::ATTRACT | data::move_id::CAPTIVATE | data::move_id::SIMPLEBEAM | data::move_id::GASTROACID | data::move_id::YAWN
-            ) && self.status_gate_has_own_immunity(move_id, ts, tsl))
+            )
+                // Worry Seed has both: onTryImmunity names Truant and Insomnia alone (data/moves.ts worryseed).
+                && (move_id != data::move_id::WORRYSEED
+                    || self.side(ts).active_mon(tsl as usize).is_some_and(|t| {
+                        matches!(current_ability(t), data::ability_id::TRUANT | data::ability_id::INSOMNIA)
+                    }))
+                && self.status_gate_has_own_immunity(move_id, ts, tsl))
     }
 
     /// attract / captivate onTryImmunity (data/moves.ts): false unless the user and
