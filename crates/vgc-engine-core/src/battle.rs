@@ -22326,7 +22326,7 @@ impl Battle {
         let (magic_guard, rock_head) = (crate::ability::has_magic_guard(a), crate::ability::has_rock_head(a));
         let recoil = if struggle {
             (a.stats.hp + 2) / 4
-        } else if magic_guard || (rock_head && m.recoil_num > 0) {
+        } else if magic_guard || (rock_head && (m.recoil_num > 0 || ctx.move_id == data::move_id::CHLOROBLAST)) {
             return;
         } else if m.recoil_num > 0 {
             let den = m.recoil_den.max(1) as u32;
@@ -25542,7 +25542,10 @@ impl Battle {
             self.p_tag_step(crate::protocol::step::RECOIL);
             self.ps_damage_event((actor_side, actor_slot));
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
-            let skip = attacker_post.is_some_and(crate::ability::has_magic_guard);
+            // Chloroblast's effect is 'recoil', which Rock Head stops (data/abilities.ts rockhead).
+            let skip = attacker_post.is_some_and(|a| {
+                crate::ability::has_magic_guard(a) || move_id == data::move_id::CHLOROBLAST && crate::ability::has_rock_head(a)
+            });
             if !skip {
                 user_recoiled = true;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
