@@ -13264,7 +13264,12 @@ impl Battle {
                 l.ps_target_pick = pick.map(|t| (t.side, t.slot));
             }
             if !called {
-                self.run_move_target = pick.or(target);
+                // getRandomTarget gives the user itself for self, allySide, allyTeam, adjacentAllyOrSelf and all.
+                self.run_move_target = if matches!(m.target, 1 | 3 | 8 | 9 | 12) {
+                    Some(Target { side: actor_side, slot: actor_slot })
+                } else {
+                    pick.or(target)
+                };
             }
             // runMove hands getTarget's pick to useMove (sim/battle-actions.ts:209):
             // a randomNormal move (Struggle, Outrage ...), or a single-target
