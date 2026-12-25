@@ -112,6 +112,9 @@ async function main() {
 	if (process.argv.includes('--commit')) throw new Error('--commit is gone: the commit is the one in the engine.json next to the binary');
 	if (update && match) throw new Error('--update records whole sets');
 	const commit = update ? builtFrom(engine) : null;
+	const beside = path.join(path.dirname(engine), 'engine.json');
+	const info = engine !== 'showdown' && fs.existsSync(beside) ? JSON.parse(fs.readFileSync(beside, 'utf8')) : {};
+	const on = engine === 'showdown' ? 'on Showdown itself' : info.commit ? `on engine ${info.commit.slice(0, 12)}${info.dirty ? '-dirty' : ''}` : 'on an engine without engine.json';
 	const known = status();
 	let bad = 0;
 	let total = 0;
@@ -125,7 +128,7 @@ async function main() {
 		const fresh = before ? names.filter(t => !before.failing.has(t)) : names;
 		const fixed = before ? some.scenarios.map(s => s.t).filter(t => before.failing.has(t) && !failing[t]) : [];
 		const say = (what, list) => (list.length ? `; ${what}: ${list.slice(0, 20).join(', ')}${list.length > 20 ? ` and ${list.length - 20} more` : ''}` : '');
-		console.log(`${set}: ${ran - names.length}/${ran} pass${say(before ? 'newly failing' : 'failing', fresh)}${say('now passing', fixed)}`);
+		console.log(`${set}: ${ran - names.length}/${ran} pass ${on}${say(before ? 'newly failing' : 'failing', fresh)}${say('now passing', fixed)}`);
 		const why = {};
 		for (const w of Object.values(failing)) why[w.replace(/ \d+$/, '')] = (why[w.replace(/ \d+$/, '')] || 0) + 1;
 		if (names.length) console.log(`  because: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w === 'write' ? 'another answer' : w} ${n}`).join(', ')}`);
