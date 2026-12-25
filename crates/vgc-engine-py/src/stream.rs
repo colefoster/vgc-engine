@@ -30,8 +30,8 @@ const VIEW_NAMES: [&str; 4] = ["omniscient", "spectator", "p1", "p2"];
 /// messages it pushes. With `ps-rng` (the wheel's `ps-rng` feature) the
 /// `>start` seed drives PS's own PRNG, so the messages match PS's.
 ///
-/// `>start`'s format picks the core. Gens 1 to 8 need the `ps-rng` feature
-/// and take no `protocol="compact"`, `rated`, `>reseed`, `>tiebreak` or
+/// `>start`'s format picks the core. Gens 1 to 8 and Champions National Dex
+/// have their own, which comes with the `ps-rng` feature and takes no `protocol="compact"`, `rated`, `>reseed`, `>tiebreak` or
 /// `>eval`: each raises ValueError.
 #[pyclass(name = "BattleStream", module = "vgc_engine")]
 pub struct PyBattleStream {

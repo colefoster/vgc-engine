@@ -1,6 +1,6 @@
 # Python guide and reference
 
-`vgc_engine` plays Gen 9 and Pokémon Champions, singles and doubles. [Gens 1 to 8](#older-generations) play through `BattleStream` only: everything else on this page raises `ValueError` for them.
+`vgc_engine` plays Gen 9 and Pokémon Champions, singles and doubles. [Gens 1 to 8](#older-generations) play through `BattleStream` only; the rest of this page raises `ValueError` for them.
 
 Every Python block on this page runs in order in [`test_docs.py`](../crates/vgc-engine-py/tests/test_docs.py). Whole programs are in [`examples/`](../examples).
 
@@ -120,7 +120,8 @@ print(problems)   # one text for each problem; [] for a legal team
 | `gen9championsvgc2026regmd`, and other `gen9champions...` ids | Champions rules and move data |
 | `gen9vgc2025regi`, `gen9ou`, `gen9doublescustomgame` and other `gen9...` ids | Standard Gen 9, with Terastallization |
 | `doubles`, `singles` | Champions rules. Prefer an id |
-| `gen1ou` to `gen8...`, `gen9championsnationaldex`, `gen9championsnatdexdraft` | Only in [`BattleStream`](#older-generations) |
+| `gen1ou` and other `gen1...` to `gen8...` ids | Only in [`BattleStream`](#older-generations) |
+| `gen9championsnationaldex`, `gen9championsnatdexdraft` | In `BattleStream`, by [the core of the older generations](#older-generations). `Battle` plays them with the Gen 9 core |
 
 `vgc_engine.unimplemented_moves(format)` lists moves that do nothing in custom games of a format. How closely each format follows Pokémon Showdown is measured in [the accuracy table](accuracy/ALL-GENS.md). It differs a lot between formats, so look yours up.
 
@@ -198,7 +199,7 @@ More in [protocol.md](protocol.md).
 
 ## Older generations
 
-`BattleStream` also plays Gens 1 to 8, and Champions National Dex. The format in `>start` is all that changes:
+`BattleStream` also plays Gens 1 to 8. The format in `>start` is all that changes:
 
 ```python
 stream = vgc_engine.BattleStream()
@@ -217,8 +218,8 @@ print(streams.p1.read_all()[0])                           # the turn, as p1 sees
 
 [`older_generations.py`](../examples/older_generations.py) plays whole battles in Gens 1 and 3 and picks from what each request allows.
 
-- **Format ids** are Showdown's: `gen1ou`, `gen3ou`, `gen4doublesou`, `gen7vgc2019`, `gen8customgame`. There are no random battles: give both teams. Singles and doubles only, and doubles from Gen 3.
-- **Teams** are Showdown's sets, as a list or in its packed form. They are not checked for legality. Missing `evs` are 0, also in Gens 1 and 2, where players use 252 in every stat.
+- **Format ids** are Showdown's: `gen1ou`, `gen3ou`, `gen4doublesou`, `gen7vgc2019`, `gen8customgame`. Most of Showdown's singles and doubles formats are there, but not all; an unknown id raises `ValueError`. There are no random battles: give both teams.
+- **Teams** are Showdown's sets, as a list or in its packed form. They are not checked for legality, but a move, item, ability or Pokémon that the generation doesn't have raises `ValueError`. Gens 1 and 2 ignore abilities. Missing `evs` are 0, also in Gens 1 and 2, where players use 252 in every stat.
 - **Accuracy** by generation is in [the table](accuracy/ALL-GENS.md).
 
 What Gen 9 has in Python and the older generations don't:
@@ -226,12 +227,14 @@ What Gen 9 has in Python and the older generations don't:
 | Missing | Instead |
 |---|---|
 | The `Battle` class, with lists of legal choices | Read the choices from the request |
-| Copy, save and load | Keep what you wrote. The same lines, written to a new stream one by one, give the same battle |
+| Copy, save and load | Keep what you wrote. The same lines, written to a new stream one by one, give the same battle if `>start` had a `seed`. Without one, take the seed from `input_log[0]` |
 | Start from a position | None. A battle starts at turn 1 |
 | `calc`, the solvers, `observe` | None |
 | `rated` in `>start`, `>reseed`, `>tiebreak`, `>eval`, `>show-openteamsheets`, renaming a player, `protocol="compact"` | None |
 
-All of these raise `ValueError`. So does a wheel built without the `ps-rng` feature, for any older format; `pip install` turns it on.
+What is missing raises `ValueError`. So does every older format in a wheel built without the `ps-rng` feature; `pip install` turns it on.
+
+The two Champions National Dex formats run on the same core in `BattleStream`, so the last row of the table goes for them too.
 
 ## Damage
 

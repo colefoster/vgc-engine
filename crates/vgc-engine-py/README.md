@@ -1,6 +1,6 @@
 # vgc-engine
 
-A fast Pokémon battle simulator for bots, search and reinforcement learning. It plays Gen 9 and Pokémon Champions, singles and doubles, and follows Pokémon Showdown. It is written in Rust and needs no server.
+A fast Pokémon battle simulator for bots, search and reinforcement learning. It plays Gen 9 and Pokémon Champions, singles and doubles, and Gens 1 to 8 through Showdown's text protocol. It follows Pokémon Showdown. It is written in Rust and needs no server.
 
 ```python
 import json, random, vgc_engine
@@ -15,7 +15,6 @@ while result == "continue":
 print(result, battle.turn)
 ```
 
-- Play Gens 1 to 8 through Showdown's text protocol (`BattleStream`).
 - Copy a battle in a call, give each copy its own dice, save and load it.
 - Start from a position you describe or from a Showdown replay.
 - Solve endgames for both sides' best mixed strategy inside a time limit.

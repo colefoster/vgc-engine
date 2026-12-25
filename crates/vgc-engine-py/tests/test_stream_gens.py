@@ -9,6 +9,7 @@ Two kinds of recordings of Pokémon Showdown, both replayed write by write:
 
 import gzip
 import json
+import multiprocessing
 import re
 from pathlib import Path
 
@@ -24,7 +25,8 @@ with gzip.open(HERE / "fixtures/stream_gens.json.gz", "rt", encoding="utf-8") as
     GAMES = {game["key"].split("|")[0]: game for game in json.load(f)}
 
 try:
-    vgc_engine.Battle.from_teams("[]", "[]", ps_seed="1,2,3,4")
+    MON = '[{"species": "Snorlax", "moves": ["Body Slam"]}]'
+    vgc_engine.Battle.from_teams(MON, MON, ps_seed="1,2,3,4")
 except ValueError as e:
     if "built with the ps-rng feature" in str(e):
         pytest.skip("built without ps-rng", allow_module_level=True)
@@ -126,6 +128,41 @@ def test_without_a_seed_every_battle_differs():
     assert len(seeds) == 4 and all(re.fullmatch("sodium,[0-9a-f]{32}", seed) for seed in seeds)
 
 
+def new_seed(_=None):
+    stream = vgc_engine.BattleStream()
+    stream.write('>start {"formatid":"gen1ou"}')
+    return json.loads(stream.input_log[0][len(">start "):])["seed"]
+
+
+@pytest.mark.skipif("fork" not in multiprocessing.get_all_start_methods(), reason="no fork")
+def test_forked_workers_draw_different_seeds():
+    new_seed()  # the parent's thread has its hash keys before it forks
+    with multiprocessing.get_context("fork").Pool(4, maxtasksperchild=1) as pool:
+        assert len(set(pool.map(new_seed, range(12), chunksize=1))) == 12
+
+
+@pytest.mark.parametrize("views", [False, True])
+def test_input_log_after_a_write_that_raised(views):
+    """The lines before the one that raises were played. Their messages come with the next call, whichever it is."""
+    def play(look):
+        stream = start()
+        streams = stream.player_streams() if views else None
+        read = (lambda: [streams.p1.read_all(), streams.p2.read_all()]) if views else stream.read_all
+        read()
+        with pytest.raises(ValueError):
+            stream.write(">p1 move 1\n>p2 move 1\n>tiebreak")
+        if look:
+            assert [line[:3] for line in stream.input_log] == [">st", ">pl", ">pl", ">p1", ">p2"]
+        stream.write(">chat hello")
+        got = read()
+        stream.write(">p1 move 1\n>p2 move 1")
+        return json.dumps([got, read()])
+    looked, plain = play(True), play(False)
+    assert looked.count("|request|") == plain.count("|request|") == 4
+    assert looked.count("|move|") == plain.count("|move|")
+    assert "requesteddata" not in looked
+
+
 def test_input_log_leaves_the_messages_alone():
     stream, other = start(), start()
     assert stream.input_log == stream.input_log
@@ -158,6 +195,78 @@ def test_what_older_generations_do_not_have_raises():
             start().write(">" + command)
 
 
+def test_forcelose_needs_a_side():
+    for line in (">forcelose", ">forcelose p3"):
+        with pytest.raises(ValueError, match="who loses"):
+            start().write(line)
+    stream = start()
+    stream.write(">forcelose p1")
+    assert json.loads(stream.read_all()[-1][4:])["winner"] == "B"
+
+
+@pytest.mark.parametrize("format, mon, missing", [
+    ("gen1ou", {"moves": ["Protect"]}, "move Protect"),
+    ("gen1ou", {"item": "Leftovers"}, "item Leftovers"),
+    ("gen3ou", {"moves": ["Body Slam", "Close Combat"]}, "move Close Combat"),
+    ("gen3ou", {"item": "Life Orb"}, "item Life Orb"),
+    ("gen3ou", {"ability": "Protosynthesis"}, "ability Protosynthesis"),
+    ("gen8ou", {"moves": ["Tera Blast"]}, "move Tera Blast"),
+    ("gen3ou", {"moves": ["Rest"] * 5}, "more than four moves"),
+])
+def test_sets_of_another_generation_raise(format, mon, missing):
+    team = [{"species": "Snorlax", "moves": ["Body Slam"], **mon}]
+    for given in (team, json.dumps(team)):
+        with pytest.raises(ValueError, match=missing):
+            stream = vgc_engine.BattleStream()
+            stream.write(">start " + json.dumps({"formatid": format, "seed": SEED}))
+            stream.write(">player p1 " + json.dumps({"name": "A", "team": given}))
+    with pytest.raises(ValueError, match=missing):
+        vgc_engine.BattleStream().write(">start " + json.dumps({"formatid": format, "p1": {"team": team}}))
+
+
+def test_gens_1_and_2_play_without_abilities():
+    team = [{"species": "Tauros", "ability": "Intimidate", "moves": ["Body Slam"]}]
+    for format in ("gen1ou", "gen2ou"):
+        stream = vgc_engine.BattleStream()
+        stream.write(">start " + json.dumps({"formatid": format, "p1": {"team": team}, "p2": {"team": "Tauros||||BodySlam|||||||"}}))
+        assert "ability" not in stream.read_all()[0]
+
+
+def test_a_doubles_team_needs_two():
+    stream = vgc_engine.BattleStream()
+    stream.write(">start " + json.dumps({"formatid": "gen4doublesou", "seed": SEED}))
+    with pytest.raises(ValueError, match="needs two"):
+        stream.write(">player p1 " + json.dumps({"team": [{"species": "Snorlax", "moves": ["Rest"]}]}))
+
+
+@pytest.mark.parametrize("in_start", [False, True])
+def test_a_team_given_as_a_list_is_packed_in_the_input_log(in_start):
+    """As on Showdown, and as Gen 9 does."""
+    team = [{"name": 'S "x"', "species": "Snorlax", "moves": ["Body Slam", "Rest"], "evs": {"hp": 252}}, {"species": "Starmie", "moves": ["Surf"]}]
+    logs = []
+    for format in ("gen4ou", "gen9customgame"):
+        stream = vgc_engine.BattleStream()
+        players = {side: {"name": side, "team": team} for side in ("p1", "p2")}
+        stream.write(">start " + json.dumps({"formatid": format, "seed": SEED, **(players if in_start else {})}))
+        for side, player in players.items():
+            if not in_start:
+                stream.write(f">player {side} " + json.dumps(player))
+        stream.write(">requestlog\n>forcetie")
+        messages = stream.read_all()
+        end = json.loads(messages[-1][4:])
+        assert end["inputLog"] == stream.input_log
+        asked = next(m for m in messages if m.startswith("requesteddata")).split("\n")[1:]
+        assert asked == stream.input_log[:3]
+        logs.append((stream.input_log[1:3], end["p1team"]))
+    assert logs[0] == logs[1]
+
+
+def test_positions_from_older_replays_raise():
+    log = "|gametype|doubles\n|gen|3\n|tier|[Gen 3] Doubles OU\n|start\n|turn|1\n|turn|2"
+    with pytest.raises(ValueError, match="gen 3 replay"):
+        vgc_engine.position_from_replay(log, turn=2)
+
+
 @pytest.mark.parametrize("first, second", [("gen1ou", "gen9customgame"), ("gen9customgame", "gen1ou"), ("gen1ou", "gen4ou")])
 def test_a_battle_keeps_its_stream(first, second):
     stream = start(first)
@@ -176,7 +285,7 @@ def test_messages_from_before_the_start_are_kept():
     assert [m.split("\n")[0] for m in stream.read_all()][:2] == ["requesteddata", "update"]
 
 
-@pytest.mark.parametrize("seed", ["nonsense", "sodium,xyz", "1,2,3", "gen5,12"])
+@pytest.mark.parametrize("seed", ["nonsense", "sodium,xyz", "1,2,3", "gen5,12", 5, {"a": 1}])
 def test_bad_seeds_raise(seed):
     stream = vgc_engine.BattleStream()
     with pytest.raises(ValueError):

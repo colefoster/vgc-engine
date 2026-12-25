@@ -126,7 +126,7 @@ class Battle:
 class BattleStream:
     """Pokémon Showdown's BattleStream in-process: write `>start`, `>player` and `>p1` lines, read its messages.
 
-    The only class that plays Gens 1 to 8. Those formats need `protocol="ps"`.
+    The only class that plays Gens 1 to 8. Those formats, and Champions National Dex, need `protocol="ps"`.
     """
 
     def __new__(
