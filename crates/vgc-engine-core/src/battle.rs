@@ -6361,38 +6361,34 @@ impl Battle {
     /// [`Battle::ps_active_ties`], with its draws handed to the protocol
     /// log's weather order (protocol_residual.rs).
     #[cfg(feature = "ps-rng")]
-    fn ps_weather_each_event(&mut self) {
-        let n_active = self.format().active_count();
+    fn ps_weather_each_event(&mut self) -> ([(SideRef, u8); 4], usize) {
         let mut keys = [0i64; 4];
+        let mut order = [(SideRef::P1, 0u8); 4];
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n_active {
+            for slot in 0..self.format().active_count() {
                 if !self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
                     continue;
                 }
                 if let Some(k) = self.ps_speed(side, slot) {
-                    keys[n] = k;
+                    keys[n] = -k;
+                    order[n] = (side, slot as u8);
                     n += 1;
                 }
             }
         }
-        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
-        let mut st = 0;
-        while st < n {
-            let mut end = st + 1;
-            while end < n && keys[end] == keys[st] {
-                end += 1;
+        let mut rng = self.lend_rng();
+        crate::order::ps_speed_sort(&mut keys[..n], &mut order[..n], |i, end| {
+            let r = rng.ps_random_range("shuffle", i, end);
+            if let Some(l) = self.protocol.log_mut() {
+                let t = l.cur_turn;
+                l.oracle_shuffles.push((t, crate::protocol_residual::SHUFFLE_WEATHER, i, end, r));
             }
-            for i in st..end.saturating_sub(1) {
-                let r = self.rng.ps_random_range("shuffle", i as u32, end as u32);
-                if let Some(l) = self.protocol.log_mut() {
-                    let t = l.cur_turn;
-                    l.oracle_shuffles.push((t, crate::protocol_residual::SHUFFLE_WEATHER, i as u32, end as u32, r));
-                }
-            }
-            st = end;
-        }
+            r
+        });
+        self.restore_rng(rng);
         self.p_res_refresh_weather_order();
+        (order, n)
     }
 
     /// A side move's TryHitSide sorts the onAllyTryHitSide of the target side's Magic
@@ -30659,6 +30655,9 @@ impl Battle {
             self.sync_weather_terrain_cache();
             self.refresh_forecast_formes();
         }
+        // The order the weather's own handlers run in, once drawn.
+        #[allow(unused_mut)]
+        let mut weather_order = None;
         // A lasting weather's onFieldResidual runs eachEvent('Weather') —
         // for sand and snow only while not suppressed (isWeather) — which
         // ends with eachEvent('Update') in gen 7+ (data/conditions.ts
@@ -30674,7 +30673,7 @@ impl Battle {
             if upkeep {
                 // eachEvent('Weather')'s draws also order the weather's
                 // residual lines in the protocol log.
-                self.ps_weather_each_event();
+                weather_order = Some(self.ps_weather_each_event());
                 self.ps_active_ties(false, "shuffle");
                 self.ps_update_volatile_ties();
             }
@@ -30691,9 +30690,11 @@ impl Battle {
         // state between slots). Byte-identical behavior.
         let weather = self.effective_weather();
         if weather == crate::weather::Weather::Sand {
-            let n = self.format().active_count();
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..n {
+            // eachEvent('Weather') goes by Speed, and so do the faints it brings (sim/battle.ts eachEvent).
+            let (order, k) = weather_order.unwrap_or_else(|| self.update_event_order());
+            for &(side, slot) in &order[..k] {
+                let slot = slot as usize;
+                {
                     // spreadDamage's runStatusImmunity('sandstorm') sorts the
                     // Immunity event for a mon the type chart lets through,
                     // Magic Guard or not (sim/battle.ts spreadDamage).
@@ -30769,13 +30770,10 @@ impl Battle {
         // Solar Power / Dry Skin onWeather, in the same eachEvent('Weather').
         if matches!(weather, crate::weather::Weather::Sun | crate::weather::Weather::Rain) {
             self.p_res_update(1);
-            let n = self.format().active_count() as u8;
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..n {
-                    self.p_res_each(1, 10, side, slot);
-                    crate::ability::on_weather(self, side, slot);
-                    let _ = slot;
-                }
+            let (order, k) = weather_order.unwrap_or_else(|| self.update_event_order());
+            for &(side, slot) in &order[..k] {
+                self.p_res_each(1, 10, side, slot);
+                crate::ability::on_weather(self, side, slot);
             }
             // eachEvent('Weather')'s closing Update.
             self.p_res_update(1);
