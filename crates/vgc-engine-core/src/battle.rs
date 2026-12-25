@@ -34288,6 +34288,12 @@ impl Battle {
                             }
                         }
                         let fresh = self.side(s).active_mon(slot as usize).is_some_and(|mon| !mon.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
+                        // addVolatile's TryAddVolatile sorts Aroma Veil, Own Tempo and the like
+                        // (sim/pokemon.ts addVolatile).
+                        #[cfg(feature = "ps-rng")]
+                        if fresh {
+                            self.ps_try_add_volatile_ties((s, slot), (actor_side, actor_slot));
+                        }
                         if let Some(mon) = self.side_mut(s).active_mon_mut(slot as usize) {
                             mon.set_perish_song();
                         }
