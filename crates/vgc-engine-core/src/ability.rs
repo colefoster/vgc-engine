@@ -2259,7 +2259,11 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                     // cudchew onResidual: `-activate`, then the berry's `[eat]`.
                     pmon!(battle, "-activate", side, slot, "|ability: Cud Chew");
                     battle.p_item_line("-enditem", side, slot, berry, "|[eat]");
-                    crate::item::cud_chew_reeat(battle, side, slot, berry, rng);
+                    // singleEvent('Eat') does nothing for a holder ignoring its item
+                    // (sim/battle.ts singleEvent, sim/pokemon.ts ignoringItem).
+                    if !battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_suppressed) {
+                        crate::item::cud_chew_reeat(battle, side, slot, berry, rng);
+                    }
                     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                         m.ate_berry |= crate::item::berry_has_on_eat(berry);
                         m.cud_chew_berry = u16::MAX;
