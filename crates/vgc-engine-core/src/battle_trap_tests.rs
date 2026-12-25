@@ -436,3 +436,29 @@ fn a_pick_still_on_the_field_becomes_the_first_one_on_the_bench() {
         }
     }
 }
+
+/// spreadMoveHit gives a commanded user no switchFlag, Revival Blessing's included
+/// (sim/battle-actions.ts runMoveEffects).
+#[test]
+fn a_commanded_dondozo_revives_nobody() {
+    let p1 = TeamBuilder::from_json(r#"[
+        {"species":"dondozo","level":50,"ability":"oblivious","moves":["revivalblessing"]},
+        {"species":"tatsugiri","level":50,"ability":"commander","moves":["splash"]},
+        {"species":"eevee","level":50,"moves":["splash"]}
+    ]"#).unwrap();
+    let p2 = TeamBuilder::from_json(r#"[
+        {"species":"snorlax","level":50,"moves":["splash"]},
+        {"species":"blissey","level":50,"moves":["splash"]}
+    ]"#).unwrap();
+    for phases in [true, false] {
+        let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1.clone(), p2.clone());
+        b.decision_phases = phases;
+        assert!(b.p1.team[0].commanded, "Tatsugiri is in the mouth");
+        b.p1.team[2].current_hp = 0;
+        b.p1.team[2].fainted = true;
+        let mv = |actor_slot| Choice::Move { actor_slot, move_slot: 0, target: None };
+        assert!(b.mid_turn_picks(SideRef::P1, mv(0)).is_empty(), "no pick to make");
+        b.step(&[mv(0), Choice::Pass { actor_slot: 1 }], &[mv(0), mv(1)]);
+        assert!(!b.p1.team[2].is_alive(), "phases {phases}");
+    }
+}

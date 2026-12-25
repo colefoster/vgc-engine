@@ -4298,7 +4298,7 @@ impl Battle {
             return;
         };
         match move_id {
-            data::move_id::REVIVALBLESSING => {
+            data::move_id::REVIVALBLESSING if !s.active_mon(actor_slot as usize).is_some_and(|m| m.commanded) => {
                 out.extend(
                     s.team
                         .iter()
@@ -34654,8 +34654,10 @@ self.trigger_emergency_exits();
                 // fainted mon to revive (`selfSwitch` only to get the
                 // request). Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Revival_Blessing_(move)>.
-                let any_fainted = self.side(actor_side).team.iter().any(|m| m.fainted);
-                if any_fainted {
+                // A commanded user gets no request (sim/battle-actions.ts runMoveEffects).
+                let asks = self.side(actor_side).team.iter().any(|m| m.fainted)
+                    && !self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|m| m.commanded);
+                if asks {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_revive();
                         self.revive_waits = !will_act;
