@@ -75,6 +75,77 @@ fn block_traps_like_mean_look() {
 }
 
 #[test]
+fn a_commanded_dondozo_cannot_switch_even_with_shed_shell() {
+    // PS data/conditions.ts:813-828 commanded: onTrapPokemon sets `trapped`
+    // after Shed Shell's handler, and without the Ghost check of tryTrap.
+    let mut b = logged(Format::Singles, TRAPPER, VICTIM, 1);
+    b.p2.team[0].commanded = true;
+    assert!(!can_switch(&b, SideRef::P2, 0));
+    b.p2.team[0].item_id = data::item_id::SHEDSHELL;
+    b.p2.team[0].sync_item();
+    assert!(!can_switch(&b, SideRef::P2, 0));
+}
+
+#[test]
+fn a_tatsugiri_that_faints_in_the_mouth_is_replaced() {
+    // PS faintMessages: clearVolatile ends `commanding` (sim/battle.ts), so the
+    // slot gets a switch request while its Dondozo stays in.
+    let p1 = r#"[{"species":"dondozo","level":50,"ability":"unaware","moves":["splash"]},
+        {"species":"tatsugiri","level":50,"ability":"commander","moves":["splash"]},
+        {"species":"blissey","level":50,"ability":"naturalcure","moves":["splash"]}]"#;
+    for phases in [false, true] {
+        let mut b = logged(Format::Doubles, p1, VICTIM, 1);
+        b.decision_phases = phases;
+        assert!(b.p1.team[1].commanding);
+        b.p1.team[1].current_hp = 1;
+        b.p1.team[1].status = Status::Burn;
+        b.sync_status_dot_bit(SideRef::P1, 1);
+        b.step(&[mv(0, 0, None)], &[mv(0, 0, None), mv(1, 0, None)]);
+        assert!(!b.p1.team[1].is_alive() && b.p1.team[0].is_alive());
+        assert_eq!(b.legal_choices(SideRef::P1, 1), [Choice::Switch { actor_slot: 1, team_index: 2 }], "phases {phases}");
+        assert!(b.p1.team[0].commanded, "Dondozo keeps its volatile");
+    }
+}
+
+#[test]
+fn torment_and_cannot_use_twice_moves_are_not_offered_again() {
+    // data/moves.ts torment onDisableMove; the cantusetwice check of
+    // sim/battle.ts endTurn (Gigaton Hammer, Blood Moon).
+    let p1 = r#"[{"species":"tinkaton","level":50,"ability":"owntempo","moves":["gigatonhammer","splash"]}]"#;
+    let mut b = logged(Format::Singles, p1, VICTIM, 1);
+    let offered = |b: &Battle, slot: u8| {
+        b.legal_choices(SideRef::P1, 0).iter().any(|c| matches!(c, Choice::Move { move_slot, .. } if *move_slot == slot))
+    };
+    b.p2.team[0].stats.hp = 900;
+    b.p2.team[0].current_hp = 900;
+    b.step(&[mv(0, 0, foe())], &[mv(0, 0, None)]);
+    assert!(!offered(&b, 0) && offered(&b, 1), "Gigaton Hammer twice in a row");
+    b.step(&[mv(0, 1, None)], &[mv(0, 0, None)]);
+    assert!(offered(&b, 0) && offered(&b, 1));
+    let _ = b.p1.team[0].volatiles.add(crate::pokemon::Volatile { kind: VolatileKind::Torment, turns_remaining: 0, payload: 0 });
+    assert!(offered(&b, 0) && !offered(&b, 1), "Torment");
+}
+
+#[test]
+fn a_commanded_dondozo_does_not_leave_by_its_own_move() {
+    // sim/battle-actions.ts runMoveEffects: no switchFlag while `commanded`;
+    // Teleport then did nothing and fails.
+    for (k, id) in ["uturn", "partingshot", "teleport", "chillyreception"].into_iter().enumerate() {
+        let p1 = format!(r#"[{{"species":"dondozo","level":50,"ability":"unaware","moves":["{id}"]}},
+            {{"species":"tatsugiri","level":50,"ability":"commander","moves":["splash"]}},
+            {{"species":"blissey","level":50,"ability":"naturalcure","moves":["splash"]}}]"#);
+        let mut b = logged(Format::Doubles, &p1, VICTIM, 1);
+        assert!(b.p1.team[0].commanded);
+        let c = mv(0, 0, if k < 2 { foe() } else { None });
+        assert!(b.mid_turn_picks(SideRef::P1, c).is_empty(), "{id}: no pick to make");
+        b.step(&[c, Choice::Switch { actor_slot: 0, team_index: 2 }], &[mv(0, 0, None), mv(1, 0, None)]);
+        assert_eq!(b.p1.active[0], 0, "{id}");
+        let failed = log_lines(&b).iter().any(|l| l == "|-fail|p1a: Dondozo");
+        assert_eq!(failed, id == "teleport", "{id}: {:?}", log_lines(&b));
+    }
+}
+
+#[test]
 fn mean_look_fails_on_a_ghost() {
     // Since Showdown 75b873fd9 Mean Look's onTryImmunity runs
     // runTrappingImmunity: a Ghost target is immune in hitStepTryImmunity,
@@ -331,4 +402,76 @@ fn shed_shell_escapes_fairy_lock() {
     b.step(&[mv(0, 0, None)], &[mv(0, 0, None)]);
     assert!(!can_switch(&b, SideRef::P1, 0));
     assert!(can_switch(&b, SideRef::P2, 0));
+}
+
+/// Slot 0 pivots and takes its partner, slot 1 takes the bench, as `joint_actions`
+/// lists it. When slot 0 goes first its partner is still out, so it takes the bench
+/// and slot 1 gets the mon that left: never one mon in both slots.
+#[test]
+fn a_pick_still_on_the_field_becomes_the_first_one_on_the_bench() {
+    let sw = |actor_slot, team_index| Choice::Switch { actor_slot, team_index };
+    for phases in [true, false] {
+        for foe in ["protect", "splash"] {
+            for picks in [[1u8, 2], [2, 0]] {
+                let p1 = TeamBuilder::from_json(r#"[
+                    {"species":"jolteon","level":50,"moves":["uturn"]},
+                    {"species":"slowbro","level":50,"moves":["uturn"]},
+                    {"species":"clefable","level":50,"moves":["splash"]}
+                ]"#).unwrap();
+                let p2 = TeamBuilder::from_json(&format!(r#"[
+                    {{"species":"snorlax","level":50,"moves":["{foe}"]}},
+                    {{"species":"blissey","level":50,"moves":["splash"]}}
+                ]"#)).unwrap();
+                let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1, p2);
+                b.decision_phases = phases;
+                let aim = |actor_slot, slot| Choice::Move { actor_slot, move_slot: 0, target: Some(Target { side: SideRef::P2, slot }) };
+                let foes = [Choice::Move { actor_slot: 0, move_slot: 0, target: None }, Choice::Move { actor_slot: 1, move_slot: 0, target: None }];
+                b.step(&[aim(0, 0), aim(1, 1), sw(0, picks[0]), sw(1, picks[1])], &foes);
+                let out = [b.p1.active[0], b.p1.active[1]];
+                assert_ne!(out[0], out[1], "{foe}, picks {picks:?}, phases {phases}");
+                // Protect stops Jolteon: Slowbro's pick of it falls to Clefable.
+                let want = if foe == "protect" { [0, 2] } else { [2, 0] };
+                assert_eq!(out, want, "{foe}, picks {picks:?}, phases {phases}");
+            }
+        }
+    }
+}
+
+/// spreadMoveHit gives a commanded user no switchFlag, Revival Blessing's included
+/// (sim/battle-actions.ts runMoveEffects).
+#[test]
+fn a_commanded_dondozo_revives_nobody() {
+    let p1 = TeamBuilder::from_json(r#"[
+        {"species":"dondozo","level":50,"ability":"oblivious","moves":["revivalblessing"]},
+        {"species":"tatsugiri","level":50,"ability":"commander","moves":["splash"]},
+        {"species":"eevee","level":50,"moves":["splash"]}
+    ]"#).unwrap();
+    let p2 = TeamBuilder::from_json(r#"[
+        {"species":"snorlax","level":50,"moves":["splash"]},
+        {"species":"blissey","level":50,"moves":["splash"]}
+    ]"#).unwrap();
+    for phases in [true, false] {
+        let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1.clone(), p2.clone());
+        b.decision_phases = phases;
+        assert!(b.p1.team[0].commanded, "Tatsugiri is in the mouth");
+        b.p1.team[2].current_hp = 0;
+        b.p1.team[2].fainted = true;
+        let mv = |actor_slot| Choice::Move { actor_slot, move_slot: 0, target: None };
+        assert!(b.mid_turn_picks(SideRef::P1, mv(0)).is_empty(), "no pick to make");
+        b.step(&[mv(0), Choice::Pass { actor_slot: 1 }], &[mv(0), mv(1)]);
+        assert!(!b.p1.team[2].is_alive(), "phases {phases}");
+    }
+}
+
+/// The flung Pecha Berry cures its target; debug builds check status_dot at the residual.
+#[test]
+fn a_cure_from_a_flung_berry_ends_the_status_bit() {
+    let p1 = TeamBuilder::from_json(r#"[{"species":"garchomp","level":50,"item":"pechaberry","moves":["fling"]}]"#).unwrap();
+    let p2 = TeamBuilder::from_json(r#"[{"species":"snorlax","level":50,"moves":["splash"]}]"#).unwrap();
+    let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
+    b.p2.team[0].status = Status::Poison;
+    b.sync_status_dot_bit(SideRef::P2, 0);
+    b.step(&[mv(0, 0, foe())], &[mv(0, 0, None)]);
+    assert_eq!(b.p2.team[0].status, Status::None);
+    assert_eq!(b.residual_index.status_dot, 0);
 }

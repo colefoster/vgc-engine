@@ -95,7 +95,7 @@ function build({ src, where = 'mac', seeds = false, pkg = seeds ? 'allgens-seeds
 		fs.mkdirSync(out, { recursive: true });
 		fs.copyFileSync(binary, path.join(out, 'vgc'));
 		fs.chmodSync(path.join(out, 'vgc'), 0o755);
-		const info = { commit, dirty, sha256: sha256(fs.readFileSync(path.join(out, 'vgc'))), dex, from: dirty ? 'working files' : 'git archive', built: new Date().toISOString() };
+		const info = { ...(seeds ? { seeds: true } : {}), commit, dirty, sha256: sha256(fs.readFileSync(path.join(out, 'vgc'))), dex, from: dirty ? 'working files' : 'git archive', built: new Date().toISOString() };
 		fs.writeFileSync(path.join(out, 'engine.json'), `${JSON.stringify(info)}\n`);
 		return out;
 	} finally {

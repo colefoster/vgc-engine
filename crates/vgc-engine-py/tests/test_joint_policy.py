@@ -77,7 +77,8 @@ def test_revival_blessing_pick_is_a_fainted_party_member():
     b = vgc_engine.Battle.from_json(json.dumps(state))
     move = b.legal_choices(0, 0)[0]
     picks = b.mid_turn_picks(0, move)
-    assert picks == [('switch', 0, 1, -1, -1), ('switch', 0, 2, -1, -1)]
+    # Nobody living on the bench: `pass` is legal too (sim/side.ts choosePass).
+    assert picks == [('switch', 0, 1, -1, -1), ('switch', 0, 2, -1, -1), ('pass', 0, 0, -1, -1)]
     b.step_move([move, picks[1]], b.legal_choices(1, 0)[:1])
     assert json.loads(b.to_json())['p1']['team'][2]['fainted'] is False
     assert json.loads(b.to_json())['p1']['team'][1]['fainted'] is True

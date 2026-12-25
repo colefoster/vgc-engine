@@ -177,3 +177,15 @@ def test_unimplemented_moves_are_reported():
 
 def test_source_commit():
     assert re.fullmatch(r"[0-9a-f]{40}(-dirty)?|unknown", vgc_engine.__commit__)
+
+
+@pytest.mark.parametrize("phases", [False, True])
+def test_joint_actions_with_two_fainted_and_one_left(phases):
+    team = [{"species": "voltorb", "moves": ["explosion"]}] * 2 + P1[2:3]
+    b = Battle.from_teams(json.dumps(team), json.dumps(P2), format=CUSTOM, seed=1, decision_phases=phases)
+    b.step_move([("move", 0, 0, -1, -1), ("move", 1, 0, -1, -1)], PASS)
+    joints = vgc_engine.joint_actions(b, "p1")
+    assert sorted(map(sorted, joints)) == [
+        [("pass", 0, 0, -1, -1), ("switch", 1, 2, -1, -1)],
+        [("pass", 1, 0, -1, -1), ("switch", 0, 2, -1, -1)],
+    ]

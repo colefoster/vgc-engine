@@ -5,6 +5,7 @@
 const { fork, spawn } = require('child_process');
 const path = require('path');
 const readline = require('readline');
+const { GAME_LIMIT_MS } = require('./engine.js');
 const { gameOptions, playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
 const { BattleStream, DIST } = require('./ps.js');
@@ -22,23 +23,47 @@ function showdownSeeds(writes) {
 	});
 }
 
-/** A process of tools/allgens/seeds: resolves each game to its answers, one a write. */
-function reader(command) {
-	const child = spawn(command, { stdio: ['pipe', 'pipe', 'ignore'] });
-	const waiting = [];
-	const fail = why => waiting.splice(0).forEach(w => w.reject(new Error(`${command}: ${why}`)));
-	child.on('error', e => fail(e.message)).on('close', (code, signal) => fail(`it ended with ${signal || `exit ${code}`}`));
-	child.stdin.on('error', () => {});
-	readline.createInterface({ input: child.stdout }).on('line', line => {
-		const [w] = waiting;
-		if (w.lines.push(line) === w.count) waiting.shift().resolve(w.lines);
-	});
+/**
+ * Plays games on tools/allgens/seeds, one at a time, and resolves each to its answers, one a write. A game that takes too
+ * long or ends the process gets `!` and why, and the next one a new process.
+ */
+function reader(command, limit = GAME_LIMIT_MS) {
+	let child = null;
+	let game = null;
+	const settle = (how, value) => {
+		const g = game;
+		game = null;
+		if (!g) return;
+		clearTimeout(g.timer);
+		g[how](value);
+	};
+	const start = () => {
+		const c = spawn(command, { stdio: ['pipe', 'pipe', 'ignore'] });
+		const over = why => {
+			if (child !== c) return;
+			child = null;
+			c.kill('SIGKILL');
+			if (game) settle('resolve', [...game.lines, ...Array(game.count - game.lines.length).fill(`!${why}`)]);
+		};
+		c.on('error', e => {
+			if (child !== c) return;
+			child = null;
+			settle('reject', new Error(`${command}: ${e.message}`));
+		}).on('close', (code, signal) => over(`it ended with ${signal || `exit ${code}`}`));
+		c.stdin.on('error', () => {});
+		readline.createInterface({ input: c.stdout }).on('line', line => {
+			if (child === c && game && game.lines.push(line) === game.count) settle('resolve', game.lines);
+		});
+		return Object.assign(c, { over });
+	};
 	return {
 		read: writes => new Promise((resolve, reject) => {
-			waiting.push({ count: writes.length, lines: [], resolve, reject });
-			child.stdin.write(`${writes.join('\n')}\n\n`);
+			child ||= start();
+			const c = child;
+			game = { count: writes.length, lines: [], resolve, reject, timer: setTimeout(() => c.over(`no answer in ${limit / 1000} s`), limit) };
+			c.stdin.write(`${writes.join('\n')}\n\n`);
 		}),
-		end: () => child.stdin.end(),
+		end: () => child && child.stdin.end(),
 	};
 }
 

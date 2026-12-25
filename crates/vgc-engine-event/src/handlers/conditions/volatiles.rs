@@ -12,7 +12,7 @@ pub fn choicelock_before_move(b: &mut Battle, a: &Args) -> Val {
     let id = b.m(a.fx.m).id;
     if !b.ignoring_item(p) && !b.has_vol(p, cn::DYNAMAX) && id != b.st().mv && id != mv::STRUGGLE {
         if b.log.is_some() {
-            let line = format!("|move|{}|{}", b.nm(p), b.name(a.fx.e));
+            let line = format!("|move|{}|{}", b.nm(p), b.move_name(id));
             b.add_move(line);
         }
         b.attr_last_move("[still]");

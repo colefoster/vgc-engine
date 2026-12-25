@@ -46,9 +46,10 @@ function write() {
 		`Each needs a final: ${NEED.toLocaleString('en-US')} games on seeds nobody has used or read, with at most ${ALLOWED} misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:`, '',
 		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"',
 		'- the full test suite, with the Python wheel\'s', '',
+		'**Other scenarios** are the extra ones, for effect handlers and for rare lines of Showdown\'s code, that pass on the engine named under Scenarios. A row does not need them to pass, so look here too when it says "yes"; `SCENARIOS.md` has the names of those that fail.', '',
 		'A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.', '',
-		'| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |',
-		'|---|---:|---:|---|---|---|---:|---|---|---|',
+		'| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Other scenarios | Passes | Date | What is missing |',
+		'|---|---:|---:|---|---|---|---:|---:|---|---|---|',
 	];
 	const finals = ['', '## Finals', '', 'Every final ever opened, whatever became of it.', '', '| Row | Part | Attempt | Engine | Opened | Result | Misses | Fixed before it |', '|---|---|---:|---|---|---|---:|---|'];
 	const voids = all.filter(b => b.void).map(b => `| ${b.batch} | ${short(b.engine)} | ${b.scored ? `${misses(b)} of ${b.count}` : 'no score'} | ${b.voidedAt.slice(0, 10)} | ${cell(`${b.why}`)} |`);
@@ -69,7 +70,8 @@ function write() {
 		const current = { showdown: PIN, dist: DIST_SHA, version: toolVersion(), pool: loadPool(loadRow(row.id)).sha };
 		const { state, why } = verdict({ all, row: row.id, parts: PARTS, scenarios: t, tests: suite, current });
 		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}` : `none of ${t.all.length}`;
-		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
+		const others = t.engine ? `${t.handlersPass}/${t.handlers}${t.handlersFail.length ? `, **${t.handlersFail.length} fail**` : ''}` : t.handlers ? `0/${t.handlers} (not run)` : '';
+		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${others} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
 		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''}${b.reopened ? `; another was approved by ${cell(b.reopened.by)}: ${cell(b.reopened.why)} (${b.reopened.games ? Object.entries(b.reopened.games).map(([k, n]) => `${n} ${k}`).join(', ') : 'games not counted'})` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? `game ${b.fixes.game} of ${b.fixes.batch}` : ''} |`);
 		causes.push(`| ${row.label} | ${parts.map(p => ((p.dev || {}).causes || []).slice(0, 3).map(([k, n]) => `${cell(k)}: ${n}`).join('; ')).join(' | ')} |`);
 		PARTS.forEach((p, i) => { if (shown[i]) coverage.push(`| ${row.label} | ${p} | ${ofLegal(shown[i].coverage)} | ${special(shown[i])} |`); });

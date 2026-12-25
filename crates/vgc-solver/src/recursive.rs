@@ -523,18 +523,7 @@ pub fn joint_actions(battle: &Battle, side: SideRef) -> Vec<Vec<Choice>> {
     if battle.decision_phases && !battle.needs_replacements() {
         // Mid-turn picks (pivot bench, Revival Blessing's fainted mon):
         // one joint per pick, the Switch after the slot's move.
-        let mut picks = Vec::new();
-        for slot in 0..active {
-            acc = acc.into_iter().flat_map(|joint| {
-                let chosen = joint.iter().copied().find(|c| c.actor_slot() as usize == slot);
-                match chosen {
-                    Some(c) => battle.mid_turn_picks_into(side, c, &mut picks),
-                    None => picks.clear(),
-                }
-                if picks.is_empty() { vec![joint] }
-                else { picks.iter().map(|&p| { let mut j = joint.clone(); j.push(p); j }).collect() }
-            }).collect();
-        }
+        acc = acc.into_iter().flat_map(|joint| with_picks(battle, side, joint)).collect();
     }
 
     // Drop the illegal double-switch-to-same-bench-index combo. Only
@@ -550,9 +539,10 @@ pub fn joint_actions(battle: &Battle, side: SideRef) -> Vec<Vec<Choice>> {
             let available = (0..active).map(|slot| battle.side(side).switch_candidates(slot).count()).max().unwrap_or(0);
             if joint.iter().filter(|c| matches!(c, Choice::Switch {..})).count() < dead.min(available) { return false; }
         }
-        for a in 0..joint.len() {
+        // The picks after the slots' own actions are `with_picks`' business.
+        for a in 0..active {
             if let Choice::Switch { team_index: ta, .. } = joint[a] {
-                for b in (a + 1)..joint.len() {
+                for b in (a + 1)..active {
                     if let Choice::Switch { team_index: tb, .. } = joint[b] {
                         if ta == tb {
                             return false;
@@ -564,7 +554,65 @@ pub fn joint_actions(battle: &Battle, side: SideRef) -> Vec<Vec<Choice>> {
         true
     });
 
+    if acc.is_empty() {
+        // Every slot needs a replacement and too few are left: one slot takes
+        // the last mon and the rest pass, in any slot (sim/side.ts:1137-1138,
+        // forcedSwitchesLeft and forcedPassesLeft).
+        for (slot, choices) in per_slot.iter().enumerate() {
+            for &c in choices.iter().filter(|c| matches!(c, Choice::Switch { .. })) {
+                let mut joint: Vec<Choice> = (0..active).map(|i| Choice::Pass { actor_slot: i as u8 }).collect();
+                joint[slot] = c;
+                acc.push(joint);
+            }
+        }
+    }
+
     acc
+}
+
+/// `joint` once per way to answer the mid-turn switch requests its moves lead to.
+fn with_picks(battle: &Battle, side: SideRef, joint: Vec<Choice>) -> Vec<Vec<Choice>> {
+    let target = |c: &Choice| match c {
+        Choice::Switch { team_index, .. } => Some(*team_index),
+        _ => None,
+    };
+    let picks: Vec<Vec<Choice>> = joint.iter().map(|&c| battle.mid_turn_picks(side, c)).collect();
+    let mut out = vec![joint.clone()];
+    for own in picks.iter().filter(|p| !p.is_empty()) {
+        out = out
+            .iter()
+            .flat_map(|j| {
+                own.iter().filter(|p| target(p).is_none() || !j.iter().any(|c| target(c) == target(p))).map(|&p| {
+                    let mut j = j.clone();
+                    j.push(p);
+                    j
+                })
+            })
+            .collect();
+    }
+    let wanted = picks.iter().filter(|p| !p.is_empty()).count();
+    if out.iter().any(|j| j[joint.len()..].iter().filter(|c| target(c).is_some()).count() == wanted) {
+        return out;
+    }
+    // The slots want the same last mon. A partner that has left by then is on
+    // the bench itself (Battle.canSwitch, sim/battle.ts); of two Revival
+    // Blessings the later one has nothing to revive.
+    let s = battle.side(side);
+    let leaver = |slot: usize| {
+        s.active_mon(slot).filter(|m| m.is_alive()).map(|_| Choice::Switch { actor_slot: 1 - slot as u8, team_index: s.active[slot] })
+    };
+    let with = |extra: &[Option<Choice>]| joint.iter().copied().chain(extra.iter().flatten().copied()).collect::<Vec<_>>();
+    match (picks[0].first(), picks[1].first()) {
+        (Some(&a), Some(&b)) => {
+            let revives = target(&a).is_some_and(|t| !s.team[t as usize].is_alive());
+            if revives {
+                out.push(with(&[Some(a), Some(b)]));
+                out
+            } else { vec![with(&[Some(a), leaver(0)]), with(&[leaver(1), Some(b)])] }
+        }
+        (Some(_), None) => vec![with(&[leaver(1)])],
+        _ => vec![with(&[leaver(0)])],
+    }
 }
 
 fn bounded_actions(battle: &Battle, side: SideRef, cfg: &SolverConfig) -> Vec<Vec<Choice>> {
@@ -1161,7 +1209,7 @@ mod tests {
         }
         let mv = Choice::Move { actor_slot: 0, move_slot: 0, target: None };
         let sw = |team_index| Choice::Switch { actor_slot: 0, team_index };
-        assert_eq!(joint_actions(&b, SideRef::P1), vec![vec![mv, sw(1)], vec![mv, sw(2)]]);
+        assert_eq!(joint_actions(&b, SideRef::P1), vec![vec![mv, sw(1)], vec![mv, sw(2)], vec![mv, Choice::Pass { actor_slot: 0 }]]);
     }
 
     #[test]

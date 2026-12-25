@@ -1,0 +1,28 @@
+# gen1singles|even IVs in the end record 6/6
+ef942559 ">start {\"formatid\":\"gen1ubers@@@!Standard,Standard AG\",\"seed\":\"sodium,00000000000000000000000000000001\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Snorlax|||NoAbility|BodySlam|Serious|252,252,252,252,252,252|||||\"}"
+03b43994 ">player p2 {\"name\":\"Player 2\",\"team\":\"Snorlax|||NoAbility|BodySlam|Serious|252,252,252,252,252,252||,15,7,29,29,1|||\"}"
+812e87f0 ">requestteam p1"
+594b9965 ">requestlog"
+b95399c4 ">forcetie"
+# gen1singles|even IVs under every key 6/6
+ef942559 ">start {\"formatid\":\"gen1ubers@@@!Standard,Standard AG\",\"seed\":\"sodium,00000000000000000000000000000001\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":[{\"name\":\"Snorlax\",\"species\":\"Snorlax\",\"item\":\"\",\"ability\":\"No Ability\",\"moves\":[\"Body Slam\"],\"nature\":\"Serious\",\"evs\":{\"hp\":252,\"atk\":252,\"def\":252,\"spa\":252,\"spd\":252,\"spe\":252},\"ivs\":{\"hp\":31,\"atk\":15,\"def\":7,\"spa\":29,\"spd\":29,\"spe\":1,\"spc\":27,\"foo\":99,\"bar\":-3,\"baz\":\"9\"},\"level\":100}]}"
+be13fb74 ">player p2 {\"name\":\"Player 2\",\"team\":[{\"name\":\"Snorlax\",\"species\":\"Snorlax\",\"item\":\"\",\"ability\":\"No Ability\",\"moves\":[\"Body Slam\"],\"nature\":\"Serious\",\"evs\":{\"hp\":252,\"atk\":252,\"def\":252,\"spa\":252,\"spd\":252,\"spe\":252},\"ivs\":{\"hp\":7},\"level\":100}]}"
+ce5b7f5c ">requestteam p1"
+0ec07458 ">requestlog"
+28a64923 ">forcetie"
+# gen2singles|even IVs in the end record 6/6
+ef942559 ">start {\"formatid\":\"gen2ubers@@@!Standard,Standard AG\",\"seed\":\"sodium,00000000000000000000000000000001\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Snorlax||Leftovers|NoAbility|BodySlam|Serious|252,252,252,252,252,252|||||\"}"
+26087448 ">player p2 {\"name\":\"Player 2\",\"team\":\"Snorlax||Leftovers|NoAbility|BodySlam|Serious|252,252,252,252,252,252||,15,7,29,29,1|||\"}"
+18c4e3c0 ">requestteam p1"
+37273ec8 ">requestlog"
+e920f88b ">forcetie"
+# gen2singles|even IVs under every key 6/6
+ef942559 ">start {\"formatid\":\"gen2ubers@@@!Standard,Standard AG\",\"seed\":\"sodium,00000000000000000000000000000001\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":[{\"name\":\"Snorlax\",\"species\":\"Snorlax\",\"item\":\"Leftovers\",\"ability\":\"No Ability\",\"moves\":[\"Body Slam\"],\"nature\":\"Serious\",\"evs\":{\"hp\":252,\"atk\":252,\"def\":252,\"spa\":252,\"spd\":252,\"spe\":252},\"ivs\":{\"hp\":31,\"atk\":15,\"def\":7,\"spa\":29,\"spd\":29,\"spe\":1,\"spc\":27,\"foo\":99,\"bar\":-3,\"baz\":\"9\"},\"level\":100}]}"
+0ac6f28c ">player p2 {\"name\":\"Player 2\",\"team\":[{\"name\":\"Snorlax\",\"species\":\"Snorlax\",\"item\":\"Leftovers\",\"ability\":\"No Ability\",\"moves\":[\"Body Slam\"],\"nature\":\"Serious\",\"evs\":{\"hp\":252,\"atk\":252,\"def\":252,\"spa\":252,\"spd\":252,\"spe\":252},\"ivs\":{\"hp\":7},\"level\":100}]}"
+ed4e54ac ">requestteam p1"
+165103f5 ">requestlog"
+60a3d12e ">forcetie"
