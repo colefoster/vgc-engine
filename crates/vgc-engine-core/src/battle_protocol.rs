@@ -1815,8 +1815,8 @@ impl Battle {
         // (try_set_status_from_src): a slower Sweet Veil never sees the event.
         if status == Status::Sleep
             && self.any_uproar()
-            && self.uproar_ahead_of_sweet_veil(side)
-            && (mold || !self.insomnia_ahead_of_uproar(side, slot))
+            && (mold || self.uproar_ahead_of_sweet_veil(side))
+            && !self.own_block_ahead_of_uproar(side, slot, mold)
         {
             return;
         }

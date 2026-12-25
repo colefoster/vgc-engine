@@ -27748,11 +27748,9 @@ self.trigger_emergency_exits();
                 && (0..n).any(|sl| holder(self, SideRef::P1, sl) || holder(self, SideRef::P2, sl));
             // A faster holder's Sweet Veil (onAllySetStatus) stops the event first
             // (data/abilities.ts sweetveil).
-            // So does the target's own Insomnia or Vital Spirit (data/abilities.ts insomnia).
-            let own_first = any
-                && !(source_slot != u8::MAX && self.move_breaks_mold(source_side, source_slot))
-                && self.insomnia_ahead_of_uproar(side, slot);
-            if any && !own_first && self.uproar_ahead_of_sweet_veil(side) {
+            // So does the target's own Insomnia or Shields Down (data/abilities.ts insomnia).
+            let mold = source_slot != u8::MAX && self.move_breaks_mold(source_side, source_slot);
+            if any && !self.own_block_ahead_of_uproar(side, slot, mold) && (mold || self.uproar_ahead_of_sweet_veil(side)) {
                 let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
@@ -27933,13 +27931,16 @@ self.trigger_emergency_exits();
         // Yawn's residual sleep too, ahead of the terrain's handler, which has
         // no Speed (data/moves.ts yawn onEnd, mistyterrain onSetStatus).
         if matches!(status, Status::Sleep)
-            && ((matches!(fx, crate::protocol::StatusFx::Ability(..)) && !(immune || ability_blocks))
-                || (self.in_residual && !(immune || ability_blocks))
+            && !immune
+            && (matches!(fx, crate::protocol::StatusFx::Ability(..))
+                || self.in_residual
                 // A damaging move's secondary (Relic Song); a status move prints its own.
-                || (!(immune || ability_blocks)
-                    && self.moves().get(self.last_move_any as usize).is_some_and(|m| m.category != 2)))
+                || self.moves().get(self.last_move_any as usize).is_some_and(|m| m.category != 2))
         {
-            if let Some(h) = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL) {
+            // The target's own ability answers first when it is as fast.
+            let holder = self.fastest_ally_holder(side, data::ability_id::SWEETVEIL)
+                .filter(|&h| !ability_blocks || self.handler_speed(side, h) > self.handler_speed(side, slot));
+            if let Some(h) = holder {
                 if self.plog() && ally_veil_blocks {
                     let of = self.p_ident(side, h);
                     pmon!(self, "-block", side, slot, "|ability: Sweet Veil|[of] {of}");
@@ -31079,16 +31080,13 @@ self.trigger_emergency_exits();
                     let ability_first = {
                         use data::ability_id as a;
                         let sun = matches!(self.effective_weather_for(side, slot as u8), crate::weather::Weather::Sun);
-                        let grass = self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                            let (t, n) = m.effective_types();
-                            t[..n as usize].contains(&4) || m.added_type == 4
-                        });
                         let own = self.side(side).active_mon(slot as usize).map_or(0, |m| m.effective_ability_id());
                         matches!(own, a::INSOMNIA | a::VITALSPIRIT | a::PURIFYINGSALT | a::COMATOSE)
                             || (own == a::LEAFGUARD && sun)
                             || (0..self.format().active_count()).any(|s| {
                                 self.side(side).active_mon(s).is_some_and(|h| {
-                                    h.is_alive() && (h.effective_ability_id() == a::SWEETVEIL || (h.effective_ability_id() == a::FLOWERVEIL && grass))
+                                    // (Flower Veil lets Yawn's sleep through.)
+                                    h.is_alive() && h.effective_ability_id() == a::SWEETVEIL
                                 })
                             })
                     };
@@ -31599,11 +31597,17 @@ self.trigger_emergency_exits();
         })
     }
 
-    /// Whether the mon's own Insomnia or Vital Spirit answers a sleep before any Uproar:
-    /// its holder is faster (sim/battle.ts comparePriority).
-    pub(crate) fn insomnia_ahead_of_uproar(&self, side: SideRef, slot: u8) -> bool {
+    /// Whether the mon's own ability answers a sleep before any Uproar: its holder is
+    /// faster (sim/battle.ts comparePriority). `mold`: the breakable ones don't count.
+    pub(crate) fn own_block_ahead_of_uproar(&self, side: SideRef, slot: u8, mold: bool) -> bool {
+        use data::ability_id as a;
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
-            matches!(m.effective_ability_id(), data::ability_id::INSOMNIA | data::ability_id::VITALSPIRIT)
+            let ab = m.effective_ability_id();
+            ab == a::COMATOSE
+                || Self::shields_down_shielded(m)
+                || !mold
+                    && (matches!(ab, a::INSOMNIA | a::VITALSPIRIT | a::PURIFYINGSALT)
+                        || ab == a::LEAFGUARD && self.effective_weather_for(side, slot) == crate::weather::Weather::Sun)
         }) {
             return false;
         }
@@ -36520,18 +36524,15 @@ self.trigger_emergency_exits();
                         || self.side(actor_side).active_mon(h as usize).is_some_and(crate::ability::has_ability_shield)
                 });
                 // The user's own quiet handler stops the event first when it is faster
-                // than the veil's holder (sim/battle.ts speedSort).
-                let own_quiet = ability == "purifyingsalt"
+                // than the veil's holder and any Uproar (sim/battle.ts speedSort).
+                let own_quiet = shielded || ability == "purifyingsalt"
                     || (ability == "leafguard" && matches!(self.effective_weather_for(actor_side, actor_slot), crate::weather::Weather::Sun));
-                if own_quiet && veil.is_some_and(|h| h != actor_slot && self.handler_speed(actor_side, actor_slot) > self.handler_speed(actor_side, h)) {
-                    return;
-                }
                 let uproar = |b: &Self, sd: SideRef, sl: u8| {
                     b.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
                 };
-                if own_quiet && veil.is_none() && self.any_uproar() {
+                if own_quiet && (veil.is_some_and(|h| h != actor_slot) || veil.is_none() && self.any_uproar()) {
                     let own = self.handler_speed(actor_side, actor_slot);
-                    if [SideRef::P1, SideRef::P2].iter().all(|&sd| (0..n_uproar).all(|sl| !uproar(self, sd, sl) || self.handler_speed(sd, sl) < own)) {
+                    if veil.is_none_or(|h| own > self.handler_speed(actor_side, h)) && [SideRef::P1, SideRef::P2].iter().all(|&sd| (0..n_uproar).all(|sl| !uproar(self, sd, sl) || self.handler_speed(sd, sl) < own)) {
                         return;
                     }
                 }
