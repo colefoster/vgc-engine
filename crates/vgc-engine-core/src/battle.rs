@@ -17048,9 +17048,7 @@ self.trigger_emergency_exits();
         };
         for &(ds, dsl, _, _) in &dancers[..k] {
             self.faint_forme_cleanup();
-            if self.p1.is_defeated() || self.p2.is_defeated() {
-                break;
-            }
+            // resolveFaints does not check for a win: the copy comes first, whoever is left (sim/battle.ts resolveFaints).
             if !self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.is_alive()) {
                 continue;
             }
