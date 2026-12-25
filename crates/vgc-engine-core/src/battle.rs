@@ -5954,9 +5954,22 @@ impl Battle {
         if holder.0 == user.0 || crate::order::running_move_priority(self, u, move_id, m.priority as i32, m.category) <= 0 {
             return false;
         }
+        // The first user's side may have an Armor Tail against it (data/abilities.ts armortail onFoeTryMove).
+        let blocker = (0..self.format().active_count() as u8)
+            .filter(|&s| self.blocks_priority(user.0, s))
+            .min_by_key(|&s| std::cmp::Reverse(self.handler_speed(user.0, s)));
+        if let Some(b) = blocker {
+            self.p_attr("[still]");
+            let ab = self.side(user.0).active_mon(b as usize).map_or(0, |mon| mon.effective_ability_id());
+            let of = self.p_ident(holder.0, holder.1);
+            pmon!(self, "cant", user.0, b, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
+            self.ps_status_failed();
+            return true;
+        }
+        let u = self.side(user.0).active_mon(user.1 as usize);
         let by = if m.blocked_by_protect && self.side(user.0).conditions.quick_guard_this_turn {
             "Quick Guard"
-        } else if matches!(self.terrain, crate::terrain::Terrain::Psychic) && u.is_grounded() && u.semi_invuln == 0 {
+        } else if matches!(self.terrain, crate::terrain::Terrain::Psychic) && u.is_some_and(|u| u.is_grounded() && u.semi_invuln == 0) {
             "Psychic Terrain"
         } else {
             return false;
