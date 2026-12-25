@@ -1,6 +1,6 @@
 # Oracle: state and how to go on
 
-Updated 2026-12-24 19:52. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
+Updated 2026-12-24 20:19. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
 
 ## First finals, Gens 1-8
 
@@ -39,12 +39,23 @@ nohup caffeinate -i bash /Users/cole/Dev/vgc-engine/.git/allgens/first-finals.sh
 
 When all 14 rows are scored, publish from allgens/freeze (`59072fe3` or later): copy the scored lines, run `scoreboard`, commit with `docs/accuracy/never/`.
 
-## The list of names without an effect: not correct yet
+## The list of names without an effect
 
-- Review of `079d5d3d..0c756df2`: retries and the scorer are approved. `tools/allgens/listed.json` is wrong for Commander, Receiver, Power of Alchemy, Healer, Friend Guard, and Gen 5 Plus and Minus, in singles. **No Gens 3-8 singles row may be shown as passed until this is fixed.**
-- Being done: `lib/twin.js` plays aimed games on Showdown twice, with the name and with a blank stand-in. Every listed name has to go through it; one that makes a difference is unlisted and gets a recorded game.
-- Also asked for: a turn with the plain move in every scripted Z-Move and Max Guard scenario (`lib/scripted.js`), Spotlight into Magic Bounce or Magic Coat and into Protect, `heavy()` running bot-check also under someone's `lockf`, and `still()` in `lib/missed.js` comparing `failure.write`.
-- Then: gate the new scenarios on `8a333eb6` (Gens 1-8) and `c4cee449` (Gen 9, Champions), one data commit, one tool commit.
+- Data is fixed: `fcacd6a2` here, `b7215ee6` (branch allgens/freeze-singles, on `59072fe3`) for the freeze. The Core PM gates it again. Doubles names are clean.
+- **No singles row may be shown as passed until the full stand-in run is in**: 1,000 games per listed name and row, for abilities 1,000 more with forced ties. The counts go to `docs/accuracy/stand-ins.json`. It keeps what is done, so just run it again if it was cut off:
+
+```sh
+cd /Users/cole/Dev/vgc-engine-worktrees/allgens-oracle
+export PS_DIR=/Users/cole/Dev/vgc-engine-worktrees/ps-pin
+/Users/cole/Dev/headquarters/operations/harvest/bin/harvest bot-check && lockf /tmp/sp_heavy.lock nice -n 10 node tools/allgens/allgens.js listed --jobs 5
+```
+
+  It must end with `every listed name is proven`. A name that differs comes off the list; `scenarios mine SET --twins` records a game for it.
+- `selfcheck` fails on the list until those counts are complete.
+
+## Games whose coverage pass did not repeat
+
+Three of the first 120,000 finals games came out different, or not at all, when Showdown played them again for coverage (gen8singles uniform 2, gen8doubles uniform 1). The cause is not known yet. It is being reproduced with 20,000 unscored games (keys `gen8singles|orc-repeat|uniform|N`), played twice plainly and once with the recorders. Never read a finals game for it.
 
 ## After that
 
