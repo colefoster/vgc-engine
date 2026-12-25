@@ -27328,7 +27328,11 @@ self.trigger_emergency_exits();
                 let _ = self.random_target_for(side, slot, data::move_id::CURSE);
                 let pick = self.random_target_for(side, slot, data::move_id::CURSE);
                 if let Some(t) = pick {
-                    self.p_retarget(t.side, t.slot);
+                    // getMoveTargets then runs RedirectTarget (sim/pokemon.ts getMoveTargets).
+                    let m = &self.moves()[data::move_id::CURSE as usize];
+                    let r = self.resolve_targets(side, slot, data::move_id::CURSE, attacker, m, TargetBuf::single((t.side, t.slot)));
+                    let (ts, tsl) = if r.len() == 1 { r[0] } else { (t.side, t.slot) };
+                    self.p_retarget(ts, tsl);
                 }
                 pick
             }
