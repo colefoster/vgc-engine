@@ -35,3 +35,18 @@ The finals of Gens 1-8 run from the detached worktree `allgens-freeze-run`. Chan
   read the regions with count 0 (`llvm-cov export` of Homebrew's `llvm@23`; Apple's is too old for the profile format).
 - Still without a game in National Dex: what needs a partner or Terastallization, Zygardite being taken, Salt Cure's end line, and
   Disable on Gigaton Hammer or Blood Moon.
+
+## The merge into main, tried on 2026-12-24 and thrown away
+
+`allgens/freeze` (b7215ee6), then `allgens/natdex` (37d02c28), then `allgens/rare` (fdd1ab3b), on main at f0101f1b. Then
+`allgens/gen9` (d56df8a3) on top. Both states built (`--workspace --exclude vgc-engine-py`, debug) and passed the event-core tests
+(20) and the library tests of `vgc-engine-core` (1,378, and 1,379 with Gen 9). Nothing else was run on them.
+
+Conflicts, all outside the engine:
+
+- `docs/accuracy/SCENARIOS.md` (natdex) and `docs/accuracy/ALL-GENS.md` (rare, gen9) are generated. Take either side, then run
+  `allgens.js scenarios report` and `allgens.js scoreboard`.
+- `tools/allgens/allgens.js` (rare), one line: the memory of a probe on unraid. Keep the side of `allgens/freeze`, which gives 3 GB.
+
+`scenarios.json` merges without a conflict, but its records name the engines of the branches: run all sets again on the merged engine.
+Without Gen 9, engine source and data after the merge are exactly those of `allgens/natdex`.
