@@ -30585,11 +30585,15 @@ impl Battle {
                         | data::ability_id::SPEEDBOOST
                         | data::ability_id::MOODY
                         | data::ability_id::BADDREAMS
+                        | data::ability_id::NEUTRALIZINGGAS
                 )
-            });
+            })
+            || self.res_gas_down();
+        // A gas that ends in here sets the abilities it held back to work.
+        let gas = abil && (self.any_active_ability(|a| a == data::ability_id::NEUTRALIZINGGAS) || self.res_gas_down());
         const FAMS: [u8; 3] = [rf::UPROAR, rf::ABIL28, rf::ITEM28];
         // res_faint_events runs between these handlers; the fast path needs it inert.
-        let few = if self.receiver_possible == Some(false) {
+        let few = if self.receiver_possible == Some(false) && !gas {
             self.res_group_few(&FAMS, |m, fam| match fam {
                 rf::UPROAR => m.volatiles.has(crate::pokemon::VolatileKind::Uproar),
                 rf::ABIL28 => {
@@ -30614,6 +30618,22 @@ impl Battle {
             if slot as usize >= self.format().active_count() {
                 continue;
             }
+            // Only a handler Showdown has is followed by faintMessages: a suppressed ability's is
+            // (sim/battle.ts findPokemonEventHandlers, fieldEvent).
+            let real = self.side(side).active_mon(slot as usize).is_some_and(|m| match fam {
+                rf::UPROAR => m.volatiles.has(crate::pokemon::VolatileKind::Uproar),
+                rf::ABIL28 => matches!(
+                    current_ability(m),
+                    data::ability_id::PICKUP
+                        | data::ability_id::CUDCHEW
+                        | data::ability_id::SLOWSTART
+                        | data::ability_id::HARVEST
+                        | data::ability_id::SPEEDBOOST
+                        | data::ability_id::MOODY
+                        | data::ability_id::BADDREAMS
+                ),
+                _ => matches!(m.item_id, data::item_id::STICKYBARB | data::item_id::FLAMEORB | data::item_id::TOXICORB),
+            });
             match fam {
                 rf::UPROAR => self.uproar_residual(side, slot),
                 rf::ABIL28 if abil => {
@@ -30631,7 +30651,9 @@ impl Battle {
             if self.eot_decided() {
                 return;
             }
-            self.res_faint_events();
+            if real {
+                self.res_faint_events();
+            }
         }
     }
 

@@ -34,7 +34,8 @@ fn paths(x: &Value, y: &Value, at: String, out: &mut Vec<String>) {
 fn games(n: u64, seed_of: impl Fn(u64) -> Rng) {
     let mut cache = LearnsetCache::new();
     let mut differ = Vec::new();
-    for i in 0..n {
+    // The last two: a gas that ends inside the residual, with a Slow Start it held back.
+    for i in (0..n).chain([3238, 3388].into_iter().filter(|&i| i >= n)) {
         let seed = 77_000 + i;
         let format = if i % 4 == 3 { Format::Singles } else { Format::Doubles };
         let champions = i % 5 == 4;

@@ -281,8 +281,8 @@ impl Battle {
                         }
                     }
                 }
-                // The ability, then the item (sim/battle.ts:1117-1130).
-                let ability = match m.effective_ability_id() {
+                // The ability, a suppressed one too, then the item (sim/battle.ts:1117-1130).
+                let ability = match crate::ability::current_ability(m) {
                     vgc_engine_data::ability_id::HEALER | vgc_engine_data::ability_id::HYDRATION | vgc_engine_data::ability_id::SHEDSKIN => Some((5u8, 3u8)),
                     vgc_engine_data::ability_id::BADDREAMS | vgc_engine_data::ability_id::CUDCHEW | vgc_engine_data::ability_id::HARVEST
                     | vgc_engine_data::ability_id::MOODY | vgc_engine_data::ability_id::PICKUP | vgc_engine_data::ability_id::SLOWSTART
