@@ -250,6 +250,8 @@ struct DrawWindow {
     force_rank: u8,
     /// The phase stays, whatever asks for another ([`PsRng::window_hold`]).
     held: bool,
+    /// The phase and rank that were forced when the hold began.
+    kept: (u8, u8),
 }
 
 impl PsRng {
@@ -486,6 +488,7 @@ impl PsRng {
             force: 0xFF,
             force_rank: 0,
             held: false,
+            kept: (0xFF, 0),
         });
     }
 
@@ -507,10 +510,13 @@ impl PsRng {
     }
 
     /// [`PsRng::window_force_ranked`] for a handler that runs others, which may name phases of
-    /// their own; `None` lets go.
+    /// their own; `None` lets go, back to what was forced before.
     pub fn window_hold(&mut self, at: Option<(u8, u8)>) {
         if let Some(w) = self.window.as_mut() {
-            (w.force, w.force_rank) = at.unwrap_or((0xFF, 0));
+            if at.is_some() && !w.held {
+                w.kept = (w.force, w.force_rank);
+            }
+            (w.force, w.force_rank) = at.unwrap_or(w.kept);
             w.held = at.is_some();
         }
     }

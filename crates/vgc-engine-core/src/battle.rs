@@ -3669,26 +3669,43 @@ impl Battle {
     /// down comes with that handler's faintMessages (sim/battle.ts fieldEvent).
     #[cfg(feature = "ps-rng")]
     fn ps_res_suppressor_ends(&mut self) {
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..self.format().active_count().min(2) {
-                let bit = 1u8 << (side as usize * 2 + slot);
-                if self.ps_suppressor_copy_down & (bit | bit << 4) == 0
-                    && self.ps_action_live & bit != 0
-                    && self.side(side).active_mon(slot).is_some_and(|m| {
-                        !m.is_alive() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
-                    })
-                {
-                    let saved = std::mem::replace(&mut self.ps_action_live, bit);
-                    self.ps_hit_loop_faint_ends();
-                    self.ps_action_live = saved;
-                    self.ps_suppressor_copy_down |= bit << 4;
-                    // Its WeatherChange starts Protosynthesis at once (data/abilities.ts airlock, protosynthesis).
-                    let key = self.p_res_faint_event_key();
-                    self.sync_weather_terrain_cache();
-                    self.refresh_paradox_boosters();
-                    self.p_res_restore_key(key);
-                }
+        let due = |b: &Self, seat: usize| {
+            let bit = 1u8 << seat;
+            seat & 1 < b.format().active_count()
+                && b.ps_suppressor_copy_down & (bit | bit << 4) == 0
+                && b.ps_action_live & bit != 0
+                && b.side(if seat < 2 { SideRef::P1 } else { SideRef::P2 }).active_mon(seat & 1).is_some_and(|m| {
+                    !m.is_alive() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                })
+        };
+        if !(0..4).any(|seat| due(self, seat)) {
+            return;
+        }
+        // The faint queue's order.
+        let mut seats = [0usize, 1, 2, 3];
+        seats.sort_by_key(|&s| self.down_key[s].wrapping_sub(1));
+        for seat in seats {
+            if !due(self, seat) {
+                continue;
             }
+            let (side, slot) = (if seat < 2 { SideRef::P1 } else { SideRef::P2 }, seat & 1);
+            // The others the handler took down are still in getAllActive.
+            let order = self.ps_hit_loop_faint_ends_of(1 << seat);
+            self.ps_suppressor_copy_down |= 1 << seat << 4;
+            // One behind it in the queue goes on suppressing the weather till its own End.
+            if (0..4).any(|s| due(self, s)) {
+                continue;
+            }
+            // Its WeatherChange reaches Forecast, Flower Gift and Protosynthesis at once, in that sort's order
+            // (data/abilities.ts airlock, forecast, flowergift, protosynthesis).
+            let key = self.p_res_faint_event_key();
+            let mark = self.p_faint_event_mark();
+            self.sync_weather_terrain_cache();
+            self.ps_weather_change_order = order;
+            self.refresh_weather_formes(false);
+            self.ps_weather_change_order = ([0; 4], 0);
+            self.p_faint_event_place(mark, side, slot as u8);
+            self.p_res_restore_key(key);
         }
     }
 
@@ -7269,6 +7286,14 @@ impl Battle {
     /// holder included, on its cached Speed.
     #[cfg(feature = "ps-rng")]
     fn ps_hit_loop_faint_ends(&mut self) {
+        self.ps_hit_loop_faint_ends_of(0xF);
+    }
+
+    /// [`Self::ps_hit_loop_faint_ends`] for the holders in `seats` only. The last End's order, as
+    /// `side << 4 | slot`: a mon at 0 HP in it answers nothing.
+    #[cfg(feature = "ps-rng")]
+    fn ps_hit_loop_faint_ends_of(&mut self, seats: u8) -> ([u8; 4], u8) {
+        let mut last = ([0u8; 4], 0u8);
         let n_active = self.format().active_count().min(2);
         for hs in [SideRef::P1, SideRef::P2] {
             for hslot in 0..n_active {
@@ -7295,7 +7320,7 @@ impl Battle {
                         && (matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
                             && !(self.in_residual && self.ps_suppressor_copy_down & bit(hs, hslot) << 4 != 0)
                             || self.in_residual && self.ps_suppressor_copy_down & bit(hs, hslot) != 0)
-                }) && self.ps_action_live & bit(hs, hslot) != 0;
+                }) && self.ps_action_live & seats & bit(hs, hslot) != 0;
                 if !holder_ko {
                     continue;
                 }
@@ -7319,13 +7344,14 @@ impl Battle {
                             None
                         };
                         if let Some(k) = key {
-                            keys[n] = k;
+                            keys[n] = -k;
+                            last.0[n] = (side as u8) << 4 | slot as u8;
                             n += 1;
                         }
                     }
                 }
-                keys[..n].sort_unstable_by(|a, b| b.cmp(a));
-                let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+                crate::order::ps_speed_sort(&mut keys[..n], &mut last.0[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+                last.1 = n as u8;
             }
         }
         let due = std::mem::take(&mut self.ps_forecast_speed_due);
@@ -7334,6 +7360,7 @@ impl Battle {
                 self.ps_reset_speed(if seat < 2 { SideRef::P1 } else { SideRef::P2 }, seat & 1);
             }
         }
+        last
     }
 
     /// [`Self::ps_hit_loop_faint_ends`] for a newcomer its entry hazards took down: its
@@ -9060,8 +9087,8 @@ impl Battle {
             self.mold_user = 0;
         }
         self.trace_after_ability_change();
-        // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
-        if !self.p1.is_defeated() && !self.p2.is_defeated() {
+        // No Update follows a win, and a drag comes ahead of it (sim/battle.ts runAction).
+        if !self.p1.is_defeated() && !self.p2.is_defeated() && self.force_switch_flags == [[false; 2]; 2] {
             self.action_update_berries();
         }
         self.mold_user = mold_user;
@@ -11921,6 +11948,7 @@ impl Battle {
                 outgoing.ability_override = u16::MAX;
                 outgoing.sync_ability();
                 outgoing.apparent_tera = false;
+                outgoing.type_unseen = false;
                 outgoing.revert_transform();
                 // clearVolatile's setSpecies(baseSpecies) recomputes
                 // storedStats (sim/pokemon.ts clearVolatile, setSpecies), so
@@ -31971,13 +31999,11 @@ impl Battle {
                         let bit = 1u8 << (tside as usize * 2 + tslot.min(1));
                         // The End of its Cloud Nine or Neutralizing Gas comes in faintMessages, ahead of the
                         // closing Update (sim/battle-actions.ts hitStepMoveHitLoop).
+                        // Its Faint event first: a Soul-Heart the gas held back doesn't hear it.
                         self.ps_action_live = bit;
-                        self.ps_hit_loop_faint_ends();
+                        self.res_faint_events();
                         self.ps_suppressor_copy_down |= bit << 4;
                         self.ps_action_live = live & !bit;
-                        if self.res_gas_down() {
-                            self.res_gas_end();
-                        }
                     }
                     self.ps_trace_order = self.ps_field_change_ties(true);
                     self.ps_action_live = saved;

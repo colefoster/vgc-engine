@@ -2855,6 +2855,14 @@ impl Battle {
         }
     }
 
+    /// The lines that follow come last in the recoil step, if the log is there.
+    pub(crate) fn p_sub_behind_recoil(&mut self) {
+        let at = self.protocol.log().and_then(|l| l.window.as_deref()).map(|w| (w.key >> 8) & 0xFF);
+        if at == Some(crate::protocol::step::RECOIL as u32) {
+            self.p_sub(15);
+        }
+    }
+
     /// Tag the lines that follow with a target-less step.
     #[inline]
     pub(crate) fn p_tag_step(&mut self, step: u8) {
