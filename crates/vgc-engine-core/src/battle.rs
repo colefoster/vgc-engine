@@ -8365,6 +8365,7 @@ impl Battle {
             self.ps_damaged_by = [0; 4];
             // endTurn drops `attackedBy` entries whose source left the field
             // (sim/battle.ts endTurn).
+            let on_field = self.on_field_bits();
             let mut foe_active = [u8::MAX; 2];
             for fs in 0..self.format().active_count().min(2) {
                 let foe = self.side(s.opposing());
@@ -8389,6 +8390,10 @@ impl Battle {
                 mask
             };
             for m in self.side_mut(s).team.iter_mut() {
+                // endTurn: a mon some foe still on the field has hit is a known type
+                // again (sim/battle.ts endTurn, getLastAttackedBy).
+                m.type_unknown &= m.hit_by == 0;
+                m.hit_by &= on_field;
                 if m.foe_hit_slot != 0 {
                     m.retain_foe_hits(|idx| foe_active.contains(&idx));
                 }
@@ -8402,7 +8407,6 @@ impl Battle {
                     m.set_damaged_this_turn(false);
                 }
                 m.lost_focus = false;
-                m.type_unknown &= m.last_attacker == (255, 255);
                 m.last_attacker = (255, 255);
                 m.last_attacker_category = 255;
                 m.last_damage_taken = 0;
@@ -9652,6 +9656,8 @@ impl Battle {
                 }
                 let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) else { continue };
                 m.terastallized = true;
+                // terastallize sets knownType (sim/battle-actions.ts terastallize).
+                m.type_unknown = false;
                 m.apparent_tera = true;
                 self.side_mut(side).conditions.tera_used = true;
                 // terastallize (sim/battle-actions.ts:1931-1967).
@@ -10596,6 +10602,26 @@ impl Battle {
         }
     }
 
+    /// The mon in a seat as a bit of [`Pokemon::hit_by`].
+    fn seat_team_bit(&self, side: SideRef, slot: u8) -> u16 {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(0);
+        1 << (side as u16 * 6 + (idx as u16).min(5))
+    }
+
+    /// Every mon still on the field, as bits of [`Pokemon::hit_by`].
+    #[inline(always)]
+    fn on_field_bits(&self) -> u16 {
+        let mut bits = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count() {
+                if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                    bits |= self.seat_team_bit(side, slot as u8);
+                }
+            }
+        }
+        bits
+    }
+
     /// The Pokemon in a seat as a bit of `ps_damaged_by`.
     #[inline]
     fn damager_bit(&self, side: SideRef, slot: u8) -> u16 {
@@ -10752,6 +10778,7 @@ impl Battle {
             incoming.added_type = 255;
             incoming.type_unseen = false;
             incoming.type_unknown = false;
+            incoming.hit_by = 0;
             // Baton Pass's copyVolatileFrom runs clearVolatile on the newcomer too: its
             // apparentType is its species' again (sim/pokemon.ts copyVolatileFrom, setSpecies).
             incoming.apparent_tera &= !copy_volatiles;
@@ -12841,6 +12868,7 @@ impl Battle {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     if a.is_alive() {
                         a.terastallized = true;
+                        a.type_unknown = false;
                     }
                 }
                 self.side_mut(actor_side).conditions.tera_used = true;
@@ -19263,8 +19291,9 @@ impl Battle {
                     && self.force_switch_flags.iter().flatten().any(|&f| f)))
         {
             self.ps_loop_hits = 1;
-            // gotAttacked: the target's type is known again (sim/battle.ts endTurn, getLastAttackedBy).
+            // gotAttacked (sim/battle-actions.ts hitStepMoveHitLoop).
             if !matches!(m.target, 1 | 3 | 7) {
+                let user = self.seat_team_bit(actor_side, actor_slot);
                 for side in [SideRef::P1, SideRef::P2] {
                     for slot in 0..self.format().active_count() as u8 {
                         let hit = match (m.target, target) {
@@ -19274,7 +19303,7 @@ impl Battle {
                             (_, None) => side != actor_side && self.format().active_count() == 1,
                         };
                         if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize).filter(|_| hit) {
-                            t.type_unknown = false;
+                            t.hit_by |= user;
                         }
                     }
                 }
@@ -21878,6 +21907,7 @@ impl Battle {
                 calc_ko = true;
             }
             t.lost_focus |= app.effective_dmg > 0;
+            t.hit_by |= 1 << (app.attacker_side as u16 * 6 + (attacker_idx as u16).min(5));
             // Berserk and Anger Shell read the last hit, an ally's or one Endure held to 0
             // included (sim/pokemon.ts getLastAttackedBy, data/abilities.ts angershell).
             t.last_damage_taken = app.effective_dmg;

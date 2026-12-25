@@ -1320,6 +1320,10 @@ pub struct Pokemon {
     /// Only `maybeTrapped` reads it.
     #[serde(default)]
     pub type_unknown: bool,
+    /// The mons whose moves have hit this one since it came in, while they stay on the
+    /// field (sim/pokemon.ts `attackedBy`): `side * 6 + team index` bits.
+    #[serde(default)]
+    pub hit_by: u16,
     /// Slot 3's real move and PP while a called move holds it, `u16::MAX` = none.
     /// Mimic's own slot while a copied move sits in it (`MimicSlot::slot` 255 = none).
     #[serde(default)]
@@ -1535,6 +1539,7 @@ impl Pokemon {
             added_type: 255,
             type_unseen: false,
             type_unknown: false,
+            hit_by: 0,
             mimic: MimicSlot::default(),
             borrowed_slot: (u16::MAX, 0),
             move_this_turn_result: MoveResult::None,

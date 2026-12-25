@@ -600,7 +600,7 @@ impl Battle {
         let my_ability = m.effective_ability_id();
         // `!pokemon.knownType` might be anything: no Ghost or Flying type spares it, and
         // Magnet Pull might hold it.
-        let unknown = m.type_unknown && m.last_attacker == (255, 255);
+        let unknown = m.type_unknown && m.hit_by == 0;
         // singleEvent('FoeMaybeTrapPokemon') does nothing on a mon whose own ability is
         // suppressed: `target.ignoringAbility()` asks the trapped one (sim/battle.ts singleEvent).
         let ignoring = my_ability != crate::ability::current_ability(m);
