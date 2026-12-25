@@ -28435,8 +28435,7 @@ self.trigger_emergency_exits();
         }
         if self.eot_decided() { break 'res; }
         if self.eot_decided() { break 'res; }
-        self.eot_octolock();
-        self.eot_syrup_bomb();
+        self.eot_order14();
         self.eot_yawn();
         // Their handlers (order <= 22, or field and side) run before Perish Song's KO.
         self.p_residual_timer_ends();
@@ -30002,23 +30001,35 @@ self.trigger_emergency_exits();
             && s.active_mon(slot).is_some_and(|m| m.is_alive())
     }
 
-    /// syrupbomb condition: order 14, `-end` when its duration runs out, else
-    /// -1 Speed from its source (data/moves.ts).
-    fn eot_syrup_bomb(&mut self) {
+    /// Octolock's and Syrup Bomb's handlers share residual order 14: by Speed, one mon's two
+    /// shuffled (data/moves.ts octolock, syrupbomb).
+    fn eot_order14(&mut self) {
         use crate::pokemon::VolatileKind as V;
         let n = self.format().active_count() as u8;
-        if !self.eot_any_active_has_volatile(n, V::SyrupBomb) {
+        if !self.eot_any_active_has_volatile(n, V::SyrupBomb) && !self.eot_any_active_has_volatile(n, V::Octolock) {
             return;
         }
-        let (order, k) = self.res_order(rf::SYRUP);
-        for &(side, slot) in &order[..k] {
-            let Some(v) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.volatiles.get(V::SyrupBomb).copied()) else { continue };
+        let (group, g) = self.res_group(&[rf::OCTO, rf::SYRUP]);
+        for &(fam, side, slot) in &group[..g] {
+            match fam {
+                rf::OCTO => self.eot_octolock(side, slot),
+                _ => self.eot_syrup_bomb(side, slot),
+            }
+        }
+    }
+
+    /// syrupbomb condition: order 14, `-end` when its duration runs out, else
+    /// -1 Speed from its source (data/moves.ts).
+    fn eot_syrup_bomb(&mut self, side: SideRef, slot: u8) {
+        use crate::pokemon::VolatileKind as V;
+        {
+            let Some(v) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.volatiles.get(V::SyrupBomb).copied()) else { return };
             self.p_res(14, 0, Some((side, slot)));
-            let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
+            let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
             if v.turns_remaining <= 1 {
                 m.volatiles.remove(V::SyrupBomb);
                 pmon!(self, "-end", side, slot, "|Syrup Bomb|[silent]");
-                continue;
+                return;
             }
             let _ = m.volatiles.add(crate::pokemon::Volatile { turns_remaining: v.turns_remaining - 1, ..v });
             let src_side = if (v.payload >> 16) & 1 == 0 { SideRef::P1 } else { SideRef::P2 };
@@ -30059,20 +30070,15 @@ self.trigger_emergency_exits();
     /// lock ends; otherwise `this.boost({def: -1, spd: -1}, pokemon, source)`,
     /// a foe-sourced drop (Clear Body / Big Pecks / Mist / Mirror Armor, then
     /// White Herb, Eject Pack, Defiant / Competitive).
-    fn eot_octolock(&mut self) {
-        let n = self.format().active_count() as u8;
-        if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Octolock) {
-            return;
-        }
-        let (order, k) = self.res_order(rf::OCTO);
-        for &(side, slot) in &order[..k] {
+    fn eot_octolock(&mut self, side: SideRef, slot: u8) {
+        {
             {
                 let payload = match self.side(side).active_mon(slot as usize) {
                     Some(m) if m.is_alive() => match m.volatiles.get(crate::pokemon::VolatileKind::Octolock) {
                         Some(v) => v.payload,
-                        None => continue,
+                        None => return,
                     },
-                    _ => continue,
+                    _ => return,
                 };
                 // `!source.activeTurns`: one back this turn has let go too.
                 if !self.octolock_source_active(payload) || self.source_just_in(((payload >> 16) & 1) as u8, payload as u8) {
@@ -30084,7 +30090,7 @@ self.trigger_emergency_exits();
                         self.p_res(14, 0, Some((side, slot)));
                         pmon!(self, "-end", side, slot, "|Octolock|[partiallytrapped]|[silent]");
                     }
-                    continue;
+                    return;
                 }
                 let src_side = if (payload >> 16) & 1 == 0 { SideRef::P1 } else { SideRef::P2 };
                 let src_slot = ((payload >> 8) & 0xFF) as u8;
