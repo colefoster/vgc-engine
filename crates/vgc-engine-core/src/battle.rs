@@ -14616,12 +14616,14 @@ impl Battle {
         }
         // A foe-targeting move with every foe down has no target either.
         let foes_down = !self.curse_on_self(move_id, &attacker) && {
-            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive())
-                // (With every foe down getRandomTarget names the first slot.)
-                || self.bust_lies(s, sl as u8) && target.map_or(sl == 0, |t| (t.side, t.slot) == (s, sl as u8) || sl == 0);
+            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive());
             let n = self.format().active_count();
-            let foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
-            let ally_up = n > 1 && up(actor_side, (actor_slot ^ 1) as usize);
+            let mut foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
+            let mut ally_up = n > 1 && up(actor_side, (actor_slot ^ 1) as usize);
+            if self.bust_lying != 0 {
+                foe_up |= (0..n).any(|sl| self.bust_still_target(actor_side.opposing(), sl as u8, target));
+                ally_up |= n > 1 && self.bust_still_target(actor_side, actor_slot ^ 1, target);
+            }
             match m.target {
                 4 | 6 | 13 => !foe_up,
                 5 => !foe_up && !ally_up,
@@ -14702,14 +14704,7 @@ impl Battle {
                 return;
             };
             // One at 0 HP: the accuracy roll, then a hit loop that stops at once (`bust_lying`).
-            if let Some(t) = target.filter(|t| self.bust_lying != 0 && matches!(m.target, 0 | 4 | 10) && self.bust_lies(t.side, t.slot)) {
-                if let Some(d) = self.side(t.side).active_mon(t.slot as usize).cloned() {
-                    let _ = self.roll_accuracy(
-                        &attacker, &d, m, move_id, actor_side, actor_slot, t.side, t.slot,
-                        attacker.effective_ability_id(), attacker.effective_item_id(), false, false, pending_kind, false,
-                    );
-                }
-                self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
+            if self.bust_lying != 0 && self.status_at_bust(&attacker, m, move_id, actor_side, actor_slot, target, pending_kind) {
                 return;
             }
             self.status_effect_done = false;
@@ -23475,6 +23470,7 @@ impl Battle {
     /// draw a few hundred lines above is a SEPARATE call site that is
     /// NOT routed through here.
     #[allow(clippy::too_many_arguments)]
+    #[inline(always)]
     fn roll_accuracy(
         &mut self,
         attacker: &Pokemon,
@@ -27412,9 +27408,42 @@ impl Battle {
 
     /// Whether `bust_lying` has the mon in this slot. A move aimed at it keeps it as its target; spread
     /// moves and random picks, which ask for HP, pass it over (sim/pokemon.ts foes, alliesAndSelf).
-    #[inline]
+    #[inline(always)]
     fn bust_lies(&self, side: SideRef, slot: u8) -> bool {
-        self.bust_lying != 0 && self.bust_lying & (1 << (side as u8 * 2 + slot.min(1))) != 0
+        self.bust_lying != 0 && self.bust_lies_at(side, slot)
+    }
+
+    /// Whether the mon `bust_lying` has in this slot is the move's target: aimed at, or the first
+    /// slot, which getRandomTarget names with every foe down.
+    #[cold]
+    #[inline(never)]
+    fn bust_still_target(&self, side: SideRef, slot: u8, target: Option<Target>) -> bool {
+        self.bust_lies(side, slot) && (slot == 0 || target.is_some_and(|t| (t.side, t.slot) == (side, slot)))
+    }
+
+    /// A status move aimed at a mon `bust_lying` has: the accuracy roll, then nothing.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn status_at_bust(
+        &mut self, attacker: &Pokemon, m: &data::MoveDef, move_id: u16, side: SideRef, slot: u8, target: Option<Target>,
+        pending_kind: &[[u8; 2]; 2],
+    ) -> bool {
+        let Some(t) = target.filter(|t| matches!(m.target, 0 | 4 | 10) && self.bust_lies(t.side, t.slot)) else { return false };
+        if let Some(d) = self.side(t.side).active_mon(t.slot as usize).cloned() {
+            let _ = self.roll_accuracy(
+                attacker, &d, m, move_id, side, slot, t.side, t.slot,
+                attacker.effective_ability_id(), attacker.effective_item_id(), false, false, pending_kind, false,
+            );
+        }
+        self.set_move_result(side, slot, crate::pokemon::MoveResult::Failed);
+        true
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn bust_lies_at(&self, side: SideRef, slot: u8) -> bool {
+        self.bust_lying & (1 << (side as u8 * 2 + slot.min(1))) != 0
     }
 
     /// getMoveTargets for `allAdjacent`: the ally, then the foes (sim/pokemon.ts).
