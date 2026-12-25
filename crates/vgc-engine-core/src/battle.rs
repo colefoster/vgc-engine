@@ -29705,6 +29705,9 @@ impl Battle {
             let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x as usize == src_idx)
                 .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
                 .map_or(255u8, |sl| sl as u8);
+            if let Some(l) = self.protocol.log_mut() {
+                l.future_src = src_idx as u8;
+            }
             if disguised {
                 pmon!(self, "-activate", tside, tslot, "|ability: Disguise");
                 self.p_damage(tside, tslot, "");

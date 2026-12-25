@@ -217,6 +217,11 @@ impl Battle {
     }
 
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {
+        // The user of a Future Sight that is off the field: `p2: Malamar`, without a slot
+        // (sim/pokemon.ts toString).
+        if slot == 255 {
+            return self.p_ident_idx(side, self.protocol.log().map_or(0, |l| l.future_src));
+        }
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
         // (A gas's End gives a queued faint its ability back: up again for that long.)
         if self.p_faint_logged(side, idx) && !self.protocol.log().is_some_and(|l| l.start_at_zero == Some((side as u8, slot))) {
