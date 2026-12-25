@@ -1843,7 +1843,7 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     }
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
     // A batch of replacements has its own pass after all of it.
-    if battle.defer_white_herb_batch() && battle.turn() > 1 {
+    if battle.defer_white_herb_batch() && battle.turn() > 0 {
         return;
     }
     let mut rng = battle.lend_rng();
