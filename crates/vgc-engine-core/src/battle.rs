@@ -11639,6 +11639,21 @@ self.trigger_emergency_exits();
         let mut run_switch_spe = [0i64; 4];
         #[cfg(feature = "ps-rng")]
         let mut n_run_switch = 0usize;
+        // One whose runSwitch still waits for this request's switch.
+        let waited = std::mem::take(&mut self.run_switch_waiting);
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n_sw.min(2) as u8 {
+                if waited & 1 << (side as u8 * 2 + slot) != 0 {
+                    entered[n_entered] = (side, slot);
+                    n_entered += 1;
+                    #[cfg(feature = "ps-rng")]
+                    if let Some(spe) = self.ps_live_speed(side, slot as usize) {
+                        run_switch_spe[n_run_switch] = spe;
+                        n_run_switch += 1;
+                    }
+                }
+            }
+        }
         // runAction runs each flagged mon's runPursuitActivation before the one
         // request (sim/battle.ts runAction); the request's commitChoices then
         // sorts the instaswitch actions after updateSpeed, and leavers tied on
@@ -11900,7 +11915,14 @@ self.trigger_emergency_exits();
                     n_switched += 1;
                 }
             }
-            if both_sides {
+            // The partner is asked for again before this one's runSwitch (sim/battle.ts runAction).
+            if held.is_some() && !both_sides && n_switched > 0 {
+                let unstarted = switched_slots[..n_switched].iter().fold(0u8, |b, &sl| b | 1 << (side as u8 * 2 + sl.min(1)));
+                self.self_switch_update(std::mem::take(&mut update_due), unstarted);
+                self.run_switch_waiting |= unstarted;
+                continue;
+            }
+            if both_sides || waited != 0 {
                 for &slot in &switched_slots[..n_switched] {
                     if n_entered < entered.len() {
                         entered[n_entered] = (side, slot);
