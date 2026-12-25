@@ -1216,6 +1216,10 @@ impl Battle {
         {
             if first_hit {
                 pmon!(self, "-activate", t_side, t_slot, "|ability: Tera Shell");
+                // Their onBasePower has asked for the effectiveness too (data/moves.ts collisioncourse).
+                if matches!(move_id, data::move_id::COLLISIONCOURSE | data::move_id::ELECTRODRIFT) {
+                    pmon!(self, "-activate", t_side, t_slot, "|ability: Tera Shell");
+                }
             }
             eff = TypeEff::HalfX;
         }
