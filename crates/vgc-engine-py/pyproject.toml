@@ -6,7 +6,7 @@ build-backend = "maturin"
 [project]
 name = "vgc-engine"
 version = "0.9.0"
-description = "Fast Pokémon battle simulator for bots, search and reinforcement learning (Gen 9 and Pokémon Champions), written in Rust"
+description = "Fast Pokémon battle simulator for bots, search and reinforcement learning (Gen 9 and Pokémon Champions; Gens 1 to 8 as a Showdown stream), written in Rust"
 readme = "README.md"
 requires-python = ">=3.9"
 license = "MIT OR Apache-2.0"

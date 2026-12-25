@@ -224,6 +224,44 @@ def test_sets_of_another_generation_raise(format, mon, missing):
         vgc_engine.BattleStream().write(">start " + json.dumps({"formatid": format, "p1": {"team": team}}))
 
 
+@pytest.mark.parametrize("format", ["gen3ou", "gen4ou"])
+def test_a_blank_ability_is_not_todays(format):
+    """Showdown reads a blank ability as the species' first of today: Gengar's Cursed Body is of Gen 5."""
+    packed = "A]b|Gengar|||ShadowBall|||||||]Gengar|||0|ShadowBall|||||||"
+    named = "Snorlax|||Immunity|BodySlam|||||||]Gengar|||CursedBody|ShadowBall|||||||"
+    sets = [{"species": "Gengar", "moves": ["Shadow Ball"]}]
+    for team in (packed, sets, json.dumps(sets)):
+        first = vgc_engine.BattleStream(timestamp=1)
+        first.write(">start " + json.dumps({"formatid": format, "seed": SEED, "p1": {"team": team}, "p2": {"team": team}}))
+        first.write(">p1 move 1\n>p2 move 1")
+        again = vgc_engine.BattleStream(timestamp=1)
+        for line in first.input_log:
+            again.write(line)
+        assert "|turn|" in "".join(again.read_all())
+    with pytest.raises(ValueError, match="Gengar has the ability Cursed Body"):
+        vgc_engine.BattleStream().write(">start " + json.dumps({"formatid": format, "p1": {"team": named}}))
+
+
+def test_one_start_in_a_write():
+    stream = vgc_engine.BattleStream()
+    line = ">start " + json.dumps({"formatid": "gen8ou"})
+    with pytest.raises(ValueError, match="one >start"):
+        stream.write(line + "\n" + line)
+
+
+def test_a_refused_team_can_be_sent_again():
+    stream = vgc_engine.BattleStream()
+    stream.write('>start {"formatid":"gen1ou"}')
+    for mon in ("Garchomp", "Snorlax"):
+        lines = "\n".join(f">player {side} " + json.dumps({"team": f"{mon}|||NoAbility|BodySlam|||||||"}) for side in ("p1", "p2"))
+        if mon == "Garchomp":
+            with pytest.raises(ValueError, match="gen1ou does not have Garchomp"):
+                stream.write(lines)
+        else:
+            stream.write(lines)
+    assert "|turn|1" in "".join(stream.read_all())
+
+
 def test_gens_1_and_2_play_without_abilities():
     team = [{"species": "Tauros", "ability": "Intimidate", "moves": ["Body Slam"]}]
     for format in ("gen1ou", "gen2ou"):
@@ -285,7 +323,7 @@ def test_messages_from_before_the_start_are_kept():
     assert [m.split("\n")[0] for m in stream.read_all()][:2] == ["requesteddata", "update"]
 
 
-@pytest.mark.parametrize("seed", ["nonsense", "sodium,xyz", "1,2,3", "gen5,12", 5, {"a": 1}])
+@pytest.mark.parametrize("seed", ["nonsense", "sodium,xyz", "1,2,3", "gen5,12", 5, {"a": 1}, []])
 def test_bad_seeds_raise(seed):
     stream = vgc_engine.BattleStream()
     with pytest.raises(ValueError):

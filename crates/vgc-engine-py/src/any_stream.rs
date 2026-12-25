@@ -12,7 +12,7 @@ use vgc_engine_core::ps_json::Json;
 use vgc_engine_core::ps_stream::{BattleStream, StreamOptions};
 use vgc_engine_core::{ps_teams, ProtocolMode};
 use vgc_engine_event::dex::{Dex, FormatData};
-use vgc_engine_event::ids::{ab, it, mv};
+use vgc_engine_event::ids::{ab, it, mv, sp};
 use vgc_engine_event::stream::BattleStream as EventStream;
 
 /// `>start` options that change a battle on Showdown (sim/battle.ts BattleOptions) and that the event core doesn't read.
@@ -41,6 +41,18 @@ fn random_seed() -> String {
     format!("sodium,{:016x}{:016x}", half(0), half(1))
 }
 
+/// The ability field of each set in a packed team: `name|species|item|ability|...`, 11 bars, then `]`.
+fn packed_abilities(mut team: &str) -> Vec<&str> {
+    let mut out = Vec::new();
+    loop {
+        let fields: Vec<&str> = team.splitn(12, '|').collect();
+        let [_, _, _, ability, .., last] = fields[..] else { return out };
+        out.push(ability);
+        let Some((_, next)) = last.split_once(']') else { return out };
+        team = next;
+    }
+}
+
 /// The event core's stream and what it was started with.
 struct Event {
     stream: EventStream,
@@ -53,6 +65,9 @@ struct Event {
 impl Event {
     /// The chunk as the event core should get it. Refuses what it would drop without a word or panic on.
     fn prepare(&mut self, chunk: &str) -> Result<String, String> {
+        if chunk.split('\n').filter(|l| l.starts_with(">start ")).count() > 1 {
+            return Err("one >start in a write, please: each makes a new battle".into());
+        }
         let lines: Result<Vec<String>, String> = chunk.split('\n').map(|l| self.prepare_line(l)).collect();
         Ok(lines?.join("\n"))
     }
@@ -62,7 +77,8 @@ impl Event {
             let Ok(mut start) = Json::parse(message) else { return Ok(line.into()) };
             match start.get("seed").filter(|s| s.truthy()) {
                 None => start.set("seed", Json::Str(random_seed())),
-                Some(Json::Str(_) | Json::Arr(_)) => {}
+                Some(Json::Str(_)) => {}
+                Some(Json::Arr(a)) if !a.is_empty() => {}
                 Some(s) => return Err(format!("not a Showdown seed: {}", s.stringify())),
             }
             for id in ["p1", "p2"] {
@@ -86,7 +102,20 @@ impl Event {
 
     fn check_player(&mut self, slot: &str, player: &Json) -> Result<(), String> {
         let mut sets = match player.get("team") {
-            Some(Json::Str(t)) => ps_teams::unpack(t).unwrap_or_default(),
+            Some(Json::Str(t)) => {
+                let mut sets = ps_teams::unpack(t).unwrap_or_default();
+                // Unpacking fills a blank ability with today's, which nobody asked for.
+                let packed = match Json::parse(t) {
+                    Ok(Json::Arr(a)) => ps_teams::pack(&a),
+                    _ => t.clone(),
+                };
+                for (set, written) in sets.iter_mut().zip(packed_abilities(&packed)) {
+                    if matches!(written, "" | "0") {
+                        set.set("ability", Json::Str(String::new()));
+                    }
+                }
+                sets
+            }
             Some(Json::Arr(a)) => a.clone(),
             _ => return Ok(()),
         };
@@ -110,10 +139,14 @@ impl Event {
     }
 
     /// The core has one list of names for all generations, and leaves a move, ability or item of another one empty.
-    /// Gens 1 and 2 may name abilities: unpacking a team fills in today's, and those generations play without any.
+    /// Gens 1 and 2 may name abilities, as teams made with today's tools do: the core plays them without any.
     fn check_set(&self, set: &Json) -> Result<(), String> {
+        let key = if set.str_of("species").is_empty() { "name" } else { "species" };
         let missing = |kind: &str, name: &str| Err(format!("{}: {} has the {kind} {name}, which {} does not have", self.format.id, set.str_of("name"), self.format.id));
         let known = |names: &[&str], id: &str, exists: &dyn Fn(usize) -> bool| names.iter().position(|n| *n == id).is_none_or(exists);
+        if !known(&sp::NAMES, &ps_teams::to_id(set.str_of(key)), &|i| self.dex.species[i].eff.exists) {
+            return Err(format!("{} does not have {}", self.format.id, set.str_of(key)));
+        }
         let ability = ps_teams::to_id(set.str_of("ability"));
         if self.format.gen_ > 2 && !matches!(ability.as_str(), "" | "noability") && !known(&ab::NAMES, &ability, &|i| self.dex.abilities[i].exists) {
             return missing("ability", set.str_of("ability"));
