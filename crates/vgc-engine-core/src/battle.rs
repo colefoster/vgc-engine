@@ -28302,7 +28302,10 @@ impl Battle {
                 let picked = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
                 let pick = Some(picked).filter(|&p| p < 2 && self.side(foe).active_mon(p as usize).is_some_and(|m| m.is_alive()));
                 if let Some(p) = pick {
-                    self.p_retarget(foe, p);
+                    let m = &self.moves()[data::move_id::CURSE as usize];
+                    let r = self.resolve_targets(side, slot, data::move_id::CURSE, attacker, m, TargetBuf::single((foe, p)));
+                    let (ts, tsl) = if r.len() == 1 { r[0] } else { (foe, p) };
+                    self.p_retarget(ts, tsl);
                 }
                 pick.map(|slot| Target { side: foe, slot })
             }
