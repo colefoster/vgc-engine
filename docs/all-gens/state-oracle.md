@@ -1,16 +1,17 @@
 # Oracle: state and how to go on
 
-Updated 2026-12-25 00:35. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
+Updated 2026-12-25 01:15. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
 
 ## Finals
 
 - **Gens 1-8:** all 14 rows passed on engine `8a333eb6`, 3 misses in 560,000 games. A recheck on `3fe8aaac` (2,000 new uniform and 2,000 mechanics games a row, development batches) had 56,000 of 56,000 identical, and the scenario gate passes.
 - **National Dex:** both rows are within the limit on engine `3fe8aaac`, 1 miss in 80,000 games. They stay "no" until Cole has decided on Embody Aspect (4 names) and Teraform Zero.
 - **Gen 9 and Champions:** no final yet. The coordinator names the engine commit when it is frozen. It should be a commit that has the reviewed tools too, so main once both are merged. 13 rows: gen9singles, gen9doubles and 11 Champions rows. The scoreboard has 29 rows in all.
-  - `bash /Users/cole/Dev/vgc-engine/.git/allgens/gen9-prepare.sh COMMIT` makes the detached worktree `allgens-gen9-run` and both builds, then runs `tests`, the scenario gate with `--update`, the generator check on the same 1,000 games a row and part, and a development batch. It opens no final. It stops at a failure and goes on from there when started again. Commit `docs/accuracy` on allgens/oracle afterwards.
-  - On the coordinator's go: `gen9-finals.sh COMMIT` in the same folder, three rows at a time. How to start it is in its head. Logs, marks and the STOP file are in `gen9-finals/`.
-  - After the finals, copy `docs/accuracy/never/` of the 13 rows from `allgens-gen9-run` to allgens/oracle and commit it. `gen9-finals.sh` says so when it ends.
-- Finals are only played on the coordinator's go, from a worktree of their own that nobody touches. An example of a driver is `/Users/cole/Dev/vgc-engine/.git/allgens/natdex-finals.sh ROW`. If one dies, `finish` the open batch from the same worktree; it plays the same games again and opens nothing new.
+  - `bash /Users/cole/Dev/vgc-engine/.git/allgens/gen9-prepare.sh COMMIT` makes the detached worktree `allgens-gen9-run` and does everything there, with that commit's own tools: both builds, `tests`, the scenario gate with `--update`, the generator check on the same 1,000 games a row and part, and a development batch. It opens no final. It stops at a failure and goes on from there when started again. `RECHECK=1` adds the 16 finished rows, the generator check included (a difference there blocks no final, but tell the coordinator at once); it is remembered, and is on by itself when `crates/vgc-engine-event` differs from `3fe8aaac`.
+  - On the coordinator's go: `gen9-finals.sh COMMIT` in the same folder, three rows at a time. How to start it is in its head. It reads the results itself and opens nothing unless, for exactly this commit, both builds are clean, `tests` passed, every scenario of the five sets passes (extra ones too), and no development batch has a crash, refusal, timeout, tool error or more than 2 misses in 2,000. A bad batch counts even when a good one follows or it is voided. Differences in the generator are listed and block nothing. `CHECK=1` only says what it finds.
+  - Logs, claims and the STOP file are in `gen9-finals/<commit>/`. At the end it names every row it skipped or did not open.
+  - After the finals, copy `docs/accuracy/never/` of the 13 rows and `docs/accuracy/scenarios.json` from `allgens-gen9-run` to allgens/oracle, rewrite the scoreboard, and commit.
+- Finals are only played on the coordinator's go, from a worktree of their own that nobody touches. The per-game results of the finals so far, sealed, are in `.git/allgens/finals-results/`; the worktrees they were played from are removed, and `refs/allgens/natdex-run` keeps the National Dex one's commit. If one dies, `finish` the open batch from the same worktree; it plays the same games again and opens nothing new.
 
 `toolVersion` has to stay `a2153132afbb`, or passed finals stop counting. It covers batch, compare, engine, play, pool, ps, rng, rows, seal, team and worker `.js`.
 
@@ -25,5 +26,4 @@ Updated 2026-12-25 00:35. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/s
 
 ## Next
 
-1. `rare` for Gen 9 and Champions on the Mac, under the lock. Leave out champnd and champnddraft: it changes the set file, and with it their scenario record. Afterwards run the gate again for the changed sets.
-2. The preparation and finals of Gen 9 and Champions, as above, once the engine is frozen.
+1. The preparation and finals of Gen 9 and Champions, as above, once the engine is frozen. Every scenario has to pass first: `rare` is done for the 13 rows (497 new scenarios), and on `c4cee449` two still fail: gen9singles `line:data/conditions.ts:305:6` and champ4v4draft `line:sim/side.ts:468:27`.

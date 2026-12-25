@@ -131,7 +131,7 @@ function table(rowId, given = {}) {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
 		proven: own(3), workedOnly: own(2), idle: all.filter(t => by.has(t) && !excused.includes(t) && (by.get(t).p === 1 || only(t))), listed: excused,
 		listedPass: excused.filter(passing).length,
-		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length,
+		alone: header.alone || [], handlers: extra.length, handlersPass: run ? extra.filter(s => !run.failing.has(s.t)).length : 0, handlersFail: run ? extra.map(s => s.t).filter(t => run.failing.has(t)) : [],
 	};
 }
 
@@ -263,6 +263,7 @@ function report() {
 		if (!t.engine) details.push('- Not run on an engine since the scenarios were recorded.');
 		else if (failing.length === t.shown.length) details.push(`- Failing: all ${failing.length}`);
 		else say('Failing', failing, 200);
+		say('Handler scenarios failing', t.handlersFail, 200);
 		say('No scenario', t.missing);
 		say('Worked only', t.workedOnly);
 		say('No effect seen', t.idle);

@@ -563,10 +563,15 @@ const commands = {
 				return;
 			}
 			if (where === 'unraid' && !inside) {
-				await drafted(sets, jobs, () => onUnraid({
-					rows: sets.flatMap(s => SETS[s].mine), engine: null, jobs, args: ['scenarios', 'mine', sets.join(','), '--budget', String(budget), ...(only ? ['--only', only] : [])],
-					get: sets.map(s => path.relative(REPO, draftOf(s))),
-				}), { all: true });
+				const mined = () => {
+					const status = onUnraid({
+						rows: sets.flatMap(s => SETS[s].mine), engine: null, jobs, args: ['scenarios', 'mine', sets.join(','), '--budget', String(budget), ...(only ? ['--only', only] : [])],
+						get: sets.map(s => path.relative(REPO, draftOf(s))),
+					});
+					// What a run that broke off had written so far is not a set.
+					if (status) throw new Error(`the mining on unraid ended with exit ${status}, so its scenarios are not taken`);
+				};
+				await drafted(sets, jobs, mined, { all: true });
 				return;
 			}
 			heavy(!inside && !only);
@@ -896,6 +901,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 		}
 		if (back === get.length) run(UNRAID, ['--clean', name, '--apply']);
 		else console.error(`${back} of ${get.length} results came back from ${name} (exit ${status}); its folder on unraid is still there`);
+		return status;
 	} finally {
 		fs.rmSync(stage, { recursive: true, force: true });
 	}

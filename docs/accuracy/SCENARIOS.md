@@ -96,6 +96,7 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 ### Gen 9 singles
 
 - Failing (1): steadfast
+- Handler scenarios failing (5): angershell.onTryEatItem, item:destinyknot.onAttract, line:data/abilities.ts:3066:4, line:data/conditions.ts:305:6, line:sim/pokemon.ts:1940:82
 - Listed (11): dragoncheer, afteryou, coaching, aromaticmist, runaway, curiousmedicine, honeygather, telepathy, symbiosis, costar, hospitality
 - Handlers never shown in `gen9` (133): airlock.onEnd, battlebond.onModifyMove, commander.onAnySwitchIn, commander.onStart, commander.onUpdate, costar.onStart, curiousmedicine.onStart, damp.onAnyDamage, flowerveil.onAllySetStatus, flowerveil.onAllyTryAddVolatile, friendguard.onAnyModifyDamage, healer.onResidual, hospitality.onStart, icebody.onImmunity, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, lightningrod.onAnyRedirectTarget, limber.onUpdate, magmaarmor.onUpdate, minus.onModifySpA, naturalcure.onCheckShow, oblivious.onImmunity, oblivious.onUpdate, opportunist.onAnyAfterMega, opportunist.onEnd, owntempo.onUpdate, plus.onModifySpA, powerofalchemy.onAllyFaint, quarkdrive.condition.onModifyDef, receiver.onAllyFaint, sapsipper.onAllyTryHitSide, snowcloak.onImmunity, soundproof.onAllyTryHitSide, stormdrain.onAnyRedirectTarget, sturdy.onTryHit, sweetveil.onAllyTryAddVolatile, symbiosis.onAllyAfterUseItem, telepathy.onTryHit, thermalexchange.onUpdate, vitalspirit.onUpdate, waterbubble.onUpdate, item:choiceband.onStart, item:choicescarf.onStart, item:choicespecs.onStart, item:ejectpack.onAnyAfterMega, item:ejectpack.onEnd, item:enigmaberry.onTryEatItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:mentalherb.fling.effect, item:mirrorherb.onAnyAfterMega, item:mirrorherb.onAnyAfterTerastallization, item:mirrorherb.onAnySwitchIn, item:mirrorherb.onEnd, item:psychicseed.onStart, item:roomservice.onStart, item:sitrusberry.onTryEatItem, item:utilityumbrella.onStart, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:wikiberry.onTryEatItem, banefulbunker.condition.onHit, batonpass.self.onHit, burningbulwark.condition.onHit, charge.condition.onMoveAborted, comeuppance.onModifyTarget, counter.condition.onRedirectTarget, dragoncheer.condition.onModifyCritRatio, dragoncheer.condition.onStart, electricterrain.condition.onTryAddVolatile, fakeout.onTry, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.condition.onSideStart, firepledge.onModifyMove, firepledge.onPrepareHit, fly.condition.onSourceModifyDamage, followme.condition.onFoeRedirectTarget, followme.condition.onStart, fusionbolt.onBasePower, fusionflare.onBasePower, gastroacid.condition.onCopy, grassknot.onTryHit, grasspledge.condition.onModifySpe, grasspledge.condition.onSideEnd, grasspledge.condition.onSideStart, grasspledge.onModifyMove, grasspledge.onPrepareHit, gravapple.onBasePower, gravity.condition.onModifyMove, happyhour.onTryHit, heatcrash.onTryHit, heavyslam.onTryHit, helpinghand.condition.onBasePower, helpinghand.condition.onRestart, helpinghand.condition.onStart, helpinghand.onTryHit, icespinner.onAfterSubDamage, ivycudgel.onPrepareHit, lowkick.onTryHit, magnetrise.condition.onImmunity, magnetrise.onTry, metalburst.onModifyTarget, mirrorcoat.condition.onRedirectTarget, mortalspin.onAfterSubDamage, orderup.onAfterMoveSecondarySelf, pollenpuff.onHit, pollenpuff.onTryHit, pollenpuff.onTryMove, powertrick.condition.onCopy, ragepowder.condition.onFoeRedirectTarget, ragepowder.condition.onStart, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, silktrap.condition.onHit, spikyshield.condition.onHit, splash.onTry, terablast.onPrepareHit, throatchop.condition.onModifyMove, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, waterpledge.condition.onSideStart, waterpledge.onModifyMove, waterpledge.onPrepareHit
 
@@ -136,12 +137,14 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 ### Gen 9 doubles
 
 - Failing (1): embodyaspectwellspring
+- Handler scenarios failing (7): angershell.onTryEatItem, iceface.onStart, opportunist.onAnyAfterTerastallization, line:data/moves.ts:3836:6, line:data/moves.ts:731:6, line:sim/side.ts:524:86, mortalspin.onAfterSubDamage
 - Listed (2): runaway, honeygather
 - Code that mentions allies or a spread move, never seen touching one (3): competitive, defiant, pressure
 - Handlers never shown in `gen9-doubles` (75): battlebond.onModifyMove, commander.onStart, flowerveil.onAllyTryAddVolatile, icebody.onImmunity, illusion.onBeforeSwitchIn, illusion.onFaint, klutz.onStart, leafguard.onTryAddVolatile, limber.onUpdate, magmaarmor.onUpdate, naturalcure.onCheckShow, opportunist.onAnyAfterMega, opportunist.onEnd, owntempo.onUpdate, sapsipper.onAllyTryHitSide, snowcloak.onImmunity, soundproof.onAllyTryHitSide, thermalexchange.onUpdate, vitalspirit.onUpdate, waterbubble.onUpdate, waterveil.onUpdate, item:aguavberry.onTryEatItem, item:choiceband.onStart, item:ejectpack.onAnyAfterMega, item:ejectpack.onEnd, item:enigmaberry.onTryEatItem, item:habanberry.onSourceModifyDamage, item:leppaberry.onUpdate, item:magoberry.onTryEatItem, item:mirrorherb.onAnyAfterMega, item:mirrorherb.onEnd, item:mistyseed.onStart, item:oranberry.onTryEatItem, item:utilityumbrella.onStart, item:whiteherb.onAnyAfterMega, banefulbunker.condition.onHit, batonpass.self.onHit, burningbulwark.condition.onHit, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.condition.onSideStart, firepledge.onModifyMove, fly.condition.onSourceModifyDamage, fusionbolt.onBasePower, fusionflare.onBasePower, gastroacid.condition.onCopy, grassknot.onTryHit, grasspledge.condition.onSideEnd, gravity.condition.onModifyMove, happyhour.onTryHit, heatcrash.onTryHit, heavyslam.onTryHit, helpinghand.condition.onRestart, icespinner.onAfterSubDamage, ivycudgel.onPrepareHit, lowkick.onTryHit, magnetrise.condition.onImmunity, orderup.onAfterMoveSecondarySelf, pollenpuff.onTryMove, powertrick.condition.onCopy, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, silktrap.condition.onHit, smackdown.condition.onRestart, spikyshield.condition.onHit, splash.onTry, steelroller.onAfterSubDamage, terablast.onPrepareHit, throatchop.condition.onModifyMove, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd
 
 ### Champions Reg M-B VGC
 
+- Handler scenarios failing (1): line:data/mods/champions/scripts.ts:71:34
 - Code that mentions allies or a spread move, never seen touching one (3): competitive, defiant, pressure
 - Handlers never shown in `champions-regmb` (49): damp.onAnyDamage, icebody.onImmunity, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, magmaarmor.onUpdate, opportunist.onAnyAfterMega, opportunist.onAnyAfterTerastallization, opportunist.onAnySwitchIn, opportunist.onEnd, parentalbond.onSourceModifySecondaries, ripen.onChangeBoost, sapsipper.onAllyTryHitSide, snowcloak.onImmunity, vitalspirit.onSetStatus, vitalspirit.onUpdate, item:habanberry.onSourceModifyDamage, item:leppaberry.onUpdate, item:mentalherb.fling.effect, item:oranberry.onTryEatItem, item:whiteherb.fling.effect, banefulbunker.condition.onHit, batonpass.self.onHit, bounce.condition.onSourceBasePower, fly.condition.onSourceModifyDamage, gastroacid.condition.onCopy, grassknot.onTryHit, gravity.condition.onModifyMove, heatcrash.onTryHit, heavyslam.onTryHit, icespinner.onAfterSubDamage, kingsshield.condition.onHit, lowkick.onTryHit, magnetrise.condition.onImmunity, mortalspin.onAfterSubDamage, pollenpuff.onTryMove, powertrick.condition.onCopy, rapidspin.onAfterSubDamage, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, smackdown.condition.onRestart, spikyshield.condition.onHit, steelroller.onAfterSubDamage, stoneaxe.onAfterSubDamage, throatchop.condition.onModifyMove
 
@@ -152,6 +155,7 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 
 ### Champions Reg M-D VGC
 
+- Handler scenarios failing (1): line:data/mods/champions/scripts.ts:71:34
 - Code that mentions allies or a spread move, never seen touching one (2): competitive, defiant
 
 ### Champions Reg M-C BSS
@@ -173,6 +177,7 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 
 ### Champions Draft
 
+- Handler scenarios failing (1): line:data/items.ts:7695:7@champdraft
 - Listed (9): dragoncheer, afteryou, coaching, aromaticmist, curiousmedicine, telepathy, symbiosis, costar, hospitality
 
 ### Champions National Dex
@@ -192,6 +197,7 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 
 ### Champions 4v4 Doubles Draft
 
+- Handler scenarios failing (1): line:sim/side.ts:468:27
 - Code that mentions allies or a spread move, never seen touching one (2): competitive, defiant
 
 ### Champions 4v4 Doubles UU

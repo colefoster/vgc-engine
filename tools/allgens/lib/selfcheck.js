@@ -289,6 +289,38 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 		if (fs.existsSync(draftOf(set))) return 'a draft was left behind';
 		return fs.readFileSync(fileOf(set)).equals(before) ? null : 'the set changed';
 	},
+	'an unraid mine that broke off changes no set': async () => {
+		const set = 'clauses';
+		const before = fs.readFileSync(fileOf(set));
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-'));
+		try {
+			const mine = (exit, brings) => {
+				const fake = path.join(dir, 'unraid-run');
+				fs.writeFileSync(fake, `#!${process.execPath}
+const [name, stage, ...rest] = process.argv.slice(2);
+if (name === '--clean') process.exit(0);
+if (${brings}) for (const [i, a] of rest.entries()) if (a === '--get') require('fs').copyFileSync(${JSON.stringify(fileOf(set))}, stage + '/' + rest[i + 1]);
+process.exit(${exit});
+`, { mode: 0o755 });
+				const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'scenarios', 'mine', set, '--where', 'unraid', '--jobs', '4'], { env: { ...process.env, ALLGENS_UNRAID: fake }, encoding: 'utf8' });
+				return { status: r.status, said: `${r.stdout}${r.stderr}`, same: fs.readFileSync(fileOf(set)).equals(before) && !fs.existsSync(draftOf(set)) };
+			};
+			const [cut, empty, good] = [mine(3, true), mine(0, false), mine(0, true)];
+			if (!cut.status || !cut.said.includes('are not taken') || !cut.same) return `exit 3: ${cut.status} ${cut.said.slice(-300)}`;
+			if (!empty.status || !empty.said.includes('nothing was recorded') || !empty.same) return `nothing back: ${empty.status} ${empty.said.slice(-300)}`;
+			return good.status || !good.same ? `a good one: ${good.status} ${good.said.slice(-300)}` : null;
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	},
+	'the scoreboard and SCENARIOS.md show a failing scenario that no row needs': () => {
+		const file = load('gen9');
+		const extra = file.scenarios.find(s => s.t.startsWith('line:') && s.r === 'gen9singles').t;
+		const run = failing => table('gen9singles', { file, status: { gen9: { engine: 'e'.repeat(40), file: file.sha, ran: file.scenarios.length, failing } } });
+		const [bad, good] = [run(extra), run('')];
+		if (good.handlersFail.length || good.handlersPass !== good.handlers) return 'a clean run shows a failure';
+		return bad.handlersFail.join() === extra && bad.handlersPass === good.handlers - 1 && bad.pass.length === good.pass.length ? null : `${bad.handlersFail.join()} ${bad.handlersPass}/${bad.handlers}`;
+	},
 	'the recorder does not make a berry count as eaten': () => {
 		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
 		const code = `const { BattleStream, Teams } = require(${JSON.stringify(path.join(__dirname, 'ps.js'))});
