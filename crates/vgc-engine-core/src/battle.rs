@@ -19991,6 +19991,9 @@ impl Battle {
             if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
                 ctx.defender.species_id = d.species_id;
                 ctx.defender.stats = d.stats;
+                // Its new forme's types too: a Soak or Trick-or-Treat is gone (sim/pokemon.ts setSpecies).
+                ctx.defender.type_override = d.type_override;
+                ctx.defender.added_type = d.added_type;
                 ctx.defender.disguise_busted = true;
                 ctx.per_hit_inv.inputs.defender_stats = d.stats;
             }
