@@ -124,7 +124,10 @@ class Battle:
 
 @final
 class BattleStream:
-    """Pokémon Showdown's BattleStream in-process: write `>start`, `>player` and `>p1` lines, read its messages."""
+    """Pokémon Showdown's BattleStream in-process: write `>start`, `>player` and `>p1` lines, read its messages.
+
+    The only class that plays Gens 1 to 8. Those formats need `protocol="ps"`.
+    """
 
     def __new__(
         cls,

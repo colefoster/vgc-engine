@@ -17,6 +17,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
 use vgc_engine_core as core;
 
+#[cfg(feature = "ps-rng")]
+mod any_stream;
 mod stream;
 
 /// Stable lowercase slug for a weather state.

@@ -15,6 +15,7 @@ while result == "continue":
 print(result, battle.turn)
 ```
 
+- Play Gens 1 to 8 through Showdown's text protocol (`BattleStream`).
 - Copy a battle in a call, give each copy its own dice, save and load it.
 - Start from a position you describe or from a Showdown replay.
 - Solve endgames for both sides' best mixed strategy inside a time limit.

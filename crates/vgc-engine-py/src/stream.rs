@@ -16,16 +16,26 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use std::collections::VecDeque;
-use vgc_engine_core::ps_stream::{player_stream_chunks, BattleStream, Replay, StreamOptions};
+use vgc_engine_core::ps_stream::{player_stream_chunks, Replay, StreamOptions};
+
+#[cfg(feature = "ps-rng")]
+use crate::any_stream::AnyStream;
+/// The older generations' core needs Showdown's PRNG. A wheel without `ps-rng` has the Gen 9 core alone.
+#[cfg(not(feature = "ps-rng"))]
+use vgc_engine_core::ps_stream::BattleStream as AnyStream;
 
 const VIEW_NAMES: [&str; 4] = ["omniscient", "spectator", "p1", "p2"];
 
 /// PS's `BattleStream` (sim/battle-stream.ts): write input lines, read the
 /// messages it pushes. With `ps-rng` (the wheel's `ps-rng` feature) the
 /// `>start` seed drives PS's own PRNG, so the messages match PS's.
+///
+/// `>start`'s format picks the core. Gens 1 to 8 need the `ps-rng` feature
+/// and take no `protocol="compact"`, `rated`, `>reseed`, `>tiebreak` or
+/// `>eval`: each raises ValueError.
 #[pyclass(name = "BattleStream", module = "vgc_engine")]
 pub struct PyBattleStream {
-    inner: BattleStream,
+    inner: AnyStream,
     /// After `player_streams()`: each view's pending chunks.
     views: Option<[VecDeque<String>; 4]>,
 }
@@ -53,7 +63,7 @@ impl PyBattleStream {
     fn new(protocol: &str, replay: bool, spectate: bool, keep_alive: bool, timestamp: Option<u64>) -> PyResult<Self> {
         let mode = vgc_engine_core::ProtocolMode::parse(protocol).ok_or_else(|| PyValueError::new_err(format!("unknown protocol: {protocol} (ps | compact)")))?;
         let replay = if spectate { Replay::Spectator } else if replay { Replay::Omniscient } else { Replay::Off };
-        Ok(Self { inner: BattleStream::new(StreamOptions { replay, mode, keep_alive, timestamp, trace: false }), views: None })
+        Ok(Self { inner: AnyStream::new(StreamOptions { replay, mode, keep_alive, timestamp, trace: false }), views: None })
     }
 
     /// Write one chunk of input (`>start ...`, `>p1 move 1 1, move 2`, ...;
@@ -90,7 +100,7 @@ impl PyBattleStream {
 
     /// PS `battle.inputLog`.
     #[getter]
-    fn input_log(&self) -> Vec<String> {
+    fn input_log(&mut self) -> Vec<String> {
         self.inner.input_log().to_vec()
     }
 
