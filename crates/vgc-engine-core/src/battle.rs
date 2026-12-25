@@ -19401,6 +19401,8 @@ impl Battle {
         {
             let opp = actor_side.opposing();
             let n = self.format().active_count() as u8;
+            // A spread move answers for each target in its own hit steps, a called one too.
+            let target = if matches!(m.target, 5 | 6) { None } else { target };
             let resolved: Option<(SideRef, u8)> = match target {
                 Some(t) => Some((t.side, t.slot)),
                 None => {
