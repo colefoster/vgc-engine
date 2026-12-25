@@ -26727,6 +26727,20 @@ impl Battle {
             .is_some_and(|m| crate::ability::blocks_move_stat_drop(m, self.suppressed(side, slot), stat))
     }
 
+    /// Swagger's or Flatter's boost of its target: Contrary makes a drop of it, which Clear Amulet stops
+    /// (sim/battle.ts boost: ChangeBoost, then TryBoost).
+    fn raise_of_move(&mut self, side: SideRef, slot: u8, (stat, by): (u8, i8), source_side: SideRef, source_slot: u8) {
+        let amulet = |m: &Pokemon| m.effective_item_id() == data::item_id::CLEARAMULET && m.boosts[stat as usize] > -6;
+        if self.unbroken_ability(side, slot) == data::ability_id::CONTRARY && self.side(side).active_mon(slot as usize).is_some_and(amulet) {
+            if self.plog() {
+                let of = self.p_ident(side, slot);
+                pmon!(self, "-fail", side, slot, "|unboost|[from] item: Clear Amulet|[of] {of}");
+            }
+            return;
+        }
+        self.apply_boosts(side, slot, &[(stat, by)], source_side, source_slot);
+    }
+
     /// useMoveInner's `move.ignoreAbility`, fixed as the move starts: Mold Breaker and its kin, Mycelium Might on a
     /// Status move, or the move's own. A called move has its caller's instead of its own (`inherits`;
     /// sim/battle-actions.ts useMoveInner; data/abilities.ts moldbreaker, myceliummight; data/moves.ts moongeistbeam).
@@ -34986,7 +35000,7 @@ impl Battle {
                 let Some((ts, tslot)) = opp_target else { return };
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 let before = self.side(ts).active_mon(tslot as usize).map_or(0, |t| t.boosts[2]);
-                self.apply_boosts(ts, tslot, &[(2, 1)], actor_side, actor_slot);
+                self.raise_of_move(ts, tslot, (2, 1), actor_side, actor_slot);
                 let boosted = self.side(ts).active_mon(tslot as usize).map_or(0, |t| t.boosts[2]) != before;
                 let hit = self.confuse_no_update(ts, tslot, actor_side, actor_slot);
                 if hit == SpreadHit::True {
@@ -37730,7 +37744,7 @@ impl Battle {
                 let (maxed, confused) = self.side(ts).active_mon(tslot as usize).map_or((false, false), |t| {
                     (t.boosts[0] == if self.unbroken_ability(ts, tslot) == data::ability_id::CONTRARY { -6 } else { 6 }, t.volatiles.has(crate::pokemon::VolatileKind::Confusion))
                 });
-                self.apply_boosts(ts, tslot, &[(0, 2)], actor_side, actor_slot);
+                self.raise_of_move(ts, tslot, (0, 2), actor_side, actor_slot);
                 self.confuse_from_move(ts, tslot, actor_side, actor_slot);
                 // boost's null and addVolatile's false combine to false:
                 // runMoveEffects' `-fail` (sim/battle-actions.ts).
