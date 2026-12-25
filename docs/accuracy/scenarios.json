@@ -1,7 +1,8 @@
 {
- "champions": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"caba5cf59bb7","ran":1131,"date":"2026-12-24","failing":""},
+ "champions": {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-25","failing":"line:data/items.ts:7695:7@champdraft"},
+ "champions-doubles": {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"5056406ba57e","ran":1244,"date":"2026-12-25","failing":"line:data/mods/champions/scripts.ts:71:34 line:sim/side.ts:468:27"},
  "champions-natdex": {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"458274f92049","ran":1814,"date":"2026-12-25","failing":""},
- "champions-regmb": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"8c2975e27d0e","ran":978,"date":"2026-12-24","failing":""},
+ "champions-regmb": {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"d7d187d3b413","ran":1047,"date":"2026-12-25","failing":"line:data/mods/champions/scripts.ts:71:34"},
  "clauses": {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-25","failing":""},
  "gen1": {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"00f85d44ba6b","ran":178,"date":"2026-12-25","failing":""},
  "gen2": {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"9f9b284762de","ran":343,"date":"2026-12-25","failing":""},
@@ -17,5 +18,6 @@
  "gen7-doubles": {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"23e75cf69f07","ran":1418,"date":"2026-12-25","failing":""},
  "gen8": {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"5ff30eaefbc9","ran":1328,"date":"2026-12-25","failing":""},
  "gen8-doubles": {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"5f9bd7e57a2d","ran":1297,"date":"2026-12-25","failing":""},
- "gen9": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"4598c2b9718e","ran":1421,"date":"2026-12-24","failing":"ability:angershell.onTryEatItem ability:opportunist.onAnyAfterTerastallization ability:steadfast item:destinyknot.onAttract move:mortalspin.onAfterSubDamage"}
+ "gen9": {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"64f9b198ba02","ran":1426,"date":"2026-12-25","failing":"ability:angershell.onTryEatItem ability:steadfast item:destinyknot.onAttract line:data/abilities.ts:3066:4 line:data/conditions.ts:305:6 line:sim/pokemon.ts:1940:82"},
+ "gen9-doubles": {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-25","failing":"ability:angershell.onTryEatItem ability:embodyaspectwellspring ability:iceface.onStart ability:opportunist.onAnyAfterTerastallization line:data/moves.ts:3836:6 line:data/moves.ts:731:6 line:sim/side.ts:524:86 move:mortalspin.onAfterSubDamage"}
 }
