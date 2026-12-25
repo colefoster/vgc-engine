@@ -3715,6 +3715,12 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         .side(side)
         .active_mon(slot as usize)
         .is_some_and(|m| m.is_alive() && m.item_id == u16::MAX);
+    let hit_item = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+        matches!(
+            m.consumed_item,
+            data::item_id::WEAKNESSPOLICY | data::item_id::ABSORBBULB | data::item_id::CELLBATTERY | data::item_id::LUMINOUSMOSS | data::item_id::SNOWBALL
+        )
+    });
     // symbiosis `if (pokemon.switchFlag) return` (data/abilities.ts).
     if !needs_item || battle.force_switch_flags[side as usize][(slot as usize).min(1)] {
         return;
@@ -3728,7 +3734,9 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         // data/abilities.ts:4841 symbiosis, items.ts mega stone onTakeItem).
         let (has_symbiosis, partner_item) =
             match battle.side(side).active_mon(partner_slot as usize) {
-                Some(p) if p.is_alive() => (
+                // A partner this spread move also takes to 0 HP gives nothing for an item a hit
+                // set off (sim/pokemon.ts alliesAndSelf); one the damage event uses up comes first.
+                Some(p) if p.is_alive() && !(battle.downed_by_spread(side, partner_slot) && hit_item) => (
                     p.effective_ability_id() == data::ability_id::SYMBIOSIS && p.item_for(p).is_some(),
                     p.item_id,
                 ),
