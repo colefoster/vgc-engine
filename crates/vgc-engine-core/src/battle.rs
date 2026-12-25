@@ -26441,7 +26441,11 @@ impl Battle {
         self.p_item_line("-enditem", side, slot, data::item_id::THROATSPRAY, "");
         self.p_boost_fx(crate::protocol::BoostFx::Item(data::item_id::THROATSPRAY));
         // Self-boost: +1 SpA. Routed through the choke point (source = self).
+        // It comes after the hit loop: a Mirror Herb hears it behind what the hit raised
+        // (data/items.ts throatspray onAfterMoveSecondarySelf).
+        let at = std::mem::replace(&mut self.rises_at, RISES_SELF_BOOST);
         self.apply_boosts(side, slot, &[(2, 1)], side, slot);
+        self.rises_at = at;
         crate::ability::on_item_consumed(self, side, slot);
     }
 
