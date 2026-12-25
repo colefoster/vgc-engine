@@ -14758,7 +14758,7 @@ self.trigger_emergency_exits();
                 }
                 // substitute onTryPrimaryHit: the OHKO breaks the doll, `-ohko` first
                 // (data/moves.ts substitute).
-                if defender.substitute_hp() > 0 && attacker.effective_ability_id() != data::ability_id::INFILTRATOR {
+                if defender.substitute_hp() > 0 && !self.bypasses_sub_by_ability(actor_side, actor_slot) {
                     if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
                         d.set_substitute_hp(0);
                     }
@@ -15720,7 +15720,7 @@ self.trigger_emergency_exits();
             // (data/items.ts flowersweet, sim/battle-actions.ts getDamage).
             if move_id == data::move_id::FLING && attacker.item_id != u16::MAX && data::ITEMS[attacker.item_id as usize].fling_bp == 0 {
                 // A Substitute fails it (data/moves.ts substitute onTryPrimaryHit).
-                if defender.substitute_hp() > 0 && attacker.effective_ability_id() != data::ability_id::INFILTRATOR {
+                if defender.substitute_hp() > 0 && !self.bypasses_sub_by_ability(actor_side, actor_slot) {
                     self.p_try_fail(actor_side, actor_slot);
                     self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
                     self.flush_fling_item();
@@ -36434,7 +36434,7 @@ self.trigger_emergency_exits();
                 if !self.rolled_accuracy_passed(m) { return; }
                 let (opp, ts) = match opp_target { Some(t) => t, None => return };
                 let (target_hp, target_max, has_sub) = match self.side(opp).active_mon(ts as usize) {
-                    Some(t) => (t.current_hp as u32, t.stats.hp as u32, t.substitute_hp() > 0 && self.side(actor_side).active_mon(actor_slot as usize).is_none_or(|u| u.effective_ability_id() != data::ability_id::INFILTRATOR)),
+                    Some(t) => (t.current_hp as u32, t.stats.hp as u32, t.substitute_hp() > 0 && !self.bypasses_sub_by_ability(actor_side, actor_slot)),
                     None => return,
                 };
                 if has_sub { return; }
@@ -36476,7 +36476,7 @@ self.trigger_emergency_exits();
                 let (opp, ts) = match opp_target { Some(t) => t, None => return };
                 // Snapshot target Atk stat post-stage.
                 let (raw_atk, atk_stage, has_substitute) = match self.side(opp).active_mon(ts as usize) {
-                    Some(t) => (t.stats.atk as u32, t.boosts[0], t.substitute_hp() > 0 && self.side(actor_side).active_mon(actor_slot as usize).is_none_or(|u| u.effective_ability_id() != data::ability_id::INFILTRATOR)),
+                    Some(t) => (t.stats.atk as u32, t.boosts[0], t.substitute_hp() > 0 && !self.bypasses_sub_by_ability(actor_side, actor_slot)),
                     None => return,
                 };
                 if atk_stage <= -6 { return; }
