@@ -7814,6 +7814,12 @@ impl Battle {
     /// move's `getTarget` and the re-sort's tie shuffle.
     fn after_move_action(&mut self, order: &mut ActionOrder, idx: usize) {
         self.run_encore_charge();
+        // A passed Revival Blessing keeps its switchFlag, so every action from then on ends in
+        // a switch request, and that returns ahead of the re-sort (sim/battle.ts runAction).
+        let passed = |m: &Pokemon| m.pending_revive_passed();
+        if self.p1.any_active(passed) || self.p2.any_active(passed) {
+            return;
+        }
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_after_move_action(order, idx);
