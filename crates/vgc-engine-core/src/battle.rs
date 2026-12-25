@@ -5155,7 +5155,7 @@ self.trigger_emergency_exits();
                 // runAction's faintMessages come before its Update: an Unnerve holder's
                 // `|faint|` precedes the Berry it held back (sim/battle.ts runAction).
                 if !self.side(actor_side).is_defeated() && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|m| !m.is_alive()) {
-                    self.p_loop_end();
+                    self.p_faint_messages_win(false);
                 }
                 // A Cloud Nine holder that knocked itself out runs its End.
                 #[cfg(feature = "ps-rng")]
