@@ -1038,8 +1038,6 @@ pub struct Battle {
     /// seeking may now find one to copy.
     #[serde(default)]
     ability_restamped: bool,
-    /// Magician took the item its user now holds during this move.
-    #[serde(skip)]
     /// Per acting slot `[side][slot]`: the team index of the Pokémon that
     /// stood at the move's chosen location when the turn was committed (the
     /// stored location for a recharge), PS's `originalTarget`
@@ -5000,6 +4998,9 @@ impl Battle {
             match self.step_one(&mut cursor) {
                 StepProgress::Continue => continue,
                 StepProgress::Done(r) => {
+                    // An order nobody read: not part of a save.
+                    self.ps_trace_order = ([0; 4], 0);
+                    self.ps_attract_order = ([0; 4], 0);
                     self.p_step_sync(r);
                     return r;
                 }
@@ -9941,7 +9942,8 @@ self.trigger_emergency_exits();
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
-                self.ps_attract_order.1 = 0;
+                self.ps_trace_order = ([0; 4], 0);
+                self.ps_attract_order = ([0; 4], 0);
                 // (That Update's own ties are drawn above.)
                 #[cfg(feature = "ps-rng")]
                 {
@@ -11564,8 +11566,8 @@ self.trigger_emergency_exits();
             self.ps_update_volatile_ties();
         }
         self.attract_update();
-        self.ps_trace_order.1 = 0;
-        self.ps_attract_order.1 = 0;
+        self.ps_trace_order = ([0; 4], 0);
+        self.ps_attract_order = ([0; 4], 0);
         // (That Update's own ties are drawn above.)
         #[cfg(feature = "ps-rng")]
         {
