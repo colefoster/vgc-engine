@@ -6570,7 +6570,10 @@ self.trigger_emergency_exits();
         };
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() {
-                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0) else { continue };
+                // Every target's accuracy comes before any damage, so a holder this move has
+                // just taken to 0 HP counts too (sim/battle-actions.ts trySpreadMoveHit).
+                let downed = self.downed_by_spread(side, slot as u8);
+                let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || downed) else { continue };
                 if m.effective_ability_id() == data::ability_id::NOGUARD {
                     push(&mut h, (0, self.ps_speed(side, slot).unwrap_or(0), 7));
                 }
