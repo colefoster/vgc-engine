@@ -16751,6 +16751,10 @@ impl Battle {
                 self.zero_hit_this_move = true;
                 move_hit = true;
                 landed |= 1 << (tside as u8 * 2 + tslot);
+                // Its Hit event still breaks a Focus Punch (data/moves.ts focuspunch condition onHit).
+                if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    t.lost_focus = true;
+                }
                 self.after_secondary_without_damage(tside, tslot, true);
                 // The thrower's Stench still rolls (sim/battle-actions.ts secondaries).
                 let mut rng = self.lend_rng();
