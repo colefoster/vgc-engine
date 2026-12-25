@@ -35648,6 +35648,11 @@ impl Battle {
                                 self.p_direct_damage(actor_side, actor_slot, "");
                             }
                         }
+                        // The hit loop's Update comes ahead of the faint: an Unnerve user
+                        // that Curse took down no longer holds the foes' Berries back.
+                        if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|u| !u.is_alive() && crate::ability::unnerves(u.effective_ability_id())) {
+                            self.update_hp_berries();
+                        }
                     }
                 }
             }
