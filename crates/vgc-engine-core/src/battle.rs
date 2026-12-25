@@ -1324,8 +1324,9 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_fainted_transform_moves: [[[u16; 4]; 2]; 2],
-    /// `ps-rng`: slots whose Transform copy of Cloud Nine or Air Lock fainted in the
-    /// residuals, for [`Battle::ps_residual_faint_ends`].
+    /// `ps-rng`: slots whose copied or swapped-in Cloud Nine or Air Lock fainted in the
+    /// residuals, for [`Battle::ps_residual_faint_ends`]. High four bits: slots whose
+    /// own Cloud Nine came back only with the faint (Skill Swap).
     #[serde(default)]
     ps_suppressor_copy_down: u8,
     /// Whether any mon in either team starts with Receiver / Power of
@@ -3652,9 +3653,16 @@ impl Battle {
                     }
                     #[cfg(feature = "ps-rng")]
                     if self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                        m.transform_base.is_some() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                        (m.transform_base.is_some() || m.ability_override != u16::MAX)
+                            && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
                     }) {
                         self.ps_suppressor_copy_down |= bit;
+                    }
+                    #[cfg(feature = "ps-rng")]
+                    if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                        m.ability_override != u16::MAX && !matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                    }) {
+                        self.ps_suppressor_copy_down |= bit << 4;
                     }
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
                         m.revert_transform();
@@ -6895,6 +6903,7 @@ impl Battle {
                 let holder_ko = self.side(hs).active_mon(hslot).is_some_and(|m| {
                     m.current_hp == 0
                         && (matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
+                            && !(self.in_residual && self.ps_suppressor_copy_down & bit(hs, hslot) << 4 != 0)
                             || self.in_residual && self.ps_suppressor_copy_down & bit(hs, hslot) != 0)
                 }) && self.ps_action_live & bit(hs, hslot) != 0;
                 if !holder_ko {
