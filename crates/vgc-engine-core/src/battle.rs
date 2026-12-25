@@ -13131,6 +13131,17 @@ self.trigger_emergency_exits();
             return;
         }
         self.note_last_move(move_id);
+        // A Choice item's onModifyMove adds `choicelock`: TryAddVolatile sorts an
+        // Aroma Veil with the user's own ability (data/items.ts choiceband).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps()
+            && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
+                a.locked_move_slot() == 255
+                    && matches!(a.effective_item_id(), data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
+            })
+        {
+            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+        }
         let skip_pp_deduct = match self.apply_charge_turn(
             actor_side, actor_slot, move_id, move_slot, m, &attacker, target,
         ) {
