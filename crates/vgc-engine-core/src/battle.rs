@@ -26205,7 +26205,12 @@ self.trigger_emergency_exits();
                     }
                     self.status_effect_done = false;
                     let before = self.status_effect_snapshot();
+                    // The first move's own failures name its user again after the copy.
+                    let outer = self.protocol.log().and_then(|l| l.status_ctx);
                     self.resolve_status_move_inner(ts, tsl, m, move_id, None, None, pending_kind, will_act);
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.status_ctx = outer;
+                    }
                     self.status_bounced = false;
                     self.ps_bounced_hit_loop(ts, tsl, m, None, &before);
                     self.status_effect_done = false;
