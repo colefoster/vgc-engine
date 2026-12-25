@@ -6230,6 +6230,23 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// `ps-rng` only: Sand Spit's setWeather inside a hit: eachEvent('WeatherChange')
+    /// sorts the actives before Forecast resets its holder's Speed (sim/field.ts).
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_weather_set_in_hit(&mut self) {
+        if self.rng.is_ps() && self.ps_field_seen.is_some_and(|(w, _)| w != self.weather) {
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_phase(Some(crate::ps_rng::phase::ABILITY));
+            }
+            self.ps_weather_change_order = self.ps_field_change_ties(true);
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_phase(None);
+            }
+            let t = self.ps_field_seen.map_or(self.terrain, |(_, t)| t);
+            self.ps_field_seen = Some((self.weather, t));
+        }
+    }
+
     /// `ps-rng` only: the Champions hit loop's faintMessages
     /// (data/mods/champions/scripts.ts, after the loop) runs each knocked-out
     /// target's ability End; a Cloud Nine / Air Lock holder's onEnd sorts
@@ -11063,10 +11080,9 @@ self.trigger_emergency_exits();
             // (sim/pokemon.ts setSpecies).
             self.set_forme(side, slot, target_id, true);
             // formeChange -> setSpecies caches the raw Speed (sim/pokemon.ts:1440).
+            // (Sand Spit has the RNG lent out: no `is_ps` here.)
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps() {
-                self.ps_reset_speed(side, slot as usize);
-            }
+            self.ps_reset_speed(side, slot as usize);
             // formeChange(forme, this.effect, false, '0', '[msg]') (data/abilities.ts forecast).
             if self.plog() {
                 pmon!(self, "-formechange", side, slot, "|{}|[msg]|[from] ability: Forecast", data::SPECIES[target_id as usize].name);
@@ -11161,9 +11177,7 @@ self.trigger_emergency_exits();
         let Some(target_id) = data::SPECIES.iter().position(|s| s.slug == target_slug).map(|i| i as u16) else { return };
         self.set_forme(side, slot, target_id, false);
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
-            self.ps_reset_speed(side, slot as usize);
-        }
+        self.ps_reset_speed(side, slot as usize);
         if self.plog() {
             pmon!(self, "-formechange", side, slot, "|{}|[msg]|[from] ability: Flower Gift", data::SPECIES[target_id as usize].name);
         }
