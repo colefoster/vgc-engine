@@ -1452,6 +1452,10 @@ pub struct Battle {
     /// is no Move's KO (data/abilities.ts disguise onUpdate, moxie onSourceAfterFaint).
     #[serde(skip)]
     bust_downed: u8,
+    /// Bit `side * 2 + slot`: a mon its Disguise's bust took to 0 HP in the last action's Update. It is
+    /// `fainted` only by the next faintMessages, so the next action can still aim at it (sim/battle.ts runAction).
+    #[serde(skip)]
+    bust_lying: u8,
     /// runMove's hint after a `cantusetwice` move used twice running
     /// (sim/battle-actions.ts runMove). Log only.
     #[serde(skip)]
@@ -1915,6 +1919,7 @@ impl Battle {
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
             bust_downed: 0,
+            bust_lying: 0,
             twice_hint: false,
             db_deferred: [None; 2],
             ps_set_status_order: ([0; 6], 0),
@@ -5664,7 +5669,7 @@ impl Battle {
                     self.ps_attract_order = ([0; 4], 0);
                     // Nor a move's own marks: what they were for is over.
                     self.destiny_bond_downed = 0;
-                    self.bust_downed = 0;
+                    (self.bust_downed, self.bust_lying) = (0, 0);
                     self.ps_fling_update_tie = false;
                     #[cfg(feature = "ps-rng")]
                     if matches!(r, StepResult::Ended { .. }) {
@@ -8602,8 +8607,12 @@ impl Battle {
     /// after the queue re-sort: its getTarget reads `fainted`, which the bust's
     /// 0 HP does not set until the next faintMessages.
     fn run_pending_disguise_bust(&mut self) {
+        self.bust_lying = 0;
         if let Some((side, slot)) = self.pending_disguise_bust.take() {
             self.disguise_bust_at(side, slot);
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp == 0) {
+                self.bust_lying = 1 << (side as u8 * 2 + slot.min(1));
+            }
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
                 self.ps_reset_speed(side, slot as usize);
@@ -9314,7 +9323,7 @@ impl Battle {
         self.white_herb_move_defer = true;
         self.gift_due = 0;
         self.destiny_bond_downed = 0;
-        self.bust_downed = 0;
+        self.bust_downed = self.bust_lying;
         self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
         // PS `Battle.queue.willAct()` (sim/battle-queue.ts:315): true iff any
         // action after the current one this turn is a move/switch/instaswitch/
@@ -14558,7 +14567,7 @@ impl Battle {
         }
         // A foe-targeting move with every foe down has no target either.
         let foes_down = !self.curse_on_self(move_id, &attacker) && {
-            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive());
+            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive()) || self.bust_lies(s, sl as u8);
             let n = self.format().active_count();
             let foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
             let ally_up = n > 1 && up(actor_side, (actor_slot ^ 1) as usize);
@@ -15306,7 +15315,7 @@ impl Battle {
                 }
             }
             let defender = match self.side(tside).active_mon(tslot as usize).cloned() {
-                Some(mut d) if d.is_alive() => {
+                Some(mut d) if d.is_alive() || self.bust_lies(tside, tslot) => {
                     if let Some(&(over, added, true)) = type_snap.get(ti) {
                         d.type_override = over;
                         d.added_type = added;
@@ -16510,6 +16519,10 @@ impl Battle {
             }
             if darts_phase[ti] == 1 {
                 darts_pass[ti] = true;
+                continue;
+            }
+            // The hit loop stops at a target with no HP left (sim/battle-actions.ts hitStepMoveHitLoop).
+            if self.bust_lies(tside, tslot) {
                 continue;
             }
             // `breaksProtect` (data/moves.ts); the last three are Past in Champions.
@@ -27297,6 +27310,13 @@ impl Battle {
     /// Elsewhere a commanding Tatsugiri is listed and then missed.
     pub(crate) fn listed_target(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && !(self.champions && t.commanding))
+            || self.bust_lies(side, slot)
+    }
+
+    /// Whether `bust_lying` has the mon in this slot.
+    #[inline]
+    fn bust_lies(&self, side: SideRef, slot: u8) -> bool {
+        self.bust_lying != 0 && self.bust_lying & (1 << (side as u8 * 2 + slot.min(1))) != 0
     }
 
     /// getMoveTargets for `allAdjacent`: the ally, then the foes (sim/pokemon.ts).
@@ -39904,6 +39924,7 @@ fn enumerate_targets(
             .side(side)
             .active_mon(slot as usize)
             .is_some_and(|m| m.is_alive() && !m.commanding)
+            || battle.bust_lies(side, slot)
     };
     let on_field = |side: SideRef, slot: u8| -> bool { battle.listed_target(side, slot) };
     match m.target {
