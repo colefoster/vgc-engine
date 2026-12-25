@@ -6538,6 +6538,26 @@ impl Battle {
         (items, n)
     }
 
+    /// `ps-rng` only: whether a handler of the weather's `eachEvent('Weather')` may draw.
+    #[cfg(feature = "ps-rng")]
+    fn weather_handlers_draw(&self) -> bool {
+        // Focus Band rolls on any damage; the Immunity and Damage sorts need a tie.
+        self.cached_weather == crate::weather::Weather::Sand || {
+            let band = |m: &Pokemon| m.effective_item_id() == data::item_id::FOCUSBAND;
+            self.p1.any_active(band) || self.p2.any_active(band)
+        }
+    }
+
+    /// The Update that closes eachEvent('Weather'), with those of `live` it took down (sim/battle.ts eachEvent).
+    #[cfg(feature = "ps-rng")]
+    fn ps_weather_update(&mut self, live: u8) {
+        let down = live & !self.live_mask();
+        let was = std::mem::replace(&mut self.gas_faints, down);
+        self.ps_active_ties(false, "shuffle");
+        self.gas_faints = was;
+        self.ps_update_volatile_ties();
+    }
+
     /// `ps-rng` only: the weather's `eachEvent('Weather')` speed sort, as
     /// [`Battle::ps_active_ties`], with its draws handed to the protocol
     /// log's weather order (protocol_residual.rs).
@@ -31313,6 +31333,10 @@ impl Battle {
         // The order the weather's own handlers run in, once drawn.
         #[allow(unused_mut)]
         let mut weather_order = None;
+        #[cfg(feature = "ps-rng")]
+        let mut weather_update = false;
+        #[cfg(feature = "ps-rng")]
+        let live = self.live_mask();
         // A lasting weather's onFieldResidual runs eachEvent('Weather') —
         // for sand and snow only while not suppressed (isWeather) — which
         // ends with eachEvent('Update') in gen 7+ (data/conditions.ts
@@ -31329,8 +31353,12 @@ impl Battle {
                 // eachEvent('Weather')'s draws also order the weather's
                 // residual lines in the protocol log.
                 weather_order = Some(self.ps_weather_each_event());
-                self.ps_active_ties(false, "shuffle");
-                self.ps_update_volatile_ties();
+                // What the weather's own handlers draw comes ahead of the Update.
+                weather_update = self.weather_handlers_draw();
+                if !weather_update {
+                    self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
+                }
             }
         }
         // 1. Weather damage (sand) — PS residualOrder 1.
@@ -31417,6 +31445,10 @@ impl Battle {
                     self.p_damage(side, slot as u8, "|[from] Sandstorm");
                 }
             }
+            #[cfg(feature = "ps-rng")]
+            if std::mem::take(&mut weather_update) {
+                self.ps_weather_update(live);
+            }
             // The weather's eachEvent('Update'): HP berries eat before the
             // later residuals (Grassy Terrain, Leftovers).
             self.p_res_update(1);
@@ -31434,9 +31466,17 @@ impl Battle {
                     crate::ability::on_weather(self, side, slot);
                 }
             }
+            #[cfg(feature = "ps-rng")]
+            if std::mem::take(&mut weather_update) {
+                self.ps_weather_update(live);
+            }
             // eachEvent('Weather')'s closing Update.
             self.p_res_update(1);
             self.update_hp_berries();
+        }
+        #[cfg(feature = "ps-rng")]
+        if weather_update {
+            self.ps_weather_update(live);
         }
         // Rain Dish (data/abilities.ts:3759) and Ice Body (:1955) onWeather:
         // heal(baseMaxhp / 16) in rain / snow, in the same eachEvent('Weather').
