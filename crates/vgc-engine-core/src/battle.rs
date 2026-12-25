@@ -1995,7 +1995,7 @@ impl Battle {
         // sim/battle.ts getCallback).
         self.defer_commander = false;
         self.commanders_and_white_herbs(&speed_order[..k]);
-        self.flush_foe_boost_copies();
+        self.flush_foe_boost_copies_in(&speed_order[..k]);
     }
 
     /// `speedSort(getAllActive())`: the living actives, and the `also` bits
@@ -4266,14 +4266,29 @@ impl Battle {
             let [a, b, c, d, e, f, g] = m.foe_boosts_pending.map(|x| x as u8);
             u64::from_le_bytes([a, b, c, d, e, f, g, 0]) != 0
         };
-        if self.eject_pack_due != 0 {
-            self.flush_eject_packs();
-            return;
+        if self.eject_pack_due != 0 || self.p1.any_active(pending) || self.p2.any_active(pending) {
+            let (order, k) = self.residual_speed_order();
+            self.flush_foe_boost_copies_in(&order[..k]);
         }
-        if !self.p1.any_active(pending) && !self.p2.any_active(pending) {
-            return;
+    }
+
+    /// [`Battle::flush_foe_boost_copies`] in the order runSwitch drew: ties on Speed are settled once for all its
+    /// SwitchIn handlers (sim/battle.ts resolvePriority, speedOrder). Eject Pack is a priority behind the copiers.
+    #[inline(never)]
+    fn flush_foe_boost_copies_in(&mut self, order: &[(SideRef, u8)]) {
+        for &(side, slot) in order {
+            self.copy_foe_boosts(side, slot, true);
+            self.copy_foe_boosts(side, slot, false);
         }
-        self.flush_foe_boost_copies_cold();
+        let due = std::mem::take(&mut self.eject_pack_due);
+        for &(side, slot) in order {
+            if due & (1 << (side as u8 * 2 + slot.min(1))) != 0 {
+                if self.in_residual {
+                    self.p_res(29, 8, Some((side, slot)));
+                }
+                self.use_eject_pack(side, slot);
+            }
+        }
     }
 
     /// Every living benched mon is the target of a switch still queued (sim/battle.ts possibleSwitches).
@@ -4315,9 +4330,6 @@ impl Battle {
         {
             return;
         }
-        if self.in_residual {
-            self.p_res(29, 8, Some((side, slot)));
-        }
         self.p_item_line("-enditem", side, slot, data::item_id::EJECTPACK, "");
         let phases = self.decision_phases;
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -4328,27 +4340,6 @@ impl Battle {
         }
         if !phases {
             self.force_switch_auto(side, slot);
-        }
-    }
-
-    #[inline(never)]
-    fn flush_eject_packs(&mut self) {
-        let due = std::mem::take(&mut self.eject_pack_due);
-        self.flush_foe_boost_copies_cold();
-        let (order, k) = self.residual_speed_order();
-        for &(side, slot) in &order[..k] {
-            if due & (1 << (side as u8 * 2 + slot.min(1))) != 0 {
-                self.use_eject_pack(side, slot);
-            }
-        }
-    }
-
-    #[inline(never)]
-    fn flush_foe_boost_copies_cold(&mut self) {
-        let (order, k) = self.residual_speed_order();
-        for &(side, slot) in &order[..k] {
-            self.copy_foe_boosts(side, slot, true);
-            self.copy_foe_boosts(side, slot, false);
         }
     }
 
@@ -4515,29 +4506,36 @@ impl Battle {
             match kind {
                 LOCK => self.lock_after_move(side, slot),
                 CHARGE => self.charge_after_move(side, slot),
-                COPY => {
-                    self.copy_foe_boosts(side, slot, true);
-                    // Mirror Herb reads the same record.
-                    if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::MIRRORHERB) {
-                        self.forget_foe_boosts(side, slot);
-                    }
-                }
-                _ => match self.side(side).active_mon(slot as usize).map(|m| m.item_id) {
-                    Some(data::item_id::WHITEHERB) => crate::item::white_herb_after_move_now(self, side, slot),
-                    Some(data::item_id::MIRRORHERB) => self.copy_foe_boosts(side, slot, false),
-                    Some(data::item_id::EJECTPACK) => {
-                        let bit = 1 << (side as u8 * 2 + slot.min(1));
-                        if self.eject_pack_due & bit != 0 {
-                            self.eject_pack_due &= !bit;
-                            self.use_eject_pack(side, slot);
-                        }
-                    }
-                    _ => {}
-                },
+                COPY => self.opportunist_handler(side, slot),
+                _ => self.boost_item_handler(side, slot),
             }
         }
         if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
             l.past_end = p;
+        }
+    }
+
+    fn opportunist_handler(&mut self, side: SideRef, slot: u8) {
+        self.copy_foe_boosts(side, slot, true);
+        // Mirror Herb reads the same record.
+        if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::MIRRORHERB) {
+            self.forget_foe_boosts(side, slot);
+        }
+    }
+
+    /// White Herb's, Mirror Herb's or Eject Pack's handler, whichever the mon holds now.
+    fn boost_item_handler(&mut self, side: SideRef, slot: u8) {
+        match self.side(side).active_mon(slot as usize).map(|m| m.item_id) {
+            Some(data::item_id::WHITEHERB) => crate::item::white_herb_after_move_now(self, side, slot),
+            Some(data::item_id::MIRRORHERB) => self.copy_foe_boosts(side, slot, false),
+            Some(data::item_id::EJECTPACK) => {
+                let bit = 1 << (side as u8 * 2 + slot.min(1));
+                if self.eject_pack_due & bit != 0 {
+                    self.eject_pack_due &= !bit;
+                    self.use_eject_pack(side, slot);
+                }
+            }
+            _ => {}
         }
     }
 
@@ -10446,7 +10444,7 @@ impl Battle {
         self.defer_commander = false;
         self.commanders_and_white_herbs(&speed_order.0[..speed_order.1]);
         // Opportunist / Mirror Herb's onAnySwitchIn (priority -3).
-        self.flush_foe_boost_copies();
+        self.flush_foe_boost_copies_in(&speed_order.0[..speed_order.1]);
         // runSwitch's own eachEvent('Update').
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
@@ -29369,7 +29367,7 @@ impl Battle {
         const FAMS29: [u8; 2] = [rf::ABIL29, rf::ITEM29];
         let few = self.res_group_few(&FAMS29, |m, fam| match fam {
             rf::ABIL29 => matches!(m.effective_ability_id(), data::ability_id::SHIELDSDOWN | data::ability_id::HUNGERSWITCH | data::ability_id::OPPORTUNIST),
-            _ => (m.item_id == data::item_id::WHITEHERB) | (m.item_id == data::item_id::MICLEBERRY) | m.micle_next_move,
+            _ => matches!(m.item_id, data::item_id::WHITEHERB | data::item_id::MIRRORHERB | data::item_id::EJECTPACK) | (m.item_id == data::item_id::MICLEBERRY) | m.micle_next_move,
         });
         let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS29));
         for &(fam, side, slot) in &group[..g] {
@@ -29378,16 +29376,12 @@ impl Battle {
             }
             self.p_res(29, 0, Some((side, slot)));
             if fam == rf::ABIL29 {
-                // Opportunist's own order-29 handler, sorted with these by Speed.
-                if self.boost_copy_pending() && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::OPPORTUNIST) {
-                    self.flush_foe_boost_copies();
-                    self.p_res(29, 0, Some((side, slot)));
-                }
+                self.opportunist_handler(side, slot);
                 self.shields_down_update(side, slot);
                 self.hunger_switch_update(side, slot);
             } else {
-                // whiteherb onResidual, order 29 (data/items.ts whiteherb).
-                crate::item::white_herb_after_move_now(self, side, slot);
+                // onResidual, order 29 (data/items.ts whiteherb, mirrorherb, ejectpack).
+                self.boost_item_handler(side, slot);
             }
         }
         if g > 0 {
@@ -31198,13 +31192,6 @@ impl Battle {
                 l.push_past_end(format!("|-end|{id}|Attract|[silent]"));
             }
         }
-    }
-
-    /// Some active has a foe's rise still to copy (Opportunist, Mirror Herb).
-    #[inline(always)]
-    fn boost_copy_pending(&self) -> bool {
-        let pending = |m: &Pokemon| m.foe_boosts_order != 0;
-        self.p1.any_active(pending) || self.p2.any_active(pending)
     }
 
     /// runMove's runEvent('AfterMove') finds nobody's handlers once both the user and
