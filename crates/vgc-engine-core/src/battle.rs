@@ -36494,6 +36494,8 @@ self.trigger_emergency_exits();
                 } else {
                     // Opposing drop — source is the Strength Sap user.
                     let before = self.side(opp).active_mon(ts as usize).map_or([0; 7], |t| t.boosts);
+                    // (`isSelf`: a Contrary target already at +6 prints nothing.)
+                    self.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
                     self.apply_boosts(opp, ts, &[(0, -1)], actor_side, actor_slot);
                     // boost() reports no success when Flower Veil, Mist or Mirror Armor
                     // took the drop out of the table (sim/battle.ts boost).
