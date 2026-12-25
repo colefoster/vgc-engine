@@ -28187,10 +28187,11 @@ impl Battle {
     }
 
     /// The `lastMoveTargetLoc` a used move leaves (sim/pokemon.ts moveUsed). A scripted move
-    /// (Counter) keeps resolveAction's foe pick: Instruct repeats it there, without a new draw.
+    /// (Counter), or a Curse chosen by a non-Ghost, keeps resolveAction's foe pick: Instruct
+    /// repeats it there, without a new draw.
     fn used_loc(&self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>) -> u8 {
         #[cfg(feature = "ps-rng")]
-        if target.is_none() && m.target == 14 {
+        if target.is_none() && (m.target == 14 || m.slug == "curse") {
             let pick = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
             if pick < 2 {
                 return enc_target(Some(Target { side: side.opposing(), slot: pick }));
