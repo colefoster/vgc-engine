@@ -321,6 +321,31 @@ process.exit(${exit});
 		if (good.handlersFail.length || good.handlersPass !== good.handlers) return 'a clean run shows a failure';
 		return bad.handlersFail.join() === extra && bad.handlersPass === good.handlers - 1 && bad.pass.length === good.pass.length ? null : `${bad.handlersFail.join()} ${bad.handlersPass}/${bad.handlers}`;
 	},
+	'pruning never takes the misses of a development batch nobody has read': () => throwaway(({ env, dir, open }) => {
+		const at = (id, ...more) => path.join(dir, 'cache/batches', id, ...more);
+		const batch = (row, space, missed = true) => {
+			const b = open({ row, part: 'uniform', space, batch: `${row}-${space}-uniform-0`, engine: 'e'.repeat(40) });
+			fs.mkdirSync(at(b.batch, 'misses'), { recursive: true });
+			fs.writeFileSync(at(b.batch, 'summary.json'), '{}');
+			fs.writeFileSync(at(b.batch, 'results.jsonl'), '');
+			if (missed) fs.writeFileSync(at(b.batch, 'misses', '1.json.gz'), 'x'.repeat(1000));
+			return b.batch;
+		};
+		const [fresh, half, seen, none, final] = [batch('gen1singles', 'dev'), batch('gen5singles', 'dev'), batch('gen2singles', 'dev'), batch('gen3singles', 'dev', false), batch('gen4singles', 'final')];
+		const go = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), ...args], { env, encoding: 'utf8' });
+		const reads = [[seen, 3], [half, 1]].map(([batch, days]) => `${JSON.stringify({ event: 'read', batch, at: new Date(Date.now() - days * 86_400_000).toISOString() })}\n`);
+		fs.appendFileSync(env.ALLGENS_LEDGER, reads.join(''));
+		const cut = go('clean', '--to', '0');
+		if (cut.status) return cut.stderr.slice(-300);
+		if (!fs.existsSync(at(fresh, 'misses', '1.json.gz')) || !fs.existsSync(at(fresh, 'summary.json'))) return 'the unread one is gone';
+		if (!fs.existsSync(at(half, 'misses', '1.json.gz'))) return 'the one somebody is reading is gone';
+		if (!cut.stderr.includes(fresh)) return `it does not say what it kept: ${cut.stderr}`;
+		for (const id of [seen, none, final]) if (fs.existsSync(at(id))) return `${id} is still there`;
+		const all = go('clean', '--all');
+		if (!all.status || !fs.existsSync(at(fresh, 'misses', '1.json.gz'))) return '--all took the unread one';
+		const gone = go('clean', '--all', '--unread');
+		return gone.status || fs.existsSync(at(fresh)) ? `--all --unread left it: ${gone.stderr.slice(-300)}` : null;
+	}),
 	'the recorder does not make a berry count as eaten': () => {
 		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
 		const code = `const { BattleStream, Teams } = require(${JSON.stringify(path.join(__dirname, 'ps.js'))});

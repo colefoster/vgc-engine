@@ -62,7 +62,8 @@ const HELP = `node tools/allgens/allgens.js <command>
   inputs FILE --engine DIR                   compare saved games: input logs as ps-fuzz.cjs writes them (no ledger)
   coverage BATCH [--all] [--publish]         what the batch exercised and never did; --publish writes the names to
                                              docs/accuracy/never/<row>.json, as scoring a batch does
-  clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
+  clean [--to MB] [--all [--unread]]         shrink .cache/allgens (batch and probe keep it under 300 MB by themselves). Misses of
+                                             a development batch stay until two days after someone read it, unless --unread is given
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
   scenarios mine [SETS] [--only TARGETS | --scripted | --twins] [--budget N] [--jobs N] [--where mac|unraid]
                                              find and record scenarios for every move, ability and handler
@@ -375,7 +376,10 @@ const commands = {
 	},
 
 	clean() {
-		if (has('all')) fs.rmSync(CACHE, { recursive: true, force: true });
+		const [all, too] = [has('all'), has('unread')];
+		const waiting = all && !too ? unread() : [];
+		if (waiting.length) throw new Error(`these have misses that nobody has read, or first read in the last two days: ${waiting.map(d => path.basename(d)).join(', ')}; --unread deletes them too`);
+		if (all) fs.rmSync(CACHE, { recursive: true, force: true });
 		else prune(+flag('to', 0) * 1e6);
 		console.log(`.cache/allgens is ${(size(CACHE) / 1e6).toFixed(0)} MB`);
 	},
@@ -707,8 +711,21 @@ const size = f => {
 	return !s ? 0 : s.isDirectory() ? fs.readdirSync(f).reduce((n, x) => n + size(path.join(f, x)), 0) : s.size;
 };
 
-/** Deletes what can be made again, cheapest loss first, until the cache fits: saved misses, old batches, old engines, builds. */
+/**
+ * Folders of development batches with saved misses that nobody has read, by the ledger. A look at one game marks a batch
+ * read, so the others stay for two days after it.
+ */
+function unread() {
+	return ledger.batches().filter(b => b.space === 'dev' && !(Date.parse(b.read) < Date.now() - 2 * 86_400_000)).map(b => batchDir(b.batch))
+		.filter(d => fs.existsSync(path.join(d, 'misses')) && fs.readdirSync(path.join(d, 'misses')).length);
+}
+
+/**
+ * Deletes what can be made again, cheapest loss first, until the cache fits: saved misses, old batches, old engines, builds.
+ * Never a development batch that `unread` names, even when the cache stays too big for it.
+ */
 function prune(limit = LIMIT * 0.9) {
+	const keep = unread();
 	const oldest = (dir, keep) => (fs.existsSync(dir) ? fs.readdirSync(dir).map(x => path.join(dir, x)) : [])
 		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, keep ? -keep : undefined);
 	const batches = path.join(CACHE, 'batches');
@@ -719,9 +736,11 @@ function prune(limit = LIMIT * 0.9) {
 	let total = size(CACHE);
 	for (const f of total > limit ? victims() : []) {
 		if (total <= limit) break;
+		if (keep.some(d => f === d || f === path.join(d, 'misses'))) continue;
 		total -= size(f);
 		fs.rmSync(f, { recursive: true, force: true });
 	}
+	if (total > limit && keep.length) console.error(`the cache is over its limit, and has misses that nobody has read, or first read in the last two days: ${keep.map(d => path.basename(d)).join(', ')}; \`triage BATCH\` shows them`);
 }
 
 function print(r) {
