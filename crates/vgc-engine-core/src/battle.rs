@@ -22509,7 +22509,9 @@ impl Battle {
             let Some(m) = self.side(ts).active_mon(tsl as usize) else { continue };
             // A target with none of the handlers below adds nothing: skip its Speed.
             let frz = m.status == Status::Freeze;
-            let abil = matches!(current_ability(m), data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET);
+            // A felled target's faintMessages gave it back its own ability (sim/pokemon.ts clearVolatile).
+            let ability = if m.current_hp > 0 { current_ability(m) } else { m.transform_base.as_ref().map_or(m.ability_id, |b| b.ability_id) };
+            let abil = matches!(ability, data::ability_id::ANGERSHELL | data::ability_id::BERSERK | data::ability_id::COLORCHANGE | data::ability_id::PICKPOCKET);
             if !frz && !abil && !matches!(m.item_id, data::item_id::EJECTBUTTON | data::item_id::KEEBERRY | data::item_id::MARANGABERRY | data::item_id::REDCARD) {
                 continue;
             }
