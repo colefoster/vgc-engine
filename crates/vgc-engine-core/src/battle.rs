@@ -510,6 +510,7 @@ pub struct Battle {
     pub(crate) grass_before_protean: Option<bool>,
     /// A called Curse whose user was no Ghost at useMove: aimed at the user, even if
     /// Protean makes it a Ghost before the hit (data/moves.ts curse onModifyMove).
+    #[serde(default)]
     curse_called_at_self: bool,
     /// Slots (`1 << side * 2 + slot`) a spread move's dry run took to 0 HP: Showdown deals
     /// every target's damage before any secondary (sim/battle-actions.ts spreadMoveHit).
@@ -738,7 +739,7 @@ pub struct Battle {
     #[serde(default)]
     called_ran: bool,
     /// The dancer's own last move, which its copy is not (sim/battle-actions.ts runMove externalMove).
-    #[serde(skip)]
+    #[serde(skip, default = "no_move")]
     pub(crate) dancer_last: u16,
     /// The dance a dancer's Choice item locked it into this turn when it has no such move
     /// (`choicelock`'s move, data/conditions.ts), one per slot.
@@ -1261,6 +1262,7 @@ pub struct Battle {
     pub(crate) ps_fainted_transform_moves: [[[u16; 4]; 2]; 2],
     /// `ps-rng`: slots whose Transform copy of Cloud Nine or Air Lock fainted in the
     /// residuals, for [`Battle::ps_residual_faint_ends`].
+    #[serde(default)]
     ps_suppressor_copy_down: u8,
     /// Whether any mon in either team starts with Receiver / Power of
     /// Alchemy (`faint_events`); computed on first use.

@@ -93,7 +93,7 @@ branch = b.clone()                  # independent copy; same PRNG state, same di
 result = branch.step_move(p1, p2)   # "continue" | "p1_win" | "p2_win" | "tie"
 # Raises ValueError for lists that can't be a turn, like two actions for one slot.
 # step_move(p1, p2, strict=True) also requires every action to be legal.
-again = vgc_engine.Battle.from_bytes(branch.to_bytes())
+again = vgc_engine.Battle.from_bytes(branch.to_bytes())   # same build only; to_json loads in later versions
 rollout = b.clone(seed=1)           # copy with its own dice (= b.clone() then .reseed(1))
 
 r = vgc_engine.calc("chomp", "rillaboom", "eq")   # r["min"], r["max"]

@@ -1008,7 +1008,8 @@ impl PyBattle {
     }
 
     /// Serialize the full battle state to bincode bytes (compact, fast).
-    /// Round-trips via `Battle.from_bytes`.
+    /// Round-trips via `Battle.from_bytes`, in the same build only: the bytes carry no
+    /// field names. Use `to_json` for a snapshot that a later version must load.
     fn to_bytes<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
         let bytes = bincode::serialize(&self.inner)
             .map_err(|e| PyValueError::new_err(format!("serialize failed: {e}")))?;
@@ -1029,7 +1030,8 @@ impl PyBattle {
     }
 
     /// Serialize the full battle state to a JSON string. Slower / larger
-    /// than `to_bytes` but human-inspectable; round-trips via `from_json`.
+    /// than `to_bytes` but human-inspectable; round-trips via `from_json`,
+    /// also in a later version (fields added since get their defaults).
     fn to_json(&self) -> PyResult<String> {
         serde_json::to_string(&self.inner)
             .map_err(|e| PyValueError::new_err(format!("to_json failed: {e}")))

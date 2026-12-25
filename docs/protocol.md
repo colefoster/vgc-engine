@@ -123,6 +123,12 @@ draws no random numbers and changes no state: a logged and an unlogged
 battle with the same seed and choices stay identical (unit test
 `logging_does_not_change_the_battle_or_its_snapshots`).
 
+`to_json` snapshots load in later versions: a field added to a serialized
+struct needs `#[serde(default)]` or `#[serde(skip)]`
+(`crates/vgc-engine-core/tests/old_save.rs` loads saves from `f0101f1b`).
+`to_bytes` snapshots (bincode) load only in the build that wrote them,
+because bincode stores no field names; a default doesn't help there.
+
 A clone copies the PRNG state, so a clone stepped with the same choices
 rolls the same dice as the original. `Battle::reseed(seed)` (Python
 `b.reseed(seed)` or `b.clone(seed=seed)`) gives a battle a fresh stream:
