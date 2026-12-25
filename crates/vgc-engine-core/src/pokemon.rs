@@ -2189,6 +2189,14 @@ impl Pokemon {
         }
     }
 
+    /// torment onDisableMove and the cantusetwice check (sim/battle.ts endTurn)
+    /// disable `lastMove.id`, which a called move left the mon not knowing.
+    #[inline(always)]
+    pub(crate) fn cannot_repeat(&self, move_id: u16, m: &data::MoveDef) -> bool {
+        self.last_move_id == move_id
+            && (m.cannot_use_twice || (self.volatiles.has(VolatileKind::Torment) && move_id != data::move_id::STRUGGLE))
+    }
+
     /// `true` while `VolatileKind::PendingSelfSwitch` is on this mon.
     /// Set by self-switch moves (U-turn etc.); consumed by the engine's
     /// deferred-switch sweep.

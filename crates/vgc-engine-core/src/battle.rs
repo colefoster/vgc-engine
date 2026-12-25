@@ -4475,6 +4475,9 @@ impl Battle {
             if is_assault_vest && m.category == 2 {
                 continue;
             }
+            if active.cannot_repeat(move_id, m) {
+                continue;
+            }
             // Imprison: a foe's imprison onFoeDisableMove (data/moves.ts:9504).
             if foe_imprison && self.imprisoned(side, move_id) {
                 continue;

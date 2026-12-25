@@ -108,6 +108,25 @@ fn a_tatsugiri_that_faints_in_the_mouth_is_replaced() {
 }
 
 #[test]
+fn torment_and_cannot_use_twice_moves_are_not_offered_again() {
+    // data/moves.ts torment onDisableMove; the cantusetwice check of
+    // sim/battle.ts endTurn (Gigaton Hammer, Blood Moon).
+    let p1 = r#"[{"species":"tinkaton","level":50,"ability":"owntempo","moves":["gigatonhammer","splash"]}]"#;
+    let mut b = logged(Format::Singles, p1, VICTIM, 1);
+    let offered = |b: &Battle, slot: u8| {
+        b.legal_choices(SideRef::P1, 0).iter().any(|c| matches!(c, Choice::Move { move_slot, .. } if *move_slot == slot))
+    };
+    b.p2.team[0].stats.hp = 900;
+    b.p2.team[0].current_hp = 900;
+    b.step(&[mv(0, 0, foe())], &[mv(0, 0, None)]);
+    assert!(!offered(&b, 0) && offered(&b, 1), "Gigaton Hammer twice in a row");
+    b.step(&[mv(0, 1, None)], &[mv(0, 0, None)]);
+    assert!(offered(&b, 0) && offered(&b, 1));
+    let _ = b.p1.team[0].volatiles.add(crate::pokemon::Volatile { kind: VolatileKind::Torment, turns_remaining: 0, payload: 0 });
+    assert!(offered(&b, 0) && !offered(&b, 1), "Torment");
+}
+
+#[test]
 fn mean_look_fails_on_a_ghost() {
     // Since Showdown 75b873fd9 Mean Look's onTryImmunity runs
     // runTrappingImmunity: a Ghost target is immune in hitStepTryImmunity,
