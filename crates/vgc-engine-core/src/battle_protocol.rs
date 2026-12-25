@@ -2855,6 +2855,31 @@ impl Battle {
         pmon!(self, "-miss", side, slot, "|{t}");
     }
 
+    /// Blunder Policy goes at the first target missed. The engine takes those behind a Substitute
+    /// first: a miss that prints ahead of the one that used it up has its lines behind it
+    /// (sim/battle-actions.ts hitStepAccuracy).
+    #[inline(always)]
+    pub(crate) fn p_blunder_at_first_miss(&mut self, side: SideRef, slot: u8) {
+        if self.plog() {
+            self.p_blunder_at_first_miss_cold(side, slot);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn p_blunder_at_first_miss_cold(&mut self, side: SideRef, slot: u8) {
+        let line = format!("|-enditem|{}|Blunder Policy", self.p_ident(side, slot));
+        let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) else { return };
+        let Some(i) = w.entries.iter().position(|(_, e)| matches!(e, crate::protocol::WinEntry::Line(x) if *x == line)) else { return };
+        let (was, now) = (w.entries[i].0 & !0xF, w.key & !0xF);
+        if was >> 8 != now >> 8 || was <= now {
+            return;
+        }
+        let (moved, kept): (Vec<_>, Vec<_>) = w.entries.drain(i..).partition(|(k, _)| k & !0xF == was);
+        w.entries.extend(kept);
+        w.entries.extend(moved.into_iter().map(|(k, e)| (now | (k & 0xF), e)));
+    }
+
     /// The End lines of `old`, an ability just swapped away.
     pub(crate) fn p_swap_end_lines(&mut self, side: SideRef, slot: u8, old: u16) {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };

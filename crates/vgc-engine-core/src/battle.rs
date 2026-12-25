@@ -22875,6 +22875,7 @@ impl Battle {
                 // instead of printing -miss (sim/battle-actions.ts:801).
                 if !silent_miss {
                     self.p_miss(actor_side, actor_slot, tside, tslot);
+                    self.p_blunder_at_first_miss(actor_side, actor_slot);
                 }
                 // Blunder Policy — the holder's own move missed due to
                 // accuracy. PS `sim/battle-actions.ts:740` consumes the
