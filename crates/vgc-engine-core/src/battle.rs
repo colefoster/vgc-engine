@@ -1253,6 +1253,11 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default = "ps_no_original")]
     pub(crate) ps_original_idx: [[u8; 2]; 2],
+    /// `ps-rng` only: the location resolveAction drew for a move that takes a target
+    /// but was sent without one (`default`), as `enc_target`; 255 = none.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default = "ps_no_original")]
+    pub(crate) ps_drawn_aim: [[u8; 2]; 2],
     /// `ps-rng` only: per active slot, the copied moves of a transformed
     /// mon that fainted this turn (its moves revert on faint, but PS's
     /// queued action keeps the chosen move for the re-sort's getTarget);
@@ -1714,6 +1719,8 @@ impl Battle {
             encore_queued_loc: None,
             #[cfg(feature = "ps-rng")]
             ps_scripted_pick: [[255; 2]; 2],
+            #[cfg(feature = "ps-rng")]
+            ps_drawn_aim: [[255; 2]; 2],
             #[cfg(feature = "ps-rng")]
             ps_original_idx: [[255; 2]; 2],
             #[cfg(feature = "ps-rng")]
@@ -4447,6 +4454,14 @@ impl Battle {
                 move_slot: m.lockin_move_slot,
                 target: aim(m),
             },
+            #[cfg(feature = "ps-rng")]
+            Some(m) if m.lockin_turns == 0 && self.ps_drawn_aim[side as usize][(actor_slot as usize).min(1)] != 255 => {
+                let mut c = c;
+                if let Choice::Move { target, .. } | Choice::Terastallize { target, .. } | Choice::MegaEvolve { target, .. } = &mut c {
+                    *target = target.or(dec_target(self.ps_drawn_aim[side as usize][(actor_slot as usize).min(1)]));
+                }
+                c
+            }
             _ => c,
         }
     }
@@ -7089,6 +7104,7 @@ self.trigger_emergency_exits();
         // commitChoices starts with updateSpeed() (sim/battle.ts:2999).
         self.ps_update_speed_all();
         self.ps_scripted_pick = [[255; 2]; 2];
+        self.ps_drawn_aim = [[255; 2]; 2];
         self.ps_original_idx = [[255; 2]; 2];
         self.ps_fainted_transform_moves = [[[u16::MAX; 4]; 2]; 2];
         self.ps_lock_lent = [[u16::MAX; 2]; 2];
@@ -7257,6 +7273,20 @@ self.trigger_emergency_exits();
                 // getRandomTarget: `gameType === 'singles'`).
                 if n > 0 && n_active > 1 {
                     let pick = self.rng.ps_random_range("random_target", 0, n as u32) as usize;
+                    // A move that takes a target aims there for good: resolveAction
+                    // writes the pick into `targetLoc` (sim/battle-queue.ts:267-272).
+                    let code = self.moves()[move_id as usize].target;
+                    if matches!(code, 0 | 2 | 4 | 10) && (ghost || move_id != data::move_id::CURSE) {
+                        let on = if code == 2 { side } else { side.opposing() };
+                        let aim = (0..n_active.min(2) as u8)
+                            .filter(|&s| (on != side || s != actor_slot) && self.listed_target(on, s))
+                            .nth(pick)
+                            .map(|slot| Target { side: on, slot });
+                        self.ps_drawn_aim[side as usize][(actor_slot as usize).min(1)] = enc_target(aim);
+                        self.ps_get_target_draw_with(side, actor_slot, move_id, aim, false);
+                        self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
+                        continue;
+                    }
                     // Kept for every move: Mega Evolution can bring Stalwart
                     // before runMove's getTarget reads it (sim/battle.ts getTarget).
                     if self.moves()[move_id as usize].target != 2 {
