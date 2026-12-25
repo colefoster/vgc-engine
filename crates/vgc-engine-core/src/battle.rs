@@ -1797,6 +1797,8 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if b.rng.is_ps() {
             b.ps_active_ties(false, "shuffle");
+            // (A Trace that sampled Gulp Missile samples again.)
+            b.ps_update_volatile_ties();
             // A lead its Eject Pack takes out runs runPursuitActivation, with an Update of
             // its own, before the switch request (sim/battle.ts runAction).
             if b.decision_phases {
