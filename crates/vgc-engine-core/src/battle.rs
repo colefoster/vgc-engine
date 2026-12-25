@@ -515,6 +515,9 @@ pub struct Battle {
     /// every target's damage before any secondary (sim/battle-actions.ts spreadMoveHit).
     #[serde(skip)]
     spread_downed: u8,
+    /// Innards Out damage by target slot, held until a spread drain has healed its user.
+    #[serde(skip)]
+    innards_late: [u16; 4],
     /// Slots (`1 << side * 2 + slot`) whose Mycelium Might gave this turn's action its
     /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
     /// Serialized: a mid-turn switch request comes before the actions it still orders.
@@ -1512,6 +1515,7 @@ impl Battle {
             grass_before_protean: None,
             curse_called_at_self: false,
             spread_downed: 0,
+            innards_late: [0; 4],
             user_up_after_loop: false,
             enigma_status_before: None,
             between_turns: false,
@@ -16426,6 +16430,13 @@ self.trigger_emergency_exits();
             drag_target = ctx.drag_target;
         }
         self.spread_hit_before = 0;
+        if self.innards_late != [0; 4] {
+            for (i, dealt) in std::mem::take(&mut self.innards_late).into_iter().enumerate().filter(|x| x.1 > 0) {
+                let t = (if i < 2 { SideRef::P1 } else { SideRef::P2 }, i as u8 & 1);
+                self.p_tag(crate::protocol::step::DAMAGING_HIT, t.0, t.1);
+                self.innards_out(t, (actor_side, actor_slot), dealt);
+            }
+        }
         for i in 0..self.db_deferred.len() {
             if let Some((a, asl, t, tsl)) = self.db_deferred[i].take() {
                 self.apply_destiny_bond_counter_faint(a, asl, t, tsl);
@@ -20291,6 +20302,36 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Innards Out's damage to the attacker (data/abilities.ts innardsout).
+    #[inline(never)]
+    fn innards_out(&mut self, (tside, tslot): (SideRef, u8), (actor_side, actor_slot): (SideRef, u8), dealt: u16) {
+        self.ps_damage_event((actor_side, actor_slot));
+        let guarded = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && crate::ability::has_magic_guard(a));
+        let dmg = if guarded { 0 } else { dealt };
+        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+            if a.is_alive() && !guarded {
+                a.current_hp = a.current_hp.saturating_sub(dmg);
+                if a.current_hp == 0 {
+                    a.fainted = true;
+                }
+            }
+        }
+        self.ps_note_hit_ko(actor_side, actor_slot);
+        if guarded {
+            // magicguard onDamage names the ability it stopped (data/abilities.ts).
+            self.p_sub(1);
+            pmon!(self, "-activate", tside, tslot, "|ability: Innards Out");
+            self.p_sub(3);
+        } else if self.plog() {
+            let of = self.p_ident(tside, tslot);
+            self.p_sub(1);
+            self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Innards Out|[of] {of}"));
+            self.p_sub(3);
+        } else {
+            self.note_fx_damage(actor_side, actor_slot);
+        }
+    }
+
     fn damaging_hit_event(
         &mut self,
         tside: SideRef,
@@ -20371,30 +20412,12 @@ self.trigger_emergency_exits();
             });
             // (Nothing to hit when a Future Sight's source has left the field.)
             if innards && self.side(actor_side).active_mon(actor_slot as usize).is_some() {
-                self.ps_damage_event((actor_side, actor_slot));
-                let guarded = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && crate::ability::has_magic_guard(a));
-                let dmg = if guarded { 0 } else { innards_dmg };
-                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                    if a.is_alive() && !guarded {
-                        a.current_hp = a.current_hp.saturating_sub(dmg);
-                        if a.current_hp == 0 {
-                            a.fainted = true;
-                        }
-                    }
-                }
-                self.ps_note_hit_ko(actor_side, actor_slot);
-                if guarded {
-                    // magicguard onDamage names the ability it stopped (data/abilities.ts).
-                    self.p_sub(1);
-                    pmon!(self, "-activate", tside, tslot, "|ability: Innards Out");
-                    self.p_sub(3);
-                } else if self.plog() {
-                    let of = self.p_ident(tside, tslot);
-                    self.p_sub(1);
-                    self.p_damage(actor_side, actor_slot, &format!("|[from] ability: Innards Out|[of] {of}"));
-                    self.p_sub(3);
+                // A spread drain heals the user off every target first (runMoveEffects,
+                // sim/battle-actions.ts spreadMoveHit).
+                if matches!(move_id, data::move_id::PARABOLICCHARGE | data::move_id::MATCHAGOTCHA) {
+                    self.innards_late[(tside as usize * 2 + (tslot as usize).min(1)) & 3] = innards_dmg;
                 } else {
-                    self.note_fx_damage(actor_side, actor_slot);
+                    self.innards_out((tside, tslot), (actor_side, actor_slot), innards_dmg);
                 }
             }
         }
