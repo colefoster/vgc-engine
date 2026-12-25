@@ -8978,7 +8978,9 @@ self.trigger_emergency_exits();
             if self.rng.is_ps() {
                 self.ps_residual_faint_ends(&hp_before, &speeds);
             }
-            self.locked_move_residual();
+            if !self.p1.is_defeated() && !self.p2.is_defeated() {
+                self.locked_move_residual();
+            }
             // `|upkeep|` (sim/battle.ts:2817) precedes the action's Update.
             self.p_upkeep();
             // The room's onFieldResidual already ended it, so the action's Update
@@ -9155,8 +9157,10 @@ self.trigger_emergency_exits();
         // 5. Weather + Trick Room timers (battle-wide). The weather's last
         //    turn already ended it in `eot_weather_chip`. One set during the
         //    residual keeps its full count (sim/battle.ts fieldEvent).
+        // None of it once a side is out: the battle ended at the faint (sim/battle.ts checkWin).
+        let over = self.p1.is_defeated() || self.p2.is_defeated();
         let fresh_weather = std::mem::take(&mut self.weather_set_in_residual);
-        if self.weather_turns > 0 && !fresh_weather {
+        if self.weather_turns > 0 && !fresh_weather && !over {
             self.weather_turns -= 1;
             if self.weather_turns == 0 {
                 self.end_weather();
@@ -9203,7 +9207,7 @@ self.trigger_emergency_exits();
         // A terrain set during the residual keeps its full count: its
         // onFieldResidual was not in the handler list (sim/battle.ts fieldEvent).
         let fresh_terrain = std::mem::take(&mut self.terrain_set_in_residual);
-        if self.terrain_turns > 0 && !fresh_terrain {
+        if self.terrain_turns > 0 && !fresh_terrain && !over {
             self.terrain_turns -= 1;
             if self.terrain_turns == 0 {
                 self.terrain = crate::terrain::Terrain::None;
