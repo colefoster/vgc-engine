@@ -7757,7 +7757,7 @@ impl Battle {
             return false;
         }
         let trace = self.rng.ps_mut().and_then(|p| p.take_trace_raw());
-        let mut map: Option<[u8; WINDOW_CAP]> = None;
+        let mut map: Option<crate::ps_rng::WindowMap> = None;
         let up = |b: &Self| {
             (0..4u8).fold(0u8, |x, i| {
                 let sd = if i < 2 { SideRef::P1 } else { SideRef::P2 };
@@ -7771,7 +7771,9 @@ impl Battle {
         // cloning a `Side` with its team would allocate.
         debug_assert!(self.p1.team.len() <= 6 && self.p2.team.len() <= 6);
         let kept = [&self.p1, &self.p2].map(|s| -> [Option<Pokemon>; 6] { std::array::from_fn(|i| s.team.get(i).cloned()) });
-        for _ in 0..4 {
+        // A run with the right counts up to one step gets that step's draws right, so each
+        // settles at least one more.
+        for _ in 0..12 {
             let teams = (std::mem::take(&mut self.p1.team), std::mem::take(&mut self.p2.team));
             let mut dry = self.clone();
             (dry.p1.team, dry.p2.team) = teams;
@@ -7795,18 +7797,7 @@ impl Battle {
                 map = None;
                 break;
             }
-            let mut order = [0u8; WINDOW_CAP];
-            for (i, o) in order.iter_mut().enumerate() {
-                *o = i as u8;
-            }
-            order[..n].sort_by_key(|&i| tags[i as usize]);
-            let mut next = [0u8; WINDOW_CAP];
-            for (i, v) in next.iter_mut().enumerate() {
-                *v = i as u8;
-            }
-            for (pos, &i) in order[..n].iter().enumerate() {
-                next[i as usize] = pos as u8;
-            }
+            let next = crate::ps_rng::window_map(&tags[..n]);
             if map == Some(next) && was_downed == self.spread_downed && was_order == self.ps_window_order {
                 break;
             }
