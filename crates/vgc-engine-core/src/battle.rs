@@ -28026,6 +28026,11 @@ self.trigger_emergency_exits();
         let src_active = self.side(src_side).active.iter().any(|&a| a as usize == src_idx) && src_mon.is_alive();
         if !src_active {
             src_mon.boosts = Default::default();
+            // The first of two that land in one residual can take down the second's caster:
+            // Transform is over by then (sim/battle.ts faintMessages, sim/pokemon.ts clearVolatile).
+            src_mon.revert_transform();
+            src_mon.change_forme(src_mon.species_id, true);
+            src_mon.ability_override = u16::MAX;
             src_mon.item_id = u16::MAX;
             src_mon.sync_item();
             src_mon.ability_suppressed = true;
