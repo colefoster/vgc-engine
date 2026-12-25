@@ -5690,8 +5690,10 @@ impl Battle {
                 // `process_one_action` runs after `resolve_move_with_pending`
                 // returns: `finalize_move_resolution`, then `idx += 1`.
                 // runAction's Update eats an HP berry the self-hit enabled
-                // (sim/battle.ts:2357; items.ts sitrusberry onUpdate).
-                self.update_hp_berries();
+                // (sim/battle.ts:2357; items.ts sitrusberry onUpdate). None follows a win.
+                if !self.p1.is_defeated() && !self.p2.is_defeated() {
+                    self.update_hp_berries();
+                }
                 self.finalize_move_resolution(&mut order, idx, &mut pending_kind);
         self.attract_update();
                 self.faint_forme_cleanup();
