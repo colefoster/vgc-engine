@@ -264,7 +264,7 @@
 
       <div class="tabpanel" id="panel-install" role="tabpanel" aria-labelledby="tab-install" tabindex="0">
         <button type="button" class="copy" data-copy="code-install">Copy</button>
-<pre><code id="code-install">python3 -m venv .venv
+<pre><code id="code-install">python3 -m venv .venv          <span class="c"># Windows: py -m venv .venv</span>
 source .venv/bin/activate      <span class="c"># Windows: .venv\Scripts\activate</span>
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
 python -c "import vgc_engine; print('ok')"

@@ -9,6 +9,7 @@ on:
       - README.md
       - docs/python.md
       - examples/**
+      - product-page/**
       - benchmarks/**
       - crates/vgc-engine-py/**
       - data/dex/**
@@ -20,6 +21,7 @@ on:
       - README.md
       - docs/python.md
       - examples/**
+      - product-page/**
       - benchmarks/**
       - crates/vgc-engine-py/**
       - data/dex/**
@@ -43,7 +45,10 @@ jobs:
           - { os: macos-latest, python: "3.15" }
           - { os: windows-latest, python: "3.13" }
     steps:
+      # All of the history: git can't make a partial clone, as pip does, from a shallow one.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}

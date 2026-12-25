@@ -9,7 +9,7 @@ A fast Pokémon battle simulator for bots, search and reinforcement learning, wr
 You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). Nothing is on PyPI yet, so this builds from source, which takes a minute or two.
 
 ```sh
-python3 -m venv .venv
+python3 -m venv .venv          # Windows: py -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
 ```
@@ -158,6 +158,6 @@ Read [`docs/AGENTS.md`](docs/AGENTS.md) first. In short: one mechanic per PR, ad
 
 Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 
-Built binaries include data from `@pkmn/dex` and Pokémon Showdown (both MIT). See [`NOTICE`](NOTICE) and [`ATTRIBUTION.md`](ATTRIBUTION.md) for every third-party source.
+Built binaries include data from `@pkmn/dex` and Pokémon Showdown (both MIT), and usage statistics from Smogon and Bring Four. See [`NOTICE`](NOTICE) and [`ATTRIBUTION.md`](ATTRIBUTION.md) for every third-party source.
 
 Pokémon is a trademark of Nintendo, Creatures and GAME FREAK. This is an independent project.

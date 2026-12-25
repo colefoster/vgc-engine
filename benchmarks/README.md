@@ -30,7 +30,7 @@ The commit is the Showdown version this engine follows. A newer Showdown may pla
 | Showdown, `Battle` object | Showdown as a library, its messages thrown away. It still writes its log |
 | vgc-engine, `step_move` from Python | Random battles with the same teams, no log and no requests: what search and self-play use |
 
-The last row does less work and plays other battles, so don't divide Showdown's time by it. The Rust core alone is faster still; `cargo run --release -p vgc-engine-golden --example perf_bench` times it.
+The last row does less work and plays other battles, so don't divide Showdown's time by it.
 
 All vgc-engine rows are the Gen 9 and Champions core.
 

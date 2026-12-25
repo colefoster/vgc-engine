@@ -22,7 +22,7 @@ Every Python block on this page runs in order in [`test_docs.py`](../crates/vgc-
 You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). The build takes a minute or two.
 
 ```sh
-python3 -m venv .venv
+python3 -m venv .venv          # Windows: py -m venv .venv
 source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
 ```
@@ -225,11 +225,11 @@ solved["depth_completed"], solved["truncated"]
 | `solve_endgame` | One turn ahead, with your own Python value function |
 | `solve_safe_ko` | An action that takes a knockout without losing a Pokémon |
 
-`provenance` is `"exact"` or `"terminal"` when the search reached the end of the game on every line. Even then the value is close, not exact to the last digit: damage rolls and HP are grouped to keep the tree small. `solve_endgame_exact(..., exact_hp=True)` groups less and takes longer. `help()` on each function lists its result.
+`provenance` is `"exact"` or `"terminal"` when the search reached the end of the game on every line it followed. That is not the same as an exact value. To keep the tree small, `solve_endgame_exact` treats nearly equal HP as equal unless you pass `exact_hp=True`. `solve_endgame_anytime`, `solve_endgame_worlds` and `solve_belief` group damage rolls as well and drop some outcomes of chance: `chance_mass_dropped_max` says how much, and `compress=False` turns that off. `help()` on each function lists its result.
 
 ## Make it fast
 
-- `step_move`, `clone` and `legal_choices` are cheap. `joint_actions` and `observe` build large Python objects and can take longer than the turn itself. For fast random rollouts, pick from `legal_choices` for each slot, and keep both slots from switching to the same Pokémon, as `time_own_api` in [`compare.py`](../benchmarks/compare.py) does.
+- `step_move`, `clone` and `legal_choices` are cheap. `joint_actions` and `observe` build large Python objects and can take longer than the turn itself. For fast random rollouts, pick from `legal_choices` for each slot, and leave out the pairs that can't go together: two switches to one Pokémon, two Mega Evolutions, two Terastallizations. `pick` in [`compare.py`](../benchmarks/compare.py) handles the first; its teams can't do the others.
 - Leave `protocol` and `ps_session` off unless you need the log.
 - `step_move` holds the global interpreter lock: run battles in processes, as [`parallel_battles.py`](../examples/parallel_battles.py) does. Most solvers release it, so they also run in threads.
 - [`benchmarks/`](../benchmarks/README.md) times the engine next to Pokémon Showdown on your machine.

@@ -47,7 +47,7 @@ def main():
         tmp = Path(tmp).resolve()
         bin_ = tmp / ".venv" / ("Scripts" if os.name == "nt" else "bin")
         bash = shutil.which("bash")  # a bare "bash" is WSL's on Windows
-        env = {k: v for k, v in os.environ.items() if k not in ("VGC_DEX_DIR", "PYTHONPATH")}
+        env = {k: v for k, v in os.environ.items() if k not in ("VGC_DEX_DIR", "PYTHONPATH", "CARGO_TARGET_DIR")}
         env["PATH"] = str(bin_) + os.pathsep + env["PATH"]
 
         shell = install.pop().replace(f"git+{GITHUB}", f"git+{ROOT.as_uri()}@{head}")
@@ -67,7 +67,7 @@ def main():
                                           + toml[0].replace(f'git = "{GITHUB}"', f'path = "{path}"'))
         (crate / "src" / "main.rs").write_text(rust[0], encoding="utf-8")
         run("the Rust program in README.md", ["cargo", "run", "--release"], cwd=crate,
-            env={"CARGO_TARGET_DIR": str(ROOT / "target"), **env, "VGC_DEX_DIR": str(ROOT / "data" / "dex")})
+            env={**env, "CARGO_TARGET_DIR": str(ROOT / "target"), "VGC_DEX_DIR": str(ROOT / "data" / "dex")})
 
         if not args.skip_benchmark:
             for block in blocks("benchmarks/README.md", "sh"):
