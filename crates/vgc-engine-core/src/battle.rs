@@ -7299,7 +7299,7 @@ impl Battle {
             for hslot in 0..n_active {
                 // Its Faint event finds illusion's onFaint and the partner's onAllyFaint
                 // (data/abilities.ts illusion, receiver, powerofalchemy).
-                if n_active == 2 && self.ps_action_live & (1 << (hs as usize * 2 + hslot)) != 0 {
+                if n_active == 2 && self.ps_action_live & seats & (1 << (hs as usize * 2 + hslot)) != 0 {
                     let of = |sl: usize| self.side(hs).active_mon(sl).map_or((u16::MAX, 0, i64::MIN), |m| {
                         let spe = self.ps_speed_cache[hs as usize].get(self.side(hs).active[sl] as usize).copied();
                         (current_ability(m), m.current_hp, spe.unwrap_or(m.stats.spe as i64))
