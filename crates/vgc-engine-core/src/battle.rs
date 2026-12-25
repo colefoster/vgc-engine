@@ -11029,10 +11029,14 @@ impl Battle {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     if !starf {
-                        self.ps_active_ties(false, "shuffle");
+                        self.ps_update_ties_for_trace();
                     }
                     self.ps_update_volatile_ties();
                 }
+                // ...where a Trace that found nothing looks again: this one's ability may be a new one.
+                self.trace_updates(&[]);
+                self.ps_trace_order = ([0; 4], 0);
+                self.ps_attract_order = ([0; 4], 0);
                 // An Emergency Exit, or an Eject Pack this one's Intimidate set off, asks
                 // for its replacement before the queue's next action.
                 let ejected = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
@@ -11397,9 +11401,12 @@ impl Battle {
         // runSwitch's own eachEvent('Update').
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_active_ties(false, "shuffle");
+            self.ps_update_ties_for_trace();
             self.ps_update_volatile_ties();
         }
+        self.trace_updates(&[]);
+        self.ps_trace_order = ([0; 4], 0);
+        self.ps_attract_order = ([0; 4], 0);
         // ...where a berry the entry hazards (run in runSwitch, `hazards_pending`)
         // brought into range is eaten, after their lines (data/items.ts oranberry).
         for &(side, slot) in &speed_order.0[..speed_order.1] {
@@ -13213,8 +13220,13 @@ impl Battle {
             }
             #[cfg(feature = "ps-rng")]
             if n_switched > 0 && self.rng.is_ps() {
-                self.ps_active_ties(false, "shuffle");
+                self.ps_update_ties_for_trace();
                 self.ps_update_volatile_ties();
+            }
+            if n_switched > 0 {
+                self.trace_updates(&[]);
+                self.ps_trace_order = ([0; 4], 0);
+                self.ps_attract_order = ([0; 4], 0);
             }
         }
         let unstarted = entered[..n_entered].iter().fold(0u8, |b, &(sd, sl)| b | 1 << (sd as u8 * 2 + sl.min(1)));
