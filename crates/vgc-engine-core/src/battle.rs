@@ -24386,7 +24386,7 @@ self.trigger_emergency_exits();
         // berserk onAfterMoveSecondary: `checkedBerserk = true`; the berry is
         // eaten at the next Update, the action's.
         // No Update follows a win: the berry stays.
-        if !self.p1.is_defeated() && !self.p2.is_defeated() {
+        if self.berserk_unchecked != 0 && !self.p1.is_defeated() && !self.p2.is_defeated() {
             self.berserk_unchecked = 0;
         }
         self.multihit_now = false;
