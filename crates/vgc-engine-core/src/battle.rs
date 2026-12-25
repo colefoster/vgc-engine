@@ -10434,6 +10434,11 @@ impl Battle {
                     self.ps_update_volatile_ties();
                     self.trace_later = false;
                 }
+                // A gas holder stops the others' abilities from the switch on, before its own Start
+                // (sim/pokemon.ts ignoringAbility): a Berry a foe's Unnerve held back goes in this Update.
+                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS) {
+                    crate::ability::recompute_neutralizing_gas(self);
+                }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
                 self.ps_trace_order = ([0; 4], 0);
