@@ -37810,6 +37810,9 @@ impl Battle {
                 // answers TryHit too (data/abilities.ts goodasgold).
                 let mut absorbed: Option<(u8, u16)> = None;
                 let mut gold: Option<u8> = None;
+                // Lunar Blessing has no bypasssub: a Substitute's onTryPrimaryHit fails it
+                // for the ally (data/moves.ts lunarblessing, substitute).
+                let mut subbed: Option<u8> = None;
                 for slot in [actor_slot, actor_slot ^ 1] {
                     if slot >= n {
                         continue;
@@ -37834,6 +37837,10 @@ impl Battle {
                         };
                         if slot != actor_slot && absorbs {
                             absorbed = Some((slot, ab));
+                            continue;
+                        }
+                        if slot != actor_slot && move_id == data::move_id::LUNARBLESSING && self.status_sub_blocks && p.substitute_hp() > 0 {
+                            subbed = Some(slot);
                             continue;
                         }
                         dew[slot as usize & 1] = Some(p.current_hp < p.stats.hp);
@@ -37883,7 +37890,7 @@ impl Battle {
                     }
                 }
                 for slot in [actor_slot, actor_slot ^ 1] {
-                    if slot >= n || missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) || !self.listed_target(actor_side, slot) {
+                    if slot >= n || subbed == Some(slot) || missed == Some(slot) || absorbed_slot == Some(slot) || gold == Some(slot) || !self.listed_target(actor_side, slot) {
                         continue;
                     }
                     if let Some(p) = self.side_mut(actor_side).active_mon_mut(slot as usize) {
@@ -37919,7 +37926,13 @@ impl Battle {
                     let s = actor_side as u8 + 1;
                     let mut slots: Vec<String> = Vec::new();
                     let mut any = false;
+                    if subbed.is_some() {
+                        self.p_try_fail(actor_side, actor_slot);
+                    }
                     for (slot, hurt) in dew.iter().enumerate() {
+                        if subbed == Some(slot as u8) {
+                            slots.push(format!("p{s}{}", if slot == 0 { 'a' } else { 'b' }));
+                        }
                         let Some(hurt) = *hurt else { continue };
                         if hurt && !dew_blocked[slot] {
                             any = true;
@@ -37936,7 +37949,9 @@ impl Battle {
                     let n_t = slots.len() + usize::from(missed.is_some()) + usize::from(absorbed.is_some()) + usize::from(gold.is_some());
                     if !any {
                         self.p_try_fail(actor_side, actor_slot);
-                        slots.clear();
+                        if subbed.is_none() {
+                            slots.clear();
+                        }
                     }
                     if n_t > 1 {
                         self.p_attr(&format!("[spread] {}", slots.join(",")));
