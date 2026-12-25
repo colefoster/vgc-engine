@@ -1,0 +1,4 @@
+# Defaults for builds started inside this checkout. A variable you set yourself wins.
+[env]
+# The @pkmn/dex tables that crates/vgc-engine-data/build.rs reads (data/dex/README.md).
+VGC_DEX_DIR = { value = "data/dex", relative = true }

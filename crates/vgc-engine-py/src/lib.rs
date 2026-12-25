@@ -17,6 +17,8 @@ use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyList};
 use vgc_engine_core as core;
 
+#[cfg(feature = "ps-rng")]
+mod any_stream;
 mod stream;
 
 /// Stable lowercase slug for a weather state.
@@ -2538,6 +2540,10 @@ fn position_from_replay(
         py.import("json")?.call_method1("dumps", (log,))?.extract()?
     };
     let input = parse_input(&text).map_err(PyValueError::new_err)?;
+    // It would come back as a Champions position.
+    if let Some(gen_) = input.lines.iter().find_map(|l| l.strip_prefix("|gen|")).filter(|g| *g != "9") {
+        return Err(PyValueError::new_err(format!("a gen {gen_} replay; positions are Gen 9 and Champions only")));
+    }
     let turn = turn.or(input.turn).ok_or_else(|| PyValueError::new_err("turn is required"))?;
     let mut o = ReconOptions::new(turn);
     o.stop = match stop {
