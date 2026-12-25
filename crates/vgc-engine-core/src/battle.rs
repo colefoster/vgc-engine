@@ -684,6 +684,12 @@ pub struct Battle {
     /// the list Showdown collected at the start (sim/battle.ts fieldEvent).
     #[serde(skip)]
     pub(crate) res_ability_new: u8,
+    /// `ps-rng`: inside a spread move's window, each slot's place (4 bits) in the order its
+    /// dry run drew for the hit's Update, plus 1; 0 = none. The Update's sort comes after the
+    /// whole move, but the order of equally fast holders' Berries and Disguises follows it.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    ps_window_order: u16,
     /// A terrain that started inside this residual (Seed Sower answering a
     /// Future Sight hit): its handlers were not in the list fieldEvent
     /// collected, so neither its heal nor its countdown runs this turn.
@@ -1736,6 +1742,8 @@ impl Battle {
             disguise_hit_this_move: false,
             in_residual: false,
             res_ability_new: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_window_order: 0,
             terrain_set_in_residual: false,
             weather_set_in_residual: false,
             status_dot_at_residual: 0,
@@ -7549,7 +7557,11 @@ impl Battle {
             // per-hit one, and sorts in the closing one too.
             let dead = self.ps_hit_dead;
             let gone = self.ps_update_gone;
-            self.ps_hit_update();
+            let (order, n) = self.ps_hit_update();
+            self.ps_window_order = order[..n]
+                .iter()
+                .enumerate()
+                .fold(0, |x, (i, &(s, sl))| x | (i as u16 + 1) << (4 * (s as u16 * 2 + sl.min(1) as u16)));
             self.ps_hit_dead = dead;
             self.ps_update_gone = gone;
             if let Some(p) = self.rng.ps_mut() {
@@ -7672,6 +7684,7 @@ impl Battle {
             if updates {
                 dry.ps_hit_loop_updates(action, true);
             }
+            let was_order = std::mem::replace(&mut self.ps_window_order, dry.ps_window_order);
             let was_downed = std::mem::replace(&mut self.spread_downed, if spread { up_before & !up(&dry) & !user } else { 0 });
             (self.p1.team, self.p2.team) = (std::mem::take(&mut dry.p1.team), std::mem::take(&mut dry.p2.team));
             for (side, kept) in [&mut self.p1, &mut self.p2].into_iter().zip(&kept) {
@@ -7696,7 +7709,7 @@ impl Battle {
             for (pos, &i) in order[..n].iter().enumerate() {
                 next[i as usize] = pos as u8;
             }
-            if map == Some(next) && was_downed == self.spread_downed {
+            if map == Some(next) && was_downed == self.spread_downed && was_order == self.ps_window_order {
                 break;
             }
             map = Some(next);
@@ -7713,6 +7726,7 @@ impl Battle {
         if let Some(p) = self.rng.ps_mut() {
             p.window_end();
         }
+        self.ps_window_order = 0;
         true
     }
 
@@ -32305,9 +32319,10 @@ impl Battle {
             for (key, &(side, slot)) in keys.iter_mut().zip(&order[..k]) {
                 *key = self.ps_speed(side, slot as usize).unwrap_or(0);
             }
+            let after = |b: &Self, a: (SideRef, u8), c: (SideRef, u8)| b.ps_tie_place(a.0, a.1) > b.ps_tie_place(c.0, c.1);
             for i in 1..k {
                 let mut j = i;
-                while j > 0 && keys[j - 1] < keys[j] {
+                while j > 0 && (keys[j - 1] < keys[j] || keys[j - 1] == keys[j] && after(self, order[j - 1], order[j])) {
                     keys.swap(j - 1, j);
                     order.swap(j - 1, j);
                     j -= 1;
@@ -32317,15 +32332,23 @@ impl Battle {
         (order, k)
     }
 
+    /// The place of a slot among equally fast ones: the drawn one inside a spread move's
+    /// window ([`Self::ps_window_order`]), else side and slot order.
+    #[cfg(feature = "ps-rng")]
+    fn ps_tie_place(&self, side: SideRef, slot: u8) -> u8 {
+        let i = side as u8 * 2 + slot.min(1);
+        if self.ps_window_order == 0 { i } else { (self.ps_window_order >> (4 * i) & 15) as u8 }
+    }
+
     /// The place of (`side`, `slot`) in eachEvent('Update')'s order, by the cached Speed. The hit draws target by
     /// target, the hit loop's Update by Speed (sim/battle.ts eachEvent). Reads no generator: it may be lent out.
     #[cfg(feature = "ps-rng")]
     pub(crate) fn ps_update_rank(&self, side: SideRef, slot: u8) -> u8 {
-        let own = (self.ps_speed(side, slot as usize).unwrap_or(0), std::cmp::Reverse(side as u8 * 2 + slot));
+        let own = (self.ps_speed(side, slot as usize).unwrap_or(0), std::cmp::Reverse(self.ps_tie_place(side, slot)));
         [SideRef::P1, SideRef::P2]
             .into_iter()
             .flat_map(|s| (0..self.format().active_count().min(2)).map(move |sl| (s, sl)))
-            .filter(|&(s, sl)| self.ps_speed(s, sl).is_some_and(|v| (v, std::cmp::Reverse(s as u8 * 2 + sl as u8)) > own))
+            .filter(|&(s, sl)| self.ps_speed(s, sl).is_some_and(|v| (v, std::cmp::Reverse(self.ps_tie_place(s, sl as u8))) > own))
             .count() as u8
     }
 
