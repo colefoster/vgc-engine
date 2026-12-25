@@ -108,3 +108,27 @@ seeds, no score) then went to `3d5d8d7f` and `af523c7a`: 8 and 7 differ, the 7 b
 
 `531da8f5` was the next candidate. gen9doubles uniform was over its limit of 10 (mechanics' was 5, champdou's 3 a part), so
 it wasn't frozen either.
+
+## `1b3c9476`
+
+The candidate after `531da8f5`. champdou's limit was 3 a part, gen9doubles' 10 and 5, the other rows' 3 a part.
+
+| Batch | Differ |
+|---|---|
+| champdou-dev-uniform-59400 | 1 of 10,000 |
+| champdou-dev-mechanics-59400 | 6 of 10,000, over |
+| gen9doubles-dev-uniform-210400 | 7 of 40,000 |
+| gen9doubles-dev-mechanics-70400 | 7 of 20,000, over |
+| gen9singles, from 28400, uniform / mechanics | 0 / 0 of 5,000 |
+| champ4v4draft, from 22400 | 0 / 2 of 5,000 |
+| champ4v4uu, from 22400 | 0 / 0 of 5,000 |
+| champdraft, from 32400 | 0 / 0 of 5,000 |
+| champou, from 27400 | 0 / 1 of 5,000 |
+| champuu, from 27400 | 0 / 2 of 5,000 |
+| bssmc, from 27400 | 0 / 1 of 5,000 |
+| bssmd, from 27400 | 0 / 0 of 5,000 |
+
+Two parts were over, so it wasn't frozen. No crash, refusal or timeout. regmb, regmc and regmd weren't played on it.
+
+Probe games of champdou (no score) on the same engine: mechanics from 100000, 21 of 80,000 differ (5, 3, 7 and 6 a block
+of 20,000); uniform from 100000, 7 of 40,000 (5 and 2).

@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champdraft-dev-uniform-20400",
-  "games": 2000,
+  "batch": "champdraft-dev-uniform-32400",
+  "games": 5000,
   "species": "",
   "moves": "",
-  "abilities": "Big Pecks, Hydration, Curious Medicine, Liquid Ooze, Magma Armor, Poison Heal, Flower Veil, Symbiosis, Receiver, Ripen, Costar, Commander, Hospitality",
+  "abilities": "Damp, Curious Medicine, Symbiosis, Receiver, Run Away, Costar, Commander",
   "items": "",
-  "formes": "Charizard-Mega-X, Blastoise-Mega, Pidgeot-Mega, Raichu-Mega-X, Alakazam-Mega, Victreebel-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Pinsir-Mega, Feraligatr-Mega, Ampharos-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Manectric-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Chimecho-Mega, Absol-Mega, Absol-Mega-Z, Glalie-Mega, Salamence-Mega, Metagross-Mega, Latios-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Gallade-Mega, Heatran-Mega, Emboar-Mega, Scolipede-Mega, Chandelure-Mega, Golurk-Mega, Delphox-Mega, Pyroar-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Malamar-Mega, Barbaracle-Mega, Hawlucha-Mega, Crabominable-Mega, Golisopod-Mega, Falinks-Mega, Glimmora-Mega, Tatsugiri-Curly-Mega, Tatsugiri-Droopy-Mega, Tatsugiri-Stretchy-Mega, Baxcalibur-Mega",
-  "formeAbilities": "Innards Out, Shadow Tag, Parental Bond, Aerilate, Dragonize, Aura Guard, Water Compaction, Piercing Drill, Unseen Fist, Fire Mane, Special Order"
+  "formes": "Venusaur-Mega, Charizard-Mega-Y, Pidgeot-Mega, Clefable-Mega, Starmie-Mega, Feraligatr-Mega, Steelix-Mega, Tyranitar-Mega, Blaziken-Mega, Sableye-Mega, Medicham-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Latias-Mega, Latios-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Garchomp-Mega-Z, Lucario-Mega, Lucario-Mega-Z, Gallade-Mega, Froslass-Mega, Heatran-Mega, Audino-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Greninja-Mega, Meowstic-M-Mega, Malamar-Mega, Hawlucha-Mega, Scovillain-Mega, Tatsugiri-Droopy-Mega, Tatsugiri-Stretchy-Mega, Baxcalibur-Mega",
+  "formeAbilities": "Dragonize, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Spicy Spray"
  },
  "mechanics": {
-  "batch": "champdraft-dev-mechanics-20400",
-  "games": 2000,
+  "batch": "champdraft-dev-mechanics-32400",
+  "games": 5000,
   "species": "",
-  "moves": "Shift Gear",
-  "abilities": "Big Pecks, Curious Medicine, Minus, Liquid Ooze, Magma Armor, Poison Heal, Healer, Flower Veil, Suction Cups, Receiver, Run Away, Ripen, Screen Cleaner, Water Veil, Commander, Hospitality",
+  "moves": "",
+  "abilities": "Curious Medicine, Magma Armor, Symbiosis, Receiver, Costar, Commander",
   "items": "",
   "formes": "",
   "formeAbilities": ""

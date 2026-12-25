@@ -2,7 +2,7 @@
 
 Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
-- **Candidate**: none. `531da8f5` failed gen9doubles uniform: 13 of 40,000, limit 10. The next one comes from `allgens/gen9-next`, which holds the fixes for those games and for the probe games of gen9doubles played on `84911699`.
+- **Candidate**: none. `1b3c9476` failed champdou mechanics (6 of 10,000, limit 3) and gen9doubles mechanics (7 of 20,000, limit 5). The next one comes from `allgens/gen9-next` with `allgens/gen9-mine-c` merged: fixes for those games and for the probe games of champdou played on `1b3c9476`.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
@@ -32,7 +32,7 @@ From the reviews:
 - Emergency Exit at recoil with Eject Button and Pickpocket; Pastel Veil's cure on switching in.
 - A suppressed Opportunist loses the boosts it had collected; its copy skips TryBoost under its own Mist.
 - Clear Amulet against a Coaching, Decorate or Howl that Contrary turns into a drop.
-- Teraform Zero and the AfterTera sort; Mirror Herb after a crash faint.
+- Teraform Zero and the AfterTera sort.
 - Magic Guard returning as the gas ends; two mons down in one tick under gas; the order of speed-tied restarts after a Future Sight KO.
 - White Herb between a turn's switches; choices refused later in a game that already went wrong.
 - Stale names left in comments: `battle.rs` near `white_herb_move_defer`, `item.rs` near the White Herb.
@@ -48,8 +48,8 @@ From games:
 
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
-- A Mimikyu its own confusion hit just downed is still the next move's target until that move's faint line.
 - A Pickup holder at 0 HP after Perish Song.
+- A slower mon's Attract that ends in the Update after a faster mon's Berry prints first. The fix (one Update, mon by mon) was written but left out: it costs time in every Update. Tied mons take the drawn order.
 - Milk Drink beside a swallowed Tatsugiri; a second dancer after a win; a Dancer's target after Armor Tail.
 - Anger Shell before the Berry on a Future Sight hit; Yawn's end in Champions' Trick Room.
 - Encore on a dancer whose recharge was used up, and Instruct on it.

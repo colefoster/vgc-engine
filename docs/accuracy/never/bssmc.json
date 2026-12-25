@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "bssmc-dev-uniform-20400",
-  "games": 2000,
+  "batch": "bssmc-dev-uniform-27400",
+  "games": 5000,
   "species": "",
-  "moves": "Shell Side Arm, Rock Wrecker, Ceaseless Edge, Bitter Malice, Electrify, Fairy Lock, Spirit Shackle, Clangorous Soul, Drum Beating, Shift Gear, Aura Wheel, Lumina Crash, Jet Punch, Twin Beam, Kowtow Cleave",
-  "abilities": "Cud Chew, Hydration, Curious Medicine, Minus, Liquid Ooze, Magma Armor, Poison Heal, Slush Rush, Friend Guard, Flower Veil, Symbiosis, Grass Pelt, Suction Cups, Merciless, Receiver, Run Away, Screen Cleaner, Guard Dog, Hospitality",
+  "moves": "",
+  "abilities": "Curious Medicine, Telepathy, Magma Armor, Healer, Flower Veil, Symbiosis, Receiver, Hospitality",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Raichu-Mega-X, Raichu-Mega-Y, Alakazam-Mega, Victreebel-Mega, Slowbro-Mega, Kangaskhan-Mega, Starmie-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Dragonite-Mega, Meganium-Mega, Feraligatr-Mega, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Manectric-Mega, Sharpedo-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Absol-Mega-Z, Salamence-Mega, Metagross-Mega, Staraptor-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Emboar-Mega, Excadrill-Mega, Audino-Mega, Scolipede-Mega, Scrafty-Mega, Chandelure-Mega, Golurk-Mega, Delphox-Mega, Greninja-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Malamar-Mega, Barbaracle-Mega, Dragalge-Mega, Crabominable-Mega, Golisopod-Mega, Drampa-Mega, Scovillain-Mega, Glimmora-Mega, Baxcalibur-Mega",
-  "formeAbilities": "Innards Out, Parental Bond, Aerilate, Mega Sol, Dragonize, Aura Guard, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Spicy Spray"
+  "formes": "Venusaur-Mega, Blastoise-Mega, Beedrill-Mega, Raichu-Mega-X, Clefable-Mega, Alakazam-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Aerodactyl-Mega, Meganium-Mega, Feraligatr-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Absol-Mega, Absol-Mega-Z, Salamence-Mega, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Emboar-Mega, Excadrill-Mega, Audino-Mega, Scrafty-Mega, Chesnaught-Mega, Delphox-Mega, Floette-Mega, Meowstic-F-Mega, Malamar-Mega, Barbaracle-Mega, Dragalge-Mega, Golisopod-Mega, Falinks-Mega, Scovillain-Mega",
+  "formeAbilities": "Shadow Tag, Parental Bond, Mega Sol, Dragonize, Piercing Drill, Unseen Fist, Fairy Aura, Spicy Spray"
  },
  "mechanics": {
-  "batch": "bssmc-dev-mechanics-20400",
-  "games": 2000,
+  "batch": "bssmc-dev-mechanics-27400",
+  "games": 5000,
   "species": "",
-  "moves": "Volt Tackle, Toxic Thread, Eerie Spell, Flying Press, Clangorous Soul, Shift Gear, Meteor Assault, Salt Cure, Jet Punch",
-  "abilities": "Big Pecks, Immunity, Overcoat, Telepathy, Liquid Ooze, Magma Armor, Poison Heal, Flower Veil, Symbiosis, Grass Pelt, Suction Cups, Harvest, Skill Link, Vital Spirit, Receiver, Run Away, Hospitality",
+  "moves": "Forest's Curse",
+  "abilities": "Big Pecks, Curious Medicine, Telepathy, Minus, Liquid Ooze, Magma Armor, Receiver",
   "items": "",
   "formes": "",
-  "formeAbilities": "Piercing Drill, Unseen Fist"
+  "formeAbilities": ""
  }
 }

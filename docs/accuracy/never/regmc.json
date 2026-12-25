@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "regmc-dev-uniform-15400",
-  "games": 2000,
+  "batch": "regmc-dev-uniform-22400",
+  "games": 5000,
   "species": "",
-  "moves": "Night Daze, Fiery Dance, Sparkling Aria, Baneful Bunker, Clanging Scales, Meteor Assault, Kowtow Cleave",
-  "abilities": "Big Pecks, Early Bird, Magma Armor, Poison Heal, Slush Rush, Symbiosis, Suction Cups, Harvest, Run Away, Ripen",
+  "moves": "Water Spout, Rock Wrecker",
+  "abilities": "Poison Heal, Suction Cups",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-X, Charizard-Mega-Y, Pidgeot-Mega, Raichu-Mega-X, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Kangaskhan-Mega, Starmie-Mega, Pinsir-Mega, Aerodactyl-Mega, Dragonite-Mega, Ampharos-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Blaziken-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Camerupt-Mega, Altaria-Mega, Chimecho-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Garchomp-Mega-Z, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Emboar-Mega, Excadrill-Mega, Audino-Mega, Scolipede-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Chesnaught-Mega, Delphox-Mega, Greninja-Mega, Pyroar-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Barbaracle-Mega, Crabominable-Mega, Drampa-Mega, Falinks-Mega, Scovillain-Mega, Glimmora-Mega, Baxcalibur-Mega",
-  "formeAbilities": "Parental Bond, Aerilate, Aura Guard, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Spicy Spray"
+  "formes": "Blastoise-Mega, Pidgeot-Mega, Raichu-Mega-X, Alakazam-Mega, Victreebel-Mega, Kangaskhan-Mega, Pinsir-Mega, Aerodactyl-Mega, Meganium-Mega, Feraligatr-Mega, Ampharos-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Mawile-Mega, Aggron-Mega, Camerupt-Mega, Banette-Mega, Absol-Mega, Absol-Mega-Z, Metagross-Mega, Garchomp-Mega, Garchomp-Mega-Z, Abomasnow-Mega, Scolipede-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Pyroar-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Crabominable-Mega, Drampa-Mega, Falinks-Mega, Baxcalibur-Mega",
+  "formeAbilities": "Innards Out, Parental Bond, Aerilate, Dragonize, Piercing Drill, Eelevate, Unseen Fist, Fire Mane"
  },
  "mechanics": {
-  "batch": "regmc-dev-mechanics-15400",
-  "games": 2000,
+  "batch": "regmc-dev-mechanics-22400",
+  "games": 5000,
   "species": "",
-  "moves": "Toxic Thread, Axe Kick, Bitter Malice, Forest's Curse, Grav Apple, Aqua Step, Jaw Lock",
-  "abilities": "Tangled Feet, Big Pecks, Early Bird, Hydration, Poison Heal, Suction Cups, Harvest, Merciless, Run Away, Ripen",
+  "moves": "",
+  "abilities": "Magma Armor",
   "items": "",
   "formes": "",
-  "formeAbilities": "Piercing Drill"
+  "formeAbilities": ""
  }
 }
