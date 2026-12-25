@@ -182,6 +182,7 @@ pub(crate) mod rf {
     pub const FIRE: u8 = 34;
     /// A side condition's own handler; its position is the side.
     pub const SIDE: u8 = 35;
+    pub const LOCK: u8 = 36;
 }
 
 /// `ps-rng` only, transient: the residual's per-mon handlers in the order
@@ -953,6 +954,9 @@ pub struct Battle {
     /// so does this one (sim/battle-actions.ts useMoveInner). Bit 4: the Round running now does.
     #[serde(default)]
     pub(crate) chain_ignores: u8,
+    /// The locked moves whose residual ran ahead of a Micle Berry's, as `side * 2 + slot` bits.
+    #[serde(skip)]
+    locks_ticked: u8,
     /// Type of the running Pledge if it is a combined one, else 0.
     #[serde(skip)]
     pub(crate) pledge_combo: u8,
@@ -1783,6 +1787,7 @@ impl Battle {
             round_chain: [[false; 2]; 2],
             pledge_chain: [[0; 2]; 2],
             chain_ignores: 0,
+            locks_ticked: 0,
             pledge_combo: 0,
             encore_requeue: None,
             #[cfg(feature = "ps-rng")]
@@ -6911,7 +6916,7 @@ impl Battle {
                     if m.semi_invuln != 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if recharge_at == vols.len { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if m.lockin_turns > 0 && !m.volatiles.has(V::Uproar) && !m.volatiles.has(V::Rollout) {
-                        push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
+                        push(&mut h, (NONE, 0, spe, 2), rf::LOCK, pos, false);
                     }
                     // The released two-turn move's `twoturnmove` volatile
                     // (duration 2) only expires at this residual
@@ -18335,31 +18340,39 @@ impl Battle {
     /// check and `trueDuration--`. No order of its own, so after every other
     /// handler (sim/battle.ts fieldEvent).
     fn locked_move_residual(&mut self) {
+        // Those a Micle Berry came behind had theirs.
+        let ticked = std::mem::take(&mut self.locks_ticked);
         let locked = |sd: &Side| sd.active.iter().any(|&i| sd.team.get(i as usize).is_some_and(|a| a.lockin_turns != 0));
         if !locked(&self.p1) && !locked(&self.p2) {
             return;
         }
         let (order, k) = self.actives_by_speed();
         for &(side, slot) in &order[..k] {
-            let Some(a) = self.side(side).active_mon(slot as usize) else { continue };
-            if a.lockin_turns == 0
-                || a.volatiles.has(crate::pokemon::VolatileKind::Uproar)
-                || a.volatiles.has(crate::pokemon::VolatileKind::Rollout)
-                || !a.is_alive()
-            {
-                continue;
+            if ticked & (1 << (side as u8 * 2 + slot.min(1))) == 0 {
+                self.locked_move_tick(side, slot);
             }
-            let asleep = a.status == Status::Sleep;
-            if a.lockin_turns == 1 {
-                self.end_locked_move(side, slot);
-            } else if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
-                a.lockin_turns -= 1;
-                a.lockin_true = a.lockin_true.saturating_sub(1);
-                if asleep {
-                    a.lockin_turns = 0;
-                    a.lockin_move_slot = 255;
-                    a.release_borrowed_slot();
-                }
+        }
+    }
+
+    fn locked_move_tick(&mut self, side: SideRef, slot: u8) {
+        let Some(a) = self.side(side).active_mon(slot as usize) else { return };
+        if a.lockin_turns == 0
+            || a.volatiles.has(crate::pokemon::VolatileKind::Uproar)
+            || a.volatiles.has(crate::pokemon::VolatileKind::Rollout)
+            || !a.is_alive()
+        {
+            return;
+        }
+        let asleep = a.status == Status::Sleep;
+        if a.lockin_turns == 1 {
+            self.end_locked_move(side, slot);
+        } else if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.lockin_turns -= 1;
+            a.lockin_true = a.lockin_true.saturating_sub(1);
+            if asleep {
+                a.lockin_turns = 0;
+                a.lockin_move_slot = 255;
+                a.release_borrowed_slot();
             }
         }
     }
@@ -29965,6 +29978,22 @@ impl Battle {
             }
         }
         if g > 0 {
+            // An Outrage that runs out has no order either: the faster mon's comes first
+            // (data/conditions.ts lockedmove, data/items.ts micleberry).
+            let locked = |m: &Pokemon| m.lockin_turns != 0;
+            if self.p1.any_active(locked) || self.p2.any_active(locked) {
+                let (group, g) = self.res_group(&[rf::LOCK, rf::MICLE]);
+                let last = group[..g].iter().rposition(|&(fam, s, sl)| {
+                    fam == rf::MICLE && self.side(s).active_mon(sl as usize).is_some_and(|m| m.item_id == data::item_id::MICLEBERRY)
+                });
+                for &(fam, side, slot) in &group[..last.unwrap_or(0)] {
+                    if fam == rf::LOCK {
+                        self.p_res(255, 2, Some((side, slot)));
+                        self.locked_move_tick(side, slot);
+                        self.locks_ticked |= 1 << (side as u8 * 2 + slot.min(1));
+                    }
+                }
+            }
             let (order, k) = self.res_order(rf::MICLE);
             for &(side, slot) in &order[..k] {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::MICLEBERRY || m.micle_next_move) {
