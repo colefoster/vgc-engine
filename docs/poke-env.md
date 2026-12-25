@@ -97,9 +97,9 @@ For several environments in processes of their own (Stable-Baselines3's `Subproc
 - **No timer.** Nobody loses for being slow.
 - **Some mistakes raise `ValueError`** where a server would leave you waiting: a missing team, an unknown Pokémon, two players with different formats. Build new players after one.
 - **Other mistakes still wait forever, as on a server.** Look at the log: poke-env only logs an exception in your `choose_move`, or a misspelled move or Tera type in a team. An opponent you didn't pass to `connect` never answers either.
-- **`default` in doubles.** When a player sends `/choose default` for a move that needs a target, Showdown and vgc-engine can pick different targets from the same seed. poke-env does this after many refused choices, so such a battle is still a fair one but not the same one.
+- **`default` in doubles.** When a player sends `/choose default` for a move that needs a target, Showdown and vgc-engine can pick different targets from the same seed. `SimpleHeuristicsPlayer` and `MaxBasePowerPlayer` sometimes send it for one Pokémon, and poke-env sends it after many refused choices. Such a battle is not the same one as on a server.
 
-[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. Of 920 battles in six formats, 888 were the same from start to end (24 December 2026). Of the other 32, 24 followed a `default`, six had a different move name in one Zacian set's request, and two showed small engine differences.
+[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. Of 920 battles in six formats, 888 were the same from start to end (24 December 2026). Of the other 32, 24 followed a `default`, six had a different move name in one Zacian set's request, one had an extra `-hint` line, and one had different damage two turns after a Relic Song (286 HP left instead of 283).
 
 ## Speed
 
