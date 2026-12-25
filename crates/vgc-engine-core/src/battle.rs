@@ -11378,7 +11378,8 @@ self.trigger_emergency_exits();
                 None
             };
             if let Some(h) = held {
-                asked_again |= (0..n_deferred).any(|i| !consumed[i] && deferred[i].0 == h);
+                // (A log being kept asks even while that second pick isn't known yet.)
+                asked_again |= self.plog() || (0..n_deferred).any(|i| !consumed[i] && deferred[i].0 == h);
             }
             let held = held.filter(|_| asked_again);
             let second_first = pair && {
