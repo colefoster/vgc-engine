@@ -1614,7 +1614,7 @@ fn retaliation_berry(
         && battle.hit_category(attacker_side, attacker_slot, move_id) == wanted
         && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a))
     {
-        battle.ps_try_eat_ties(side);
+        battle.ps_try_eat_ties(side, slot);
     }
     if battle.hit_category(attacker_side, attacker_slot, move_id) != wanted
         || !can_eat_berry(battle, side, item_id)
@@ -1734,7 +1734,7 @@ pub(crate) fn maranga_berry_future(battle: &mut Battle, side: SideRef, slot: u8)
 fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16, stat: u8) {
     #[cfg(feature = "ps-rng")]
     if battle.rng_mut().is_ps() && battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id) {
-        battle.ps_try_eat_ties(side);
+        battle.ps_try_eat_ties(side, slot);
     }
     if !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
         || !can_eat_berry(battle, side, item_id)
@@ -1784,7 +1784,7 @@ pub(crate) fn eat_custap(battle: &mut Battle, side: SideRef, slot: u8, move_id: 
             m.is_alive() && m.effective_item_id() == item_id && in_a_pinch(m) && !(status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
         })
     {
-        battle.ps_try_eat_ties(side);
+        battle.ps_try_eat_ties(side, slot);
     }
     if !battle.side(side).active_mon(slot as usize).is_some_and(|m| {
         m.is_alive()

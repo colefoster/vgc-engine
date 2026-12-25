@@ -569,26 +569,33 @@ impl Battle {
                     let _ = self.rng.ps_random_range("shuffle", i, n);
                 }
                 if hungry {
-                    self.ps_try_eat_ties(side);
+                    self.ps_try_eat_ties(side, slot as u8);
                 }
             }
         }
     }
 
-    /// eatItem's runEvent('TryEatItem') for a mon on `side`: two foes' Unnerve or As One
-    /// (onFoeTryEatItem) at one Speed shuffle (sim/pokemon.ts eatItem, data/abilities.ts
-    /// unnerve).
+    /// eatItem's runEvent('TryEatItem'): two foes' Unnerve or As One (onFoeTryEatItem) and the
+    /// eater's own Berserk or Anger Shell (onTryEatItem) shuffle at one Speed (sim/pokemon.ts
+    /// eatItem, data/abilities.ts unnerve, berserk).
     #[track_caller]
-    pub(crate) fn ps_try_eat_ties(&mut self, side: SideRef) {
+    pub(crate) fn ps_try_eat_ties(&mut self, side: SideRef, slot: u8) {
+        if self.format().active_count() < 2 && !self.side(side).active_mon(slot as usize).is_some_and(|m| gates_own_berry(crate::ability::current_ability(m))) {
+            return;
+        }
+        let (mut keys, mut n) = ([0i64; 3], 0);
         let foe = side.opposing();
-        let speed = |b: &Self, slot: usize| {
-            b.side(foe)
-                .active_mon(slot)
-                .filter(|m| m.current_hp > 0 && crate::ability::unnerves(crate::ability::current_ability(m)))
-                .and_then(|_| b.ps_speed(foe, slot))
+        let asks = |b: &Self, s: SideRef, sl: usize, f: fn(u16) -> bool| {
+            b.side(s).active_mon(sl).filter(|m| m.current_hp > 0 && f(crate::ability::current_ability(m))).and_then(|_| b.ps_speed(s, sl))
         };
-        if self.format().active_count() > 1 && speed(self, 0).is_some_and(|s| speed(self, 1) == Some(s)) {
-            let _ = self.rng.ps_random_range("shuffle", 0, 2);
+        let own = asks(self, side, slot as usize, gates_own_berry);
+        for k in [own, asks(self, foe, 0, crate::ability::unnerves), asks(self, foe, 1, crate::ability::unnerves)].into_iter().flatten() {
+            keys[n] = k;
+            n += 1;
+        }
+        if n > 1 {
+            keys[..n].sort_unstable_by(|a, b| b.cmp(a));
+            let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
         }
     }
 
@@ -622,6 +629,11 @@ impl Battle {
         self.ps_hit_step_ties(atk, user, Some(target), "shuffle");
         self.ps_hit_step_ties(def, target, Some(user), "shuffle");
     }
+}
+
+/// Berserk and Anger Shell have an onTryEatItem of their own (data/abilities.ts).
+fn gates_own_berry(ability: u16) -> bool {
+    matches!(ability, data::ability_id::BERSERK | data::ability_id::ANGERSHELL)
 }
 
 /// Whether getDamage runs ModifyAtk (else ModifySpA) and ModifyDef (else
