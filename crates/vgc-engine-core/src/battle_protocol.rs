@@ -579,6 +579,16 @@ impl Battle {
         }
     }
 
+    /// A hit whose Damage event left 0: the line, without hurtThisTurn (sim/battle.ts spreadDamage).
+    pub(crate) fn p_zero_damage(&mut self, side: SideRef, slot: u8) {
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.gluttony_off = false;
+        }
+        if self.plog() {
+            self.p_damage_cold(side, slot, "");
+        }
+    }
+
     /// `|-damage|`, queueing a faint when the HP hit 0 (PS `damage` ->
     /// `faintQueue`, sim/battle.ts:2108-2142).
     #[inline(always)]

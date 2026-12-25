@@ -21324,7 +21324,7 @@ impl Battle {
         if disguised {
             // disguise onDamage returns 0: the `-damage` still prints.
             self.p_shield_forme_line(ctx.tside, ctx.tslot);
-            self.p_damage(ctx.tside, ctx.tslot, "");
+            self.p_zero_damage(ctx.tside, ctx.tslot);
         }
 
         let at_other = (ctx.tside, ctx.tslot) != (ctx.actor_side, ctx.actor_slot);
@@ -21376,7 +21376,11 @@ impl Battle {
                 move_type: if ctx.move_id == data::move_id::STRUGGLE || crate::item::is_fixed_damage_move(ctx.move_id) { 254 } else { move_type },
             });
             // spreadDamage's `-damage` (sim/battle.ts:2153-2154).
-            self.p_damage(ctx.tside, ctx.tslot, "");
+            if effective_dmg == 0 {
+                self.p_zero_damage(ctx.tside, ctx.tslot);
+            } else {
+                self.p_damage(ctx.tside, ctx.tslot, "");
+            }
             hp_lost = res.damage_dealt;
             ctx.any_damage_dealt = ctx.any_damage_dealt.saturating_add(res.damage_dealt);
             // A hit Endure held to 0 still reports 0, a number: the move succeeded
@@ -30168,7 +30172,7 @@ impl Battle {
             }
             if disguised {
                 pmon!(self, "-activate", tside, tslot, "|ability: Disguise");
-                self.p_damage(tside, tslot, "");
+                self.p_zero_damage(tside, tslot);
                 // 0 damage runs DamagingHit too (sim/battle-actions.ts spreadMoveHit).
                 self.multihit_now = true;
                 self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, 0, 0, 0);
