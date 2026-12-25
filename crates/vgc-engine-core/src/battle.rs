@@ -33010,6 +33010,10 @@ impl Battle {
                 self.sync_status_dot_bit(actor_side, actor_slot);
                 self.sync_status_dot_bit(actor_side, partner_slot as u8);
                 self.ally_switch_pending = Some(actor_side);
+                // AfterMove is the user's, wherever it stands now.
+                if let Some(u) = self.after_move_user.as_mut().filter(|u| (u.0, u.1) == (actor_side, actor_slot)) {
+                    u.1 = partner_slot as u8;
+                }
                 // swapPosition's Swap events, the partner first (sim/battle.ts:1621-1622).
                 self.healing_wish_swap(actor_side, actor_slot);
                 self.healing_wish_swap(actor_side, partner_slot as u8);
