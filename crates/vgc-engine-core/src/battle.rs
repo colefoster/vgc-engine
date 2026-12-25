@@ -22269,7 +22269,7 @@ impl Battle {
                 let powder_immune = {
                     // runStatusImmunity('powder') reads the live typing (sim/pokemon.ts).
                     let (types, nt) = attacker.effective_types();
-                    let grass_attacker = self.grass_before_protean.unwrap_or(types[..nt as usize].contains(&4));
+                    let grass_attacker = attacker.added_type == 4 || self.grass_before_protean.unwrap_or(types[..nt as usize].contains(&4));
                     grass_attacker
                         || attacker.item_id == data::item_id::SAFETYGOGGLES
                         || attacker.effective_ability_id() == data::ability_id::OVERCOAT
