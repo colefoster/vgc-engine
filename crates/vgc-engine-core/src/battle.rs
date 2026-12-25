@@ -680,6 +680,10 @@ pub struct Battle {
     /// queued behind a second replacement request ([`Battle::replacement_request_left`]).
     #[serde(default)]
     run_switch_waiting: u8,
+    /// The next queued action is a Round or After You's target, which prioritizeAction put ahead
+    /// of a mid-turn switch's runSwitch. Set just before each [`Battle::apply_self_switches`].
+    #[serde(skip)]
+    next_goes_first: bool,
     /// Revival Blessing was the turn's last move: a mon it revives in an active slot
     /// comes back after the residual ([`Battle::run_waiting_revives`]).
     #[serde(default)]
@@ -1607,6 +1611,7 @@ impl Battle {
             unnerve_unstarted: 0,
             hazards_pending: 0,
             run_switch_waiting: 0,
+            next_goes_first: false,
             revive_waits: false,
             revive_waiting: 0,
             status_sure_hit: false,
@@ -5154,7 +5159,10 @@ impl Battle {
                     if ran && self.rng.is_ps() {
                         self.ps_post_action_update();
                     }
-                    if self.decision_phases { self.apply_self_switches(p1, p2); }
+                    if self.decision_phases {
+                    self.next_goes_first = self.next_action_prioritized(&order, idx);
+                    self.apply_self_switches(p1, p2);
+                }
                     if ran {
                         self.after_move_action(&mut order, idx);
                     }
@@ -11601,15 +11609,30 @@ impl Battle {
         self.p_mid_turn_sync();
         // No flagged mon: the sweep below would only refresh the field cache.
         let flagged = |m: &Pokemon| m.pending_self_switch();
-        if !self.p1.any_active(flagged) && !self.p2.any_active(flagged) {
+        let goes_first = std::mem::take(&mut self.next_goes_first);
+        if !self.p1.any_active(flagged) && !self.p2.any_active(flagged)
+            && (self.run_switch_waiting == 0 || goes_first || self.p1.is_defeated() || self.p2.is_defeated())
+        {
             self.sync_weather_terrain_cache();
             return;
         }
-        self.run_self_switches(p1_choices, p2_choices);
+        self.run_self_switches(p1_choices, p2_choices, goes_first);
+    }
+
+    /// prioritizeAction gives a Round or After You's target order 3 (sim/battle-queue.ts), so
+    /// it runs before the runSwitch (order 101) of a mon that comes in now.
+    /// <https://bulbapedia.bulbagarden.net/wiki/Round_(move)>
+    fn next_action_prioritized(&self, order: &ActionOrder, idx: usize) -> bool {
+        self.turn_keys.bias.iter().flatten().any(|&b| b < 0)
+            && order.as_slice().get(idx + 1..).into_iter().flatten().find(|a| {
+                let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
+                !self.replaced_mid_turn[si][sl] && !self.pursuit_consumed[si][sl]
+                    && self.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.is_alive())
+            }).is_some_and(|a| self.turn_keys.bias[a.side as usize][(a.actor_slot as usize).min(1)] < 0)
     }
 
     #[inline(never)]
-    fn run_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
+    fn run_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice], goes_first: bool) {
         #[cfg(feature = "ps-rng")]
         let mut ps_committed = false;
         // Both sides switching: the switch actions sort by Speed (sim/battle-queue.ts
@@ -11945,6 +11968,10 @@ impl Battle {
             }
             let unstarted = switched_slots[..n_switched].iter().fold(0u8, |b, &sl| b | 1 << (side as u8 * 2 + sl.min(1)));
             self.self_switch_update(std::mem::take(&mut update_due), unstarted);
+            if goes_first {
+                self.run_switch_waiting |= unstarted;
+                continue;
+            }
             // The batched runSwitch: speedSort(allActive), the switch-ins,
             // then its Update (sim/battle-actions.ts:171-189).
             #[cfg(feature = "ps-rng")]
@@ -11971,7 +11998,9 @@ impl Battle {
         }
         let unstarted = entered[..n_entered].iter().fold(0u8, |b, &(sd, sl)| b | 1 << (sd as u8 * 2 + sl.min(1)));
         self.self_switch_update(update_due, unstarted);
-        if n_entered > 0 {
+        if goes_first {
+            self.run_switch_waiting |= unstarted;
+        } else if n_entered > 0 {
             // SwitchIn handlers of equal priority run in Speed order
             // (speedOrder, sim/battle-actions.ts runSwitch); abilities (0)
             // before the items' negative onSwitchInPriority.
@@ -12041,6 +12070,7 @@ impl Battle {
             // runAction ends in a switch request too (data/items.ts ejectpack onAnySwitchIn).
             let ejected = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
             if self.switch_in_emergency_exit(&ins[..n_ins]) || asked_again || self.p1.any_active(ejected) || self.p2.any_active(ejected) {
+                self.next_goes_first = goes_first;
                 self.apply_self_switches(p1_choices, p2_choices);
             }
         }
