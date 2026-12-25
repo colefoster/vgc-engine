@@ -2610,7 +2610,9 @@ impl Battle {
             .side(side)
             .active_mon(slot as usize)
             .map(|m| m.effective_item_id() == data::item_id::UTILITYUMBRELLA)
-            .unwrap_or(false);
+            .unwrap_or(false)
+            // A flung one is held until the next Update (data/moves.ts fling).
+            || self.fling_pending == Some((side, slot, data::item_id::UTILITYUMBRELLA));
         if holder_umbrella
             && matches!(base, crate::weather::Weather::Sun | crate::weather::Weather::Rain)
         {
@@ -10530,10 +10532,13 @@ self.trigger_emergency_exits();
                 // storedStats (sim/pokemon.ts clearVolatile, setSpecies), so
                 // Speed Swap / Guard Split's stat exchange ends on switch-out.
                 outgoing.change_forme(outgoing.species_id, true);
-                // clearVolatile's setSpecies(baseSpecies): Castform's weather forme goes.
-                if outgoing.species().slug.starts_with("castform") {
-                    if let Some(id) = data::SPECIES.iter().position(|sp| sp.slug == "castform") {
-                        outgoing.change_forme(id as u16, true);
+                // clearVolatile's setSpecies(baseSpecies): Castform's and Cherrim's
+                // weather forme goes.
+                for base in ["castform", "cherrim"] {
+                    if outgoing.species().slug.starts_with(base) {
+                        if let Some(id) = data::SPECIES.iter().position(|sp| sp.slug == base) {
+                            outgoing.change_forme(id as u16, true);
+                        }
                     }
                 }
             }
@@ -11082,6 +11087,28 @@ self.trigger_emergency_exits();
             }
             // protosynthesis onWeatherChange (data/abilities.ts), in the same event:
             // Air Lock's and Cloud Nine's onStart / onEnd reach it too.
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_id == data::ability_id::PROTOSYNTHESIS) {
+                crate::ability::refresh_paradox_booster(self, side, slot);
+            }
+        }
+    }
+
+    /// Utility Umbrella's onEnd: WeatherChange on the mon that just lost it, or
+    /// switches out with it, in sun or rain (data/items.ts utilityumbrella).
+    #[inline(always)]
+    pub(crate) fn umbrella_end(&mut self, side: SideRef, slot: u8, item: u16) {
+        if item == data::item_id::UTILITYUMBRELLA {
+            self.umbrella_weather_change(side, slot);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn umbrella_weather_change(&mut self, side: SideRef, slot: u8) {
+        // singleEvent('End') asks ignoringItem (sim/battle.ts singleEvent).
+        if matches!(self.effective_weather(), crate::weather::Weather::Sun | crate::weather::Weather::Rain) && !self.ignores_items(side, slot) {
+            self.refresh_forecast(side, slot);
+            self.refresh_flower_gift(side, slot);
             if self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_id == data::ability_id::PROTOSYNTHESIS) {
                 crate::ability::refresh_paradox_booster(self, side, slot);
             }
@@ -17645,6 +17672,7 @@ self.trigger_emergency_exits();
                 self.ps_fling_update_tie = self.side(side).active_mon(slot as usize)
                     .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract));
             }
+            self.umbrella_end(side, slot, item);
             if item == u16::MAX {
                 // The item went first (a seed the hit's terrain used): getItem()
                 // is the empty item (data/moves.ts fling condition onUpdate).
@@ -19395,6 +19423,7 @@ self.trigger_emergency_exits();
         let can_knock = user_up && !self.sticky_hold_blocks(side, slot, user_side, user_slot)
             && self.item_for((side, slot), (side, slot)).is_some();
         if can_knock {
+            let item = self.side(side).active_mon(slot as usize).map_or(u16::MAX, |t| t.item_id);
             if let Some(t) = self.side_mut(side).active_mon_mut(slot as usize) {
                 let had_item = t.item_id != u16::MAX;
                 t.item_id = u16::MAX;
@@ -19406,6 +19435,7 @@ self.trigger_emergency_exits();
                     t.unburden_active = true;
                 }
             }
+            self.umbrella_end(side, slot, item);
         }
     }
 
@@ -19482,6 +19512,7 @@ self.trigger_emergency_exits();
                 t.unburden_active = true;
             }
         }
+        self.umbrella_end(ctx.tside, ctx.tslot, item);
         if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
             a.gain_item(item);
         }
@@ -21295,6 +21326,7 @@ self.trigger_emergency_exits();
                 s.unburden_active = true;
             }
         }
+        self.umbrella_end(source_side, source_slot, item);
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             t.gain_item(item);
         }
@@ -26400,6 +26432,16 @@ self.trigger_emergency_exits();
         };
         if !ok {
             return false;
+        }
+        // An umbrella's onEnd runs as it is taken, the target's first.
+        for (s, sl, item) in [(b_side, b_slot, b_item), (a_side, a_slot, a_item)] {
+            if item == data::item_id::UTILITYUMBRELLA {
+                if let Some(m) = self.side_mut(s).active_mon_mut(sl as usize) {
+                    m.item_id = u16::MAX;
+                    m.sync_item();
+                }
+                self.umbrella_weather_change(s, sl);
+            }
         }
         // Both items leave through takeItem, whose TakeItem event latches Unburden
         // (sim/pokemon.ts takeItem, data/abilities.ts unburden): it doubles Speed

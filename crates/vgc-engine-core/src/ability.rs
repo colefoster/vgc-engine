@@ -1845,6 +1845,16 @@ pub fn on_switch_out(battle: &mut Battle, side: SideRef, slot: u8) {
     };
     // The ability's End on switch-out (sim/battle-actions.ts:103).
     battle.p_ability_end_lines(side, slot, false);
+    // Then its umbrella's End, which starts the Protosynthesis just ended over.
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.item_id == data::item_id::UTILITYUMBRELLA) {
+        if ability_id == data::ability_id::PROTOSYNTHESIS {
+            if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                m.boosted_stat = 255;
+                m.booster_locked = false;
+            }
+        }
+        battle.umbrella_weather_change(side, slot);
+    }
     if ability_id == data::ability_id::REGENERATOR {
         let mut healed = false;
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
@@ -2465,6 +2475,7 @@ pub(crate) fn magician_steal(
                         tm.unburden_active = true;
                     }
                 }
+                battle.umbrella_end(target_side, target_slot, item);
                 if let Some(am) =
                     battle.side_mut(attacker_side).active_mon_mut(attacker_slot as usize)
                 {
@@ -3829,6 +3840,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                     p.unburden_active = true;
                 }
             }
+            battle.umbrella_end(side, partner_slot, partner_item);
             // symbiosis's singleEvent('TakeItem', myItem, ..., pokemon): the item's
             // onTakeItem against the recipient (a Mega Stone can't go to its own
             // species); the donor keeps it then.
