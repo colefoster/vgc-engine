@@ -807,10 +807,9 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
             continue;
         }
         on_start(battle, s, sl);
-        if ab == A::GLUTTONY {
-            if let Some(m) = battle.side_mut(s).active_mon_mut(sl as usize) {
-                m.gluttony_off = true;
-            }
+        // (Or the one a Trace just copied.)
+        if let Some(m) = battle.side_mut(s).active_mon_mut(sl as usize).filter(|m| current_ability(m) == A::GLUTTONY) {
+            m.gluttony_off = true;
         }
     }
     battle.faints_to_come = 0;
