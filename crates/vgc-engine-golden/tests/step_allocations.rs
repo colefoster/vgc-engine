@@ -64,9 +64,10 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static ALLOCATOR: Counting = Counting;
 
-const MOVES: [u16; 14] = [
+const MOVES: [u16; 19] = [
     M::DEFOG, M::HOWL, M::SHELLSIDEARM, M::TERABLAST, M::IVYCUDGEL, M::LIFEDEW, M::FISSURE, M::SUBSTITUTE, M::THUNDERWAVE, M::GROWL,
     M::EARTHQUAKE, M::PSYCHICTERRAIN, M::REFLECT, M::SPIKES,
+    M::REVIVALBLESSING, M::COURTCHANGE, M::TRANSFORM, M::DOODLE, M::CONVERSION2,
 ];
 const ABILITIES: [u16; 8] = [A::ARMORTAIL, A::MIMICRY, A::PRANKSTER, A::PICKPOCKET, A::GOODASGOLD, A::STORMDRAIN, A::OPPORTUNIST, A::MAGICBOUNCE];
 
@@ -83,8 +84,8 @@ fn games(seed_of: impl Fn(u64) -> Rng) {
         let mut picker = Rng::new(seed ^ 0xA5A5);
         if i % 2 == 0 {
             for m in a.iter_mut().chain(b.iter_mut()) {
-                m.moves[0] = MOVES[picker.range(14) as usize];
-                m.moves[1] = MOVES[picker.range(14) as usize];
+                m.moves[0] = MOVES[picker.range(MOVES.len() as u32) as usize];
+                m.moves[1] = MOVES[picker.range(MOVES.len() as u32) as usize];
                 if picker.range(2) == 0 {
                     m.ability_id = ABILITIES[picker.range(8) as usize];
                     m.sync_ability();
