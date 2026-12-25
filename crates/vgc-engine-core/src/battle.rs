@@ -737,6 +737,10 @@ pub struct Battle {
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
+    /// useMove's own result for the last status move: a caller's is not the called move's
+    /// (`moveDidSomething`, sim/battle-actions.ts runMove).
+    #[serde(skip)]
+    status_did: bool,
     /// The mons behind a fainting Neutralizing Gas in the faint queue, one bit each (`side * 2 + slot`).
     #[serde(skip)]
     pub(crate) faints_to_come: u8,
@@ -1582,6 +1586,7 @@ impl Battle {
             double_shock_hit: false,
             ps_fling_update_tie: false,
             called_ran: false,
+            status_did: false,
             faints_to_come: 0,
             called_result: None,
             pending_disguise_bust: None,
@@ -13398,6 +13403,7 @@ self.trigger_emergency_exits();
             );
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
+            self.status_did = r == crate::pokemon::MoveResult::Succeeded;
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
             self.status_quick_guarded = false;
@@ -17002,11 +17008,11 @@ self.trigger_emergency_exits();
         }
         // battle.activeMove is the called move after Copycat, Metronome or Sleep
         // Talk (sim/battle-actions.ts runMove).
-        let move_id = match move_id {
-            data::move_id::COPYCAT | data::move_id::METRONOME | data::move_id::SLEEPTALK | data::move_id::MEFIRST if self.last_move_any != u16::MAX => self.last_move_any,
-            id => id,
+        let (move_id, did) = match move_id {
+            data::move_id::COPYCAT | data::move_id::METRONOME | data::move_id::SLEEPTALK | data::move_id::MEFIRST if self.last_move_any != u16::MAX => (self.last_move_any, self.status_did),
+            id => (id, user.move_this_turn_result == crate::pokemon::MoveResult::Succeeded),
         };
-        if !self.moves()[move_id as usize].is_dance || user.move_this_turn_result != crate::pokemon::MoveResult::Succeeded {
+        if !self.moves()[move_id as usize].is_dance || !did {
             return;
         }
         let n = self.format().active_count();
