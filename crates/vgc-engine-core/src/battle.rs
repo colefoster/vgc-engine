@@ -23196,6 +23196,12 @@ impl Battle {
             // A Substitute that took the hit nulled its target: no handlers.
             let Some((ts, tsl, false, ..)) = self.after_secondary_pending[i as usize] else { continue };
             let Some(m) = self.side(ts).active_mon(tsl as usize) else { continue };
+            // With its attacker down as well, a felled target's handlers aren't looked for (sim/battle.ts findEventHandlers).
+            if m.current_hp == 0
+                && self.after_move_user.is_some_and(|(us, usl, _)| !self.side(us).active_mon(usl as usize).is_some_and(|u| u.is_alive()))
+            {
+                continue;
+            }
             // A target with none of the handlers below adds nothing: skip its Speed.
             let frz = m.status == Status::Freeze;
             // A felled target's faintMessages gave it back its own ability (sim/pokemon.ts clearVolatile).
