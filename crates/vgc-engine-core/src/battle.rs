@@ -805,6 +805,12 @@ pub struct Battle {
     /// data/moves.ts healingwish slot condition: `[side][slot]`.
     #[serde(default)]
     healing_wish: [[bool; 2]; 2],
+    /// Wishes and Lunar Dances a Swap event has reached: from then on Showdown's SwitchIn event
+    /// passes them over (runEvent writes its target into the slot condition's state, and
+    /// fieldEvent looks for that state among the target's volatiles). Bits side * 2 + slot,
+    /// Lunar Dance's 4 higher; 8 higher, a Lunar Dance waits that came before the wish.
+    #[serde(default)]
+    wish_swapped: u16,
     /// Lunar Dance's slot condition (data/moves.ts lunardance).
     #[serde(default)]
     pub(crate) lunar_dance: [[bool; 2]; 2],
@@ -1650,6 +1656,7 @@ impl Battle {
             last_move_before: u16::MAX,
             fling_pending: None,
             healing_wish: [[false; 2]; 2],
+            wish_swapped: 0,
             lunar_dance: [[false; 2]; 2],
             multi_targeted_defenders: 0,
             spread_unhit: 0,
@@ -11051,40 +11058,45 @@ impl Battle {
 
     /// data/moves.ts healingwish condition onSwitchIn / onSwap: the slot's wish waits
     /// for a mon that needs it.
-    fn healing_wish_swap(&mut self, side: SideRef, slot: u8) {
-        if self.healing_wish[side as usize][(slot as usize).min(1)]
-            && self.side(side).active_mon(slot as usize)
-                .is_some_and(|m| m.is_alive() && (m.current_hp < m.stats.hp || !matches!(m.status, Status::None)))
-        {
-            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-                m.current_hp = m.stats.hp;
-                m.status = Status::None;
-            }
-            self.healing_wish[side as usize][(slot as usize).min(1)] = false;
-            self.sync_status_dot_bit(side, slot);
-            self.p_heal(side, slot, "|[from] move: Healing Wish");
+    fn healing_wish_swap(&mut self, side: SideRef, slot: u8, swap: bool) {
+        let (si, sl) = (side as usize, (slot as usize).min(1));
+        let (wish, dance) = (self.healing_wish[si][sl], self.lunar_dance[si][sl]);
+        if !wish && !dance || !self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) {
+            return;
         }
-        // lunardance's condition: missing PP counts too, and comes back.
-        if self.lunar_dance[side as usize][(slot as usize).min(1)]
-            && self.side(side).active_mon(slot as usize).is_some_and(|m| {
-                m.is_alive()
-                    && (m.current_hp < m.stats.hp
-                        || !matches!(m.status, Status::None)
-                        || (0..4).any(|i| m.moves[i] != u16::MAX && m.pp[i] < m.max_pp(i)))
-            })
-        {
-            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-                m.current_hp = m.stats.hp;
-                m.status = Status::None;
-                for i in 0..4 {
-                    if m.moves[i] != u16::MAX {
-                        m.pp[i] = m.max_pp(i);
-                    }
+        let bit = 1u16 << (si * 2 + sl);
+        // Both waiting: SwitchIn runs them in the order they came (effectOrder), Swap ties.
+        #[allow(unused_mut)]
+        let mut dance_first = self.wish_swapped & (bit << 8) != 0;
+        if swap {
+            self.wish_swapped |= bit * wish as u16 | (bit << 4) * dance as u16;
+            #[cfg(feature = "ps-rng")]
+            if wish && dance && self.rng.is_ps() {
+                dance_first ^= self.rng.ps_random_range("shuffle", 0, 2) == 1;
+            }
+        }
+        for dancing in [dance_first, !dance_first] {
+            let b = if dancing { bit << 4 } else { bit };
+            if !(if dancing { dance } else { wish }) || !swap && self.wish_swapped & b != 0 {
+                continue;
+            }
+            let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
+            // lunardance's condition: missing PP counts too, and comes back.
+            let short = dancing && (0..4).any(|i| m.moves[i] != u16::MAX && m.pp[i] < m.max_pp(i));
+            if m.current_hp >= m.stats.hp && matches!(m.status, Status::None) && !short {
+                continue;
+            }
+            m.current_hp = m.stats.hp;
+            m.status = Status::None;
+            for i in 0..4 {
+                if short && m.moves[i] != u16::MAX {
+                    m.pp[i] = m.max_pp(i);
                 }
             }
-            self.lunar_dance[side as usize][(slot as usize).min(1)] = false;
+            (if dancing { &mut self.lunar_dance } else { &mut self.healing_wish })[si][sl] = false;
+            self.wish_swapped &= !(b | bit << 8);
             self.sync_status_dot_bit(side, slot);
-            self.p_heal(side, slot, "|[from] move: Lunar Dance");
+            self.p_heal(side, slot, if dancing { "|[from] move: Lunar Dance" } else { "|[from] move: Healing Wish" });
         }
     }
 
@@ -11489,7 +11501,7 @@ impl Battle {
         }
         self.hazards_pending &= !bit;
         // healingwish's onSwitchIn is a runSwitch handler too, ahead of the hazards.
-        self.healing_wish_swap(side, actor_slot);
+        self.healing_wish_swap(side, actor_slot, false);
         // No hazard on the side: each handler below would return at once.
         let c = &self.side(side).conditions;
         if !c.stealth_rock && c.spikes_layers == 0 && c.toxic_spikes_layers == 0 && !c.sticky_web {
@@ -33348,8 +33360,8 @@ impl Battle {
                     u.1 = partner_slot as u8;
                 }
                 // swapPosition's Swap events, the partner first (sim/battle.ts:1621-1622).
-                self.healing_wish_swap(actor_side, actor_slot);
-                self.healing_wish_swap(actor_side, partner_slot as u8);
+                self.healing_wish_swap(actor_side, actor_slot, true);
+                self.healing_wish_swap(actor_side, partner_slot as u8, true);
             }
             data::move_id::RAGEPOWDER | data::move_id::FOLLOWME => {
                 // Doubles-only redirection. PS data/moves.ts:
@@ -34567,6 +34579,8 @@ impl Battle {
                 // faints but the hit loop breaks ahead of its Update (sim/side.ts:468).
                 if std::mem::replace(&mut self.healing_wish[actor_side as usize][(actor_slot as usize).min(1)], true) {
                     self.ps_status_failed();
+                } else if self.lunar_dance[actor_side as usize][(actor_slot as usize).min(1)] {
+                    self.wish_swapped |= 0x100 << (actor_side as u8 * 2 + actor_slot.min(1));
                 }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = 0;

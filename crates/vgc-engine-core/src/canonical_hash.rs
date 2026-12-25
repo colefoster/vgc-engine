@@ -1120,7 +1120,7 @@ mod tests {
         "move_sub_absorbed", "sub_recoil_done", "gas_ended", "disguise_hit_this_move", "run_switch_waiting",
         "revive_waits", "revive_waiting", "status_sure_hit", "status_acc_boost", "status_acc_pair",
         "status_pending_kind", "called_ran", "last_success_move", "fainted_last_turn", "retaliate_possible",
-        "last_move_any", "last_move_before", "fling_pending", "healing_wish", "effect_order", "status_hit_failed",
+        "last_move_any", "last_move_before", "fling_pending", "healing_wish", "wish_swapped", "effect_order", "status_hit_failed",
         "last_hit_crit", "ps_status_sub_null", "charge_end_after_yield", "round_chain", "pledge_chain",
         "turn_keys", "boost_changes", "wonder_room_ran", "commit_frac",
         "queued_move_slot", "curse_self_queued", "curse_called_at_self", "pursuit_intercepting", "pursuit_consumed", "replaced_mid_turn",

@@ -158,6 +158,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("eject_cancel_self_switch", serde_json::json!(false)),
                     ("fling_pending", serde_json::Value::Null),
                     ("healing_wish", serde_json::json!([[false, false], [false, false]])),
+                    ("wish_swapped", serde_json::json!(0)),
                     ("last_hit_crit", serde_json::json!(false)),
                     ("last_move_any", serde_json::json!(65535)),
                     ("last_move_before", serde_json::json!(65535)),
