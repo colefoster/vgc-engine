@@ -189,8 +189,10 @@ pub(crate) fn effective_accuracy_at(
     }
     // Zoom Lens: `!this.queue.willMove(target)`.
     if attacker_item_id == data::item_id::ZOOMLENS {
-        let tk = pending_kind[tside as usize][(tslot as usize).min(1)];
-        if tk != 1 && tk != 2 {
+        // The queued move of a mon that has left is not its replacement's.
+        let (si, sl) = (tside as usize, (tslot as usize).min(1));
+        let tk = pending_kind[si][sl];
+        if tk != 1 && tk != 2 || battle.replaced_mid_turn[si][sl] {
             mult(4915);
         }
     }
