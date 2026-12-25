@@ -4964,6 +4964,44 @@ impl Battle {
         }
     }
 
+    /// Whether a spread move's target drops out in hitStepTryHitEvent or hitStepTypeImmunity, ahead of
+    /// its accuracy roll (sim/battle-actions.ts trySpreadMoveHit). `move_type`: after ModifyType.
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_arguments)]
+    fn stopped_ahead_of_accuracy(
+        &self, attacker: &Pokemon, m: &data::MoveDef, move_id: u16, move_type: u8, us: SideRef, ts: SideRef, d: &Pokemon,
+    ) -> bool {
+        use data::ability_id as A;
+        if m.blocked_by_protect
+            && self.side(ts).conditions.wide_guard_this_turn
+            && matches!(m.target, 5 | 6)
+            && !crate::damage::pierces_protect(m, attacker)
+        {
+            return true;
+        }
+        let breaks = d.ability_broken(attacker.breaks_mold());
+        let eff = crate::damage::effectiveness_for_attack(attacker, move_id, move_type, d);
+        let absorbs = !breaks && match d.effective_ability_id() {
+            A::TELEPATHY => ts == us,
+            A::FLASHFIRE | A::WELLBAKEDBODY => move_type == 1,
+            A::WATERABSORB | A::DRYSKIN | A::STORMDRAIN => move_type == 2,
+            A::VOLTABSORB | A::MOTORDRIVE | A::LIGHTNINGROD => move_type == 3,
+            A::SAPSIPPER => move_type == 4,
+            A::EARTHEATER => move_type == 8,
+            A::WINDRIDER => m.is_wind,
+            A::SOUNDPROOF => m.is_sound,
+            A::BULLETPROOF => m.is_bullet,
+            A::WONDERGUARD => !matches!(
+                eff,
+                crate::damage::TypeEff::DoubleX | crate::damage::TypeEff::QuadrupleX | crate::damage::TypeEff::OctupleX
+            ),
+            _ => false,
+        };
+        absorbs
+            || if move_type == 8 { !d.ground_hits(breaks) && move_id != data::move_id::THOUSANDARROWS } else { move_type < 18 && eff.is_immune() }
+    }
+
     /// The rise of an ability that absorbs the move in the TryHit step, which every target goes through before the
     /// first is hit (sim/battle-actions.ts trySpreadMoveHit): ahead of what a target already hit raised.
     fn absorb_boost(&mut self, side: SideRef, slot: u8, stat: u8, by: i8, after_a_hit: bool) {
@@ -16811,7 +16849,7 @@ impl Battle {
                                 d.is_alive()
                                     && d.semi_invuln == 0
                                     && !(m.blocked_by_protect && d.protect_stops(m))
-                                    && !crate::damage::effectiveness_for_attack(&attacker, move_id, m.type_, d).is_immune()
+                                    && !self.stopped_ahead_of_accuracy(&attacker, m, move_id, absorb_type, actor_side, t.0, d)
                             })
                     });
                 let hold_micle = |b: &mut Self, on: bool| {
