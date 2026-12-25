@@ -9892,6 +9892,9 @@ impl Battle {
     /// Chilly Reception); it is consumed later by `apply_self_switches` and is
     /// skipped here. Heap-free: fixed ≤4 buffer, in-place sort (AGENTS.md #4).
     fn apply_pre_turn_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
+        // The beforeTurn action ends with an Update: a Berry the residual's own Update had Symbiosis hand over is
+        // eaten here (sim/battle.ts runAction).
+        self.update_hp_berries();
         // Gather (outgoing_speed, side, actor_slot, team_index).
         let mut acts: [(u16, SideRef, u8, u8); 4] = [(0, SideRef::P1, 0, 0); 4];
         let mut n = 0usize;
