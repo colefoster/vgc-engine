@@ -241,7 +241,9 @@ impl Battle {
     pub(crate) fn p_no_foes_left(&self, side: SideRef) -> bool {
         let foe = side.opposing();
         let n = self.side(foe).team.len().min(8);
-        (0..n as u8).all(|i| self.p_faint_logged(foe, i)) && !self.p_faint_event_before_last(foe)
+        // The faint whose Faint event this is counts, though a residual one's line comes later.
+        let of = self.protocol.log().and_then(|l| l.faint_event_of);
+        (0..n as u8).all(|i| self.p_faint_logged(foe, i) || of == Some((foe as u8, i))) && !self.p_faint_event_before_last(foe)
     }
 
     /// The Faint event running now belongs to a faint of `foe`'s printed before its
@@ -249,6 +251,9 @@ impl Battle {
     fn p_faint_event_before_last(&self, foe: SideRef) -> bool {
         let Some(l) = self.protocol.log() else { return false };
         let Some((s, idx)) = l.faint_event_of.filter(|e| e.0 == foe as u8) else { return false };
+        if !self.p_faint_logged(foe, idx) {
+            return false;
+        }
         let p = format!("|faint|p{}", s + 1);
         let open = l.window.as_deref().and_then(|w| {
             w.entries.iter().rev().find_map(|(_, e)| match e {
