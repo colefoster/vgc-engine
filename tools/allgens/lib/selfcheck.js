@@ -23,9 +23,10 @@ const { live, shut } = require('./blind.js');
 const { addLines, blind, countAt } = require('./lines.js');
 const { check: proveListed, GAMES, stamp } = require('./listed.js');
 const { test: standIn } = require('./twin.js');
-const { DIST_SHA, PIN } = require('./ps.js');
+const { DIST_SHA, PIN, PS_DIR } = require('./ps.js');
 const { table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
+const { checkSeeds } = require('./seeds.js');
 const { prepare } = require('./team.js');
 const { watchPasses } = require('./unrepeated.js');
 const { toolVersion } = require('./version.js');
@@ -190,6 +191,36 @@ const MACHINERY = {
 		}
 		return null;
 	}),
+	'the comparison of random generators finds one draw too many, and an engine that gives up': async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-seeds-'));
+		try {
+			// Showdown itself in the engine's place: as it is, with one more draw after the last input, and refusing input 5.
+			const fake = kind => {
+				const file = path.join(dir, kind);
+				fs.writeFileSync(file, `#!${process.execPath}
+const { PRNG } = require(${JSON.stringify(path.join(PS_DIR, 'dist/sim/prng'))});
+const { showdownSeeds } = require(${JSON.stringify(path.join(__dirname, 'seeds.js'))});
+let game = [];
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+	if (l) return void game.push(l);
+	const said = showdownSeeds(game);
+	game = [];
+	if ('${kind}' === 'late') { const p = new PRNG(said[said.length - 1]); p.random(); said[said.length - 1] = p.getSeed(); }
+	if ('${kind}' === 'refuses') said.fill('!', 5);
+	console.log(said.join('\\n'));
+});
+`, { mode: 0o755 });
+				return checkSeeds({ row: 'gen1singles', part: 'mechanics', from: 0, count: 4, command: file, jobs: 2 });
+			};
+			const [same, late, refuses] = [await fake('same'), await fake('late'), await fake('refuses')];
+			if (same.differ.length) return `Showdown differs from itself: ${JSON.stringify(same.differ[0])}`;
+			if (late.differ.length !== 4 || !late.differ.every(d => d.last)) return `a late draw: ${JSON.stringify(late.differ)}`;
+			if (refuses.differ.length !== 4 || !refuses.differ.every(d => d.write === 5)) return `a refusal: ${JSON.stringify(refuses.differ)}`;
+			return null;
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	},
 	'the recorder does not make a berry count as eaten': () => {
 		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
 		const code = `const { BattleStream, Teams } = require(${JSON.stringify(path.join(__dirname, 'ps.js'))});

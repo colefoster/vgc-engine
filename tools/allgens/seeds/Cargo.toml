@@ -1,0 +1,16 @@
+# Reads the state of the engine's random generator after every input. Links the engine's crates as they are, by their public
+# API, and is no part of the engine or its workspace. `allgens.js seeds --build` puts it into a copy of a commit.
+[workspace]
+
+[package]
+name = "allgens-seeds"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+vgc-engine-core = { path = "../../../crates/vgc-engine-core", features = ["ps-rng"] }
+vgc-engine-event = { path = "../../../crates/vgc-engine-event" }
+
+[profile.release]
+debug-assertions = false

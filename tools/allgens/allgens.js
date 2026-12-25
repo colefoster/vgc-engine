@@ -20,6 +20,7 @@ const missed = require('./lib/missed.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
 const { seal, unseal } = require('./lib/seal.js');
+const { checkSeeds } = require('./lib/seeds.js');
 const { watchPasses } = require('./lib/unrepeated.js');
 const { toolVersion } = require('./lib/version.js');
 const { gameOptions } = require('./lib/play.js');
@@ -71,6 +72,9 @@ const HELP = `node tools/allgens/allgens.js <command>
   repeat BATCH... [--where mac|unraid] [--jobs N]
                                              play the coverage pass of scored finals again and name the games that differ from
                                              the first pass; changes no score
+  seeds ROWS --engine DIR [--count N] [--from N] [--jobs N] [--where mac|unraid]
+                                             compare the random generators after every input, on games of their own; not a
+                                             score. "seeds --build [--src DIR] [--where mac|unraid]" makes the engine for it
   listed [--games N] [--jobs N]              play every name of listed.json against a blank stand-in, and keep the counts
                                              in docs/accuracy/stand-ins.json. A name that makes a difference can't be listed
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
@@ -379,6 +383,41 @@ const commands = {
 	async 'run-opened'() {
 		const [vgc, jobs] = [flag('vgc'), +flag('jobs')];
 		for (const id of argv.slice(1)) await runBatch(ledger.batches().find(x => x.batch === id), vgc, jobs);
+	},
+
+	/** Compares the random generators after every input: lib/seeds.js. Not a score, and in no ledger. */
+	async seeds() {
+		const [where, inside] = [flag('where', 'mac'), flag('vgc')];
+		if (has('build')) {
+			const src = path.resolve(flag('src', REPO));
+			heavy(where === 'mac');
+			console.log(build({ src, where, seeds: true }));
+			return;
+		}
+		const [count, from, jobs] = [+flag('count', 1000), +flag('from', 0), +flag('jobs', where === 'unraid' ? 4 : 6)];
+		const rows = rowList(argv[1]);
+		const todo = rows.flatMap(row => ledger.PARTS.map(part => ({ row, part, id: `${row}-seeds-${part}` })));
+		const engine = inside ? null : findEngine(flag('engine'), where);
+		if (engine && !/-seeds-/.test(path.basename(engine.dir))) throw new Error('--engine has to be a build of `seeds --build`');
+		if (!inside) for (const t of todo) fs.rmSync(batchDir(t.id), { recursive: true, force: true });
+		if (where === 'unraid' && !inside) {
+			onUnraid({ rows, engine, jobs, get: todo.map(t => `.cache/allgens/batches/${t.id}`), args: ['seeds', rows.join(','), '--count', String(count), '--from', String(from)] });
+		} else {
+			heavy(!inside && todo.length * count > 2000);
+			for (const t of todo) {
+				const r = await checkSeeds({ ...t, from, count, command: inside || path.join(engine.dir, 'vgc'), jobs });
+				fs.mkdirSync(batchDir(t.id), { recursive: true });
+				fs.writeFileSync(path.join(batchDir(t.id), 'seeds.json'), JSON.stringify(r));
+			}
+		}
+		if (inside) return;
+		for (const t of todo) {
+			const file = path.join(batchDir(t.id), 'seeds.json');
+			if (!fs.existsSync(file)) throw new Error(`${t.id} did not come back`);
+			const r = readJson(file);
+			console.log(`${t.row} ${t.part}: the generator differs in ${r.differ.length} of ${r.games} games (${r.writes} inputs)${r.differ.length ? `; ${r.differ.filter(d => d.stays).length} still differ at the end, ${r.differ.filter(d => d.last).length} of them only after the last input` : ''}`);
+			for (const d of r.differ.slice(0, 20)) console.log(`  game ${d.n}: first after input ${d.write} of ${d.of}, at ${d.inputs} inputs${d.stays ? ', to the end' : ''}, ${d.text}${d.engine ? `: ${d.engine}` : ''}`);
+		}
 	},
 
 	/** Plays the coverage pass of scored finals again, and says which games differ from the first pass. Changes no score. */
@@ -840,7 +879,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 			loadPool(loadRow(row));
 			sync(poolFile(loadRow(row)), `.cache/allgens/${path.basename(poolFile(loadRow(row)))}`);
 		}
-		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', ['run-opened', 'probe', 'repeat'].includes(args[0]) ? '3' : '2', '--minutes', '600', '--wait', '60',
+		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', ['run-opened', 'probe', 'repeat', 'seeds'].includes(args[0]) ? '3' : '2', '--minutes', '600', '--wait', '60',
 			'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...(process.env.ALLGENS_NEED ? ['--env', `ALLGENS_NEED=${process.env.ALLGENS_NEED}`] : []),
 			...get.flatMap(g => ['--get', g]), '--', 'node', 'tools/allgens/allgens.js', ...args, '--vgc', '/w/vgc', '--jobs', String(jobs)]);
 		let back = 0;

@@ -1,0 +1,115 @@
+// Compares the state of the random generator after every input of a game. Scores compare what both sides write, so a draw too
+// many or too few near the end of a game, after which nothing random is written, goes unnoticed there. This is a check of
+// its own: it opens no batch, changes no score, and its games have keys that nothing else uses.
+'use strict';
+const { fork, spawn } = require('child_process');
+const readline = require('readline');
+const { gameOptions, playGame } = require('./play.js');
+const { loadPool } = require('./pool.js');
+const { BattleStream } = require('./ps.js');
+const { loadRow } = require('./rows.js');
+const { prepare } = require('./team.js');
+
+/** Showdown's generator after each write; null before the battle exists. */
+function showdownSeeds(writes) {
+	const stream = new BattleStream({ keepAlive: true });
+	stream.push = () => {};
+	stream.pushError = e => { throw e; };
+	return writes.map(w => {
+		stream.write(w);
+		return stream.battle ? stream.battle.prng.getSeed() : null;
+	});
+}
+
+/** A process of tools/allgens/seeds: resolves each game to its answers, one a write. */
+function reader(command) {
+	const child = spawn(command, { stdio: ['pipe', 'pipe', 'ignore'] });
+	const waiting = [];
+	const fail = why => waiting.splice(0).forEach(w => w.reject(new Error(`${command}: ${why}`)));
+	child.on('error', e => fail(e.message)).on('close', (code, signal) => fail(`it ended with ${signal || `exit ${code}`}`));
+	child.stdin.on('error', () => {});
+	readline.createInterface({ input: child.stdout }).on('line', line => {
+		const [w] = waiting;
+		if (w.lines.push(line) === w.count) waiting.shift().resolve(w.lines);
+	});
+	return {
+		read: writes => new Promise((resolve, reject) => {
+			waiting.push({ count: writes.length, lines: [], resolve, reject });
+			child.stdin.write(`${writes.join('\n')}\n\n`);
+		}),
+		end: () => child.stdin.end(),
+	};
+}
+
+/**
+ * The first write after which the generators differ: null, or { write, last, text, engine, inputs, stays }. `inputs` counts
+ * the writes after which they differ, and `stays` says that they still do after the last one. When they do not, the engine
+ * made the same draws at another moment.
+ */
+function firstDifference(writes, showdown, engine) {
+	// The engine makes its battle when both players are there, Showdown at once.
+	const other = writes.map((_, i) => engine[i][0] === '!' || (engine[i] === '-' ? i >= 2 : engine[i] !== showdown[i]));
+	const at = other.indexOf(true);
+	return at < 0 ? null : { inputs: other.filter(Boolean).length, stays: other[other.length - 1], write: at, last: at === writes.length - 1, text: writes[at].slice(0, 80), engine: engine[at][0] === '!' ? engine[at].slice(0, 200) : undefined };
+}
+
+/** Checks games of a row and part: { row, part, games, writes, differ: [{ n, ...firstDifference }] }. */
+function checkSeeds({ row, part, from, count, command, jobs }) {
+	const total = { row, part, from, games: 0, writes: 0, differ: [] };
+	let next = from;
+	return new Promise((resolve, reject) => {
+		let live = jobs;
+		const workers = Array.from({ length: jobs }, () => fork(__filename, { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] }));
+		for (const w of workers) {
+			w.on('message', m => {
+				total.games += m.games;
+				total.writes += m.writes;
+				total.differ.push(...m.differ);
+				const games = [];
+				while (games.length < 10 && next < from + count) games.push(next++);
+				if (games.length) w.send({ games });
+				else w.disconnect();
+			});
+			w.on('exit', (code, signal) => {
+				if (code || signal) {
+					workers.forEach(x => x.kill());
+					reject(new Error(`a worker ended with ${signal || `exit ${code}`}`));
+				} else if (--live === 0) {
+					if (total.games !== count) reject(new Error(`${total.games} of ${count} games were checked`));
+					total.differ.sort((a, b) => a.n - b.n);
+					resolve(total);
+				}
+			});
+			w.send({ row, part, command });
+		}
+	});
+}
+
+const key = (row, part, n) => `${row}|seeds|${part}|${n}`;
+
+module.exports = { checkSeeds, firstDifference, key, reader, showdownSeeds };
+
+if (require.main === module) {
+	let row;
+	let pool;
+	let part;
+	let engine;
+	process.on('message', async m => {
+		const said = { games: 0, writes: 0, differ: [] };
+		if (m.row) {
+			row = loadRow(m.row);
+			pool = prepare(row, loadPool(row));
+			part = m.part;
+			engine = reader(m.command);
+		}
+		for (const n of m.games || []) {
+			const { writes } = playGame(row, pool, key(row.id, part, n), gameOptions(row, pool, { part }));
+			const d = firstDifference(writes, showdownSeeds(writes), await engine.read(writes));
+			said.games++;
+			said.writes += writes.length;
+			if (d) said.differ.push({ n, ...d, of: writes.length });
+		}
+		process.send(said);
+	});
+	process.on('disconnect', () => process.exit(0));
+}

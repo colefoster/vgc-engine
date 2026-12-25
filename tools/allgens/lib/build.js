@@ -53,13 +53,24 @@ function exportSource(src, to) {
 	return { commit, dirty, id: `${commit.slice(0, 12)}-dirty-${hash.digest('hex').slice(0, 8)}` };
 }
 
-/** Builds a checkout's engine into <engines>/<id>-<os> and returns that folder. */
-function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engines = ENGINES, scratch = path.join(CACHE, 'build') }) {
+/**
+ * Builds a checkout's engine into <engines>/<id>-<os> and returns that folder. With `seeds` it is the program of
+ * tools/allgens/seeds instead, linked to that checkout's crates, and the folder is <id>-seeds-<os>.
+ */
+function build({ src, where = 'mac', seeds = false, pkg = seeds ? 'allgens-seeds' : 'vgc-engine-cli', bin = seeds ? 'allgens-seeds' : 'vgc', engines = ENGINES, scratch = path.join(CACHE, 'build') }) {
 	const work = path.join(scratch, String(process.pid));
 	try {
 		const source = path.join(work, 'src');
 		const { commit, dirty, id } = exportSource(src, source);
-		const out = path.join(engines, `${id}-${where === 'unraid' ? 'linux' : process.platform}`);
+		const out = path.join(engines, `${id}${seeds ? '-seeds' : ''}-${where === 'unraid' ? 'linux' : process.platform}`);
+		const at = 'tools/allgens/seeds';
+		if (seeds) {
+			fs.rmSync(path.join(source, at), { recursive: true, force: true });
+			fs.cpSync(path.join(__dirname, '../seeds'), path.join(source, at), { recursive: true });
+			// The same versions of everything as the engine.
+			fs.copyFileSync(path.join(source, 'Cargo.lock'), path.join(source, at, 'Cargo.lock'));
+		}
+		const manifest = seeds ? ['--manifest-path', `${at}/Cargo.toml`] : [];
 		let binary;
 		let dex;
 		const run = (command, args, options) => {
@@ -72,14 +83,14 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 			binary = path.join(source, 'built');
 			run(UNRAID, [name, source, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '60', '--wait', '60',
 				'--mount', `${UNRAID_DEX}:/dex`, '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'built', '--get', 'dex-hashes', '--', 'sh', '-c',
-				`cargo build --release -p ${pkg} --bin ${bin} -j 4 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
+				`cargo build --release ${manifest.join(' ')} -p ${pkg} --bin ${bin} -j 4 && cp "\${CARGO_TARGET_DIR:-${seeds ? `${at}/target` : 'target'}}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
 			dex = dexText(fs.readFileSync(path.join(source, 'dex-hashes'), 'utf8').trim().split('\n').map(l => l.split(' ')[0]));
 			run(UNRAID, ['--clean', name, '--apply']);
 		} else {
 			const target = path.join(work, 'target');
-			run('nice', ['cargo', 'build', '--release', '--quiet', '-p', pkg, '--bin', bin, '-j', '6'], { cwd: source, env: { ...process.env, CARGO_TARGET_DIR: target } });
+			run('nice', ['cargo', 'build', '--release', '--quiet', ...manifest, '-p', pkg, '--bin', bin, '-j', '6'], { cwd: source, env: { ...process.env, CARGO_TARGET_DIR: target } });
 			binary = path.join(target, 'release', bin);
-			dex = pkg === 'vgc-engine-cli' ? dexText(DEX_FILES.map(f => sha256(fs.readFileSync(path.join(dexDir(), f))))) : null;
+			dex = pkg === 'vgc-engine-cli' || seeds ? dexText(DEX_FILES.map(f => sha256(fs.readFileSync(path.join(dexDir(), f))))) : null;
 		}
 		fs.mkdirSync(out, { recursive: true });
 		fs.copyFileSync(binary, path.join(out, 'vgc'));
