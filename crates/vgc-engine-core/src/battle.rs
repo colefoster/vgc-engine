@@ -31380,10 +31380,14 @@ impl Battle {
         // Solar Power / Dry Skin onWeather, in the same eachEvent('Weather').
         if matches!(weather, crate::weather::Weather::Sun | crate::weather::Weather::Rain) {
             self.p_res_update(1);
-            let (order, k) = weather_order.unwrap_or_else(|| self.update_event_order());
-            for &(side, slot) in &order[..k] {
-                self.p_res_each(1, 10, side, slot);
-                crate::ability::on_weather(self, side, slot);
+            // (With no log on and nobody to answer, the order is nobody's concern.)
+            let hears = |m: &Pokemon| matches!(m.effective_ability_id(), data::ability_id::SOLARPOWER | data::ability_id::DRYSKIN);
+            if self.plog() || self.p1.any_active(hears) || self.p2.any_active(hears) {
+                let (order, k) = weather_order.unwrap_or_else(|| self.update_event_order());
+                for &(side, slot) in &order[..k] {
+                    self.p_res_each(1, 10, side, slot);
+                    crate::ability::on_weather(self, side, slot);
+                }
             }
             // eachEvent('Weather')'s closing Update.
             self.p_res_update(1);
