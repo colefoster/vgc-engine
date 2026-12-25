@@ -25,13 +25,16 @@ is a development batch: final scores need new seeds. If Showdown has a bug, matc
   lines. Stage only your own files.
 - `step()` does not allocate on the heap. No `unsafe`.
 - Current formats keep identical results and stay within 5% instructions per step.
+  `step_digest` alone misses regressions: also run the `save_load` test and compare Gen 9 Showdown-mode games before and after.
 - pkmn/engine is a read-only reference. Do not copy its code.
 - Report failures, skipped checks and unverified claims plainly. Give the command behind every number.
 
 ## Machines
 
 - Heavy builds and batches: `~/Dev/headquarters/bin/unraid-run` (read `--help`). Prefix names with `ag-`. Ask for the
-  memory you need, 4 GB or less unless the CTO agreed more, always with `--wait 30`. No containers outside it. Touch no container,
+  memory you need: 3 GB for game batches (they hold up to 1.8 GB, 2.1 GB with cache), 2 GB for scenarios, lines and test runs of built code, 4 GB for builds and full suites, always with `--wait 60`.
+  Memory caps, not CPUs, are what makes others wait: run the slow vgc-solver tests as a job of their own at 2 GB.
+  Use at most 4 CPUs a run, and at most one heavy job on the Mac. No containers outside it. Touch no container,
   folder or job you did not start. Remove your own with `--clean NAME --apply` when done.
 - The dex JSON for `build.rs` is on unraid: `--mount /mnt/cache/share/vgc-parity/dex:/dex --env VGC_DEX_DIR=/dex/package/data`.
 - On the Mac, light builds only (`cargo check`, one crate). Before anything heavy run

@@ -1,11 +1,13 @@
 // Builds the scenario files with mine.js, and the report of what has a passing scenario.
 'use strict';
-const { fork } = require('child_process');
+const { execFile, fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
-const { load, recorded, result, store } = require('./gate.js');
-const { listed } = require('./listed.js');
+const { promisify } = require('util');
+const { gate, load, recorded, result, store } = require('./gate.js');
+const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
+const { unshown } = require('./unshown.js');
 const { PIN } = require('./ps.js');
 const { DOCS, ROWS, SETS, loadRow } = require('./rows.js');
 
@@ -88,13 +90,14 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	const rare = before.header.showdown === PIN ? before.scenarios.filter(s => s.t.startsWith('line:')) : [];
 	store(set, { set, formats: { ...(rare.length ? before.header.formats : {}), ...Object.fromEntries(rows.map(r => [r.id, r.format])) }, showdown: PIN, none, ...(alone.length ? { alone } : {}), unshown: [...wanted].filter(h => !acted.has(h)).sort() }, [...all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario), ...rare]);
 	script(set);
+	await twins(set, { jobs });
 	console.log(`${said}; ${wanted.size} more handlers wanted, ${[...wanted].filter(h => acted.has(h)).length} shown; ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
 /**
  * Per row, which legal moves and abilities have a scenario, how good it is and whether it passes. pass holds only those
  * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now, and
- * the names of listed.json, which have none to show, with any scenario that has them in play. The self-check gives a file and a status of its own.
+ * the names of listed.json, which have none to show and the games of stand-ins.json to prove it, with any scenario that has them in play. The self-check gives a file and a status of its own.
  */
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
@@ -105,23 +108,81 @@ function table(rowId, given = {}) {
 	const { header, scenarios } = file;
 	if (header.showdown !== PIN) throw new Error(`the ${from} scenarios are from another Showdown: mine them again`);
 	for (const id of Object.keys(header.formats)) if (!row.clauses && loadRow(id).dex.currentMod !== row.dex.currentMod) throw new Error(`${rowId} can't share the ${from} scenarios`);
-	const by = new Map(scenarios.map(s => [s.t, s]));
+	// What another row of the set showed by a Z-Move's effect says nothing about one that bans them. One for this row alone goes before.
+	const usable = s => s.r === rowId || !(row.rules.has('zmoveclause') && /\[zeffect\]$/.test(s.w || ''));
+	const by = new Map([...scenarios.filter(usable).map(s => [s.t, s]), ...(row.clauses ? [] : scenarios.filter(s => s.t.endsWith(`@${rowId}`)).map(s => [s.t.split('@')[0], s]))]);
+	const nameOf = t => (by.has(t) ? by.get(t).t : t);
 	const run = result(from, file, given.status);
-	const passing = t => !!run && !run.failing.has(t);
-	const names = listed(rowId, given.list);
+	const passing = t => !!run && !run.failing.has(nameOf(t));
+	const entered = new Set((given.list || LIST).filter(l => l.rows.includes(rowId)).map(l => l.name));
+	const proven = listed(rowId, given.list, given.games);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
 	// A mode is part of what a row is, so a scenario from the other one shows nothing about it.
 	const wrongMode = scenarios.find(s => !row.clauses && loadRow(s.r).doubles !== row.doubles);
 	if (wrongMode) throw new Error(`${from} has ${wrongMode.t} from ${wrongMode.r}, which says nothing about ${rowId}`);
 	const extra = scenarios.filter(s => s.t.includes('.') && (!s.t.startsWith('line:') || s.r === rowId));
-	const excused = at(1).filter(t => names.has(t));
-	const shown = [...at(3), ...at(2), ...excused];
+	// A listed name can have shown an effect in another row of the set, by means that this row bans.
+	const only = t => entered.has(t) && (by.get(t).p === 1 || by.get(t).r !== rowId);
+	const excused = all.filter(t => by.has(t) && only(t) && proven.has(t));
+	const own = p => at(p).filter(t => !only(t));
+	const shown = [...own(3), ...own(2), ...excused];
 	return {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
-		proven: at(3), workedOnly: at(2), idle: at(1).filter(t => !names.has(t)), listed: excused,
+		proven: own(3), workedOnly: own(2), idle: all.filter(t => by.has(t) && !excused.includes(t) && (by.get(t).p === 1 || only(t))), listed: excused,
 		listedPass: excused.filter(passing).length,
-		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
+		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length,
 	};
+}
+
+/**
+ * For what mining only saw doing nothing, or not at all, in a row: the shortest game that differs from the same one with a
+ * stand-in (twin.js), and for the listed names one that has them in play.
+ */
+async function twins(set, { budget = 1500, jobs = 6 } = {}) {
+	const todo = [...SETS[set].mine, ...(SETS[set].also || [])].filter(r => !loadRow(r).doubles).flatMap(r => {
+		const t = table(r);
+		return [...t.idle, ...t.missing].map(name => [r, name, LIST.find(l => l.name === name && l.rows.includes(r))]).filter(([, name, entry]) => !entry || t.missing.includes(name));
+	});
+	const found = [];
+	await Promise.all(Array.from({ length: jobs }, async () => {
+		for (let x = todo.shift(); x; x = todo.shift()) {
+			const [row, name, entry] = x;
+			let out = 'null';
+			try {
+				out = (await promisify(execFile)(process.execPath, [path.join(__dirname, 'twin.js'), row, name, JSON.stringify({ record: true, count: entry ? 100 : budget, enough: 8, ...(entry && name.startsWith('move') ? { code: entry.code } : {}) })], { maxBuffer: 1 << 28 })).stdout;
+			} catch (e) {
+				console.error(`${row} ${name}: ${`${e.stderr || e}`.split('\n').find(l => /Error/.test(l))}`);
+			}
+			const s = JSON.parse(out.trim().split('\n').at(-1));
+			console.log(`${row} ${name}: ${s ? `proof ${s.p}` : 'nothing'}${entry ? ', listed' : ''}`);
+			if (s) found.push(s);
+		}
+	}));
+	const now = load(set);
+	for (const s of found.sort((a, b) => b.p - a.p)) {
+		now.header.formats[s.r] = loadRow(s.r).format;
+		const old = now.scenarios.findIndex(x => x.t === s.t);
+		// Another row of the set may need its own beside it.
+		if (old >= 0 && (now.scenarios[old].p === 3 || s.p === 1)) {
+			if (table(s.r).missing.includes(s.t)) now.scenarios.push({ ...s, t: `${s.t}@${s.r}` });
+		} else {
+			if (old >= 0) now.scenarios.splice(old, 1);
+			now.scenarios.push(s);
+			if (s.p === 3) now.header.none = now.header.none.filter(([t]) => t !== s.t);
+		}
+	}
+	store(set, now.header, now.scenarios.sort((a, b) => (a.t < b.t ? -1 : 1)));
+}
+
+/**
+ * Mining plays with the handler recorder on, which wraps Showdown's code. So what a set has recorded is played on an
+ * untouched Showdown, and a scenario that comes out differently there is an error.
+ */
+async function checkRecorded(set, jobs) {
+	const { ran, failing } = await gate(load(set), [process.execPath, path.join(__dirname, 'ps-stdio.js')], jobs);
+	const names = Object.keys(failing);
+	if (names.length || !ran) throw new Error(`${set}: ${names.length} of ${ran} scenarios are not what Showdown does by itself: ${names.slice(0, 20).join(', ')}`);
+	console.log(`${set}: all ${ran} scenarios are the same on Showdown without the recorder`);
 }
 
 /** Records the hand-written scenarios of a set into its file, in place of what it has for the same targets. */
@@ -156,19 +217,19 @@ function report() {
 		'- **Proven:** the move worked and its own code had an effect, or the ability\'s code did.',
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
 		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
-		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
-		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`).', '',
-		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code and from games against a blank stand-in (`stand-ins.json`) that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
+		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`). A row does not need them to pass; those never shown are listed below.', '',
+		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Handlers never shown | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];
 	const details = [];
 	const told = new Set();
 	for (const r of ROWS.filter(x => x.scoreboard !== false || x.clauses)) {
 		const t = table(r.id);
 		if (!t.shown) {
-			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | not recorded |`);
+			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | | not recorded |`);
 			continue;
 		}
-		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | \`${t.from}\` |`);
+		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | ${unshown(t.from).length} | \`${t.from}\` |`);
 		const say = (name, list, max = 1000) => { if (list.length) details.push(`- ${name} (${list.length}): ${list.slice(0, max).map(x => x.replace(/^(move|ability):/, '')).join(', ')}${list.length > max ? `, and ${list.length - max} more` : ''}`); };
 		const failing = t.shown.filter(x => !t.pass.includes(x));
 		details.push('', `### ${r.label}`, '');
@@ -180,7 +241,7 @@ function report() {
 		say('No effect seen', t.idle);
 		say('Listed', t.listed);
 		say('Code that mentions allies or a spread move, never seen touching one', t.alone);
-		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, t.unshown);
+		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, unshown(t.from));
 		told.add(t.from);
 	}
 	fs.mkdirSync(DOCS, { recursive: true });
@@ -188,4 +249,4 @@ function report() {
 	console.log(REPORT);
 }
 
-module.exports = { addRare, mine, report, script, setOf, table };
+module.exports = { addRare, checkRecorded, mine, report, script, setOf, table, twins };

@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen4singles-dev-uniform-0",
-  "games": 400,
+  "batch": "gen4singles-final-uniform-0",
+  "games": 20000,
   "species": "",
-  "moves": "Meteor Mash, Soft-Boiled, Miracle Eye, Kinesis, Mach Punch, Jump Kick, Blaze Kick, Comet Punch, Wood Hammer, Poison Tail, Barrage, Pay Day, Magma Storm, Lunar Dance, Hyper Fang, Bone Rush, Lovely Kiss, Conversion, Crush Grip, Metal Burst, Sketch, Dark Void, Heal Order, Needle Arm, Seed Flare, Luster Purge, Mist Ball, Aeroblast, Arm Thrust, Attack Order, Defend Order, Rock Wrecker, Sacred Fire",
-  "abilities": "Damp, Plus, Storm Drain, Pickup, Stench, Shell Armor, Water Veil, Suction Cups, Poison Heal, Honey Gather, Heatproof",
-  "items": "Adamant Orb, Deep Sea Tooth, Heavy Ball, Love Ball, Lucky Punch, Mind Plate, Stick, Cornn Berry, Magost Berry, Pomeg Berry, Rabuta Berry, Spelon Berry, Soul Dew, Armor Fossil, Claw Fossil, Dome Fossil, Helix Fossil, Dragon Scale, Rock Incense, Sea Incense, Black Belt, Dusk Ball, Heal Ball, Luxury Ball, Master Ball, Miracle Seed, Net Ball, Oval Stone, Premier Ball, Sharp Beak, Spell Tag, Ultra Ball",
+  "moves": "",
+  "abilities": "",
+  "items": "",
   "formes": ""
  },
  "mechanics": {
-  "batch": "gen4singles-dev-mechanics-0",
-  "games": 400,
-  "species": "Cloyster, Mamoswine",
-  "moves": "Power Whip, Frenzy Plant, Twineedle, Triple Kick, Dizzy Punch, Spider Web, Spike Cannon, Magma Storm, Lunar Dance, Vital Throw, Bone Club, Bonemerang, Lovely Kiss, Conversion, Doom Desire, Sketch, Dark Void, Heal Order, Needle Arm, Luster Purge, Mist Ball, Arm Thrust, Defend Order, Sacred Fire, Chatter",
-  "abilities": "Filter, Leaf Guard, Reckless, Plus, Minus, Magma Armor, Illuminate, Storm Drain, Vital Spirit, Stench, Skill Link, Lightning Rod, Battle Armor, Immunity, Solar Power, Ice Body, Honey Gather, Heatproof, Bad Dreams",
-  "items": "Earth Plate, Heavy Ball, Level Ball, Lure Ball, Mental Herb, Mind Plate, Moon Ball, White Herb, Charti Berry, Cornn Berry, Haban Berry, Kelpsy Berry, Pinap Berry, Qualot Berry, Rabuta Berry, Shuca Berry, Spelon Berry, Tanga Berry, Skull Fossil, Dragon Scale, Dubious Disc, Electirizer, Protector, Up-Grade, Damp Rock, Dawn Stone, Friend Ball, Grip Claw, Magnet, Moon Stone, Nest Ball, Poke Ball, Quick Ball, Reaper Cloth, Repeat Ball, Shed Shell, Silver Powder, Sun Stone, Thunder Stone, Timer Ball, Ultra Ball",
-  "formes": "Castform-Snowy"
+  "batch": "gen4singles-final-mechanics-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "Plus",
+  "items": "",
+  "formes": ""
  }
 }

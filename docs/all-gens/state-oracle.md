@@ -1,0 +1,26 @@
+# Oracle: state and how to go on
+
+Updated 2026-12-25 00:35. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
+
+## Finals
+
+- **Gens 1-8:** all 14 rows passed on engine `8a333eb6`, 3 misses in 560,000 games. A recheck on `3fe8aaac` (2,000 new uniform and 2,000 mechanics games a row, development batches) had 56,000 of 56,000 identical, and the scenario gate passes.
+- **National Dex:** both rows are within the limit on engine `3fe8aaac`, 1 miss in 80,000 games. They stay "no" until Cole has decided on Embody Aspect (4 names) and Teraform Zero.
+- **Gen 9 and Champions:** no final yet. The coordinator names the engine commit when it is frozen. Then, in this order: build for both machines, `tests`, the scenario gate with `--update`, a development batch, the finals.
+- Finals are only played on the coordinator's go, from a worktree of their own that nobody touches. An example of a driver is `/Users/cole/Dev/vgc-engine/.git/allgens/natdex-finals.sh ROW`. If one dies, `finish` the open batch from the same worktree; it plays the same games again and opens nothing new.
+
+`toolVersion` has to stay `a2153132afbb`, or passed finals stop counting. It covers batch, compare, engine, play, pool, ps, rng, rows, seal, team and worker `.js`.
+
+## Checks beside the scores
+
+- **Listed names:** 229 runs, 689,442 games against a stand-in, none different (`docs/accuracy/stand-ins.json`). A change to `lib/twin.js`, a file it requires, `paths`, `isConstant`, `isEmpty` or `isHandler`, the row or the entry takes names off the scoreboard until `node tools/allgens/allgens.js listed --jobs 5` ran again. It takes bot-check and the lock itself; with other jobs on the Mac it needed an hour.
+- **Coverage passes that did not repeat:** 4 games in 640,000, all by one fault of the handler recorder, which made a flung berry count as eaten. Fixed in `cf80b624`. It never touched a score. Probes and development batches are now scored without the recorder too, and recorded scenarios are replayed without it.
+- **Random generator:** `seeds ROWS --engine DIR` compares the generator's state after every input, on games of its own. `seeds --build` makes the program for it, from `tools/allgens/seeds`; nothing under `crates/` changes. The older core (Gen 9 and most Champions rows) cannot tell its state at team preview and at a switch request within a turn, because it plays the turn again from its start. Those inputs are counted, not compared.
+  Result on `3fe8aaac`, 1,000 games a row and part:
+  - Event core (Gens 1-8 and both National Dex rows): 32,000 games, no difference after any input.
+  - Older core (13 rows): 334 of 26,000 games differ. In 322 it is only for a while, as far as looked at because it makes the draws for `DisableMove` ties before the next turn instead of at the end of the turn (`battle.rs`, `ps_disable_move_ties`). In 12 it lasts to the end; 9 of those also differ in the log. The other 3 have an identical log and one draw too many in the last turn, after the knockout that wins: champ4v4draft mechanics 899, champou uniform 370, regmc mechanics 491. Show one with `seeds ROW --from N --count 1`.
+
+## Next
+
+1. `rare` for Gen 9 and Champions on the Mac, under the lock. Leave out champnd and champnddraft: it changes the set file, and with it their scenario record. Afterwards run the gate again for the changed sets.
+2. The finals of Gen 9 and Champions, as above.

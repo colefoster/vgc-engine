@@ -12,18 +12,23 @@ const { readResults, runFinal, runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
 const { file } = require('./ledger.js');
-const { playGame } = require('./play.js');
+const missedGames = require('./missed.js');
+const { gameOptions, playGame } = require('./play.js');
 const { CACHE, loadPool } = require('./pool.js');
+const { seal } = require('./seal.js');
 const { SETS, loadRow } = require('./rows.js');
 const { realChanges } = require('./rust.js');
-const { NEED, state, verdict } = require('./finals.js');
+const { mayOpen, NEED, state, verdict } = require('./finals.js');
 const { live, shut } = require('./blind.js');
 const { addLines, blind, countAt } = require('./lines.js');
-const { check: proveListed } = require('./listed.js');
-const { DIST_SHA, PIN } = require('./ps.js');
+const { check: proveListed, GAMES, stamp } = require('./listed.js');
+const { test: standIn } = require('./twin.js');
+const { DIST_SHA, PIN, PS_DIR } = require('./ps.js');
 const { table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
+const { checkSeeds } = require('./seeds.js');
 const { prepare } = require('./team.js');
+const { watchPasses } = require('./unrepeated.js');
 const { toolVersion } = require('./version.js');
 
 const PS = [process.execPath, path.join(__dirname, 'ps-stdio.js')];
@@ -41,6 +46,9 @@ const FAULTS = {
 };
 
 /** Checks of the machinery around the comparer. Each resolves to null, or to what went wrong. */
+/** The games of stand-ins.json as they have to be for a list to count. */
+const inOrder = list => Object.fromEntries(list.flatMap(l => l.rows.flatMap(row => ['legal', 'ties'].map(how => [`${row} ${l.name} ${how}`, { games: GAMES, used: GAMES, differ: 0, by: stamp(l, row) }]))));
+
 const MACHINERY = {
 	'a killed worker fails the batch': async row => {
 		let shot = false;
@@ -117,8 +125,11 @@ const MACHINERY = {
 	}),
 	'a tool error in a final is one miss, and its causes stay sealed': row => scratch(async dir => {
 		const salt = '00112233';
-		const s = await runFinal({ row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 2, quiet: true, options: { part: 'mechanics', breakAt: 3 } }, salt);
+		const passes = watchPasses(dir);
+		const s = await runFinal({ onWorker: passes.watch, row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 2, quiet: true, options: { part: 'mechanics', breakAt: 3 } }, salt);
 		if (s.games !== 6 || s.toolErrors !== 1 || s.refused !== 5 || s.coverageErrors !== 1) return `${s.games} games, ${s.toolErrors} tool errors, ${s.refused} refused, ${s.coverageErrors} without coverage`;
+		passes.write(salt);
+		if (fs.readFileSync(path.join(dir, 'unrepeated.json'), 'utf8') !== '[3]') return 'the game without coverage was not recorded';
 		const text = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => {
 			const data = fs.readFileSync(path.join(e.parentPath, e.name));
 			return data[0] === 0x1f && data[1] === 0x8b ? zlib.gunzipSync(data).toString() : data.toString('latin1');
@@ -130,7 +141,7 @@ const MACHINERY = {
 		const { all } = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
 		const scenarios = all.map((t, i) => ({ t, r: 'gen1singles', p: i ? 3 : 1 }));
 		const count = (list, st, names = []) => {
-			const t = table('gen1singles', { list: names, file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
+			const t = table('gen1singles', { list: names, games: inOrder(names), file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
 			return t.engine ? t.pass.length : 0;
 		};
 		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit'],
@@ -141,12 +152,111 @@ const MACHINERY = {
 		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', process.execPath, '--sets', 'gen1', '--match', 'move:nosuchmove'], { encoding: 'utf8' });
 		return none.status && /no scenario ran/.test(none.stderr) ? null : 'the gate passes without running anything';
 	},
+	'a game that ran out of time still misses, wherever that was, and a crash only at the same write': () => {
+		const at = (kind, write) => ({ failure: { kind, text: '', write } });
+		const said = [missedGames.still(at('timeout', 3), at('timeout', 9), {}), missedGames.still(at('crash', 3), at('crash', 9), {}), missedGames.still(at('crash', 3), at('crash', 3), {}), missedGames.still(at('timeout', 3), at('crash', 3), {})].join();
+		return said === 'misses,unsure,misses,unsure' ? null : said;
+	},
+	'a coverage pass played again is compared with the first, and only its own result is': () => throwaway(({ env, dir, open }) => {
+		const b = open({ row: 'gen1singles', part: 'uniform', engine: 'e'.repeat(40) });
+		const lib = f => JSON.stringify(path.join(__dirname, f));
+		const first = path.join(dir, 'repeat', b.batch);
+		const made = execFileSync(process.execPath, ['-e', `const l = require(${lib('ledger.js')}); const b = l.batches()[0];
+			require(${lib('batch.js')}).runGames({ row: b.row, prefix: l.prefix(b), from: b.from, count: b.count, command: null, dir: ${JSON.stringify(first)}, jobs: 2, quiet: true, options: { part: b.part, coverageOnly: true, seal: b.salt } }).then(() => { l.scored(b.batch, { games: b.count, identical: b.count }); console.log(b.count); })`], { env, encoding: 'utf8' }).trim();
+		const stub = path.join(dir, 'unraid-run');
+		fs.writeFileSync(stub, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+		const again = (...more) => {
+			const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'repeat', b.batch, '--jobs', '2', ...more], { env: { ...env, ALLGENS_LOCKED: '1', ALLGENS_UNRAID: stub }, encoding: 'utf8' });
+			return `${r.status} ${r.stdout}${r.stderr}`;
+		};
+		const fine = again();
+		if (!fine.startsWith(`0 ${b.batch}: 0 of ${made} games differ`)) return fine.slice(-400);
+		// The folder of that run is still there when the next one fails.
+		const lost = again('--where', 'unraid');
+		if (!/^1 [^]*did not come back/.test(lost)) return `after a run that failed: ${lost.slice(-400)}`;
+		const text = fs.readFileSync(env.ALLGENS_LEDGER, 'utf8');
+		fs.writeFileSync(env.ALLGENS_LEDGER, text.replace(/"pool":"\w+"/, '"pool":"x"'));
+		return /was opened with pool x/.test(again()) ? null : 'it was played with another pool';
+	}),
+	'probes and development batches are scored without the recorder, which only adds the coverage': () => throwaway(({ env, dir, engine }) => {
+		engine('here');
+		for (const args of [['probe', 'gen1singles', '--part', 'mechanics'], ['batch', 'gen1singles', '--part', 'mechanics']]) {
+			const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), ...args, '--count', '6', '--jobs', '2', '--engine', path.join(dir, 'engine-here')], { env, encoding: 'utf8' });
+			const at = fs.readdirSync(path.join(dir, 'cache/batches')).filter(d => d.includes(args[0] === 'probe' ? '-probe-' : '-dev-')).map(d => path.join(dir, 'cache/batches', d))[0];
+			if (r.status || !at) return `${args[0]}: ${r.stdout}${r.stderr}`.slice(-400);
+			const [s, c] = ['summary.json', 'coverage.json'].map(f => JSON.parse(fs.readFileSync(path.join(at, f), 'utf8')));
+			if (s.options.handlers || s.options.lines || s.identical !== 6) return `${args[0]}: ${JSON.stringify(s.options)}, ${s.identical} identical`;
+			if (s.coverageErrors !== 0 || !Object.keys(c.handlers || {}).length) return `${args[0]}: no handlers in its coverage`;
+			if (fs.readFileSync(path.join(at, 'unrepeated.json'), 'utf8') !== '[]') return `${args[0]}: games did not repeat`;
+		}
+		return null;
+	}),
+	'the comparison of random generators finds one draw too many, and an engine that gives up': async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-seeds-'));
+		try {
+			// Showdown itself in the engine's place: as it is, with one more draw after the last input, and refusing input 5.
+			const fake = kind => {
+				const file = path.join(dir, kind);
+				fs.writeFileSync(file, `#!${process.execPath}
+const { PRNG } = require(${JSON.stringify(path.join(PS_DIR, 'dist/sim/prng'))});
+const { showdownSeeds } = require(${JSON.stringify(path.join(__dirname, 'seeds.js'))});
+let game = [];
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+	if (l) return void game.push(l);
+	const said = showdownSeeds(game);
+	game = [];
+	if ('${kind}' === 'late') { const p = new PRNG(said[said.length - 1]); p.random(); said[said.length - 1] = p.getSeed(); }
+	if ('${kind}' === 'refuses') said.fill('!', 5);
+	console.log(said.join('\\n'));
+});
+`, { mode: 0o755 });
+				return checkSeeds({ row: 'gen1singles', part: 'mechanics', from: 0, count: 4, command: file, jobs: 2 });
+			};
+			const [same, late, refuses] = [await fake('same'), await fake('late'), await fake('refuses')];
+			if (same.differ.length) return `Showdown differs from itself: ${JSON.stringify(same.differ[0])}`;
+			if (late.differ.length !== 4 || !late.differ.every(d => d.last && d.ahead === 1)) return `a late draw: ${JSON.stringify(late.differ)}`;
+			if (refuses.differ.length !== 4 || !refuses.differ.every(d => d.write === 5)) return `a refusal: ${JSON.stringify(refuses.differ)}`;
+			return null;
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	},
+	'the recorder does not make a berry count as eaten': () => {
+		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
+		const code = `const { BattleStream, Teams } = require(${JSON.stringify(path.join(__dirname, 'ps.js'))});
+			if (process.argv[1]) new (require(${JSON.stringify(path.join(__dirname, 'handlers.js'))}).Recorder)(require(${JSON.stringify(path.join(__dirname, 'rows.js'))}).loadRow('gen8singles'));
+			const mon = (species, item, moves) => Teams.pack([{ name: species, species, ability: 'No Ability', item, moves, nature: 'Serious', evs: { hp: 252 }, ivs: {}, level: 100 }]);
+			const stream = new BattleStream({ keepAlive: true });
+			stream.push = () => {};
+			for (const w of ['>start {"formatid":"gen8customgame","seed":"1,2,3,4"}', '>player p1 ' + JSON.stringify({ name: 'a', team: mon('Croagunk', 'Belue Berry', ['fling']) }), '>player p2 ' + JSON.stringify({ name: 'b', team: mon('Snorlax', '', ['belch', 'splash']) }), '>p1 team 1', '>p2 team 1', '>p1 move 1', '>p2 move 2']) stream.write(w);
+			console.log(stream.battle.turn, stream.battle.log.some(l => l.includes('Belue Berry')), stream.battle.sides[1].activeRequest.active[0].moves[0].disabled);`;
+		const [plain, recorded] = ['', '1'].map(x => execFileSync(process.execPath, ['-e', code, x], { encoding: 'utf8' }).trim());
+		return plain === '2 true true' && recorded === plain ? null : `plain: ${plain}, recorded: ${recorded}`;
+	},
+	'a stand-in shows an effect, however the move or ability has it': () => {
+		// In code, in a condition of its own, and in plain data.
+		const same = ['move:wish', 'move:trickroom', 'move:gravity', 'move:raindance', 'move:recover', 'move:uturn', 'move:stealthrock', 'ability:intimidate', 'ability:healer'].filter(x => !standIn('gen8singles', x, { count: 100, enough: 1 }).differ);
+		return same.length ? `nothing differs without ${same.join(', ')}` : null;
+	},
+	'a listed name only counts with its games against a stand-in': () => {
+		const l = { name: 'ability:runaway', reason: 'nothing', rows: ['gen3singles'] };
+		const file = { header: { showdown: PIN, formats: {} }, scenarios: [{ t: l.name, r: 'gen3singles', p: 1 }], sha: 'x' };
+		const count = (change, entry = l) => table('gen3singles', { file, status: {}, list: [entry], games: Object.fromEntries(Object.entries(inOrder([l])).map(([k, g]) => [k, k.endsWith('ties') ? { ...g, ...change } : g])) }).listed.length;
+		if (!count({})) return 'it does not count with them';
+		const wrong = Object.entries({ 'too few': count({ used: GAMES - 1 }), 'one that differs': count({ differ: 1 }), 'other code': count({ by: 'x' }), 'no word of the code': count({ by: undefined }), 'another entry': count({}, { ...l, reason: 'fails', code: 'x' }) }).find(([, n]) => n);
+		if (wrong) return `it counts with ${wrong[0]}`;
+		// Nor does it count by what another row of its set showed.
+		const elsewhere = { list: [{ name: 'move:afteryou', rows: ['champnd'] }], games: {}, status: {}, file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:afteryou', r: 'champnddraft', p: 3 }], sha: 'x' } };
+		const t = table('champnd', elsewhere);
+		if (t.shown.length || t.idle.length !== 1) return `without its games it counts by another row's scenario: ${t.shown.length}`;
+		return stamp(l, 'gen3singles') === stamp(l, 'gen4singles') ? 'the row makes no difference to its proof' : null;
+	},
 	'every listed name is proven to have no effect in its rows, and others are not taken': () => {
 		const wrong = proveListed();
 		if (wrong.length) return wrong[0];
 		const entry = (name, reason, rows, more) => ({ name, reason, rows, why: 'x', ...more });
 		const bad = [entry('ability:pickup', 'nothing', ['gen3singles']), entry('ability:levitate', 'nothing', ['gen4singles']), entry('ability:stench', 'nothing', ['gen5singles']), entry('ability:runaway', 'nothing', ['gen2singles']),
-			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
+			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['gen8singles'], { code: 'return this.activePerHalf > 1;' }), entry('ability:lightningrod', 'event', ['gen5singles'], { event: 'RedirectTarget', code: 'if (this.battle.activePerHalf > 1 && !move.tracksTarget) {' }), entry('ability:lightningrod', 'event', ['gen4doubles'], { event: 'RedirectTarget', code: 'if (this.battle.activePerHalf > 1 && !move.tracksTarget) {' }), entry('ability:sturdy', 'event', ['gen4singles'], { event: 'TryHit', code: 'x' }), entry('ability:battery', 'fails', ['gen7singles'], { code: 'attacker !== this.effectState.target' }), entry('ability:powerspot', 'fails', ['gen8singles'], { code: 'attacker !== this.effectState.target' }), entry('move:followme', 'fails', ['gen7singles'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
 		const taken = bad.find(l => !proveListed([l]).length);
 		return taken ? `${taken.name} was taken for ${taken.rows}` : null;
 	},
@@ -178,27 +288,132 @@ const MACHINERY = {
 		}
 		return null;
 	},
-	'another final needs a missed game of the last one to match on the new engine': () => {
+	'another final needs a saved missed game of the last one to match on the new engine': () => {
 		const [b, a] = ['f37d33fb', 'f37d33fb~1'].map(x => execFileSync('git', ['-C', __dirname, 'rev-parse', x], { encoding: 'utf8' }).trim());
+		const row = loadRow('gen1singles');
+		const pool = prepare(row, loadPool(row));
 		// Everything else is there: a newer engine with other code, and a clean development batch on it.
-		const again = works => throwaway(({ env, open, score, engine, dir }) => {
+		const again = ({ missed = [3, 5], change = x => x, how = ['mac'], before, damage, old = '#!/bin/sh\nexit 1\n', failure = { kind: 'refused', text: 'exit 1: ', write: 0 }, hashes = true } = {}) => throwaway(({ env, open, score, engine, dir }) => {
 			const first = open({ row: 'gen1singles', part: 'uniform', engine: a });
-			score(first, -20, { missed: [3, 5] });
-			const dev = open({ row: 'gen1singles', part: 'uniform', engine: b, space: 'dev', batch: 'dev', salt: undefined });
-			score(dev, 0);
-			// A binary that answers nothing misses every game, whatever its commit changed.
-			engine(`x-${process.platform}`, { commit: b }, works ? undefined : '#!/bin/sh\nexit 1\n');
-			fs.mkdirSync(path.join(env.ALLGENS_CACHE, 'engine'));
-			const at = path.join(env.ALLGENS_CACHE, 'engine', `${b.slice(0, 12)}-${process.platform}`);
-			fs.renameSync(path.join(dir, `engine-x-${process.platform}`), at);
-			const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'batch', 'gen1singles', '--space', 'final', '--part', 'uniform', '--count', '40', '--from', '40', '--jobs', '2', '--engine', at], { env, encoding: 'utf8' });
+			const kept = {};
+			for (const n of missed) {
+				// Not the game that the tool would draw for this number today.
+				const { writes, segments } = playGame(row, pool, `older tool|${n}`, gameOptions(row, pool, { part: 'uniform' }));
+				const data = seal(zlib.gzipSync(JSON.stringify({ writes, showdown: change(segments, n), failure })), first.salt);
+				const at = missedGames.at(env.ALLGENS_LEDGER, first.batch, n);
+				fs.mkdirSync(path.dirname(at), { recursive: true });
+				fs.writeFileSync(at, data);
+				kept[n] = missedGames.sha(data);
+				if (damage) damage(at, n, first.salt);
+			}
+			score(first, -20, { missed, ...(hashes ? { kept } : {}) });
+			if (old) {
+				fs.mkdirSync(path.join(env.ALLGENS_CACHE, 'engine'));
+				fs.renameSync(path.dirname(engine('old', { commit: a }, old === 'fine' ? undefined : old)), path.join(env.ALLGENS_CACHE, 'engine', `${a.slice(0, 12)}-${process.platform}`));
+			}
+			const run = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), ...args], { env, encoding: 'utf8' });
+			const words = before ? run(...before(first.batch)) : null;
+			score(open({ row: 'gen1singles', part: 'uniform', engine: b, space: 'dev', batch: 'dev', salt: undefined }), 0);
+			const vgc = engine('x', { commit: b });
+			const r = run('batch', 'gen1singles', '--space', 'final', '--part', 'uniform', '--count', '40', '--from', '40', '--jobs', '2', '--where', how[0], '--engine', path.dirname(vgc));
 			const finals = fs.readFileSync(env.ALLGENS_LEDGER, 'utf8').split('\n').filter(Boolean).map(JSON.parse).filter(e => e.event === 'open' && e.space === 'final');
-			return { said: `${r.stdout}${r.stderr}`, second: finals[1] };
+			return { said: `${words ? `${words.stdout}${words.stderr}` : ''}${r.stdout}${r.stderr}`, second: finals[1], board: fs.existsSync(path.join(dir, 'docs/ALL-GENS.md')) ? fs.readFileSync(path.join(dir, 'docs/ALL-GENS.md'), 'utf8') : '' };
 		});
-		const broken = again(false);
-		if (broken.second || !/none of the games it missed/.test(broken.said)) return `without a fix: ${broken.said.slice(-400)}`;
-		const { second, said } = again(true);
-		return second && second.fixes && second.fixes.game === 3 ? null : `with a fix: ${said.slice(-400)}`;
+		// The saved games still differ on the new engine, whatever a game drawn today does.
+		const differ = segments => segments.map((s, i) => (i === 3 ? [...s, 'something else'] : s));
+		const none = again({ change: differ });
+		if (none.second || !/none of the games it missed/.test(none.said)) return `without a fix: ${none.said.slice(-400)}`;
+		const one = again({ change: (x, n) => (n === 3 ? differ(x) : x) });
+		if (!(one.second && one.second.fixes && one.second.fixes.game === 5)) return `with game 5 fixed: ${one.said.slice(-400)}`;
+		// The first finals were scored before the ledger had hashes: their copies count, and an honest retry is no case for reopening.
+		const early = again({ hashes: false });
+		if (!(early.second && early.second.fixes.game === 3)) return `after a final without hashes: ${early.said.slice(-400)}`;
+		if (again({ hashes: false, change: differ, before: id => ['reopen', id, '--why', 'x', '--approved-by', 'y'] }).second) return 'a final without hashes was reopened';
+		if (again({ hashes: false, damage: at => fs.writeFileSync(at, 'x') }).second) return 'a broken copy without a hash showed a fix';
+		// The engine that failed has to miss the game as it did then, not break down on this machine.
+		for (const [what, how] of Object.entries({ 'gave wrong text': { failure: null }, 'timed out': { failure: { kind: 'timeout', text: 'no answer', write: 0 } }, 'broke down later': { failure: { kind: 'refused', text: 'exit 1: ', write: 2 } }, 'could not even start now': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'exit 101: ', write: 0 } }, 'never started': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'could not run vgc: x', write: 0 } } })) {
+			const broke = again(how);
+			if (broke.second || !/broke down in another way/.test(broke.said)) return `the engine that failed ${what}: ${broke.said.slice(-400)}`;
+		}
+		const elsewhere = again({ how: ['unraid'] });
+		if (elsewhere.second || !/no build of f37d33fb\w+ for this machine/.test(elsewhere.said)) return `without a build for this machine: ${elsewhere.said.slice(-400)}`;
+		// Copies that were lost or edited are passed over, and only count against reopening while one is left.
+		const lose = (at, n) => (n === 3 ? fs.rmSync(at) : null);
+		const lost = again({ damage: lose });
+		if (!(lost.second && lost.second.fixes.game === 5)) return `with game 3 lost: ${lost.said.slice(-400)}`;
+		const edit = (at, n, salt) => fs.writeFileSync(at, seal(zlib.gzipSync(JSON.stringify({ writes: [], showdown: [] })), salt));
+		const edited = again({ damage: edit });
+		if (edited.second) return 'edited copies showed a fix';
+		const old = again({ old: null });
+		if (old.second || !new RegExp(`no build of ${a.slice(0, 12)}`).test(old.said)) return `without the engine that failed: ${old.said.slice(-400)}`;
+		// The engine that failed matches now: nothing was fixed.
+		const itself = again({ old: 'fine' });
+		if (itself.second) return `after misses that went away by themselves: ${itself.said.slice(-400)}`;
+		// Only misses that did not come back: someone has to approve it.
+		const flukes = again({ missed: [] });
+		if (flukes.second || !/an approver/.test(flukes.said)) return `after flukes: ${flukes.said.slice(-400)}`;
+		const reopen = id => ['reopen', id, '--why', 'the disk was full', '--approved-by', 'the coordinator'];
+		if (!/one of them has to match/.test(again({ change: differ, before: reopen }).said)) return 'a final with misses that can be replayed was reopened';
+		if (!/--approved-by/.test(again({ missed: [], before: id => reopen(id).slice(0, 4) }).said)) return 'it was reopened by nobody';
+		const spoilt = again({ damage: (at, n, salt) => (n === 3 ? fs.rmSync(at) : edit(at, n, salt)), before: reopen });
+		if (!spoilt.second) return 'it was not reopened when every copy was lost';
+		if (!/\(20 missed, 0 kept, 1 lost, 1 altered, 0 gone, 18 never kept\)/.test(spoilt.board)) return 'the scoreboard does not say what became of the missed games';
+		const approved = again({ missed: [], before: reopen });
+		if (!approved.second) return `approved: ${approved.said.slice(-400)}`;
+		return /failed; another was approved by the coordinator: the disk was full \(20 missed, 0 kept, 0 lost, 0 altered, 0 gone, 20 never kept\)/.test(approved.board) ? null : 'the approval is not on the scoreboard';
+	},
+	'a command under someone\'s lockf asks bot-check, and does not wait for the same lock': () => (process.platform !== 'darwin' ? null : throwaway(({ env, dir }) => {
+		// Another lock file with the same name, so that this never waits for the machine's own; a second lockf leaves a mark.
+		fs.writeFileSync(path.join(dir, 'lockf'), `#!/bin/sh\ntouch '${dir}/second'\n`, { mode: 0o755 });
+		const bot = path.join(dir, 'Dev/headquarters/bin/harvest');
+		fs.mkdirSync(path.dirname(bot), { recursive: true });
+		const under = says => {
+			fs.writeFileSync(bot, `#!/bin/sh\nexit ${says}\n`, { mode: 0o755 });
+			return spawnSync('/usr/bin/lockf', [path.join(dir, 'sp_heavy.lock'), process.execPath, path.join(__dirname, '../allgens.js'), 'build', '--where', 'mac', '--src', dir], { env: { ...env, HOME: dir, ALLGENS_LOCKED: '', PATH: `${dir}:${env.PATH}` }, encoding: 'utf8' }).stderr;
+		};
+		const fine = under(0);
+		if (fs.existsSync(path.join(dir, 'second'))) return 'it asked for the lock again';
+		if (!/not a git repository/.test(fine)) return `it did not get to the build: ${fine.slice(-300)}`;
+		return /bot-check says no/.test(under(1)) ? null : 'it went on although bot-check said no';
+	})),
+	'a final that was cut off has to be finished, also when it was read': () => {
+		const made = { row: 'x', part: 'u', space: 'final', count: NEED, showdown: 'p', dist: 'd', version: 'v', pool: 'o' };
+		const git = { contains: () => true, changed: () => true };
+		const clean = { ...made, batch: 'dev', space: 'dev', engine: 'f', opened: '2', scored: '3', identical: NEED };
+		for (const status of ['open', 'read']) if (!/finish/.test(mayOpen([{ ...made, batch: 'one', engine: 'e', opened: '1', status }, clean], { ...made, engine: 'f' }, git))) return `after one with status ${status} another was opened`;
+		return null;
+	},
+	'a game the tool fails on does not stop the others from being played again': async () => {
+		const back = await missedGames.again([1, 2, 3, 4], n => {
+			if (n === 2) throw new Error('planted');
+			return n > 2;
+		});
+		return back.join() === '3,4' ? null : `back: ${back}`;
+	},
+	'the score of a final stands when its missed games can not be kept': () => throwaway(({ env, dir, open, engine }) => {
+		const b = open({ row: 'gen1singles', part: 'uniform', count: 2, engine: 'e'.repeat(40) });
+		fs.writeFileSync(path.join(dir, 'finals'), 'in the way');
+		const run = () => {
+			const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'finish', b.batch, '--jobs', '1', '--engine', path.dirname(vgc)], { env, encoding: 'utf8' });
+			return [r.stderr, fs.readFileSync(env.ALLGENS_LEDGER, 'utf8').split('\n').filter(Boolean).map(JSON.parse).find(x => x.event === 'scored')];
+		};
+		const vgc = engine('x', {}, '#!/bin/sh\nexit 1\n');
+		const [said, e] = run();
+		return e && e.identical === 0 && !e.missed.length ? null : `no score: ${said.slice(-300)}`;
+	}),
+	'a timeout in a final counts as missed only when it comes back': () => {
+		// The first engine that starts hangs. The one after the 4 games is the second try, and hangs or not.
+		const play = twice => throwaway(({ env, dir, open, engine }) => {
+			const b = open({ row: 'gen1singles', part: 'uniform', count: 4, engine: 'e'.repeat(40) });
+			fs.mkdirSync(path.join(dir, 'runs'));
+			const vgc = engine('x', {}, `#!/bin/sh\nmktemp '${dir}/runs/XXXXXX' > /dev/null\nn=$(ls '${dir}/runs' | wc -l)\nif [ $n -eq 1 ]${twice ? ' || [ $n -gt 4 ]' : ''}; then exec sleep 60; fi\nexec '${PS[0]}' '${PS[1]}'\n`);
+			spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'finish', b.batch, '--jobs', '1', '--engine', path.dirname(vgc)], { env, encoding: 'utf8' });
+			const e = fs.readFileSync(env.ALLGENS_LEDGER, 'utf8').split('\n').filter(Boolean).map(JSON.parse).find(x => x.event === 'scored');
+			return e && { timeouts: e.timeout, missed: e.missed, kept: fs.existsSync(path.join(dir, 'finals', b.batch)) ? fs.readdirSync(path.join(dir, 'finals', b.batch)).length : 0 };
+		});
+		const [once, twice] = [play(false), play(true)].map(x => JSON.stringify(x));
+		if (once !== '{"timeouts":1,"missed":[],"kept":0}') return `one that did not: ${once}`;
+		return twice === '{"timeouts":1,"missed":[0],"kept":1}' ? null : `one that did: ${twice}`;
 	},
 	'an engine given as a folder is that folder\'s own binary': () => throwaway(({ env, dir, engine }) => {
 		// Another vgc comes first on PATH, and leaves a mark when it runs.
@@ -247,13 +462,28 @@ const MACHINERY = {
 		if (read(failed).stdout.trim() !== 'read') return 'a failed final can not be read';
 		return read(passed, true).stdout.trim() === 'read' ? null : 'it can not be given up';
 	}),
-	'a voided batch is on the scoreboard, with the reason': () => throwaway(({ env, dir }) => {
+	'a voided or dismissed batch is on the scoreboard, with the reason': () => throwaway(({ env, dir, open, score }) => {
 		const run = code => spawnSync(process.execPath, ['-e', code], { env, encoding: 'utf8' });
 		const l = JSON.stringify(path.join(__dirname, 'ledger.js'));
 		run(`const l = require(${l}); const b = l.open({ row: 'gen1singles', space: 'dev', part: 'uniform', count: 5, engine: 'abc' }); l.voided(b.batch, 'the seed file was wrong');`);
+		score(open({ row: 'gen2singles', part: 'uniform', space: 'dev', batch: 'tried', salt: undefined, engine: 'a'.repeat(40) }), -20);
+		const dismiss = (batch, why) => spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'dismiss', batch, '--why', why, '--approved-by', 'the coordinator'], { env, encoding: 'utf8' });
+		if (!/is not abandoned/.test(dismiss('tried', 'x').stderr)) return 'a batch on the newest engine was dismissed';
+		score(open({ row: 'gen2singles', part: 'uniform', space: 'dev', batch: 'merged', from: 40, salt: undefined, engine: execFileSync('git', ['-C', __dirname, 'rev-parse', 'main'], { encoding: 'utf8' }).trim() }), -20);
+		score(open({ row: 'gen2singles', part: 'uniform', space: 'dev', batch: 'next', from: 80, salt: undefined, engine: 'b'.repeat(40) }), 0);
+		if (!/is not abandoned/.test(dismiss('merged', 'x').stderr)) return 'a batch on main was dismissed';
+		dismiss('tried', 'the branch was dropped');
 		spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'scoreboard'], { env, encoding: 'utf8' });
-		return /gen1singles-dev-uniform-0 .*the seed file was wrong/.test(fs.readFileSync(path.join(dir, 'docs/ALL-GENS.md'), 'utf8')) ? null : 'it is not there';
+		const board = fs.readFileSync(path.join(dir, 'docs/ALL-GENS.md'), 'utf8');
+		if (!/gen1singles-dev-uniform-0 .*the seed file was wrong/.test(board)) return 'the voided one is not there';
+		return /tried .*the coordinator \| the branch was dropped \| yes/.test(board) ? null : 'the dismissed one is not there';
 	}),
+	'a listed name counts as listed, whatever it showed in another row': () => {
+		const list = [{ name: 'move:afteryou', rows: ['champnd'] }];
+		const given = r => ({ list, games: inOrder(list), file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:afteryou', r, p: 3 }], sha: 'x' }, status: {} });
+		const [there, own] = [table('champnd', given('champnddraft')), table('champnddraft', given('champnddraft'))];
+		return there.listed.length === 1 && !there.proven.length && !own.listed.length && own.proven.length === 1 ? null : `champnd ${there.listed.length}, champnddraft ${own.proven.length}`;
+	},
 	'a doubles row takes no scenario from singles': () => {
 		const { all } = table('gen9doubles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
 		try {
@@ -299,13 +529,17 @@ const MACHINERY = {
 		const batch = (part, more = {}) => ({ row: 'x', space: 'final', part, status: 'scored', count: NEED, identical: NEED - 12, engine: 'e', opened: '1', scored: '1', batch: 'b', ...made, ...more });
 		const [u, m] = [batch('uniform'), batch('mechanics')];
 		const scenarios = { engine: 'e', all: ['a', 'b'], pass: ['a', 'b'] };
-		const git = { contains: (b, a) => b >= a, changed: () => true };
+		// Engines in order of their letters; s is a branch of its own.
+		const git = { contains: (b, a) => (a === 's' ? b === 's' : b === 'main' ? a <= 'c' : b >= a), changed: () => true };
 		const suite = { ok: true, results: COMMANDS.map(command => ({ command, status: 0, passed: 1, failed: 0 })) };
 		const judge = (all, more = {}) => verdict({ all, row: 'x', parts: ['uniform', 'mechanics'], scenarios, tests: { e: suite }, current: made, ...more }, git).state;
 		const dev = (identical, more = {}) => batch('uniform', { space: 'dev', count: 400, identical, engine: 'f', scored: '2', ...more });
 		const cases = {
-			yes: { 'everything is there': [[u, m]], 'a later development batch is clean': [[u, m, dev(400)]], 'a bad batch is on an older engine': [[u, m, dev(300, { engine: 'd' })]], 'a full clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3' })]] },
-			regressed: { 'a later development batch is bad': [[u, m, dev(390)]], 'the bad batch was voided': [[u, m, dev(390, { void: true })]], 'a voided clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', void: true })]], 'a clean batch of uncommitted files followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', engine: 'e-dirty' })]], 'a clean batch by another tool followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', version: 'old' })]], 'a small clean batch followed the bad one': [[u, m, dev(390), dev(400, { scored: '3' })]] },
+			yes: { 'everything is there': [[u, m]], 'a later development batch is clean': [[u, m, dev(400)]], 'a bad batch is on an older engine': [[u, m, dev(300, { engine: 'd' })]], 'a full clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3' })]], 'the bad one is on an abandoned branch': [[u, m, dev(390, { engine: 's', batch: 's', dismissed: { at: '5' } }), dev(400, { opened: '3' })]] },
+			regressed: {
+				'the clean one is on the engine that passed': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', engine: 'e' })]], 'the clean one is on another branch': [[u, m, dev(390, { engine: 's' }), dev(NEED, { count: NEED, scored: '3' })]],
+				'a batch that was opened before the last bad one was scored after the clean one': [[u, m, dev(390, { scored: '4' }), dev(390), dev(NEED, { count: NEED, scored: '3' })]], 'the dismissed one is on the newest engine': [[u, m, dev(390, { engine: 's', batch: 's', opened: '3', dismissed: { at: '5' } })]], 'the dismissed one is on main': [[batch('uniform', { engine: 'b' }), batch('mechanics', { engine: 'b' }), dev(390, { engine: 'c', batch: 's', dismissed: { at: '5' } }), dev(400, { engine: 'b', opened: '3' })], { tests: { b: suite }, scenarios: { ...scenarios, engine: 'b' } }], 'the abandoned branch is in use again': [[u, m, dev(390, { engine: 's', batch: 's', dismissed: { at: '5' } }), dev(400, { engine: 's', opened: '6', scored: '7' })]],
+				'a later development batch is bad': [[u, m, dev(390)]], 'the bad batch was voided': [[u, m, dev(390, { void: true })]], 'a voided clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', void: true })]], 'a clean batch of uncommitted files followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', engine: 'e-dirty' })]], 'a clean batch by another tool followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', version: 'old' })]], 'a small clean batch followed the bad one': [[u, m, dev(390), dev(400, { scored: '3' })]] },
 			no: {
 				'one part has 13 misses': [[u, batch('mechanics', { identical: NEED - 13 })]], 'one part is missing': [[u]], 'the finals are on two engines': [[u, batch('mechanics', { engine: 'f' })]],
 				'one was read': [[{ ...u, status: 'read' }, m]], 'one is unfinished': [[{ ...u, scored: undefined, status: 'open' }, m]], 'a failed one on this engine came first': [[batch('uniform', { identical: 0, opened: '0' }), u, m]],
@@ -314,6 +548,8 @@ const MACHINERY = {
 				'the scenarios ran on another engine': [[u, m], { scenarios: { ...scenarios, engine: 'f' } }], 'the test suite did not run': [[u, m], { tests: {} }], 'the test suite fails': [[u, m], { tests: { e: { ...suite, ok: false } } }], 'the Python job did not run': [[u, m], { tests: { e: { ok: true, results: suite.results.slice(0, -2) } } }],
 			},
 		};
+		const playing = verdict({ all: [u, { ...m, scored: undefined, status: 'open' }], row: 'x', parts: ['uniform', 'mechanics'], scenarios, tests: { e: suite }, current: made }, git).why.join('; ');
+		if (playing !== 'mechanics final running, or cut off') return `while a final runs it says: ${playing}`;
 		for (const [right, list] of Object.entries(cases)) for (const [when, args] of Object.entries(list)) if (judge(...args) !== right) return `${judge(...args)} instead of ${right} when ${when}`;
 		return null;
 	},

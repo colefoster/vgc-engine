@@ -346,7 +346,8 @@ struct SimArgs {
 }
 
 fn run_sim(a: &SimArgs) -> Result<ExitCode, String> {
-    use vgc_engine_core::ps_stream::{run_simulate_battle, Replay, StreamOptions};
+    use vgc_engine_core::ps_stream::{Replay, StreamOptions};
+    use vgc_engine_event::stream::run_simulate_battle;
     let mode = vgc_engine_core::ProtocolMode::parse(&a.protocol).ok_or_else(|| format!("unknown --protocol {} (ps | compact)", a.protocol))?;
     let replay = if a.spectate { Replay::Spectator } else if a.replay { Replay::Omniscient } else { Replay::Off };
     let _ = (a.debug, a.skip_build);

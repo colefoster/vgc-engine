@@ -53,33 +53,44 @@ function exportSource(src, to) {
 	return { commit, dirty, id: `${commit.slice(0, 12)}-dirty-${hash.digest('hex').slice(0, 8)}` };
 }
 
-/** Builds a checkout's engine into <engines>/<id>-<os> and returns that folder. */
-function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engines = ENGINES, scratch = path.join(CACHE, 'build') }) {
+/**
+ * Builds a checkout's engine into <engines>/<id>-<os> and returns that folder. With `seeds` it is the program of
+ * tools/allgens/seeds instead, linked to that checkout's crates, and the folder is <id>-seeds-<os>.
+ */
+function build({ src, where = 'mac', seeds = false, pkg = seeds ? 'allgens-seeds' : 'vgc-engine-cli', bin = seeds ? 'allgens-seeds' : 'vgc', engines = ENGINES, scratch = path.join(CACHE, 'build') }) {
 	const work = path.join(scratch, String(process.pid));
 	try {
 		const source = path.join(work, 'src');
 		const { commit, dirty, id } = exportSource(src, source);
-		const out = path.join(engines, `${id}-${where === 'unraid' ? 'linux' : process.platform}`);
+		const out = path.join(engines, `${id}${seeds ? '-seeds' : ''}-${where === 'unraid' ? 'linux' : process.platform}`);
+		const at = 'tools/allgens/seeds';
+		if (seeds) {
+			fs.rmSync(path.join(source, at), { recursive: true, force: true });
+			fs.cpSync(path.join(__dirname, '../seeds'), path.join(source, at), { recursive: true });
+			// The same versions of everything as the engine.
+			fs.copyFileSync(path.join(source, 'Cargo.lock'), path.join(source, at, 'Cargo.lock'));
+		}
+		const manifest = seeds ? ['--manifest-path', `${at}/Cargo.toml`] : [];
 		let binary;
 		let dex;
 		const run = (command, args, options) => {
 			const r = spawnSync(command, args, { stdio: 'inherit', ...options });
 			if (r.error) throw r.error;
-			if (r.status) throw new Error(`${path.basename(command)} exited ${r.status}`);
+			if (r.status !== 0) throw new Error(`${path.basename(command)} ended with ${r.signal || `exit ${r.status}`}`);
 		};
 		if (where === 'unraid') {
 			const name = `ag-oracle-build-${id}-${process.pid.toString(36)}`;
 			binary = path.join(source, 'built');
 			run(UNRAID, [name, source, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '60', '--wait', '60',
 				'--mount', `${UNRAID_DEX}:/dex`, '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'built', '--get', 'dex-hashes', '--', 'sh', '-c',
-				`cargo build --release -p ${pkg} --bin ${bin} -j 4 && cp "\${CARGO_TARGET_DIR:-target}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
+				`cargo build --release ${manifest.join(' ')} -p ${pkg} --bin ${bin} -j 4 && cp "\${CARGO_TARGET_DIR:-${seeds ? `${at}/target` : 'target'}}/release/${bin}" built && cd /dex/package/data && sha256sum ${DEX_FILES.join(' ')} > /w/dex-hashes`]);
 			dex = dexText(fs.readFileSync(path.join(source, 'dex-hashes'), 'utf8').trim().split('\n').map(l => l.split(' ')[0]));
 			run(UNRAID, ['--clean', name, '--apply']);
 		} else {
 			const target = path.join(work, 'target');
-			run('nice', ['cargo', 'build', '--release', '--quiet', '-p', pkg, '--bin', bin, '-j', '6'], { cwd: source, env: { ...process.env, CARGO_TARGET_DIR: target } });
+			run('nice', ['cargo', 'build', '--release', '--quiet', ...manifest, '-p', pkg, '--bin', bin, '-j', '6'], { cwd: source, env: { ...process.env, CARGO_TARGET_DIR: target } });
 			binary = path.join(target, 'release', bin);
-			dex = pkg === 'vgc-engine-cli' ? dexText(DEX_FILES.map(f => sha256(fs.readFileSync(path.join(dexDir(), f))))) : null;
+			dex = pkg === 'vgc-engine-cli' || seeds ? dexText(DEX_FILES.map(f => sha256(fs.readFileSync(path.join(dexDir(), f))))) : null;
 		}
 		fs.mkdirSync(out, { recursive: true });
 		fs.copyFileSync(binary, path.join(out, 'vgc'));
@@ -117,7 +128,7 @@ const COMMANDS = [...SUITE, ...PYTHONS.map(wheel)];
 const complete = record => !!record && record.ok && COMMANDS.every(c => (record.results || []).some(r => r.command === c && r.status === 0 && r.passed > 0 && r.failed === 0));
 
 /** Runs the full test suite of a checkout's commit on unraid: { commit, results: [{ command, status, passed, failed, ignored }] }. */
-async function testSuite(src) {
+async function testSuite(src, { serial } = {}) {
 	const work = path.join(CACHE, 'build', `tests-${process.pid}`);
 	try {
 		const { commit, dirty } = exportSource(src, work);
@@ -129,13 +140,15 @@ async function testSuite(src) {
 			const script = commands.map((c, i) => `${c} --no-fail-fast > ${files[i]}.log 2>&1; echo $? > ${files[i]}.status`).join('; ');
 			spawn(UNRAID, [name, work, '--cargo', '--cpus', `${cpus}`, '--memory', `${memory}`, '--minutes', '180', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
 				'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', `CARGO_BUILD_JOBS=${cpus}`, ...files.flatMap(f => ['--get', `${f}.log`, '--get', `${f}.status`]), '--', 'sh', '-c', script], { stdio: 'inherit' })
-				.on('error', reject).on('close', status => {
-					if (status) return reject(new Error(`unraid-run ${name} exited ${status}`));
+				.on('error', reject).on('close', (status, signal) => {
+					if (status !== 0) return reject(new Error(`unraid-run ${name} ended with ${signal || `exit ${status}`}`));
 					spawnSync(UNRAID, ['--clean', name, '--apply'], { stdio: 'inherit' });
 					resolve();
 				});
 		});
-		const parts = await Promise.allSettled([part(`ag-oracle-tests-${id}`, SUITE.filter(c => c !== SOLVER), 4, 4), part(`ag-oracle-solver-${id}`, [SOLVER], 2, 2)]);
+		const rest = part(`ag-oracle-tests-${id}`, SUITE.filter(c => c !== SOLVER), 4, 4);
+		if (serial) await rest; // when unraid has room for one container
+		const parts = await Promise.allSettled([rest, part(`ag-oracle-solver-${id}`, [SOLVER], 2, 2)]);
 		const broke = parts.find(p => p.status === 'rejected');
 		if (broke) throw broke.reason;
 		const results = SUITE.map((command, i) => {
@@ -150,7 +163,7 @@ async function testSuite(src) {
 			const file = `suite/wheel-${version}`;
 			const p = spawnSync(UNRAID, [n, work, '--image', `python:${version}-bookworm`, '--cpus', '4', '--memory', '4', '--minutes', '120', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
 				'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', 'CARGO_BUILD_JOBS=4', '--get', `${file}.log`, '--get', `${file}.status`, '--', 'bash', '-c', `mkdir -p suite; (${WHEEL}) > ${file}.log 2>&1; echo $? > ${file}.status`], { stdio: 'inherit' });
-			if (p.status) throw new Error(`unraid-run exited ${p.status}`);
+			if (p.status !== 0) throw new Error(`unraid-run ended with ${p.signal || `exit ${p.status}`}`);
 			const text = fs.readFileSync(path.join(work, `${file}.log`), 'utf8');
 			const count = word => +((text.match(new RegExp(`(\\d+) ${word}`, 'g')) || []).at(-1) || '0').split(' ')[0];
 			const status = +fs.readFileSync(path.join(work, `${file}.status`), 'utf8') || (count('passed') ? 0 : 1);

@@ -1,0 +1,12 @@
+[package]
+name = "vgc-engine-event"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Showdown-structured battle core for generations before 9: runEvent with per-effect handlers"
+
+[dependencies]
+vgc-engine-core = { workspace = true, features = ["ps-rng"] }
+serde_json = { workspace = true }

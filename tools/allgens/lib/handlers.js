@@ -19,7 +19,8 @@ const originals = new WeakMap(); // wrapper -> the function Showdown wrote
 
 const isHandler = (v, key) => typeof v === 'function' && key !== 'constructor' && key !== 'init';
 // An event answered with a constant instead of a function: Battle Armor's `onCriticalHit: false`, Stall's priority.
-const isConstant = (v, key) => /^on[A-Z]/.test(key) && ['boolean', 'number'].includes(typeof v) && (key === 'onFractionalPriority' || !/(Order|Priority)$/.test(key));
+// Not a berry's `onEat: false`: Showdown asks `if (item.onEat)`, and a wrapper in its place would say yes.
+const isConstant = (v, key) => /^on[A-Z]/.test(key) && key !== 'onEat' && ['boolean', 'number'].includes(typeof v) && (key === 'onFractionalPriority' || !/(Order|Priority)$/.test(key));
 const isPlain = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
 // `onEat() {}` and the like: there to be found, with nothing in it that could have an effect.
@@ -86,16 +87,20 @@ class Recorder {
 	wrap(fn, name) {
 		const original = originals.get(fn) || fn;
 		const rec = this;
+		// It did something because of an ally. A move also asks for its allies when it then fails or only helps its user.
+		const asksAllies = /^ability:/.test(name) && /\b(adjacentAllies|allies)\(/.test(`${original}`);
 		const wrapper = function (...args) {
 			rec.called[name] = (rec.called[name] || 0) + 1;
 			const before = rec.state();
-			const holder = rec.doubles && /^ability:/.test(name) ? (this.effectState && this.effectState.target) || args[0] : null;
+			// Whose ability it is, who used the move, or who set up what the move left behind.
+			const holder = !rec.doubles ? null : /^ability:/.test(name) ? (this?.effectState?.target) || args[0]
+				: /^move:\w+\.condition\./.test(name) ? this?.effectState?.source : /^move:/.test(name) ? this?.activePokemon : null;
 			const ally = rec.partner(holder);
 			const passed = args.map(a => (a && typeof a === 'object' && a.effectType === 'Move' ? moveText(a) : isPlain(a) ? JSON.stringify(a) : null));
 			const result = original.apply(this, args);
 			if (result !== undefined || rec.state() !== before || args.some((a, i) => passed[i] !== null && passed[i] !== (a.effectType === 'Move' ? moveText(a) : JSON.stringify(a)))) {
 				rec.acted[name] = (rec.acted[name] || 0) + 1;
-				if (ally && (/RedirectTarget$/.test(name) || args.includes(ally.p) || rec.partner(holder)?.state !== ally.state)) rec.hit(`${name.split('.')[0]}.(ally)`);
+				if (ally && (asksAllies || /RedirectTarget$/.test(name) || args.includes(ally.p) || rec.partner(holder)?.state !== ally.state)) rec.hit(`${name.split('.')[0]}.(ally)`);
 			}
 			if (TYPED[name] && args[1].ability === TYPED[name] && rec.typeMatters(args[1], result[0])) rec.hit(`ability:${TYPED[name]}.(typed)`);
 			return result;
@@ -150,9 +155,10 @@ class Recorder {
 		const { useMove } = battle.actions;
 		battle.actions.useMove = function (move, pokemon, ...rest) {
 			const at = battle.log.length;
+			const user = `${pokemon}`; // it has no position any more once it fainted
 			const result = useMove.call(this, move, pokemon, ...rest);
 			// The log has the name it was used by: a Z-Move or Max Move, not the move it is based on.
-			const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === `${pokemon}`);
+			const line = battle.log.slice(at).find(l => l.startsWith('|move|') && l.split('|')[2] === user);
 			const { id } = battle.dex.moves.get(line ? line.split('|')[3] : move);
 			rec.hit(`move:${id}.(used)`);
 			// Some moves that work still return false or null (Future Sight in the older generations, Nature Power), as a
@@ -162,7 +168,7 @@ class Recorder {
 			const worked = result || lines.includes('|-nothing') || !failed && lines.some(l => /^\|(-|move\|)/.test(l));
 			if (worked) rec.hit(`move:${id}.(worked)`);
 			if (worked && rec.doubles && line) {
-				const own = `${pokemon}`.slice(0, 3);
+				const own = user.slice(0, 3);
 				const touched = new Set([line.split('|')[4], ...lines.filter(l => /^\|-\w+\|/.test(l)).map(l => l.split('|')[2])].map(x => `${x}`.slice(0, 3)).filter(x => /^p\d[ab]$/.test(x) && x !== own));
 				const ally = [...touched].some(x => x[1] === own[1]);
 				const foes = [...touched].filter(x => x[1] !== own[1]).length;
@@ -228,4 +234,4 @@ function universe(row, legal) {
 	return [...new Set(out)];
 }
 
-module.exports = { forAlly, paths, Recorder, universe };
+module.exports = { forAlly, isConstant, isEmpty, isHandler, paths, Recorder, universe };

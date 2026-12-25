@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen5doubles-dev-uniform-0",
-  "games": 400,
-  "species": "Kricketot, Probopass, Rotom-Fan, Uxie",
-  "moves": "Volt Tackle, Meteor Mash, Kinesis, Guard Split, Lava Plume, Triple Kick, Reflect Type, Shadow Punch, Wood Hammer, Slack Off, Heat Crash, Razor Shell, Fiery Dance, Egg Bomb, Spike Cannon, Tail Glow, Heart Stamp, Rock Wrecker, Sharpen, Poison Gas, Magma Storm, Lunar Dance, Bone Club, Bonemerang, Bone Rush, Lovely Kiss, Storm Throw, Conversion 2, Psystrike, Relic Song, Dark Void, Heart Swap, Needle Arm, Psycho Boost, Sketch, Head Charge, Luster Purge, Searing Shot, Aeroblast, Attack Order, Defend Order, Freeze Shock, Fusion Bolt, Glaciate, Night Daze, Sacred Fire",
-  "abilities": "Solar Power, Rain Dish, Tangled Feet, Filter, Plus, Healer, Steadfast, Minus, Harvest, Magma Armor, Water Veil, Flower Gift, Multitype, Contrary, Honey Gather, Poison Heal, Wonder Guard, Stall, Toxic Boost, Flare Boost, Heatproof, Bad Dreams",
-  "items": "Chesto Berry, Chople Berry, Fire Gem, Grass Gem, Kebia Berry, Nanab Berry, Pamtre Berry, Qualot Berry, Wacan Berry, Skull Fossil, Douse Drive, Magmarizer, Odd Incense, Protector, Up-Grade, Adamant Orb, Big Root, Binding Band, Damp Rock, Destiny Knot, Dusk Stone, Great Ball, Icy Rock, Leaf Stone, Light Ball, Magnet, Master Ball, Nest Ball, Oval Stone, Poke Ball, Pretty Feather, Prism Scale, Repeat Ball, Ring Target, Sharp Beak, Shiny Stone, Soft Sand, Sun Stone, Ultra Ball",
-  "formes": "Castform-Sunny, Cherrim-Sunshine, Meloetta-Pirouette"
+  "batch": "gen5doubles-final-uniform-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "",
+  "items": "",
+  "formes": ""
  },
  "mechanics": {
-  "batch": "gen5doubles-dev-mechanics-0",
-  "games": 400,
+  "batch": "gen5doubles-final-mechanics-0",
+  "games": 20000,
   "species": "",
-  "moves": "Blast Burn, Volt Tackle, Meteor Mash, Circle Throw, Blaze Kick, Triple Kick, Wood Hammer, Heat Crash, Gear Grind, Fiery Dance, Barrage, Egg Bomb, Pay Day, Simple Beam, Tail Glow, Icicle Crash, Sharpen, Magma Storm, Karate Chop, Bone Club, Bone Rush, Octazooka, Lovely Kiss, Conversion 2, Horn Leech, Relic Song, Heal Order, Needle Arm, Seed Flare, Sketch, Head Charge, Luster Purge, Milk Drink, Searing Shot, V-create, Aeroblast, Attack Order, Bolt Strike, Crush Grip, Doom Desire, Glaciate, Sacred Fire",
-  "abilities": "Tangled Feet, Damp, Filter, Plus, Leaf Guard, Run Away, Steadfast, Limber, Minus, Marvel Scale, Harvest, Magma Armor, Water Veil, Illuminate, Multitype, Ice Body, Pickpocket, Pickup, Battle Armor, Honey Gather, Poison Heal, Stall, Toxic Boost, Flare Boost, Motor Drive, Bad Dreams",
-  "items": "Bug Gem, Colbur Berry, Haban Berry, Magost Berry, Pecha Berry, Psychic Gem, Qualot Berry, Spelon Berry, Steel Gem, Old Amber, Flame Plate, Helix Fossil, Chill Drive, Dragon Scale, Up-Grade, Binding Band, Dusk Ball, Dusk Stone, Heat Rock, Mystic Water, Nest Ball, Oval Stone, Poke Ball, Pretty Feather, Timer Ball, Ultra Ball",
-  "formes": "Meloetta-Pirouette"
+  "moves": "",
+  "abilities": "Honey Gather",
+  "items": "",
+  "formes": ""
  }
 }

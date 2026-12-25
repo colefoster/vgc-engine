@@ -14,7 +14,8 @@ const { execFileSync } = require('child_process');
 const { randomBytes } = require('crypto');
 const fs = require('fs');
 const path = require('path');
-const { mayOpen, state } = require('./finals.js');
+const { inUse, mayOpen, state } = require('./finals.js');
+const { count, usable } = require('./missed.js');
 const { REPO } = require('./rows.js');
 
 const COPY = path.join(REPO, 'docs/accuracy/seeds.jsonl');
@@ -149,6 +150,24 @@ function voided(batch, why) {
 		append({ event: 'void', batch, why });
 	});
 }
+/** What someone decided about a batch: { why, by }, kept in the ledger and shown on the scoreboard. */
+function decided(event, batch, { why, by }, check, more = () => ({})) {
+	if (!why || !by) throw new Error(`${event} needs --why and --approved-by`);
+	locked(append => {
+		const b = batches().find(x => x.batch === batch);
+		const no = b ? check(b) : `no batch ${batch}`;
+		if (no) throw new Error(no);
+		append({ event, batch, [event]: { why, by, at: new Date().toISOString(), ...more(b) } });
+	});
+}
+/** Lets another final follow one that only had misses no game can show a fix for. */
+const reopen = (batch, words) => decided('reopened', batch, words, b => (b.space !== 'final' || !b.scored || state(b) === 'passed' ? `${batch} is not a final that was scored and did not pass`
+	: usable(file(), b).length ? `${batch} missed games that can be replayed: one of them has to match` : null), b => ({ games: count(file(), b) }));
+/** Records which of a final's missed games match on the engine that missed them, so that they can't show a fix. */
+const gone = (batch, games) => locked(append => append({ event: 'gone', batch, gone: [...new Set([...(batches().find(b => b.batch === batch).gone || []), ...games])] }));
+/** Leaves a bad development batch on an abandoned branch out of a row's verdict. */
+const dismiss = (batch, words) => decided('dismissed', batch, words, b => (b.space !== 'dev' || !b.scored ? `${batch} is not a development batch with a score`
+	: inUse(batches(), b) ? `the engine of ${batch} is part of main or of the row's newest engine: its branch is not abandoned` : null));
 const failed = (batch, why) => locked(append => append({ event: 'failed', batch, failed: `${why}`.slice(0, 300) }));
 /** The newest result of the full test suite, by engine commit. */
 const tests = () => Object.fromEntries(events().filter(e => e.event === 'tests').map(e => [e.engine, e]));
@@ -157,4 +176,4 @@ const tested = result => locked(append => append({ event: 'tests', ...result }))
 /** The keys of a batch's games start with this; the game's number follows. */
 const prefix = b => [b.row, b.space, b.part, ...(b.salt ? [b.salt] : []), ''].join('|');
 
-module.exports = { batches, failed, file, locked, markRead, open, PARTS, prefix, scored, tested, tests, voided };
+module.exports = { batches, dismiss, failed, file, gone, locked, markRead, open, PARTS, prefix, reopen, scored, tested, tests, voided };

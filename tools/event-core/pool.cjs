@@ -1,0 +1,5 @@
+// The shared pool of the Gen 4 prototype comparison.
+'use strict';
+exports.SPECIES = 'Tyranitar, Garchomp, Metagross, Gengar, Starmie, Skarmory, Blissey, Swampert, Breloom, Infernape, Jolteon, Vaporeon, Gyarados, Heatran, Bronzong, Machamp, Weavile, Togekiss, Hippowdon, Clefable'.split(', ');
+exports.MOVES = 'Earthquake, Stone Edge, Crunch, Pursuit, Outrage, Dragon Claw, Meteor Mash, Explosion, Shadow Ball, Hypnosis, Surf, Thunderbolt, Ice Beam, Spikes, Stealth Rock, Whirlwind, Roost, Softboiled, Seismic Toss, Toxic, Thunder Wave, Will-O-Wisp, Spore, Focus Punch, Substitute, Close Combat, Fake Out, U-turn, Baton Pass, Wish, Protect, Dragon Dance, Swords Dance, Waterfall, Hydro Pump, Fire Blast, Lava Plume, Gyro Ball, Trick Room, Dynamic Punch, Encore, Taunt, Ice Shard, Air Slash, Rest, Sleep Talk, Knock Off, Leech Seed, Reflect, Rain Dance'.split(', ');
+exports.ITEMS = 'Leftovers, Life Orb, Choice Band, Choice Scarf, Choice Specs, Lum Berry, Sitrus Berry, Focus Sash, Expert Belt, Black Sludge, Custap Berry, Shuca Berry, Flame Orb, Toxic Orb, Damp Rock'.split(', ');
