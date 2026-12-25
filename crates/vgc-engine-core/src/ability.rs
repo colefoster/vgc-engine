@@ -1008,13 +1008,15 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         let before = battle.side(opp).active_mon(s as usize).map_or([0; 7], |t| t.boosts);
         battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(data::ability_id::INTIMIDATE));
         battle.apply_boosts(opp, s, &[(0, -1)], side, slot);
+        // A Mist or an ally's Flower Veil deletes `boost.atk`.
+        let dropped = battle.side(opp).active_mon(s as usize).is_some_and(|t| t.boosts[0] != before[0]);
         // Defiant / Competitive, Eject Pack; White Herb waits for the
         // Update after the whole ability (data/items.ts whiteherb onUpdate).
         battle.after_drop_no_herb(opp, s, before, true);
         // Rattled — PS `data/abilities.ts:rattled` onAfterBoost grants +1 Spe
         // on an Intimidate target (stacks with the drop).
         // Both answer AfterBoost, the ability ahead of the item (sim/battle.ts resolvePriority).
-        if target_ability == data::ability_id::RATTLED && !floored {
+        if target_ability == data::ability_id::RATTLED && dropped {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::RATTLED));
             battle.apply_boosts(opp, s, &[(4, 1)], opp, s);
         }
