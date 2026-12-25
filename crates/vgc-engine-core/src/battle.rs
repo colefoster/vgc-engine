@@ -17061,7 +17061,7 @@ self.trigger_emergency_exits();
             self.encore_swapped = u16::MAX;
             // A copy BeforeMove stops clears the active move: battle.lastMove stays the one before
             // the dance (sim/battle.ts clearActiveMove). One that runs notes itself.
-            self.last_move_any = last_move;
+            self.last_move_any = u16::MAX;
             // The copy's own hit loop (none if BeforeMove stops it); the
             // first dance's closing Updates already ran.
             #[cfg(feature = "ps-rng")]
@@ -17071,6 +17071,15 @@ self.trigger_emergency_exits();
             let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
             self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
             self.dancing = outer;
+            if self.last_move_any == u16::MAX {
+                self.last_move_any = last_move;
+            } else if let Some(d) = self.side_mut(ds).active_mon_mut(dsl as usize).filter(|d| d.locked_move_slot() == 255) {
+                // Its ModifyMove put a choicelock on: a move it chose earlier fails now. The next
+                // DisableMove ends a lock on a dance it doesn't have, like Struggle's
+                // (data/items.ts choiceband, data/conditions.ts choicelock).
+                let own = d.moves.iter().position(|&id| id == move_id).map_or(crate::choice::STRUGGLE_MOVE_SLOT, |i| i as u8);
+                d.lock_choice(own);
+            }
             // A copied Petal Dance doesn't lock the dancer in (`noLock`,
             // sim/battle-actions.ts runMove).
             if !was_locked {
@@ -23878,7 +23887,7 @@ self.trigger_emergency_exits();
             // holder (data/conditions.ts choicelock, twoturnmove).
             let borrowed = move_slot == 3 && a.borrowed_slot.0 != u16::MAX;
             let other = if dancing {
-                own_move(a, a.locked_move_slot()) != move_id
+                a.locked_move_slot() != crate::choice::STRUGGLE_MOVE_SLOT && own_move(a, a.locked_move_slot()) != move_id
             } else {
                 a.locked_move_slot() != move_slot || (borrowed && a.borrowed_slot.0 != move_id)
             };
