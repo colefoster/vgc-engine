@@ -17572,9 +17572,8 @@ impl Battle {
                 // (data/abilities.ts analytic: queue.willMove, null if fainted).
                 attacker_moves_last: ![SideRef::P1, SideRef::P2].into_iter().any(|sd| {
                     (0..2usize).any(|sl| {
-                        matches!(pending_kind[sd as usize][sl], 1 | 2)
+                        self.will_move(pending_kind, sd, sl as u8)
                             && !(sd == actor_side && sl == actor_slot as usize)
-                            && !self.replaced_mid_turn[sd as usize][sl]
                             // A spread move's damage is worked out for every target
                             // before any is dealt (spreadMoveHit): a target it has
                             // just KO'd was still going to move.
@@ -17621,9 +17620,7 @@ impl Battle {
                 self.p_key_restore(saved);
                 Some((self.moves()[move_id as usize].base_power as u32) * 2)
             } else if move_id == data::move_id::PAYBACK
-                && !(matches!(pending_kind[tside as usize][(tslot as usize).min(1)], 1 | 2)
-                    && !self.replaced_mid_turn[tside as usize][(tslot as usize).min(1)]
-                    && !self.pursuit_consumed[tside as usize][(tslot as usize).min(1)])
+                && !self.will_move(pending_kind, tside, tslot)
                 && !defender.switched_in_this_turn()
             {
                 // Payback — PS data/moves.ts:13190 basePowerCallback: x2
@@ -25266,8 +25263,7 @@ impl Battle {
             let foe = actor_side.opposing();
             let attacking = |side: SideRef, s: usize| {
                 pending_kind[side as usize][s] == 1
-                    // A mon that came in this turn has no action (sim/battle-queue.ts willMove).
-                    && !self.replaced_mid_turn[side as usize][s.min(1)]
+                    && self.will_move(pending_kind, side, s as u8)
                     && !self.side(side).active_mon(s).is_some_and(|t| t.must_recharge)
             };
             let ok = self.force_move_gate_ok
@@ -25314,6 +25310,7 @@ impl Battle {
                 // Nobody there: as for Sucker Punch.
                 !self.listed_target(side, ts)
                     || pending_kind[side as usize][k] == 1
+                    && self.will_move(pending_kind, side, ts)
                     && crate::order::state_priority(self, side, ts, self.queued_move_slot[side as usize][k]) > 0
             });
             if !ok && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none() {
@@ -26922,6 +26919,15 @@ impl Battle {
             k.frac[sw_side as usize].swap(0, 1);
             k.bias[sw_side as usize].swap(0, 1);
         }
+    }
+
+    /// queue.willMove: a move of this mon's is still to come. Its pending byte clears as the action
+    /// starts; a cancelMove (Smack Down on a flyer) or a replacement dropped the action
+    /// (sim/battle-queue.ts willMove, cancelMove).
+    #[inline]
+    fn will_move(&self, pending_kind: &[[u8; 2]; 2], side: SideRef, slot: u8) -> bool {
+        let (s, sl) = (side as usize, (slot as usize).min(1));
+        matches!(pending_kind[s][sl], 1 | 2) && !self.replaced_mid_turn[s][sl] && !self.pursuit_consumed[s][sl]
     }
 
     /// PS hitStepBreakProtect (sim/battle-actions.ts:755) for a
@@ -35731,10 +35737,7 @@ impl Battle {
                     }
                     _ => return,
                 };
-                // `!this.queue.willMove(target)`: its pending byte is no
-                // longer a move (1 / 2).
-                let k = pending_kind[ts as usize][(tslot as usize).min(1)];
-                let dur = if k != 1 && k != 2 { 4 } else { 3 };
+                let dur = if self.will_move(pending_kind, ts, tslot) { 3 } else { 4 };
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                     t.set_encore(dur, last);
                 }
@@ -35805,10 +35808,7 @@ impl Battle {
                     .active_mon(tslot as usize)
                     // `target.activeTurns` is 0 only on the turn it switched in.
                     .is_some_and(|t| t.move_actions > 0 || !t.volatiles.has(crate::pokemon::VolatileKind::JustSwitchedIn))
-                    && {
-                        let k = pending_kind[ts as usize][(tslot as usize).min(1)];
-                        k != 1 && k != 2
-                    };
+                    && !self.will_move(pending_kind, ts, tslot);
                 let dur = if target_already_acted { 4 } else { 3 };
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
                     t.set_taunt(dur);
@@ -36522,10 +36522,10 @@ impl Battle {
                 // data/moves.ts electrify onTryHit, condition onStart (duration 1).
                 use crate::pokemon::VolatileKind as V;
                 let Some((ts, tslot)) = opp_target else { return };
-                let k = pending_kind[ts as usize][(tslot as usize).min(1)];
+                let will_move = self.will_move(pending_kind, ts, tslot);
                 let Some(t) = self.side(ts).active_mon(tslot as usize) else { return };
                 let active = t.move_actions > 0 || !t.volatiles.has(V::JustSwitchedIn);
-                if k != 1 && k != 2 && active {
+                if !will_move && active {
                     // onTryHit fails it before the hit loop.
                     self.ps_status_failed();
                     return;
@@ -37671,7 +37671,7 @@ impl Battle {
                     if appliable {
                         // duration 5; onStart takes one off while the target
                         // still has its move queued (queue.willMove).
-                        let will_move = matches!(pending_kind[opp as usize][(slot as usize).min(1)], 1 | 2);
+                        let will_move = self.will_move(pending_kind, opp, slot);
                         let turns = if will_move { 4 } else { 5 };
                         if let Some(t) = self.side_mut(opp).active_mon_mut(slot as usize) {
                             t.set_disable_move(turns, last_slot, last_id);
