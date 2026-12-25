@@ -19,7 +19,7 @@ Every Python block on this page runs in order in [`test_docs.py`](../crates/vgc-
 
 ## Install
 
-You need Python 3.9 or newer, git, and [Rust](https://rustup.rs) 1.85 or newer. The build takes a minute or two.
+You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). The build takes a minute or two.
 
 ```sh
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
@@ -56,7 +56,7 @@ print(result, "after", battle.turn, "turns")   # "p1_win", "p2_win" or "tie"
 
 The first two Pokémon of each list start on the field. There is no team preview here: pass the four you bring. ([Showdown sessions](#play-as-showdown-does) have one.)
 
-**Pass `decision_phases=True` when your code should choose who comes in.** `step_move` then also stops after a faint, and one more call sends the replacements in. Without it the engine picks replacements, and the Pokémon that comes in after a U-turn, by itself.
+Pass `decision_phases=True` when your code should choose who comes in. `step_move` then also stops after a faint, and one more call sends the replacements in. Without it the engine picks replacements, and the Pokémon that comes in after a U-turn, by itself.
 
 ## Choices
 
@@ -100,8 +100,8 @@ battle.step_move(joint[0], [("move", 0, 0, -1, -1), ("move", 1, 0, 0, 1)])
 
 Three things to know:
 
-- **Unknown keys are ignored without an error.** It is `teratype`, not `tera_type`.
-- **`evs` are EVs in Champions too.** Turn `s` Stat Points into `8 * s - 4` EVs, and 0 into 0. (A Showdown session's `>player` line takes Stat Points, as Showdown does.)
+- Unknown keys are ignored without an error. It is `teratype`, not `tera_type`.
+- `evs` are EVs in Champions too. Turn `s` Stat Points into `8 * s - 4` EVs, and 0 into 0. (A Showdown session's `>player` line takes Stat Points, as Showdown does.)
 - `from_teams` doesn't check that a set is legal. `parse_and_verify` does, for the Champions regulations, on a team in Showdown's export format:
 
 ```python
@@ -155,13 +155,13 @@ print(mon["species"], mon["hp"], mon["max_hp"], mon["boosts"]["atk"], mon["moves
 position.active_species(1, 0), position.active_hp(1, 0)
 ```
 
-`observe()` shows **everything**, the opponent's hidden sets included. For what one player would see, use a Showdown session and `observe("p1")`. The keys are listed in `help(vgc_engine.Battle.observe)`.
+`observe()` shows everything, the opponent's hidden sets included. For what one player would see, use a Showdown session and `observe("p1")`. The keys are listed in `help(vgc_engine.Battle.observe)`.
 
 With `protocol="ps"`, `from_teams` keeps Showdown's battle log for `protocol_log(view)`.
 
 ## Play as Showdown does
 
-`ps_session=True` starts at team preview and speaks Showdown's requests and choice strings. `ps_seed` uses Showdown's random numbers, so the same seed and choices give Showdown's battle.
+`ps_session=True` starts at team preview and speaks Showdown's requests and choice strings. `ps_seed` draws Showdown's random numbers in Showdown's order, so the same seed and choices are meant to give the same battle as there. [How often they do](accuracy/ALL-GENS.md) is measured.
 
 ```python
 session = vgc_engine.Battle.from_teams(team1, team2, format="gen9doublescustomgame", ps_session=True, ps_seed="1,2,3,4")
@@ -224,7 +224,7 @@ An answer is exact only when `provenance` is `"exact"` or `"terminal"`. `help()`
 
 ## Make it fast
 
-- `step_move`, `clone` and `legal_choices` are cheap. **`joint_actions` and `observe` build large Python objects and take longer than a turn.** For random rollouts, pick from `legal_choices` for each slot.
+- `step_move`, `clone` and `legal_choices` are cheap. `joint_actions` and `observe` build large Python objects and can take longer than the turn itself. For random rollouts, pick from `legal_choices` for each slot.
 - Leave `protocol` and `ps_session` off unless you need the log.
 - `step_move` holds the global interpreter lock: run battles in processes, as [`parallel_battles.py`](../examples/parallel_battles.py) does. Most solvers release it, so they also run in threads.
 - [`benchmarks/`](../benchmarks) measures all this on your machine, next to Pokémon Showdown.

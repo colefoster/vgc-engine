@@ -6,7 +6,7 @@ A fast Pokémon battle simulator for bots, search and reinforcement learning, wr
 
 ## Quickstart
 
-You need Python 3.9 or newer, git, and [Rust](https://rustup.rs) 1.85 or newer. Nothing is on PyPI yet, so this builds from source, which takes a minute or two.
+You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). Nothing is on PyPI yet, so this builds from source, which takes a minute or two.
 
 ```sh
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
@@ -35,11 +35,11 @@ Then measure it against Pokémon Showdown on your machine with [`benchmarks/comp
 
 ## What you can do with it
 
-- **Search:** copy a battle in one call and give each copy its own dice. [`from_position.py`](examples/from_position.py) tries every action from a position you describe.
-- **Self-play and training:** [`parallel_battles.py`](examples/parallel_battles.py) fills every core, and [`rl_env.py`](examples/rl_env.py) is a Gymnasium environment with an action mask.
-- **Solve endgames:** both sides' best mixed strategy inside a time limit, for one position or over several guesses of the opponent's hidden sets.
-- **Work with Showdown:** its requests, choice strings, log and random numbers, and positions rebuilt from real replays.
-- **Damage:** rolls and knockout chances from Python or the `vgc` command.
+- Search from any position. Copying a battle is one call, and each copy can have its own dice. [`from_position.py`](examples/from_position.py) tries every action from a position you describe.
+- Play many battles for training. [`parallel_battles.py`](examples/parallel_battles.py) uses every core, and [`rl_env.py`](examples/rl_env.py) is a Gymnasium environment with an action mask.
+- Solve endgames: both sides' best mixed strategy inside a time limit, for one position or over several guesses of the opponent's hidden sets.
+- Stand in for a local Showdown: the same requests, choice strings, log and random numbers. It can also rebuild positions from real replays.
+- Look up damage rolls and knockout chances, from Python or the `vgc` command.
 
 It is not a bot, has no trained model, and doesn't generate random-battle teams.
 

@@ -22,7 +22,7 @@ You need `vgc_engine` installed, Node 22 or newer for Showdown, and Rust for `--
 | Row | Work done |
 |---|---|
 | vgc-engine, `BattleStream` | Text in, Showdown's log and requests out, called from Python |
-| Showdown, `BattleStream` | The same work: **this is the fair pair** |
+| Showdown, `BattleStream` | The same work, so compare these two |
 | Showdown, `Battle` object | Showdown as a library, its messages thrown away. It still writes its log |
 | vgc-engine, `step_move` from Python | Random battles with the same teams, no log and no requests: what search and self-play use |
 | vgc-engine, `step` from Rust | The same kind of battle from Rust, with two other teams and standard Gen 9 rules |
