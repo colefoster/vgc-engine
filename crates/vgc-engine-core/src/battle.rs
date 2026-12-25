@@ -39955,6 +39955,12 @@ fn pressure_extra_pp(
     {
         return count_listed();
     }
+    // So is a Stellar Terapagos' Tera Starstorm (data/moves.ts terastarstorm onModifyMove).
+    if m.slug == "terastarstorm"
+        && battle.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.species_id == data::species_id::TERAPAGOSSTELLAR)
+    {
+        return count_listed();
+    }
     match m.target {
         // 0 normal | 4 adjacentFoe | 10 any | 13 randomNormal — single target.
         0 | 4 | 10 | 13 => {
