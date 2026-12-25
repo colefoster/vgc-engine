@@ -1609,6 +1609,13 @@ fn retaliation_berry(
     item_id: u16,
 ) {
     let wanted = if item_id == data::item_id::JABOCABERRY { 0 } else { 1 };
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps()
+        && battle.hit_category(attacker_side, attacker_slot, move_id) == wanted
+        && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a))
+    {
+        battle.ps_try_eat_ties(side);
+    }
     if battle.hit_category(attacker_side, attacker_slot, move_id) != wanted
         || !can_eat_berry(battle, side, item_id)
         || !battle
@@ -1725,6 +1732,10 @@ pub(crate) fn maranga_berry_future(battle: &mut Battle, side: SideRef, slot: u8)
 }
 
 fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16, stat: u8) {
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps() && battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id) {
+        battle.ps_try_eat_ties(side);
+    }
     if !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
         || !can_eat_berry(battle, side, item_id)
         // The faints before AfterMoveSecondary ended the gas: a foe's Unnerve is back
@@ -1767,6 +1778,14 @@ pub(crate) fn in_a_pinch(m: &crate::pokemon::Pokemon) -> bool {
 pub(crate) fn eat_custap(battle: &mut Battle, side: SideRef, slot: u8, move_id: u16) -> bool {
     let item_id = data::item_id::CUSTAPBERRY;
     let status = move_id != u16::MAX && data::MOVES[move_id as usize].category == 2;
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps()
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.is_alive() && m.effective_item_id() == item_id && in_a_pinch(m) && !(status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
+        })
+    {
+        battle.ps_try_eat_ties(side);
+    }
     if !battle.side(side).active_mon(slot as usize).is_some_and(|m| {
         m.is_alive()
             && m.effective_item_id() == item_id
