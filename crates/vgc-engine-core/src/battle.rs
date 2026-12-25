@@ -11948,6 +11948,7 @@ impl Battle {
                 outgoing.ability_override = u16::MAX;
                 outgoing.sync_ability();
                 outgoing.apparent_tera = false;
+                outgoing.type_unseen = false;
                 outgoing.revert_transform();
                 // clearVolatile's setSpecies(baseSpecies) recomputes
                 // storedStats (sim/pokemon.ts clearVolatile, setSpecies), so
