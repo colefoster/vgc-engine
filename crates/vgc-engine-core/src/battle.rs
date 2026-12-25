@@ -20395,7 +20395,7 @@ self.trigger_emergency_exits();
         if self.plog() && !hit_sub && matches!(ctx.move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
             && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive())
             && self.has_eligible_bench(ctx.tside)
-            && !self.can_be_dragged_out(ctx.tside, ctx.tslot, attacker_snapshot.breaks_mold())
+            && !self.can_be_dragged_out(ctx.tside, ctx.tslot)
         {
             self.p_drag_blocked(ctx.tside, ctx.tslot);
         }
@@ -21082,7 +21082,7 @@ self.trigger_emergency_exits();
                 && self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive())
                 && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive())
                 && self.has_eligible_bench(tside)
-                && self.can_be_dragged_out(tside, tslot, false);
+                && self.can_be_dragged_out(tside, tslot);
             if !eject_only && !sheer_force && !dragged && self.side(tside).active_mon(tslot as usize)
                 .is_some_and(|m| m.is_alive())
             {
@@ -21273,7 +21273,7 @@ self.trigger_emergency_exits();
         // sets it after, so ask the same question here.
         let dragged = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
             && self.has_eligible_bench(tside)
-            && self.can_be_dragged_out(tside, tslot, self.move_breaks_mold(source_side, source_slot));
+            && self.can_be_dragged_out(tside, tslot);
         if !holder_ready || dragged {
             return;
         }
@@ -21744,18 +21744,9 @@ self.trigger_emergency_exits();
                     .side(ts)
                     .active_mon(tslot as usize)
                     .is_some_and(|t| t.is_alive());
-                let breaks_mold = self
-                    .side(actor_side)
-                    .active_mon(actor_slot as usize)
-                    .is_some_and(|a| {
-                        matches!(
-                            a.effective_ability_slug(),
-                            "moldbreaker" | "teravolt" | "turboblaze"
-                        )
-                    });
                 if still_alive
                     && self.has_eligible_bench(ts)
-                    && self.can_be_dragged_out(ts, tslot, breaks_mold)
+                    && self.can_be_dragged_out(ts, tslot)
                 {
                     // forceSwitchFlag: runAction drags it in after the action's
                     // Updates (sim/battle.ts runAction).
@@ -26208,11 +26199,6 @@ self.trigger_emergency_exits();
             && self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_broken(true))
     }
 
-    /// The active move's user breaks abilities.
-    pub(crate) fn move_breaks_mold(&self, side: SideRef, slot: u8) -> bool {
-        self.mold_user != 0 && self.side(side).active_mon(slot as usize).is_some_and(|a| a.ignore_ability_move)
-    }
-
     /// The ability of the active mon at `side`/`slot` as an event reads it: none (`u16::MAX`) while the active move
     /// ignores it. For the abilities with `flags.breakable`, and those that never have it.
     #[inline(always)]
@@ -27444,6 +27430,12 @@ self.trigger_emergency_exits();
         #[cfg(not(feature = "ps-rng"))]
         let pick = self.rng.range(count as u32) as usize;
         let team_index = bench[pick.min(count - 1)];
+        // Every flag setter ran the DragOut check, and dragIn runs it again after its pick: Suction Cups
+        // holds once the phazer has fainted (sim/battle-actions.ts dragIn).
+        if !self.can_be_dragged_out(side, slot) {
+            self.p_drag_blocked(side, slot);
+            return false;
+        }
         // The raw Speed from before do_switch's Tera Shift forme change.
         #[cfg(feature = "ps-rng")]
         let raw_spe = self.side(side).team.get(team_index as usize).map_or(0, |m| m.stats.spe as i64);
@@ -27534,7 +27526,7 @@ self.trigger_emergency_exits();
         }
     }
 
-    pub(crate) fn can_be_dragged_out(&self, side: SideRef, slot: u8, breaks_mold: bool) -> bool {
+    pub(crate) fn can_be_dragged_out(&self, side: SideRef, slot: u8) -> bool {
         let mon = match self.side(side).active_mon(slot as usize) {
             Some(m) if m.is_alive() => m,
             _ => return false,
@@ -27546,15 +27538,7 @@ self.trigger_emergency_exits();
         if mon.volatiles.has(crate::pokemon::VolatileKind::Ingrain) {
             return false;
         }
-        if !breaks_mold
-            && matches!(
-                mon.effective_ability_id(),
-                data::ability_id::SUCTIONCUPS | data::ability_id::GUARDDOG
-            )
-        {
-            return false;
-        }
-        true
+        !matches!(self.unbroken_ability(side, slot), data::ability_id::SUCTIONCUPS | data::ability_id::GUARDDOG)
     }
 
     /// Duration to set for a freshly-created screen (Reflect / Light Screen
@@ -33867,15 +33851,6 @@ self.trigger_emergency_exits();
                 if !self.has_eligible_bench(ts) {
                     return;
                 }
-                let breaks_mold = self
-                    .side(actor_side)
-                    .active_mon(actor_slot as usize)
-                    .is_some_and(|a| {
-                        matches!(
-                            a.effective_ability_slug(),
-                            "moldbreaker" | "teravolt" | "turboblaze"
-                        )
-                    });
                 // commanded / commanding's onDragOut returns false: a Status
                 // move's forceSwitch prints `-fail` and `[still]`
                 // (sim/battle-actions.ts forceSwitch, data/conditions.ts).
@@ -33884,7 +33859,7 @@ self.trigger_emergency_exits();
                     self.ps_status_failed();
                     return;
                 }
-                if !self.can_be_dragged_out(ts, tslot, breaks_mold) {
+                if !self.can_be_dragged_out(ts, tslot) {
                     self.p_drag_blocked(ts, tslot);
                     // onDragOut returns null, not false: forceSwitch leaves the
                     // hit standing, so the move succeeded and the hit loop runs

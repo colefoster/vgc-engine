@@ -1385,7 +1385,6 @@ impl Battle {
         // (sim/battle-actions.ts spreadMoveHit, data/mods/champions/abilities.ts).
         let drags = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
-        let breaks_mold = self.move_breaks_mold(actor_side, actor_slot);
         self.p_tag_step(crate::protocol::step::EMERGENCY_EXIT);
         for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
             for slot in 0..self.format().active_count().min(2) {
@@ -1403,7 +1402,7 @@ impl Battle {
                             && !m.pending_self_switch()
                     })
                     && !self.force_switch_flags[si][slot]
-                    && !(drags && self.has_eligible_bench(side) && self.can_be_dragged_out(side, slot as u8, breaks_mold))
+                    && !(drags && self.has_eligible_bench(side) && self.can_be_dragged_out(side, slot as u8))
                     && self.first_bench_index(side).is_some();
                 if fires {
                     self.p_emergency_exit(side, slot as u8);
