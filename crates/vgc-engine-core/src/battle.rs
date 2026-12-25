@@ -30893,6 +30893,14 @@ impl Battle {
             self.ps_modify_damage_ties(src_side, src_slot, tside, tslot, Some(&src_mon));
         }
 
+        // A Normal landing uses up its caster's Normal Gem, whose boost `src_mon` still has
+        // (data/items.ts normalgem onSourceTryPrimaryHit).
+        if future_type == 0 && !ps_immune && src_active && (src_side, src_idx) != (tside, self.side(tside).active[tslot as usize] as usize) {
+            if let Some(sl) = self.side(src_side).active.iter().position(|&a| a as usize == src_idx) {
+                let name = self.moves()[entry.move_id as usize].name;
+                self.use_normal_gem(src_side, sl as u8, tside, tslot, name, true);
+            }
+        }
         // The defender's resist berry and its ModifySpD, and the source's Choice Specs, as for
         // any hit (scripts.ts getDamage, modifyDamage; data/items.ts occaberry et al.,
         // assaultvest, eviolite, choicespecs).
