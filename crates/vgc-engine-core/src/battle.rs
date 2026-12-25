@@ -3272,6 +3272,18 @@ impl Battle {
         (self.encore_swapped, self.dancer_last) = (u16::MAX, u16::MAX);
     }
 
+    /// The living active mons, one bit each (`side * 2 + slot`).
+    #[cfg(feature = "ps-rng")]
+    fn live_mask(&self) -> u8 {
+        let mut live = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                live |= (self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) as u8) << (side as usize * 2 + slot);
+            }
+        }
+        live
+    }
+
     /// The active mons at 0 HP whose End hasn't run, one bit each (`side * 2 + slot`).
     fn faints_due(&self) -> u8 {
         let mut due = 0;
@@ -8307,15 +8319,7 @@ impl Battle {
         // process_one_action's hit-loop emulation (spread window, Updates).
         self.ps_loop_hits = 0;
         self.ps_inline_hit_updates = false;
-        let mut live = 0u8;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..self.format().active_count().min(2) {
-                if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
-                    live |= 1 << (side as usize * 2 + slot);
-                }
-            }
-        }
-        self.ps_action_live = live;
+        self.ps_action_live = self.live_mask();
         // queue.willAct(): a stall move instructed last fails (data/moves.ts protect).
         let will_act = order[idx + 1..].iter().any(|a| {
             matches!(a.choice, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. })
@@ -9165,15 +9169,7 @@ impl Battle {
         let windowed = {
             self.ps_loop_hits = 0;
             self.ps_inline_hit_updates = false;
-            let mut live = 0u8;
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..self.format().active_count().min(2) {
-                    if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
-                        live |= 1 << (side as usize * 2 + slot);
-                    }
-                }
-            }
-            self.ps_action_live = live;
+            self.ps_action_live = self.live_mask();
             self.ps_hit_dead = 0;
             self.ps_move_used = false;
             self.ps_spread_window(action, pending_kind, will_act, true)
@@ -18066,12 +18062,7 @@ impl Battle {
             // (sim/battle.ts getAllActive).
             #[cfg(feature = "ps-rng")]
             {
-                self.ps_action_live = 0;
-                for s in [SideRef::P1, SideRef::P2] {
-                    for sl in 0..n.min(2) {
-                        self.ps_action_live |= (self.side(s).active_mon(sl).is_some_and(|m| m.is_alive()) as u8) << (s as usize * 2 + sl);
-                    }
-                }
+                self.ps_action_live = self.live_mask();
             }
             self.dancer_last = self.side(ds).active_mon(dsl as usize).map_or(u16::MAX, |d| d.last_move_id);
             let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
@@ -29793,7 +29784,7 @@ impl Battle {
             // run, and nothing lands on it (sim/battle-actions.ts spreadMoveHit).
             let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x as usize == src_idx)
                 .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
-                .map_or(255u8, |sl| sl as u8);
+                .map_or(crate::battle_protocol::OFF_FIELD, |sl| sl as u8);
             if let Some(l) = self.protocol.log_mut() {
                 l.future_src = src_idx as u8;
             }
@@ -29876,7 +29867,7 @@ impl Battle {
             }
             // Red Card's AfterMoveSecondary (data/items.ts:5176): Eject Button excludes
             // future moves (data/items.ts ejectbutton), Pickpocket needs contact.
-            if src_slot != 255 {
+            if src_slot != crate::battle_protocol::OFF_FIELD {
                 let _ = crate::item::try_consume_red_card(self, tside, tslot, src_side, src_slot);
             }
             // The hit loop's EmergencyExit for the target, straight after the hit
@@ -30387,15 +30378,7 @@ impl Battle {
                 let probe = |b: &Self| b.side(tside).active_mon(tslot).map_or((0, 0, 0), |m| (m.current_hp, m.substitute_hp(), m.times_attacked));
                 let before = probe(self);
                 #[cfg(feature = "ps-rng")]
-                let mut live = 0u8;
-                #[cfg(feature = "ps-rng")]
-                for (si, sd) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
-                    for sl in 0..n.min(2) {
-                        if self.side(sd).active_mon(sl).is_some_and(|m| m.is_alive()) {
-                            live |= 1 << (si * 2 + sl);
-                        }
-                    }
-                }
+                let live = self.live_mask();
                 self.resolve_future_hit(tside, tslot as u8, entry);
                 // The hit runs the whole hit loop, with its two Updates (sim/battle.ts
                 // onEnd of futuremove -> trySpreadMoveHit; data/mods/champions/scripts.ts).

@@ -10,6 +10,9 @@ use crate::ps_request::RequestKind;
 pub(crate) const BOOST_NAMES: [&str; 7] = ["atk", "def", "spa", "spd", "spe", "accuracy", "evasion"];
 use crate::side::SideRef;
 
+/// The source slot of a delayed move whose user has left the field.
+pub(crate) const OFF_FIELD: u8 = 255;
+
 /// `p1a` / `p2b` slot letters (PS `getSlot`, sim/pokemon.ts:520).
 pub(crate) fn slot_tag(side: SideRef, slot: u8) -> [u8; 3] {
     [b'p', b'1' + side as u8, b'a' + slot]
@@ -219,7 +222,7 @@ impl Battle {
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {
         // The user of a Future Sight that is off the field: `p2: Malamar`, without a slot
         // (sim/pokemon.ts toString).
-        if slot == 255 {
+        if slot == OFF_FIELD {
             return self.p_ident_idx(side, self.protocol.log().map_or(0, |l| l.future_src));
         }
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
