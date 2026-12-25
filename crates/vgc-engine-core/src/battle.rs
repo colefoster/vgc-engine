@@ -28121,6 +28121,11 @@ impl Battle {
         // `-heal` names it as an inactive mon (`p1: Name`), then it is back.
         self.p_hp_idx("-heal", side, idx, "|[from] move: Revival Blessing");
         if let Some(sl) = active_slot.filter(|_| self.revive_waits) {
+            // The revivalblessing action's Update has the mon back in its slot.
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_active_ties(false, "shuffle");
+            }
             let m = &mut self.side_mut(side).team[idx as usize];
             m.fainted = true;
             m.current_hp = 0;
@@ -28203,6 +28208,12 @@ impl Battle {
                 }
                 if let Some(l) = self.protocol.log_mut() {
                     l.fainted_logged &= !(1u16 << (side as u16 * 8 + idx as u16));
+                }
+                // switchIn's Update for the mon that leaves (itself); the residual action had
+                // none, an instaswitch being next (sim/battle.ts runAction).
+                #[cfg(feature = "ps-rng")]
+                if self.rng.is_ps() {
+                    self.ps_active_ties(false, "shuffle");
                 }
                 self.do_switch(side, slot, idx);
                 #[cfg(feature = "ps-rng")]
