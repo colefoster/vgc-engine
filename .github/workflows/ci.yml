@@ -57,8 +57,8 @@ jobs:
       - name: Save/load differential
         run: cargo test -p vgc-engine-conformance --features ps-rng --test save_load
 
-  # Builds the wheel the README quickstart builds and runs the pytest suite
-  # against it, at both ends of the supported Python range. Release profile:
+  # Builds the wheel a release has for each Python and runs the pytest suite
+  # against it, at both ends of the supported range. Release profile:
   # the solver tests search to fixed depths, which a debug build runs far
   # slower than the release compile costs.
   python:
@@ -67,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.9", "3.13"]
+        python-version: ["3.9", "3.15"]
     env:
       CARGO_TERM_COLOR: always
     steps:
@@ -100,12 +100,16 @@ jobs:
           SUMS
           echo "VGC_DEX_DIR=$dex/package/data" >> "$GITHUB_ENV"
 
-      - name: Build and install the wheel (ps-rng)
+      - name: Build and install the wheel
         run: |
-          python -m pip install "maturin>=1.7,<2.0" pytest numpy
-          maturin build --release -m crates/vgc-engine-py/Cargo.toml \
-            --features ps-rng -i python -o dist
+          python -m pip install "maturin>=1.13.2,<2.0" pytest numpy
+          maturin build --release -m crates/vgc-engine-py/Cargo.toml -i python -o dist
           python -m pip install --no-index --find-links dist vgc-engine
+
+      # The environment example is skipped without it.
+      - name: Install Gymnasium
+        if: matrix.python-version != '3.9'
+        run: python -m pip install gymnasium
 
       - name: pytest
         run: python -m pytest crates/vgc-engine-py/tests -q

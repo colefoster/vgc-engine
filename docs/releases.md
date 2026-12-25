@@ -7,6 +7,8 @@ cd crates/vgc-engine-py
 CARGO_BUILD_JOBS=4 maturin build --release --features ps-rng -i PYTHON -o ../../dist
 ```
 
+With `--features`, maturin ignores the feature list in `pyproject.toml`, so this gives a wheel for that one Python version, as before. Without it you get what a release has: `ps-rng` on, and from Python 3.11 one `cp311-abi3` wheel for 3.11 and every later version.
+
 | Version | Commit | Features | Wheels | Installed into |
 |---|---|---|---|---|
 | 0.2.0 | 3251ded (phase 2: PS session, requests, `observe(side)`) | `protocol` (default), `ps-rng` | cp39, cp312 macOS arm64 | system Python (user site), mimikyu analytics venv |
@@ -33,7 +35,9 @@ From 0.9.0 on, `vgc_engine.__commit__` tells builds apart: the full commit hash,
 
 ## Release workflow (CI wheels)
 
-`.github/workflows/release.yml` builds wheels with `--features ps-rng` for CPython 3.9-3.13 on Linux x86_64/aarch64 (manylinux), macOS x86_64/arm64 and Windows x64, plus an sdist.
+`.github/workflows/release.yml` builds three wheels (CPython 3.9, 3.10, and 3.11 and later) for each of Linux x86_64/aarch64 (manylinux), macOS x86_64/arm64 and Windows x64. It installs each on the oldest and newest Python it is for, and runs the documentation's examples, before anything is released.
+
+There is no sdist. maturin can't put the repository's `data/` folder in one, so it wouldn't build. On other platforms (Alpine, for one) install from git, as [python.md](python.md#install) says.
 
 - **Version bump:** set the same version in `crates/vgc-engine-py/pyproject.toml` and `crates/vgc-engine-py/Cargo.toml` (Cargo.toml's is what `vgc_engine.__version__` reports); `tests/test_version.py` fails when they differ.
 - **Trigger:** push a `v*` tag (`git tag v0.6.0 && git push origin v0.6.0`). The wheels are attached to a GitHub Release for that tag.

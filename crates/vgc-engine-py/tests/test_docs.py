@@ -1,0 +1,107 @@
+"""The docs and examples do what they say.
+
+- Python blocks of README.md, docs/python.md and this package's README run in order, each page in one namespace.
+- Links to files and headings of this repository exist.
+- docs/python.md names everything public.
+- The examples run.
+- Shell, TOML and Rust blocks: tools/docs/install_check.py, in CI's `docs` job.
+"""
+
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+import vgc_engine
+
+ROOT = Path(__file__).resolve().parents[3]
+PAGES = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md", "benchmarks/README.md", "examples/README.md"]
+EXAMPLES = sorted(p.name for p in (ROOT / "examples").glob("*.py") if p.name != "teams.py")
+
+
+def blocks(page, language):
+    """[(line number, code)] of a page's fenced blocks in one language."""
+    text = (ROOT / page).read_text(encoding="utf-8")
+    return [(text.count("\n", 0, m.start(1)) + 1, m[1]) for m in re.finditer(rf"^```{language}\n(.*?)^```$", text, re.M | re.S)]
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_python_blocks_run(page):
+    names = {"__name__": "docs"}
+    for line, code in blocks(page, "python"):
+        exec(compile("\n" * (line - 1) + code, str(ROOT / page), "exec"), names)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_every_block_has_a_language_we_check(page):
+    text = (ROOT / page).read_text(encoding="utf-8")
+    opened = re.findall(r"^```(.*)$", text, re.M)[::2]
+    assert set(opened) <= {"python", "sh", "toml", "rust"}, opened
+
+
+def heading_id(heading):
+    """GitHub's anchor for a heading."""
+    return re.sub(r"[^\w\- ]", "", heading.strip().lower().replace("`", "")).replace(" ", "-")
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_links_exist(page):
+    text = re.sub(r"^```.*?^```$", "", (ROOT / page).read_text(encoding="utf-8"), flags=re.M | re.S)
+    broken = []
+    for target in re.findall(r"\]\(([^)\s]+)\)", text):
+        target = target.replace("https://github.com/colefoster/vgc-engine/blob/main/", str(ROOT) + "/")
+        if re.match(r"[a-z]+:", target):
+            continue
+        name, _, anchor = target.partition("#")
+        file = (ROOT / page).parent / name if name else ROOT / page
+        if not file.exists():
+            broken.append(target)
+        elif anchor and anchor not in map(heading_id, re.findall(r"^#+ (.*)$", file.read_text(encoding="utf-8"), re.M)):
+            broken.append(target)
+    assert not broken
+
+
+def test_reference_names_everything_public():
+    text = (ROOT / "docs/python.md").read_text(encoding="utf-8")
+    reference = text[text.index("## Reference"):] + text[text.index("## Solve an endgame"):text.index("## Make it fast")]
+    names = {n for n in dir(vgc_engine) if not n.startswith("_") and n != "vgc_engine"}
+    for cls in (vgc_engine.Battle, vgc_engine.BattleStream, vgc_engine.PlayerStreams, vgc_engine.PlayerStream):
+        names |= {n for n in vars(cls) if not n.startswith("_")}
+    assert sorted(n for n in names if not re.search(rf"\b{n}\b", reference)) == []
+
+
+@pytest.mark.parametrize("name", EXAMPLES)
+def test_example_runs(name):
+    if name == "rl_env.py":
+        pytest.importorskip("gymnasium")
+    args = {"parallel_battles.py": ["100"]}.get(name, [])
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
+    run = subprocess.run([sys.executable, str(ROOT / "examples" / name), *args], capture_output=True, text=True,
+                         encoding="utf-8", env=env, timeout=120)
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip()
+
+
+def test_env_passes_the_gymnasium_checker(monkeypatch):
+    pytest.importorskip("gymnasium")
+    from gymnasium.utils.env_checker import check_env
+
+    monkeypatch.syspath_prepend(str(ROOT / "examples"))
+    import rl_env
+
+    class AnyAction(rl_env.DoublesEnv):
+        """The checker samples without the mask."""
+
+        def step(self, action):
+            return super().step(action if int(action) in self.legal else next(iter(self.legal)))
+
+    check_env(AnyAction(), skip_render_check=True)
+
+
+def test_benchmark_runs_without_showdown(tmp_path):
+    out = tmp_path / "result.json"
+    subprocess.run([sys.executable, str(ROOT / "benchmarks/compare.py"), "--games", "3", "--repeat", "1", "--json", str(out)],
+                   check=True, stdout=subprocess.DEVNULL, timeout=120)
+    assert '"us_per_turn"' in out.read_text()
