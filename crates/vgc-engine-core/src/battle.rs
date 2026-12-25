@@ -17014,7 +17014,8 @@ self.trigger_emergency_exits();
             data::move_id::COPYCAT | data::move_id::METRONOME | data::move_id::SLEEPTALK | data::move_id::MEFIRST if self.last_move_any != u16::MAX => (self.last_move_any, self.status_did),
             id => (id, user.move_this_turn_result == crate::pokemon::MoveResult::Succeeded),
         };
-        if !self.moves()[move_id as usize].is_dance || !did {
+        // Another move was made if Encore swapped it.
+        if !self.moves()[move_id as usize].is_dance || !did || self.last_move_any != move_id {
             return;
         }
         let n = self.format().active_count();
