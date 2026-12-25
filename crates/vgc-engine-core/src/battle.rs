@@ -22802,6 +22802,8 @@ self.trigger_emergency_exits();
                     }
                     // twoturnmove onStart's attrLastMove('[still]') (data/conditions.ts:310),
                     // then its PrepareHit event: Protean.
+                    #[cfg(feature = "ps-rng")]
+                    self.ps_called_charge_slot(actor_side, actor_slot, move_id, attacker, m, target);
                     self.p_attr("[still]");
                     self.protean_after_stall(actor_side, actor_slot, move_id);
                     return ChargeOutcome::Abort;
@@ -22857,6 +22859,8 @@ self.trigger_emergency_exits();
                     a.charging_move_slot = move_slot;
                     a.semi_invuln = semi_code;
                 }
+                #[cfg(feature = "ps-rng")]
+                self.ps_called_charge_slot(actor_side, actor_slot, move_id, attacker, m, target);
                 self.p_attr("[still]");
                 self.protean_after_stall(actor_side, actor_slot, move_id);
                 return ChargeOutcome::Abort;
@@ -23048,6 +23052,28 @@ self.trigger_emergency_exits();
         move_id == data::move_id::CURSE && {
             let (types, n) = attacker.effective_types();
             !(types[..n as usize].contains(&13) || attacker.added_type == 13)
+        }
+    }
+
+    /// twoturnmove onStart: a called charge move whose target has fainted samples a slot
+    /// among the foes, fainted ones included (data/conditions.ts:314).
+    #[cfg(feature = "ps-rng")]
+    fn ps_called_charge_slot(&mut self, side: SideRef, slot: u8, move_id: u16, attacker: &Pokemon, m: &data::MoveDef, target: Option<Target>) {
+        if !self.rng.is_ps() || self.called_from == u16::MAX || !matches!(m.target, 0 | 4 | 10 | 13) {
+            return;
+        }
+        let alive = |b: &Self, (s, sl): (SideRef, u8)| b.side(s).active_mon(sl as usize).is_some_and(|t| t.is_alive());
+        if self.final_single_target(side, slot, move_id, attacker, m, target).is_some_and(|t| alive(self, t)) {
+            return;
+        }
+        let foe = side.opposing();
+        let n = (0..self.format().active_count().min(2)).filter(|&i| self.side(foe).active_mon(i).is_some()).count() as u32;
+        if n == 0 {
+            return;
+        }
+        let pick = self.rng.ps_random_range("sample", 0, n) as u8;
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.last_used_move_target = enc_target(Some(Target { side: foe, slot: pick }));
         }
     }
 
