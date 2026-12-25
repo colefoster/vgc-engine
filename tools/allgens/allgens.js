@@ -842,11 +842,12 @@ function recordLines(row, id) {
 	fs.rmSync(file);
 }
 
-/** docs/accuracy/never/<row>.json: what the newest batch of each part never exercised, by name. */
+/** docs/accuracy/never/<row>.json: what the newest batch of each part never exercised, by name. Only a final replaces a final's. */
 function writeNever(b, kinds) {
 	const dir = path.join(DOCS, 'never');
 	const file = path.join(dir, `${b.row}.json`);
 	const all = fs.existsSync(file) ? readJson(file) : {};
+	if (b.space !== 'final' && /-final-/.test((all[b.part] || {}).batch)) return;
 	all[b.part] = { batch: b.batch, games: b.count, ...Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, c.never.join(', ')])) };
 	fs.mkdirSync(dir, { recursive: true });
 	fs.writeFileSync(file, `${JSON.stringify(Object.fromEntries(ledger.PARTS.filter(p => all[p]).map(p => [p, all[p]])), null, 1)}\n`);
