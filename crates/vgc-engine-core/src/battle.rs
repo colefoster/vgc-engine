@@ -21300,16 +21300,22 @@ impl Battle {
             } else {
                 self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit, hit_idx == 0);
             }
-            // The bypassed Protect (data/mods/champions/scripts.ts:298-305):
-            // the ability that broke it, then `-zbroken`.
-            if ctx.piercing_drill_quarter {
-                let ab = crate::battle_protocol::ability_name(ctx.attacker.effective_ability_id());
-                pmon!(self, "-ability", ctx.actor_side, ctx.actor_slot, "|{ab}");
-                pmon!(self, "-zbroken", ctx.tside, ctx.tslot);
-            }
         }
         if let Some((ty, d)) = later_berry {
             let _ = crate::item::try_consume_type_resist_berry(self, ctx.tside, ctx.tslot, ctx.move_id, ty, &d, Some((ctx.actor_side, ctx.actor_slot)));
+        }
+        // The bypassed Protect, after ModifyDamage and its Berry: the ability that broke it,
+        // then `-zbroken` (data/mods/champions/scripts.ts modifyDamage).
+        if ctx.piercing_drill_quarter && self.plog() && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
+            let saved = self.p_key_save();
+            if !sub_takes_hit {
+                self.p_tag(crate::protocol::step::CALC, ctx.tside, ctx.tslot);
+                self.p_sub(2);
+            }
+            let ab = crate::battle_protocol::ability_name(ctx.attacker.effective_ability_id());
+            pmon!(self, "-ability", ctx.actor_side, ctx.actor_slot, "|{ab}");
+            pmon!(self, "-zbroken", ctx.tside, ctx.tslot);
+            self.p_key_restore(saved);
         }
         if !sub_takes_hit {
             self.p_tag(crate::protocol::step::DAMAGE, ctx.tside, ctx.tslot);
