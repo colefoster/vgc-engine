@@ -27968,7 +27968,20 @@ self.trigger_emergency_exits();
             }
             None => (false, 0),
         };
-        let atk_mod = if src_mon.effective_item_id() == data::item_id::CHOICESPECS { 6144u32 } else { 0 };
+        // Plus and Minus with a partner holding either, for a source on the field
+        // (data/abilities.ts plus onModifySpA), ahead of Choice Specs.
+        let paired = |m: &Pokemon| matches!(m.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS);
+        let plus = src_active
+            && paired(&src_mon)
+            && self.moves()[entry.move_id as usize].category == 1
+            && (0..self.format().active_count()).any(|s| {
+                self.side(src_side).active[s] as usize != src_idx && self.side(src_side).active_mon(s).is_some_and(|m| m.is_alive() && paired(m))
+            });
+        let atk_mod = match (plus, src_mon.effective_item_id() == data::item_id::CHOICESPECS) {
+            (true, true) => crate::damage::chain_modify(6144, 3, 2) as u32,
+            (false, false) => 0,
+            _ => 6144u32,
+        };
         // The Ruin abilities on the field, as for any special hit (data/abilities.ts
         // vesselofruin onAnyModifySpA, beadsofruin onAnyModifySpD).
         let ruin = self.compute_ruin_flags();
