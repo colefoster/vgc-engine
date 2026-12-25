@@ -646,7 +646,7 @@ fn recompute_neutralizing_gas_cold(battle: &mut Battle, ending: Option<(SideRef,
             let suppress = match battle.side(s).active_mon(slot as usize) {
                 Some(m) if m.is_alive() => {
                     ng_active
-                        && !is_unsuppressable_ability(m.ability_id)
+                        && !is_unsuppressable_ability(current_ability(m))
                         && !has_ability_shield(m)
                 }
                 _ => false,
@@ -2104,6 +2104,11 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 if minus_n > 0 {
                     let _ = rng.ability_random(battle.turn() + 1, holder_ref((side, slot)), a, minus_n);
                 }
+            } else if a == data::ability_id::SLOWSTART && m.slow_start_active_turns == 1 && !m.switched_in_this_turn() {
+                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                    m.slow_start_active_turns = 0;
+                }
+                pmon!(battle, "-end", side, slot, "|Slow Start");
             }
             return;
         }
@@ -3475,7 +3480,7 @@ pub(crate) fn on_damaging_hit_parts(
                 && attacker_curr_id != u16::MAX
                 && attacker_curr_id != rep
                 && !attacker_shielded
-                && !is_unsuppressable_ability(attacker_curr_id)
+                && !crate::battle::ps_cantsuppress(attacker_curr_id)
             {
                 // setAbility's End of the old ability (data/abilities.ts supremeoverlord
                 // onEnd, flashfire onEnd).
@@ -3493,6 +3498,10 @@ pub(crate) fn on_damaging_hit_parts(
                 if attacker_curr_id == data::ability_id::ILLUSION {
                     battle.p_illusion_break(attacker_side, attacker_slot);
                 }
+                let gas = attacker_curr_id == data::ability_id::NEUTRALIZINGGAS;
+                if gas {
+                    neutralizing_gas_end(battle, attacker_side, attacker_slot, false);
+                }
                 if let Some(a) = battle
                     .side_mut(attacker_side)
                     .active_mon_mut(attacker_slot as usize)
@@ -3501,13 +3510,16 @@ pub(crate) fn on_damaging_hit_parts(
                     a.sync_ability();
                     a.protean_used = false;
                 }
+                if gas {
+                    recompute_neutralizing_gas(battle);
+                }
                 battle.stamp_ability_order(attacker_side, attacker_slot);
                 // setAbility from Mummy / Lingering Aroma (sim/pokemon.ts:1928-1931).
                 if battle.plog() {
                     let src = battle.p_ident(attacker_side, attacker_slot);
                     pmon!(battle, "-activate", target_side, target_slot, "|ability: {}|{src}|[ability] {}", crate::battle_protocol::ability_name(rep), crate::battle_protocol::ability_name(attacker_curr_id));
                 }
-            } else if attacker_alive && attacker_shielded && attacker_curr_id != rep && !is_unsuppressable_ability(attacker_curr_id) {
+            } else if attacker_alive && attacker_shielded && attacker_curr_id != rep && !crate::battle::ps_cantsuppress(attacker_curr_id) {
                 // abilityshield onSetAbility names the ability it stops (data/items.ts).
                 pmon!(battle, "-ability", target_side, target_slot, "|{}", crate::battle_protocol::ability_name(rep));
                 pmon!(battle, "-block", attacker_side, attacker_slot, "|item: Ability Shield");
@@ -3516,7 +3528,7 @@ pub(crate) fn on_damaging_hit_parts(
             // checkMoveMakesContact announces a foe's Protective Pads, once the
             // attacker's ability is one it could replace (data/abilities.ts mummy).
             let ab = battle.side(attacker_side).active_mon(attacker_slot as usize).map_or(u16::MAX, current_ability);
-            if ab != u16::MAX && ab != rep && !is_unsuppressable_ability(ab) {
+            if ab != u16::MAX && ab != rep && !crate::battle::ps_cantsuppress(ab) {
                 announce_pads(battle, move_id, (attacker_side, attacker_slot), (target_side, target_slot));
             }
         }

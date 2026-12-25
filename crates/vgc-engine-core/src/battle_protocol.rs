@@ -1177,7 +1177,8 @@ impl Battle {
             // infiltrates (data/abilities.ts disguise onEffectiveness).
             && (defender.substitute_hp() == 0
                 || crate::battle::is_sound_move_def(&self.moves()[move_id as usize])
-                || attacker.effective_ability_id() == data::ability_id::INFILTRATOR)
+                || matches!(move_id, data::move_id::HYPERSPACEFURY | data::move_id::HYPERSPACEHOLE)
+                || self.bypasses_sub_by_ability(a_side, a_slot))
             && eff != TypeEff::Immune
         {
             eff = TypeEff::Neutral;

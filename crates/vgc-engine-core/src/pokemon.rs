@@ -1725,7 +1725,7 @@ impl Pokemon {
         let (types, n) = self.effective_types();
         match (n, types) {
             (2, [a, other]) | (2, [other, a]) if a == ty => self.set_type_override(other, None),
-            (1, [a, _]) if a == ty => self.type_override = [TYPELESS, 255],
+            (1, [a, _]) if a == ty => self.set_type_override(TYPELESS, None),
             _ => {}
         }
     }
