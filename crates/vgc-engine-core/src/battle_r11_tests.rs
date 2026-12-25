@@ -132,6 +132,7 @@ fn receiver_ignores_noreceiver_abilities() {
     b.p1.team[1].current_hp = 1;
     b.p1.team[1].ability_override = data::ability_id::TRACE;
     b.p1.team[1].sync_ability();
+    b.p1.team[1].trace_stopped = true; // it copies nothing before it falls
     b.step(&[mv(0, 0, None), mv(1, 0, None)], &[mv(0, 0, Some(t(SideRef::P1, 1))), mv(1, 0, None)]);
     assert!(b.p1.team[1].fainted);
     assert_eq!(b.p1.team[0].effective_ability_id(), data::ability_id::RECEIVER);

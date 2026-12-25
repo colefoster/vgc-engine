@@ -12739,7 +12739,7 @@
             {"species":"garchomp","level":50,"ability":"roughskin","item":"focussash","nature":"adamant","moves":["earthquake","dragonclaw","rockslide","crunch"]}
         ]"#;
         let p2_json = r#"[
-            {"species":"orthworm","level":50,"ability":"eartheater","item":"sitrusberry","nature":"impish","moves":["irondefense","earthquake","bodypress","shedtail"]}
+            {"species":"orthworm","level":50,"ability":"eartheater","nature":"impish","moves":["irondefense","earthquake","bodypress","shedtail"]}
         ]"#;
         let p1 = TeamBuilder::from_json(p1_json).unwrap();
         let p2 = TeamBuilder::from_json(p2_json).unwrap();
@@ -12762,7 +12762,7 @@
             {"species":"pelipper","level":50,"ability":"drizzle","item":"focussash","nature":"modest","moves":["surf","hurricane","uturn","tailwind"],"evs":{"spa":252,"spe":252,"hp":4}}
         ]"#;
         let p2_json = r#"[
-            {"species":"gastrodon","level":50,"ability":"waterabsorb","item":"sitrusberry","nature":"calm","moves":["earthpower","icebeam","recover","stockpile"]}
+            {"species":"gastrodon","level":50,"ability":"waterabsorb","nature":"calm","moves":["earthpower","icebeam","recover","stockpile"]}
         ]"#;
         let p1 = TeamBuilder::from_json(p1_json).unwrap();
         let p2 = TeamBuilder::from_json(p2_json).unwrap();
@@ -12788,7 +12788,7 @@
             {"species":"garchomp","level":50,"ability":"roughskin","item":"focussash","nature":"modest","moves":["thunderbolt","earthquake","rockslide","crunch"],"evs":{"spa":252,"spe":252,"hp":4}}
         ]"#;
         let p2_json = r#"[
-            {"species":"jolteon","level":50,"ability":"voltabsorb","item":"sitrusberry","nature":"timid","moves":["thunderbolt","shadowball","quickattack","substitute"]}
+            {"species":"jolteon","level":50,"ability":"voltabsorb","nature":"timid","moves":["thunderbolt","shadowball","quickattack","substitute"]}
         ]"#;
         let p1 = TeamBuilder::from_json(p1_json).unwrap();
         let p2 = TeamBuilder::from_json(p2_json).unwrap();
@@ -13406,7 +13406,7 @@
         // Amoonguss (Regenerator) gets hurt, then switches out — must
         // gain 1/3 max HP on the way out (PS: `pokemon.heal(maxhp/3)`).
         let p1_json = r#"[
-            {"species":"amoonguss","level":50,"ability":"regenerator","item":"sitrusberry","nature":"calm","moves":["spore","ragepowder","gigadrain","clearsmog"],"evs":{"hp":252,"spd":252,"def":4}},
+            {"species":"amoonguss","level":50,"ability":"regenerator","nature":"calm","moves":["spore","ragepowder","gigadrain","clearsmog"],"evs":{"hp":252,"spd":252,"def":4}},
             {"species":"snorlax","level":50,"ability":"thickfat","item":"focussash","nature":"careful","moves":["bodyslam","earthquake","crunch","rest"]}
         ]"#;
         let p2_json = r#"[
