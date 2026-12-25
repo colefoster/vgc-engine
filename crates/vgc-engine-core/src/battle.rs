@@ -15741,7 +15741,9 @@ impl Battle {
                 if self.rng.is_ps() && self.ps_inline_hit_updates {
                     self.ps_hit_update();
                 }
-                self.apply_reactive_switch_items(tside, tslot, actor_side, actor_slot, false, capped, move_id, false);
+                if let Some(p) = self.after_secondary_pending.iter_mut().find(|p| p.is_none()) {
+                    *p = Some((tside, tslot, false, capped, 0));
+                }
                 continue;
             }
 
@@ -25655,8 +25657,8 @@ impl Battle {
         // (sim/battle.ts runEvent's speedSort; data/items.ts ejectbutton, redcard).
         let (eject_order, target_order) = self.after_secondary_order();
         self.p_rerank_after_secondary(&target_order);
-        // A multi-hit move's Berserk (priority 0) comes after its own holder's too.
-        if self.multihit_now || self.after_secondary_pending.iter().flatten().count() > 1 {
+        // Berserk (priority 0) comes after its own holder's too.
+        if self.after_secondary_pending[0].is_some() {
             // Within that priority the holders go fastest first: the first Eject Button to activate stops the rest (data/items.ts
             // ejectbutton: `pokemon.switchFlag` on any active).
             for i in eject_order.into_iter().filter(|&i| i < 3).map(usize::from) {
@@ -25679,10 +25681,9 @@ impl Battle {
                 self.p_set_hit(255);
                 // The handlers run in their holders' Speed order, not the targets'.
                 self.p_tag_rank(crate::protocol::step::AFTER_SECONDARY, rank as u8 + 1);
-                // A multi-hit move's Berserk check, once, on the move's total
-                // damage and the HP its Berries left (data/abilities.ts berserk
-                // onAfterMoveSecondary).
-                if self.multihit_now && !hit_sub && (ts, tsl) != (actor_side, actor_slot) {
+                // Berserk and Anger Shell check the HP the hits' Berries left
+                // (data/abilities.ts berserk onAfterMoveSecondary).
+                if !hit_sub && (ts, tsl) != (actor_side, actor_slot) {
                     // Anger Shell reads move.totalDamage even for Dragon Darts, whose Berserk
                     // reads the one hit's (data/abilities.ts angershell, berserk).
                     let total = if move_id == data::move_id::DRAGONDARTS
@@ -25692,7 +25693,7 @@ impl Battle {
                     } else {
                         dmg
                     };
-                    crate::ability::berserk_after_multihit(self, ts, tsl, move_id, actor_side, actor_slot, total);
+                    crate::ability::half_hp_after_secondary(self, ts, tsl, move_id, actor_side, actor_slot, total);
                 }
                 self.apply_reactive_switch_items(ts, tsl, actor_side, actor_slot, hit_sub, dmg, move_id, false);
                 self.place_late_rises(ts, tsl);
