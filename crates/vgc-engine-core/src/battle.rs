@@ -2605,8 +2605,12 @@ impl Battle {
         // actives. Every engine change site syncs right after it.
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_weather_change_order = ([0; 4], 0);
+            let early = std::mem::replace(&mut self.ps_weather_change_order, ([0; 4], 0));
             if let Some((w, t)) = self.ps_field_seen {
+                if t == self.terrain && early.1 != 0 {
+                    // `ps_ice_spinner_ties` has drawn it.
+                    terrain_order = Some(early);
+                }
                 if w != self.weather {
                     self.ps_weather_change_order = self.ps_field_change_ties(in_hit);
                 }
@@ -6801,9 +6805,14 @@ impl Battle {
     fn ps_ice_spinner_ties(&mut self) {
         if let Some((w, _)) = self.ps_field_seen.filter(|f| f.1 != crate::terrain::Terrain::None) {
             let dead = self.ps_hit_dead;
-            self.ps_hit_update();
+            let (order, n) = self.ps_hit_update();
             self.ps_hit_dead = dead;
             self.ps_field_seen = Some((w, crate::terrain::Terrain::None));
+            // Quark Drive ends in the order this drew (`sync_field_cache`).
+            for (o, &(side, slot)) in self.ps_weather_change_order.0.iter_mut().zip(&order[..n]) {
+                *o = (side as u8) << 4 | slot;
+            }
+            self.ps_weather_change_order.1 = n as u8;
         }
     }
 
@@ -21135,12 +21144,7 @@ impl Battle {
             // still sorts (not `fainted` until the loop's faintMessages, sim/field.js:163).
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
-                if let Some((w, _)) = self.ps_field_seen {
-                    let dead = self.ps_hit_dead;
-                    self.ps_hit_update();
-                    self.ps_hit_dead = dead;
-                    self.ps_field_seen = Some((w, crate::terrain::Terrain::None));
-                }
+                self.ps_ice_spinner_ties();
             }
             self.terrain = crate::terrain::Terrain::None;
             self.terrain_turns = 0;
