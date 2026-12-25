@@ -15679,6 +15679,17 @@ impl Battle {
                 if self.rng.is_ps() && self.ps_inline_hit_updates {
                     self.ps_hit_update();
                 }
+                // A user its foe's Aftermath or Rocky Helmet hurt eats in that Update, before the loop's faints.
+                if self.update_pending_mask() != 0 {
+                    let (order, k) = self.update_event_order();
+                    for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                        self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
+                        let mut rng = self.lend_rng();
+                        crate::item::on_after_damage(self, s, sl, &mut rng);
+                        self.restore_rng(rng);
+                    }
+                    self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
+                }
                 self.apply_reactive_switch_items(tside, tslot, actor_side, actor_slot, false, capped, move_id, false);
                 continue;
             }
