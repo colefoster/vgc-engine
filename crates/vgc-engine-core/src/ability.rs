@@ -3325,13 +3325,13 @@ pub(crate) fn on_damaging_hit_parts(
             // move it selected, so the caller when the hit came from a called
             // move. disable onStart fails when that slot is out of PP
             // (data/moves.ts disable).
-            let caller = battle.called_from;
+            let caller = if battle.dancing { battle.dancer_last } else { battle.called_from };
             let saved3 = battle.called_saved3;
             let last = battle
                 .side(attacker_side)
                 .active_mon(attacker_slot as usize)
                 .and_then(|a| {
-                    if caller == u16::MAX {
+                    if caller == u16::MAX && !battle.dancing {
                         a.moves.iter().position(|&mid| mid == move_id).map(|i| (i, a.pp[i]))
                     } else if let Some(i) = a.moves[..3].iter().position(|&mid| mid == caller) {
                         Some((i, a.pp[i]))

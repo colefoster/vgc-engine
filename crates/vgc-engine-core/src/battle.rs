@@ -737,6 +737,9 @@ pub struct Battle {
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
+    /// The dancer's own last move, which its copy is not (sim/battle-actions.ts runMove externalMove).
+    #[serde(skip)]
+    pub(crate) dancer_last: u16,
     /// useMove's own result for the last status move: a caller's is not the called move's
     /// (`moveDidSomething`, sim/battle-actions.ts runMove).
     #[serde(skip)]
@@ -1586,6 +1589,7 @@ impl Battle {
             double_shock_hit: false,
             ps_fling_update_tie: false,
             called_ran: false,
+            dancer_last: u16::MAX,
             status_did: false,
             faints_to_come: 0,
             called_result: None,
@@ -17069,6 +17073,7 @@ self.trigger_emergency_exits();
             {
                 self.ps_loop_hits = 0;
             }
+            self.dancer_last = self.side(ds).active_mon(dsl as usize).map_or(u16::MAX, |d| d.last_move_id);
             let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
             self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
             self.dancing = outer;
