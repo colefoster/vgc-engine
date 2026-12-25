@@ -49,6 +49,8 @@ From games:
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
 - A Pickup holder at 0 HP after Perish Song.
+- Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
+- The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
 - A slower mon's Attract that ends in the Update after a faster mon's Berry prints first. The fix (one Update, mon by mon) was written but left out: it costs time in every Update. Tied mons take the drawn order.
 - Milk Drink beside a swallowed Tatsugiri; a second dancer after a win; a Dancer's target after Armor Tail.
 - Anger Shell before the Berry on a Future Sight hit; Yawn's end in Champions' Trick Room.
