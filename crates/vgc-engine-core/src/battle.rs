@@ -24649,6 +24649,12 @@ self.trigger_emergency_exits();
         // downs before the closing Update.
         if user_recoiled && self.after_secondary_pending.iter().flatten().any(|p| p.2) {
             self.ps_note_hit_ko(actor_side, actor_slot);
+            // That Update still runs when the faint ended the battle.
+            if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.is_alive()) {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.status_loop = true;
+                }
+            }
         }
 
         // An Unnerve holder its own recoil took down: the closing Update has the foes eat
