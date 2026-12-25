@@ -6348,9 +6348,14 @@ self.trigger_emergency_exits();
         // A Perish Song count that runs out only queues the faint: the
         // holder's order-28 ability handler still runs at 0 HP when no
         // handler between them runs resolveFaints (sim/battle.ts fieldEvent).
+        // A handler of a mon already marked fainted is skipped, resolveFaints and all.
         let mut pending = 0u8;
         let mut downed = 0u8;
+        let mut gone = 0u8;
         for x in list.iter() {
+            if matches!(x.1[0], rf::PERISH | rf::UPROAR | rf::ABIL28 | rf::ITEM28) && gone & (1 << x.1[1]) != 0 {
+                continue;
+            }
             if x.1[0] == rf::PERISH && x.2 {
                 pending |= 1 << x.1[1];
                 continue;
@@ -6361,6 +6366,7 @@ self.trigger_emergency_exits();
             if x.1[0] == rf::ABIL28 {
                 downed |= pending & (1 << x.1[1]);
             }
+            gone |= pending;
             pending = 0;
         }
         self.ps_res_downed = downed;
