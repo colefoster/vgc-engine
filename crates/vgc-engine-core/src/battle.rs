@@ -18295,16 +18295,22 @@ self.trigger_emergency_exits();
             let (types, n) = u.effective_types();
             types[..n as usize].contains(&7)
         });
+        // A commanding Tatsugiri dodges everything, sure-hit or not
+        // (sim/battle-actions.ts hitStepInvulnerabilityEvent).
+        self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.commanding)
+            || !toxic_sure && self.dodges_unless_sure(actor_side, actor_slot, ts, tslot)
+    }
+
+    /// The Invulnerability event: a mon in Dig, Fly ... or in a Dondozo's mouth dodges
+    /// another's move, unless No Guard or Lock-On says otherwise.
+    fn dodges_unless_sure(&self, actor_side: SideRef, actor_slot: u8, ts: SideRef, tslot: u8) -> bool {
         let no_guard = |s: SideRef, sl: u8| {
             self.side(s).active_mon(sl as usize).is_some_and(|x| x.effective_ability_id() == data::ability_id::NOGUARD)
         };
-        // A commanding Tatsugiri dodges everything, sure-hit or not
-        // (sim/battle-actions.ts hitStepInvulnerabilityEvent).
         if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.commanding) {
             return true;
         }
-        !toxic_sure
-            && !self.locked_on(actor_side, actor_slot, ts, tslot)
+        !self.locked_on(actor_side, actor_slot, ts, tslot)
             && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.semi_invuln != 0)
             && !no_guard(ts, tslot)
             && !no_guard(actor_side, actor_slot)
@@ -33311,7 +33317,8 @@ self.trigger_emergency_exits();
                     for slot in 0..n {
                         // perishsong onHitField: Invulnerability's `-miss` first, for a Tatsugiri
                         // in the mouth too (data/conditions.ts commanding).
-                        if self.side(s).active_mon(slot as usize).is_some_and(|mon| mon.is_alive() && (mon.semi_invuln != 0 || mon.commanding)) {
+                        // No Guard and Lock-On get through (data/abilities.ts noguard).
+                        if self.side(s).active_mon(slot as usize).is_some_and(|mon| mon.is_alive()) && self.dodges_unless_sure(actor_side, actor_slot, s, slot) {
                             if self.plog() {
                                 let id = self.p_ident(s, slot);
                                 pmon!(self, "-miss", actor_side, actor_slot, "|{id}");
