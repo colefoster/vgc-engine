@@ -153,6 +153,36 @@ const RESIST_BERRIES: [u64; 16] = {
     id_mask(ids)
 };
 
+/// Berries with `onEat: false` (data/items.ts): fed by Fling, Bug Bite,
+/// Pluck or Cud Chew, they set neither `ateBerry` nor off EatItem.
+const NO_ON_EAT: [u64; 16] = id_mask([
+    data::item_id::BELUEBERRY,
+    data::item_id::BLUKBERRY,
+    data::item_id::CORNNBERRY,
+    data::item_id::DURINBERRY,
+    data::item_id::GREPABERRY,
+    data::item_id::HONDEWBERRY,
+    data::item_id::KELPSYBERRY,
+    data::item_id::MAGOSTBERRY,
+    data::item_id::NANABBERRY,
+    data::item_id::NOMELBERRY,
+    data::item_id::PAMTREBERRY,
+    data::item_id::PINAPBERRY,
+    data::item_id::POMEGBERRY,
+    data::item_id::QUALOTBERRY,
+    data::item_id::RABUTABERRY,
+    data::item_id::RAZZBERRY,
+    data::item_id::SPELONBERRY,
+    data::item_id::TAMATOBERRY,
+    data::item_id::WATMELBERRY,
+    data::item_id::WEPEARBERRY,
+]);
+
+#[inline]
+pub(crate) fn berry_has_on_eat(item_id: u16) -> bool {
+    !in_mask(&NO_ON_EAT, item_id)
+}
+
 #[inline]
 pub(crate) fn is_resist_berry(item_id: u16) -> bool {
     in_mask(&RESIST_BERRIES, item_id)

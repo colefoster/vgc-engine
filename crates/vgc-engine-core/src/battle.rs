@@ -17576,7 +17576,7 @@ self.trigger_emergency_exits();
         self.p_tag(crate::protocol::step::EFFECTS, ts, tslot);
         if data::ITEMS[item as usize].is_berry {
             if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
-                t.ate_berry = true;
+                t.ate_berry |= crate::item::berry_has_on_eat(item);
                 if item == data::item_id::LEPPABERRY {
                     t.stale |= crate::endless::EXTERNAL;
                 }
@@ -17587,8 +17587,10 @@ self.trigger_emergency_exits();
                 crate::item::eat_effect(self, ts, tslot, item, &mut rng, Some((ctx.actor_side, ctx.actor_slot)));
                 self.restore_rng(rng);
             }
-            // fling onHit's runEvent('EatItem') (data/moves.ts fling).
-            crate::item::on_eat_item_event(self, ts, tslot, item, Some((ctx.actor_side, ctx.actor_slot)));
+            // fling onHit's runEvent('EatItem') (data/moves.ts fling), unless Eat returned `onEat: false`.
+            if crate::item::berry_has_on_eat(item) || self.ignores_items(ts, tslot) {
+                crate::item::on_eat_item_event(self, ts, tslot, item, Some((ctx.actor_side, ctx.actor_slot)));
+            }
         } else if item == data::item_id::WHITEHERB {
             let mut any = false;
             if let Some(t) = self.side_mut(ts).active_mon_mut(tslot as usize) {
@@ -19447,7 +19449,7 @@ self.trigger_emergency_exits();
                 // bugbite / pluck onHit: `-enditem|[from] stealeat`, then the
                 // berry's Eat on the user (data/moves.ts bugbite), who can now use Belch.
                 if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
-                    a.ate_berry = true;
+                    a.ate_berry |= crate::item::berry_has_on_eat(berry);
                 }
                 if self.plog() {
                     self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
@@ -19463,8 +19465,10 @@ self.trigger_emergency_exits();
                     crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
                     self.restore_rng(rng);
                 }
-                crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
-                crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
+                if crate::item::berry_has_on_eat(berry) || self.ignores_items(ctx.actor_side, ctx.actor_slot) {
+                    crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
+                    crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
+                }
             }
         }
         // Incinerate — PS data/moves.ts incinerate onHit: destroys the target's Berry
