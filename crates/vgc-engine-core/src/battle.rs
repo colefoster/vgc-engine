@@ -11365,6 +11365,13 @@ self.trigger_emergency_exits();
         // 101, sim/battle-queue.ts), and runSwitch batches the switchers into
         // one fieldEvent('SwitchIn') (sim/battle-actions.ts runSwitch).
         let both_sides = fastest(self, SideRef::P1).is_some() && fastest(self, SideRef::P2).is_some();
+        // One a newcomer sets off meanwhile (Eject Pack) is the next request's.
+        let mut asked = 0u8;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n_sw.min(2) {
+                asked |= (self.side(side).active_mon(slot).is_some_and(|m| m.pending_self_switch()) as u8) << (side as usize * 2 + slot);
+            }
+        }
         let mut entered = [(SideRef::P1, 0u8); 4];
         let mut n_entered = 0usize;
         let mut any_switched = false;
@@ -11457,7 +11464,7 @@ self.trigger_emergency_exits();
             let mut n_switched = 0usize;
             // Partners leaving at one request (Champions' Eject Button lets Volt Switch's
             // user go too) sort by Speed like any switch actions (sim/battle-queue.ts sort).
-            let pair = n == 2 && (0..2).all(|s| self.side(side).active_mon(s).is_some_and(|m| m.pending_self_switch()));
+            let pair = n == 2 && asked >> (side as u8 * 2) & 3 == 3;
             // One mon to send for two leavers: the player passes for one, whose switchFlag
             // stays, and once the other has gone it is asked for again, now that the
             // leaver is on the bench (sim/battle.ts runAction, sim/side.ts choosePass).
@@ -11504,7 +11511,7 @@ self.trigger_emergency_exits();
                     .side(side)
                     .active_mon(slot as usize)
                     .is_some_and(|m| m.pending_self_switch());
-                if !pending || held == Some(slot) {
+                if !pending || held == Some(slot) || asked >> (side as u8 * 2 + slot.min(1)) & 1 == 0 {
                     continue;
                 }
                 let forced = self
