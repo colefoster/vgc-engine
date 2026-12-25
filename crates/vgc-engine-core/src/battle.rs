@@ -31861,8 +31861,13 @@ impl Battle {
                             self.res_gas_end();
                         }
                     }
-                    let _ = self.ps_field_change_ties(true);
+                    self.ps_trace_order = self.ps_field_change_ties(true);
                     self.ps_action_live = saved;
+                    // A Trace the gas held back looks again in that Update, behind the gas's own lines.
+                    let key = self.p_res_faint_event_key();
+                    self.trace_updates(&[]);
+                    self.p_res_restore_key(key);
+                    self.ps_trace_order = ([0; 4], 0);
                 }
                 #[cfg(not(feature = "ps-rng"))]
                 let _ = (probe, before);
