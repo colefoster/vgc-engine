@@ -22379,7 +22379,7 @@ impl Battle {
                     let (types, nt) = attacker.effective_types();
                     let grass_attacker = self.grass_before_protean.unwrap_or(types[..nt as usize].contains(&4));
                     grass_attacker
-                        || attacker.item_id == data::item_id::SAFETYGOGGLES
+                        || attacker.effective_item_id() == data::item_id::SAFETYGOGGLES
                         || attacker.effective_ability_id() == data::ability_id::OVERCOAT
                 };
                 let tw = self.side(opp).conditions.speed_mods();
@@ -26234,7 +26234,7 @@ impl Battle {
             return true;
         }
         // Safety Goggles (held item) and Overcoat (ability) bypass.
-        if m.item_id == data::item_id::SAFETYGOGGLES {
+        if m.effective_item_id() == data::item_id::SAFETYGOGGLES {
             return true;
         }
         // Breakable: a Mycelium Might or Mold Breaker user's powder goes through

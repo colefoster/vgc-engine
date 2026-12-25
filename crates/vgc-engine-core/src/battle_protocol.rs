@@ -1706,7 +1706,7 @@ impl Battle {
             pmon!(self, "-immune", side, slot);
         } else if self.unbroken_ability(side, slot) == data::ability_id::OVERCOAT {
             pmon!(self, "-immune", side, slot, "|[from] ability: Overcoat");
-        } else if m.item_id == data::item_id::SAFETYGOGGLES {
+        } else if m.effective_item_id() == data::item_id::SAFETYGOGGLES {
             pmon!(self, "-activate", side, slot, "|item: Safety Goggles|{move_name}");
         }
     }
