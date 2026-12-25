@@ -3794,6 +3794,32 @@ fn symbiosis_to_self(battle: &mut Battle, side: SideRef, slot: u8, item: u16) {
     }
 }
 
+/// The sorts of `runEvent('AfterUseItem')`. With Symbiosis on both partners: whether slot 1's goes first.
+pub(crate) fn after_use_item_ties(battle: &mut Battle, side: SideRef, slot: u8) -> Option<bool> {
+    // AfterUseItem sorts the holder's Unburden with its partner's Symbiosis
+    // (sim/pokemon.ts useItem, data/abilities.ts unburden, symbiosis).
+    #[cfg(feature = "ps-rng")]
+    if battle.format().active_count() > 1 && battle.rng.is_ps() {
+        let has = |s: u8, a: u16| battle.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive() && current_ability(m) == a);
+        if has(slot, data::ability_id::UNBURDEN)
+            && has(slot ^ 1, data::ability_id::SYMBIOSIS)
+            && battle.handler_speed(side, 0) == battle.handler_speed(side, 1)
+        {
+            let _ = battle.rng.ps_random_range("shuffle", 0, 2);
+        }
+    }
+    // AfterUseItem sorts the Symbiosis of both partners by Speed.
+    let both = battle.format().active_count() > 1
+        && (0..2).all(|s| battle.side(side).active_mon(s).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SYMBIOSIS));
+    #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+    let mut second_first = both && battle.handler_speed(side, 1) > battle.handler_speed(side, 0);
+    #[cfg(feature = "ps-rng")]
+    if both && battle.rng.is_ps() && battle.handler_speed(side, 1) == battle.handler_speed(side, 0) {
+        second_first = battle.rng.ps_random_range("shuffle", 0, 2) == 1;
+    }
+    both.then_some(second_first)
+}
+
 /// Item-loss ability triggers. Call **once** at a point where the mon at
 /// (`side`, `slot`) has just *used up* its held item (a berry eaten, an
 /// herb / seed / Focus Sash consumed). Drives the two abilities that key
@@ -3816,27 +3842,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             m.unburden_active = true;
         }
     }
-    // AfterUseItem sorts the holder's Unburden with its partner's Symbiosis
-    // (sim/pokemon.ts useItem, data/abilities.ts unburden, symbiosis).
-    #[cfg(feature = "ps-rng")]
-    if battle.format().active_count() > 1 && battle.rng.is_ps() {
-        let has = |s: u8, a: u16| battle.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive() && current_ability(m) == a);
-        if has(slot, data::ability_id::UNBURDEN)
-            && has(slot ^ 1, data::ability_id::SYMBIOSIS)
-            && battle.handler_speed(side, 0) == battle.handler_speed(side, 1)
-        {
-            let _ = battle.rng.ps_random_range("shuffle", 0, 2);
-        }
-    }
-    // AfterUseItem sorts the Symbiosis of both partners by Speed.
-    let both = battle.format().active_count() > 1
-        && (0..2).all(|s| battle.side(side).active_mon(s).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SYMBIOSIS));
-    #[allow(unused_mut)]
-    let mut second_first = both && battle.handler_speed(side, 1) > battle.handler_speed(side, 0);
-    #[cfg(feature = "ps-rng")]
-    if both && battle.rng.is_ps() && battle.handler_speed(side, 1) == battle.handler_speed(side, 0) {
-        second_first = battle.rng.ps_random_range("shuffle", 0, 2) == 1;
-    }
+    let second_first = after_use_item_ties(battle, side, slot);
     // Symbiosis only passes an item when the consumer now holds none.
     let needs_item = battle
         .side(side)
@@ -3912,7 +3918,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);
             }
-            if both && (partner_slot == 1) == second_first {
+            if second_first == Some(partner_slot == 1) {
                 symbiosis_to_self(battle, side, slot, partner_item);
             }
             break;

@@ -2384,8 +2384,12 @@ pub(crate) fn try_consume_eject_button(
             // switch action sorts on.
             t.unburden_active |= t.effective_ability_id() == data::ability_id::UNBURDEN;
             t.set_pending_forced_switch();
-            return true;
         }
+    }
+    // Symbiosis passes over a mon that is about to leave, but its handler sorts (data/abilities.ts symbiosis).
+    if phases {
+        crate::ability::after_use_item_ties(battle, target_side, target_slot);
+        return true;
     }
     battle.force_switch_auto(target_side, target_slot)
 }
