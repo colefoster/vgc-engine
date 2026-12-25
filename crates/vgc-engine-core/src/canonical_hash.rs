@@ -1125,9 +1125,16 @@ mod tests {
         "stats_raised_this_turn", "stats_lowered_this_turn", "last_foe_damage", "hurt_this_turn",
         "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
         "last_move_id", "last_called_move", "ps_resolve_pick", "foe_hit_slot", "foe_hits", "commanded_by",
-        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "show_cure", "ate_berry", "ssa_contact",
-        "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "type_unknown", "hit_by", "recharge_after", "borrowed_slot",
+        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "ate_berry", "ssa_contact",
+        "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "borrowed_slot",
         "move_this_turn_result", "once_boosts", "ability_order", "set_ability_id", "illusion",
+        // The key's user, the solver, reasons over rules and legal choices, not over one stream of draws or what is printed:
+        // Only whether Natural Cure's line and count message are printed.
+        "show_cure",
+        // Only the request's `maybeTrapped`: what a player is told, not what they may choose.
+        "type_unknown", "hit_by",
+        // Only where a recharge stands among the residual's ties on Showdown's own draws: which draw goes where, no rule.
+        "recharge_after",
     ];
     const NOT_KEYED_BATTLE: &[&str] = &[
         "champions", "champions_mb", "zero_hit_this_move", "eject_cancel_self_switch", "ps_damaged_by",
