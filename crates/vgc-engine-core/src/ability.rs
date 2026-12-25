@@ -1172,6 +1172,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 | (crate::weather::Weather::Snow, data::item_id::ICYROCK)
             );
             battle.weather_turns = if extended { 8 } else { 5 };
+            // Receiver's, taken during the residual: the countdown starts next turn.
+            battle.weather_set_in_residual = battle.in_residual;
             // A weather-setting ability (Drought / Drizzle / Sand Stream /
             // Snow Warning) flips Forecast Castforms on either side.
             battle.refresh_forecast_formes();
@@ -1226,6 +1228,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 .map(|m| m.effective_item_id())
                 .unwrap_or(u16::MAX);
             battle.terrain_turns = if item_id == data::item_id::TERRAINEXTENDER { 8 } else { 5 };
+            battle.terrain_set_in_residual = battle.in_residual;
             // PS `onTerrainChange` dispatch for terrain seeds — fires on
             // BOTH actives (any side) when the field's terrain changes.
             let (order, k) = battle.actives_by_speed();
