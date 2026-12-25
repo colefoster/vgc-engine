@@ -17079,7 +17079,6 @@ self.trigger_emergency_exits();
                     // partiallytrapped onStart (data/conditions.ts:229-232),
                     // in the hit's moveHit effects.
                     if self.plog() {
-                        self.p_set_hit(0);
                         self.p_tag(crate::protocol::step::EFFECTS, ts, tslot);
                         let idx = self.side(ts).active[tslot as usize] as usize;
                         if let Some(l) = self.protocol.log_mut() {
