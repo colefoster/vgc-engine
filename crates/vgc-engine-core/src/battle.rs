@@ -4635,8 +4635,9 @@ impl Battle {
     #[inline(never)]
     fn flush_foe_boost_copies_in(&mut self, order: &[(SideRef, u8)]) {
         for &(side, slot) in order {
-            self.copy_foe_boosts(side, slot, true, None);
-            self.copy_foe_boosts(side, slot, false, None);
+            // Outside a move the holder itself is the event's target, so the copy's source.
+            self.copy_foe_boosts(side, slot, true, Some((side, slot)));
+            self.copy_foe_boosts(side, slot, false, Some((side, slot)));
         }
         let due = std::mem::take(&mut self.eject_pack_due);
         for &(side, slot) in order {
