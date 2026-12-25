@@ -29,3 +29,18 @@ pub fn quickdraw_fractional_priority(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-activate|{}|ability: Quick Draw", b.nm(a.target));
     Val::N(0.1)
 }
+//= 7513f1fe ability:quarkdrive.onTerrainChange
+pub fn quarkdrive_terrain_change(b: &mut Battle, a: &Args) -> Val {
+    if b.is_terrain(cn::ELECTRICTERRAIN) {
+        b.add_volatile(a.target, cn::QUARKDRIVE, NONE, Fx::NONE);
+    } else if b.vol(a.target, cn::QUARKDRIVE).is_none_or(|s| s.d[1] == 0) {
+        b.remove_volatile(a.target, cn::QUARKDRIVE);
+    }
+    Val::U
+}
+//= 63982fa1 ability:quarkdrive.onEnd
+pub fn quarkdrive_end(b: &mut Battle, a: &Args) -> Val {
+    b.delete_vol(a.target, cn::QUARKDRIVE);
+    add!(b, "|-end|{}|Quark Drive|[silent]", b.nm(a.target));
+    Val::U
+}

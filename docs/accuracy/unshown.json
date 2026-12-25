@@ -1,6 +1,6 @@
 {
  "champions": {
-  "by": "0d14da124dd5",
+  "by": "06ebaf84298b",
   "handlers": [
    "ability:battlebond.onModifyMove",
    "ability:commander.onAnySwitchIn",
@@ -116,7 +116,7 @@
   ]
  },
  "champions-doubles": {
-  "by": "974c0e137c90",
+  "by": "ffe2087c86b2",
   "handlers": [
    "ability:battlebond.onModifyMove",
    "ability:commander.onStart",
@@ -182,7 +182,7 @@
   ]
  },
  "champions-natdex": {
-  "by": "7273853db4cf",
+  "by": "b60e90ad1c3a",
   "handlers": [
    "ability:angershell.onTryEatItem",
    "ability:battlebond.onModifyMove",
@@ -362,7 +362,7 @@
   ]
  },
  "champions-regmb": {
-  "by": "e707b86ba726",
+  "by": "c06937fbf8ed",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -420,11 +420,11 @@
   ]
  },
  "clauses": {
-  "by": "c8f5a6c18d31",
+  "by": "b41d9303578d",
   "handlers": []
  },
  "gen1": {
-  "by": "0aa7c04f75a0",
+  "by": "c988af3238fb",
   "handlers": [
    "move:bide.beforeMoveCallback",
    "move:bide.condition.onDisableMove",
@@ -442,7 +442,7 @@
   ]
  },
  "gen2": {
-  "by": "165e1e9919fb",
+  "by": "d43d9a01714f",
   "handlers": [
    "item:berry.onTryEatItem",
    "item:berryjuice.onResidual",
@@ -465,7 +465,7 @@
   ]
  },
  "gen3": {
-  "by": "5215fd4307e4",
+  "by": "1bb1f07e7b7c",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flashfire.condition.onModifyDamagePhase1",
@@ -530,7 +530,7 @@
   ]
  },
  "gen3-doubles": {
-  "by": "01096a7d5069",
+  "by": "8242fc76e27d",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:immunity.onUpdate",
@@ -575,7 +575,7 @@
   ]
  },
  "gen4": {
-  "by": "b2da608349f2",
+  "by": "d07a08e7ae14",
   "handlers": [
    "ability:angerpoint.onAfterSubDamage",
    "ability:damp.onAnyDamage",
@@ -669,7 +669,7 @@
   ]
  },
  "gen4-doubles": {
-  "by": "132ec874fb47",
+  "by": "3dc47f844e5f",
   "handlers": [
    "ability:angerpoint.onAfterSubDamage",
    "ability:damp.onAnyDamage",
@@ -744,7 +744,7 @@
   ]
  },
  "gen5": {
-  "by": "e8c790eac167",
+  "by": "1de453390220",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flashfire.condition.onModifyAtk",
@@ -854,7 +854,7 @@
   ]
  },
  "gen5-doubles": {
-  "by": "13da6ae5d2fd",
+  "by": "6b4f77b93e7e",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:illusion.onBeforeSwitchIn",
@@ -931,7 +931,7 @@
   ]
  },
  "gen6": {
-  "by": "c804d6c8eba3",
+  "by": "e8b8f3e49ac0",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1047,7 +1047,7 @@
   ]
  },
  "gen6-doubles": {
-  "by": "23d15481d668",
+  "by": "085588a1700b",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:illusion.onBeforeSwitchIn",
@@ -1123,7 +1123,7 @@
   ]
  },
  "gen7": {
-  "by": "ff0653e73418",
+  "by": "133dd082829f",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1258,7 +1258,7 @@
   ]
  },
  "gen7-doubles": {
-  "by": "71c2e8e06520",
+  "by": "9b5f179c830c",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1336,7 +1336,7 @@
   ]
  },
  "gen8": {
-  "by": "e5a231bf708d",
+  "by": "1656d5667d03",
   "handlers": [
    "ability:curiousmedicine.onStart",
    "ability:damp.onAnyDamage",
@@ -1464,7 +1464,7 @@
   ]
  },
  "gen8-doubles": {
-  "by": "bfd9c9f82dc2",
+  "by": "227ae2c4e764",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1542,7 +1542,7 @@
   ]
  },
  "gen9": {
-  "by": "4d78a22d5680",
+  "by": "21c68745f3cc",
   "handlers": [
    "ability:airlock.onEnd",
    "ability:battlebond.onModifyMove",
@@ -1684,7 +1684,7 @@
   ]
  },
  "gen9-doubles": {
-  "by": "2e65e17d80f7",
+  "by": "4fb0cd7d0643",
   "handlers": [
    "ability:battlebond.onModifyMove",
    "ability:commander.onStart",

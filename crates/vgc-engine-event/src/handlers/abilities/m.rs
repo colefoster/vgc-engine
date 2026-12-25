@@ -260,9 +260,13 @@ pub fn multiscale_modify_damage(b: &mut Battle, a: &Args) -> Val {
 }
 //= 0e15f32f ability:mummy.onDamagingHit
 pub fn mummy_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    spreads(b, a, ab::MUMMY)
+}
+/// Mummy and Lingering Aroma: contact gives the attacker the ability.
+pub fn spreads(b: &mut Battle, a: &Args, id: u16) -> Val {
     let (t, p) = (a.target, a.source);
     let old = b.p(p).ability;
-    if b.dex.abilities[old as usize].flags & af::CANTSUPPRESS != 0 || old == ab::MUMMY || !b.m(a.fx.m).flag(mf::CONTACT) {
+    if b.dex.abilities[old as usize].flags & af::CANTSUPPRESS != 0 || old == id || !b.m(a.fx.m).flag(mf::CONTACT) {
         return Val::U;
     }
     if b.has_item(p, it::PROTECTIVEPADS) {
@@ -272,6 +276,32 @@ pub fn mummy_damaging_hit(b: &mut Battle, a: &Args) -> Val {
         }
         return Val::U;
     }
-    b.set_ability(p, ab::MUMMY, t, Fx::NONE, false, false);
+    b.set_ability(p, id, t, Fx::NONE, false, false);
+    Val::U
+}
+//= c688ad2c ability:megasol.onWeatherModifyDamage
+/// The sun's own function, whose answer is dropped but not its `chainModify`.
+pub fn megasol_weather_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    super::super::conditions::weather::sunnyday_modify_damage(b, a);
+    a.relay
+}
+//= 3f9f8cf5 ability:mindseye.onTryBoost
+pub fn mindseye_try_boost(b: &mut Battle, a: &Args) -> Val {
+    stat_guard(b, a, Some(ACC), false, "Mind's Eye")
+}
+//= 38ea9c96 ability:mindseye.onModifyMove
+pub fn mindseye_modify_move(b: &mut Battle, a: &Args) -> Val {
+    b.mm(a.fx.m).props |= mp::IGNORE_EVASION;
+    super::s::scrappy_modify_move(b, a)
+}
+//= 8ec6d324 ability:myceliummight.onFractionalPriority
+pub fn myceliummight_fractional_priority(b: &mut Battle, a: &Args) -> Val {
+    if super::p::is_status(b, a) { Val::N(-0.1) } else { Val::U }
+}
+//= ac83ed7a ability:myceliummight.onModifyMove
+pub fn myceliummight_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if b.mc(a) == Cat::Status {
+        b.mm(a.fx.m).props |= mp::IGNORE_ABILITY;
+    }
     Val::U
 }

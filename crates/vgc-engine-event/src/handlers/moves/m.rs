@@ -561,7 +561,7 @@ pub fn mistyexplosion_base_power(b: &mut Battle, a: &Args) -> Val {
 }
 /// Moonlight, Morning Sun and Synthesis from gen 5 on; `fail` is what a heal without effect returns.
 fn weather_heal(b: &mut Battle, p: P, fail: Val) -> Val {
-    let factor = match b.weather_of(p) {
+    let factor = match b.weather_told(p) {
         cn::SUNNYDAY | cn::DESOLATELAND => 0.667,
         cn::RAINDANCE | cn::PRIMORDIALSEA | cn::SANDSTORM | cn::HAIL | cn::SNOWSCAPE => 0.25,
         _ => 0.5,
@@ -708,5 +708,19 @@ pub fn mudsport_base_power_g4(b: &mut Battle, a: &Args) -> Val {
 //= aa8a88f0 condition:mudsport.onStart
 pub fn mudsport_start_g5(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-start|{}|Mud Sport", b.nm(a.target));
+    Val::U
+}
+//= a22cca1d move:mortalspin.onAfterHit
+pub fn mortalspin_after_hit(b: &mut Battle, a: &Args) -> Val {
+    if !b.m(a.fx.m).sheer_force {
+        super::r::spin(b, a.source, true, false, "Mortal Spin");
+    }
+    Val::U
+}
+//= 08f31756 move:mortalspin.onAfterSubDamage
+pub fn mortalspin_after_sub_damage(b: &mut Battle, a: &Args) -> Val {
+    if !b.m(a.fx.m).sheer_force {
+        super::r::spin(b, a.source, true, true, "Mortal Spin");
+    }
     Val::U
 }

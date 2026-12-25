@@ -1,6 +1,7 @@
 //! Handlers on moves, and on the conditions Showdown defines with them: I.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 8811cded condition:iceball.onStart
 /// `d[0]`: hitCount; `d[1]`: contactHitCount.
@@ -117,6 +118,41 @@ pub fn iondeluge_field_start(b: &mut Battle, a: &Args) -> Val {
 pub fn iondeluge_modify_type(b: &mut Battle, a: &Args) -> Val {
     if b.mt(a) == ty::NORMAL {
         b.mm(a.fx.m).ty = ty::ELECTRIC;
+    }
+    Val::U
+}
+//= 7a40d4ca move:infernalparade.basePowerCallback
+pub fn infernalparade_base_power(b: &mut Battle, a: &Args) -> Val {
+    super::h::hex_base_power(b, a)
+}
+//= 74a14aa9 move:ivycudgel.onPrepareHit
+pub fn ivycudgel_prepare_hit(b: &mut Battle, a: &Args) -> Val {
+    let t = b.mt(a);
+    if t != ty::GRASS && b.log.is_some() {
+        b.attr_last_move(&["[anim] Ivy Cudgel ", ty::NAMES[t as usize]].concat());
+    }
+    Val::U
+}
+//= 763ceb73 move:ivycudgel.onModifyType
+pub fn ivycudgel_modify_type(b: &mut Battle, a: &Args) -> Val {
+    let t = match b.p(a.target).species {
+        sp::OGERPONWELLSPRING | sp::OGERPONWELLSPRINGTERA => ty::WATER,
+        sp::OGERPONHEARTHFLAME | sp::OGERPONHEARTHFLAMETERA => ty::FIRE,
+        sp::OGERPONCORNERSTONE | sp::OGERPONCORNERSTONETERA => ty::ROCK,
+        _ => return Val::U,
+    };
+    b.mm(a.fx.m).ty = t;
+    Val::U
+}
+//= 2e624ec9 move:icespinner.onAfterHit
+pub fn icespinner_after_hit(b: &mut Battle, _: &Args) -> Val {
+    b.clear_terrain();
+    Val::U
+}
+//= 260d7581 move:icespinner.onAfterSubDamage
+pub fn icespinner_after_sub_damage(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.source).hp > 0 {
+        b.clear_terrain();
     }
     Val::U
 }

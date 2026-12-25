@@ -68,32 +68,32 @@ pub fn return_base_power(b: &mut Battle, a: &Args) -> Val {
 //= caac263f move:rapidspin.onAfterHit
 pub fn rapidspin_after_hit(b: &mut Battle, a: &Args) -> Val {
     if !b.m(a.fx.m).sheer_force {
-        spin(b, a.source, true, false);
+        spin(b, a.source, true, false, "Rapid Spin");
     }
     Val::U
 }
 //= 12fd1698 move:rapidspin.onAfterSubDamage
 pub fn rapidspin_after_sub_damage(b: &mut Battle, a: &Args) -> Val {
     if !b.m(a.fx.m).sheer_force {
-        spin(b, a.source, true, true);
+        spin(b, a.source, true, true, "Rapid Spin");
     }
     Val::U
 }
 //= eb61b722 move:rapidspin.self.onHit
 pub fn rapidspin_self_hit_g4(b: &mut Battle, a: &Args) -> Val {
-    spin(b, a.target, false, false);
+    spin(b, a.target, false, false, "Rapid Spin");
     Val::U
 }
 /// `alive`: each step asks for `pokemon.hp`.
-fn spin(b: &mut Battle, p: P, steel: bool, alive: bool) {
+pub fn spin(b: &mut Battle, p: P, steel: bool, alive: bool, by: &str) {
     let go = |b: &Battle| !alive || b.p(p).hp > 0;
     if go(b) && b.remove_volatile(p, cn::LEECHSEED) {
-        add!(b, "|-end|{}|Leech Seed|[from] move: Rapid Spin|[of] {}", b.nm(p), b.nm(p));
+        add!(b, "|-end|{}|Leech Seed|[from] move: {by}|[of] {}", b.nm(p), b.nm(p));
     }
     let side = b.p(p).side;
     for c in [cn::SPIKES, cn::TOXICSPIKES, cn::STEALTHROCK, cn::STICKYWEB, cn::GMAXSTEELSURGE] {
         if (steel || c != cn::GMAXSTEELSURGE) && go(b) && b.remove_side_condition(side, c) {
-            add!(b, "|-sideend|{}|{}|[from] move: Rapid Spin|[of] {}", b.side_nm(side), b.name(Eff::cn(c)), b.nm(p));
+            add!(b, "|-sideend|{}|{}|[from] move: {by}|[of] {}", b.side_nm(side), b.name(Eff::cn(c)), b.nm(p));
         }
     }
     if go(b) && b.has_vol(p, cn::PARTIALLYTRAPPED) {
@@ -438,4 +438,24 @@ pub fn screen_g4(b: &mut Battle, a: &Args, cat: Cat) -> Val {
         return Val::U;
     }
     if b.allies(b.p(t).side, false).n > 1 { b.chain_modify(2.0, 3.0) } else { b.chain_modify(0.5, 1.0) }
+}
+//= b6264806 move:ragefist.basePowerCallback
+pub fn ragefist_base_power(b: &mut Battle, a: &Args) -> Val {
+    Val::N((50.0 + 50.0 * b.p(a.target).times_attacked as f64).min(350.0))
+}
+//= 30d7f540 move:ragingbull.onModifyType
+pub fn ragingbull_modify_type(b: &mut Battle, a: &Args) -> Val {
+    let t = match b.p(a.target).species {
+        sp::TAUROSPALDEACOMBAT => ty::FIGHTING,
+        sp::TAUROSPALDEABLAZE => ty::FIRE,
+        sp::TAUROSPALDEAAQUA => ty::WATER,
+        _ => return Val::U,
+    };
+    b.mm(a.fx.m).ty = t;
+    Val::U
+}
+//= 584c1c59 move:revivalblessing.onTryHit
+pub fn revivalblessing_try_hit(b: &mut Battle, a: &Args) -> Val {
+    let any = b.party(b.p(a.target).side).into_iter().any(|p| b.p(p).fainted);
+    if any { Val::U } else { Val::F }
 }

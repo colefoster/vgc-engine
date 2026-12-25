@@ -1,4 +1,4 @@
-# How to port a handler (event core, gens 1-8)
+# How to port a handler (event core: gens 1-8 and Champions National Dex)
 
 `crates/vgc-engine-event` runs battles the way Showdown does: `runEvent` collects handlers from the effects in play, sorts
 them and calls them. Data, priorities and orders are generated from Showdown for every generation. What is left by hand is
@@ -6,6 +6,13 @@ one Rust function for each distinct handler *source text*. Generations and effec
 
 ## Interface changes (newest first)
 
+- **2026-12-24, Champions National Dex** (`gen9championsnationaldex`, `gen9championsnatdexdraft`; the other Gen 9 formats stay on the other core).
+  - Gen 9 is whole in this core for singles, less Terastallization, which both formats refuse. `data/champions.json` is Showdown's
+    `champions` mod as changes to gen 9; its scripts are in `gens/champions.rs`. Ask `b.dex.champions` where the mod changes a long function;
+    `b.dex.gen_` is 9. `gen-data.cjs --todo --champions` lists what is missing.
+  - Commander and Costar act only in doubles, and stop the battle there.
+  - `SideConditionStart` is an event (`ev::SIDE_CONDITION_START`), not `ConditionStart` with the prefix `Side`.
+  - An older handler's source can name something new in gen 9 (Snowscape, Ability Shield): port those branches too.
 - **2026-12-24, moves T to Z.** Shared helpers in `handlers/util.rs`: `try_take` (`takeItem` where refused and no item differ), `guarded` (Wide
   and Quick Guard's line), and `persistent_duration`. The pledge helpers are in `moves/f.rs`. `t::swap_items(b, a, name)` is Trick and
   Switcheroo. All three pledges are done, in `f.rs`, `g.rs` and `w.rs`.

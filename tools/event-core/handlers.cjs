@@ -68,9 +68,9 @@ function locate(ps, user, g) {
 	const cb = steps.pop();
 	const parts = steps.map(s => s.replace(/\[\d+\]$/, ''));
 	let fallback = null;
-	for (let mod = g; mod <= 9; mod++) {
+	for (const mod of g === 10 ? [10, 9] : [1, 2, 3, 4, 5, 6, 7, 8, 9].filter(m => m >= g)) {
 		for (const table of TABLES[kind]) {
-			const rel = mod === 9 ? `data/${table}.ts` : `data/mods/gen${mod}/${table}.ts`;
+			const rel = mod === 10 ? `data/mods/champions/${table}.ts` : mod === 9 ? `data/${table}.ts` : `data/mods/gen${mod}/${table}.ts`;
 			const at = block(path.join(ps, rel), id, kind === 'condition' && table !== 'conditions');
 			if (!at) continue;
 			const l = read(path.join(ps, rel));
@@ -137,7 +137,7 @@ function run(hashes, { has, val, arg, PS, CRATE }) {
 	const owned = claims();
 	const rows = [...hashes].map(([hash, e]) => {
 		const users = [...e.users];
-		const gens = [...e.gens].sort();
+		const gens = [...e.gens].sort((a, b) => a - b);
 		return { hash, users, gens, src: e.src, done: done.get(hash), get loc() { return locate(PS, users[0], gens[gens.length - 1]); } };
 	});
 	const effects = r => r.users.map(u => u.replace(/\.[^.]*$/, ''));
@@ -149,14 +149,16 @@ function run(hashes, { has, val, arg, PS, CRATE }) {
 		const [gen, kind, match] = [+val('--gen') || 0, val('--kind'), val('--match')];
 		// Commander is a Gen 9 ability: `commanded` and `commanding` can't come up earlier.
 		const late = r => r.users.every(u => /^condition:command(ed|ing)\./.test(u));
-		const list = rows.filter(r => !late(r) && (has('--all') || !r.done) && r.gens.some(g => g < 9) && (!gen || r.gens.includes(gen)) &&
+		// What counts: gens 1-8, or with --champions what National Dex games have.
+		const mine = has('--champions') ? g => g === 10 : g => g < 9;
+		const list = rows.filter(r => !late(r) && (has('--all') || !r.done) && r.gens.some(mine) && (!gen || r.gens.includes(gen)) &&
 			(!kind || r.users.some(u => u.startsWith(`${kind}:`))) && (!match || r.users.some(u => u.includes(match))) && (!has('--free') || !owner(r)));
 		// Gen 9 only shares; it is not counted.
-		const n = r => r.gens.filter(g => g < 9).length;
+		const n = r => r.gens.filter(mine).length;
 		list.sort((a, b) => n(b) - n(a) || (a.users[0] < b.users[0] ? -1 : 1));
-		for (const r of rows.filter(x => partial.has(x.hash) && x.gens.some(g => g < 9) && (!gen || x.gens.includes(gen)))) console.log(`PARTIAL ${r.hash}  ${names(r)}  ${partial.get(r.hash)}`);
+		for (const r of rows.filter(x => partial.has(x.hash) && x.gens.some(mine) && (!gen || x.gens.includes(gen)))) console.log(`PARTIAL ${r.hash}  ${names(r)}  ${partial.get(r.hash)}`);
 		for (const r of list) {
-			const row = [r.hash, n(r), range(r.gens.filter(g => g < 9)), names(r), r.loc.at, home(r.users[0], r.loc.table).replace('src/handlers/', ''), r.done ? 'ported' : owner(r)];
+			const row = [r.hash, n(r), range(r.gens.filter(mine)), names(r), r.loc.at, home(r.users[0], r.loc.table).replace('src/handlers/', ''), r.done ? 'ported' : owner(r)];
 			console.log(has('--tsv') ? row.join('\t') : `${row[0]}  ${row[1]} gens ${`(${row[2]})`.padEnd(6)}  ${row[3].padEnd(56)} ${row[4].padEnd(36)} ${row[5]}${row[6] ? `  [${row[6]}]` : ''}`);
 		}
 		console.error(`${list.length} handlers`);

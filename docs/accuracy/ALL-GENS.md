@@ -33,20 +33,20 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 | Gen 6 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 3 of them listed | **yes** | 2026-12-25 |  |
 | Gen 7 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 3 of them listed | **yes** | 2026-12-25 |  |
 | Gen 8 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 4 of them listed | **yes** | 2026-12-25 |  |
-| Gen 9 doubles | 99.95% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 0/957 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/957 |
-| Champions Reg M-B VGC | 99.95% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 695/695 `638db243` | no | 2026-12-25 | no uniform final; no mechanics final |
+| Gen 9 doubles | 99.95% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 0/957 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/957 |
+| Champions Reg M-B VGC | 99.95% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/695 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/695 |
 | Champions Reg M-C VGC | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/725 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/725 |
 | Champions Reg M-D VGC | 100.00% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
-| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/725 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/725 |
-| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
-| Champions OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/724 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/724 |
-| Champions UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/664 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/664 |
-| Champions Draft | 99.90% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/739 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/739 |
-| Champions National Dex | 0.00% dev | 0.25% dev | 400 | `fffbaec2` | `b7d9c679` | 0/1102 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1102 |
-| Champions NatDex Draft | 5.25% dev | 0.00% dev | 400 | `fffbaec2` | `b7d9c679` | 0/1137 (not run), 0 of them listed | no | 2026-12-24 | no uniform final; no mechanics final; scenarios 0/1137 |
+| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/725 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/725 |
+| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
+| Champions OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/724 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/724 |
+| Champions UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/664 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/664 |
+| Champions Draft | 99.90% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/739 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/739 |
+| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `3fe8aaac`, 11 of them listed | no | 2026-12-25 | scenarios 1098/1102 |
+| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `3fe8aaac`, 9 of them listed | no | 2026-12-25 | scenarios 1132/1137 |
 | Champions Doubles OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/736 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/736 |
 | Champions 4v4 Doubles Draft | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
-| Champions 4v4 Doubles UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 668/668 `638db243` | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/668 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/668 |
 
 ## Finals
 
@@ -82,6 +82,10 @@ Every final ever opened, whatever became of it.
 | Gen 7 doubles | mechanics | 1 | `8a333eb6` | 2026-12-25 | passed | 1 of 20000 |  |
 | Gen 8 doubles | uniform | 1 | `8a333eb6` | 2026-12-25 | passed | 0 of 20000 |  |
 | Gen 8 doubles | mechanics | 1 | `8a333eb6` | 2026-12-25 | passed | 0 of 20000 |  |
+| Champions National Dex | uniform | 1 | `3fe8aaac` | 2026-12-25 | passed | 0 of 20000 |  |
+| Champions National Dex | mechanics | 1 | `3fe8aaac` | 2026-12-25 | passed | 0 of 20000 |  |
+| Champions NatDex Draft | uniform | 1 | `3fe8aaac` | 2026-12-25 | passed | 0 of 20000 |  |
+| Champions NatDex Draft | mechanics | 1 | `3fe8aaac` | 2026-12-25 | passed | 1 of 20000 |  |
 
 ## Voided batches
 
@@ -265,10 +269,10 @@ Out of what is legal in the row, how much the batch above exercised: species see
 | Champions UU | mechanics | 258/258, 467/468, 176/182, 173/173 | formes 59/79, mega 1465 |
 | Champions Draft | uniform | 319/319, 513/513, 198/211, 177/177 | formes 35/95, mega 35 |
 | Champions Draft | mechanics | 319/319, 512/513, 195/211, 177/177 | formes 95/95, mega 1810 |
-| Champions National Dex | uniform | 1145/1172, 626/809, 204/276, 284/490 | formes 11/111 |
-| Champions National Dex | mechanics | 1125/1172, 619/809, 197/276, 247/490 | formes 58/111, mega 83 |
-| Champions NatDex Draft | uniform | 1210/1234, 637/821, 236/296, 350/528 | formes 11/121, zmove 20 |
-| Champions NatDex Draft | mechanics | 1198/1234, 655/821, 227/296, 214/528 | formes 44/121, mega 39, zmove 651, primal 1 |
+| Champions National Dex | uniform | 1172/1172, 796/809, 273/276, 490/490 | formes 34/111, mega 26 |
+| Champions National Dex | mechanics | 1172/1172, 790/809, 270/276, 490/490 | formes 96/111, mega 4517 |
+| Champions NatDex Draft | uniform | 1234/1234, 819/821, 291/296, 528/528 | formes 45/121, zmove 1063, mega 34, ultraburst 2, primal 1 |
+| Champions NatDex Draft | mechanics | 1234/1234, 818/821, 292/296, 528/528 | formes 115/121, zmove 32654, mega 1564, primal 42, ultraburst 3 |
 | Champions Doubles OU | uniform | 316/316, 508/511, 203/209, 178/178 | formes 37/95, swap 121, mega 44 |
 | Champions Doubles OU | mechanics | 316/316, 509/511, 204/209, 178/178 | formes 95/95, mega 1789, swap 155 |
 | Champions 4v4 Doubles Draft | uniform | 319/319, 514/520, 200/213, 178/178 | formes 25/95, swap 75, mega 20 |

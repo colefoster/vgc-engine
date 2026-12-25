@@ -76,3 +76,14 @@ pub fn psychicseed_start(b: &mut Battle, a: &Args) -> Val {
 pub fn psychicseed_terrain_change(b: &mut Battle, a: &Args) -> Val {
     seed_terrain_change(b, a, cn::PSYCHICTERRAIN)
 }
+//= 3b841e68 item:punchingglove.onBasePower
+pub fn punchingglove_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::PUNCH) { b.chain_modify(4506.0, 4096.0) } else { Val::U }
+}
+//= 1b97b105 item:punchingglove.onModifyMove
+pub fn punchingglove_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::PUNCH) {
+        b.mm(a.fx.m).flags &= !mf::CONTACT;
+    }
+    Val::U
+}

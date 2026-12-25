@@ -95,3 +95,38 @@ pub fn owntempo_hit(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 4dce651d ability:orichalcumpulse.onStart
+pub fn orichalcumpulse_start(b: &mut Battle, a: &Args) -> Val {
+    if b.set_weather(cn::SUNNYDAY, NONE, Fx::NONE).truthy() {
+        add!(b, "|-activate|{}|Orichalcum Pulse|[source]", b.nm(a.target));
+    } else if b.effective_weather() == cn::SUNNYDAY {
+        add!(b, "|-activate|{}|ability: Orichalcum Pulse", b.nm(a.target));
+    }
+    Val::U
+}
+//= cd82fe00 ability:orichalcumpulse.onModifyAtk
+pub fn orichalcumpulse_modify_atk(b: &mut Battle, a: &Args) -> Val {
+    if sun_on(b, a.target) { b.chain_modify(5461.0, 4096.0) } else { Val::U }
+}
+//= 479b4167 ability:opportunist.onFoeAfterBoost
+pub fn opportunist_after_boost(b: &mut Battle, a: &Args) -> Val {
+    gather_boosts(b, a)
+}
+//= 6fc79fa2 ability:opportunist.onAnySwitchIn
+//= 90715e51 ability:opportunist.onAnyAfterMega
+//= b5680934 ability:opportunist.onAnyAfterTerastallization
+//= 6aafe50a ability:opportunist.onAnyAfterMove
+//= ceb18dfb ability:opportunist.onResidual
+pub fn opportunist_boost(b: &mut Battle, _: &Args) -> Val {
+    let s = b.st();
+    if let Some(l) = gathered(s.d) {
+        b.boost(l, s.target, NONE, Fx::NONE, false, false);
+        b.stm().d = [0; 4];
+    }
+    Val::U
+}
+//= a907ec59 ability:opportunist.onEnd
+pub fn opportunist_end(b: &mut Battle, _: &Args) -> Val {
+    b.stm().d = [0; 4];
+    Val::U
+}

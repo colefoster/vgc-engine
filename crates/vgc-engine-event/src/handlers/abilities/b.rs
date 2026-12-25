@@ -108,3 +108,25 @@ pub fn bulletproof_try_hit(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-immune|{}|[from] ability: Bulletproof", b.nm(a.target));
     Val::Null
 }
+//= 3ad00057 ability:beadsofruin.onStart
+pub fn beadsofruin_start(b: &mut Battle, a: &Args) -> Val {
+    ruin_start(b, a)
+}
+//= 70a613c6 ability:beadsofruin.onAnyModifySpD
+pub fn beadsofruin_modify_sp_d(b: &mut Battle, a: &Args) -> Val {
+    ruin(b, a, 3, true)
+}
+//= fde5f104 ability:battlebond.onSourceAfterFaint
+pub fn battlebond_after_faint_g9(b: &mut Battle, a: &Args) -> Val {
+    let p = a.source;
+    if !is_poke(p) || b.p(p).bond_triggered || b.et(a.fx.e) != Et::Move {
+        return Val::U;
+    }
+    let k = b.p(p);
+    if k.species == sp::GRENINJABOND && k.hp > 0 && !k.transformed && b.sides[k.side as usize ^ 1].pokemon_left > 0 {
+        b.boost(Boosts::of(&[(ATK, 1), (SPA, 1), (SPE, 1)]), p, p, b.effect, false, false);
+        add!(b, "|-activate|{}|ability: Battle Bond", b.nm(p));
+        b.pm(p).bond_triggered = true;
+    }
+    Val::U
+}

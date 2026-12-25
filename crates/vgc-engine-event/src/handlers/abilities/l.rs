@@ -147,3 +147,25 @@ pub fn longreach_modify_move(b: &mut Battle, a: &Args) -> Val {
     b.mm(a.fx.m).flags &= !mf::CONTACT;
     Val::U
 }
+//= df7238d5 ability:lingeringaroma.onDamagingHit
+pub fn lingeringaroma_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    super::m::spreads(b, a, ab::LINGERINGAROMA)
+}
+//= be8158aa ability:libero.onPrepareHit
+//= b4490b22 ability:protean.onPrepareHit
+/// `d[0]`: `libero` / `protean`, once each time the holder is out.
+pub fn libero_prepare_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.st().d[0] != 0 {
+        return Val::U;
+    }
+    let (p, k) = (a.target, *b.m(a.fx.m));
+    let snatched = k.source_effect == Eff::cn(cn::SNATCH) || k.source_effect == Eff::mv(mv::SNATCH);
+    if k.has_bounced || k.flag(mf::FUTUREMOVE) || snatched || k.is(mp::CALLS_MOVE) {
+        return Val::U;
+    }
+    if k.ty != ty::UNKNOWN && b.types(p).list() != [k.ty] && b.set_type(p, Types::of(&[k.ty]), false) {
+        b.stm().d[0] = 1;
+        add!(b, "|-start|{}|typechange|{}|[from] ability: {}", b.nm(p), ty::NAMES[k.ty as usize], b.name(b.effect.e));
+    }
+    Val::U
+}

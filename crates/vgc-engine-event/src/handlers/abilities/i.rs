@@ -45,7 +45,7 @@ pub fn iceface_effectiveness(b: &mut Battle, a: &Args) -> Val {
 /// `d[0]`: busted.
 pub fn iceface_start(b: &mut Battle, a: &Args) -> Val {
     let p = a.target;
-    if b.effective_weather() == cn::HAIL && b.p(p).species == sp::EISCUENOICE {
+    if matches!(b.effective_weather(), cn::HAIL | cn::SNOWSCAPE) && b.p(p).species == sp::EISCUENOICE {
         add!(b, "|-activate|{}|ability: Ice Face", b.nm(p));
         b.stm().d[0] = 0;
         b.forme_change(p, sp::EISCUE, b.effect, true, "");
@@ -65,7 +65,7 @@ pub fn iceface_weather_change(b: &mut Battle, a: &Args) -> Val {
     if matches!(a.fx.e, e if e == Eff::ab(ab::AIRLOCK) || e == Eff::ab(ab::CLOUDNINE)) || b.p(p).hp == 0 {
         return Val::U;
     }
-    if b.effective_weather() == cn::HAIL && b.p(p).species == sp::EISCUENOICE {
+    if matches!(b.effective_weather(), cn::HAIL | cn::SNOWSCAPE) && b.p(p).species == sp::EISCUENOICE {
         add!(b, "|-activate|{}|ability: Ice Face", b.nm(p));
         b.stm().d[0] = 0;
         b.forme_change(p, sp::EISCUE, b.effect, true, "");
@@ -279,4 +279,16 @@ pub fn ironbarbs_damaging_hit(b: &mut Battle, a: &Args) -> Val {
 //= 0c98043f ability:ironfist.onBasePower
 pub fn ironfist_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).flag(mf::PUNCH) { b.chain_modify(4915.0, 4096.0) } else { Val::U }
+}
+//= 45cd956c ability:intrepidsword.onStart
+pub fn intrepidsword_start(b: &mut Battle, a: &Args) -> Val {
+    if !b.p(a.target).sword_boost {
+        b.pm(a.target).sword_boost = true;
+        raise(b, ATK);
+    }
+    Val::U
+}
+//= f6a7ff92 ability:illuminate.onTryBoost
+pub fn illuminate_try_boost(b: &mut Battle, a: &Args) -> Val {
+    stat_guard(b, a, Some(ACC), false, "Illuminate")
 }

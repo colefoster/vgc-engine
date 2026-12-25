@@ -46,7 +46,8 @@ impl Battle {
     /// `formeChange(species, source, isPermanent, '0', message)`. `source` is never `null` before Terastallization, and
     /// `Fx::NONE` is `this.effect`.
     pub fn forme_change(&mut self, p: P, species: u16, source: Fx, permanent: bool, message: &str) {
-        let source = if source.is_none() { self.effect } else { source };
+        // Champions leaves an unnamed source out.
+        let source = if source.is_none() && !self.dex.champions { self.effect } else { source };
         self.set_species(p, species, false);
         self.touch();
         if self.gen_ <= 2 {
@@ -83,7 +84,7 @@ impl Battle {
                 add!(self, "|-mega|{}|{seen}|{}", self.nm(p), d.required_item);
                 self.pm(p).move_this_turn_result = Tri::T;
             }
-            self.pm(p).forme_regression = true;
+            self.pm(p).forme_regression = !self.dex.champions;
         } else if et == crate::dex::Et::Status {
             add!(self, "|-formechange|{}|{}|{message}", self.nm(p), d.eff.name);
         }
@@ -99,7 +100,7 @@ impl Battle {
     }
     /// `updateMaxHp`.
     pub fn update_max_hp(&mut self, p: P) {
-        let new = crate::pokemon::max_hp(self.species(p), self.p(p));
+        let new = crate::pokemon::max_hp(self.species(p), self.p(p), self.spread());
         if new == self.p(p).base_maxhp {
             return;
         }
@@ -122,6 +123,31 @@ impl Battle {
         self.has_vol(p, cn::SKYDROP) || self.foes(p, true).into_iter().any(|f| self.vol(f, cn::SKYDROP).is_some_and(|s| s.source == p))
     }
 
+    // ---- Revival Blessing ----
+
+    /// Revival Blessing waits for its user's choice.
+    pub fn reviving(&self, p: P) -> bool {
+        let k = self.p(p);
+        self.gen_ >= 9 && self.sides[k.side as usize].slot_conds[k.position as usize].get(cn::REVIVALBLESSING).is_some()
+    }
+    /// The action `revivalblessing`.
+    pub fn revive(&mut self, p: P, t: P) {
+        let k = *self.p(p);
+        self.sides[k.side as usize].pokemon_left += 1;
+        if self.p(t).position < self.per_half {
+            self.stop("not ported: Revival Blessing on an active slot (doubles)");
+        }
+        let r = self.pm(t);
+        r.fainted = false;
+        r.faint_queued = false;
+        r.sub_fainted = false;
+        r.status = 0;
+        r.hp = (r.maxhp / 2).max(1);
+        self.touch_poke(t);
+        self.add_hp("|-heal", t, "|[from] move: Revival Blessing");
+        self.remove_slot_condition(k.side, k.position, cn::REVIVALBLESSING);
+    }
+
     // ---- Mega Evolution and Ultra Burst ----
 
     /// `canMegaEvo`: the forme, or 0. Gen 9's Mega Stones for one forme of a species are not looked at.
@@ -131,8 +157,12 @@ impl Battle {
         let i = &self.dex.items[k.item as usize];
         let alt = &self.dex.species[d.alt as usize];
         let has = |m: u16| k.base_slots[..k.n_base_slots as usize].iter().any(|s| s.id == m);
-        if self.gen_ <= 7 && d.alt != 0 && alt.is_mega && alt.required_move != 0 && has(alt.required_move) && !i.z_crystal {
+        let past = self.gen_ <= 7 || self.dex.champions;
+        if past && d.alt != 0 && alt.is_mega && alt.required_move != 0 && has(alt.required_move) && !i.z_crystal {
             return d.alt;
+        }
+        if self.dex.champions {
+            return i.mega.iter().find(|x| x.0 == k.base_species).map_or(0, |x| x.1);
         }
         i.mega.iter().find(|x| x.0 == d.base_id && x.1 != k.base_species).map_or(0, |x| x.1)
     }
