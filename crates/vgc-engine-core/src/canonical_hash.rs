@@ -198,7 +198,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         // Field count below MUST equal the number of `serialize_field`
         // calls — serde checks this in debug builds.
         let mimic = (p.mimic.slot != 255) as usize;
-        let mut s = ser.serialize_struct("Pokemon", 53 + mimic)?;
+        let mut s = ser.serialize_struct("Pokemon", 54 + mimic)?;
         s.serialize_field("species_id", &p.species_id)?;
         // The forme a non-permanent change returns to (`forme_origin_key`).
         // A legacy core Minior that still knows its colour hashes like a
@@ -305,6 +305,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("micle_turns", &if p.micle_next_move { p.micle_turns } else { 0 })?;
         s.serialize_field("unburden_active", &p.unburden_active)?;
         s.serialize_field("gluttony_off", &p.gluttony_off)?;
+        s.serialize_field("gem_lit", &p.gem_lit)?;
         s.serialize_field("commanding", &p.commanding)?;
         s.serialize_field("commanded", &p.commanded)?;
         s.serialize_field("cud_chew_berry", &p.cud_chew_berry)?;
@@ -451,6 +452,9 @@ struct CanonicalBattleView<'a> {
     echoed_voice: crate::battle::EchoedVoice,
     #[serde(skip_serializing_if = "no_lunar_dance")]
     lunar_dance: [[bool; 2]; 2],
+    // A Healing Wish still waiting, and which wishes a Swap has reached.
+    healing_wish: [[bool; 2]; 2],
+    wish_swapped: u16,
     // The opt-in ally-target action space: a transposition table must not
     // mix nodes expanded with and without it. Skipped while off so every
     // existing hash is unchanged.
@@ -609,6 +613,8 @@ impl Battle {
             fainted_since: fainted_since(self),
             echoed_voice: self.echoed_voice,
             lunar_dance: self.lunar_dance,
+            healing_wish: self.healing_wish,
+            wish_swapped: self.wish_swapped,
             future_pending: &self.future_pending,
             wish_pending: &self.wish_pending,
             turn: self.turn,
@@ -807,6 +813,7 @@ fn key_mon(l: &mut Lanes, p: &Pokemon, endless: bool) {
     }
     w.bool(p.unburden_active);
     w.bool(p.gluttony_off);
+    w.bool(p.gem_lit);
     w.bool(p.commanding);
     w.bool(p.commanded);
     w.u16(p.cud_chew_berry);
@@ -931,9 +938,10 @@ fn fast_key(b: &Battle) -> u64 {
     w.u8(b.fairy_lock_turns);
     w.u8(b.echoed_voice.turns);
     w.u8(b.echoed_voice.multiplier);
-    for x in b.lunar_dance.iter().flatten() {
+    for x in b.lunar_dance.iter().chain(&b.healing_wish).flatten() {
         w.bool(*x);
     }
+    w.u16(b.wish_swapped);
     for f in b.future_pending.iter().flatten() {
         match f {
             None => {
@@ -1068,7 +1076,7 @@ mod tests {
             b.endless.on = true;
             b.p1.team[0].status = crate::pokemon::Status::Sleep;
         };
-        let states: [(&str, Set); 15] = [
+        let states: [(&str, Set); 18] = [
             ("sleep clause", |b| b.sleep_clause_mod = false),
             ("endless clause", |b| b.endless.on = false),
             ("berry sets", |b| b.endless.berry[0] = 1),
@@ -1085,6 +1093,9 @@ mod tests {
             ("item gained", |b| b.p1.team[0].stale = ITEM_GAINED),
             ("benched, external", |b| b.p1.team[2].stale = EXTERNAL),
             ("ignores abilities", |b| b.p1.team[0].ignore_ability_move = true),
+            ("gem lit", |b| b.p1.team[0].gem_lit = true),
+            ("healing wish", |b| b.healing_wish[0][1] = true),
+            ("healing wish after a swap", |b| (b.healing_wish[0][1], b.wish_swapped) = (true, 2)),
             ("gluttony off", |b| b.p1.team[0].gluttony_off = true),
             ("none", |_| ()),
         ];
@@ -1114,7 +1125,7 @@ mod tests {
         "stats_raised_this_turn", "stats_lowered_this_turn", "last_foe_damage", "hurt_this_turn",
         "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
         "last_move_id", "last_called_move", "ps_resolve_pick", "foe_hit_slot", "foe_hits", "commanded_by",
-        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "gem_lit", "show_cure", "ate_berry", "ssa_contact",
+        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "show_cure", "ate_berry", "ssa_contact",
         "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "type_unknown", "hit_by", "recharge_after", "borrowed_slot",
         "move_this_turn_result", "once_boosts", "ability_order", "set_ability_id", "illusion",
     ];
@@ -1123,7 +1134,7 @@ mod tests {
         "move_sub_absorbed", "sub_recoil_done", "gas_ended", "disguise_hit_this_move", "run_switch_waiting",
         "revive_waits", "revive_waiting", "status_sure_hit", "status_acc_boost", "status_acc_pair",
         "status_pending_kind", "called_ran", "last_success_move", "fainted_last_turn", "retaliate_possible",
-        "last_move_any", "last_move_before", "fling_pending", "healing_wish", "wish_swapped", "effect_order", "status_hit_failed",
+        "last_move_any", "last_move_before", "fling_pending", "effect_order", "status_hit_failed",
         "last_hit_crit", "ps_status_sub_null", "charge_end_after_yield", "round_chain", "pledge_chain", "chain_ignores",
         "turn_keys", "boost_changes", "wonder_room_ran", "commit_frac",
         "queued_move_slot", "curse_self_queued", "curse_called_at_self", "pursuit_intercepting", "pursuit_consumed", "replaced_mid_turn",

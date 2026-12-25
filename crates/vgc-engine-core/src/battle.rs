@@ -837,13 +837,13 @@ pub struct Battle {
     pub(crate) fling_pending: Option<(SideRef, u8, u16)>,
     /// data/moves.ts healingwish slot condition: `[side][slot]`.
     #[serde(default)]
-    healing_wish: [[bool; 2]; 2],
+    pub(crate) healing_wish: [[bool; 2]; 2],
     /// Wishes and Lunar Dances a Swap event has reached: from then on Showdown's SwitchIn event
     /// passes them over (runEvent writes its target into the slot condition's state, and
     /// fieldEvent looks for that state among the target's volatiles). Bits side * 2 + slot,
     /// Lunar Dance's 4 higher; 8 higher, a Lunar Dance waits that came before the wish.
     #[serde(default)]
-    wish_swapped: u16,
+    pub(crate) wish_swapped: u16,
     /// Lunar Dance's slot condition (data/moves.ts lunardance).
     #[serde(default)]
     pub(crate) lunar_dance: [[bool; 2]; 2],
