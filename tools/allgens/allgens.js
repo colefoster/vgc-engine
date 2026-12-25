@@ -68,6 +68,9 @@ const HELP = `node tools/allgens/allgens.js <command>
   scenarios gate [SETS] [--engine DIR] [--match TEXT] [--update]
                                              run them on an engine (lib/gate.js does it without Showdown)
   scenarios report                           rewrite docs/accuracy/SCENARIOS.md
+  repeat BATCH... [--where mac|unraid] [--jobs N]
+                                             play the coverage pass of scored finals again and name the games that differ from
+                                             the first pass; changes no score
   listed [--games N] [--jobs N]              play every name of listed.json against a blank stand-in, and keep the counts
                                              in docs/accuracy/stand-ins.json. A name that makes a difference can't be listed
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
@@ -357,6 +360,29 @@ const commands = {
 	async 'run-opened'() {
 		const [vgc, jobs] = [flag('vgc'), +flag('jobs')];
 		for (const id of argv.slice(1)) await runBatch(ledger.batches().find(x => x.batch === id), vgc, jobs);
+	},
+
+	/** Plays the coverage pass of scored finals again, and says which games differ from the first pass. Changes no score. */
+	async repeat() {
+		const [where, inside, jobs] = [flag('where', 'mac'), flag('vgc'), +flag('jobs', 4)];
+		const ids = argv.slice(1);
+		const finals = ids.map(id => ledger.batches().find(b => b.batch === id && b.space === 'final' && b.scored) || (() => { throw new Error(`${id} is no scored final`); })());
+		if (where === 'unraid' && !inside) {
+			onUnraid({ rows: finals.map(b => b.row), engine: null, jobs, get: ids.map(id => `.cache/allgens/batches/${id}-repeat`), args: ['repeat', ...ids] });
+		} else {
+			heavy(!inside);
+			for (const b of finals) await runGames({ row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: null, dir: batchDir(`${b.batch}-repeat`), jobs, options: { part: b.part, handlers: true, lines: true, coverageOnly: true, seal: b.salt } });
+		}
+		if (inside) return;
+		for (const b of finals) {
+			// The cache is pruned; a copy of the first pass may be kept next to the ledger.
+			const first = [batchDir(b.batch), path.join(path.dirname(ledger.file()), 'repeat', b.batch)].find(d => fs.existsSync(path.join(d, 'results.sealed')));
+			if (!first) throw new Error(`the results of ${b.batch} are not here any more`);
+			const was = new Map(readResults(first, b.salt).map(x => [x.n, x]));
+			const other = readResults(batchDir(`${b.batch}-repeat`), b.salt).filter(x => !x.sha || x.sha !== was.get(x.n).sha);
+			console.log(`${b.batch}: ${other.length} of ${b.count} games differ from the first pass`);
+			for (const x of other) console.log(`  game ${x.n}: turns ${was.get(x.n).turns} and ${x.turns}, writes ${was.get(x.n).writes} and ${x.writes}${x.showdownCrash ? `, Showdown crashed: ${x.showdownCrash}` : ''}${x.toolError ? `, ${x.toolError}` : ''}`);
+		}
 	},
 
 	triage() {
@@ -783,7 +809,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 			loadPool(loadRow(row));
 			sync(poolFile(loadRow(row)), `.cache/allgens/${path.basename(poolFile(loadRow(row)))}`);
 		}
-		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', ['run-opened', 'probe'].includes(args[0]) ? '3' : '2', '--minutes', '600', '--wait', '60',
+		const status = run(UNRAID, [name, stage, '--image', 'node:22-bookworm', '--cpus', String(jobs), '--memory', ['run-opened', 'probe', 'repeat'].includes(args[0]) ? '3' : '2', '--minutes', '600', '--wait', '60',
 			'--env', 'PS_DIR=/w/ps', '--env', 'ALLGENS_LEDGER=/w/seeds.jsonl', '--env', 'NODE_PATH=/w/ps/modules', ...(process.env.ALLGENS_NEED ? ['--env', `ALLGENS_NEED=${process.env.ALLGENS_NEED}`] : []),
 			...get.flatMap(g => ['--get', g]), '--', 'node', 'tools/allgens/allgens.js', ...args, '--vgc', '/w/vgc', '--jobs', String(jobs)]);
 		let back = 0;
