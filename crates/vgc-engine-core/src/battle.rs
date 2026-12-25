@@ -16629,7 +16629,27 @@ impl Battle {
             }
             if darts_phase[ti] != 2 {
                 self.p_tag(crate::protocol::step::ACCURACY, tside, tslot);
-                match self.roll_accuracy(
+                // A target behind a Substitute is hit first but rolled in its own place: a
+                // Micle Berry goes to the first roll (sim/battle-actions.ts hitStepAccuracy,
+                // data/items.ts micleberry onSourceAccuracy).
+                let micle_waits = targets.len() > 1
+                    && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.micle_next_move)
+                    && accuracy_order.iter().take_while(|&&t| t != (tside, tslot)).any(|&t| {
+                        targets.iter().skip(ti + 1).any(|&later| later == t)
+                            && self.side(t.0).active_mon(t.1 as usize).is_some_and(|d| {
+                                d.is_alive()
+                                    && d.semi_invuln == 0
+                                    && !(m.blocked_by_protect && d.protect_stops(m))
+                                    && !crate::damage::effectiveness_for_attack(&attacker, move_id, m.type_, d).is_immune()
+                            })
+                    });
+                let hold_micle = |b: &mut Self, on: bool| {
+                    if let Some(a) = b.side_mut(actor_side).active_mon_mut(actor_slot as usize).filter(|_| micle_waits) {
+                        a.micle_next_move = on;
+                    }
+                };
+                hold_micle(self, false);
+                let rolled = self.roll_accuracy(
                     &attacker,
                     &defender,
                     m,
@@ -16644,7 +16664,9 @@ impl Battle {
                     damaging,
                     pending_kind,
                     darts_phase[ti] == 1 && darts_smart,
-                ) {
+                );
+                hold_micle(self, true);
+                match rolled {
                     AccuracyOutcome::Hit => {}
                     AccuracyOutcome::Miss => {
                         if darts_phase[ti] == 1 {
