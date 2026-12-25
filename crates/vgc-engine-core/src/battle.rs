@@ -10892,6 +10892,15 @@ impl Battle {
         if speed_order.1 == 0 {
             self.trace_updates(&entered[..n]);
         }
+        // And it ends an Attract whose source, still up, just left for its replacement, ahead of
+        // runSwitch's abilities (data/moves.ts attract condition onUpdate).
+        self.attract_update();
+        self.ps_attract_order = ([0; 4], 0);
+        // (That Update's own ties are drawn above.)
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_update_gone = [0; 4];
+        }
         // That last instaswitch's Update runs before any runSwitch, so HP
         // berries eat while the entering Unnerve holders have not started.
         for &(_, side, slot) in &entered[..n] {
