@@ -2968,10 +2968,6 @@ impl Battle {
                     let doomed = (hs, hsl) != (side, slot as u8)
                         && self.destiny_bond_downed & (1 << (hs as u8 * 2 + hsl.min(1))) != 0;
                     if self.side(hs).active_mon(hsl as usize).is_some_and(|m| (m.is_alive() || doomed) && m.effective_ability_id() == data::ability_id::SOULHEART) {
-                        #[cfg(feature = "ps-rng")]
-                        if self.rng.is_ps() {
-                            keys[nh] = -self.ps_speed(hs, hsl as usize).unwrap_or(0);
-                        }
                         holders[nh] = (hs, hsl);
                         nh += 1;
                     }
@@ -2979,6 +2975,11 @@ impl Battle {
                 // runEvent('Faint') shuffles holders of equal Speed (sim/battle.ts speedSort).
                 #[cfg(feature = "ps-rng")]
                 if nh > 1 && self.rng.is_ps() {
+                    // Its handlers start out as the fainted mon's side, then the foes' (findEventHandlers).
+                    holders[..nh].sort_unstable_by_key(|&(hs, hsl)| (hs != side, hsl));
+                    for (key, &(hs, hsl)) in keys.iter_mut().zip(&holders[..nh]) {
+                        *key = -self.ps_speed(hs, hsl as usize).unwrap_or(0);
+                    }
                     let mut rng = self.lend_rng();
                     crate::order::ps_speed_sort(&mut keys[..nh], &mut holders[..nh], |a, b| rng.speed_sort_draw(a, b));
                     self.restore_rng(rng);
