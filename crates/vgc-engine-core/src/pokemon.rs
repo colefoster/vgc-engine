@@ -1049,6 +1049,10 @@ pub struct Pokemon {
     /// Prismatic Laser / Eternabeam / Meteor Assault). Cleared at
     /// the end of the recharge turn. PS `flags.recharge`.
     pub must_recharge: bool,
+    /// How many volatiles were there before the recharge: its place in the order the
+    /// residual collects them (sim/battle.ts findPokemonEventHandlers).
+    #[serde(default)]
+    pub(crate) recharge_after: u8,
     /// Lock-in counter for Outrage / Petal Dance / Thrash (separate
     /// from `locked_move_slot` which is reserved for Choice items).
     /// 0 = not locked, 1 = used the 1st turn of the lock, 2 = used
@@ -1496,6 +1500,7 @@ impl Pokemon {
             charging_turns: 0,
             charging_move_slot: 255,
             must_recharge: false,
+            recharge_after: 0,
             lockin_turns: 0,
             lockin_move_slot: 255,
             lockin_true: 0,

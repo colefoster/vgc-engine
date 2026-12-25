@@ -263,6 +263,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("trace_stopped", serde_json::json!(false)),
                             ("type_unknown", serde_json::json!(false)),
                             ("hit_by", serde_json::json!(0)),
+                            ("recharge_after", serde_json::json!(0)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);

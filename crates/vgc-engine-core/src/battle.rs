@@ -6590,7 +6590,12 @@ impl Battle {
                 if m.is_alive() {
                     use crate::pokemon::VolatileKind as V;
                     let vols = m.volatiles;
-                    for v in &vols.items[..vols.len as usize] {
+                    // mustrecharge stands where it was added (sim/pokemon.ts addVolatile).
+                    let recharge_at = if m.must_recharge { m.recharge_after.min(vols.len) } else { u8::MAX };
+                    for (i, v) in vols.items[..vols.len as usize].iter().enumerate() {
+                        if i == recharge_at as usize {
+                            push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
+                        }
                         let (order, fam) = match v.kind {
                             // The engine keeps a Stall entry for a failed or
                             // skipped stall move (counter 0, "used this
@@ -6631,7 +6636,7 @@ impl Battle {
                     // twoturnmove / mustrecharge / lockedmove (duration 2).
                     if m.charging_turns > 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if m.semi_invuln != 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
-                    if m.must_recharge { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
+                    if recharge_at == vols.len { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if m.lockin_turns > 0 && !m.volatiles.has(V::Uproar) && !m.volatiles.has(V::Rollout) {
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
@@ -9285,6 +9290,7 @@ impl Battle {
                     // turn its mon spent commanding runs them out.
                     if mon.move_this_turn_result == crate::pokemon::MoveResult::None {
                         mon.must_recharge = false;
+                        mon.recharge_after = 0;
                         if mon.charging_turns > 0 {
                             mon.charging_turns = 0;
                             mon.charging_move_slot = 255;
@@ -10881,6 +10887,7 @@ impl Battle {
             incoming.charging_turns = 0;
             incoming.charging_move_slot = 255;
             incoming.must_recharge = false;
+            incoming.recharge_after = 0;
             incoming.lockin_turns = 0;
             incoming.lockin_move_slot = 255;
             // A called move's lock that a drag or switch cut short gives slot 3
@@ -13064,6 +13071,7 @@ impl Battle {
             }
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.must_recharge = false;
+                a.recharge_after = 0;
                 // ...and removes the truant volatile (data/conditions.ts mustrecharge).
                 a.truant_loafing = false;
                 // mustrecharge's onBeforeMove returns null.
@@ -24881,6 +24889,7 @@ impl Battle {
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 if a.is_alive() {
                     a.must_recharge = true;
+                    a.recharge_after = a.volatiles.len;
                 }
             }
             // selfDrops came before DamagingHit: a Rocky Helmet KO doesn't take the line.
