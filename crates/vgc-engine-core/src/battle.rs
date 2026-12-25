@@ -37689,7 +37689,7 @@ fn ps_noentrain(a: u16) -> bool {
 
 /// Abilities with PS's `cantsuppress` flag (data/abilities.ts at a5df8274,
 /// Champions dex). Neutralizing Gas is not among them.
-fn ps_cantsuppress(a: u16) -> bool {
+pub(crate) fn ps_cantsuppress(a: u16) -> bool {
     use data::ability_id as A;
     matches!(
         a,
