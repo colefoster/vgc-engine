@@ -1768,19 +1768,15 @@ impl Pokemon {
         if self.effective_ability_id() == data::ability_id::SUPERLUCK {
             s = s.saturating_add(1);
         }
-        let item = match self.effective_item_id() {
-            u16::MAX => "",
-            id => data::ITEMS[id as usize].slug,
-        };
-        match item {
-            "scopelens" | "razorclaw" => s = s.saturating_add(1),
-            "luckypunch" => {
+        match self.effective_item_id() {
+            data::item_id::SCOPELENS | data::item_id::RAZORCLAW => s = s.saturating_add(1),
+            data::item_id::LUCKYPUNCH => {
                 // Chansey-only (PS species gate). dex num 113.
                 if self.species().num == 113 {
                     s = s.saturating_add(2);
                 }
             }
-            "stick" | "leek" => {
+            data::item_id::STICK | data::item_id::LEEK => {
                 // Farfetch'd 83 / Sirfetch'd 865.
                 let n = self.species().num;
                 if n == 83 || n == 865 {

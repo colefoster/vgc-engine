@@ -113,7 +113,7 @@
     #[test]
     fn self_drop_moves_match_the_table() {
         for (id, m) in data::MOVES.iter().enumerate() {
-            let row = [(false, true), (true, true)].iter().any(|&(c, s)| self_stat_drops(m.slug, c, s).is_some());
+            let row = [(false, true), (true, true)].iter().any(|&(c, s)| self_stat_drops(super::move_id_of(m.slug), c, s).is_some());
             assert_eq!(row, crate::item::in_mask(&SELF_DROP_MOVES, id as u16), "{}", m.slug);
         }
     }
@@ -122,10 +122,10 @@
     fn make_it_rain_self_drop_follows_the_format() {
         // Champions: -2 SpA (PS data/mods/champions/moves.ts makeitrain
         // `self.boosts.spa: -2`); standard gen 9: -1 (data/moves.ts makeitrain).
-        assert_eq!(self_stat_drops("makeitrain", true, false), Some(&[(2u8, -2i8)][..]));
-        assert_eq!(self_stat_drops("makeitrain", false, false), Some(&[(2u8, -1i8)][..]));
-        assert_eq!(self_stat_drops("fleurcannon", false, false), Some(&[(2u8, -2i8)][..]));
-        assert_eq!(self_stat_drops("dracometeor", true, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops(super::move_id_of("makeitrain"), true, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops(super::move_id_of("makeitrain"), false, false), Some(&[(2u8, -1i8)][..]));
+        assert_eq!(self_stat_drops(super::move_id_of("fleurcannon"), false, false), Some(&[(2u8, -2i8)][..]));
+        assert_eq!(self_stat_drops(super::move_id_of("dracometeor"), true, false), Some(&[(2u8, -2i8)][..]));
     }
 
     #[test]
@@ -4162,7 +4162,7 @@
         // Armarouge's Armor Cannon self-drops Def/SpD by 1 on hit (PS
         // data/moves.ts armorcannon `self: { boosts: { def: -1, spd: -1 } }`).
         // Was missing from self_stat_drops.
-        assert_eq!(self_stat_drops("armorcannon", true, false), Some(&[(1u8, -1i8), (3u8, -1i8)][..]));
+        assert_eq!(self_stat_drops(super::move_id_of("armorcannon"), true, false), Some(&[(1u8, -1i8), (3u8, -1i8)][..]));
         let p1_json = r#"[
             {"species":"armarouge","level":50,"ability":"flashfire","item":"","nature":"modest","moves":["armorcannon","flamethrower","protect","ember"],"evs":{"spa":252,"spe":252}}
         ]"#;
@@ -4481,15 +4481,15 @@
         // Champions rebalances (PS data/mods/champions/moves.ts) vs standard
         // gen 9 (data/moves.ts): Iron Head flinch 20 vs 30, Moonblast SpA
         // drop 10 vs 30. Other secondaries are shared.
-        assert_eq!(super::flinch_chance("ironhead", true, true), Some(20));
-        assert_eq!(super::flinch_chance("ironhead", false, false), Some(30));
-        assert_eq!(super::flinch_chance("rockslide", true, true), Some(20));
-        assert_eq!(super::flinch_chance("rockslide", true, false), Some(30));
-        assert_eq!(super::stat_drop_secondary("moonblast", true), Some((2, -1, 10)));
-        assert_eq!(super::stat_drop_secondary("moonblast", false), Some((2, -1, 30)));
+        assert_eq!(super::flinch_chance(super::move_id_of("ironhead"), true, true), Some(20));
+        assert_eq!(super::flinch_chance(super::move_id_of("ironhead"), false, false), Some(30));
+        assert_eq!(super::flinch_chance(super::move_id_of("rockslide"), true, true), Some(20));
+        assert_eq!(super::flinch_chance(super::move_id_of("rockslide"), true, false), Some(30));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("moonblast"), true), Some((2, -1, 10)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("moonblast"), false), Some((2, -1, 30)));
         // Freeze-Dry: Champions drops the 10% freeze (`secondary: undefined`).
-        assert_eq!(super::status_secondary("freezedry", true), None);
-        assert_eq!(super::status_secondary("freezedry", false), Some((Status::Freeze, 10)));
+        assert_eq!(super::status_secondary(super::move_id_of("freezedry"), true), None);
+        assert_eq!(super::status_secondary(super::move_id_of("freezedry"), false), Some((Status::Freeze, 10)));
     }
 
     #[test]
@@ -4549,7 +4549,7 @@
         // engine failing to flinch a Trick Room user with Gyarados Waterfall: a
         // draw of 10 (<=20) flinches, but the engine's flinch_chance table omitted
         // waterfall, so the slow -7 Trick Room resolved and toggled the field.
-        assert_eq!(super::flinch_chance("waterfall", true, true), Some(20));
+        assert_eq!(super::flinch_chance(super::move_id_of("waterfall"), true, true), Some(20));
     }
 
     #[test]
@@ -21734,15 +21734,15 @@
         // outcomes are possible per hit. Verify the per-slug table
         // lookups directly: any future regression that silently drops
         // one arm will surface here without needing a 400-battle sweep.
-        assert_eq!(super::flinch_chance("firefang", true, true), Some(10), "Fire Fang 10% flinch");
-        assert_eq!(super::flinch_chance("icefang", true, true), Some(10), "Ice Fang 10% flinch");
-        assert_eq!(super::flinch_chance("thunderfang", true, true), Some(10), "Thunder Fang 10% flinch");
+        assert_eq!(super::flinch_chance(super::move_id_of("firefang"), true, true), Some(10), "Fire Fang 10% flinch");
+        assert_eq!(super::flinch_chance(super::move_id_of("icefang"), true, true), Some(10), "Ice Fang 10% flinch");
+        assert_eq!(super::flinch_chance(super::move_id_of("thunderfang"), true, true), Some(10), "Thunder Fang 10% flinch");
         assert_eq!(
-            super::status_secondary("firefang", true), Some((Status::Burn, 10)),
+            super::status_secondary(super::move_id_of("firefang"), true), Some((Status::Burn, 10)),
             "Fire Fang 10% brn",
         );
         assert_eq!(
-            super::status_secondary("thunderfang", true), Some((Status::Paralysis, 10)),
+            super::status_secondary(super::move_id_of("thunderfang"), true), Some((Status::Paralysis, 10)),
             "Thunder Fang 10% par",
         );
         // 10% freeze — Ice Fang plus Ice Beam / Ice Punch / Blizzard. The
@@ -21751,23 +21751,23 @@
         // Powder Snow are EXCLUDED for Champions (mod removes / sidelines
         // them — see status_secondary).
         assert_eq!(
-            super::status_secondary("icefang", true), Some((Status::Freeze, 10)),
+            super::status_secondary(super::move_id_of("icefang"), true), Some((Status::Freeze, 10)),
             "Ice Fang 10% frz",
         );
-        assert_eq!(super::status_secondary("icebeam", true), Some((Status::Freeze, 10)), "Ice Beam 10% frz");
-        assert_eq!(super::status_secondary("icepunch", true), Some((Status::Freeze, 10)), "Ice Punch 10% frz");
-        assert_eq!(super::status_secondary("blizzard", true), Some((Status::Freeze, 10)), "Blizzard 10% frz");
-        assert_eq!(super::status_secondary("freezedry", true), None, "Freeze-Dry has no Champions secondary");
+        assert_eq!(super::status_secondary(super::move_id_of("icebeam"), true), Some((Status::Freeze, 10)), "Ice Beam 10% frz");
+        assert_eq!(super::status_secondary(super::move_id_of("icepunch"), true), Some((Status::Freeze, 10)), "Ice Punch 10% frz");
+        assert_eq!(super::status_secondary(super::move_id_of("blizzard"), true), Some((Status::Freeze, 10)), "Blizzard 10% frz");
+        assert_eq!(super::status_secondary(super::move_id_of("freezedry"), true), None, "Freeze-Dry has no Champions secondary");
         let fd = data::MOVES.iter().position(|m| m.slug == "freezedry").unwrap();
         assert!(!data::move_table(true)[fd].has_secondary, "Champions Freeze-Dry: secondary undefined (no roll, no Sheer Force)");
         assert!(data::move_table(false)[fd].has_secondary, "gen 9 Freeze-Dry keeps its 10% freeze");
         // Thunder (PS num 87) is `chance: 30` par — NOT 10% like Thunderbolt.
         assert_eq!(
-            super::status_secondary("thunder", true), Some((Status::Paralysis, 30)),
+            super::status_secondary(super::move_id_of("thunder"), true), Some((Status::Paralysis, 30)),
             "Thunder 30% par",
         );
         assert_eq!(
-            super::status_secondary("thunderbolt", true), Some((Status::Paralysis, 10)),
+            super::status_secondary(super::move_id_of("thunderbolt"), true), Some((Status::Paralysis, 10)),
             "Thunderbolt 10% par",
         );
     }
@@ -21852,7 +21852,7 @@
         // target; it just misses half the time. Assert the table entry, then
         // sweep seeds and confirm: every connecting hit paralyzes, at least one
         // connects, and at least one misses (50% acc).
-        assert_eq!(super::status_secondary("zapcannon", true), Some((Status::Paralysis, 100)), "Zap Cannon 100% par");
+        assert_eq!(super::status_secondary(super::move_id_of("zapcannon"), true), Some((Status::Paralysis, 100)), "Zap Cannon 100% par");
         let p1_json = r#"[
             {"species":"magnezone","level":50,"ability":"sturdy","item":"","nature":"modest","moves":["zapcannon","flashcannon","protect","ember"],"evs":{"spa":252,"spe":252}}
         ]"#;
@@ -21889,7 +21889,7 @@
         // table entry, then sweep seeds firing Nuzzle at a non-Electric,
         // non-Ground target (Snorlax) and confirm 100% paralysis.
         assert_eq!(
-            super::status_secondary("nuzzle", true), Some((Status::Paralysis, 100)),
+            super::status_secondary(super::move_id_of("nuzzle"), true), Some((Status::Paralysis, 100)),
             "Nuzzle 100% par",
         );
         let p1_json = r#"[
@@ -21924,46 +21924,46 @@
         //   - poisontail (13550) / crosspoison (3187): `chance: 10` psn.
         // Thunderous Kick must NOT appear in the status_secondary table.
         assert_eq!(
-            super::status_secondary("thunderouskick", true), None,
+            super::status_secondary(super::move_id_of("thunderouskick"), true), None,
             "Thunderous Kick has no status secondary (not paralysis)",
         );
         assert_eq!(
-            super::stat_drop_secondary("thunderouskick", true), Some((1, -1, 100)),
+            super::stat_drop_secondary(super::move_id_of("thunderouskick"), true), Some((1, -1, 100)),
             "Thunderous Kick = 100% Def -1",
         );
         // Conformance-sweep fixes (100-battle batch):
         //   - appleacid: 100% SpD -1   (was missing)
         //   - muddywater: 30% Acc -1   (was wrongly grouped 100% with mudslap)
         //   - nightdaze: 40% Acc -1    (was missing)
-        assert_eq!(super::stat_drop_secondary("appleacid", true), Some((3, -1, 100)),
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("appleacid"), true), Some((3, -1, 100)),
             "Apple Acid = 100% SpD -1");
-        assert_eq!(super::stat_drop_secondary("mudslap", true), Some((5, -1, 100)),
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("mudslap"), true), Some((5, -1, 100)),
             "Mud-Slap stays 100% Acc -1");
-        assert_eq!(super::stat_drop_secondary("muddywater", true), Some((5, -1, 30)),
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("muddywater"), true), Some((5, -1, 30)),
             "Muddy Water = 30% Acc -1 (not 100%)");
-        assert_eq!(super::stat_drop_secondary("nightdaze", true), Some((5, -1, 40)),
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("nightdaze"), true), Some((5, -1, 40)),
             "Night Daze = 40% Acc -1");
         assert_eq!(
-            super::status_secondary("smog", true), Some((Status::Poison, 40)),
+            super::status_secondary(super::move_id_of("smog"), true), Some((Status::Poison, 40)),
             "Smog 40% psn",
         );
         assert_eq!(
-            super::status_secondary("poisonsting", true), Some((Status::Poison, 30)),
+            super::status_secondary(super::move_id_of("poisonsting"), true), Some((Status::Poison, 30)),
             "Poison Sting 30% psn",
         );
         assert_eq!(
-            super::status_secondary("poisontail", true), Some((Status::Poison, 10)),
+            super::status_secondary(super::move_id_of("poisontail"), true), Some((Status::Poison, 10)),
             "Poison Tail 10% psn",
         );
         assert_eq!(
-            super::status_secondary("crosspoison", true), Some((Status::Poison, 10)),
+            super::status_secondary(super::move_id_of("crosspoison"), true), Some((Status::Poison, 10)),
             "Cross Poison 10% psn",
         );
         // Phantom slugs removed: `force` and `lightningbird` do not exist
         // in PS data/moves.ts, so they must not resolve to any secondary.
-        assert_eq!(super::status_secondary("force", true), None, "no phantom `force` arm");
+        assert_eq!(super::status_secondary(super::move_id_of("force"), true), None, "no phantom `force` arm");
         assert_eq!(
-            super::status_secondary("lightningbird", true), None,
+            super::status_secondary(super::move_id_of("lightningbird"), true), None,
             "no phantom `lightningbird` arm",
         );
     }
@@ -22010,12 +22010,12 @@
         //                        (target:"allAdjacentFoes" — spread)
         //   pounce:13633         secondary { chance:100, boosts: { spe:-1 } }
         // Boost indices: 0 atk, 4 spe.
-        assert_eq!(super::stat_drop_secondary("lunge", true), Some((0, -1, 100)));
-        assert_eq!(super::stat_drop_secondary("breakingswipe", true), Some((0, -1, 100)));
-        assert_eq!(super::stat_drop_secondary("pounce", true), Some((4, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("lunge"), true), Some((0, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("breakingswipe"), true), Some((0, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("pounce"), true), Some((4, -1, 100)));
         // drumbeating: secondary { chance: 100, boosts: { spe: -1 } }
         // (PS data/moves.ts drumbeating; Rillaboom's signature).
-        assert_eq!(super::stat_drop_secondary("drumbeating", true), Some((4, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("drumbeating"), true), Some((4, -1, 100)));
     }
 
     #[test]
@@ -22023,7 +22023,7 @@
         // PS data/moves.ts:gravapple — `secondary: { chance: 100, boosts:
         // { def: -1 } }` (Champions only bumps BP). 100% acc + 100% secondary
         // ⇒ the target's Def (index 1) drops on every connecting hit.
-        assert_eq!(super::stat_drop_secondary("gravapple", true), Some((1, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("gravapple"), true), Some((1, -1, 100)));
         let p1_json = r#"[
             {"species":"dipplin","level":50,"ability":"supersweetsyrup","item":"","nature":"modest","moves":["gravapple","gigadrain","protect","ember"],"evs":{"spa":252,"hp":4}}
         ]"#;
@@ -22047,12 +22047,12 @@
         // PS data/moves.ts shadowball `secondary: { chance: 20, boosts:
         // { spd: -1 } }` — NOT 10% like the Flash Cannon / Energy Ball family
         // (no Champions override). It was mis-bucketed at 10%.
-        assert_eq!(super::stat_drop_secondary("shadowball", true), Some((3, -1, 20)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("shadowball"), true), Some((3, -1, 20)));
         // The genuine 10% SpD movers are unchanged.
-        assert_eq!(super::stat_drop_secondary("flashcannon", true), Some((3, -1, 10)));
-        assert_eq!(super::stat_drop_secondary("energyball", true), Some((3, -1, 10)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("flashcannon"), true), Some((3, -1, 10)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("energyball"), true), Some((3, -1, 10)));
         // Play Rough — 10% Atk-1 (PS data/moves.ts playrough).
-        assert_eq!(super::stat_drop_secondary("playrough", true), Some((0, -1, 10)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("playrough"), true), Some((0, -1, 10)));
     }
 
     #[test]
@@ -22060,8 +22060,8 @@
         // PS data/moves.ts chillingwater / bittermalice both
         // `secondary: { chance: 100, boosts: { atk: -1 } }` (no Champions
         // override). 100% ⇒ the target's Atk (index 0) drops on every hit.
-        assert_eq!(super::stat_drop_secondary("chillingwater", true), Some((0, -1, 100)));
-        assert_eq!(super::stat_drop_secondary("bittermalice", true), Some((0, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("chillingwater"), true), Some((0, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("bittermalice"), true), Some((0, -1, 100)));
         let p1_json = r#"[
             {"species":"slowbro","level":50,"ability":"owntempo","item":"","nature":"modest","moves":["chillingwater","scald","protect","ember"],"evs":{"spa":252,"hp":4}}
         ]"#;
@@ -22085,8 +22085,8 @@
         // PS data/moves.ts: spiritbreak / strugglebug both
         // `secondary: { chance: 100, boosts: { spa: -1 } }` (index 2).
         // Struggle Bug is a spread move; Spirit Break is single-target.
-        assert_eq!(super::stat_drop_secondary("spiritbreak", true), Some((2, -1, 100)));
-        assert_eq!(super::stat_drop_secondary("strugglebug", true), Some((2, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("spiritbreak"), true), Some((2, -1, 100)));
+        assert_eq!(super::stat_drop_secondary(super::move_id_of("strugglebug"), true), Some((2, -1, 100)));
         // Gameplay: Spirit Break always drops the target's SpA by 1.
         let p1_json = r#"[
             {"species":"grimmsnarl","level":50,"ability":"prankster","item":"","nature":"adamant","moves":["spiritbreak","tackle","thunderwave","protect"],"evs":{"atk":252,"hp":4}}

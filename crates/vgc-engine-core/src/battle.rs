@@ -644,6 +644,13 @@ pub struct Battle {
     /// whose End already ran.
     #[serde(default)]
     pub(crate) gas_ended: u8,
+    /// Bit `side * 2 + slot`: the fainted mon there went through [`Battle::faint_forme_cleanup_cold`]
+    /// this turn. A bit too few only runs it again, to no effect.
+    #[serde(skip)]
+    faints_cleaned: u8,
+    /// No fainted mon on the bench is Terastallized any more ([`Battle::bench_tera_due`]).
+    #[serde(skip)]
+    bench_teras_ended: bool,
     /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry, status Orb
     /// or Sticky Barb in this residual, whose handler list was made before.
     #[serde(skip)]
@@ -1692,6 +1699,8 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             ps_loop_end_drawn: false,
             gas_ended: 0,
+            faints_cleaned: 0,
+            bench_teras_ended: false,
             item_fresh: 0,
             #[cfg(feature = "ps-rng")]
             ps_update_drawn: false,
@@ -3432,15 +3441,34 @@ impl Battle {
         // only a fainted or commanding active, a possible Receiver, or a side
         // that Terastallized (a benched mon's Tera ends too) gives it work.
         let due = |m: &Pokemon| m.fainted | m.commanding;
-        let tera = |s: &Side| s.conditions.tera_used && s.team.iter().any(|m| m.fainted & m.terastallized);
         if self.receiver_possible != Some(false)
-            || tera(&self.p1)
-            || tera(&self.p2)
-            || self.p1.any_active(due)
-            || self.p2.any_active(due)
+            || (self.p1.any_active(due) || self.p2.any_active(due)) && self.faint_cleanup_left()
+            || !self.bench_teras_ended && self.bench_tera_due()
         {
             self.faint_forme_cleanup_cold();
         }
+    }
+
+    /// Whether a fainted active mon hasn't been through [`Battle::faint_forme_cleanup_cold`] this turn, or
+    /// something else there still has work: a commanding mon, the batch of faints it counted.
+    #[inline(never)]
+    fn faint_cleanup_left(&self) -> bool {
+        self.faint_batch != 0
+            || [SideRef::P1, SideRef::P2].iter().any(|&s| {
+                (0..self.format().active_count()).any(|slot| {
+                    self.side(s).active_mon(slot).is_some_and(|m| m.commanding || m.fainted && self.faints_cleaned & (1 << (s as usize * 2 + slot.min(1))) == 0)
+                })
+            })
+    }
+
+    /// A fainted mon on the bench is still Terastallized. Only a switch brings one there, so
+    /// the teams are looked through once a turn and after each switch.
+    #[cold]
+    #[inline(never)]
+    fn bench_tera_due(&mut self) -> bool {
+        self.bench_teras_ended = true;
+        let tera = |s: &Side| s.conditions.tera_used && s.team.iter().any(|m| m.fainted & m.terastallized);
+        tera(&self.p1) || tera(&self.p2)
     }
 
     #[inline(never)]
@@ -3498,6 +3526,7 @@ impl Battle {
                             self.gas_end_on_faint(side, slot);
                         }
                     }
+                    self.faints_cleaned |= bit;
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
                     self.gulp_missile_leave_field(side, slot);
@@ -5414,6 +5443,7 @@ impl Battle {
                 StepProgress::Done(r) => {
                     // An order nobody read: not part of a save.
                     self.ps_trace_order = ([0; 4], 0);
+                    (self.faints_cleaned, self.bench_teras_ended) = (0, false);
                     self.ps_attract_order = ([0; 4], 0);
                     // Nor a move's own marks: what they were for is over.
                     self.destiny_bond_downed = 0;
@@ -5472,6 +5502,7 @@ impl Battle {
         );
         match phase {
             StepPhase::Start { p1, p2 } => {
+                (self.faints_cleaned, self.bench_teras_ended) = (0, false);
                 if self.ended.is_none() {
                     // turnLoop's `|` / `|t:|` (sim/battle.ts:2939-2940).
                     self.p_turn_loop_start();
@@ -6307,7 +6338,7 @@ impl Battle {
             && self.side(side).active_mon(slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::THROATSPRAY)
             && self.status_move_result(side, slot, m, target, before, false) == crate::pokemon::MoveResult::Succeeded
         {
-            self.try_consume_throat_spray(side, slot, m.slug);
+            self.try_consume_throat_spray(side, slot, m);
         }
     }
 
@@ -6703,13 +6734,13 @@ impl Battle {
     /// and Triple Arrows), none when the target's Covert Cloak / Shield Dust
     /// filters them (`ModifySecondaries`; not for a Substitute's `null`).
     #[cfg(feature = "ps-rng")]
-    fn ps_target_secondary_rolls(&self, m: &data::MoveDef, tside: SideRef, tslot: u8, hit_sub: bool, attacker: &Pokemon) -> u32 {
+    fn ps_target_secondary_rolls(&self, move_id: u16, m: &data::MoveDef, tside: SideRef, tslot: u8, hit_sub: bool, attacker: &Pokemon) -> u32 {
         // `has_secondary` mirrors PS's singular `secondary` field; the
         // fangs and Triple Arrows carry a `secondaries` array instead
         // (data/moves.ts firefang/icefang/thunderfang/triplearrows).
         let plural = matches!(m.slug, "firefang" | "icefang" | "thunderfang" | "triplearrows");
         if !(m.has_secondary || plural)
-            || self_boost_secondary(m.slug, self.champions).is_some()
+            || self_boost_secondary(move_id, self.champions).is_some()
             || matches!(m.slug, "esperwing" | "rapidspin" | "zippyzap" | "mysticalpower")
         {
             return 0;
@@ -7332,7 +7363,7 @@ impl Battle {
         // A single-target move's steps only reorder around selfDrops (step
         // 4, before the secondaries and the DamagingHit procs). Multi-hit
         // moves run the steps once per hit, which a single sort can't model.
-        let self_drop = self_stat_drops(md.slug, self.champions, self.stellar_user(action.side, slot)).is_some()
+        let self_drop = self_stat_drops(move_id, self.champions, self.stellar_user(action.side, slot)).is_some()
             || move_id == data::move_id::DIAMONDSTORM;
         // Parental Bond makes a single-target move a two-hit one
         // (data/abilities.ts parentalbond onPrepareHit), and a spread move
@@ -10931,6 +10962,8 @@ impl Battle {
         let seat = side as usize * 2 + (actor_slot as usize).min(1);
         self.eject_pack_due &= !(1 << seat);
         self.gas_ended &= !(1 << seat);
+        self.bench_teras_ended = false;
+        self.faints_cleaned &= !(1 << seat);
         self.down_key[seat] = 0;
         // One its entry hazards took never announced: the mark isn't its replacement's.
         if let Some(l) = self.protocol.log_mut() {
@@ -14288,7 +14321,7 @@ impl Battle {
             }
             // Throat Spray: only once the move did something, as for an attack.
             if r == crate::pokemon::MoveResult::Succeeded {
-                self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
+                self.try_consume_throat_spray(actor_side, actor_slot, m);
             }
             // A status move that did nothing: runMoveEffects' `-fail` and
             // `[still]` (sim/battle-actions.ts:1303-1309), unless a more
@@ -17376,7 +17409,7 @@ impl Battle {
                 // runs inside each hit's moveHit, so the next hit sees the
                 // drop. The last hit's drop is the post-move one below.
                 if hit_idx + 1 < ctx.hits && (ctx.any_damage_dealt > dealt_before || self.zero_hit_this_move) {
-                    if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(ctx.actor_side, ctx.actor_slot)) {
+                    if let Some(drops) = self_stat_drops(ctx.move_id, self.champions, self.stellar_user(ctx.actor_side, ctx.actor_slot)) {
                         #[cfg(feature = "ps-rng")]
                         if self.rng.is_ps() {
                             let _ = self.rng.ps_random_range("selfdrop", 0, 100);
@@ -17495,10 +17528,10 @@ impl Battle {
             // Superpower has just lowered (sim/battle-actions.ts spreadMoveHit).
             if (any_damage_dealt > 0 || self.zero_hit_this_move)
                 && crate::item::in_mask(&SELF_DROP_MOVES, move_id)
-                && self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)).is_some()
+                && self_stat_drops(move_id, self.champions, self.stellar_user(actor_side, actor_slot)).is_some()
             {
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
-                self.self_drops_step(actor_side, actor_slot, m, &attacker);
+                self.self_drops_step(actor_side, actor_slot, move_id, &attacker);
                 self.self_drops_done = true;
             }
             self.settle_hit_rises();
@@ -20979,9 +21012,9 @@ impl Battle {
             // Secondary (not the Accuracy set before the accuracy roll).
             rng.set_decision(RngDecision::Secondary);
             if decision == crate::secondary::SecondaryProcDecision::Run {
-                apply_secondary_effect(self, ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, m.slug, &mut rng);
+                apply_secondary_effect(self, ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot, ctx.move_id, &mut rng);
             } else {
-                apply_self_boost_secondary(self, ctx.actor_side, ctx.actor_slot, m.slug, &mut rng);
+                apply_self_boost_secondary(self, ctx.actor_side, ctx.actor_slot, ctx.move_id, &mut rng);
                 // PS still rolls the target's secondaries (they then fail on
                 // the KO'd target or the Substitute's `null`). Draws only.
                 // King's Rock's appended flinch rolls the same way.
@@ -20989,7 +21022,7 @@ impl Battle {
                 let flinch_roll = rng.is_ps() && adds_flinch_roll(self, (!hit_sub).then_some((ctx.tside, ctx.tslot)), ctx.actor_side, ctx.actor_slot, m.slug);
                 #[cfg(feature = "ps-rng")]
                 if rng.is_ps() {
-                    for _ in 0..self.ps_target_secondary_rolls(m, ctx.tside, ctx.tslot, hit_sub, &ctx.attacker) {
+                    for _ in 0..self.ps_target_secondary_rolls(ctx.move_id, m, ctx.tside, ctx.tslot, hit_sub, &ctx.attacker) {
                         let roll = rng.percent_1_100();
                         // A KO'd target still runs the secondary's onHit:
                         // Dire Claw's sample(3) / Tri Attack's random(3)
@@ -21700,7 +21733,7 @@ impl Battle {
             // move cures the freeze here, after every hit's secondaries. The
             // status handler sorts ahead of the abilities and items below
             // (sim/battle.ts resolvePriority).
-            if !eject_only && move_thaws_target(m.slug) {
+            if !eject_only && move_thaws_target(move_id) {
                 self.thaw_target(tside, tslot, crate::protocol::step::AFTER_SECONDARY);
             }
             // Reactive-switch items — PS `onAfterDamage` slot.
@@ -22353,7 +22386,7 @@ impl Battle {
             a.move_this_turn_result == crate::pokemon::MoveResult::Succeeded
                 && !(crate::damage::attacker_has_sheer_force(a) && crate::damage::move_is_sheer_force_boosted(m))
         }) {
-            self.try_consume_throat_spray(actor_side, actor_slot, m.slug);
+            self.try_consume_throat_spray(actor_side, actor_slot, m);
         }
 
         // Spit Up — PS data/moves.ts spitup onAfterMove: removes Stockpile.
@@ -22410,8 +22443,8 @@ impl Battle {
     }
 
     /// selfDrops of a move's own `self.boosts` (sim/battle-actions.ts selfDrops).
-    fn self_drops_step(&mut self, actor_side: SideRef, actor_slot: u8, m: &data::MoveDef, attacker: &Pokemon) {
-        if let Some(drops) = self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)) {
+    fn self_drops_step(&mut self, actor_side: SideRef, actor_slot: u8, move_id: u16, attacker: &Pokemon) {
+        if let Some(drops) = self_stat_drops(move_id, self.champions, self.stellar_user(actor_side, actor_slot)) {
             {
                 // selfDrops runs before DamagingHit, so a Mummy the hit touches can't yet
                 // have changed the ability that reads the drop (Contrary, Simple; scripts.ts
@@ -23307,15 +23340,15 @@ impl Battle {
         // We deduct PP turn 1 (same as PS's runMove order) and skip
         // re-deduct turn 2. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Semi-invulnerable_turn>.
-        let semi_invuln_code_for = |slug: &str| -> u8 {
-            match slug {
-                "dig" => 1,
-                "dive" => 2,
-                "fly" => 3,
-                "bounce" => 4,
-                "phantomforce" => 5,
-                "shadowforce" => 6,
-                "skydrop" => 7,
+        let semi_invuln_code_for = |id: u16| -> u8 {
+            match id {
+                data::move_id::DIG => 1,
+                data::move_id::DIVE => 2,
+                data::move_id::FLY => 3,
+                data::move_id::BOUNCE => 4,
+                data::move_id::PHANTOMFORCE => 5,
+                data::move_id::SHADOWFORCE => 6,
+                data::move_id::SKYDROP => 7,
                 _ => 0,
             }
         };
@@ -23341,7 +23374,7 @@ impl Battle {
         )
             // Past in Champions (data/moves.ts freezeshock, iceburn).
             || (!self.champions && matches!(move_id, data::move_id::FREEZESHOCK | data::move_id::ICEBURN));
-        let semi_code = semi_invuln_code_for(m.slug);
+        let semi_code = semi_invuln_code_for(move_id);
         let mut skip_pp_deduct = false;
         if is_charge_move {
             let release = attacker.charging_turns == 1
@@ -23723,12 +23756,17 @@ impl Battle {
     /// runEvent('TryMove') comes before the move's own onTry
     /// (sim/battle-actions.ts useMoveInner), so the `cant` wins over a `-fail`.
     fn priority_block_holder(&self, actor_side: SideRef, actor_slot: u8, attacker: &Pokemon, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> Option<u8> {
+        // Hardly any move meets a holder: ask that first.
+        let opp = actor_side.opposing();
+        let blocks = |a: u16| matches!(a, data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL);
+        if !self.side(opp).any_active(|mon| blocks(mon.effective_ability_id())) {
+            return None;
+        }
         // Effective priority — the same value the order sort used.
         let eff_priority = crate::order::running_move_priority(self, attacker, move_id, m.priority as i32, m.category);
         if eff_priority <= 0 {
             return None;
         }
-        let opp = actor_side.opposing();
         // Does the move reach the protected (opposing) side? PS's
         // `source.isAlly(holder)` means the move's target sits on the
         // holder's side. `all` (12, minus the three field-wide
@@ -24523,7 +24561,7 @@ impl Battle {
         let mut thaws_by_move = false;
         if matches!(attacker.status, Status::Freeze) {
             // Burn Up thaws only a Fire-type user (data/conditions.ts frz onBeforeMove).
-            let thaws_self = move_is_defrost(m.slug)
+            let thaws_self = move_is_defrost(move_id)
                 && (move_id != data::move_id::BURNUP || {
                     let (types, n) = attacker.effective_types();
                     types[..n as usize].contains(&1)
@@ -25045,7 +25083,7 @@ impl Battle {
             }
         }
         if !std::mem::take(&mut self.self_drops_done) && move_hit && crate::item::in_mask(&SELF_DROP_MOVES, move_id) {
-            self.self_drops_step(actor_side, actor_slot, m, _attacker);
+            self.self_drops_step(actor_side, actor_slot, move_id, _attacker);
         }
 
         // Scale Shot — PS `data/moves.ts:scaleshot` (line 15785) carries a
@@ -26386,8 +26424,8 @@ impl Battle {
     /// item is STILL consumed in PS — `useItem()` runs before the boost
     /// no-op. We mirror that. Bulbapedia:
     /// <https://bulbapedia.bulbagarden.net/wiki/Throat_Spray>.
-    fn try_consume_throat_spray(&mut self, side: SideRef, slot: u8, move_slug: &str) {
-        if !is_sound_move(move_slug) {
+    fn try_consume_throat_spray(&mut self, side: SideRef, slot: u8, m: &data::MoveDef) {
+        if !is_sound_move_def(m) {
             return;
         }
         let holder_item = match self.side(side).active_mon(slot as usize) {
@@ -27369,6 +27407,7 @@ impl Battle {
     /// to the field there (PS queues an instaswitch).
     #[cfg_attr(not(feature = "ps-rng"), allow(unused_variables))]
     fn revive_party_member(&mut self, side: SideRef, pick: Option<u8>, queue: Option<(&mut ActionOrder, usize)>) {
+        self.faints_cleaned = 0;
         let s = self.side(side);
         let fainted = |i: u8| s.team.get(i as usize).is_some_and(|m| m.fainted);
         let Some(idx) = pick
@@ -27455,6 +27494,7 @@ impl Battle {
     #[inline(never)]
     fn run_waiting_revives(&mut self) {
         let waiting = std::mem::take(&mut self.revive_waiting);
+        self.faints_cleaned = 0;
         for side in [SideRef::P1, SideRef::P2] {
             self.side_mut(side).conditions.revive_waits = false;
             for slot in 0..2u8 {
@@ -27656,9 +27696,16 @@ impl Battle {
     fn trigger_emergency_exits_inner(&mut self, actor: Option<(SideRef, u8)>) {
         let set = std::mem::take(&mut self.user_exit_set);
         let Some((snap, damaging)) = self.hp_before_action.take() else { return };
-        if !damaging {
+        let holds = |m: &Pokemon| m.effective_ability_id() == data::ability_id::EMERGENCYEXIT;
+        if !damaging || set == 0 && !self.p1.any_active(holds) && !self.p2.any_active(holds) {
             return;
         }
+        self.run_emergency_exits(set, snap, actor);
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn run_emergency_exits(&mut self, set: u8, snap: [[(u8, u16); 2]; 2], actor: Option<(SideRef, u8)>) {
         // The user's comes first when the hits or recoil set it off, last after its Life
         // Orb. A spread move's targets go its ally first (sim/pokemon.ts getMoveTargets).
         let (us, usl) = actor.unwrap_or((SideRef::P1, 255));
@@ -33572,6 +33619,7 @@ impl Battle {
                 // swapPosition's `|swap|` (sim/battle.ts:1595).
                 pmon!(self, "swap", actor_side, actor_slot, "|{partner_slot}|[from] move: Ally Switch");
                 self.side_mut(actor_side).active.swap(actor_slot as usize, partner_slot);
+                self.faints_cleaned = 0;
                 self.ps_damaged_by.swap(actor_side as usize * 2, actor_side as usize * 2 + 1);
                 // swapPosition also swaps the two in `side.pokemon`
                 // (sim/battle.ts:1585-1593): the request's team order, and
@@ -39375,32 +39423,32 @@ const SELF_DROP_MOVES: [u64; 16] = crate::item::id_mask([
     data::move_id::ICEHAMMER,
 ]);
 
-fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'static [(u8, i8)]> {
-    Some(match slug {
+fn self_stat_drops(move_id: u16, champions: bool, stellar: bool) -> Option<&'static [(u8, i8)]> {
+    Some(match move_id {
         // A Stellar user's Tera Blast: terablast onModifyMove's
         // `move.self = { boosts: { atk: -1, spa: -1 } }` (data/moves.ts).
-        "terablast" if stellar => &[(0, -1), (2, -1)],
+        data::move_id::TERABLAST if stellar => &[(0, -1), (2, -1)],
         // Make It Rain: standard gen 9 is -1 SpA (PS data/moves.ts makeitrain
         // `self.boosts.spa: -1`); Champions -2 (data/mods/champions/moves.ts).
-        "makeitrain" if !champions => &[(2, -1)],
+        data::move_id::MAKEITRAIN if !champions => &[(2, -1)],
         // Close-combat family: -1 def, -1 spd. Headlong Rush (Great Tusk's
         // signature, PS data/moves.ts: `self.boosts {def:-1, spd:-1}`, BP 120,
         // no Champions override) shares this drop, as does Armor Cannon
         // (Armarouge's signature, PS data/moves.ts armorcannon
         // `self: { boosts: { def: -1, spd: -1 } }`) — was missing.
-        "dragonascent" if !champions => &[(1, -1), (3, -1)], // Past in Champions
-        "closecombat" | "headlongrush" | "armorcannon" | "drainingkiss_unused" => &[(1, -1), (3, -1)],
+        data::move_id::DRAGONASCENT if !champions => &[(1, -1), (3, -1)], // Past in Champions
+        data::move_id::CLOSECOMBAT | data::move_id::HEADLONGRUSH | data::move_id::ARMORCANNON => &[(1, -1), (3, -1)],
         // -2 spa specials, plus Champions' Make It Rain (standard gen 9 is
         // handled above).
-        "dracometeor" | "overheat" | "leafstorm" | "psychoboost"
-        | "fleurcannon" | "makeitrain" => &[(2, -2)],
+        data::move_id::DRACOMETEOR | data::move_id::OVERHEAT | data::move_id::LEAFSTORM | data::move_id::PSYCHOBOOST
+        | data::move_id::FLEURCANNON | data::move_id::MAKEITRAIN => &[(2, -2)],
         // Past in Champions (data/moves.ts hyperspacefury, spinout).
-        "hyperspacefury" if !champions => &[(1, -1)],
-        "spinout" if !champions => &[(4, -2)],
+        data::move_id::HYPERSPACEFURY if !champions => &[(1, -1)],
+        data::move_id::SPINOUT if !champions => &[(4, -2)],
         // -1 atk -1 def.
-        "superpower" => &[(0, -1), (1, -1)],
+        data::move_id::SUPERPOWER => &[(0, -1), (1, -1)],
         // -1 def -1 spd -1 spe (V-Create).
-        "vcreate" => &[(1, -1), (3, -1), (4, -1)],
+        data::move_id::VCREATE => &[(1, -1), (3, -1), (4, -1)],
         // -1 spe.
         // 100% self Spe -1 (top-level `self: { boosts: { spe: -1 } }`).
         // Hammer Arm (PS data/moves.ts:hammerarm) and Ice Hammer
@@ -39408,48 +39456,54 @@ fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'stati
         // entry was misspelled "iceham", which never matched the real slug, so
         // its guaranteed Speed drop never landed (conformance out_9c6a042fce /
         // out_24de42cf44 / out_0715ec0180 / out_1b06607032).
-        "hammerarm" | "icehammer" => &[(4, -1)],
+        data::move_id::HAMMERARM | data::move_id::ICEHAMMER => &[(4, -1)],
         // -1 atk (Power Whip family — no actually that's not a self drop).
         _ => return None,
     })
 }
 
+/// The move `slug` names, for the tests of the tables below; `u16::MAX` for no move.
+#[cfg(test)]
+fn move_id_of(slug: &str) -> u16 {
+    data::MOVES.iter().position(|m| m.slug == slug).map_or(u16::MAX, |i| i as u16)
+}
+
 /// Per-slug status-secondary table: (status, chance_percent).
 /// Subset of PS data/moves.ts. Subsequent PRs grow this; sleep/freeze
 /// secondaries also deferred (need volatile duration handling).
-fn status_secondary(slug: &str, champions: bool) -> Option<(Status, u8)> {
-    Some(match slug {
+fn status_secondary(move_id: u16, champions: bool) -> Option<(Status, u8)> {
+    Some(match move_id {
         // Freeze-Dry: 10% freeze in standard gen 9 (PS data/moves.ts
         // freezedry); Champions removes it (data/mods/champions/moves.ts
         // `secondary: undefined`).
-        "freezedry" if !champions => (Status::Freeze, 10),
+        data::move_id::FREEZEDRY if !champions => (Status::Freeze, 10),
         // Standard gen 9 moves that are `isNonstandard: "Past"` in Champions
         // (data/mods/champions/moves.ts), so only standard battles have them.
-        "flamewheel" if !champions => (Status::Burn, 10),
-        "sandsearstorm" if !champions => (Status::Burn, 20),
-        "iceburn" if !champions => (Status::Burn, 30),
-        "sacredfire" if !champions => (Status::Burn, 50),
-        "boltstrike" | "wildboltstorm" if !champions => (Status::Paralysis, 20),
-        "forcepalm" | "freezeshock" | "lick" if !champions => (Status::Paralysis, 30),
-        "freezingglare" | "powdersnow" if !champions => (Status::Freeze, 10),
-        "relicsong" if !champions => (Status::Sleep, 10),
-        "malignantchain" if !champions => (Status::Toxic, 50),
+        data::move_id::FLAMEWHEEL if !champions => (Status::Burn, 10),
+        data::move_id::SANDSEARSTORM if !champions => (Status::Burn, 20),
+        data::move_id::ICEBURN if !champions => (Status::Burn, 30),
+        data::move_id::SACREDFIRE if !champions => (Status::Burn, 50),
+        data::move_id::BOLTSTRIKE | data::move_id::WILDBOLTSTORM if !champions => (Status::Paralysis, 20),
+        data::move_id::FORCEPALM | data::move_id::FREEZESHOCK | data::move_id::LICK if !champions => (Status::Paralysis, 30),
+        data::move_id::FREEZINGGLARE | data::move_id::POWDERSNOW if !champions => (Status::Freeze, 10),
+        data::move_id::RELICSONG if !champions => (Status::Sleep, 10),
+        data::move_id::MALIGNANTCHAIN if !champions => (Status::Toxic, 50),
         // Burn 10% (mostly Fire-type physical / mixed):
-        "flamethrower" | "fireblast" | "firepunch" | "ember" | "flareblitz"
-        | "heatwave" | "blazekick" | "firefang" | "pyroball" => (Status::Burn, 10),
+        data::move_id::FLAMETHROWER | data::move_id::FIREBLAST | data::move_id::FIREPUNCH | data::move_id::EMBER | data::move_id::FLAREBLITZ
+        | data::move_id::HEATWAVE | data::move_id::BLAZEKICK | data::move_id::FIREFANG | data::move_id::PYROBALL => (Status::Burn, 10),
         // Burn 20% / 30% / 100% (PS data/moves.ts `secondary.chance`):
-        "blueflare" | "matchagotcha" => (Status::Burn, 20),
-        "scald" | "lavaplume" | "steameruption" | "scorchingsands" | "searingshot"
-        | "infernalparade" => (Status::Burn, 30),
-        "inferno" => (Status::Burn, 100),
+        data::move_id::BLUEFLARE | data::move_id::MATCHAGOTCHA => (Status::Burn, 20),
+        data::move_id::SCALD | data::move_id::LAVAPLUME | data::move_id::STEAMERUPTION | data::move_id::SCORCHINGSANDS | data::move_id::SEARINGSHOT
+        | data::move_id::INFERNALPARADE => (Status::Burn, 30),
+        data::move_id::INFERNO => (Status::Burn, 100),
         // Paralysis 10% (Zing Zap's secondary is a 30% flinch, not
         // paralysis — `flinch_chance`):
-        "thunderbolt" | "thundershock" | "thunderpunch"
-        | "thunderfang" | "volttackle" => (Status::Paralysis, 10),
+        data::move_id::THUNDERBOLT | data::move_id::THUNDERSHOCK | data::move_id::THUNDERPUNCH
+        | data::move_id::THUNDERFANG | data::move_id::VOLTTACKLE => (Status::Paralysis, 10),
         // Bad poison 50%:
-        "poisonfang" => (Status::Toxic, 50),
+        data::move_id::POISONFANG => (Status::Toxic, 50),
         // Poison 20%:
-        "shellsidearm" => (Status::Poison, 20),
+        data::move_id::SHELLSIDEARM => (Status::Poison, 20),
         // Freeze 10% — Ice Fang plus Ice Beam, Ice Punch, Blizzard. PS
         // data/moves.ts each `secondary: { chance: 10, status: 'frz' }`. The
         // freeze application path (try_set_status) already gates Ice-type /
@@ -39458,7 +39512,7 @@ fn status_secondary(slug: &str, champions: bool) -> Option<(Status, u8)> {
         // a 10% flinch — its flinch arm is in `flinch_chance` below.)
         //
         // Freeze-Dry and Powder Snow are above (standard gen 9 only).
-        "icefang" | "icebeam" | "icepunch" | "blizzard" => (Status::Freeze, 10),
+        data::move_id::ICEFANG | data::move_id::ICEBEAM | data::move_id::ICEPUNCH | data::move_id::BLIZZARD => (Status::Freeze, 10),
         // Paralysis 30%:
         // (Thunderous Kick is NOT a paralysis move — PS
         // data/moves.ts:19549 `thunderouskick` has no status secondary; its
@@ -39466,30 +39520,30 @@ fn status_secondary(slug: &str, champions: bool) -> Option<(Status, u8)> {
         // `stat_drop_secondary` below.)
         // Thunder — PS data/moves.ts thunder (num 87) `chance: 30, status: 'par'`
         // (NOT 10% like Thunderbolt). Was mis-bucketed with the 10% arm.
-        "thunder" | "discharge" | "bodyslam" | "spark" | "bounce"
-        | "dragonbreath" | "secretpower" => (Status::Paralysis, 30),
+        data::move_id::THUNDER | data::move_id::DISCHARGE | data::move_id::BODYSLAM | data::move_id::SPARK | data::move_id::BOUNCE
+        | data::move_id::DRAGONBREATH | data::move_id::SECRETPOWER => (Status::Paralysis, 30),
         // Paralysis 100% — Nuzzle and Zap Cannon (PS data/moves.ts each
         // `secondary: { chance: 100, status: 'par' }`). Zap Cannon is 50%
         // accuracy but a GUARANTEED paralysis on a connecting hit — was
         // missing, so it never paralyzed.
-        "nuzzle" | "zapcannon" => (Status::Paralysis, 100),
+        data::move_id::NUZZLE | data::move_id::ZAPCANNON => (Status::Paralysis, 100),
         // Poison 30%:
-        "sludgebomb" | "sludge" | "gunkshot"
-        | "poisonjab" => (Status::Poison, 30),
+        data::move_id::SLUDGEBOMB | data::move_id::SLUDGE | data::move_id::GUNKSHOT
+        | data::move_id::POISONJAB => (Status::Poison, 30),
         // Poison 10%:
-        "sludgewave" => (Status::Poison, 10),
+        data::move_id::SLUDGEWAVE => (Status::Poison, 10),
         // Poison 40% — Smog (PS data/moves.ts:17042 `chance: 40`):
-        "smog" => (Status::Poison, 40),
+        data::move_id::SMOG => (Status::Poison, 40),
         // Poison 50% — Barb Barrage (PS data/moves.ts:barbbarrage
         // `secondary: { chance: 50, status: 'psn' }`):
-        "barbbarrage" => (Status::Poison, 50),
+        data::move_id::BARBBARRAGE => (Status::Poison, 50),
         // Poison 30% — Poison Sting (PS data/moves.ts:13533 `chance: 30`):
-        "poisonsting" => (Status::Poison, 30),
+        data::move_id::POISONSTING => (Status::Poison, 30),
         // Poison 10%:
-        "poisontail" | "crosspoison" => (Status::Poison, 10),
+        data::move_id::POISONTAIL | data::move_id::CROSSPOISON => (Status::Poison, 10),
         // Poison 100% (Mortal Spin — `secondary: { status: 'psn' }`,
         // target allAdjacentFoes; fired per target by apply_secondary_effect):
-        "mortalspin" => (Status::Poison, 100),
+        data::move_id::MORTALSPIN => (Status::Poison, 100),
         // Toxic 100% on hit: tox spikes etc. — special, handled elsewhere.
         _ => return None,
     })
@@ -39500,24 +39554,24 @@ fn status_secondary(slug: &str, champions: bool) -> Option<(Status, u8)> {
 /// `data/moves.ts`. Status-only confusers (Confuse Ray, Sweet Kiss,
 /// Supersonic, Swagger, Flatter, Teeter Dance) are NOT here — they apply
 /// the volatile directly, not via the damaging-move secondary path.
-fn confuse_secondary(slug: &str) -> Option<u8> {
-    Some(match slug {
+fn confuse_secondary(move_id: u16) -> Option<u8> {
+    Some(match move_id {
         // PS data/moves.ts confusion secondaries (slug → chance):
-        "axekick" => 30,        // moves.ts:944
+        data::move_id::AXEKICK => 30,        // moves.ts:944
         // Alluring Voice: chance 100, confuses only a target whose stats
         // rose this turn (moves.ts alluringvoice onHit `statsRaisedThisTurn`).
-        "alluringvoice" => 100,
-        "chatter" => 100,       // moves.ts:2369
-        "confusion" => 10,      // moves.ts:2751
-        "dizzypunch" => 20,     // moves.ts:3805
-        "dynamicpunch" => 100,  // moves.ts:4363
-        "hurricane" => 30,      // moves.ts:9049
-        "magicaltorque" => 30,  // moves.ts:10685
-        "psybeam" => 10,        // moves.ts:14021
-        "rockclimb" => 20,      // moves.ts:15220
-        "signalbeam" => 10,     // moves.ts:16403
-        "strangesteam" => 20,   // moves.ts:18164
-        "waterpulse" => 20,     // moves.ts:20608
+        data::move_id::ALLURINGVOICE => 100,
+        data::move_id::CHATTER => 100,       // moves.ts:2369
+        data::move_id::CONFUSION => 10,      // moves.ts:2751
+        data::move_id::DIZZYPUNCH => 20,     // moves.ts:3805
+        data::move_id::DYNAMICPUNCH => 100,  // moves.ts:4363
+        data::move_id::HURRICANE => 30,      // moves.ts:9049
+        data::move_id::MAGICALTORQUE => 30,  // moves.ts:10685
+        data::move_id::PSYBEAM => 10,        // moves.ts:14021
+        data::move_id::ROCKCLIMB => 20,      // moves.ts:15220
+        data::move_id::SIGNALBEAM => 10,     // moves.ts:16403
+        data::move_id::STRANGESTEAM => 20,   // moves.ts:18164
+        data::move_id::WATERPULSE => 20,     // moves.ts:20608
         _ => return None,
     })
 }
@@ -39526,25 +39580,25 @@ fn confuse_secondary(slug: &str) -> Option<u8> {
 ///
 /// All values cross-checked against PS data/moves.ts. Moves with other
 /// secondaries (burn, paralysis, stat drops) land in their respective PRs.
-fn flinch_chance(slug: &str, champions: bool, champions_v13: bool) -> Option<u8> {
-    Some(match slug {
+fn flinch_chance(move_id: u16, champions: bool, champions_v13: bool) -> Option<u8> {
+    Some(match move_id {
         // Rock Slide: 20% in Champions 1.3.0 (Showdown d5a4a8f1e,
         // data/mods/champions/moves.ts rockslide), 30% in gen 9 and Reg M-B.
-        "rockslide" => if champions_v13 { 20 } else { 30 },
-        "fakeout" => 100,
-        "fierywrath" if !champions => 20, // Past in Champions
-        "upperhand" => 100, // moves.ts:20203
+        data::move_id::ROCKSLIDE => if champions_v13 { 20 } else { 30 },
+        data::move_id::FAKEOUT => 100,
+        data::move_id::FIERYWRATH if !champions => 20, // Past in Champions
+        data::move_id::UPPERHAND => 100, // moves.ts:20203
         // Iron Head is 30% flinch in standard gen 9 (PS data/moves.ts
         // ironhead), 20% in Champions (data/mods/champions/moves.ts ironhead
         // `secondary.chance: 20`; conformance out_23).
-        "ironhead" => if champions { 20 } else { 30 },
+        data::move_id::IRONHEAD => if champions { 20 } else { 30 },
         // Chances per PS data/moves.ts `secondary` (flinch).
-        "airslash" | "headbutt" | "bite" | "stomp" | "needlearm"
-        | "astonish" | "snore" | "rollingkick" | "steamroller" | "zingzap"
-        | "iciclecrash" | "mountaingale" | "skyattack" => 30,
-        "darkpulse" | "twister" | "dragonrush" | "zenheadbutt"
-        | "waterfall" => 20,
-        "extrasensory" | "hyperfang" => 10,
+        data::move_id::AIRSLASH | data::move_id::HEADBUTT | data::move_id::BITE | data::move_id::STOMP | data::move_id::NEEDLEARM
+        | data::move_id::ASTONISH | data::move_id::SNORE | data::move_id::ROLLINGKICK | data::move_id::STEAMROLLER | data::move_id::ZINGZAP
+        | data::move_id::ICICLECRASH | data::move_id::MOUNTAINGALE | data::move_id::SKYATTACK => 30,
+        data::move_id::DARKPULSE | data::move_id::TWISTER | data::move_id::DRAGONRUSH | data::move_id::ZENHEADBUTT
+        | data::move_id::WATERFALL => 20,
+        data::move_id::EXTRASENSORY | data::move_id::HYPERFANG => 10,
         // Fire Blast (PS data/moves.ts:5330) only has a 10% burn
         // secondary — no flinch. Low Kick (PS data/moves.ts:10444) has
         // no secondary at all (just an onTryHit Dynamax veto). Both
@@ -39552,7 +39606,7 @@ fn flinch_chance(slug: &str, champions: bool, champions_v13: bool) -> Option<u8>
         // flinch roll every hit, diverging vs PS under Rng::OracleKeyed
         // (conformance draw-report round 2: lowkick 59 misses /
         // 49 battles, fireblast 18 / 13).
-        "icefang" | "thunderfang" | "firefang" => 10,
+        data::move_id::ICEFANG | data::move_id::THUNDERFANG | data::move_id::FIREFANG => 10,
         // Heat Wave: 10% BURN, not flinch — handled elsewhere.
         _ => return None,
     })
@@ -39563,88 +39617,88 @@ fn flinch_chance(slug: &str, champions: bool, champions_v13: bool) -> Option<u8>
 /// `Pokemon::boosts`: 0 atk, 1 def, 2 spa, 3 spd, 4 spe, 5 acc, 6 eva.
 /// Substitute / Sheer Force gating happens at the caller — this is
 /// just the table.
-fn stat_drop_secondary(slug: &str, champions: bool) -> Option<(u8, i8, u8)> {
-    Some(match slug {
+fn stat_drop_secondary(move_id: u16, champions: bool) -> Option<(u8, i8, u8)> {
+    Some(match move_id {
         // Standard gen 9 moves that are `isNonstandard: "Past"` in Champions.
-        "springtidestorm" if !champions => (0, -1, 30),
-        "acid" if !champions => (3, -1, 10),
-        "seedflare" if !champions => (3, -2, 40),
-        "bubblebeam" if !champions => (4, -1, 10),
-        "bleakwindstorm" if !champions => (4, -1, 30),
+        data::move_id::SPRINGTIDESTORM if !champions => (0, -1, 30),
+        data::move_id::ACID if !champions => (3, -1, 10),
+        data::move_id::SEEDFLARE if !champions => (3, -2, 40),
+        data::move_id::BUBBLEBEAM if !champions => (4, -1, 10),
+        data::move_id::BLEAKWINDSTORM if !champions => (4, -1, 30),
         // Guaranteed -1 Spe (used as soft speed control in VGC):
         // Drum Beating: PS data/moves.ts drumbeating `secondary: { chance:
         // 100, boosts: { spe: -1 } }` (was missing).
-        "icywind" | "bulldoze" | "electroweb" | "mudshot" | "glaciate"
-        | "rocktomb" | "drumbeating" | "lowsweep" => (4, -1, 100),
+        data::move_id::ICYWIND | data::move_id::BULLDOZE | data::move_id::ELECTROWEB | data::move_id::MUDSHOT | data::move_id::GLACIATE
+        | data::move_id::ROCKTOMB | data::move_id::DRUMBEATING | data::move_id::LOWSWEEP => (4, -1, 100),
         // PS data/moves.ts crushclaw / razorshell (50%), firelash (100%),
         // skittersmack (100% SpA).
-        "crushclaw" | "razorshell" => (1, -1, 50),
-        "firelash" => (1, -1, 100),
-        "skittersmack" => (2, -1, 100),
+        data::move_id::CRUSHCLAW | data::move_id::RAZORSHELL => (1, -1, 50),
+        data::move_id::FIRELASH => (1, -1, 100),
+        data::move_id::SKITTERSMACK => (2, -1, 100),
         // PS data/moves.ts mistball / lusterpurge: 50% -1 SpA / SpD.
-        "mistball" => (2, -1, 50),
-        "lusterpurge" => (3, -1, 50),
+        data::move_id::MISTBALL => (2, -1, 50),
+        data::move_id::LUSTERPURGE => (3, -1, 50),
         // 100% -1 SpA — Mystical Fire, Snarl (spread), plus Spirit Break
         // (Grimmsnarl, single-target) and Struggle Bug (spread). PS
         // data/moves.ts each `secondary: { chance: 100, boosts: { spa: -1 } }`.
         // Spirit Break / Struggle Bug were missing, so their guaranteed SpA
         // drop never landed. Spread targeting is handled by the per-target
         // loop calling apply_secondary_effect once per hit foe.
-        "mysticalfire" | "snarl" | "spiritbreak" | "strugglebug" => (2, -1, 100),
+        data::move_id::MYSTICALFIRE | data::move_id::SNARL | data::move_id::SPIRITBREAK | data::move_id::STRUGGLEBUG => (2, -1, 100),
         // 100% -2 SpD — Acid Spray and Lumina Crash (PS data/moves.ts:
         // luminacrash `secondary: { chance: 100, boosts: { spd: -2 } }`;
         // Espathra's signature, BP 80 Psychic). Was missing, so the guaranteed
         // -2 SpD never landed (conformance out_a7c68724dd / out_b9836f85a9).
-        "acidspray" | "luminacrash" => (3, -2, 100),
+        data::move_id::ACIDSPRAY | data::move_id::LUMINACRASH => (3, -2, 100),
         // 100% -1 SpD — Apple Acid (PS data/moves.ts:appleacid
         // `secondary: { chance: 100, boosts: { spd: -1 } }`; Champions BP 90).
         // Was missing, so the drop never landed (conformance out_90b9a9be38:
         // Apple Acid's -1 SpD masked a Calm Mind +1 SpD on the target).
-        "appleacid" => (3, -1, 100),
+        data::move_id::APPLEACID => (3, -1, 100),
         // 100% -1 Acc — Mud-Slap only. Muddy Water is 30% (below), NOT 100%;
         // grouping them here over-applied Muddy Water's accuracy drop
         // (conformance out_12eeaaaeb4).
-        "mudslap" => (5, -1, 100),
+        data::move_id::MUDSLAP => (5, -1, 100),
         // 30% -1 Acc — Muddy Water (PS data/moves.ts:muddywater
         // `secondary: { chance: 30, boosts: { accuracy: -1 } }`).
-        "muddywater" => (5, -1, 30),
+        data::move_id::MUDDYWATER => (5, -1, 30),
         // 40% -1 Acc — Night Daze (PS data/moves.ts:nightdaze
         // `secondary: { chance: 40, boosts: { accuracy: -1 } }`; Champions
         // BP 90). The accuracy-drop secondary was unimplemented (conformance
         // out_996efbf242).
-        "nightdaze" => (5, -1, 40),
+        data::move_id::NIGHTDAZE => (5, -1, 40),
         // Moonblast SpA drop: 30% in standard gen 9 (PS data/moves.ts
         // moonblast), 10% in Champions (data/mods/champions/moves.ts
         // moonblast `secondary.chance: 10`).
-        "moonblast" => (2, -1, if champions { 10 } else { 30 }),
+        data::move_id::MOONBLAST => (2, -1, if champions { 10 } else { 30 }),
         // 100% -1 Def — Thunderous Kick (PS data/moves.ts:19549
         // `secondary: { chance: 100, boosts: { def: -1 } }`; no status) and
         // Grav Apple (Dipplin/Flapple, PS data/moves.ts:gravapple
         // `secondary: { chance: 100, boosts: { def: -1 } }`; the Champions mod
         // only bumps its BP to 90, secondary intact). Grav Apple was missing.
-        "thunderouskick" | "gravapple" => (1, -1, 100),
+        data::move_id::THUNDEROUSKICK | data::move_id::GRAVAPPLE => (1, -1, 100),
         // 30% -1 Def (contact biters):
-        "irontail" => (1, -1, 30),
+        data::move_id::IRONTAIL => (1, -1, 30),
         // Liquidation: 20% -1 Def (PS data/moves.ts:10385
         // `secondary: { chance: 20, boosts: { def: -1 } }`). Was bucketed at
         // 30% with Iron Tail, causing extra def drops vs PS (conformance
         // out_0a8c7971b1: secondary roll 21 → engine applied drop, PS did
         // not). Rock Smash is 50% (PS data/moves.ts:15271).
-        "liquidation" => (1, -1, 20),
-        "rocksmash" => (1, -1, 50),
+        data::move_id::LIQUIDATION => (1, -1, 20),
+        data::move_id::ROCKSMASH => (1, -1, 50),
         // 20% -1 Def (Crunch per PS data/moves.ts:crunch).
-        "crunch" => (1, -1, 20),
+        data::move_id::CRUNCH => (1, -1, 20),
         // 20% -1 SpD — Shadow Ball (PS data/moves.ts shadowball
         // `secondary: { chance: 20, boosts: { spd: -1 } }`; no Champions
         // override). Was mis-bucketed with the 10% moves below.
-        "shadowball" => (3, -1, 20),
+        data::move_id::SHADOWBALL => (3, -1, 20),
         // 10% -1 SpD:
-        "earthpower" | "flashcannon" | "energyball" | "focusblast"
-        | "psychic" | "bugbuzz" => (3, -1, 10),
+        data::move_id::EARTHPOWER | data::move_id::FLASHCANNON | data::move_id::ENERGYBALL | data::move_id::FOCUSBLAST
+        | data::move_id::PSYCHIC | data::move_id::BUGBUZZ => (3, -1, 10),
         // 10% -1 Atk — Aurora Beam and Play Rough (PS data/moves.ts playrough
         // `secondary: { chance: 10, boosts: { atk: -1 } }`, acc 90; no Champions
         // override). Play Rough's Atk-drop secondary was missing.
-        "aurorabeam" | "playrough" => (0, -1, 10),
+        data::move_id::AURORABEAM | data::move_id::PLAYROUGH => (0, -1, 10),
         // 100% -1 Atk. Lunge (PS data/moves.ts:10608
         // `secondary: { chance: 100, boosts: { atk: -1 } }`,
         // target:"normal"). Breaking Swipe (PS data/moves.ts:1789, same
@@ -39658,10 +39712,10 @@ fn stat_drop_secondary(slug: &str, champions: bool) -> Option<(u8, i8, u8)> {
         // chillingwater) and Bitter Malice (bittermalice) carry the same
         // `secondary: { chance: 100, boosts: { atk: -1 } }` (no Champions
         // override) and were missing.
-        "lunge" | "breakingswipe" | "tropkick" | "chillingwater" | "bittermalice" => (0, -1, 100),
+        data::move_id::LUNGE | data::move_id::BREAKINGSWIPE | data::move_id::TROPKICK | data::move_id::CHILLINGWATER | data::move_id::BITTERMALICE => (0, -1, 100),
         // 100% -1 Spe. Pounce (PS data/moves.ts:13633
         // `secondary: { chance: 100, boosts: { spe: -1 } }`, target:"normal").
-        "pounce" => (4, -1, 100),
+        data::move_id::POUNCE => (4, -1, 100),
         _ => return None,
     })
 }
@@ -39691,45 +39745,45 @@ fn stat_drop_secondary(slug: &str, champions: bool) -> Option<(u8, i8, u8)> {
 /// Scale Shot's self-boost is NOT here — it uses top-level `selfBoost`
 /// (def-1, spe+1) applied once after all multihits; see the caller.
 /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Power-Up_Punch_(move)>.
-fn self_boost_secondary(slug: &str, champions: bool) -> Option<(&'static [(u8, i8)], u8)> {
-    Some(match slug {
+fn self_boost_secondary(move_id: u16, champions: bool) -> Option<(&'static [(u8, i8)], u8)> {
+    Some(match move_id {
         // Past in Champions (data/moves.ts esperwing, mysticalpower).
-        "esperwing" if !champions => (&[(4, 1)], 100),
-        "mysticalpower" if !champions => (&[(2, 1)], 100),
+        data::move_id::ESPERWING if !champions => (&[(4, 1)], 100),
+        data::move_id::MYSTICALPOWER if !champions => (&[(2, 1)], 100),
         // Rapid Spin — `secondary: { chance: 100, self: { boosts: { spe: 1 } } }`.
-        "rapidspin" => (&[(4, 1)], 100),
+        data::move_id::RAPIDSPIN => (&[(4, 1)], 100),
         // +1 Atk:
-        "poweruppunch" => (&[(0, 1)], 100),
-        "meteormash" => (&[(0, 1)], 20),
-        "metalclaw" => (&[(0, 1)], 10),
+        data::move_id::POWERUPPUNCH => (&[(0, 1)], 100),
+        data::move_id::METEORMASH => (&[(0, 1)], 20),
+        data::move_id::METALCLAW => (&[(0, 1)], 10),
         // +1 SpA:
-        "chargebeam" => (&[(2, 1)], 70),
-        "fierydance" => (&[(2, 1)], 50),
+        data::move_id::CHARGEBEAM => (&[(2, 1)], 70),
+        data::move_id::FIERYDANCE => (&[(2, 1)], 50),
         // 100% +1 SpA — Torch Song (PS data/moves.ts:torchsong
         // `secondary: { chance: 100, self: { boosts: { spa: 1 } } }`;
         // Skeledirge's signature, BP 80 Fire/Special). Was missing, so the
         // guaranteed SpA raise never landed (conformance out_4c0e18f736 /
         // out_35d408472a). Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Torch_Song_(move)>.
-        "torchsong" => (&[(2, 1)], 100),
+        data::move_id::TORCHSONG => (&[(2, 1)], 100),
         // +1 Spe (100% self-boost secondary on a damaging hit) — Flame
         // Charge plus Aqua Step (Quaquaval), Trailblaze (Grass starters /
         // many) and Aura Wheel (Morpeko). PS data/moves.ts each carries
         // `secondary: { chance: 100, self: { boosts: { spe: 1 } } }`. These
         // three were missing, so the guaranteed Speed raise never landed.
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Aqua_Step_(move)>.
-        "flamecharge" | "aquastep" | "trailblaze" | "aurawheel" => (&[(4, 1)], 100),
+        data::move_id::FLAMECHARGE | data::move_id::AQUASTEP | data::move_id::TRAILBLAZE | data::move_id::AURAWHEEL => (&[(4, 1)], 100),
         // +1 Def:
-        "steelwing" => (&[(1, 1)], 10),
+        data::move_id::STEELWING => (&[(1, 1)], 10),
         // 100% +1 Def — Psyshield Bash (PS data/moves.ts:psyshieldbash
         // `secondary: { chance: 100, self: { boosts: { def: 1 } } }`;
         // Champions BP 90). Was missing, so the guaranteed Def raise never
         // landed. Bulbapedia:
         // <https://bulbapedia.bulbagarden.net/wiki/Psyshield_Bash_(move)>.
-        "psyshieldbash" => (&[(1, 1)], 100),
+        data::move_id::PSYSHIELDBASH => (&[(1, 1)], 100),
         // +1 to all five main stats (Ancient Power / Silver Wind / Ominous
         // Wind — the "elemental wind" family):
-        "ancientpower" | "silverwind" | "ominouswind" => {
+        data::move_id::ANCIENTPOWER | data::move_id::SILVERWIND | data::move_id::OMINOUSWIND => {
             (&[(0, 1), (1, 1), (2, 1), (3, 1), (4, 1)], 10)
         }
         _ => return None,
@@ -39742,10 +39796,10 @@ fn apply_self_boost_secondary(
     battle: &mut Battle,
     attacker_side: SideRef,
     attacker_slot: u8,
-    move_slug: &str,
+    move_id: u16,
     rng: &mut Rng,
 ) {
-    let Some((boosts, chance)) = self_boost_secondary(move_slug, battle.champions) else { return };
+    let Some((boosts, chance)) = self_boost_secondary(move_id, battle.champions) else { return };
     let serene_grace = battle
         .side(attacker_side)
         .active_mon(attacker_slot as usize)
@@ -39773,11 +39827,11 @@ fn apply_secondary_effect(
     target_slot: u8,
     attacker_side: SideRef,
     attacker_slot: u8,
-    move_slug: &str,
+    move_id: u16,
     rng: &mut Rng,
 ) {
-    apply_move_secondary(battle, target_side, target_slot, attacker_side, attacker_slot, move_slug, rng);
-    apply_flinch_item_secondary(battle, target_side, target_slot, attacker_side, attacker_slot, move_slug, rng);
+    apply_move_secondary(battle, target_side, target_slot, attacker_side, attacker_slot, move_id, rng);
+    apply_flinch_item_secondary(battle, target_side, target_slot, attacker_side, attacker_slot, data::MOVES[move_id as usize].slug, rng);
 }
 
 /// The attacker's King's Rock, Razor Fang or Stench adds a flinch secondary to
@@ -39797,7 +39851,8 @@ fn adds_flinch_roll(battle: &Battle, target: Option<(SideRef, u8)>, attacker_sid
     if !source {
         return false;
     }
-    let category = data::MOVES.iter().find(|mv| mv.slug == move_slug).map_or(2, |mv| mv.category);
+    let id = data::MOVES.iter().position(|mv| mv.slug == move_slug);
+    let category = id.map_or(2, |i| data::MOVES[i].category);
     let filtered = target.and_then(|(s, sl)| battle.side(s).active_mon(sl as usize)).is_some_and(|d| {
         d.effective_item_id() == data::item_id::COVERTCLOAK
             || (d.effective_ability_id() == data::ability_id::SHIELDDUST && !a.breaks_mold_of(d))
@@ -39805,7 +39860,7 @@ fn adds_flinch_roll(battle: &Battle, target: Option<(SideRef, u8)>, attacker_sid
     // kingsrock onModifyMove returns on any flinch secondary of the move's,
     // Triple Arrows' second one included (data/items.ts kingsrock,
     // data/moves.ts triplearrows), which flinch_chance leaves out.
-    let own_flinch = flinch_chance(move_slug, battle.champions, battle.champions_v13()).is_some() || move_slug == "triplearrows";
+    let own_flinch = id.is_some_and(|i| flinch_chance(i as u16, battle.champions, battle.champions_v13()).is_some()) || move_slug == "triplearrows";
     category != 2 && !filtered && (sheer_force_stripped(battle, attacker_side, attacker_slot, move_slug) || !own_flinch)
 }
 
@@ -39822,7 +39877,7 @@ fn apply_move_secondary(
     target_slot: u8,
     attacker_side: SideRef,
     attacker_slot: u8,
-    move_slug: &str,
+    move_id: u16,
     rng: &mut Rng,
 ) {
     // Serene Grace — PS `data/abilities.ts:serenegrace` (line 4083):
@@ -39869,7 +39924,7 @@ fn apply_move_secondary(
     // so this fires once per resolution. (Scale Shot's def-1/spe+1 is a
     // top-level `selfBoost`, applied once after the multihits — handled at the
     // move-resolution site, not here.)
-    apply_self_boost_secondary(battle, attacker_side, attacker_slot, move_slug, rng);
+    apply_self_boost_secondary(battle, attacker_side, attacker_slot, move_id, rng);
     // Covert Cloak — PS `data/items.ts:covertcloak`:
     //   onModifySecondaries(secondaries, target, source, move) {
     //     return secondaries.filter(s => !!s.self);
@@ -39906,13 +39961,14 @@ fn apply_move_secondary(
     #[cfg(feature = "ps-rng")]
     if rng.is_ps()
         && matches!(
-            move_slug,
-            "stoneaxe" | "ceaselessedge" | "eeriespell" | "sparklingaria" | "spiritshackle" | "diamondstorm"
+            move_id,
+            data::move_id::STONEAXE | data::move_id::CEASELESSEDGE | data::move_id::EERIESPELL | data::move_id::SPARKLINGARIA
+                | data::move_id::SPIRITSHACKLE | data::move_id::DIAMONDSTORM
         )
     {
         let _ = rng.percent_1_100();
         // eeriespell secondary onHit: 3 PP off the target's last move (data/moves.ts).
-        if move_slug == "eeriespell" {
+        if move_id == data::move_id::EERIESPELL {
             if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                 // deductPP(lastMove.id, 3) on the real slot holding it.
                 let mid = t.last_move_id;
@@ -39937,7 +39993,7 @@ fn apply_move_secondary(
     // existing `trapped`, and on a Ghost (runStatusImmunity('trapped'),
     // data/typechart.ts). The condition's onStart prints `-activate|trapped`
     // (data/conditions.ts trapped). The 100% roll above can't fail.
-    if move_slug == "spiritshackle" {
+    if move_id == data::move_id::SPIRITSHACKLE {
         battle.apply_move_trap(target_side, target_slot, attacker_side, attacker_slot);
     }
     // PS rolls each secondary independently in `secondaries[]` array
@@ -39955,7 +40011,7 @@ fn apply_move_secondary(
     // applied, diverged from PS=none).
     // Burning Jealousy — PS data/moves.ts burningjealousy: secondary
     // { chance: 100, onHit: burn if target.statsRaisedThisTurn }.
-    if move_slug == "burningjealousy" && rng.percent_1_100_t(sg(100)) <= sg(100) {
+    if move_id == data::move_id::BURNINGJEALOUSY && rng.percent_1_100_t(sg(100)) <= sg(100) {
         let raised = battle
             .side(target_side)
             .active_mon(target_slot as usize)
@@ -39964,14 +40020,14 @@ fn apply_move_secondary(
             battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target_side, target_slot, Status::Burn, attacker_side, attacker_slot));
         }
     }
-    if let Some((status, chance)) = status_secondary(move_slug, battle.champions) {
+    if let Some((status, chance)) = status_secondary(move_id, battle.champions) {
         if rng.percent_1_100_t(sg(chance)) <= sg(chance) {
             // Move secondary: the attacker is the source, so Safeguard on
             // the target's side vetoes it.
             battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target_side, target_slot, status, attacker_side, attacker_slot));
         }
     }
-    if let Some(chance) = flinch_chance(move_slug, battle.champions, battle.champions_v13()) {
+    if let Some(chance) = flinch_chance(move_id, battle.champions, battle.champions_v13()) {
         let chance = sg_flinch(chance);
         // PS rolls the flinch chance unconditionally; the flinch is then
         // vetoed by Inner Focus's onTryAddVolatile. We keep the draw so
@@ -40018,13 +40074,13 @@ fn apply_move_secondary(
     // The duration roll is NOT consumed when the volatile is vetoed
     // (`onTryAddVolatile` fires before `onStart`), so the immunity checks
     // gate the second draw — matching PS's draw count site-for-site.
-    if let Some(chance) = confuse_secondary(move_slug) {
+    if let Some(chance) = confuse_secondary(move_id) {
         if rng.percent_1_100_t(sg(chance)) <= sg(chance) {
             // addVolatile('confusion') sorts TryAddVolatile before its vetoes.
             #[cfg(feature = "ps-rng")]
             if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| {
                 t.is_alive()
-                    && !(move_slug == "alluringvoice" && !t.stats_raised_this_turn)
+                    && !(move_id == data::move_id::ALLURINGVOICE && !t.stats_raised_this_turn)
                     && !t.volatiles.has(crate::pokemon::VolatileKind::Confusion)
             }) {
                 battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
@@ -40039,7 +40095,7 @@ fn apply_move_secondary(
                 .active_mon(target_slot as usize)
                 .map(|t| {
                     !t.is_alive()
-                        || (move_slug == "alluringvoice" && !t.stats_raised_this_turn)
+                        || (move_id == data::move_id::ALLURINGVOICE && !t.stats_raised_this_turn)
                         // Already confused: addVolatile returns early.
                         || t.volatiles.has(crate::pokemon::VolatileKind::Confusion)
                         // Own Tempo — PS data/abilities.ts:3106
@@ -40056,7 +40112,7 @@ fn apply_move_secondary(
                 .unwrap_or(true);
             if !blocked {
                 // Duration roll: random(min, 6) = min + range(6 - min).
-                let min: u32 = if move_slug == "axekick" { 3 } else { 2 };
+                let min: u32 = if move_id == data::move_id::AXEKICK { 3 } else { 2 };
                 let dur = min + rng.range(6 - min);
                 if let Some(t) =
                     battle.side_mut(target_side).active_mon_mut(target_slot as usize)
@@ -40073,7 +40129,7 @@ fn apply_move_secondary(
             }
         }
     }
-    if let Some((idx, delta, chance)) = stat_drop_secondary(move_slug, battle.champions) {
+    if let Some((idx, delta, chance)) = stat_drop_secondary(move_id, battle.champions) {
         if rng.percent_1_100_t(sg(chance)) <= sg(chance) {
             // Clear Body / White Smoke / Full Metal Body / Clear Amulet
             // veto any opposing stat drop. Per-stat blockers (Hyper
@@ -40113,7 +40169,7 @@ fn apply_move_secondary(
     // Two RNG draws: gate, then status pick. Type / immunity gates
     // handled by `try_set_status`. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Tri_Attack_(move)>.
-    if move_slug == "triattack" {
+    if move_id == data::move_id::TRIATTACK {
         if rng.percent_1_100_t(sg(20)) <= sg(20) {
             let pick = rng.range(3);
             let status = match pick {
@@ -40128,7 +40184,7 @@ fn apply_move_secondary(
             battle.status_from_secondary_hook = false;
         }
     }
-    if move_slug == "direclaw" {
+    if move_id == data::move_id::DIRECLAW {
         // 50% in standard gen 9 (PS data/moves.ts direclaw); Champions 30%
         // (data/mods/champions/moves.ts: direclaw `secondary.chance: 30`).
         let chance = sg(if battle.champions { 30 } else { 50 });
@@ -40160,7 +40216,7 @@ fn apply_move_secondary(
     // drop was unimplemented entirely, so the -1 Def never landed (conformance
     // out_92ec16b5da / out_f79e83992e). Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Triple_Arrows_(move)>.
-    if move_slug == "triplearrows" {
+    if move_id == data::move_id::TRIPLEARROWS {
         // Secondary 1: 50% -1 Def on the target.
         if rng.percent_1_100_t(sg(50)) <= sg(50) {
             let blocked = battle.stat_drop_blocked(target_side, target_slot, 1);
@@ -40197,7 +40253,7 @@ fn apply_move_secondary(
     // the target on every hit (locks out sound moves). Covert Cloak (handled at the top of this fn) already
     // vetoes the whole secondary. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Throat_Chop_(move)>.
-    if move_slug == "throatchop" {
+    if move_id == data::move_id::THROATCHOP {
         // PS rolls random(100) for every secondary, a 100% one included
         // (sim/battle-actions.ts:1343), then applies it. The roll is
         // unused; threshold 100 records that, so the outcome enumerator
@@ -40229,7 +40285,7 @@ fn apply_move_secondary(
     // <https://bulbapedia.bulbagarden.net/wiki/Salt_Cure_(move)>.
     // Syrup Bomb: `secondary: { chance: 100, volatileStatus: 'syrupbomb' }`
     // (data/moves.ts syrupbomb), condition duration 4.
-    if move_slug == "syrupbomb" {
+    if move_id == data::move_id::SYRUPBOMB {
         let _ = rng.percent_1_100_t(100);
         if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.volatiles.has(crate::pokemon::VolatileKind::SyrupBomb)) {
             battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
@@ -40248,7 +40304,7 @@ fn apply_move_secondary(
         }
         return;
     }
-    if move_slug == "saltcure" {
+    if move_id == data::move_id::SALTCURE {
         // PS rolls random(100) for every secondary, a 100% one included
         // (sim/battle-actions.ts:1343), then applies it. The roll is
         // unused; threshold 100 records that, so the outcome enumerator
@@ -40280,7 +40336,7 @@ fn apply_move_secondary(
     // the whole secondary. It's a sound move, so Soundproof / a substitute
     // already vetoed the hit upstream. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Psychic_Noise_(move)>.
-    if move_slug == "psychicnoise" {
+    if move_id == data::move_id::PSYCHICNOISE {
         // PS rolls random(100) for every secondary, a 100% one included
         // (sim/battle-actions.ts:1343), then applies it. The roll is
         // unused; threshold 100 records that, so the outcome enumerator
@@ -40478,16 +40534,16 @@ pub(crate) fn is_sound_move(slug: &str) -> bool {
 }
 
 /// Moves with PS `thawsTarget: true` (data/moves.ts).
-fn move_thaws_target(slug: &str) -> bool {
-    matches!(slug, "scald" | "steameruption" | "scorchingsands" | "matchagotcha" | "hydrosteam")
+fn move_thaws_target(move_id: u16) -> bool {
+    matches!(move_id, data::move_id::SCALD | data::move_id::STEAMERUPTION | data::move_id::SCORCHINGSANDS | data::move_id::MATCHAGOTCHA | data::move_id::HYDROSTEAM)
 }
 
-fn move_is_defrost(slug: &str) -> bool {
+fn move_is_defrost(move_id: u16) -> bool {
     matches!(
-        slug,
-        "scald" | "flareblitz" | "sacredfire" | "flamewheel" | "fusionflare"
-        | "pyroball" | "burnup" | "steameruption" | "scorchingsands"
-        | "matchagotcha" | "hydrosteam"
+        move_id,
+        data::move_id::SCALD | data::move_id::FLAREBLITZ | data::move_id::SACREDFIRE | data::move_id::FLAMEWHEEL | data::move_id::FUSIONFLARE
+        | data::move_id::PYROBALL | data::move_id::BURNUP | data::move_id::STEAMERUPTION | data::move_id::SCORCHINGSANDS
+        | data::move_id::MATCHAGOTCHA | data::move_id::HYDROSTEAM
     )
 }
 

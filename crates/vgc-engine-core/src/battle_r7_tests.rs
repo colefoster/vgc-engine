@@ -793,7 +793,7 @@ fn status_secondaries_match_ps_data() {
         ("shellsidearm", Some((Poison, 20))),
         ("scald", Some((Burn, 30))),
     ] {
-        assert_eq!(status_secondary(slug, true), want, "{slug}");
+        assert_eq!(status_secondary(super::move_id_of(slug), true), want, "{slug}");
     }
 }
 
@@ -814,7 +814,7 @@ fn flinch_chances_match_ps_data() {
         ("rockslide", 20),
         ("darkpulse", 20),
     ] {
-        assert_eq!(flinch_chance(slug, true, true), Some(want), "{slug}");
+        assert_eq!(flinch_chance(super::move_id_of(slug), true, true), Some(want), "{slug}");
     }
 }
 
@@ -829,7 +829,7 @@ fn stat_drop_secondaries_cover_ps_data() {
         ("skittersmack", (2, -1, 100)),
         ("icywind", (4, -1, 100)),
     ] {
-        assert_eq!(stat_drop_secondary(slug, true), Some(want), "{slug}");
+        assert_eq!(stat_drop_secondary(super::move_id_of(slug), true), Some(want), "{slug}");
     }
 }
 
