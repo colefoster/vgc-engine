@@ -11582,6 +11582,10 @@ impl Battle {
                     std::mem::swap(&mut st.atk, &mut st.def);
                 }
                 for v in &vols.items[..vols.len as usize] {
+                    // gastroacid onCopy: gone where it can't work (data/moves.ts).
+                    if v.kind == V::GastroAcid && ps_cantsuppress(current_ability(incoming)) {
+                        continue;
+                    }
                     if matches!(v.kind, V::PowerTrick | V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
                         | V::LeechSeed | V::Curse | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise
                         | V::Telekinesis | V::GastroAcid | V::FocusEnergy | V::LaserFocus | V::Charge
