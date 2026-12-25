@@ -22063,8 +22063,9 @@ impl Battle {
                     continue;
                 }
                 // With a partner still to be hit, Symbiosis makes the Berries' order matter: they wait for its pass,
-                // or for the closing Update if the move does not reach it (sim/battle-actions.ts hitStepMoveHitLoop).
+                // or for the end of the hit if the move does not reach it (sim/battle-actions.ts hitStepMoveHitLoop).
                 if self.spread_unhit & (1 << (s as u8 * 2 + (sl.min(1) ^ 1))) != 0 && self.symbiosis_pair(s) {
+                    self.unhit_due |= 1 << (s as u8 * 2 + sl.min(1));
                     self.gift_due |= 1 << (s as u8 * 2 + sl.min(1));
                     continue;
                 }
