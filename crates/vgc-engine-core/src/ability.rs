@@ -1230,7 +1230,7 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // matching forme immediately (PS data/abilities.ts:forecast onStart /
     // onUpdate). Cheap no-op for every non-Forecast active.
     if ability_id == data::ability_id::FORECAST {
-        battle.refresh_forecast_formes();
+        battle.refresh_forecast(side, slot);
     }
     // flowergift onStart runs its onWeatherChange (data/abilities.ts).
     if ability_id == data::ability_id::FLOWERGIFT {

@@ -12386,7 +12386,7 @@ impl Battle {
     /// when the ability is (Gastro Acid / Neutralizing Gas → effective ability
     /// no longer Forecast). Cloud Nine / Air Lock are honored through
     /// `effective_weather_for`, a Utility Umbrella too.
-    fn refresh_forecast(&mut self, side: SideRef, slot: u8) {
+    pub(crate) fn refresh_forecast(&mut self, side: SideRef, slot: u8) {
         let is_forecast_castform = self
             .side(side)
             .active_mon(slot as usize)
