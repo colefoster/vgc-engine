@@ -23317,6 +23317,12 @@ impl Battle {
     /// runEvent('TryMove') comes before the move's own onTry
     /// (sim/battle-actions.ts useMoveInner), so the `cant` wins over a `-fail`.
     fn priority_block_holder(&self, actor_side: SideRef, actor_slot: u8, attacker: &Pokemon, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> Option<u8> {
+        // Hardly any move meets a holder: ask that first.
+        let opp = actor_side.opposing();
+        let blocks = |a: u16| matches!(a, data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL);
+        if !self.side(opp).any_active(|mon| blocks(mon.effective_ability_id())) {
+            return None;
+        }
         // Effective priority — the same value the order sort used.
         let eff_priority = crate::order::running_move_priority(self, attacker, move_id, m.priority as i32, m.category);
         if eff_priority <= 0 {
@@ -23355,7 +23361,7 @@ impl Battle {
         (0..n)
             .filter(|&slot| {
                 self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
-                    mon.is_alive() && matches!(self.unbroken_ability(opp, slot), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
+                    mon.is_alive() && blocks(self.unbroken_ability(opp, slot))
                 })
             })
             .min_by_key(|&slot| std::cmp::Reverse(self.p_res_speed(opp, slot)))
