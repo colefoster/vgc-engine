@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "gen8singles-dev-uniform-7300",
-  "games": 1000,
+  "batch": "gen8singles-final-uniform-0",
+  "games": 20000,
   "species": "",
-  "moves": "Lunar Dance, Soft-Boiled, Belch, Dragon Hammer, Bonemerang, Strange Steam, Lovely Kiss, Eerie Spell, Milk Drink, Aeroblast, Luster Purge, Dragon Ascent, Defend Order, Roar of Time, Magma Storm, Crush Grip, Blue Flare, Bolt Strike, Head Charge, Fire Lash, Fiery Dance, Freeze Shock, Ice Burn, Flying Press, Fairy Lock, Horn Leech, Geomancy, Land's Wrath, Diamond Storm, Spirit Shackle, Baneful Bunker, Clangorous Soul, Plasma Fists, Double Iron Bash, Drum Beating, Court Change, Pyro Ball, Tar Shot, Apple Acid, Octolock, Spirit Break, Obstruct, No Retreat, Aura Wheel, Dragon Darts, Dynamax Cannon, Wicked Blow, Dragon Energy, Astral Barrage",
-  "abilities": "Early Bird, Friend Guard, Damp, Liquid Ooze, Pastel Veil, Healer, Water Veil, Hydration, Curious Medicine, Honey Gather, Flare Boost, Plus, Magician, Battery, Flower Veil, Symbiosis, Receiver, Mirror Armor, Ball Fetch, Ripen, Tangled Feet, Power Spot",
-  "items": "Deep Sea Scale, Poison Memory, Protector, Quick Powder, TR18, TR22, TR27, TR28, TR36, TR41, TR63, TR68, Beast Ball, Chipped Pot, Dusk Ball, Ice Stone, Icy Rock, Oval Stone, Rusted Sword",
-  "formes": "Zacian-Crowned, Butterfree-Gmax, Kingler-Gmax, Snorlax-Gmax, Rillaboom-Gmax, Coalossal-Gmax, Cramorant-Gorging, Toxtricity-Gmax, Grimmsnarl-Gmax, Duraludon-Gmax",
-  "maxMoves": "G-Max Befuddle, G-Max Cannonade, G-Max Centiferno, G-Max Cuddle, G-Max Depletion, G-Max Drum Solo, G-Max Foam Burst, G-Max Gold Rush, G-Max Gravitas, G-Max Hydrosnipe, G-Max Malodor, G-Max One Blow, G-Max Rapid Flow, G-Max Replenish, G-Max Resonance, G-Max Sandblast, G-Max Smite, G-Max Snooze, G-Max Steelsurge, G-Max Stun Shock, G-Max Terror, G-Max Volcalith, G-Max Wildfire, G-Max Wind Rage"
+  "moves": "",
+  "abilities": "Curious Medicine, Flower Veil, Receiver",
+  "items": "",
+  "formes": "Zacian-Crowned",
+  "maxMoves": ""
  },
  "mechanics": {
-  "batch": "gen8singles-dev-mechanics-7300",
-  "games": 1000,
+  "batch": "gen8singles-final-mechanics-0",
+  "games": 20000,
   "species": "",
-  "moves": "Kinesis, Belch, Slack Off, Shell Side Arm, Shadow Bone, Strange Steam, Lovely Kiss, Storm Throw, Hold Back, Freezing Glare, Thunderous Kick, Fiery Wrath, Eerie Spell, Arm Thrust, Milk Drink, Sacred Fire, Aeroblast, Origin Pulse, Precipice Blades, Dragon Ascent, Doom Desire, Defend Order, Spacial Rend, Mat Block, Water Shuriken, Snap Trap, Head Charge, Fiery Dance, Ice Burn, King's Shield, Fairy Lock, Geomancy, Land's Wrath, Thousand Arrows, Steam Eruption, Baneful Bunker, Trop Kick, Floral Healing, Instruct, Anchor Shot, Clanging Scales, Sunsteel Strike, Spectral Thief, Mind Blown, Double Iron Bash, Drum Beating, Court Change, Stuff Cheeks, Jaw Lock, Tar Shot, Magic Powder, False Surrender, Spirit Break, Obstruct, Meteor Assault, Aura Wheel, Dynamax Cannon, Surging Strikes, Jungle Healing, Glacial Lance, Astral Barrage",
-  "abilities": "Friend Guard, Pickup, Liquid Ooze, Harvest, Reckless, Healer, Illuminate, Immunity, Curious Medicine, Minus, Honey Gather, Sticky Hold, Flare Boost, Wonder Skin, Plus, Magician, Battery, Queenly Majesty, Flower Veil, Triage, Symbiosis, Receiver, Ball Fetch, Tangled Feet, Power Spot",
-  "items": "Berry Sweet, Clover Sweet, Dragon Scale, Fossilized Drake, Love Sweet, Poison Memory, TR02, TR36, TR38, TR41, TR53, TR56, TR61, TR62, TR64, TR66, TR69, TR74, TR75, TR92, Whipped Dream, Adrenaline Orb, Bottle Cap, Coba Berry, Dream Ball, Grassy Seed, Heal Ball, Ice Stone, Lure Ball, Premier Ball, Quick Ball, Rindo Berry, Shiny Stone, Tart Apple, Timer Ball",
-  "formes": "Corviknight-Gmax, Orbeetle-Gmax, Sandaconda-Gmax, Cramorant-Gulping, Toxtricity-Gmax",
-  "maxMoves": "G-Max Befuddle, G-Max Centiferno, G-Max Depletion, G-Max Drum Solo, G-Max Gravitas, G-Max Malodor, G-Max Meltdown, G-Max Rapid Flow, G-Max Resonance, G-Max Sandblast, G-Max Smite, G-Max Steelsurge, G-Max Stun Shock, G-Max Terror, G-Max Volcalith, G-Max Volt Crash, G-Max Wildfire, G-Max Wind Rage"
+  "moves": "",
+  "abilities": "Curious Medicine, Symbiosis, Receiver, Ball Fetch",
+  "items": "",
+  "formes": "",
+  "maxMoves": ""
  }
 }
