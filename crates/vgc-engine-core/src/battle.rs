@@ -12479,7 +12479,11 @@ impl Battle {
         let laid = self.side(side).conditions.hazard_order;
         let mut hazards = [0u8, 1, 2, 3];
         hazards.sort_by_key(|&h| if laid[h as usize] == 0 { (1u8, h) } else { (0, laid[h as usize]) });
+        // After the win only the first of them runs (sim/battle.ts fieldEvent).
+        let over = self.p1.is_defeated() || self.p2.is_defeated();
         for h in hazards {
+            let c = &self.side(side).conditions;
+            let there = [c.stealth_rock, c.spikes_layers != 0, c.toxic_spikes_layers != 0, c.sticky_web][h as usize];
             match h {
                 0 => self.apply_stealth_rock_to(side, actor_slot),
                 1 => self.apply_spikes_to(side, actor_slot),
@@ -12489,6 +12493,9 @@ impl Battle {
                     self.apply_sticky_web_to(side, actor_slot);
                     self.defer_white_herb = defer;
                 }
+            }
+            if over && there {
+                break;
             }
         }
         // fieldEvent's faintMessages follow each handler: this one's `|faint|` comes before
@@ -29612,6 +29619,22 @@ impl Battle {
             }
         }
         self.replaced_mid_turn[side as usize][(slot as usize).min(1)] = true;
+        // After the win only the first SwitchIn handler runs: an ability of positive priority,
+        // else the first hazard laid (sim/battle.ts fieldEvent, `if (this.ended) return`).
+        if self.p1.is_defeated() || self.p2.is_defeated() {
+            use data::ability_id as ab;
+            let c = &self.side(side).conditions;
+            let hazard = c.stealth_rock || c.sticky_web || c.spikes_layers != 0 || c.toxic_spikes_layers != 0;
+            let early = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                matches!(m.effective_ability_id(), ab::NEUTRALIZINGGAS | ab::TERASHIFT | ab::UNNERVE | ab::KLUTZ | ab::ASONEGLASTRIER | ab::ASONESPECTRIER)
+            });
+            if early {
+                self.hazards_pending &= !(1 << (side as u8 * 2 + slot.min(1)));
+            } else if hazard {
+                self.run_pending_hazards(side, slot);
+                return true;
+            }
+        }
         // runSwitch's SwitchIn handlers by priority: the ability (Intimidate),
         // Shields Down and the item's onStart (-1), then White Herb's
         // onAnySwitchIn (-2) for every holder (data/items.ts whiteherb, grassyseed).
