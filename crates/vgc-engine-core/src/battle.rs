@@ -1406,6 +1406,9 @@ pub struct Battle {
     /// the Traces of that Update have run. Empty between steps.
     #[serde(skip)]
     pub(crate) ps_trace_order: ([u8; 4], u8),
+    /// `ps-rng`: the same for the Attracts the Update ends.
+    #[serde(skip)]
+    ps_attract_order: ([u8; 4], u8),
     /// The last setStatus's SetStatus sort, its ability handlers in run
     /// order as `ally << 4 | slot` (onAllySetStatus vs the target's own
     /// onSetStatus), for the protocol's block line; read within the step.
@@ -1769,6 +1772,7 @@ impl Battle {
             ps_set_status_order: ([0; 6], 0),
             ps_weather_change_order: ([0; 4], 0),
             ps_trace_order: ([0; 4], 0),
+            ps_attract_order: ([0; 4], 0),
             #[cfg(feature = "ps-rng")]
             ps_commit_megas: ([(0, 0); 4], 0),
             #[cfg(feature = "ps-rng")]
@@ -5586,12 +5590,16 @@ self.trigger_emergency_exits();
         }
     }
 
-    /// [`Self::ps_active_ties`] for an Update a seeking Trace may act in: it keeps
-    /// the order drawn for [`Self::trace_updates_cold`] (sim/battle.ts eachEvent).
+    /// [`Self::ps_active_ties`] for an Update that acts after its draws: it keeps the
+    /// order drawn for a seeking Trace ([`Self::trace_updates_cold`]) and for the
+    /// Attracts it ends ([`Self::attract_update_cold`]; sim/battle.ts eachEvent).
     #[cfg(feature = "ps-rng")]
     fn ps_update_ties_for_trace(&mut self) {
         let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
-        if !(self.p1.any_active(trace) || self.p2.any_active(trace)) {
+        let trace = self.p1.any_active(trace) || self.p2.any_active(trace);
+        let attract = |m: &Pokemon| m.volatiles.has(crate::pokemon::VolatileKind::Attract);
+        let attract = self.p1.any_active(attract) || self.p2.any_active(attract);
+        if !(trace || attract) {
             self.ps_active_ties(false, "shuffle");
             return;
         }
@@ -5610,7 +5618,12 @@ self.trigger_emergency_exits();
             }
         }
         crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
-        self.ps_trace_order = (items, n as u8);
+        if trace {
+            self.ps_trace_order = (items, n as u8);
+        }
+        if attract {
+            self.ps_attract_order = (items, n as u8);
+        }
     }
 
     /// `ps-rng` only: the `eachEvent('WeatherChange' / 'TerrainChange')` speed
@@ -9042,7 +9055,11 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
             if !starf {
-                self.ps_active_ties(false, "shuffle");
+                if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
+                    self.ps_attract_tie(pair);
+                } else {
+                    self.ps_active_ties(false, "shuffle");
+                }
                 self.ps_update_volatile_ties();
             }
             // runAction's switch check: each living mon the residual flagged to
@@ -9884,6 +9901,7 @@ self.trigger_emergency_exits();
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
+                self.ps_attract_order.1 = 0;
                 // (That Update's own ties are drawn above.)
                 #[cfg(feature = "ps-rng")]
                 {
@@ -11505,10 +11523,12 @@ self.trigger_emergency_exits();
         }
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_active_ties(false, "shuffle");
+            self.ps_update_ties_for_trace();
             self.ps_update_volatile_ties();
         }
         self.attract_update();
+        self.ps_trace_order.1 = 0;
+        self.ps_attract_order.1 = 0;
         // An HP berry an Unnerve holder that just left held back is eaten in
         // this Update (data/items.ts sitrusberry onUpdate).
         self.unnerve_unstarted = unstarted;
@@ -30733,7 +30753,12 @@ self.trigger_emergency_exits();
     #[cold]
     #[inline(never)]
     fn attract_update_cold(&mut self, down_is_gone: bool) {
-        let (order, k) = self.update_event_order();
+        // Drawn already, when the Update's draws come before its lines.
+        let (rec, n) = std::mem::replace(&mut self.ps_attract_order, ([0; 4], 0));
+        let (order, k) = match n {
+            0 => self.update_event_order(),
+            n => (rec.map(|e| (if e >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, e & 0xF)), n as usize),
+        };
         #[cfg(feature = "ps-rng")]
         let mut last: Option<(i64, u8)> = None;
         for &(side, slot) in &order[..k] {
@@ -30749,7 +30774,7 @@ self.trigger_emergency_exits();
             self.ps_note_update_gone(side, slot);
             pmon!(self, "-end", side, slot, "|Attract|[silent]");
             #[cfg(feature = "ps-rng")]
-            if self.plog() && self.rng.is_ps() {
+            if n == 0 && self.plog() && self.rng.is_ps() {
                 let (spe, id) = (self.ps_speed(side, slot as usize).unwrap_or(0), (side as u8) << 4 | slot);
                 let tied = last.filter(|l| l.0 == spe).map(|l| [l.1, id]);
                 if let Some(l) = self.protocol.log_mut() {
