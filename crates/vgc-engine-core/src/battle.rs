@@ -5028,6 +5028,10 @@ impl Battle {
                     // An order nobody read: not part of a save.
                     self.ps_trace_order = ([0; 4], 0);
                     self.ps_attract_order = ([0; 4], 0);
+                    if matches!(r, StepResult::Ended { .. }) {
+                        // An Update after the win may run for the log alone.
+                        self.ps_update_gone = [0; 4];
+                    }
                     self.p_step_sync(r);
                     return r;
                 }
@@ -7852,10 +7856,12 @@ impl Battle {
         if self.p1.is_defeated() || self.p2.is_defeated() {
             return;
         }
-        if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
-            self.ps_attract_tie(pair);
-        } else if !drawn {
-            self.ps_active_ties(false, "shuffle");
+        // (Drawn already, ahead of a Starf Berry's pick: not again for the log's sake.)
+        let tie = self.protocol.log_mut().and_then(|l| l.attract_tie.take());
+        match tie {
+            _ if drawn => {}
+            Some(pair) => self.ps_attract_tie(pair),
+            None => self.ps_active_ties(false, "shuffle"),
         }
         self.ps_update_volatile_ties();
         // A Fling that did not hit: its volatile's onUpdate waits for this Update.

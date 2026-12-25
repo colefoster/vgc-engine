@@ -85,5 +85,45 @@ fn a_log_changes_nothing() {
 #[cfg(feature = "ps-rng")]
 #[test]
 fn a_log_changes_nothing_under_showdowns_dice() {
-    games(count(), |s| Rng::ps_gen5([s as u16, 2, 3, 4]));
+    games(count(), |s| Rng::ps(&format!("{},2,3,4", s as u16)).unwrap());
+}
+
+/// Two tied mons' Attract ends in the Update whose draws a held Starf Berry pulled forward:
+/// the log's own shuffle for those two lines must not draw a second time.
+#[cfg(feature = "ps-rng")]
+#[test]
+fn a_tied_attract_end_beside_a_starf_berry_draws_once() {
+    use vgc_engine_core::TeamBuilder;
+    let p1 = r#"[
+        {"species":"nidoking","level":100,"gender":"M","ability":"rivalry","nature":"hardy","moves":["attract","memento","splash","protect"]},
+        {"species":"blissey","level":100,"gender":"F","ability":"serenegrace","nature":"hardy","item":"starfberry","moves":["splash","protect","attract","softboiled"]},
+        {"species":"snorlax","level":100,"gender":"M","ability":"immunity","nature":"hardy","moves":["splash","protect","rest","bodyslam"]}
+    ]"#;
+    let foe = r#"{"species":"sableye","level":100,"gender":"F","ability":"unnerve","nature":"hardy","moves":["splash","protect","recover","taunt"]}"#;
+    let p2 = format!("[{foe},{foe}]");
+    let hit = |slot| Some(vgc_engine_core::Target { side: SideRef::P2, slot });
+    let mv = |actor_slot, move_slot, target| Choice::Move { actor_slot, move_slot, target };
+    for seed in 1..=8 {
+        let (a, b) = (TeamBuilder::from_json(p1).unwrap(), TeamBuilder::from_json(&p2).unwrap());
+        let cfg = BattleConfig { format: Format::Doubles, seed };
+        let dice = || Rng::ps(&format!("{seed},2,3,4")).unwrap();
+        let id = "gen9doublescustomgame";
+        let mut plain = Battle::with_rng(cfg.clone(), dice(), a.clone(), b.clone());
+        plain.set_format_id(id);
+        let opts = ProtocolOptions { timestamp: Some(0), ..ProtocolOptions::default() };
+        let mut logged = Battle::with_protocol(cfg, dice(), a, b, &opts, id, None);
+        for battle in [&mut plain, &mut logged] {
+            let m = &mut battle.p1.team[1];
+            m.current_hp = m.stats.hp / 8;
+        }
+        for (move_slot, target) in [(0, hit(0)), (0, hit(1)), (1, hit(0))] {
+            let ours = [mv(0, move_slot, target), mv(1, 0, None)];
+            let theirs = [mv(0, 0, None), mv(1, 0, None)];
+            plain.step(&ours, &theirs);
+            logged.step(&ours, &theirs);
+        }
+        let log = logged.protocol_view(ProtocolView::Omniscient).unwrap_or_default();
+        assert_eq!(log.iter().filter(|l| l.contains("|-end|") && l.contains("|Attract|")).count(), 2, "{}", log.join("\n"));
+        assert_eq!(serde_json::to_value(&plain).unwrap(), serde_json::to_value(&logged).unwrap(), "seed {seed}");
+    }
 }
