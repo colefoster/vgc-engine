@@ -24142,6 +24142,8 @@ impl Battle {
                     None => (0..pending_kind[foe as usize].len()).any(|s| attacking(foe, s)),
                 };
             if !ok && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none() {
+                // The Metronome item's onTryMove has run: a move that fails in onTry breaks the streak.
+                self.metronome_item_try_move(actor_side, actor_slot, move_id, false);
                 #[cfg(feature = "ps-rng")]
                 self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
                 self.p_try_fail(actor_side, actor_slot);
@@ -24177,6 +24179,8 @@ impl Battle {
                     && crate::order::state_priority(self, side, ts, self.queued_move_slot[side as usize][k]) > 0
             });
             if !ok && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none() {
+                // The Metronome item's onTryMove has run: a move that fails in onTry breaks the streak.
+                self.metronome_item_try_move(actor_side, actor_slot, move_id, false);
                 #[cfg(feature = "ps-rng")]
                 self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
                 self.p_try_fail(actor_side, actor_slot);
@@ -24290,6 +24294,9 @@ impl Battle {
             && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none())
             || burn_up_fails
         {
+            if !burn_up_fails {
+                self.metronome_item_try_move(actor_side, actor_slot, move_id, false);
+            }
             // useMoveInner's runEvent('TryMove') comes before onTry, after onTryMove.
             #[cfg(feature = "ps-rng")]
             if !burn_up_fails {
