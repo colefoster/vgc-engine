@@ -19300,6 +19300,20 @@ impl Battle {
                         self.side_mut(side).team[d as usize].apparent_tera = !stellar;
                     }
                 }
+                // So does a type the disguise's own mon took on unseen (Reflect Type).
+                if let Some(d) = disguise.filter(|_| self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && !m.terastallized)) {
+                    if self.side(side).team[d as usize].type_unseen {
+                        let dm = &mut self.side_mut(side).team[d as usize];
+                        dm.type_unseen = false;
+                        let (types, n) = dm.effective_types();
+                        let t = crate::battle_protocol::type_name(types[0]);
+                        if n > 1 {
+                            pmon!(self, "-start", side, slot, "|typechange|{t}/{}|[silent]", crate::battle_protocol::type_name(types[1]));
+                        } else {
+                            pmon!(self, "-start", side, slot, "|typechange|{t}|[silent]");
+                        }
+                    }
+                }
                 // The disguise's types are the ones compared: the holder's own
                 // change waits until the Illusion ends.
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.type_unseen && (disguise.is_none() || !m.is_alive())) {
