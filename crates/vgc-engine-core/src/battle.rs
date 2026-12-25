@@ -4624,7 +4624,9 @@ impl Battle {
             for slot in 0..self.format().active_count().min(2) as u8 {
                 let Some(speed) = self.boost_handler_speed(side, slot, user == Some((side, slot))) else { continue };
                 let Some(m) = self.side(side).active_mon(slot as usize) else { continue };
-                if m.effective_ability_id() == data::ability_id::OPPORTUNIST {
+                // A suppressed ability's handler is sorted too, and skipped only when its turn comes
+                // (sim/battle.ts findPokemonEventHandlers, singleEvent).
+                if current_ability(m) == data::ability_id::OPPORTUNIST {
                     push(7 - speed * 16, (COPY, side, slot));
                 }
                 // Only the copiers listen to AfterTerastallization.
@@ -4696,7 +4698,7 @@ impl Battle {
     fn boost_event_heard(&self) -> bool {
         let hears = |m: &Pokemon| {
             matches!(m.item_id, data::item_id::WHITEHERB | data::item_id::MIRRORHERB | data::item_id::EJECTPACK)
-                | (m.effective_ability_id() == data::ability_id::OPPORTUNIST)
+                | (current_ability(m) == data::ability_id::OPPORTUNIST)
                 | (m.lockin_turns > 0)
                 | m.is_charged()
         };
