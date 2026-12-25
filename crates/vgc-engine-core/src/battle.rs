@@ -7278,8 +7278,9 @@ impl Battle {
         }
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() {
-                if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && crate::ability::current_ability(m) == A::VICTORYSTAR) {
-                    push((-1, self.ps_speed(side, slot).unwrap_or(0), 7));
+                let downed = self.downed_by_spread(side, slot as u8);
+                if self.side(side).active_mon(slot).is_some_and(|m| (m.is_alive() || downed) && crate::ability::current_ability(m) == A::VICTORYSTAR) {
+                    push((-1, self.ps_hit_step_speed(side, slot), 7));
                 }
             }
         }
@@ -7438,7 +7439,7 @@ impl Battle {
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || downed) else { continue };
                 // (A suppressed No Guard is sorted all the same.)
                 if crate::ability::current_ability(m) == data::ability_id::NOGUARD {
-                    push(&mut h, (0, self.ps_speed(side, slot).unwrap_or(0), 7));
+                    push(&mut h, (0, self.ps_hit_step_speed(side, slot), 7));
                 }
             }
         }
@@ -12012,7 +12013,9 @@ impl Battle {
         }
         (0..self.format().active_count()).any(|s| {
             self.side(side).active_mon(s).is_some_and(|m| {
-                m.is_alive()
+                // A spread move's damage is worked out for every target before any loses HP
+                // (sim/battle-actions.ts spreadMoveHit).
+                (m.is_alive() || self.downed_by_spread(side, s as u8))
                     && m.effective_ability_id() == data::ability_id::FLOWERGIFT
                     && m.species().slug.starts_with("cherrim")
                     && !self.suppressed(side, s as u8)
