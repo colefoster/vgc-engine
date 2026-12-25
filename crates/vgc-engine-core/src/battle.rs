@@ -24315,6 +24315,18 @@ self.trigger_emergency_exits();
             self.update_hp_berries();
         }
 
+        // A Neutralizing Gas the loop's faintMessages ended gives the abilities back ahead of the
+        // loop's Update, AfterMoveSecondary and Life Orb (sim/battle-actions.ts hitStepMoveHitLoop).
+        for (s, sl) in [(SideRef::P1, 0u8), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
+            if (s, sl) != (actor_side, actor_slot)
+                && self.side(s).active_mon(sl as usize).is_some_and(|d| d.fainted && current_ability(d) == data::ability_id::NEUTRALIZINGGAS)
+            {
+                self.hit_loop_end_once(&mut loop_ended);
+                self.p_set_hit(255);
+                self.p_tag_step(crate::protocol::step::RECOIL);
+                self.last_gas_end(s, sl);
+            }
+        }
         // The hit loop's closing eachEvent('Update') comes right after
         // applyRecoilDamage and before afterMoveSecondaryEvent and the
         // targets' EmergencyExit (data/mods/champions/scripts.ts:562-583):
