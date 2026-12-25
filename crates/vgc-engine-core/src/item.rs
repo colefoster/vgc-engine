@@ -688,7 +688,7 @@ fn hp_berries_on_update(
     let gluttony = battle
         .side(side)
         .active_mon(slot as usize)
-        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY)
+        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY && !m.gluttony_off)
         // Its own Start sets it off (data/abilities.ts gluttony).
         && battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0;
     let quarter = if gluttony { current * 2 <= max } else { current * 4 <= max };
@@ -1722,7 +1722,7 @@ fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16
 /// berries are eaten (data/items.ts custapberry, liechiberry, ...).
 pub(crate) fn in_a_pinch(m: &crate::pokemon::Pokemon) -> bool {
     m.current_hp * 4 <= m.stats.hp
-        || (m.current_hp * 2 <= m.stats.hp && m.effective_ability_id() == data::ability_id::GLUTTONY)
+        || (m.current_hp * 2 <= m.stats.hp && m.effective_ability_id() == data::ability_id::GLUTTONY && !m.gluttony_off)
 }
 
 /// Custap Berry's onFractionalPriority, run as the holder's move is queued: eaten

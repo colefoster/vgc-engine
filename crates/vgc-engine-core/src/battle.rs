@@ -5963,6 +5963,7 @@ impl Battle {
                             m.fainted = true;
                         }
                         m.hurt_this_turn = m.current_hp > 0;
+                        m.gluttony_off = false;
                     }
                 }
                 // battle.damage's 'confused' case (sim/battle.ts:2150). The Focus Band roll
@@ -11298,6 +11299,7 @@ impl Battle {
             incoming.last_damage_taken = 0;
             incoming.last_foe_damage = 0;
             incoming.hurt_this_turn = false;
+            incoming.gluttony_off = false;
             incoming.last_phys_attacker = (255, 255);
             incoming.last_phys_damage = 0;
             incoming.last_spec_attacker = (255, 255);
@@ -13901,6 +13903,10 @@ impl Battle {
         if move_id == data::move_id::BLIZZARD && self.effective_weather() == crate::weather::Weather::Snow {
             m_owned.accuracy = 255;
         }
+        // deductPP fails before useMove (sim/battle-actions.ts runMove): no onPrepareHit.
+        let out_of_pp = !called && move_id != data::move_id::STRUGGLE && attacker.pp.get(move_slot as usize).copied() == Some(0)
+            && !(attacker.lockin_turns > 0 && attacker.lockin_move_slot == move_slot)
+            && !(attacker.charging_turns > 0 && attacker.charging_move_slot == move_slot);
         if move_id == data::move_id::SHELLSIDEARM {
             // onModifyMove gets the target runMove's getTarget settled on: a fainted
             // pick's replacement, not the slot the choice named (data/moves.ts
@@ -13926,7 +13932,7 @@ impl Battle {
             let aimed_at = self
                 .final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
                 .filter(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive()));
-            if self.plog() && aimed_at.is_some_and(|(s, _)| s != actor_side) {
+            if self.plog() && !out_of_pp && aimed_at.is_some_and(|(s, _)| s != actor_side) {
                 let cat = if m_owned.category == 0 { "Physical" } else { "Special" };
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
@@ -13940,7 +13946,7 @@ impl Battle {
         }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
-        if self.plog() && move_id == data::move_id::TERABLAST && attacker.terastallized
+        if self.plog() && !out_of_pp && move_id == data::move_id::TERABLAST && attacker.terastallized
             && (self.hits_somebody(actor_side, actor_slot, target)
                 // Its partner is gone, and Follow Me draws the move all the same.
                 || self.final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
@@ -13950,7 +13956,7 @@ impl Battle {
         }
         // ivycudgel onPrepareHit: a non-Grass Ivy Cudgel names its type
         // (data/moves.ts ivycudgel).
-        if self.plog() && move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
+        if self.plog() && !out_of_pp && move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
             let t = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
             if t != 4 {
                 self.p_attr(&format!("[anim] Ivy Cudgel {}", crate::battle_protocol::type_name(t)));
@@ -15722,6 +15728,7 @@ impl Battle {
                     if capped > 0 {
                         d.set_damaged_this_turn(true);
                         d.hurt_this_turn = d.current_hp > 0;
+                        d.gluttony_off = false;
                     }
                     if capped > 0 && tside != actor_side {
                         let aside_byte = match actor_side { SideRef::P1 => 0u8, SideRef::P2 => 1u8 };
@@ -15792,6 +15799,17 @@ impl Battle {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() && self.ps_inline_hit_updates {
                     self.ps_hit_update();
+                }
+                // A user its foe's Aftermath or Rocky Helmet hurt eats in that Update, before the loop's faints.
+                if self.update_pending_mask() != 0 {
+                    let (order, k) = self.update_event_order();
+                    for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                        self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
+                        let mut rng = self.lend_rng();
+                        crate::item::on_after_damage(self, s, sl, &mut rng);
+                        self.restore_rng(rng);
+                    }
+                    self.p_tag(crate::protocol::step::DAMAGING_HIT, tside, tslot);
                 }
                 if let Some(p) = self.after_secondary_pending.iter_mut().find(|p| p.is_none()) {
                     *p = Some((tside, tslot, false, capped, 0));
@@ -22641,6 +22659,7 @@ impl Battle {
             if app.effective_dmg > 0 {
                 t.set_damaged_this_turn(true);
                 t.hurt_this_turn = t.current_hp > 0;
+                t.gluttony_off = false;
             }
             if cross_side {
                 // Record attacker for Counter / Mirror Coat /

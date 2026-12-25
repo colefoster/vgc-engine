@@ -598,6 +598,7 @@ impl Battle {
     pub(crate) fn note_hurt(&mut self, side: SideRef, slot: u8) {
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.hurt_this_turn = m.current_hp > 0;
+            m.gluttony_off = false;
             if m.current_hp == 0 {
                 self.note_down_as(side, slot, None);
             }
