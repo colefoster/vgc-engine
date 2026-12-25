@@ -34548,9 +34548,8 @@ self.trigger_emergency_exits();
                         if target_eff_id != u16::MAX {
                             let old_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, current_ability);
                             if !self.set_ability_by_move(actor_side, actor_slot, target_eff_id) {
-                                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::ability::has_ability_shield) {
-                                    self.p_attr("[still]");
-                                } else {
+                                // Ability Shield gives setAbility's null: no `-fail`, no `[still]`.
+                                if !self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::ability::has_ability_shield) {
                                     self.p_try_fail(actor_side, actor_slot);
                                 }
                                 return;
