@@ -16275,6 +16275,8 @@ impl Battle {
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() && self.ps_inline_hit_updates {
                         self.ps_hit_update();
+                        // The bust's setSpecies caches the raw Speed (sim/pokemon.ts setSpecies).
+                        self.ps_reset_speed(tside, tslot as usize);
                     }
                     continue;
                 }
