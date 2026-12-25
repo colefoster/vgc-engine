@@ -30414,6 +30414,10 @@ impl Battle {
                 self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, 0, 0, 0);
                 self.multihit_now = false;
                 self.disguise_bust_at(tside, tslot);
+                // AfterMoveSecondary comes for a 0 too (data/items.ts redcard).
+                if src_slot != crate::battle_protocol::OFF_FIELD {
+                    let _ = crate::item::try_consume_red_card(self, tside, tslot, src_side, src_slot);
+                }
                 return;
             }
             // A future move no longer removes Endure before it hits
