@@ -2686,17 +2686,23 @@ pub(crate) fn on_damaging_hit_parts(
                 let alive = battle.side(sd).active_mon(s as usize)
                     .is_some_and(|m| m.is_alive());
                 if !alive { continue; }
-                // Cross-side drops respect blocks_opposing_stat_drop_for(spe);
-                // ally drops (own side) are NOT blocked by Clear Body — PS
-                // gates `target.isAlly(source)` separately. Cotton Down's
-                // source is the Cotton Down holder; allies on its side
-                // get the drop too.
+                // cottondown onDamagingHit: `-ability` once, then each boost, which
+                // Clear Body and its kin veto for the holder's ally too: they only
+                // pass a mon's own drops (data/abilities.ts clearbody onTryBoost).
                 let cross_side = sd != target_side;
-                let blocked = cross_side && battle.stat_drop_blocked(sd, s, 4);
-                if blocked { continue; }
-                // cottondown onDamagingHit: `-ability` once, then each boost.
                 if !std::mem::replace(&mut announced, true) {
                     pmon!(battle, "-ability", target_side, target_slot, "|Cotton Down");
+                }
+                if battle.stat_drop_blocked(sd, s, 4) {
+                    battle.p_drop_blocked(sd, s, &[4]);
+                    #[cfg(feature = "ps-rng")]
+                    {
+                        std::mem::swap(battle.rng_mut(), rng);
+                        battle.ps_try_boost_ties((sd, s));
+                        battle.ps_after_boost((sd, s));
+                        std::mem::swap(battle.rng_mut(), rng);
+                    }
+                    continue;
                 }
                 battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                 // Cotton Down lowers Spe of every other active; source is
@@ -3033,13 +3039,18 @@ pub(crate) fn on_damaging_hit_parts(
                 let dmg = t.last_damage_taken as u32;
                 let pre = post + dmg;
                 let half = max / 2;
-                if pre > half && post <= half && dmg > 0 {
+                if pre > half && post <= half && dmg > 0 && !foes_down_after_loop(battle, target_side) {
                     battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
                     // onAfterMoveSecondary: after Poison Touch and the other DamagingHit lines.
                     let saved = battle.p_key_save();
                     battle.p_set_hit(255);
                     battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
+                    if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTBUTTON) {
+                        // ejectbutton onAfterMoveSecondaryPriority 2 (data/items.ts).
+                        battle.p_sub(15);
+                    }
                     // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
+                    battle.rises_at = crate::battle::RISES_LATE;
                     battle.apply_boosts_lent(
                     rng,
                     true,
@@ -3049,6 +3060,7 @@ pub(crate) fn on_damaging_hit_parts(
                         target_side,
                         target_slot,
                     );
+                    battle.rises_at = 0;
                     battle.p_key_restore(saved);
                 }
             }
@@ -3775,8 +3787,18 @@ pub(crate) fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
         && !(battle.user_up_after_loop && battle.after_move_user.is_some_and(|u| u.0 != side))
 }
 
+/// The same for AfterMoveSecondary's boosts, which the engine applies in the holder's own hit: a spread move's later
+/// targets are down by then.
+fn foes_down_after_loop(battle: &Battle, side: SideRef) -> bool {
+    let foe = battle.side(side.opposing());
+    foes_all_down(battle, side)
+        || foe.team.iter().enumerate().all(|(i, m)| {
+            !m.is_alive() || (0..2u8).any(|s| foe.active.get(s as usize).is_some_and(|&a| a as usize == i) && battle.downed_by_spread(side.opposing(), s))
+        })
+}
+
 fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
-    if foes_all_down(battle, target_side) {
+    if foes_down_after_loop(battle, target_side) {
         return;
     }
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
@@ -3796,7 +3818,9 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
             battle.p_sub(15);
         }
         // Berserk self-boost (+1 SpA) on crossing 50%.
+        battle.rises_at = crate::battle::RISES_LATE;
         battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
+        battle.rises_at = 0;
         battle.p_key_restore(saved);
     }
 }
@@ -3867,14 +3891,12 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         .side(side)
         .active_mon(slot as usize)
         .is_some_and(|m| m.is_alive() && m.item_id == u16::MAX);
-    let hit_item = battle.side(side).active_mon(slot as usize).is_some_and(|m| {
-        matches!(
-            m.consumed_item,
-            data::item_id::WEAKNESSPOLICY | data::item_id::ABSORBBULB | data::item_id::CELLBATTERY | data::item_id::LUMINOUSMOSS | data::item_id::SNOWBALL
-        )
-    });
-    // symbiosis `if (pokemon.switchFlag) return` (data/abilities.ts).
-    if !needs_item || battle.force_switch_flags[side as usize][(slot as usize).min(1)] {
+    // Focus Sash and the Berries that halve a hit go in the damage itself, every other item once the spread move has
+    // hit all its targets (sim/battle-actions.ts spreadMoveHit).
+    let in_damage = battle.side(side).active_mon(slot as usize)
+        .is_some_and(|m| m.consumed_item == data::item_id::FOCUSSASH || crate::item::is_resist_berry(m.consumed_item));
+    // symbiosis `if (pokemon.switchFlag) return` (data/abilities.ts): a U-turn's, not a Red Card's forceSwitchFlag.
+    if !needs_item || battle.side(side).active_mon(slot as usize).is_some_and(|m| m.pending_self_switch()) {
         return;
     }
     let n = battle.format().active_count() as u8;
@@ -3886,9 +3908,9 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         // data/abilities.ts:4841 symbiosis, items.ts mega stone onTakeItem).
         let (has_symbiosis, partner_item) =
             match battle.side(side).active_mon(partner_slot as usize) {
-                // A partner this spread move also takes to 0 HP gives nothing for an item a hit
-                // set off (sim/pokemon.ts alliesAndSelf); one the damage event uses up comes first.
-                Some(p) if p.is_alive() && !(battle.downed_by_spread(side, partner_slot) && hit_item) => (
+                // A partner this spread move also takes to 0 HP gives nothing once it is down
+                // (sim/pokemon.ts alliesAndSelf).
+                Some(p) if p.is_alive() && (in_damage || !battle.downed_by_spread(side, partner_slot)) => (
                     p.effective_ability_id() == data::ability_id::SYMBIOSIS && p.item_for(p).is_some(),
                     p.item_id,
                 ),
@@ -3928,6 +3950,8 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // setItem runs the item's Start before Symbiosis prints its own line:
             // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
             // airballoon onStart; data/abilities.ts symbiosis).
+            // A White Herb, a terrain seed, Room Service and Booster Energy are used at once.
+            battle.gift_due |= 1 << (side as u8 * 2 + slot.min(1));
             crate::item::item_start(battle, side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);

@@ -449,6 +449,24 @@ impl Battle {
         self.ps_event_ties(PsEvent::AfterBoost, target, None);
     }
 
+    /// [`Battle::ps_after_boost_ties`] for any boost() but a copier's own. A foe's Opportunist makes its record even
+    /// if nothing rose, and spends it on a boost() of nothing, whose events still sort (data/abilities.ts opportunist
+    /// onFoeAfterBoost).
+    #[track_caller]
+    pub(crate) fn ps_after_boost(&mut self, target: (SideRef, u8)) {
+        if !self.rng.is_ps() || !self.side(target.0).active_mon(target.1 as usize).is_some_and(|m| m.current_hp > 0) {
+            return;
+        }
+        self.ps_event_ties(PsEvent::AfterBoost, target, None);
+        for slot in 0..self.format().active_count() {
+            if let Some(m) = self.side_mut(target.0.opposing()).active_mon_mut(slot) {
+                if m.is_alive() && m.effective_ability_id() == data::ability_id::OPPORTUNIST {
+                    m.foe_boosts_order |= crate::battle::RISES_HEARD;
+                }
+            }
+        }
+    }
+
     /// eachEvent('Update') then runs runEvent('Update') on each active in
     /// turn (sim/battle.ts eachEvent), which sorts that mon's own onUpdate
     /// handlers (Update takes no prefixed ones). Its Attract, Syrup Bomb and

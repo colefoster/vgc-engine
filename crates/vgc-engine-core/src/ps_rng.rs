@@ -228,6 +228,8 @@ struct DrawWindow {
     hit_seen: bool,
     /// A phase every next draw takes ([`PsRng::window_force_phase`]), else 0xFF.
     force: u8,
+    /// Its rank within that phase ([`PsRng::window_force_ranked`]).
+    force_rank: u8,
 }
 
 impl PsRng {
@@ -391,7 +393,7 @@ impl PsRng {
                 } else {
                     1 + self.ctx_target % 2
                 };
-                let tag = if w.force != 0xFF { w.force * 8 } else { match op {
+                let tag = if w.force != 0xFF { w.force * 8 + w.force_rank } else { match op {
                     // A Substitute takes its hit in spreadMoveHit's
                     // TryPrimaryHit step (data/moves.ts substitute
                     // onTryPrimaryHit -> getDamage), before every other
@@ -457,6 +459,7 @@ impl PsRng {
             trace_from: self.trace.as_ref().map_or(0, |t| t.len()),
             hit_seen: false,
             force: 0xFF,
+            force_rank: 0,
         }));
     }
 
@@ -465,6 +468,15 @@ impl PsRng {
     pub fn window_force_phase(&mut self, p: Option<u8>) {
         if let Some(w) = self.window.as_mut() {
             w.force = p.unwrap_or(0xFF);
+            w.force_rank = 0;
+        }
+    }
+
+    /// [`PsRng::window_force_phase`] for the handler that comes `rank`th (0 to 7) in the phase.
+    pub fn window_force_ranked(&mut self, p: u8, rank: u8) {
+        if let Some(w) = self.window.as_mut() {
+            w.force = p;
+            w.force_rank = rank.min(7);
         }
     }
 

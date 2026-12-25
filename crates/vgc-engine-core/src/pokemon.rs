@@ -1255,6 +1255,10 @@ pub struct Pokemon {
     /// lowest nibble first, 0 = end.
     #[serde(default)]
     pub foe_boosts_order: u32,
+    /// A Mirror Herb it still holds heard them: one it takes later starts with nothing (data/items.ts mirrorherb,
+    /// `effectState`).
+    #[serde(default)]
+    pub foe_boosts_herb: bool,
     /// Metronome item: the consecutive-use count and the last move counted
     /// (data/items.ts metronome condition's effectState).
     #[serde(default)]
@@ -1528,6 +1532,7 @@ impl Pokemon {
             cud_chew_counter: 0,
             foe_boosts_pending: [0; 7],
             foe_boosts_order: 0,
+            foe_boosts_herb: false,
             metronome_count: 0,
             metronome_move: u16::MAX,
             supreme_overlord_fallen: u8::MAX,
@@ -2045,6 +2050,7 @@ impl Pokemon {
     /// ...): a Mega Stone gained this way never enables Mega Evolution.
     pub fn gain_item(&mut self, item: u16) {
         self.item_id = item;
+        self.foe_boosts_herb = false;
         self.stale |= crate::endless::ITEM_GAINED;
         self.sync_item();
         // A Choice item's onStart ends the choicelock (data/items.ts choiceband,

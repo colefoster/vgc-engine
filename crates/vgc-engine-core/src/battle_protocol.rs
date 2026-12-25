@@ -1735,7 +1735,7 @@ impl Battle {
             pmon!(self, "-immune", side, slot);
         } else if self.unbroken_ability(side, slot) == data::ability_id::OVERCOAT {
             pmon!(self, "-immune", side, slot, "|[from] ability: Overcoat");
-        } else if m.item_id == data::item_id::SAFETYGOGGLES {
+        } else if m.effective_item_id() == data::item_id::SAFETYGOGGLES {
             pmon!(self, "-activate", side, slot, "|item: Safety Goggles|{move_name}");
         }
     }
@@ -2568,9 +2568,6 @@ impl Battle {
             l.cur_user = None;
         }
         if was_move {
-            if self.p1.is_defeated() || self.p2.is_defeated() {
-                self.locked_move_after_move();
-            }
             self.p_move_end_win_check();
         }
     }
@@ -2749,14 +2746,15 @@ impl Battle {
 
     /// Berserk's and Anger Shell's lines were tagged by target as the hits landed: AfterMoveSecondary
     /// runs in its holders' Speed order (sim/battle.ts runEvent), `order` of `after_secondary_pending`.
+    /// Ranks count from 1: 0 is for the Eject Buttons, whose priority puts them ahead of every holder.
     pub(crate) fn p_rerank_after_secondary(&mut self, order: &[u8; 3]) {
-        if !self.plog() || self.after_secondary_pending.iter().flatten().count() < 2 {
+        if !self.plog() {
             return;
         }
         let mut ranks: [u32; 16] = std::array::from_fn(|i| i as u32);
         for (new, &i) in order.iter().enumerate() {
             if let Some((s, sl, ..)) = self.after_secondary_pending.get(i as usize).copied().flatten() {
-                ranks[self.p_rank(s, sl) as usize & 15] = new as u32;
+                ranks[self.p_rank(s, sl) as usize & 15] = new as u32 + 1;
             }
         }
         let step = 255 << 8 | crate::protocol::step::AFTER_SECONDARY as u32;

@@ -264,6 +264,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("type_unknown", serde_json::json!(false)),
                             ("hit_by", serde_json::json!(0)),
                             ("recharge_after", serde_json::json!(0)),
+                            ("foe_boosts_herb", serde_json::json!(false)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);
@@ -313,6 +314,9 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("dance_lock", serde_json::json!([0, 0, 0, 0])),
                     ("ps_drawn_aim", serde_json::json!([[255, 255], [255, 255]])),
                     ("recharge_queued", serde_json::json!(0)),
+                    ("eject_pack_due", serde_json::json!(0)),
+                    ("gift_due", serde_json::json!(0)),
+                    ("late_rises", serde_json::json!(vec![vec![serde_json::json!({"by": [0, 0, 0, 0, 0, 0, 0], "order": 0}); 2]; 4])),
                 ] {
                     if battle[key] == rest {
                         battle.as_object_mut().unwrap().remove(key);

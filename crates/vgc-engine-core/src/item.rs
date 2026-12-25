@@ -664,7 +664,9 @@ fn hp_berries_on_update(
     let gluttony = battle
         .side(side)
         .active_mon(slot as usize)
-        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY);
+        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY)
+        // Its own Start sets it off (data/abilities.ts gluttony).
+        && battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0;
     let quarter = if gluttony { current * 2 <= max } else { current * 4 <= max };
     if item_id == data::item_id::SITRUSBERRY && current * 2 <= max {
         // Heal 25% max HP, consume berry. PS data/items.ts:sitrusberry —
@@ -707,7 +709,9 @@ fn hp_berries_on_update(
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             // Self-boost (+1) on the pinch-berry holder.
             let n = ripened(battle, side, slot);
+            let at = std::mem::replace(&mut battle.rises_at, crate::battle::RISES_UPDATE);
             battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, n)], side, slot);
+            battle.rises_at = at;
         }
     }
     // Oran Berry — PS data/items.ts:oranberry (line 4392): onUpdate eats
@@ -809,7 +813,9 @@ fn hp_berries_on_update(
             // The hit loop's Update, after every target of a spread move.
             #[cfg(feature = "ps-rng")]
             if let Some(p) = rng.ps_mut() {
-                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+                use crate::ps_rng::phase;
+                let (step, first) = if battle.closing_update { (phase::LOOP_END, 1) } else { (phase::LOOP_UPDATE, 0) };
+                p.window_force_ranked(step, first + battle.ps_update_rank(side, slot));
             }
             let chosen = cands[sample_index(rng, n)];
             #[cfg(feature = "ps-rng")]
@@ -818,7 +824,9 @@ fn hp_berries_on_update(
             }
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             let n = 2 * ripened(battle, side, slot);
+            let at = std::mem::replace(&mut battle.rises_at, crate::battle::RISES_UPDATE);
             battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);
+            battle.rises_at = at;
         }
     }
 
@@ -1672,7 +1680,9 @@ fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16
     if !crate::ability::foes_all_down(battle, side) {
         battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
         let n = ripened(battle, side, slot);
+        battle.rises_at = crate::battle::RISES_LATE;
         battle.apply_boosts(side, slot, &[(stat, n)], side, slot);
+        battle.rises_at = 0;
     }
     after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);
@@ -2063,10 +2073,13 @@ pub fn try_consume_blunder_policy(battle: &mut Battle, side: SideRef, slot: u8) 
     }
     // +2 Speed self-boost (stat index 4).
     battle.p_item_line("-enditem", side, slot, item_id, "");
-    // hitStepAccuracy's `boost({spe: 2}, pokemon)` runs under the move, so the
-    // line names no item (sim/battle-actions.ts:812).
-    battle.apply_boosts(side, slot, &[(4, 2)], side, slot);
     maybe_on_item_consumed(battle, side, slot, item_id);
+    // hitStepAccuracy's `boost({spe: 2}, pokemon)` runs under the move, so the
+    // line names no item (sim/battle-actions.ts:812). Inside Magic Bounce's TryHit the effect is the ability.
+    if battle.status_bounced {
+        battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::MAGICBOUNCE));
+    }
+    battle.apply_boosts(side, slot, &[(4, 2)], side, slot);
 }
 
 /// Run the White Herb check on a single active mon. If holder has
