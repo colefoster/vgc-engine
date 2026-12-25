@@ -223,8 +223,16 @@ impl BattleStream {
             Some(Json::Arr(a)) if !a.is_empty() => a.clone(),
             _ => return Err("vgc-engine can't generate random teams; give the player a team".into()),
         };
+        let old = self.dex.is_some_and(|(d, _)| d.gen_ <= 2);
         for s in &mut sets {
             ps_teams::normalize_set(s)?;
+            // DVs are even IVs, in the set itself, which the records show.
+            for stat in ["hp", "atk", "def", "spa", "spd", "spe"] {
+                if let Some(ivs) = s.get_mut("ivs").filter(|_| old) {
+                    let iv = ivs.get(stat).and_then(Json::as_f64).unwrap_or(31.0);
+                    ivs.set(stat, Json::Num((iv as i32 & 30) as f64));
+                }
+            }
         }
         let text = |key: &str| match o.get(key).filter(|v| v.truthy()) {
             Some(Json::Str(s)) => s.clone(),

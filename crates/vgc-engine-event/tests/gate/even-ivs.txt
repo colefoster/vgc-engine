@@ -1,0 +1,14 @@
+# gen1singles|even IVs in the end record 6/6
+ef942559 ">start {\"formatid\":\"gen1ou\",\"seed\":\"sodium,00000000000000000000000000000001\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Snorlax|||NoAbility|BodySlam|Serious|252,252,252,252,252,252|||||\"}"
+c340e68a ">player p2 {\"name\":\"Player 2\",\"team\":\"Snorlax|||NoAbility|BodySlam|Serious|252,252,252,252,252,252||,15,7,29,29,1|||\"}"
+812e87f0 ">requestteam p1"
+7b9a9f3f ">requestlog"
+08f3220e ">forcetie"
+# gen2singles|even IVs in the end record 6/6
+ef942559 ">start {\"formatid\":\"gen2ou\",\"seed\":\"sodium,00000000000000000000000000000001\"}"
+28578ce8 ">player p1 {\"name\":\"Player 1\",\"team\":\"Snorlax||Leftovers|NoAbility|BodySlam|Serious|252,252,252,252,252,252|||||\"}"
+831037d3 ">player p2 {\"name\":\"Player 2\",\"team\":\"Snorlax||Leftovers|NoAbility|BodySlam|Serious|252,252,252,252,252,252||,15,7,29,29,1|||\"}"
+18c4e3c0 ">requestteam p1"
+5b2f8a8c ">requestlog"
+9ca5cd17 ">forcetie"
