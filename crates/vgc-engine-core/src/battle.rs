@@ -11528,7 +11528,8 @@ impl Battle {
                 incoming.boosts = boosts;
                 incoming.crit_stage_volatile = crit;
                 (incoming.micle_next_move, incoming.micle_turns) = micle;
-                incoming.ability_suppressed = suppressed;
+                // (Not one Gastro Acid can't suppress: sim/pokemon.ts ignoringAbility.)
+                incoming.ability_suppressed = suppressed && !ps_cantsuppress(current_ability(incoming));
                 incoming.sync_ability();
                 if vols.get(V::PowerTrick).is_some_and(|v| v.payload != 2) {
                     // powertrick / powershift onCopy swaps the recipient's own two stats (data/moves.ts).
