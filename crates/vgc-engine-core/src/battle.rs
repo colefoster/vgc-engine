@@ -6767,7 +6767,7 @@ self.trigger_emergency_exits();
     /// Handlers: every living active's No Guard (`onAnyAccuracy`, an
     /// Ability: subOrder 7), the target's Glaive Rush / Minimize (onAccuracy,
     /// volatiles: subOrder 2) and Telekinesis (onAccuracyPriority -1), the
-    /// user's Micle Berry volatile (onSourceAccuracy). Ties shuffle.
+    /// user's Micle Berry and Lock-On volatiles (onSourceAccuracy). Ties shuffle.
     #[cfg(feature = "ps-rng")]
     fn ps_accuracy_event_ties(&mut self, atk_side: SideRef, atk_slot: u8, def_side: SideRef, def_slot: u8, move_id: u16) {
         if !self.rng.is_ps() {
@@ -6816,6 +6816,9 @@ self.trigger_emergency_exits();
         if let Some(a) = self.side(atk_side).active_mon(atk_slot as usize) {
             let spe = self.ps_speed(atk_side, atk_slot as usize).unwrap_or(0);
             if a.micle_next_move {
+                push(&mut h, (0, spe, 2));
+            }
+            if a.volatiles.has(V::LockOn) {
                 push(&mut h, (0, spe, 2));
             }
         }
