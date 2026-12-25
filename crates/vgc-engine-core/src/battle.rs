@@ -11933,7 +11933,8 @@ impl Battle {
                 self.run_switch_waiting |= unstarted;
                 continue;
             }
-            if both_sides || waited != 0 {
+            // (Partners' runSwitch actions are one batch too.)
+            if both_sides || waited != 0 || n_switched > 1 {
                 for &slot in &switched_slots[..n_switched] {
                     if n_entered < entered.len() {
                         entered[n_entered] = (side, slot);
