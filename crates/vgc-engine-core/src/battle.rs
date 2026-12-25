@@ -11212,7 +11212,10 @@ impl Battle {
                     if !starf {
                         self.ps_update_ties_for_trace();
                     }
+                    // (Trace asks once, below.)
+                    self.trace_later = true;
                     self.ps_update_volatile_ties();
+                    self.trace_later = false;
                 }
                 // ...where a Trace that found nothing looks again: this one's ability may be a new one.
                 self.trace_updates(&[]);
@@ -11583,7 +11586,9 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_update_ties_for_trace();
+            self.trace_later = true;
             self.ps_update_volatile_ties();
+            self.trace_later = false;
         }
         self.trace_updates(&[]);
         self.ps_trace_order = ([0; 4], 0);
@@ -13417,7 +13422,9 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             if std::mem::take(&mut self.ps_entry_berries_wait) && n_switched > 0 {
                 let (order, k) = self.ps_update_ties_for_trace();
+                self.trace_later = true;
                 self.ps_update_volatile_ties();
+                self.trace_later = false;
                 self.hp_berries_in(&order[..k]);
             }
             if n_switched > 0 {
