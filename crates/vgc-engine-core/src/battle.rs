@@ -3571,8 +3571,13 @@ impl Battle {
             self.faint_events();
         }
         self.faint_batch = self.faints_due();
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..self.format().active_count() as u8 {
+        // The faint queue's order: one behind a Neutralizing Gas holder still has its Speed when the gas ends
+        // (sim/battle.ts faintMessages).
+        let mut seats = [0usize, 1, 2, 3];
+        seats.sort_by_key(|&s| self.down_key[s].wrapping_sub(1));
+        for seat in seats {
+            let (side, slot) = (if seat < 2 { SideRef::P1 } else { SideRef::P2 }, seat as u8 & 1);
+            if slot < self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
                     // Its faint ends the switchFlag a passed Revival Blessing left.
                     if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.pending_revive_passed()) {
@@ -3643,6 +3648,8 @@ impl Battle {
                     }
                 }
             }
+        }
+        for side in [SideRef::P1, SideRef::P2] {
             // Cheap check first: the walk below branches on `fainted` for every
             // mon (mispredicting) and almost never finds one to regress; this
             // branches only on the combined test, which is almost always false.
