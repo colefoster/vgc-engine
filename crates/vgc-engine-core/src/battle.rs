@@ -10903,6 +10903,15 @@ impl Battle {
         if speed_order.1 == 0 {
             self.trace_updates(&entered[..n]);
         }
+        // And it ends an Attract whose source, still up, just left for its replacement, ahead of
+        // runSwitch's abilities (data/moves.ts attract condition onUpdate).
+        self.attract_update();
+        self.ps_attract_order = ([0; 4], 0);
+        // (That Update's own ties are drawn above.)
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_update_gone = [0; 4];
+        }
         // That last instaswitch's Update runs before any runSwitch, so HP
         // berries eat while the entering Unnerve holders have not started.
         for &(_, side, slot) in &entered[..n] {
@@ -18152,7 +18161,6 @@ impl Battle {
             if self.plog() {
                 pmon!(self, "-enditem", actor_side, actor_slot, "|Normal Gem|[from] gem|[move] {}", move_name);
             }
-            self.p_key_restore(saved);
             // Sweet Veil and Aroma Veil answer its TryAddVolatile (sim/pokemon.ts addVolatile).
             self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
             // addVolatile('gem'), duration 1 (data/conditions.ts gem,
@@ -18165,6 +18173,8 @@ impl Battle {
                 }
             }
             crate::ability::on_item_consumed(self, actor_side, actor_slot);
+            // (Symbiosis prints in useItem too, so in the same TryPrimaryHit.)
+            self.p_key_restore(saved);
         }
     }
 
@@ -38046,6 +38056,19 @@ impl Battle {
                 let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
                 #[cfg(feature = "ps-rng")]
                 let veil = veil.map(|h| self.ps_sweet_veil_tie(actor_side, h));
+                // Under Champions' Trick Room action speeds are negative, so the terrain's
+                // handler, which has none, comes ahead of every mon's
+                // (data/mods/champions/scripts.ts getActionSpeed).
+                if self.champions && self.trick_room_turns > 0 && grounded {
+                    if matches!(self.terrain, crate::terrain::Terrain::Electric) {
+                        pmon!(self, "-activate", actor_side, actor_slot, "|move: Electric Terrain");
+                        self.p_try_fail(actor_side, actor_slot);
+                        return;
+                    }
+                    if matches!(self.terrain, crate::terrain::Terrain::Misty) {
+                        return;
+                    }
+                }
                 // The user's own quiet handler stops the event first when it is faster
                 // than the veil's holder and any Uproar (sim/battle.ts speedSort).
                 let own_quiet = shielded || ability == "purifyingsalt"
@@ -38060,13 +38083,6 @@ impl Battle {
                     }
                 }
                 let any_uproar = (0..n_uproar).any(|sl| uproar(self, SideRef::P1, sl) || uproar(self, SideRef::P2, sl));
-                // Under Champions' Trick Room action speeds are negative, so the terrain's
-                // handler, which has none, comes first (data/mods/champions/scripts.ts getActionSpeed).
-                if self.champions && self.trick_room_turns > 0 && veil.is_some() && !any_uproar && grounded
-                    && matches!(self.terrain, crate::terrain::Terrain::Misty)
-                {
-                    return;
-                }
                 // The faster holder's handler stops the event (uproar_ahead_of_veil).
                 if let Some(h) = veil.filter(|_| !(any_uproar && self.uproar_ahead_of_veil(actor_side, false))) {
                     if self.plog() {
