@@ -10427,6 +10427,13 @@ impl Battle {
                 // (PS order: hazards — already in do_switch — then ability
                 // then item onStart). Forme changes remain a per-species TBD.
                 self.ability_switch_in(side, actor_slot);
+                // Starf Berry's pick comes after the Update's own tie draws.
+                #[cfg(feature = "ps-rng")]
+                let starf = self.rng.is_ps() && self.side(side).active_mon(actor_slot as usize).is_some_and(crate::item::starf_due);
+                #[cfg(feature = "ps-rng")]
+                if starf {
+                    self.ps_active_ties(false, "shuffle");
+                }
                 crate::item::on_switch_in(self, side, actor_slot);
                 // A newcomer its hazards knocked out faints before the next switch
                 // (sim/battle.ts runAction)...
@@ -10436,7 +10443,9 @@ impl Battle {
                 // ...and the runSwitch action's own eachEvent('Update').
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
-                    self.ps_active_ties(false, "shuffle");
+                    if !starf {
+                        self.ps_active_ties(false, "shuffle");
+                    }
                     self.ps_update_volatile_ties();
                 }
                 // An Emergency Exit, or an Eject Pack this one's Intimidate set off, asks
