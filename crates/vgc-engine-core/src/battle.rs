@@ -19336,6 +19336,7 @@ impl Battle {
                 {
                     return;
                 }
+                let outer = std::mem::replace(&mut self.status_bounced, true);
                 self.resolve_status_move_inner(
                     b_side,
                     b_slot,
@@ -19346,6 +19347,7 @@ impl Battle {
                     pending_kind,
                     will_act,
                 );
+                self.status_bounced = outer;
                 self.ps_bounced_hit_loop(b_side, b_slot, m, Some(Target { side: actor_side, slot: actor_slot }), before);
                 return;
             }

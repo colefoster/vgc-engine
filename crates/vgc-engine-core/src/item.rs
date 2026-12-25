@@ -2073,10 +2073,13 @@ pub fn try_consume_blunder_policy(battle: &mut Battle, side: SideRef, slot: u8) 
     }
     // +2 Speed self-boost (stat index 4).
     battle.p_item_line("-enditem", side, slot, item_id, "");
-    // hitStepAccuracy's `boost({spe: 2}, pokemon)` runs under the move, so the
-    // line names no item (sim/battle-actions.ts:812).
-    battle.apply_boosts(side, slot, &[(4, 2)], side, slot);
     maybe_on_item_consumed(battle, side, slot, item_id);
+    // hitStepAccuracy's `boost({spe: 2}, pokemon)` runs under the move, so the
+    // line names no item (sim/battle-actions.ts:812). Inside Magic Bounce's TryHit the effect is the ability.
+    if battle.status_bounced {
+        battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::MAGICBOUNCE));
+    }
+    battle.apply_boosts(side, slot, &[(4, 2)], side, slot);
 }
 
 /// Run the White Herb check on a single active mon. If holder has
