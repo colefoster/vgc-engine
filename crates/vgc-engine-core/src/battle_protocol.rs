@@ -714,6 +714,14 @@ impl Battle {
             A::MAGMAARMOR => m.status == Status::Freeze,
             A::THERMALEXCHANGE | A::WATERBUBBLE | A::WATERVEIL => m.status == Status::Burn,
             A::OWNTEMPO => m.volatiles.has(VK::Confusion),
+            // Its own `-end` for the Attract; Taunt's never comes at 0 HP (sim/pokemon.ts removeVolatile).
+            A::OBLIVIOUS => {
+                if m.volatiles.has(VK::Attract) {
+                    pmon!(self, "-activate", side, slot, "|ability: Oblivious");
+                    pmon!(self, "-end", side, slot, "|move: Attract|[from] ability: Oblivious");
+                }
+                self.side(side).active_mon(slot as usize).is_some_and(|m| m.volatiles.has(VK::Taunt))
+            }
             _ => false,
         };
         if fires {
