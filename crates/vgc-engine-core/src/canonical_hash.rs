@@ -504,11 +504,14 @@ fn ranks(stamps: [u8; 4]) -> [u8; 4] {
 
 /// The battle's last move, where somebody can use Copycat, or Metronome to call it.
 fn last_move_any(b: &Battle) -> u16 {
-    let copies = |x: u16| matches!(x, crate::data::move_id::COPYCAT | crate::data::move_id::METRONOME);
-    let possible = [&b.p1, &b.p2].iter().any(|s| {
-        s.team.iter().any(|m| m.moves.iter().any(|&x| copies(x)) || copies(m.borrowed_slot.0))
-    });
-    if possible { b.last_move_any } else { u16::MAX }
+    if in_battle(b, &[crate::data::move_id::COPYCAT]) { b.last_move_any } else { u16::MAX }
+}
+
+/// Whether anybody has one of these moves, or Metronome, which can call them. On either side: what one mon has,
+/// Copycat, Mimic and Transform give another.
+fn in_battle(b: &Battle, moves: &[u16]) -> bool {
+    let has = |x: u16| x == crate::data::move_id::METRONOME || moves.contains(&x);
+    [&b.p1, &b.p2].iter().any(|s| s.team.iter().any(|m| m.moves.iter().any(|&x| has(x)) || has(m.borrowed_slot.0)))
 }
 
 /// What a mon keeps only while it holds a seat, so that one back on the bench is the same mon whatever it
@@ -517,8 +520,9 @@ fn last_move_any(b: &Battle) -> u16 {
 struct Seat {
     /// `ability_order` as a place among the seats, where two hold an ability whose ties it decides.
     ability_order: u8,
-    /// Whether an Illusion is up: Transform fails on it.
-    illusion: bool,
+    /// 1 for an Illusion that is up, on which Transform fails; 2 for one of an Ogerpon or a Terapagos, which
+    /// ends as its holder Terastallizes.
+    illusion: u8,
     /// The Tatsugiri in its mouth, as Order Up asks: its species + 1, then 0x8000 if it is up and on the field.
     commanded_by: u16,
     last_move_id: u16,
@@ -529,12 +533,16 @@ struct Seat {
     ripen_weaken: bool,
     defense_curl: bool,
     added_type: u8,
+    /// The foes that have hit it, on any turn, where somebody can use Metal Burst or Comeuppance: the move's aim, so
+    /// whose Pressure it pays (data/moves.ts metalburst onModifyTarget). By place in the team.
+    foe_hits: [u8; 4],
 }
 
 fn seats(b: &Battle) -> [Seat; 4] {
     use crate::data::ability_id as A;
     let mut out = [Seat::default(); 4];
     let mut stamps = [None; 4];
+    let aims = in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
     for (i, (s, slot)) in [(&b.p1, 0), (&b.p1, 1), (&b.p2, 0), (&b.p2, 1)].into_iter().enumerate() {
         let Some(m) = s.active_mon(slot) else { continue };
         if matches!(crate::ability::current_ability(m), A::LIGHTNINGROD | A::STORMDRAIN | A::DANCER) {
@@ -542,7 +550,7 @@ fn seats(b: &Battle) -> [Seat; 4] {
         }
         out[i] = Seat {
             ability_order: 0,
-            illusion: m.illusion != 255,
+            illusion: s.team.get(m.illusion as usize).map_or(0, |d| 1 + matches!(d.species().num, 1017 | 1024) as u8),
             commanded_by: 0,
             last_move_id: m.last_move_id,
             last_called_move: if m.last_called_move != u16::MAX { m.last_called_move } else { m.last_move_id },
@@ -551,6 +559,7 @@ fn seats(b: &Battle) -> [Seat; 4] {
             ripen_weaken: m.ripen_weaken,
             defense_curl: m.defense_curl,
             added_type: m.added_type,
+            foe_hits: if aims { m.foe_hits } else { [0; 4] },
         };
         if m.commanded {
             if let Some(t) = s.team.get(m.commanded_by as usize) {
@@ -569,9 +578,8 @@ fn seats(b: &Battle) -> [Seat; 4] {
 
 /// A side's order, where something reads it: a Berry's cycle, Illusion's pick, Beat Up's hits.
 fn cycling_order(b: &Battle) -> [[u8; 6]; 2] {
-    let reads = |s: &Side| s.team.iter().any(|m| {
-        m.ability_id == crate::data::ability_id::ILLUSION || m.moves.contains(&crate::data::move_id::BEATUP)
-    });
+    let beat_up = in_battle(b, &[crate::data::move_id::BEATUP]);
+    let reads = |s: &Side| beat_up || s.team.iter().any(|m| m.ability_id == crate::data::ability_id::ILLUSION);
     let order = |i: usize, s: &Side| if b.endless.berry[i] != 0 && b.endless.cycle[i] != 0 || reads(s) { s.ps_order } else { [0; 6] };
     [order(0, &b.p1), order(1, &b.p2)]
 }
@@ -737,7 +745,7 @@ impl Battle {
 /// Bytes one Pokémon writes (see `key_mon`), rounded up to whole 32-byte rows.
 const MON_BLOCK: usize = 224;
 const SIDE_BLOCK: usize = 32;
-const BATTLE_BLOCK: usize = 192;
+const BATTLE_BLOCK: usize = 224;
 
 struct Cursor<'a> {
     b: &'a mut [u8],
@@ -1039,7 +1047,7 @@ fn fast_key(b: &Battle) -> u64 {
     w.u16(last_move_any(b));
     for s in seats(b) {
         w.u8(s.ability_order);
-        w.bool(s.illusion);
+        w.u8(s.illusion);
         w.u16(s.commanded_by);
         w.u16(s.last_move_id);
         w.u16(s.last_called_move);
@@ -1048,6 +1056,7 @@ fn fast_key(b: &Battle) -> u64 {
         w.bool(s.ripen_weaken);
         w.bool(s.defense_curl);
         w.u8(s.added_type);
+        w.bytes(s.foe_hits);
     }
     w.u8(b.terrain as u8);
     w.u8(b.terrain_turns);
@@ -1254,13 +1263,14 @@ mod tests {
         // What shows of a battle: the mons, the hazards and what may be chosen next.
         let look = |b: &Battle| {
             let mons: Vec<_> = [&b.p1, &b.p2].into_iter().flat_map(|s| &s.team).map(|m| {
-                (m.current_hp, m.status as u8, m.boosts, m.item_id, m.species_id, m.ability_id, (m.effective_types(), m.added_type), m.moves)
+                (m.current_hp, m.status as u8, m.boosts, m.item_id, m.species_id, m.ability_id, (m.effective_types(), m.added_type), m.moves, m.pp)
             }).collect();
             let layers = (b.p1.conditions.toxic_spikes_layers, b.p2.conditions.toxic_spikes_layers);
             (mons, layers, b.legal_choices(SideRef::P1, 0), b.legal_choices(SideRef::P2, 0))
         };
         // (name, format, P1's mon, P2's mon, P1 switches, both states, the second state)
         type Case<'a> = (&'a str, Format, [&'a str; 4], [&'a str; 4], bool, Set, Set);
+        let tera = Choice::Terastallize { actor_slot: 0, move_slot: 1, target: None };
         let (one, two) = (Format::Singles, Format::Doubles);
         let snorlax = ["snorlax", "thickfat", "", "splash"];
         let cases: Vec<Case> = vec![
@@ -1295,6 +1305,12 @@ mod tests {
                 |b| (b.p2.team[0].ability_order, b.p2.team[1].ability_order) = (1, 2), |b| b.p2.team[0].ability_order = 3),
             ("illusion", one, ["ditto", "limber", "", "transform"], ["zoroark", "illusion", "", "splash"], false,
                 |b| b.p2.team[0].illusion = 255, |b| b.p2.team[0].illusion = 1),
+            ("illusion of an Ogerpon, Terastallizing", one, ["zoroark", "illusion", "", "splash"], ["ditto", "limber", "", "transform"], false,
+                |b| (b.p1.team[1].species_id, b.p1.team[0].illusion) = (S::OGERPON, 2), |b| b.p1.team[0].illusion = 1),
+            ("foe_hits", two, ["snorlax", "thickfat", "", "metalburst"], snorlax, false, |b| {
+                b.p2.team[1].ability_id = A::PRESSURE;
+                (b.p1.team[0].foe_hit_slot, b.p1.team[0].foe_hits) = (1, [1, 0, 0, 0]);
+            }, |b| (b.p1.team[0].foe_hit_slot, b.p1.team[0].foe_hits) = (2, [4, 0, 0, 0])),
             ("commanded_by", two, ["dondozo", "unaware", "", "orderup"], snorlax, false, |b| {
                 (b.p1.team[1].species_id, b.p1.team[2].species_id) = (S::TATSUGIRI, S::TATSUGIRISTRETCHY);
                 (b.p1.team[0].commanded, b.p1.team[0].commanded_by) = (true, 1);
@@ -1328,7 +1344,7 @@ mod tests {
                 }
                 assert_survives_a_reload(&y);
                 for b in [&mut x, &mut y] {
-                    let mut p1 = vec![if switches { switch } else { go(0) }];
+                    let mut p1 = vec![if switches { switch } else if name.ends_with("Terastallizing") { tera } else { go(0) }];
                     let mut p2 = vec![foe(0)];
                     if doubles {
                         p1.push(Choice::Move { actor_slot: 1, move_slot: 1, target: None });
@@ -1359,11 +1375,11 @@ mod tests {
         "set_species_id",
         // Reset as a turn begins, before anything reads them.
         "stats_raised_this_turn", "stats_lowered_this_turn", "last_foe_damage", "hurt_this_turn",
-        "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
+        "last_attacker", "last_attacker_category", "last_damage_taken", "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
         // The same but for a battle's first turn, when `consumed_item` tells.
         "used_item_this_turn",
-        // Read only by a Metal Burst or Comeuppance hit this turn, and that hit is then its last entry.
-        "foe_hit_slot", "foe_hits",
+        // The slot of `foe_hits`' last entry.
+        "foe_hit_slot",
         // Moved to `move_last_turn_result` as a turn ends; replacements read neither.
         "move_this_turn_result",
         // Written by each use of the one move that reads them.
@@ -1385,7 +1401,7 @@ mod tests {
         // One hit's, move's or action's own.
         "zero_hit_this_move", "eject_cancel_self_switch", "move_sub_absorbed", "sub_recoil_done", "disguise_hit_this_move",
         "status_sure_hit", "status_acc_boost", "status_acc_pair", "status_pending_kind", "called_ran", "status_hit_failed",
-        "last_hit_crit", "charge_end_after_yield", "boost_changes", "curse_called_at_self", "pursuit_intercepting",
+        "last_hit_crit", "charge_end_after_yield", "boost_changes", "curse_called_at_self", "pursuit_intercepting", "pending_queue_reorder",
         "hp_before_action", "copy_volatiles_next_switch", "shed_tail_next_switch", "ally_switch_pending", "late_rises", "gift_due",
         // Spent by the Update or the switches that end the action.
         "fling_pending", "force_switch_flags", "eject_pack_due", "ability_restamped", "hazards_pending", "run_switch_waiting", "tera_shifted",
@@ -1418,6 +1434,8 @@ mod tests {
         "ps_move_used", "ps_commit_moves", "ps_commit_megas", "ps_commit_teras", "ps_drawn_aim",
     ];
     const NOT_KEYED_CONDITIONS: &[&str] = &[
+        // Reset as a turn ends.
+        "crafty_shield_this_turn", "mat_block_this_turn", "quick_guard_this_turn", "wide_guard_this_turn", "round_used_this_turn",
         // Only the order Showdown shuffles tied residual handlers from.
         "res_order", "pledge_order",
         // Set for every mon that has gone down by the time replacements are asked for; a switch-in clears it.
@@ -1434,6 +1452,8 @@ mod tests {
     fn fast_key_classifies_every_serialized_field() {
         const SOURCE: &str = include_str!("canonical_hash.rs");
         let views = &SOURCE[SOURCE.find("struct CanonicalPokemonView").unwrap()..SOURCE.find("// ---- Fast key").unwrap()];
+        // The code alone: a comment that names a field doesn't key it.
+        let views: String = views.lines().map(|l| l.split("//").next().unwrap()).collect::<Vec<_>>().join("\n");
         let keyed = |k: &str| {
             views.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == k)
         };
