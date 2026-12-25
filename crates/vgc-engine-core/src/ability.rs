@@ -141,9 +141,11 @@ pub(crate) fn has_rock_head(mon: &crate::pokemon::Pokemon) -> bool {
 /// change — the Trace user, Mummy/Lingering Aroma's attacker, both sides
 /// of Wandering Spirit's swap, and Imposter's caster.
 ///
+/// Magic Room switches it off for all of these (sim/pokemon.ts ignoringItem); Klutz doesn't.
+///
 /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Ability_Shield>.
 pub(crate) fn has_ability_shield(mon: &crate::pokemon::Pokemon) -> bool {
-    mon.item_id == data::item_id::ABILITYSHIELD
+    mon.effective_item_id() == data::item_id::ABILITYSHIELD
 }
 
 /// Returns true if `mon` cannot have its stats lowered by an OPPOSING

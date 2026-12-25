@@ -8828,6 +8828,8 @@ self.trigger_emergency_exits();
                         }
                     }
                 }
+                // An Ability Shield works against the gas again.
+                crate::ability::recompute_neutralizing_gas(self);
             }
         }
     }
@@ -28976,6 +28978,7 @@ self.trigger_emergency_exits();
                     }
                 }
             }
+            crate::ability::recompute_neutralizing_gas(self);
         }
         self.eot_order28();
         if self.eot_decided() { break 'res; }
@@ -32281,6 +32284,8 @@ self.trigger_emergency_exits();
                         }
                     }
                 }
+                // An Ability Shield stops, or starts again, to hold off the gas.
+                crate::ability::recompute_neutralizing_gas(self);
             }
             data::move_id::WONDERROOM => {
                 if self.plog() {
