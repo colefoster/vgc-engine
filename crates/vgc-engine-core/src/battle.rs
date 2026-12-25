@@ -527,6 +527,9 @@ pub struct Battle {
     /// The move's user still stood at the hit loop's resolveFaints ([`Battle::note_user_up`]).
     #[serde(skip)]
     pub(crate) user_up_after_loop: bool,
+    /// The target runMove's getTarget named for the move running (sim/battle-actions.ts).
+    #[serde(skip)]
+    run_move_target: Option<Target>,
     /// The replacements between turns are coming in.
     #[serde(skip)]
     pub(crate) between_turns: bool,
@@ -1563,6 +1566,7 @@ impl Battle {
             herbs_wait: false,
             innards_late: [0; 4],
             user_up_after_loop: false,
+            run_move_target: None,
             enigma_status_before: None,
             between_turns: false,
             move_stopped: false,
@@ -5247,6 +5251,7 @@ self.trigger_emergency_exits();
         self.grass_before_protean = None;
         self.curse_called_at_self = false;
         self.user_up_after_loop = false;
+        self.run_move_target = None;
         self.move_sheer_force = false;
         self.hit_shelled = false;
         self.move_stopped = false;
@@ -6129,6 +6134,9 @@ self.trigger_emergency_exits();
     /// recoil knocked it out (not `fainted` until runAction).
     #[cfg(feature = "ps-rng")]
     fn ps_after_move_ties(&mut self, user_side: SideRef, user_slot: u8) {
+        if self.after_move_unheard() {
+            return;
+        }
         let mut h = [(0i64, 0i64); 8];
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
@@ -12828,6 +12836,9 @@ self.trigger_emergency_exits();
             };
             if let Some(l) = self.protocol.log_mut() {
                 l.ps_target_pick = pick.map(|t| (t.side, t.slot));
+            }
+            if !called {
+                self.run_move_target = pick.or(target);
             }
             // runMove hands getTarget's pick to useMove (sim/battle-actions.ts:209):
             // a randomNormal move (Struggle, Outrage ...), or a single-target
@@ -30919,7 +30930,22 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// runMove's runEvent('AfterMove') finds nobody's handlers once both the user and
+    /// its target have fainted (sim/battle.ts findEventHandlers `target.isActive ||
+    /// source?.isActive`).
+    fn after_move_unheard(&self) -> bool {
+        let down = |s: SideRef, sl: u8| !self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive());
+        !self.user_up_after_loop
+            && self.after_move_user.is_some_and(|(s, sl, _)| down(s, sl))
+            && self.run_move_target.is_some_and(|t| down(t.side, t.slot))
+    }
+
     fn white_herb_after_move(&mut self) {
+        if self.after_move_unheard() {
+            self.move_stopped = false;
+            self.white_herb_move_defer = false;
+            return;
+        }
         if std::mem::take(&mut self.move_stopped) {
             self.white_herb_move_defer = false;
             return;
