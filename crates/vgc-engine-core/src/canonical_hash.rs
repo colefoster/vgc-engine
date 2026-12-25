@@ -522,6 +522,7 @@ struct Seat {
     /// The Tatsugiri in its mouth, as Order Up asks: its species + 1, then 0x8000 if it is up and on the field.
     commanded_by: u16,
     last_move_id: u16,
+    /// Conversion 2's reading: a called or copied move, else `last_move_id`.
     last_called_move: u16,
     foe_boosts_pending: [i8; 7],
     foe_boosts_herb: bool,
@@ -544,7 +545,7 @@ fn seats(b: &Battle) -> [Seat; 4] {
             illusion: m.illusion != 255,
             commanded_by: 0,
             last_move_id: m.last_move_id,
-            last_called_move: m.last_called_move,
+            last_called_move: if m.last_called_move != u16::MAX { m.last_called_move } else { m.last_move_id },
             foe_boosts_pending: m.foe_boosts_pending,
             foe_boosts_herb: m.foe_boosts_herb,
             ripen_weaken: m.ripen_weaken,
