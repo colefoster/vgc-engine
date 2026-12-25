@@ -794,7 +794,8 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
         // boost() does nothing once no foe is left (sim/battle.ts boost).
         use data::ability_id as A;
         let foes = s.opposing();
-        if matches!(ab, A::INTREPIDSWORD | A::DAUNTLESSSHIELD | A::DOWNLOAD | A::SPECIALORDER)
+        if matches!(ab, A::INTREPIDSWORD | A::DAUNTLESSSHIELD | A::DOWNLOAD | A::SPECIALORDER | A::WINDRIDER
+            | A::EMBODYASPECTTEAL | A::EMBODYASPECTWELLSPRING | A::EMBODYASPECTHEARTHFLAME | A::EMBODYASPECTCORNERSTONE)
             && queued >> (foes as u8 * 2) & 3 == 0
             && battle.side(foes).is_defeated()
         {
