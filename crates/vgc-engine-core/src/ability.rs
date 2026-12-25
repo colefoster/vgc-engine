@@ -2113,6 +2113,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             };
             battle.ps_damage_event_with(rng, (foe, fs));
             if magic_guard {
+                // magicguard onDamage names the ability it stops (data/abilities.ts).
+                pmon!(battle, "-activate", side, slot, "|ability: Bad Dreams");
                 continue;
             }
             if let Some(m) = battle.side_mut(foe).active_mon_mut(fs as usize) {
