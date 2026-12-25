@@ -3787,6 +3787,8 @@ fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, targe
 /// A user its own recoil took down after that still counts (sim/battle.ts faintMessages).
 pub(crate) fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
     battle.side(side.opposing()).team.iter().all(|m| !m.is_alive())
+        // One behind in the faint queue isn't counted out yet.
+        && battle.faints_to_come >> (side.opposing() as u8 * 2) & 3 == 0
         && !(battle.user_up_after_loop && battle.after_move_user.is_some_and(|u| u.0 != side))
 }
 

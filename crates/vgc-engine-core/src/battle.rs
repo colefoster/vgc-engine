@@ -3125,6 +3125,14 @@ impl Battle {
                     continue;
                 }
                 self.side_mut(side).conditions.faint_handled |= bit;
+                // The ones after it still count: boost() asks foePokemonLeft (sim/battle.ts boost).
+                self.faints_to_come = 0;
+                for (s, sl) in [(SideRef::P1, 0u8), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
+                    let Some(b) = self.side(s).active.get(sl as usize).and_then(|&i| 1u8.checked_shl(i as u32)) else { continue };
+                    if self.side(s).conditions.faint_handled & b == 0 && self.side(s).active_mon(sl as usize).is_some_and(|m| !m.is_alive()) {
+                        self.faints_to_come |= 1 << (s as u8 * 2 + sl);
+                    }
+                }
                 let mark = self.p_faint_event_mark();
                 // soulheart onAnyFaint (data/abilities.ts): every holder on the field.
                 // A win the same faints brought is already in the log; the lines go before it.
@@ -3178,6 +3186,7 @@ impl Battle {
                 if let Some(l) = self.protocol.log_mut() {
                     l.past_end = past_end;
                 }
+                self.faints_to_come = 0;
             }
         }
     }
