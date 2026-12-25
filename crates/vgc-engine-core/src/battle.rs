@@ -33973,7 +33973,11 @@ self.trigger_emergency_exits();
                 if !can_switch {
                     return;
                 }
-                self.healing_wish[actor_side as usize][(actor_slot as usize).min(1)] = true;
+                // A wish still waiting in the slot: addSlotCondition is false, so the user
+                // faints but the hit loop breaks ahead of its Update (sim/side.ts:468).
+                if std::mem::replace(&mut self.healing_wish[actor_side as usize][(actor_slot as usize).min(1)], true) {
+                    self.ps_status_failed();
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = 0;
                     a.fainted = true;
@@ -33987,7 +33991,9 @@ self.trigger_emergency_exits();
                 if !can_switch {
                     return;
                 }
-                self.lunar_dance[actor_side as usize][(actor_slot as usize).min(1)] = true;
+                if std::mem::replace(&mut self.lunar_dance[actor_side as usize][(actor_slot as usize).min(1)], true) {
+                    self.ps_status_failed();
+                }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = 0;
                     a.fainted = true;
