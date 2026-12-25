@@ -89,6 +89,8 @@
             TeamBuilder::from_json(p2).unwrap(),
         );
         b.decision_phases = true;
+        // A replacement needs a turn behind it: before turn 1 nextTurn clears nothing.
+        b.turn = 1;
         b.p1.team[0].current_hp = 0;
         b.p1.team[0].fainted = true;
         b.step(
