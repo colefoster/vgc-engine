@@ -15238,7 +15238,7 @@ self.trigger_emergency_exits();
             // Scorching Sands is no Ground move (data/moves.ts electrify).
             // A Ground Tera user's Tera Blast is a Ground move too (data/moves.ts
             // terablast onModifyType).
-            let ground_move = (m.type_ == 8 || matches!(move_id, data::move_id::TERABLAST | data::move_id::JUDGMENT))
+            let ground_move = (m.type_ == 8 || matches!(move_id, data::move_id::TERABLAST | data::move_id::JUDGMENT | data::move_id::REVELATIONDANCE))
                 && crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
                     weather: self.effective_weather(),
                     terrain: self.terrain,
