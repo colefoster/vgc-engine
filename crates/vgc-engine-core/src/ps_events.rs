@@ -149,10 +149,17 @@ impl Battle {
         let (ts, tslot) = (target.0, target.1 as usize);
         let n_active = self.format().active_count().min(2);
         self.ps_mon_handlers(ev, PsPrefix::On, ts, tslot, &mut h, hit_step);
-        // alliesAndSelf / foes: the living actives (sim/side.ts allies).
+        // alliesAndSelf / foes: the living actives (sim/side.ts allies). A secondary comes after
+        // every target's damage: one the spread move still has to fell here is down by then
+        // (sim/battle-actions.ts spreadMoveHit).
+        let after_damage = matches!(ev, PsEvent::SetStatus | PsEvent::AfterSetStatus | PsEvent::TryAddVolatile | PsEvent::TryBoost | PsEvent::AfterBoost);
         for (side, pre) in [(ts, PsPrefix::Ally), (ts.opposing(), PsPrefix::Foe)] {
             for slot in 0..n_active {
-                let downed = hit_step && self.downed_by_spread(side, slot as u8);
+                let felled = self.downed_by_spread(side, slot as u8);
+                if felled && after_damage {
+                    continue;
+                }
+                let downed = hit_step && felled;
                 if self.side(side).active_mon(slot).is_some_and(|m| m.current_hp > 0 || downed) {
                     self.ps_mon_handlers(ev, pre, side, slot, &mut h, hit_step);
                     self.ps_mon_handlers(ev, PsPrefix::Any, side, slot, &mut h, hit_step);
