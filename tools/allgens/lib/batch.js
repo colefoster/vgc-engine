@@ -1,4 +1,5 @@
-// Runs a batch on N processes and writes <dir>/results.jsonl, summary.json, coverage.json and misses/.
+// Runs a batch on N processes and writes <dir>/results.jsonl, summary.json, coverage.json and misses/. With options.seal, a
+// final's salt, the results and misses are sealed and the summary leaves the causes out.
 'use strict';
 const { fork } = require('child_process');
 const fs = require('fs');
@@ -6,6 +7,7 @@ const path = require('path');
 const { loadPool } = require('./pool.js');
 const { loadRow } = require('./rows.js');
 const { PIN } = require('./ps.js');
+const { seal, unseal } = require('./seal.js');
 
 const add = (into, from) => {
 	for (const [k, v] of Object.entries(from)) {
@@ -19,10 +21,11 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 	const pool = loadPool(loadRow(row)); // built once, before the workers want it
 	fs.rmSync(dir, { recursive: true, force: true });
 	fs.mkdirSync(path.join(dir, 'misses'), { recursive: true });
-	const results = fs.createWriteStream(path.join(dir, 'results.jsonl'));
+	const lines = [];
 	const total = { games: 0, identical: 0, showdownCrashes: 0, toolErrors: 0, turns: 0, writes: 0, refused: 0, crash: 0, timeout: 0 };
 	const buckets = {};
 	const coverage = {};
+	const files = {}; // how often each line of Showdown ran, with options.lines
 	const started = Date.now();
 	const reported = new Set();
 	let next = from;
@@ -35,7 +38,7 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 			reject(e);
 		};
 		for (let j = 0; j < jobs; j++) {
-			const w = fork(path.join(__dirname, 'worker.js'), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
+			const w = fork(path.join(__dirname, 'worker.js'), { stdio: ['ignore', 'inherit', 'inherit', 'ipc'], env: { ...process.env, ALLGENS_LINES: options.lines ? '1' : '' } });
 			workers.push(w);
 			if (onWorker) onWorker(w, dir);
 			w.on('message', m => {
@@ -43,13 +46,19 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 					const games = [];
 					while (games.length < 10 && next < from + count) games.push(next++);
 					if (games.length) w.send({ games });
+					else if (options.lines) w.send({ end: true });
 					else w.disconnect();
+					return;
+				}
+				if (m.lines) {
+					require('./lines.js').addLines(files, m.lines);
+					w.disconnect();
 					return;
 				}
 				const { rec } = m;
 				if (reported.has(rec.n) || !(rec.n >= from && rec.n < from + count)) return fail(new Error(`game ${rec.n} was reported twice or never asked for`));
 				reported.add(rec.n);
-				results.write(`${JSON.stringify(rec)}\n`);
+				lines.push(JSON.stringify(rec));
 				if (m.coverage) add(coverage, m.coverage);
 				// Every game asked for counts. What isn't shown to be identical is a miss, whoever is to blame.
 				total.games++;
@@ -74,13 +83,15 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 					const seconds = (Date.now() - started) / 1000;
 					const summary = {
 						row, prefix, from, count, ...total, seconds: +seconds.toFixed(1), jobs, gamesPerSecond: +(count / seconds).toFixed(1),
-						showdown: PIN, pool: pool.sha, options, buckets: Object.fromEntries(Object.entries(buckets).sort((a, b) => b[1] - a[1])),
+						showdown: PIN, pool: pool.sha, options: { ...options, seal: undefined }, buckets: options.seal ? undefined : Object.fromEntries(Object.entries(buckets).sort((a, b) => b[1] - a[1])),
 					};
-					results.end(() => {
-						fs.writeFileSync(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 1)}\n`);
-						fs.writeFileSync(path.join(dir, 'coverage.json'), `${JSON.stringify(coverage)}\n`);
-						resolve(summary);
-					});
+					const text = `${lines.join('\n')}\n`;
+					if (options.seal) fs.writeFileSync(path.join(dir, 'results.sealed'), seal(text, options.seal));
+					else fs.writeFileSync(path.join(dir, 'results.jsonl'), text);
+					fs.writeFileSync(path.join(dir, 'summary.json'), `${JSON.stringify(summary, null, 1)}\n`);
+					if (options.lines) fs.writeFileSync(path.join(dir, 'lines.json'), JSON.stringify(files));
+					fs.writeFileSync(path.join(dir, 'coverage.json'), `${JSON.stringify(coverage)}\n`);
+					resolve(summary);
 				}
 			});
 			w.send({ rowId: row, prefix, command, dir, options });
@@ -88,4 +99,30 @@ function runGames({ row, prefix, from, count, command, dir, jobs, options = {}, 
 	});
 }
 
-module.exports = { runGames };
+/** Every game's record. A sealed batch needs its salt; whoever reads the causes marks the batch read first. */
+function readResults(dir, salt) {
+	const text = salt ? unseal(fs.readFileSync(path.join(dir, 'results.sealed')), salt).toString() : fs.readFileSync(path.join(dir, 'results.jsonl'), 'utf8');
+	return text.split('\n').filter(Boolean).map(JSON.parse);
+}
+
+/**
+ * A final is scored against an untouched Showdown. Then its games are played again with the handler recorder, for coverage.
+ * That can't change the score: a game that fails or comes out differently the second time is only left out of the coverage
+ * and counted in coverageErrors.
+ */
+async function runFinal(game, salt) {
+	const summary = await runGames({ ...game, options: { ...game.options, seal: salt } });
+	const again = `${game.dir}-coverage`;
+	const second = await runGames({ ...game, dir: again, options: { ...game.options, handlers: true, lines: true, coverageOnly: true, seal: salt } }).catch(e => ({ error: e.message }));
+	summary.coverageErrors = game.count;
+	if (!second.error) {
+		const shas = new Map(readResults(game.dir, salt).map(r => [r.n, r.sha]));
+		summary.coverageErrors = readResults(again, salt).filter(r => !r.sha || r.sha !== shas.get(r.n)).length;
+		for (const f of ['coverage.json', 'lines.json']) fs.copyFileSync(path.join(again, f), path.join(game.dir, f));
+	}
+	fs.rmSync(again, { recursive: true, force: true });
+	fs.writeFileSync(path.join(game.dir, 'summary.json'), `${JSON.stringify(summary, null, 1)}\n`);
+	return summary;
+}
+
+module.exports = { readResults, runFinal, runGames };

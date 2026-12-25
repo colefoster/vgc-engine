@@ -4,6 +4,31 @@
 them and calls them. Data, priorities and orders are generated from Showdown for every generation. What is left by hand is
 one Rust function for each distinct handler *source text*. Generations and effects that share a source share the function.
 
+## Interface changes (newest first)
+
+- **2026-12-24, moves T to Z.** Shared helpers in `handlers/util.rs`: `try_take` (`takeItem` where refused and no item differ), `guarded` (Wide
+  and Quick Guard's line), and `persistent_duration`. The pledge helpers are in `moves/f.rs`. `t::swap_items(b, a, name)` is Trick and
+  Switcheroo. All three pledges are done, in `f.rs`, `g.rs` and `w.rs`.
+- `b.m(m).self_chance` is `move.self.chance` and `b.m(m).off_stat` is `move.overrideOffensiveStat`: change those, not the move's data.
+- `b.run_immunity_to(p, type)` is `runImmunity(type)`. A queued action's `source_effect` now reaches `run_move` as its source.
+- `cargo test --test engine_ids` checks the ids Showdown's engine code names. After a new Showdown pin: `engine-ids.cjs --write`.
+- **2026-12-24, Core stage 2.** Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, forme changes, Parental Bond, Dragon Darts,
+  Illusion and the scripts of gens 1-3 are in. In `formes.rs`:
+  - `b.forme_change(p, species, source, permanent, message)`; `Fx::NONE` as source means `this.effect`. `b.species(p)` is `pokemon.species`,
+    `b.base_base(p)` the id of `species.baseSpecies`. `run_forme` is gone.
+  - `b.undynamaxed_hp(p)`, `b.is_sky_dropped(p)`, `b.z_move(..)`, `b.max_move(..)`, `b.run_z_power(..)`.
+  - `b.p(p).last_move` is the Max Move's id after one; `last_move_base` is `lastMove.baseMove`, `last_move_z` is `lastMove.isZ`.
+  - `b.m(m).z_or_max` is `isZOrMaxPowered`; `mp::IS_Z` and `mp::IS_MAX` say what the move itself is.
+- `b.move_used(p, m, loc)` takes the active move's number, not a move id. `b.no_longer_smart(m)` ends `smartTarget`.
+- `b.bypasses(fx, attacker, defender, block_status)` is `checkMoveBypassesProtect` with its last argument; `bypasses_protect` passes `true`.
+- `b.weather_of(p)` is `pokemon.effectiveWeather()` (Utility Umbrella). Terrains are in `handlers/conditions/terrain.rs`.
+- `ReqMove.tg` is an `Option`; `choose_move` takes the chosen move with its extra word (`mega`, `zmove`, `dynamax`).
+- `b.queue[i]` replaces `b.queue.v[i]`; `b.queue.clear()` empties it.
+- `ModifySecondaries`: the list is `b.secs`. Change it there (`b.secs.retain(..)`) and return `Val::S`; there is no `Val::S(list)` any more.
+- `b.slot_name(p, id)` is `moveSlot.move`, which has the type of a Hidden Power that Transform copied. Forewarn and Anticipation look moves up by it.
+- After you write `item`, `ability`, `status` or `base_species` directly, call `b.touch_poke(p)`. Debug builds stop with "stale event masks" if you forget.
+- `tests/gate` holds whole games from the wide pool, input log included. `--todo` marks a handler that still stops the game somewhere as `PARTIAL`.
+
 ## The loop
 
 ```sh
@@ -93,14 +118,12 @@ the game would go on and be wrong.
 - **Active moves live in 8 slots.** A move being run is held, any other is reused. The number you hold names one use of a slot. Reading it after the slot
   was used again, or reading `NOMV`, panics. Call `b.hold(m)` to keep a move across `use_move`, and put `b.held` back.
 - **No allocation.** Build strings only inside `add!`, or after checking `b.log.is_some()`.
-- **Requests, choices and formes** are core work. Not there yet: Mega Evolution, Primal Reversion, Ultra Burst, Z-Moves, Dynamax, `formeChange`,
-  Parental Bond's second hit, Dragon Darts, and the scripts of gens 1-3 (`gens/genN.rs`: name your function in that generation's table).
+- **Requests, choices and formes** are core work: send a request or a small patch with a failing game.
 
 ## When something is missing
 
 The game ends with an error that the scorer's triage counts by name:
 `gen 6 not ported: ability:drizzle.onStart (9940e3c1)`. A full buffer says `overflow: ...` in the same way. `commit_choices` returns the same error.
-These do *not* stop the game, and show as differences instead: the scripts of gens 1-3, and requests that lack `canMegaEvo`, `canZMove` or `canDynamax`.
 
 ## Testing one handler
 
@@ -115,17 +138,18 @@ These do *not* stop the game, and show as differences instead: the scripts of ge
 
 | Buffer | Most seen | Limit |
 |---|---|---|
-| volatiles on one Pokemon | 5 | 16 |
-| Pokemon with volatiles at once | 4 | 6 |
-| conditions on one side | 3 | 16 |
-| conditions on one slot | 2 | 5 (all that exist) |
+| volatiles on one Pokemon | 5 | 17 in a legal game (`limits.cjs`); all Pokemon share 160 |
+| conditions on one side | 3 | 24 (22 exist; 17 in a legal game) |
+| conditions on one slot | 2 | 6 (all that exist) |
 | field conditions | 3 | 9 (all that exist) |
-| action queue | 11 | 16 |
-| handlers of one event | 4 | 48 |
-| handlers of one field event | 14 | 96 |
-| moves in use at once | 4 | 8 |
-| secondaries of one move | 2 | 5 |
+| action queue | 11 | 16 (at most 14: `beforeTurn`, `residual`, and for each of four Pokemon a move, its callback and a forme change) |
+| handlers of one event | 4 | 48 (at most 45) |
+| handlers of one field event | 14 | 255 (the 160 volatiles and at most 95 others) |
+| moves in use at once | 4 | 8 (at most 5 held: `ACTIVE_MOVES`) |
+| secondaries of one move | 2 | 5 (at most 4: two of its own, one from an item, one from an ability) |
 | choices of one side | 6 (Team Preview) | 6 |
-| attackers of one Pokemon | 7 | 12 |
+| attackers of one Pokemon | 7 | 22 (two for each of the 11 others) |
+
+The counts of all that exist, and the lists of lasting and timed volatiles behind the 160: `node tools/event-core/limit-counts.cjs --kinds`.
 
 Random games are not a proof. Going over a limit ends the game with an `overflow` error, so the scorer would show it.

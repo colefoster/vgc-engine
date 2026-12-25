@@ -7,12 +7,7 @@ use vgc_engine_event::stream::BattleStream;
 /// The answer as `gate.cjs` hashes it.
 fn text(messages: &[String]) -> String {
     let all = messages.join("\n\n");
-    let line = |l| match str::find(l, ",\"inputLog\":[") {
-        Some(i) => &l[..i],
-        None if l.starts_with("|t:|") => "|t:|",
-        None => l,
-    };
-    all.trim_end_matches('\n').split('\n').map(line).collect::<Vec<&str>>().join("\n")
+    all.trim_end_matches('\n').split('\n').map(|l| if l.starts_with("|t:|") { "|t:|" } else { l }).collect::<Vec<&str>>().join("\n")
 }
 fn fnv(s: &str) -> u32 {
     s.bytes().fold(0x811c_9dc5, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193))
@@ -43,7 +38,7 @@ fn recorded_games() {
             }
         }
     }
-    assert!(files >= 18 && writes > 900, "only {files} files, {writes} writes");
+    assert!(files >= 14 && writes > 5000, "only {files} files, {writes} writes");
     assert!(
         failures.is_empty(),
         "{} games differ. Showdown's side: node tools/event-core/gate.cjs --show 'ROW|KIND|N'\n\n{}",

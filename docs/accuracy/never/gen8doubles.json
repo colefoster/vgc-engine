@@ -1,0 +1,22 @@
+{
+ "uniform": {
+  "batch": "gen8doubles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Shadow Force, Lunar Dance, Frenzy Plant, Hold Hands, Shell Side Arm, Dragon Hammer, Shadow Bone, Lovely Kiss, Storm Throw, Sparkling Aria, Conversion, Magnetic Flux, Psystrike, Triple Kick, Milk Drink, Mist Ball, Precipice Blades, V-create, Attack Order, Defend Order, Spacial Rend, Searing Shot, Glaciate, Night Daze, Water Shuriken, Snap Trap, Fiery Dance, Freeze Shock, Electrify, Flying Press, Forest's Curse, Horn Leech, Geomancy, Core Enforcer, Land's Wrath, Thousand Waves, Diamond Storm, Steam Eruption, Spirit Shackle, Accelerock, Baneful Bunker, Trop Kick, Floral Healing, Shore Up, Shell Trap, Anchor Shot, Clanging Scales, Clangorous Soul, Moongeist Beam, Fleur Cannon, Spectral Thief, Mind Blown, Plasma Fists, Double Iron Bash, Court Change, Pyro Ball, Snipe Shot, Stuff Cheeks, Apple Acid, Overdrive, Magic Powder, Obstruct, Meteor Assault, No Retreat, Dynamax Cannon, Wicked Blow, Surging Strikes, Glacial Lance, Astral Barrage",
+  "abilities": "Steadfast, Run Away, Illuminate, Immunity, Suction Cups, Minus, Honey Gather, Flare Boost, Motor Drive, Magician, Triage, Ball Fetch, Steam Engine, Ripen, Punk Rock, Tangled Feet",
+  "items": "Deep Sea Scale, Shock Drive, TR23, TR27, TR46, TR48, TR53, TR57, TR64, TR75, TR76, TR91, Chipped Pot, Coba Berry, Lure Ball, Lustrous Orb, Oval Stone, Timer Ball",
+  "formes": "Zacian-Crowned, Zamazenta-Crowned, Kingler-Gmax, Lapras-Gmax, Eevee-Gmax, Garbodor-Gmax, Rillaboom-Gmax, Corviknight-Gmax, Orbeetle-Gmax, Coalossal-Gmax, Flapple-Gmax, Cramorant-Gulping, Hatterene-Gmax, Grimmsnarl-Gmax, Copperajah-Gmax, Duraludon-Gmax, Urshifu-Gmax",
+  "maxMoves": "G-Max Befuddle, G-Max Cuddle, G-Max Depletion, G-Max Drum Solo, G-Max Foam Burst, G-Max Gravitas, G-Max Malodor, G-Max One Blow, G-Max Rapid Flow, G-Max Replenish, G-Max Resonance, G-Max Smite, G-Max Snooze, G-Max Steelsurge, G-Max Stonesurge, G-Max Tartness, G-Max Terror, G-Max Volcalith, G-Max Wildfire, G-Max Wind Rage"
+ },
+ "mechanics": {
+  "batch": "gen8doubles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Hold Hands, Kinesis, Belch, Shell Side Arm, Strange Steam, Lovely Kiss, Conversion 2, Thunderous Kick, Fiery Wrath, Milk Drink, Sacred Fire, Aeroblast, Mist Ball, Precipice Blades, Dragon Ascent, Doom Desire, Defend Order, Magma Storm, Searing Shot, Blue Flare, Mat Block, Night Daze, Water Shuriken, Head Charge, Techno Blast, Topsy-Turvy, Parabolic Charge, Thousand Waves, Trop Kick, Instruct, Shore Up, Shell Trap, Clanging Scales, Clangorous Soul, Prismatic Laser, Spectral Thief, Mind Blown, Plasma Fists, Drum Beating, Court Change, Pyro Ball, Stuff Cheeks, Jaw Lock, Tar Shot, Grav Apple, Apple Acid, Overdrive, Octolock, Magic Powder, Obstruct, Meteor Assault, Jungle Healing, Glacial Lance",
+  "abilities": "Limber, Liquid Ooze, Skill Link, Natural Cure, Illuminate, Immunity, Honey Gather, Flare Boost, Magician, Queenly Majesty, Ball Fetch, Steam Engine, Tangled Feet",
+  "items": "Berry Sweet, Dragon Scale, Magmarizer, Star Sweet, TR04, TR08, TR24, TR28, TR47, TR57, Binding Band, Chipped Pot, Dream Ball, Heal Ball, Level Ball, Luxury Ball, Net Ball, Reaper Cloth, Sport Ball",
+  "formes": "Blastoise-Gmax, Butterfree-Gmax, Machamp-Gmax, Eevee-Gmax, Snorlax-Gmax, Corviknight-Gmax, Appletun-Gmax, Sandaconda-Gmax, Toxtricity-Gmax, Hatterene-Gmax, Copperajah-Gmax, Urshifu-Gmax",
+  "maxMoves": "G-Max Befuddle, G-Max Cannonade, G-Max Chi Strike, G-Max Cuddle, G-Max Drum Solo, G-Max Fireball, G-Max One Blow, G-Max Rapid Flow, G-Max Replenish, G-Max Resonance, G-Max Sandblast, G-Max Smite, G-Max Snooze, G-Max Steelsurge, G-Max Stun Shock, G-Max Sweetness, G-Max Terror, G-Max Vine Lash, G-Max Volcalith, G-Max Volt Crash, G-Max Wind Rage"
+ }
+}

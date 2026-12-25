@@ -39,6 +39,8 @@ pub enum Kind {
     Rule = 6,
     /// A move's `self` or secondary object: an effect with no id, name or type.
     Anon = 7,
+    /// `dex.conditions.get(move.name)` of a move that defines no condition: only a name, the move's id.
+    Named = 8,
 }
 
 impl Eff {
@@ -62,6 +64,18 @@ impl Eff {
     pub const fn ru(id: u16) -> Eff {
         Eff(6 << 12 | id)
     }
+    /// What Synchronize passes as the effect from gen 5 on: `{status, id: 'synchronize'}`, without a name or a type.
+    pub const fn synchronize(status: u16) -> Eff {
+        Eff(7 << 12 | status)
+    }
+    /// `dex.conditions.get(move.name)` of a move without a condition: what crash damage and Flame Burst's name as their effect.
+    pub const fn named(id: u16) -> Eff {
+        Eff(8 << 12 | id)
+    }
+    /// The `status` of [`Eff::synchronize`]; 0 for any other effect.
+    pub fn synchronized(self) -> u16 {
+        if self.kind() == Kind::Anon { self.id() } else { 0 }
+    }
     #[inline(always)]
     pub fn id(self) -> u16 {
         self.0 & 0xFFF
@@ -76,6 +90,7 @@ impl Eff {
             5 => Kind::Species,
             6 => Kind::Rule,
             7 => Kind::Anon,
+            8 => Kind::Named,
             _ => Kind::None,
         }
     }
@@ -86,13 +101,13 @@ impl Eff {
     /// Showdown's `effect.id`.
     pub fn slug(self) -> &'static str {
         let t: &[&'static str] = match self.kind() {
-            Kind::Move => &mv::NAMES,
+            Kind::Move | Kind::Named => &mv::NAMES,
             Kind::Ability => &ab::NAMES,
             Kind::Item => &it::NAMES,
             Kind::Cond => &cn::NAMES,
             Kind::Species => &sp::NAMES,
             Kind::Rule => &ru::NAMES,
-            _ => return "",
+            _ => return if self.synchronized() != 0 { "synchronize" } else { "" },
         };
         t[self.id() as usize]
     }
@@ -232,6 +247,15 @@ impl Types {
     pub fn has(&self, x: u8) -> bool {
         self.list().contains(&x)
     }
+    /// For a state's numbers (Roost's `typeWas`).
+    pub fn to_d(&self) -> [i16; 4] {
+        std::array::from_fn(|i| self.list().get(i).map_or(-1, |&t| t as i16))
+    }
+    pub fn from_d(d: [i16; 4]) -> Types {
+        let mut t = Types::default();
+        d.iter().filter(|&&x| x >= 0).for_each(|&x| t.push(x as u8));
+        t
+    }
     /// `types.join('/')`.
     pub fn join(&self) -> String {
         self.list().iter().map(|&t| ty::NAMES[t as usize]).collect::<Vec<_>>().join("/")
@@ -262,13 +286,19 @@ impl PartialEq for Sec {
 }
 impl Secs {
     pub fn list(&self) -> &[Sec] {
-        &self.e[..self.n as usize]
+        &self.e[..self.e.len().min(self.n as usize)]
     }
     /// `secondaries.push({chance, ...})`. What it does lives in a `static` (King's Rock) or in the data. No move of gens
-    /// 1-8 has more than 2 of its own, and at most two effects add one.
+    /// 1-8 has more than 2 of its own, and at most two effects add one. One too many is left out and counted, and
+    /// `run_move_effects` ends the battle.
     pub fn push(&mut self, fx: &'static HitFx, chance: u16) {
-        self.e[self.n as usize] = Sec { fx: Some(fx), chance };
+        if let Some(e) = self.e.get_mut(self.n as usize) {
+            *e = Sec { fx: Some(fx), chance };
+        }
         self.n += 1;
+    }
+    pub fn overflowed(&self) -> bool {
+        self.n as usize > self.e.len()
     }
     /// `secondaries.filter(f)`.
     pub fn retain(&mut self, f: impl Fn(&'static HitFx) -> bool) {
@@ -302,8 +332,10 @@ pub enum Val {
     M(u8),
     B(Boosts),
     Ty(Types),
-    S(Secs),
+    /// A move's secondaries, in `Battle::secs`: they would make every value six times the size.
+    S,
 }
+const _: () = assert!(std::mem::size_of::<Val>() == 16, "every event copies a few of these");
 impl Val {
     pub const ZERO: Val = Val::N(0.0);
     #[inline(always)]
@@ -364,15 +396,12 @@ pub fn trunc(x: f64) -> f64 {
 pub fn trunc_bits(x: f64, bits: u32) -> f64 {
     ((x as i64 as u32) as u64 % (1u64 << bits)) as f64
 }
+/// `clampIntRange`.
 pub fn clamp(x: f64, min: f64, max: f64) -> f64 {
+    // `max` may be less than `min` (half of Shedinja's HP), and wins.
     let x = x.floor();
-    if x < min {
-        min
-    } else if x > max {
-        max
-    } else {
-        x
-    }
+    let x = if x < min { min } else { x };
+    if x > max { max } else { x }
 }
 /// `battle.modify(value, numerator / denominator)`.
 #[inline(always)]

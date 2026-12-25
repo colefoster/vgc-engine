@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen5doubles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Volt Tackle, Kinesis, Fiery Dance, Magma Storm, Bone Club, Bonemerang, Lovely Kiss, Conversion, Psystrike, Horn Leech, Sketch, Head Charge, Luster Purge, Milk Drink, Mist Ball, Searing Shot, Defend Order, Sacred Fire, Chatter",
+  "abilities": "Run Away, Harvest, Magma Armor, Light Metal",
+  "items": "Rose Incense, Great Ball, Light Clay, Poke Ball, Twisted Spoon",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen5doubles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Triple Kick, Fiery Dance, Egg Bomb, Spike Cannon, Tail Glow, Bone Club, Lovely Kiss, Psystrike, Horn Leech, Dark Void, Sketch, Mist Ball, Aeroblast, Bolt Strike, Doom Desire, Freeze Shock, Night Daze",
+  "abilities": "Healer, Leaf Guard, Run Away, Unburden, Harvest, Magma Armor, Water Veil, Illuminate, Flower Gift, Honey Gather, Heavy Metal, Toxic Boost, Flare Boost",
+  "items": "Fire Stone, Great Ball, Net Ball, Water Stone",
+  "formes": "Cherrim-Sunshine"
+ }
+}

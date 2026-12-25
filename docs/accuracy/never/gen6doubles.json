@@ -1,0 +1,22 @@
+{
+ "uniform": {
+  "batch": "gen6doubles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Hold Hands, Magnetic Flux, Barrage, Tail Glow, Mat Block, Land's Wrath, Teleport, King's Shield, Lunar Dance, Kinesis, Lovely Kiss, Conversion 2, Psystrike, Dark Void, Parting Shot, Heal Order, Hyperspace Fury, Precipice Blades, Seed Flare, Sketch, Luster Purge, Mist Ball, Searing Shot, Aeroblast, Aromatic Mist, Attack Order, Crush Grip, Defend Order, Doom Desire, Dragon Ascent, Fiery Dance, Forest's Curse, Fusion Bolt, Ice Burn, Steam Eruption, Topsy-Turvy, Chatter",
+  "abilities": "Magma Armor, Illuminate, Immunity, Light Metal, Honey Gather, Heavy Metal, Toxic Boost, Flare Boost, Cheek Pouch, Flower Veil",
+  "items": "Absolite, Ampharosite, Skull Fossil, Slowbronite, Charti Berry",
+  "formes": "Charizard-Mega-X, Alakazam-Mega, Latias-Mega, Latios-Mega, Audino-Mega, Venusaur-Mega, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Mewtwo-Mega-X, Mewtwo-Mega-Y, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Kyogre-Primal, Groudon-Primal, Rayquaza-Mega, Cherrim-Sunshine, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Abomasnow-Mega, Gallade-Mega, Diancie-Mega",
+  "formeAbilities": "Parental Bond, Aerilate, Primordial Sea, Desolate Land, Delta Stream"
+ },
+ "mechanics": {
+  "batch": "gen6doubles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Hold Hands, Egg Bomb, Mat Block, King's Shield, Meteor Mash, Conversion 2, Psystrike, Dark Void, Parabolic Charge, Heart Swap, Hyperspace Hole, Precipice Blades, Relic Song, Sketch, Crafty Shield, Electrify, Head Charge, Milk Drink, Mist Ball, Oblivion Wing, Searing Shot, V-create, Aeroblast, Crush Grip, Defend Order, Origin Pulse, Steam Eruption, Topsy-Turvy",
+  "abilities": "Tangled Feet, Magma Armor, Illuminate, Steadfast, Pickpocket, Sand Rush, Honey Gather, Suction Cups, Poison Heal, Flare Boost, Flower Veil, Grass Pelt",
+  "items": "Pamtre Berry, Rabuta Berry, Gyaradosite, Sail Fossil, Venusaurite, Dragon Scale, Up-Grade, Dive Ball, Net Ball, Poke Ball",
+  "formes": "Sharpedo-Mega, Meloetta-Pirouette",
+  "formeAbilities": ""
+ }
+}

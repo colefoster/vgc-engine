@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen3singles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Hyper Fang, Sketch",
+  "abilities": "",
+  "items": "Deep Sea Tooth, Stick, Aspear Berry, Hondew Berry, Mail, Pamtre Berry, Pomeg Berry, Spelon Berry, Tamato Berry, Soul Dew, Metal Powder, Friend Ball, Master Ball, Nest Ball, Net Ball, Timer Ball",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen3singles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Sketch",
+  "abilities": "Plus, Minus, Illuminate, Water Veil",
+  "items": "Dragon Fang, Durin Berry, Mail, Nanab Berry, Pamtre Berry, Pomeg Berry, Qualot Berry, Watmel Berry, Helix Fossil, Root Fossil, Dragon Scale, Up-Grade, Luxury Ball, Nest Ball, Timer Ball, Ultra Ball",
+  "formes": ""
+ }
+}

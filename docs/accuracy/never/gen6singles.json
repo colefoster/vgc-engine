@@ -1,0 +1,22 @@
+{
+ "uniform": {
+  "batch": "gen6singles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Volt Tackle, Tail Glow, Rock Wrecker, Land's Wrath, Steamroller, Storm Throw, Dark Void, Heal Order, Psycho Boost, Relic Song, Sketch, Crafty Shield, Luster Purge, Oblivion Wing, Searing Shot, V-create, Aeroblast, Crush Grip, Defend Order, Doom Desire, Fairy Lock, Freeze Shock, Fusion Bolt, Fusion Flare, Glaciate, Origin Pulse, Triple Kick",
+  "abilities": "Healer, Plus, Light Metal, Honey Gather, Poison Heal, Heavy Metal, Toxic Boost, Flare Boost, Cheek Pouch, Symbiosis",
+  "items": "Audinite, Heracronite, Lucky Punch, Cheri Berry, Snowball",
+  "formes": "Charizard-Mega-X, Alakazam-Mega, Latias-Mega, Latios-Mega, Audino-Mega, Venusaur-Mega, Charizard-Mega-Y, Blastoise-Mega, Pidgeot-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Mewtwo-Mega-Y, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Kyogre-Primal, Groudon-Primal, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Gallade-Mega, Meloetta-Pirouette, Diancie-Mega",
+  "formeAbilities": "Parental Bond, Aerilate, Primordial Sea, Desolate Land"
+ },
+ "mechanics": {
+  "batch": "gen6singles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Belch, Hold Hands, Volt Tackle, Barrage, Spike Cannon, Flower Shield, Rock Wrecker, Land's Wrath, Magma Storm, Lunar Dance, Spore, Kinesis, Bone Club, Bonemerang, Lovely Kiss, Conversion 2, Psystrike, Diamond Storm, Heal Order, Hyperspace Hole, Precipice Blades, Seed Flare, Sketch, Crafty Shield, Electrify, Head Charge, Luster Purge, Mist Ball, V-create, Aeroblast, Attack Order, Bolt Strike, Doom Desire, Fiery Dance, Ice Burn, Noble Roar, Chatter",
+  "abilities": "Magma Armor, Sticky Hold, Steadfast, Pickpocket, Sand Rush, Damp, Liquid Ooze, Healer, Marvel Scale, Plus, Light Metal, Honey Gather, Minus, Toxic Boost, Flare Boost, Cheek Pouch, Flower Veil, Symbiosis, Grass Pelt",
+  "items": "Nanab Berry, Aerodactylite, Alakazite, Ampharosite, Beedrillite, Big Nugget, Charizardite Y, Diancite, Gyaradosite, Binding Band, Dawn Stone, Kasib Berry, Leaf Stone, Master Ball, Ultra Ball",
+  "formes": "Castform-Rainy, Camerupt-Mega",
+  "formeAbilities": ""
+ }
+}

@@ -1,6 +1,7 @@
 //! `sim/battle.ts`: the event system, damage and healing, fainting and the turn loop.
 
 use crate::dex::{Args, Call, Dex, EffData, Et, FormatData, Hd, MoveData, SelfSwitch, Tg, pre};
+use crate::formes::Power;
 use crate::ids::{ab, cn, ev, it, mv};
 use crate::log::Log;
 use crate::prng::Prng;
@@ -53,6 +54,14 @@ const NO_HDL: Hdl = Hdl {
     end: false,
 };
 
+/// The most handlers of one event: 45 (`tools/event-core/limit-counts.cjs`: every kind there is on every active Pokemon at
+/// once, and three targets for the events that take several).
+const EVENT_HDLS: usize = 48;
+/// The most handlers of one field event: a residual has one for each volatile (`VOLS`) and at most 95 others (same count).
+const FIELD_HDLS: usize = VOLS + 95;
+// `speed_sort` numbers them with a u8.
+const _: () = assert!(FIELD_HDLS <= 256 && EVENT_HDLS <= FIELD_HDLS);
+
 /// Handlers in a fixed buffer.
 pub struct Hdls<const N: usize> {
     pub n: usize,
@@ -91,6 +100,50 @@ fn cmp_priority(a: &Hdl, b: &Hdl) -> f64 {
         return a.sub as f64 - b.sub as f64;
     }
     a.effect_order as f64 - b.effect_order as f64
+}
+
+/// `speedSort`: a selection sort that shuffles ties.
+pub fn speed_sort<T: Copy>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
+    if l.len() < 2 {
+        return;
+    }
+    if let [a, b] = l {
+        let d = cmp(a, b);
+        if d > 0.0 {
+            l.swap(0, 1);
+        } else if d == 0.0 {
+            prng.shuffle(l);
+        }
+        return;
+    }
+    // Clearing room for the most there can be would cost more than sorting the usual few.
+    if l.len() <= 16 { sort_in::<T, 16>(prng, l, cmp) } else { sort_in::<T, FIELD_HDLS>(prng, l, cmp) }
+}
+fn sort_in<T: Copy, const N: usize>(prng: &mut crate::prng::Prng, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
+    let mut sorted = 0;
+    let mut next = [0u8; N];
+    while sorted + 1 < l.len() {
+        next[0] = sorted as u8;
+        let mut n = 1;
+        for i in sorted + 1..l.len() {
+            let d = cmp(&l[next[0] as usize], &l[i]);
+            if d < 0.0 {
+                continue;
+            }
+            if d > 0.0 {
+                n = 0;
+            }
+            next[n] = i as u8;
+            n += 1;
+        }
+        for (i, &x) in next[..n].iter().enumerate() {
+            l.swap(sorted + i, x as usize);
+        }
+        if n > 1 {
+            prng.shuffle(&mut l[sorted..sorted + n]);
+        }
+        sorted += n;
+    }
 }
 
 /// Stable insertion sort (`Array.sort` with a comparator).
@@ -148,8 +201,7 @@ pub struct Battle {
     pub field: Field,
     pub sides: [Side; SIDES],
     pub pokes: [Pokemon; MONS],
-    pub vols: [Vols; VOL_SETS],
-    pub vols_used: u8,
+    pub vols: Vols,
     pub queue: Queue,
     pub faint_queue: [FaintData; MONS],
     pub n_faint: u8,
@@ -173,17 +225,31 @@ pub struct Battle {
     pub active_pokemon: P,
     pub active_target: P,
     pub last_move: u16,
+    /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
+    pub last_move_base: u16,
+    pub last_move_z: bool,
     pub last_successful_move: u16,
     pub effect_order: u32,
     pub serial: u32,
     pub speed_order: [u8; 4],
     /// Writes to a state that no longer exists land here.
     pub scratch: EffectState,
+    /// The relay variable of `ModifySecondaries`: `Val::S`.
+    pub secs: Secs,
     /// Events some effect in play has a handler for; valid unless `mask_dirty`.
     pub mask: u128,
     /// The same for each active Pokemon alone, by `side * 2 + position`.
     pub poke_mask: [u128; 4],
-    pub mask_dirty: bool,
+    /// Their handlers for others' events: ally, foe, source and any.
+    pub poke_other: [u128; 4],
+    /// Events that reach a handler when their target is the Pokemon at `side * 2 + position`, whatever their source.
+    pub reach: [u128; 4],
+    /// What the masks lack: a bit for each active place (`side * 2 + position`) and `FIELD_DIRTY` for the rest.
+    pub mask_dirty: u8,
+    /// The parts `mask` and `reach` are made of: the field's and sides' handlers, and each place's own.
+    pub field_mask: (u128, u128),
+    pub side_on: [u128; 2],
+    pub poke_on: [u128; 4],
     /// Requests are new since they were last sent.
     pub new_requests: bool,
     /// Why this battle can't go on: a handler or rule without a Rust port, or a full buffer. Empty while all is well.
@@ -196,9 +262,14 @@ pub struct Battle {
     pub quick_claw_roll: bool,
     pub last_damage: i32,
     /// The queued move's priority and `pranksterBoosted`, for the `run_move` that starts it.
-    pub queued: Option<(i8, bool)>,
+    pub queued: Option<Queued>,
+    /// `options.zMove` / `maxMove` for the next `use_move_inner`, which takes it.
+    pub power: crate::formes::Power,
     pub log: Option<Box<Log>>,
 }
+
+/// See `Battle::mask_dirty`.
+const FIELD_DIRTY: u8 = 1 << 4;
 
 impl Battle {
     // ---- effects and their states ----
@@ -265,10 +336,10 @@ impl Battle {
         self.et(fx.e) == Et::Move
     }
     pub fn fullname(&self, e: Eff) -> &'static str {
-        self.dex.eff(e).fullname
+        if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).fullname }
     }
     pub fn name(&self, e: Eff) -> &'static str {
-        self.dex.eff(e).name
+        if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).name }
     }
 
     /// Ends the battle with an error: something this core does not have. Name it as `kind:effect.callback` where one
@@ -288,9 +359,9 @@ impl Battle {
         }
     }
     pub fn put_vol(&mut self, p: P, s: EffectState) {
-        let ok = self.vol_set(p).insert(s);
-        self.fits(ok, "overflow: volatiles on one Pokemon");
-        self.touch();
+        let ok = self.vols.insert(p, s);
+        self.fits(ok, "overflow: volatiles");
+        self.touch_poke(p);
     }
     pub fn put_pseudo(&mut self, s: EffectState) {
         let ok = self.field.pseudo.insert(s);
@@ -311,52 +382,94 @@ impl Battle {
     /// The effects in play changed.
     #[inline(always)]
     pub fn touch(&mut self) {
-        self.mask_dirty = true;
+        self.mask_dirty = 0xFF;
     }
+    /// The effects on one Pokemon changed.
+    #[inline]
+    pub fn touch_poke(&mut self, p: P) {
+        // A Pokemon that fainted keeps its place.
+        let k = self.p(p);
+        if k.position < self.per_half && self.sides[k.side as usize].active[k.position as usize] == p {
+            self.mask_dirty |= 1 << (k.side * 2 + k.position);
+        }
+    }
+    #[inline(always)]
     fn refresh_mask(&mut self) -> u128 {
-        if self.mask_dirty {
-            let d = self.dex;
-            let mut m = 0u128;
-            let mut each = [0u128; 4];
-            for s in self.field.pseudo.list() {
-                m |= d.eff(pseudo_eff(s.id)).mask;
-            }
-            m |= d.conds[self.field.weather as usize].mask | d.conds[self.field.terrain as usize].mask;
-            for (si, s) in self.sides.iter().enumerate() {
-                for c in s.conds.list() {
-                    m |= d.conds[c.id as usize].mask;
-                }
-                for (i, &p) in s.active[..self.per_half as usize].iter().enumerate() {
-                    let mut m = 0u128;
-                    for c in s.slot_conds[i].list() {
-                        m |= d.conds[c.id as usize].mask;
-                    }
-                    if p == NONE {
-                        continue;
-                    }
-                    let k = &self.pokes[p as usize];
-                    m |= d.conds[k.status as usize].mask | d.abilities[k.ability as usize].mask;
-                    m |= d.items[k.item as usize].eff.mask | d.species[k.base_species as usize].eff.mask;
-                    if k.vols != NONE {
-                        for v in self.vols[k.vols as usize].list() {
-                            m |= d.conds[v.id as usize].mask;
-                        }
-                    }
-                    each[si * 2 + i] = m;
-                }
-            }
-            self.poke_mask = each;
-            self.mask = each.iter().fold(m, |a, x| a | x);
-            self.mask_dirty = false;
+        if self.mask_dirty != 0 {
+            self.rebuild_mask();
+        } else if cfg!(debug_assertions) {
+            // A change that did not call `touch` or `touch_poke`.
+            let old = (self.mask, self.reach, self.poke_mask, self.poke_other);
+            self.mask_dirty = 0xFF;
+            self.rebuild_mask();
+            assert!(old == (self.mask, self.reach, self.poke_mask, self.poke_other), "stale event masks");
         }
         self.mask
     }
+    fn rebuild_mask(&mut self) {
+        let d = self.dex;
+        if self.mask_dirty & FIELD_DIRTY != 0 {
+            let (mut m, mut all) = (0u128, 0u128);
+            let mut add = |e: &EffData| {
+                m |= e.mask;
+                all |= e.on;
+            };
+            for s in self.field.pseudo.list() {
+                add(d.eff(pseudo_eff(s.id)));
+            }
+            add(&d.conds[self.field.weather as usize]);
+            add(&d.conds[self.field.terrain as usize]);
+            for (si, s) in self.sides.iter().enumerate() {
+                self.side_on[si] = 0;
+                for c in s.conds.list() {
+                    let e = &d.conds[c.id as usize];
+                    m |= e.mask;
+                    all |= e.other;
+                    self.side_on[si] |= e.on;
+                }
+            }
+            self.field_mask = (m, all);
+        }
+        for (si, s) in self.sides.iter().enumerate() {
+            for (i, &p) in s.active[..self.per_half as usize].iter().enumerate() {
+                let at = si * 2 + i;
+                if self.mask_dirty >> at & 1 == 0 {
+                    continue;
+                }
+                let (mut one, mut on, mut other) = (0u128, 0u128, 0u128);
+                if p != NONE {
+                    let mut add = |e: &EffData| {
+                        one |= e.mask;
+                        on |= e.on;
+                        other |= e.other;
+                    };
+                    for c in s.slot_conds[i].list() {
+                        add(&d.conds[c.id as usize]);
+                    }
+                    let k = &self.pokes[p as usize];
+                    add(&d.conds[k.status as usize]);
+                    add(&d.abilities[k.ability as usize]);
+                    add(&d.items[k.item as usize].eff);
+                    add(&d.species[k.base_species as usize].eff);
+                    for v in self.vols.list(p) {
+                        add(&d.conds[v.id as usize]);
+                    }
+                }
+                self.poke_mask[at] = one;
+                self.poke_on[at] = on;
+                self.poke_other[at] = other;
+            }
+        }
+        let all = self.poke_other.iter().fold(self.field_mask.1, |a, x| a | x);
+        for at in 0..4 {
+            self.reach[at] = all | self.poke_on[at] | self.side_on[at >> 1];
+        }
+        self.mask = self.poke_mask.iter().fold(self.field_mask.0, |a, x| a | x);
+        self.mask_dirty = 0;
+    }
 
     pub fn vols(&self, p: P) -> &[EffectState] {
-        match self.p(p).vols {
-            NONE => &[],
-            i => self.vols[i as usize].list(),
-        }
+        self.vols.list(p)
     }
     pub fn vol(&self, p: P, id: u16) -> Option<&EffectState> {
         self.vols(p).iter().find(|s| s.id == id)
@@ -365,38 +478,17 @@ impl Battle {
         self.vol(p, id).is_some()
     }
     pub fn vol_mut(&mut self, p: P, id: u16) -> Option<&mut EffectState> {
-        match self.p(p).vols {
-            NONE => None,
-            i => self.vols[i as usize].get_mut(id),
-        }
-    }
-    /// The volatile set of a Pokemon, given one if it has none.
-    pub fn vol_set(&mut self, p: P) -> &mut Vols {
-        if self.p(p).vols == NONE {
-            let i = (0..VOL_SETS as u8).find(|i| self.vols_used >> i & 1 == 0).unwrap_or_else(|| {
-                self.stop("overflow: volatile sets");
-                0
-            });
-            self.vols_used |= 1 << i;
-            self.vols[i as usize] = Vols::default();
-            self.pm(p).vols = i;
-        }
-        let i = self.p(p).vols as usize;
-        &mut self.vols[i]
+        self.vols.get_mut(p, id)
     }
     pub fn drop_vols(&mut self, p: P) {
-        let i = self.p(p).vols;
-        if i != NONE {
-            self.vols_used &= !(1 << i);
-            self.pm(p).vols = NONE;
-            self.touch();
+        if self.vols.clear(p) {
+            self.touch_poke(p);
         }
     }
     /// `delete pokemon.volatiles[id]`.
     pub fn delete_vol(&mut self, p: P, id: u16) {
-        let i = self.p(p).vols;
-        if i != NONE && self.vols[i as usize].remove(id) {
-            self.touch();
+        if self.vols.remove(p, id) {
+            self.touch_poke(p);
         }
     }
 
@@ -447,12 +539,10 @@ impl Battle {
     }
     pub fn lookup_mut(&mut self, r: StRef) -> &mut EffectState {
         let o = r.owner as usize;
-        let i = if r.loc == Loc::Vol { self.pokes[o].vols } else { NONE };
         let s = match r.loc {
             Loc::None | Loc::Format | Loc::Species => None,
             Loc::Status => Some(&mut self.pokes[o].status_state),
-            Loc::Vol if i == NONE => None,
-            Loc::Vol => self.vols[i as usize].get_mut(r.id),
+            Loc::Vol => self.vols.get_mut(r.owner, r.id),
             Loc::Ability => Some(&mut self.pokes[o].ability_state),
             Loc::Item => Some(&mut self.pokes[o].item_state),
             Loc::Slot => self.sides[o >> 1].slot_conds[o & 1].get_mut(r.id),
@@ -476,35 +566,8 @@ impl Battle {
 
     // ---- sorting ----
 
-    /// `speedSort`: a selection sort that shuffles ties.
     pub fn speed_sort<T: Copy>(&mut self, l: &mut [T], cmp: impl Fn(&T, &T) -> f64) {
-        if l.len() < 2 {
-            return;
-        }
-        let mut sorted = 0;
-        let mut next = [0u8; 96];
-        while sorted + 1 < l.len() {
-            next[0] = sorted as u8;
-            let mut n = 1;
-            for i in sorted + 1..l.len() {
-                let d = cmp(&l[next[0] as usize], &l[i]);
-                if d < 0.0 {
-                    continue;
-                }
-                if d > 0.0 {
-                    n = 0;
-                }
-                next[n] = i as u8;
-                n += 1;
-            }
-            for (i, &x) in next[..n].iter().enumerate() {
-                l.swap(sorted + i, x as usize);
-            }
-            if n > 1 {
-                self.prng.shuffle(&mut l[sorted..sorted + n]);
-            }
-            sorted += n;
-        }
+        speed_sort(&mut self.prng, l, cmp);
     }
 
     // ---- finding handlers ----
@@ -517,6 +580,12 @@ impl Battle {
         // `getCallback`: abilities and items Start during SwitchIn.
         if e == ev::SWITCH_IN && pr == pre::ON && is_poke(holder) && call.is_none() && matches!(d.et, Et::Ability | Et::Item) && !d.has(e, pre::ANY) {
             call = d.find(ev::START, pre::ON).filter(|h| h.callable());
+        }
+        // Gen 3: weather abilities, on turn 0 only. Later `switchIn` has already run them.
+        if self.gen_ == 3 && e == ev::SWITCH_IN && pr == pre::ON && is_poke(holder) && d.et == Et::Ability {
+            if let Some(h) = d.find(ev::AFTER_ENTRY_HAZARD, pre::ON) {
+                call = (self.turn == 0).then_some(h);
+            }
         }
         if call.is_none() && !by_duration {
             return;
@@ -548,6 +617,10 @@ impl Battle {
         }
         if is_poke(holder) {
             h.speed = self.p(holder).speed;
+            if eff == Eff::ab(ab::MAGICBOUNCE) && e == ev::TRY_HIT_SIDE && pr == pre::ALLY {
+                // `getStat('spe', true, true)`.
+                h.speed = self.p(holder).stored[SPE] as f32;
+            }
             if e == ev::SWITCH_IN {
                 let n = self.per_half * 2;
                 let at = self.speed_order[..n as usize].iter().position(|&x| x == self.field_position(holder)).map_or(-1.0, |i| i as f32);
@@ -566,7 +639,8 @@ impl Battle {
         if e == ev::SWITCH_IN {
             bits |= 1 << ev::START;
         }
-        if !dur && !self.mask_dirty && k.is_active && self.poke_mask[(k.side * 2 + k.position) as usize] & bits == 0 {
+        let masks = if pr == pre::ON { &self.poke_mask } else { &self.poke_other };
+        if !dur && self.mask_dirty == 0 && k.is_active && masks[(k.side * 2 + k.position) as usize] & bits == 0 {
             return;
         }
         let want = |x: &EffData, st: &EffectState| x.mask & bits != 0 || (dur && st.duration != 0);
@@ -661,7 +735,9 @@ impl Battle {
         if is_poke(source) && prefixed {
             self.find_poke(l, source, e, pre::SOURCE, false);
         }
-        if side != NONE {
+        // No side condition, weather, terrain or room has this event.
+        let quiet = self.mask_dirty == 0 && self.field_mask.0 >> e & 1 == 0;
+        if side != NONE && (down || !quiet) {
             for s in 0..SIDES as u8 {
                 if down {
                     for &a in &self.sides[s as usize].active[..self.per_half as usize] {
@@ -685,7 +761,9 @@ impl Battle {
                 }
             }
         }
-        self.find_field(l, e, pre::ON, false, NONE);
+        if !quiet {
+            self.find_field(l, e, pre::ON, false, NONE);
+        }
     }
 
     // ---- running handlers ----
@@ -731,16 +809,26 @@ impl Battle {
         if !has_relay {
             vals.fill(Val::T);
         }
+        if targets.iter().all(|&t| self.no_handlers(e, t, source)) {
+            return;
+        }
         let relay = if has_relay { Val::T } else { Val::U };
         self.run_event_full(e, NONE, source, fx, relay, false, false, Some((targets, vals)));
     }
 
     /// Nothing in play handles this event.
     #[inline(always)]
-    fn no_handlers(&mut self, e: u8, target: P, source: P) -> bool {
-        (!is_poke(target) || self.p(target).is_active)
-            && (!is_poke(source) || self.p(source).is_active)
-            && self.refresh_mask() >> e & 1 == 0
+    pub fn no_handlers(&mut self, e: u8, target: P, source: P) -> bool {
+        if is_poke(source) && !self.p(source).is_active {
+            return false;
+        }
+        let mask = self.refresh_mask();
+        if !is_poke(target) {
+            return mask >> e & 1 == 0;
+        }
+        let k = self.p(target);
+        // SwitchIn runs Start handlers too.
+        k.is_active && (mask >> e & 1 == 0 || (e != ev::SWITCH_IN && self.reach[(k.side * 2 + k.position) as usize] >> e & 1 == 0))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -748,9 +836,19 @@ impl Battle {
         &mut self, e: u8, target: P, source: P, fx: Fx, relay: Val, on_effect: bool, fast_exit: bool,
         mut multi: Option<(&[P], &mut [Val])>,
     ) -> Val {
+        // Nearly every event has at most three handlers. Clearing room for all that fit costs more than running them.
+        let few = self.run_event_in::<3>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi);
+        few.unwrap_or_else(|| self.run_event_in::<EVENT_HDLS>(e, target, source, fx, relay, on_effect, fast_exit, &mut multi).unwrap_or(Val::U))
+    }
+    /// `None`, with nothing done, when there are more than `N` handlers.
+    #[allow(clippy::too_many_arguments)]
+    fn run_event_in<const N: usize>(
+        &mut self, e: u8, target: P, source: P, fx: Fx, relay: Val, on_effect: bool, fast_exit: bool,
+        multi: &mut Option<(&[P], &mut [Val])>,
+    ) -> Option<Val> {
         let target = if target == NONE { BATTLE } else { target };
         self.refresh_mask();
-        let mut l = Hdls::<48>::new();
+        let mut l = Hdls::<N>::new();
         if on_effect {
             let d = self.dex.eff(fx.e);
             if let Some(h) = d.find(e, pre::ON).filter(|h| h.callable()) {
@@ -758,7 +856,7 @@ impl Battle {
                 l.push(Hdl { hd: h, eff: fx.e, holder: target, order: h.order, prio: h.prio, sub: h.sub, speed, ..NO_HDL });
             }
         }
-        match &multi {
+        match &*multi {
             Some((targets, _)) => {
                 for (i, &t) in targets.iter().enumerate() {
                     let from = l.n;
@@ -771,7 +869,12 @@ impl Battle {
             }
             None => self.find(&mut l, target, e, source),
         }
-        self.fits(!l.full, "overflow: handlers of one event");
+        if l.full {
+            if N < EVENT_HDLS {
+                return None;
+            }
+            self.stop("overflow: handlers of one event");
+        }
         let n = l.n;
         if matches!(e, ev::INVULNERABILITY | ev::TRY_HIT | ev::DAMAGING_HIT | ev::ENTRY_HAZARD) {
             stable_sort(l.list(), |a, b| {
@@ -809,7 +912,7 @@ impl Battle {
         for i in 0..n {
             let h = l.v[i];
             if h.index != 0xFF {
-                if let Some((_, vals)) = &multi {
+                if let Some((_, vals)) = &*multi {
                     let v = vals[h.index as usize];
                     if !v.truthy() && !(matches!(v, Val::N(_)) && e == ev::DAMAGING_HIT) {
                         continue;
@@ -859,7 +962,7 @@ impl Battle {
             if ret != Val::U {
                 relay = ret;
                 if !relay.truthy() || fast_exit {
-                    match &mut multi {
+                    match &mut *multi {
                         Some((_, vals)) if h.index != 0xFF => {
                             vals[h.index as usize] = relay;
                             if vals.iter().all(|v| !v.truthy()) {
@@ -881,7 +984,7 @@ impl Battle {
             }
         }
         self.event = parent;
-        relay
+        Some(relay)
     }
 
     /// `singleEvent(event, effect, state, target, source, sourceEffect, relayVar)`.
@@ -932,10 +1035,6 @@ impl Battle {
         self.event = pv;
         if r == Val::U { relay_out } else { r }
     }
-    /// `runMegaEvo`, `runDynamax`.
-    pub fn run_forme(&mut self, a: Action) {
-        self.stop(if a.ch == Ch::Dynamax { "not ported: engine.Dynamax" } else { "not ported: engine.Mega Evolution" });
-    }
     /// `singleEvent('Hit')` of a move whose `onHit` a handler replaced.
     pub fn hit_call(&mut self, h: &'static Hd, eff: Eff, target: P, source: P, fx: Fx) -> Val {
         self.single_call(h, self.dex.eff(eff), ev::HIT, pre::ON, eff, StRef::default(), target, source, fx, Val::U)
@@ -955,10 +1054,25 @@ impl Battle {
     /// `eachEvent`.
     pub fn each_event(&mut self, e: u8, fx: Fx, relay: Val) {
         let mut l = self.all_active(false);
+        let mut k = [(NONE, 0.0f32); SIDES * 2];
+        for (k, p) in k.iter_mut().zip(l) {
+            *k = (p, self.p(p).speed);
+        }
+        let k = &mut k[..l.n];
+        let ties = (1..k.len()).any(|i| k[..i].iter().any(|x| x.1 == k[i].1));
+        if ties {
+            self.speed_sort(k, |a, b| (b.1 - a.1) as f64);
+        } else {
+            // Only ties draw random numbers. When nobody answers either, that is all.
+            if e != ev::WEATHER && l.into_iter().all(|p| self.no_handlers(e, p, NONE)) {
+                return;
+            }
+            k.sort_unstable_by(|a, b| b.1.total_cmp(&a.1));
+        }
         let fx = if fx.is_none() { self.effect } else { fx };
-        let mut k = l.v.map(|p| (p, if p == NONE { 0.0 } else { self.p(p).speed }));
-        self.speed_sort(&mut k[..l.n], |a, b| (b.1 - a.1) as f64);
-        l.v = k.map(|x| x.0);
+        for (p, k) in l.v.iter_mut().zip(k) {
+            *p = k.0;
+        }
         for p in l {
             self.run_event(e, p, NONE, fx, relay);
         }
@@ -969,8 +1083,14 @@ impl Battle {
 
     /// `fieldEvent` ('Residual' and 'SwitchIn').
     pub fn field_event(&mut self, e: u8, targets: Option<&Mons>) {
+        if !self.field_event_in::<12>(e, targets) && !self.field_event_in::<48>(e, targets) {
+            self.field_event_in::<FIELD_HDLS>(e, targets);
+        }
+    }
+    /// `false`, with nothing done, when there are more than `N` handlers.
+    fn field_event_in<const N: usize>(&mut self, e: u8, targets: Option<&Mons>) -> bool {
         let dur = e == ev::RESIDUAL;
-        let mut l = Hdls::<96>::new();
+        let mut l = Hdls::<N>::new();
         self.find_field(&mut l, e, pre::FIELD, dur, NONE);
         for s in 0..SIDES as u8 {
             self.find_side(&mut l, s, e, pre::SIDE, dur, NONE);
@@ -990,7 +1110,12 @@ impl Battle {
                 self.find_field(&mut l, e, pre::ON, false, a);
             }
         }
-        self.fits(!l.full, "overflow: handlers of one field event");
+        if l.full {
+            if N < FIELD_HDLS {
+                return false;
+            }
+            self.stop("overflow: handlers of one field event");
+        }
         let n = l.n;
         self.speed_sort(l.list(), cmp_priority);
         for i in 0..n {
@@ -1005,7 +1130,7 @@ impl Battle {
                 if s.duration == 0 {
                     self.end_effect(&h);
                     if self.ended {
-                        return;
+                        return true;
                     }
                     continue;
                 }
@@ -1017,7 +1142,7 @@ impl Battle {
                 }
                 self.field_event_call(&h, e);
                 if self.ended {
-                    return;
+                    return true;
                 }
                 continue;
             };
@@ -1034,9 +1159,10 @@ impl Battle {
             }
             self.field_event_call(&h, e);
             if self.ended {
-                return;
+                return true;
             }
         }
+        true
     }
     fn field_event_call(&mut self, h: &Hdl, e: u8) {
         let pr = match h.holder {
@@ -1109,7 +1235,10 @@ impl Battle {
     pub fn clear_active_move(&mut self, failed: bool) {
         if self.active_move != NOMV {
             if !failed {
-                self.last_move = self.m(self.active_move).id;
+                let k = *self.m(self.active_move);
+                self.last_move = k.id;
+                self.last_move_base = k.base_move;
+                self.last_move_z = k.is(crate::dex::mp::IS_Z);
             }
             self.set_active_move(NOMV, NONE, NONE);
         }
@@ -1181,9 +1310,13 @@ impl Battle {
         let k = self.p(p);
         k.side * 2 + (k.position & 1)
     }
+    /// `getSlot()`, as `at_slot` takes it. A benched source (Doom Desire) has a slot too, and nobody is there.
+    pub fn get_slot(&self, p: P) -> u8 {
+        if self.p(p).position < self.per_half { self.slot_ix(p) + 1 } else { NO_SLOT }
+    }
     /// `getAtSlot(sourceSlot)`.
     pub fn at_slot(&self, slot: u8) -> P {
-        if slot == 0 { NONE } else { self.sides[(slot as usize - 1) >> 1].active[(slot as usize - 1) & 1] }
+        if slot == 0 || slot == NO_SLOT { NONE } else { self.sides[(slot as usize - 1) >> 1].active[(slot as usize - 1) & 1] }
     }
     pub fn at_loc(&self, p: P, loc: i8) -> P {
         let side = if loc < 0 { self.p(p).side } else { self.p(p).side ^ 1 };
@@ -1232,7 +1365,8 @@ impl Battle {
         {
             return if d.flag(crate::ids::mf::FUTUREMOVE) { p } else { NONE };
         }
-        if tg != Tg::RandomNormal && self.valid_target_loc(loc, p, tg) {
+        // 'recharge' is no move, so it has no target type and aims anew each time it is asked.
+        if id != mv::NONE && tg != Tg::RandomNormal && self.valid_target_loc(loc, p, tg) {
             let t = self.at_loc(p, loc);
             if t != NONE && self.p(t).fainted && self.is_ally(t, p) {
                 return if tg == Tg::AdjacentAllyOrSelf && self.gen_ != 5 { p } else { t };
@@ -1293,6 +1427,11 @@ impl Battle {
         if p != NONE { p } else if is_poke(self.event.source) { self.event.source } else { NONE }
     }
 
+    /// What `boost`, `damage` and the like fill in from `this.event`: target, source and effect.
+    pub fn event_defaults(&self, target: P, source: P, fx: Fx) -> (P, P, Fx) {
+        (self.or_event_target(target), self.or_event_source(source), if fx.is_none() { self.effect } else { fx })
+    }
+
     /// `this.boost(boosts, target, source, effect, isSecondary, isSelf)`; `Fx::NONE` is `this.effect`.
     pub fn base_boost(&mut self, boost: Boosts, target: P, source: P, fx: Fx, secondary: bool, is_self: bool) -> Val {
         let target = self.or_event_target(target);
@@ -1328,6 +1467,11 @@ impl Battle {
                     e if e == Eff::mv(mv::BELLYDRUM) || e == Eff::ab(ab::ANGERPOINT) => {
                         add!(self, "|-setboost|{}|atk|{}|[from] {}", self.nm(target), self.p(target).boosts[ATK], self.fullname(e));
                     }
+                    e if e == Eff::cn(cn::BELLYDRUM2) => {
+                        add!(self, "|{msg}|{}|{stat}|{by}|[silent]", self.nm(target));
+                        self.hint("In Gen 2, Belly Drum boosts by 2 when it fails.", false, NONE);
+                    }
+                    e if e == Eff::cn(cn::ZPOWER) => add!(self, "|{msg}|{}|{stat}|{by}|[zeffect]", self.nm(target)),
                     e => match et {
                         Et::Move => add!(self, "|{msg}|{}|{stat}|{by}", self.nm(target)),
                         Et::Item => add!(self, "|{msg}|{}|{stat}|{by}|[from] item: {}", self.nm(target), self.name(e)),
@@ -1398,6 +1542,10 @@ impl Battle {
             if d != 0.0 {
                 d = clamp(d, 1.0, f64::MAX);
             }
+            let recovers = [cn::RECOIL, cn::DRAIN, cn::LEECHSEED].iter().any(|&c| fx.e == Eff::cn(c));
+            if self.gen_ == 1 && !recovers && et != Et::Status {
+                self.last_damage = d as i32;
+            }
             let dealt = self.damage_hp(t, d, source, fx);
             *v = Val::N(dealt as f64);
             if dealt != 0 {
@@ -1428,6 +1576,9 @@ impl Battle {
                 if let Some((a, b)) = self.md(fx.e.id()).drain {
                     let x = dealt as f64 * a as f64 / b as f64;
                     let x = if self.gen_ <= 4 { clamp(x, 1.0, f64::MAX) } else { (x + 0.5).floor() };
+                    if self.gen_ == 1 {
+                        self.last_damage = x as i32;
+                    }
                     self.heal(x, source, t, Fx::of(Eff::cn(cn::DRAIN)));
                 }
             }
@@ -1436,6 +1587,12 @@ impl Battle {
             for (v, &t) in dmg.iter().zip(targets) {
                 if v.truthy() && is_poke(t) && self.p(t).hp == 0 {
                     self.resolve_faints(true, false, true);
+                    if self.gen_ <= 2 {
+                        self.faint(t, NONE, Fx::NONE);
+                        if self.gen_ == 1 {
+                            self.queue.clear();
+                        }
+                    }
                 }
             }
         }
@@ -1457,7 +1614,27 @@ impl Battle {
         if target == NONE || self.p(target).hp == 0 || d == 0.0 {
             return 0;
         }
-        let d = self.damage_hp(target, clamp(d, 1.0, f64::MAX), source, fx);
+        let d = clamp(d, 1.0, f64::MAX);
+        if self.gen_ == 1 && [Eff::cn(cn::CONFUSION), Eff::mv(mv::JUMPKICK), Eff::mv(mv::HIGHJUMPKICK)].contains(&fx.e) {
+            self.last_damage = d as i32;
+            if self.has_vol(target, cn::SUBSTITUTE) {
+                let foe = self.sides[self.p(target).side as usize ^ 1].active[0];
+                let Some(s) = self.vol_mut(foe, cn::SUBSTITUTE) else {
+                    self.hint("In Gen 1, if a Pokemon with a Substitute hurts itself due to confusion or Jump Kick/Hi Jump Kick recoil and the target does not have a Substitute there is no damage dealt.", false, NONE);
+                    return 0;
+                };
+                s.d[0] -= d as i16;
+                if s.d[0] <= 0 {
+                    self.remove_volatile(foe, cn::SUBSTITUTE);
+                    self.pm(foe).sub_fainted = true;
+                } else {
+                    add!(self, "|-activate|{}|Substitute|[damage]", self.nm(foe));
+                }
+                self.hint("In Gen 1, if a Pokemon with a Substitute hurts itself due to confusion or Jump Kick/Hi Jump Kick recoil and the target has a Substitute, the target's Substitute takes the damage.", false, NONE);
+                return d as i32;
+            }
+        }
+        let d = self.damage_hp(target, d, source, fx);
         let tail = match fx.e {
             e if e == Eff::cn(cn::STRUGGLERECOIL) => "|[from] recoil",
             e if e == Eff::cn(cn::CONFUSION) => "|[from] confusion",
@@ -1489,6 +1666,8 @@ impl Battle {
                 Some(format!("|[from] drain|[of] {}", self.nm(source)))
             } else if e == Eff::cn(cn::WISH) || e == Eff::mv(mv::WISH) {
                 None
+            } else if e == Eff::cn(cn::ZPOWER) {
+                Some("|[zeffect]".into())
             } else if et == Et::Move {
                 Some(String::new())
             } else if source != NONE && source != target {
@@ -1516,6 +1695,7 @@ impl Battle {
                 let p = self.sides[s as usize].active[i];
                 if self.p(p).fainted {
                     self.pm(p).status = cn::FNT;
+                    self.touch();
                     self.pm(p).switch_flag = SW_YES;
                     // Gen 4 asks for one replacement per side at a time (data/mods/gen4/scripts.ts).
                     if self.gen_ == 4 {
@@ -1564,6 +1744,7 @@ impl Battle {
             if gen_ <= 4 && !f.event_done {
                 self.run_event(ev::FAINT, p, f.source, f.fx, Val::U);
             }
+            let shown = self.p(p).illusion == NONE;
             add!(self, "|faint|{}", self.nm(p));
             let side = self.p(p).side as usize;
             let s = &mut self.sides[side];
@@ -1575,11 +1756,24 @@ impl Battle {
                 self.run_event(ev::FAINT, p, f.source, f.fx, Val::U);
             }
             self.end_ability_and_item(p);
+            let back = self.p(p).forme_regression;
+            if back && !self.p(p).transformed {
+                let k = self.pm(p);
+                k.base_species = k.set_species;
+                k.base_ability = k.set_ability;
+            }
             self.clear_volatile(p, false);
             let k = self.pm(p);
             k.fainted = true;
             k.is_active = false;
             k.is_started = false;
+            if back {
+                if shown {
+                    add!(self, "|detailschange|{}|{}|[silent]", self.nm(p), self.details(p));
+                }
+                self.update_max_hp(p);
+                self.pm(p).forme_regression = false;
+            }
             self.touch();
             self.sides[side].fainted_this_turn = p;
             if self.n_faint >= left {
@@ -1591,7 +1785,7 @@ impl Battle {
             }
         }
         if gen_ <= 1 {
-            self.queue.n = 0;
+            self.queue.clear();
         } else if gen_ <= 3 && self.per_half == 1 {
             for p in self.all_active(false) {
                 if gen_ == 2 {
@@ -1702,6 +1896,12 @@ impl Battle {
         self.turn += 1;
         self.switch_requests = 0;
         self.last_successful_move = 0;
+        if self.gen_ == 1 {
+            self.end_partial_trapping();
+        }
+        if self.gen_ >= 8 {
+            self.end_dynamax();
+        }
         let mut trapped_by = [true; SIDES];
         let mut stale_by = [0u8; SIDES];
         for s in 0..SIDES {
@@ -1778,12 +1978,34 @@ impl Battle {
         }
         self.make_request(Req::Move);
     }
+    fn end_dynamax(&mut self) {
+        let mut l = Mons::EMPTY;
+        for p in self.all_active(false) {
+            if self.vol(p, cn::DYNAMAX).is_some_and(|s| s.d[0] <= 0) {
+                l.push(p);
+            }
+        }
+        if l.n > 1 {
+            self.update_speed();
+            let mut k = l.v.map(|p| (p, if p == NONE { 0.0 } else { self.p(p).speed }));
+            self.speed_sort(&mut k[..l.n], |a, b| (b.1 - a.1) as f64);
+            l.v = k.map(|x| x.0);
+        }
+        for p in l {
+            self.remove_volatile(p, cn::DYNAMAX);
+        }
+    }
     /// The abilities a foe's species could have (`onFoeMaybeTrapPokemon`).
     fn foe_maybe_trap(&mut self, p: P) {
         for f in self.foes(p, false) {
-            let sp = &self.dex.species[self.p(f).species as usize];
+            let ill = self.p(f).illusion;
+            let sp = self.species(if ill != NONE { ill } else { f });
+            if !sp.may_trap {
+                continue;
+            }
+            // Showdown means to pass over the ability the foe has, but compares its name with an id.
             for (i, &a) in sp.abilities.iter().enumerate() {
-                if a == 0 || a == self.p(f).ability || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {
+                if a == 0 || !self.dex.abilities[a as usize].has(ev::MAYBE_TRAP_POKEMON, pre::FOE) {
                     continue;
                 }
                 if self.format.hackmons || (i == 2 && sp.unreleased_hidden) || self.format.banned_abilities.contains(&a) {
@@ -1798,6 +2020,11 @@ impl Battle {
     }
     /// `maybeTriggerEndlessBattleClause` (gens 2 and later).
     fn endless_battle(&mut self, trapped: [bool; SIDES], stale: [u8; SIDES]) -> bool {
+        if self.gen_ == 1 && self.no_progress() {
+            add!(self, "|-message|This battle cannot progress. Endless Battle Clause activated!");
+            self.win(NONE);
+            return true;
+        }
         let t = self.turn;
         if t <= 100 {
             return false;
@@ -1807,7 +2034,7 @@ impl Battle {
             self.win(NONE);
             return true;
         }
-        if (t >= 500 && t % 100 == 0) || (t >= 900 && t % 10 == 0) || t >= 990 {
+        if self.log.is_some() && ((t >= 500 && t % 100 == 0) || (t >= 900 && t % 10 == 0) || t >= 990) {
             let left = 1000 - t;
             let left = if left == 1 { "1 turn".to_string() } else { format!("{left} turns") };
             add!(self, "|bigerror|You will auto-tie if the battle doesn't end in {left} (on turn 1000).");
@@ -1829,8 +2056,35 @@ impl Battle {
         if can.iter().all(|&c| c) {
             return false;
         }
-        // Showdown then reads each side's sets for berry cycling; no effect in this build causes staleness yet.
-        self.win(NONE);
+        let mut losers = [false; SIDES];
+        for s in 0..SIDES as u8 {
+            let mut cycle = false;
+            for p in self.party(s) {
+                let k = self.p(p);
+                // The last set read decides, unless one completes the pair.
+                let berry = self.dex.items[k.set_item as usize].restorative;
+                let recycle = k.base_slots[..k.n_base_slots as usize].iter().any(|m| m.id == mv::RECYCLE);
+                cycle |= matches!(k.set_ability, ab::HARVEST | ab::PICKUP) || recycle;
+                losers[s as usize] = berry && cycle;
+                if berry && cycle {
+                    break;
+                }
+            }
+        }
+        match losers.iter().filter(|&&l| l).count() {
+            1 => {
+                let loser = losers.iter().position(|&l| l).unwrap_or(0) as u8;
+                add!(self, "|-message|{}'s team started with the rudimentary means to perform restorative berry-cycling and thus loses.", self.log.as_ref().map_or("", |l| &l.sides[loser as usize]));
+                self.win(loser ^ 1);
+            }
+            0 => {
+                self.win(NONE);
+            }
+            _ => {
+                add!(self, "|-message|Each side's team started with the rudimentary means to perform restorative berry-cycling.");
+                self.win(NONE);
+            }
+        }
         true
     }
 
@@ -1852,7 +2106,12 @@ impl Battle {
                 add!(self, "|start");
                 for s in 0..SIDES as u8 {
                     for k in self.party(s) {
-                        self.single(ev::BATTLE_START, pre::ON, Eff::sp(self.p(k).species), StRef::default(), k, NONE, Fx::NONE, Val::U);
+                        // `conditions.getByID(species.id)`: a forme has none of its own.
+                        let species = self.p(k).species;
+                        if self.species(k).base_id != species {
+                            continue;
+                        }
+                        self.single(ev::BATTLE_START, pre::ON, Eff::sp(species), StRef::default(), k, NONE, Fx::NONE, Val::U);
                     }
                 }
                 for s in 0..SIDES {
@@ -1867,8 +2126,26 @@ impl Battle {
                 if !self.p(p).is_active || self.p(p).fainted {
                     return false;
                 }
-                self.queued = Some((a.prio, a.prankster));
-                self.run_move(a.mv, p, a.target_loc, Fx::NONE, false, a.original_target);
+                let power = if a.zmove != 0 {
+                    Power::Z
+                } else if a.max_move != 0 {
+                    Power::Max
+                } else {
+                    Power::None
+                };
+                self.queued = Some(Queued { prio: a.prio, prankster: a.prankster, power });
+                let held = self.held;
+                let mut source = Fx::NONE;
+                if !a.source_effect.is_none() {
+                    let m = self.new_move(a.source_effect.id());
+                    if a.source_ignores_ability {
+                        self.mm(m).props |= crate::dex::mp::IGNORE_ABILITY;
+                    }
+                    let _ = self.hold(m);
+                    source = self.mfx(m);
+                }
+                self.run_move(a.mv, p, a.target_loc, source, false, a.original_target);
+                self.held = held;
             }
             Ch::BeforeTurnMove => {
                 if !self.p(p).is_active || self.p(p).fainted {
@@ -1880,7 +2157,11 @@ impl Battle {
                 }
                 self.callback(Eff::mv(a.mv), ev::BEFORE_TURN_CALLBACK, p, t, Fx::NONE);
             }
-            Ch::MegaEvo | Ch::Dynamax => self.run_forme(a),
+            Ch::MegaEvo => self.run_mega_evo(p),
+            Ch::Dynamax => {
+                self.add_volatile(p, cn::DYNAMAX, NONE, Fx::NONE);
+                self.sides[self.p(p).side as usize].dynamax_used = true;
+            }
             Ch::PriorityCharge => {
                 if !self.p(p).is_active || self.p(p).fainted {
                     return false;
@@ -1961,6 +2242,15 @@ impl Battle {
         let batch_done = gen_ == 4 && a.ch == Ch::Instaswitch && next.is_some_and(|n| n != Ch::Instaswitch) && last == Some(Ch::RunSwitch);
         if next.is_none() || after_switch || after_moves || batch_done {
             self.check_fainted();
+        } else if a.ch == Ch::MegaEvo && gen_ == 7 {
+            self.each_event(ev::UPDATE, Fx::NONE, Val::U);
+            // The Mega's own Speed decides when it moves.
+            if let Some(i) = self.queue.list().iter().position(|x| x.pokemon == p && x.ch == Ch::Move) {
+                let mut x = self.queue.remove(i);
+                x.mega = Mega::Done;
+                self.insert_action(x, true);
+            }
+            return false;
         }
         if gen_ >= 5 && a.ch != Ch::Start && next != Some(Ch::Instaswitch) {
             self.each_event(ev::UPDATE, Fx::NONE, Val::U);
@@ -2006,13 +2296,13 @@ impl Battle {
         if gen_ < 5 && a.ch != Ch::Start && !is_switch {
             self.each_event(ev::UPDATE, Fx::NONE, Val::U);
         }
-        if gen_ >= 8 && matches!(self.queue.list().first().map(|x| x.ch), Some(Ch::Move)) {
+        if gen_ >= 8 && matches!(self.queue.list().first().map(|x| x.ch), Some(Ch::Move | Ch::Dynamax)) {
             self.update_speed();
             for i in 0..self.queue.n as usize {
-                let mut x = self.queue.v[i];
+                let mut x = self.queue[i];
                 if x.pokemon != NONE {
                     self.action_speed(&mut x);
-                    self.queue.v[i] = x;
+                    self.queue[i] = x;
                 }
             }
             self.sort_queue();
@@ -2051,14 +2341,14 @@ impl Battle {
         }
         self.end_turn();
         self.mid_turn = false;
-        self.queue.n = 0;
+        self.queue.clear();
     }
 
     /// `commitChoices`. The error names a function that is not ported, or a full buffer: the game is worthless from there.
     pub fn commit_choices(&mut self) -> Result<(), String> {
         self.update_speed();
         let old = self.queue;
-        self.queue.n = 0;
+        self.queue.clear();
         if self.log.is_some() {
             for s in 0..SIDES as u8 {
                 let c = self.choice_string(s);
@@ -2070,8 +2360,11 @@ impl Battle {
             }
         }
         for s in 0..SIDES {
-            let c = self.sides[s].choice;
-            for x in &c.acts[..c.n as usize] {
+            let mut c = self.sides[s].choice;
+            for x in &mut c.acts[..c.n as usize] {
+                if self.gen_ == 1 {
+                    self.commit_gen1(s, x);
+                }
                 if x.a.ch != Ch::Pass {
                     self.add_choice(x.a);
                 }
@@ -2094,6 +2387,9 @@ impl Battle {
     /// `start()`, after both teams are in.
     pub fn start(&mut self) {
         (self.dex.scripts.init)(self);
+        for s in &mut self.sides {
+            (s.last_selected_move, s.last_enemy_selected_move) = (mv::NOMOVE, mv::NOMOVE);
+        }
         self.started = true;
         add!(self, "|gen|{}", self.gen_);
         add!(self, "|tier|{}", self.format.name);
@@ -2146,6 +2442,8 @@ impl<const N: usize> Push for Hdls<N> {
     }
 }
 
+/// A slot nobody can be in.
+const NO_SLOT: u8 = 0xFF;
 /// Format rules with handlers sit among the pseudo-weathers; their ids start here.
 pub const RULE0: u16 = 0x800;
 pub fn pseudo_eff(id: u16) -> Eff {

@@ -81,9 +81,4 @@ function wanted(row, pool, names) {
 	return { want: makers.length ? rng => rng.pick(makers)(rng) : null, focus, problems };
 }
 
-/** A batch's options as playGame takes them. */
-function gameOptions(row, pool, { plain, want, part }) {
-	return { plain, uniform: part === 'uniform', ...(want ? { ...wanted(row, pool, want), wantP: 0.6 } : {}) };
-}
-
-module.exports = { gameOptions, wanted };
+module.exports = { wanted };

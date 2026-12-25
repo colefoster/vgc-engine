@@ -3,7 +3,7 @@
 use crate::add;
 use crate::battle::{Battle, Mons};
 use crate::dex::{Et, Tg, mp, pre};
-use crate::ids::{ab, af, cn, ev, it, mf, mv};
+use crate::ids::{ab, af, cn, ev, it, mf, mv, sp};
 use crate::state::*;
 use crate::val::*;
 
@@ -50,11 +50,13 @@ impl Battle {
             };
         }
         if !unboosted {
-            let mut b = Boosts::full(&self.p(p).boosts);
-            if !unmodified {
-                b = self.modified_boosts(p, b);
-            }
-            x = boosted(x, b.get(stat).unwrap_or(0));
+            let b = self.p(p).boosts;
+            let b = if unmodified || self.no_handlers(ev::MODIFY_BOOST, p, NONE) {
+                b[stat]
+            } else {
+                self.modified_boosts(p, Boosts::full(&b)).get(stat).unwrap_or(0)
+            };
+            x = boosted(x, b);
         }
         if !unmodified {
             x = self.run_event(MODIFY_STAT[stat], p, NONE, Fx::NONE, Val::N(x)).n0();
@@ -105,6 +107,13 @@ impl Battle {
         self.pm(p).hp = (hp - d) as u16;
         d
     }
+    /// `sethp`.
+    pub fn set_hp(&mut self, p: P, d: f64) {
+        let k = self.pm(p);
+        if k.hp > 0 {
+            k.hp = d.trunc().clamp(1.0, k.maxhp as f64) as u16;
+        }
+    }
     /// `pokemon.heal(d)`.
     pub fn heal_hp(&mut self, p: P, d: f64) -> Option<i32> {
         let k = self.pm(p);
@@ -140,12 +149,13 @@ impl Battle {
     }
     /// Gens 7 and later show a changed type at the end of the turn.
     pub fn show_types(&mut self, p: P) {
-        let t = self.own_types(p);
-        if t == self.p(p).apparent {
+        let seen = if self.p(p).illusion != NONE { self.p(p).illusion } else { p };
+        let t = self.own_types(seen);
+        if t == self.p(seen).apparent {
             return;
         }
         add!(self, "|-start|{}|typechange|{}|[silent]", self.nm(p), t.join());
-        self.pm(p).apparent = t;
+        self.pm(seen).apparent = t;
         let added = self.p(p).added_type;
         if added != 0 {
             add!(self, "|-start|{}|typeadd|{}|[silent]", self.nm(p), ty::NAMES[added as usize]);
@@ -176,27 +186,24 @@ impl Battle {
         let w = self.p(p).weighthg as f64;
         self.run_event(ev::MODIFY_WEIGHT, p, NONE, Fx::NONE, Val::N(w)).n0().max(1.0)
     }
-    /// `transformInto(target, effect)`. Roost's `typeWas` and Illusion are not looked at.
+    /// `transformInto(target, effect)`. Roost's `typeWas` is not looked at.
     pub fn transform_into(&mut self, p: P, t: P, fx: Fx) -> bool {
         let (me, k, g) = (*self.p(p), *self.p(t), self.gen_);
-        if k.fainted || (g >= 5 && self.has_vol(t, cn::SUBSTITUTE)) || (k.transformed && g >= 2) || (me.transformed && g >= 5) {
+        if k.fainted || me.illusion != NONE || k.illusion != NONE || (g >= 5 && self.has_vol(t, cn::SUBSTITUTE)) || (k.transformed && g >= 2) || (me.transformed && g >= 5) {
             return false;
-        }
-        if g <= 3 {
-            self.stop("not ported: engine.transformInto (gens 1-3)");
-        }
-        if g == 4 && matches!(self.dex.species[k.species as usize].num, 487 | 493) {
-            self.stop("not ported: engine.transformInto (forme by item)");
         }
         self.set_species(p, k.species, true);
         let types = self.own_types(t);
+        let types = self.vol(t, cn::ROOST).map_or(types, |s| Types::from_d(s.d));
         self.set_type(p, types, true);
         let ally = self.is_ally(p, t);
+        // `this.ppUps[i] || 0`: those of the user's own moves.
+        let ups: [u8; 4] = std::array::from_fn(|i| self.slot_ups(p, i));
         let slots = std::array::from_fn(|i| {
             k.slots().get(i).map_or(MoveSlot::default(), |s| {
                 let d = self.md(s.id);
                 let pp = d.pp.min(5);
-                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.full_pp(s.id) }, virtual_: true, ..Default::default() }
+                MoveSlot { id: s.id, pp, maxpp: if g >= 5 { pp } else { self.pp_with(s.id, ups[i]) }, virtual_: true, tg: s.tg, ..Default::default() }
             })
         });
         let o = self.pm(p);
@@ -206,6 +213,9 @@ impl Battle {
         o.known_type = ally && k.known_type;
         o.apparent = k.apparent;
         o.stored = k.stored;
+        if g == 1 {
+            o.modified = k.modified;
+        }
         if g < 5 {
             (o.hp_type, o.hp_power) = (k.hp_type, k.hp_power);
         }
@@ -232,16 +242,51 @@ impl Battle {
         } else {
             add!(self, "|-transform|{}|{}|[from] {}", self.nm(p), self.nm(t), self.fullname(fx.e));
         }
-        self.set_ability(p, k.ability, p, Fx::NONE, true, true);
+        if g > 2 {
+            self.set_ability(p, k.ability, p, Fx::NONE, true, true);
+        }
+        if g == 1 {
+            self.sides[me.side as usize].last_selected_slot = 0;
+        }
+        if g == 4 {
+            // The copy takes the forme its own item gives.
+            let k = self.p(p);
+            let forme = match self.dex.species[k.species as usize].num {
+                487 if k.item == it::GRISEOUSORB => sp::GIRATINAORIGIN,
+                487 => sp::GIRATINA,
+                493 => arceus(self.dex.items[k.item as usize].plate),
+                _ => k.species,
+            };
+            if forme != k.species {
+                self.forme_change(p, forme, Fx::NONE, false, "");
+            }
+        }
         true
     }
-    /// `calculatePP(move, 3)`.
-    pub fn full_pp(&self, id: u16) -> u8 {
+    /// The PP Ups a move has on its set.
+    fn pp_ups(&self, id: u16) -> u8 {
+        if self.md(id).is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD { 0 } else { 3 }
+    }
+    /// `pokemon.ppUps[i] || 0`: set when the battle starts, so Sketch leaves its slot at 0.
+    fn slot_ups(&self, p: P, i: usize) -> u8 {
+        let k = self.p(p);
+        if i < k.n_base_slots as usize && k.sketched >> i & 1 == 0 { self.pp_ups(k.base_slots[i].id) } else { 0 }
+    }
+    /// `calculatePP(move, pokemon.ppUps[i] || 0)`: the most PP a move learned into slot `i` can have.
+    pub fn slot_pp(&self, p: P, i: usize, id: u16) -> u8 {
+        self.pp_with(id, self.slot_ups(p, i))
+    }
+    /// `calculatePP(move, ppUps)`.
+    fn pp_with(&self, id: u16, ups: u8) -> u8 {
         let d = self.md(id);
-        if d.is(mp::NO_PP_BOOSTS) || id == mv::TRUMPCARD {
+        if d.is(mp::NO_PP_BOOSTS) {
             return d.pp;
         }
-        (d.pp as u16 * 8 / 5) as u8 - if self.gen_ <= 2 && d.pp == 40 { 3 } else { 0 }
+        (d.pp as u16 * (5 + ups as u16) / 5) as u8 - if self.gen_ <= 2 && d.pp == 40 { ups } else { 0 }
+    }
+    /// A move's PP on its set.
+    pub fn full_pp(&self, id: u16) -> u8 {
+        self.pp_with(id, self.pp_ups(id))
     }
 
     /// `getTypes()`.
@@ -284,6 +329,19 @@ impl Battle {
         }
         Val::b(item != it::AIRBALLOON)
     }
+    /// `runImmunity(type)`.
+    pub fn run_immunity_to(&mut self, p: P, t: u8) -> bool {
+        self.immunity_to(p, t).truthy()
+    }
+    /// `Null` when an ability is what lifts it off the ground.
+    fn immunity_to(&mut self, p: P, t: u8) -> Val {
+        let negate = !self.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + t, Fx::NONE, Val::U).truthy();
+        if t == ty::GROUND {
+            self.is_grounded(p, negate)
+        } else {
+            Val::b(negate || !self.dex.type_immune(t, self.types(p)))
+        }
+    }
     /// `runImmunity(move, message)`.
     pub fn run_immunity(&mut self, p: P, m: u8, message: bool) -> bool {
         let a = *self.m(m);
@@ -291,12 +349,7 @@ impl Battle {
         if a.ignore_immunity == Some(true) || a.ignore_immunity_types >> t & 1 != 0 || t == ty::UNKNOWN {
             return true;
         }
-        let negate = !self.run_event(ev::NEGATE_IMMUNITY, p, TYPE0 + t, Fx::NONE, Val::U).truthy();
-        let ok = if t == ty::GROUND {
-            self.is_grounded(p, negate)
-        } else {
-            Val::b(negate || !self.dex.type_immune(t, self.types(p)))
-        };
+        let ok = self.immunity_to(p, t);
         if ok.truthy() {
             return true;
         }
@@ -437,7 +490,7 @@ impl Battle {
         Battle::clear_state(&mut k.item_state);
         k.used_item_this_turn = true;
         k.ate_berry = true;
-        self.touch();
+        self.touch_poke(p);
         self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         true
     }
@@ -473,7 +526,7 @@ impl Battle {
         k.item = 0;
         Battle::clear_state(&mut k.item_state);
         k.used_item_this_turn = true;
-        self.touch();
+        self.touch_poke(p);
         self.run_event(ev::AFTER_USE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         true
     }
@@ -481,7 +534,7 @@ impl Battle {
     pub fn take_item(&mut self, p: P, source: P) -> u16 {
         let k = *self.p(p);
         let source = if source == NONE { p } else { source };
-        if k.item == 0 || !k.is_active || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
+        if k.item == 0 || (self.gen_ == 4 && (k.item_knocked_off || self.p(source).item_knocked_off)) {
             return 0;
         }
         let item = Eff::it(k.item);
@@ -492,7 +545,7 @@ impl Battle {
         k.item = 0;
         Battle::clear_state(&mut k.item_state);
         k.pending_staleness = 0;
-        self.touch();
+        self.touch_poke(p);
         self.single(ev::END, pre::ON, item, self.iref(p), p, NONE, Fx::NONE, Val::U);
         self.run_event(ev::AFTER_TAKE_ITEM, p, NONE, Fx::NONE, Val::E(item));
         item.id()
@@ -512,7 +565,7 @@ impl Battle {
         k.item = item;
         // The old state is gone; its End handler writes to the scratch state.
         k.item_state = st;
-        self.touch();
+        self.touch_poke(p);
         if old.id() != 0 {
             self.single(ev::END, pre::ON, old, old_ref, p, NONE, Fx::NONE, Val::U);
         }
@@ -542,11 +595,11 @@ impl Battle {
         let st = self.init_state(a, p);
         self.pm(p).ability = a;
         self.pm(p).ability_state = st;
-        self.touch();
+        self.touch_poke(p);
         if matches!(fx.e, e if e == Eff::ab(ab::MUMMY) || e == Eff::ab(ab::LINGERINGAROMA)) && !from_forme && !is_transform {
             add!(self, "|-activate|{}|{}|{}|[ability] {}", self.nm(source), self.fullname(fx.e), self.nm(p), self.name(Eff::ab(old)));
         } else if !fx.is_none() && !from_forme && !is_transform {
-            let of = if source != NONE { format!("|[of] {}", self.nm(source)) } else { String::new() };
+            let of = if source != NONE && self.log.is_some() { format!("|[of] {}", self.nm(source)) } else { String::new() };
             add!(self, "|-ability|{}|{}|{}|[from] {}{of}", self.nm(p), self.name(Eff::ab(a)), self.name(Eff::ab(old)), self.fullname(fx.e));
         }
         if a != 0 && self.gen_ > 3 && (!is_transform || old != a || self.gen_ <= 4) {
@@ -607,6 +660,10 @@ impl Battle {
         self.pm(t).ability = a;
         self.pm(p).ability_state = self.init_state(b, p);
         self.pm(t).ability_state = self.init_state(a, t);
+        self.pm(p).volatile_staleness = 0;
+        if !self.is_ally(p, t) {
+            self.pm(t).volatile_staleness = 2;
+        }
         self.touch();
         if self.gen_ > 3 {
             self.single(ev::START, pre::ON, Eff::ab(a), self.aref(t), t, NONE, Fx::NONE, Val::U);
@@ -632,7 +689,12 @@ impl Battle {
         if source == NONE {
             source = p;
         }
-        let move_status = if fx.e.kind() == Kind::Move { self.md(fx.e.id()).hit.status } else { 0 };
+        // Psycho Shift gets its status only when used.
+        let move_status = match fx.e.kind() {
+            Kind::Move if fx.m != NOMV => self.m(fx.m).main.status,
+            Kind::Move => self.md(fx.e.id()).hit.status,
+            _ => fx.e.synchronized(),
+        };
         if self.p(p).status == status {
             if move_status != 0 && move_status == status {
                 add!(self, "|-fail|{}|{}", self.nm(p), cn::NAMES[status as usize]);
@@ -663,7 +725,7 @@ impl Battle {
         st.duration = self.dex.conds[status as usize].duration;
         self.pm(p).status = status;
         self.pm(p).status_state = st;
-        self.touch();
+        self.touch_poke(p);
         if status != 0 {
             if let Val::N(d) = self.callback(Eff::cn(status), ev::DURATION_CALLBACK, p, source, fx) {
                 self.pm(p).status_state.duration = d as u8;
@@ -671,7 +733,7 @@ impl Battle {
             if !self.single(ev::START, pre::ON, Eff::cn(status), self.sref(p), p, source, fx, Val::U).truthy() {
                 self.pm(p).status = prev.0;
                 self.pm(p).status_state = prev.1;
-                self.touch();
+                self.touch_poke(p);
                 return Val::F;
             }
             if !self.run_event(ev::AFTER_SET_STATUS, p, source, fx, Val::E(Eff::cn(status))).truthy() {
@@ -797,10 +859,10 @@ impl Battle {
         if !shed_tail {
             self.pm(p).boosts = self.p(from).boosts;
         }
-        let n = self.vols(from).len();
-        for i in 0..n {
-            let v = self.vols(from)[i];
+        let mut i = 0;
+        while let Some(&v) = self.vols(from).get(i) {
             if (shed_tail && v.id != cn::SUBSTITUTE) || self.dex.conds[v.id as usize].no_copy {
+                i += 1;
                 continue;
             }
             let st = self.init_state(v.id, p);
@@ -810,14 +872,18 @@ impl Battle {
                     o.linked = o.linked & !(1 << from) | 1 << p;
                 }
             }
-            if let Some(o) = self.vol_mut(from, v.id) {
-                o.linked = 0;
-            }
+            // It moves over, so that the two never take room for both.
+            self.delete_vol(from, v.id);
             self.put_vol(p, EffectState { target: p, serial: st.serial, effect_order: st.effect_order, ..v });
         }
         self.clear_volatile(from, true);
-        for i in 0..self.vols(p).len() {
-            let id = self.vols(p)[i].id;
+        // Gastro Acid's handler can remove its own volatile, so the list may shrink on the way.
+        let mut ids = [0u16; VOLS];
+        let n = self.vols(p).len();
+        for (i, s) in ids.iter_mut().zip(self.vols(p)) {
+            *i = s.id;
+        }
+        for &id in &ids[..n] {
             self.single(ev::COPY, pre::ON, Eff::cn(id), self.vref(p, id), p, NONE, Fx::NONE, Val::U);
         }
         self.touch();
@@ -834,12 +900,15 @@ impl Battle {
         k.boosts = [0; 7];
         k.own_slots = None;
         k.transformed = false;
+        k.illusion = NONE;
         k.ability = k.base_ability;
+        (k.hp_type, k.hp_power) = k.base_hp;
         if switch_flags {
             k.switch_flag = SW_NO;
             k.force_switch_flag = false;
         }
         k.last_move = 0;
+        k.last_move_encore = 0;
         k.last_move_used = 0;
         k.move_this_turn = 0;
         k.move_last_turn_result = Tri::U;
@@ -869,7 +938,6 @@ impl Battle {
         k.added_type = 0;
         k.known_type = true;
         k.apparent = d.types;
-        (k.hp_type, k.hp_power) = k.base_hp;
         k.weighthg = d.weighthg;
         let s = stats(&d.base, k);
         if k.maxhp == 0 {
@@ -884,6 +952,14 @@ impl Battle {
         }
         k.stored = rest;
         k.speed = rest[SPE] as f32;
+        if self.gen_ == 1 {
+            self.pm(p).modified = rest;
+            match self.p(p).status {
+                cn::PAR => self.modify_stat(p, SPE, 0.25),
+                cn::BRN => self.modify_stat(p, ATK, 0.5),
+                _ => {}
+            }
+        }
     }
 
     // ---- moves ----
@@ -898,21 +974,36 @@ impl Battle {
     }
     /// `deductPP`: the PP taken.
     pub fn base_deduct_pp(&mut self, p: P, id: u16, amount: u8) -> u8 {
-        let Some(s) = self.pm(p).slots_mut().iter_mut().find(|s| s.id == id) else { return 0 };
+        let k = self.pm(p);
+        let Some(i) = k.slots().iter().position(|s| s.id == id) else { return 0 };
+        let s = &mut k.slots_mut()[i];
         s.used = true;
         let n = amount.max(1).min(s.pp);
         s.pp -= n;
+        k.share_slot(i);
         n
     }
     /// `moveUsed`.
-    pub fn move_used(&mut self, p: P, id: u16, loc: i8) {
+    pub fn move_used(&mut self, p: P, m: u8, loc: i8) {
+        let a = self.m(m);
+        let (id, base, z, tg) = (a.id, a.base_move, a.is(mp::IS_Z), a.tg);
+        let gen2 = self.gen_ == 2;
         let k = self.pm(p);
         k.last_move = id;
+        k.last_move_base = base;
+        k.last_move_z = z;
+        (k.last_move_tg, k.last_move_m) = (tg, m);
+        if gen2 {
+            if matches!(id, mv::METRONOME | mv::MIMIC | mv::MIRRORMOVE | mv::SKETCH | mv::SLEEPTALK | mv::TRANSFORM) {
+                k.last_move = 0;
+            }
+            k.last_move_encore = k.last_move;
+        }
         k.last_move_target_loc = loc;
         k.move_this_turn = id;
     }
     pub fn got_attacked(&mut self, p: P, id: u16, damage: Val, source: P) {
-        let slot = self.slot_ix(source);
+        let slot = self.get_slot(source);
         let damage = damage.num().map_or(-1, |d| d as i16);
         let k = self.pm(p);
         // Showdown's list grows without end. Its readers want the last entry, the last with a number, and whether a
@@ -986,6 +1077,12 @@ impl Battle {
             _ => None,
         }
     }
+    /// `moveSlot.move`: Transform adds the type to a copied Hidden Power's name (sim/pokemon.ts:1331).
+    pub fn slot_name(&self, p: P, id: u16) -> String {
+        let k = self.p(p);
+        let name = self.name(Eff::mv(id));
+        if id == mv::HIDDENPOWER && k.transformed { format!("{name} {}", ty::NAMES[k.hp_type as usize]) } else { name.into() }
+    }
     /// `getMoves(lockedMove, restrictData)`; no moves when none can be used.
     pub fn get_moves(&mut self, p: P, locked: Option<u16>, restrict: bool) -> MoveReq {
         let mut r = MoveReq::default();
@@ -998,15 +1095,22 @@ impl Battle {
         let healblock = self.has_vol(p, cn::HEALBLOCK);
         let ghost_curse = self.p(p).has_move(mv::CURSE) && !self.has_type(p, ty::GHOST);
         let mut valid = false;
+        let dynamax = self.has_vol(p, cn::DYNAMAX);
         for (i, s) in self.p(p).slots().iter().enumerate() {
-            let disabled = s.pp == 0 || s.disabled == 2 || (s.disabled == 1 && !restrict);
+            // Only these can make a Dynamaxed Pokemon Struggle.
+            const SHUTS: [&str; 6] = ["Encore", "Disable", "Taunt", "Assault Vest", "Belch", "Stuff Cheeks"];
+            let disabled = if dynamax {
+                self.max_move_disabled(s.id, p) || (s.disabled != 0 && SHUTS.contains(&self.name(s.disabled_source)))
+            } else {
+                s.pp == 0 || s.disabled == 2 || (s.disabled == 1 && !restrict)
+            };
             valid |= !disabled;
             let tg = match s.id {
-                mv::CURSE if ghost_curse => Tg::Self_,
-                mv::POLLENPUFF if healblock => Tg::AdjacentFoe,
-                _ => self.md(s.id).tg,
+                mv::CURSE if ghost_curse => Some(Tg::Self_),
+                mv::POLLENPUFF if healblock => Some(Tg::AdjacentFoe),
+                _ => s.tg,
             };
-            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, disabled_source: None, tg };
+            r.moves[i] = ReqMove { id: s.id, pp: s.pp, maxpp: s.maxpp, disabled, refused: false, tg };
             r.n += 1;
         }
         if valid { r } else { MoveReq::default() }
@@ -1028,8 +1132,10 @@ impl Battle {
         let last = self.is_last_active(p);
         let can_switch = self.can_switch(self.p(p).side) > 0;
         let mut r = self.get_moves(p, locked, last);
-        if r.n == 0 {
-            r.moves[0] = ReqMove { id: mv::STRUGGLE, tg: Tg::RandomNormal, ..Default::default() };
+        if locked.is_none() && self.only_fight(p) && (matches!(self.p(p).status, cn::FRZ | cn::SLP) || !self.p(p).maybe_locked) {
+            r = self.get_moves(p, Some(mv::FIGHT), last);
+        } else if r.n == 0 {
+            r.moves[0] = ReqMove { id: mv::STRUGGLE, tg: Some(Tg::RandomNormal), ..Default::default() };
             r.n = 1;
             r.struggle = true;
         }
@@ -1048,14 +1154,21 @@ impl Battle {
                 r.maybe_trapped = !r.trapped && k.maybe_trapped;
             }
         }
+        if !r.locked && !r.struggle {
+            let k = self.p(p);
+            r.can_mega = (k.can_mega != 0).then_some(true);
+            r.can_ultra = k.can_ultra.then_some(true);
+            self.can_z_move(p, &mut r);
+            self.dynamax_request(p, &mut r);
+        }
         r
     }
 
     /// `isSemiInvulnerable`.
     pub fn is_semi_invulnerable(&self, p: P) -> bool {
         self.vols(p).iter().any(|v| {
-            matches!(v.id, cn::FLY | cn::BOUNCE | cn::DIVE | cn::DIG | cn::PHANTOMFORCE | cn::SHADOWFORCE | cn::SKYDROP)
-        })
+            matches!(v.id, cn::FLY | cn::BOUNCE | cn::DIVE | cn::DIG | cn::PHANTOMFORCE | cn::SHADOWFORCE)
+        }) || self.is_sky_dropped(p)
     }
     /// `getMoveTargets`: (targets, pressure targets).
     pub fn move_targets(&mut self, p: P, m: u8, target: P) -> (Mons, Mons) {
@@ -1096,7 +1209,23 @@ impl Battle {
                         to = x;
                     }
                 }
-                t.push(to);
+                if self.m(m).is(mp::SMART_TARGET) {
+                    // `getSmartTargets`: Dragon Darts at both foes, or twice at the one that is left.
+                    let other = self.allies(self.p(to).side, false).into_iter().find(|&a| self.is_adjacent(to, a) && a != p);
+                    match other {
+                        Some(o) if self.p(to).hp > 0 => {
+                            t.push(to);
+                            t.push(o);
+                        }
+                        _ => {
+                            self.mm(m).props &= !mp::SMART_TARGET;
+                            to = other.unwrap_or(to);
+                            t.push(to);
+                        }
+                    }
+                } else {
+                    t.push(to);
+                }
                 if self.p(to).fainted && !self.m(m).flag(mf::FUTUREMOVE) {
                     return (Mons::EMPTY, Mons::EMPTY);
                 }
@@ -1133,6 +1262,19 @@ pub fn hidden_power(gen_: u8, iv: &[u8; 6]) -> (u8, u8) {
     let sum = |f: fn(u32) -> u32| order.iter().enumerate().map(|(i, &x)| f(x) << i).sum::<u32>();
     let t = sum(|x| x % 2) * 15 / 63;
     (T[t as usize], if gen_ < 6 { (sum(|x| x / 2 % 2) * 40 / 63 + 30) as u8 } else { 60 })
+}
+/// Arceus's forme with a plate of this type.
+pub fn arceus(plate: u8) -> u16 {
+    const F: [u16; 19] = [
+        sp::ARCEUS, sp::ARCEUS, sp::ARCEUSFIRE, sp::ARCEUSWATER, sp::ARCEUSELECTRIC, sp::ARCEUSGRASS, sp::ARCEUSICE, sp::ARCEUSFIGHTING,
+        sp::ARCEUSPOISON, sp::ARCEUSGROUND, sp::ARCEUSFLYING, sp::ARCEUSPSYCHIC, sp::ARCEUSBUG, sp::ARCEUSROCK, sp::ARCEUSGHOST,
+        sp::ARCEUSDRAGON, sp::ARCEUSDARK, sp::ARCEUSSTEEL, sp::ARCEUSFAIRY,
+    ];
+    F[plate as usize]
+}
+/// `statModify(baseStats, set, 'hp')`.
+pub fn max_hp(d: &crate::dex::SpeciesData, k: &Pokemon) -> u16 {
+    stats(&d.base, k)[0]
 }
 /// `spreadModify`: HP, then the five stats.
 fn stats(base: &[u8; 6], k: &Pokemon) -> [u16; 6] {

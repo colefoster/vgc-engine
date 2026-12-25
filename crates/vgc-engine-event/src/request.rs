@@ -65,6 +65,9 @@ impl Battle {
                 if m.id == 0 {
                     return "{\"move\":\"Recharge\",\"id\":\"recharge\"}".into();
                 }
+                if m.id == mv::FIGHT {
+                    return "{\"move\":\"Fight\",\"id\":\"fight\"}".into();
+                }
                 let mut name = quote(self.name(Eff::mv(m.id)));
                 if m.id == mv::HIDDENPOWER && !r.locked {
                     let k = self.p(p);
@@ -78,17 +81,56 @@ impl Battle {
                 if r.struggle {
                     return format!("{{\"move\":{name},\"id\":\"{id}\",\"target\":\"randomNormal\",\"disabled\":false}}");
                 }
+                let tg = m.tg.map_or(String::new(), |t| format!("\"target\":\"{}\",", t.name()));
                 if r.locked {
                     return format!("{{\"move\":{name},\"id\":\"{id}\"}}");
                 }
-                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},\"target\":\"{}\",\"disabled\":{}}}", m.pp, m.maxpp, m.tg.name(), m.disabled)
+                format!("{{\"move\":{name},\"id\":\"{id}\",\"pp\":{},\"maxpp\":{},{tg}\"disabled\":{}{}}}", m.pp, m.maxpp, m.disabled, if m.refused { ",\"disabledSource\":\"\"" } else { "" })
             })
             .collect();
         let mut o = format!("{{\"moves\":[{}]", l.join(","));
-        for (on, key) in [(r.trapped, "trapped"), (r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.maybe_trapped, "maybeTrapped")] {
+        let target = |id: u16| self.md(id).tg.name();
+        for (on, key) in [(r.maybe_disabled, "maybeDisabled"), (r.maybe_locked, "maybeLocked"), (r.trapped && !r.late_trapped, "trapped"), (r.maybe_trapped, "maybeTrapped")] {
             if on {
                 let _ = write!(o, ",\"{key}\":true");
             }
+        }
+        for (on, key) in [(r.can_mega, "canMegaEvo"), (r.can_ultra, "canUltraBurst")] {
+            if let Some(x) = on {
+                let _ = write!(o, ",\"{key}\":{x}");
+            }
+        }
+        if r.can_z {
+            let l: Vec<String> = r.z[..r.n as usize]
+                .iter()
+                .map(|&id| {
+                    if id == 0 {
+                        return "null".into();
+                    }
+                    let own = self.md(id).is(crate::dex::mp::IS_Z);
+                    let name = format!("{}{}", if own { "" } else { "Z-" }, self.name(Eff::mv(id)));
+                    format!("{{\"move\":{},\"target\":\"{}\"}}", quote(&name), target(id))
+                })
+                .collect();
+            let _ = write!(o, ",\"canZMove\":[{}]", l.join(","));
+        }
+        if let Some(x) = r.can_dynamax {
+            let _ = write!(o, ",\"canDynamax\":{x}");
+        }
+        if r.has_max {
+            let l: Vec<String> = r.max[..r.n as usize]
+                .iter()
+                .map(|&(id, off)| format!("{{\"move\":\"{}\",\"target\":\"{}\"{}}}", mv::NAMES[id as usize], target(id), if off { ",\"disabled\":true" } else { "" }))
+                .collect();
+            let _ = write!(o, ",\"maxMoves\":{{\"maxMoves\":[{}]", l.join(","));
+            let k = self.p(p);
+            if k.gigantamax && k.gmax != 0 {
+                let _ = write!(o, ",\"gigantamax\":{}", quote(self.name(Eff::mv(k.gmax))));
+            }
+            o.push('}');
+        }
+        if r.late_trapped {
+            o.push_str(",\"trapped\":true");
         }
         o.push('}');
         o

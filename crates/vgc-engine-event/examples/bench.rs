@@ -1,18 +1,23 @@
-//! Speed, allocations and state size of the event core on random games of the prototype's pool, no log.
+//! Speed, allocations and state size of the event core next to the current engine's, on the same two teams (gen 8 sets
+//! that gen 9 also has), without a log. Both sides choose uniformly from every legal move, target and switch.
 //!
-//!   cargo run --release -p vgc-engine-event --example bench -- [--battles 500] [--format gen4ubers] [--sodium]
+//!   cargo run --release -p vgc-engine-event --example bench -- [--battles 2000] [--singles] [--gen 8] [--only event|current] [--ps]
 //!
-//! A turn is one full turn, the unit `perf_bench` calls a step (there a forced switch is chosen by the
-//! engine; here it is a request of its own, counted in the turn). Choosing is timed too, as in `perf_bench`.
+//! `--ps`: the current engine draws random numbers in Showdown's order, as this core always does (its slower mode).
+//! On a busy machine compare instructions: `/usr/bin/time -l` on macOS, with `--only`.
+//!
+//! A turn is one full turn, what `perf_bench` calls a step. The current engine picks forced switches itself; here each
+//! is a request of its own, counted in the turn. Choosing is timed too, as in `perf_bench`.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
-use vgc_engine_core::ps_json::Json;
+use vgc_engine_core::battle::{Battle as Current, BattleConfig, StepResult};
+use vgc_engine_core::ps_teams::{normalize_set, to_id, unpack};
+use vgc_engine_core::{Choice, Format, Rng, SideRef, TeamBuilder};
 use vgc_engine_event::battle::Battle;
 use vgc_engine_event::dex::Dex;
-use vgc_engine_event::pokemon::NATURES;
-use vgc_engine_event::state::{MoveReq, Req};
+use vgc_engine_event::state::{Extra, MoveReq, Req, SW_NO};
 use vgc_engine_event::team;
 
 static ALLOCS: AtomicU64 = AtomicU64::new(0);
@@ -32,104 +37,99 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static A: Counting = Counting;
 
-const SPECIES: &str = "Tyranitar,Garchomp,Metagross,Gengar,Starmie,Skarmory,Blissey,Swampert,Breloom,Infernape,Jolteon,Vaporeon,Gyarados,Heatran,Bronzong,Machamp,Weavile,Togekiss,Hippowdon,Clefable";
-const MOVES: &str = "earthquake,stoneedge,crunch,pursuit,outrage,dragonclaw,meteormash,explosion,shadowball,hypnosis,surf,thunderbolt,icebeam,spikes,stealthrock,whirlwind,roost,softboiled,seismictoss,toxic,thunderwave,willowisp,spore,focuspunch,substitute,closecombat,fakeout,uturn,batonpass,wish,protect,dragondance,swordsdance,waterfall,hydropump,fireblast,lavaplume,gyroball,trickroom,dynamicpunch,encore,taunt,iceshard,airslash,rest,sleeptalk,knockoff,leechseed,reflect,raindance";
-const ITEMS: &str = "leftovers,lifeorb,choiceband,choicescarf,choicespecs,lumberry,sitrusberry,focussash,expertbelt,blacksludge,custapberry,shucaberry,flameorb,toxicorb,damprock";
+const TEAM_A: &str = "Incineroar||SitrusBerry|Intimidate|FakeOut,FlareBlitz,DarkestLariat,WillOWisp|Jolly|244,4,4,,4,252||||50|]Rillaboom||AssaultVest|GrassySurge|FakeOut,WoodHammer,Uturn,HighHorsepower|Adamant|252,252,,,4,||||50|]Amoonguss||SitrusBerry|Regenerator|Spore,GigaDrain,SludgeBomb,Protect|Bold|244,,156,,100,||||50|]Garchomp||BabiriBerry|RoughSkin|Earthquake,DragonClaw,StoneEdge,Protect|Jolly|,252,,,4,252||||50|]Volcarona||ChartiBerry|FlameBody|HeatWave,BugBuzz,QuiverDance,Protect|Timid|4,,,252,,252||||50|]Hatterene||ColburBerry|MagicBounce|DazzlingGleam,Psychic,TrickRoom,CalmMind|Modest|244,,4,252,4,4||||50|";
+const TEAM_B: &str = "Lucario||ChopleBerry|InnerFocus|MeteorMash,CloseCombat,ExtremeSpeed,Protect|Jolly|4,252,,,,252||||50|]Gyarados||LumBerry|MoldBreaker|Waterfall,DragonDance,Taunt,Protect|Jolly|4,252,,,,252||||50|]Tornadus||CobaBerry|Prankster|HeatWave,AirSlash,Protect,Taunt|Timid|252,,,4,,252||||50|]Tyranitar||Leftovers|SandStream|Crunch,IcePunch,Protect,RockSlide|Careful|252,4,,,252,||||50|]Dragapult||ChoiceSpecs|ClearBody|ShadowBall,DracoMeteor,Uturn,Flamethrower|Timid|4,,,252,,252||||50|]Zapdos||SitrusBerry|Pressure|Thunderbolt,Hurricane,Roost,Protect|Calm|252,,100,,156,||||50|";
 
-struct Rnd(u64);
-impl Rnd {
-    fn n(&mut self, n: usize) -> usize {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        (((z ^ (z >> 31)) >> 32) as usize * n) >> 32
-    }
-    fn sample<'a>(&mut self, k: usize, all: &'a str) -> Vec<&'a str> {
-        let mut v: Vec<&str> = all.split(',').collect();
-        (0..k).map(|_| v.swap_remove(self.n(v.len()))).collect()
-    }
-}
-
-fn team(r: &mut Rnd, dex: &Dex) -> Vec<Json> {
-    let s = |x: &str| Json::Str(x.to_string());
-    r.sample(6, SPECIES)
-        .into_iter()
-        .map(|name| {
-            let sp = dex.species.iter().find(|x| x.eff.name == name).expect("species");
-            let ab: Vec<u16> = sp.abilities[..2].iter().copied().filter(|&a| a != 0).collect();
-            let mut o = Json::obj();
-            o.set("name", s(name));
-            o.set("species", s(name));
-            o.set("item", s(r.sample(1, ITEMS)[0]));
-            o.set("ability", s(vgc_engine_event::ids::ab::NAMES[ab[r.n(ab.len())] as usize]));
-            o.set("moves", Json::Arr(r.sample(4, MOVES).into_iter().map(s).collect()));
-            o.set("nature", s(NATURES[r.n(25)]));
-            let mut ev = [0u32; 6];
-            for _ in 0..127 {
-                let i = r.n(6);
-                if ev[i] < 252 {
-                    ev[i] += 4;
+fn pick(b: &mut Battle, s: u8, r: &mut Rng) {
+    let si = s as usize;
+    match b.sides[si].req {
+        Req::None => {}
+        Req::TeamPreview => b.choose_team(s, "").expect("the team as it is"),
+        Req::Switch => {
+            for i in 0..b.per_half as usize {
+                let p = b.sides[si].active[i];
+                if b.p(p).switch_flag != SW_NO && !switch(b, s, r) {
+                    b.choose_pass(s).expect("nobody is left");
                 }
             }
-            for (key, vals) in [("evs", ev), ("ivs", [31; 6])] {
-                let mut t = Json::obj();
-                ["hp", "atk", "def", "spa", "spd", "spe"].iter().zip(vals).for_each(|(k, v)| t.set(k, Json::Num(v as f64)));
-                o.set(key, t);
-            }
-            o.set("level", Json::Num(100.0));
-            o
-        })
-        .collect()
-}
-
-fn pick(b: &mut Battle, s: u8, r: &mut Rnd) {
-    let side = &b.sides[s as usize];
-    if side.req == Req::None {
-        return;
-    }
-    if side.req == Req::TeamPreview {
-        return b.choose_team(s, "").expect("the team as it is");
-    }
-    let n = side.n_pokemon as usize;
-    if side.req == Req::Switch || r.n(10) == 0 {
-        // A random Pokemon that can come in; when it is refused (trapped), a move.
-        let from = r.n(n - 1);
-        for i in 0..n - 1 {
-            let slot = 1 + (from + i) % (n - 1);
-            if !b.p(b.sides[s as usize].order[slot]).fainted {
-                if b.choose_switch(s, slot).is_ok() {
-                    return;
+        }
+        Req::Move => {
+            for i in 0..b.per_half as usize {
+                let p = b.sides[si].active[i];
+                if b.p(p).fainted {
+                    continue;
                 }
-                break;
+                // (move, target), or a move of 9: a switch.
+                let mut l = [(0u8, 0i8); 40];
+                let mut n = 0;
+                let q = b.sides[si].move_req[i];
+                for (k, m) in q.list().iter().enumerate().filter(|m| !m.1.disabled) {
+                    match m.tg.filter(|t| !q.locked && b.per_half > 1 && t.choosable()) {
+                        None => {
+                            l[n] = (k as u8, 0);
+                            n += 1;
+                        }
+                        Some(t) => {
+                            for loc in [-2, -1, 1, 2] {
+                                if b.valid_target_loc(loc, p, t) {
+                                    l[n] = (k as u8, loc);
+                                    n += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+                if !q.trapped {
+                    for slot in b.per_half..b.sides[si].n_pokemon {
+                        if !b.p(b.sides[si].order[slot as usize]).fainted {
+                            l[n] = (9, 0);
+                            n += 1;
+                        }
+                    }
+                }
+                let (k, loc) = l[r.range(n as u32) as usize];
+                if k == 9 && switch(b, s, r) {
+                    continue;
+                }
+                let k = if k == 9 { 0 } else { k as usize };
+                let first = |q: &MoveReq| q.list().iter().position(|m| !m.disabled);
+                let f = move |q: &MoveReq| if q.list().get(k).is_some_and(|m| !m.disabled) { Some(k) } else { first(q) }.map(|k| (k, Extra::None, false));
+                if b.choose_move(s, Some(&f), loc, Extra::None).is_err() {
+                    b.choose_move(s, None, 0, Extra::None).expect("a legal move");
+                }
             }
         }
     }
-    let q = b.sides[s as usize].move_req[0];
-    let ok = q.list().iter().filter(|m| !m.disabled).count();
-    let k = r.n(ok.max(1));
-    let f = move |q: &MoveReq| q.list().iter().enumerate().filter(|m| !m.1.disabled).nth(k).map(|m| m.0);
-    b.choose_move(s, Some(&f), 0).expect("a legal move");
+}
+/// A random Pokemon that can still come in.
+fn switch(b: &mut Battle, s: u8, r: &mut Rng) -> bool {
+    let (from, n) = (b.per_half as usize, b.sides[s as usize].n_pokemon as usize);
+    let at = r.range((n - from) as u32) as usize;
+    (0..n - from).any(|i| {
+        let slot = from + (at + i) % (n - from);
+        let side = &b.sides[s as usize];
+        !b.p(side.order[slot]).fainted && side.choice.switch_ins >> slot & 1 == 0 && b.choose_switch(s, slot).is_ok()
+    })
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let arg = |k: &str, d: &str| args.iter().position(|a| a == k).map_or(d.to_string(), |i| args[i + 1].clone());
-    let battles: usize = arg("--battles", "500").parse().expect("a number");
-    let sodium = args.iter().any(|a| a == "--sodium");
-    let (dex, format) = Dex::format(&arg("--format", "gen4ubers")).expect("a format");
-    assert!(!format.doubles, "singles only");
-    let mut r = Rnd(1);
+fn report(what: &str, battles: usize, t0: Instant, turns: u64, allocs: u64) -> f64 {
+    let ns = t0.elapsed().as_nanos() as f64 / turns as f64;
+    println!("{what}: {battles} games, {turns} turns, {ns:.0} ns/turn, {allocs} allocations in a turn");
+    ns
+}
+fn event(gen_: &str, doubles: bool, battles: usize) -> f64 {
+    let id = format!("gen{gen_}{}", if doubles { "doublesubers@@@!Species Clause,!Nickname Clause,!OHKO Clause,!Evasion Moves Clause" } else { "anythinggoes" });
+    let (dex, format) = Dex::format(&id).expect("a format");
+    let team = |t: &str| {
+        let mut l = unpack(t).expect("a team");
+        l.iter_mut().for_each(|s| normalize_set(s).expect("a set"));
+        l
+    };
+    let (x, y) = (team(TEAM_A), team(TEAM_B));
     // Built first, so the timed part is play only.
-    let games: Vec<Battle> = (0..battles.min(200))
-        .map(|i| {
-            let seed = if sodium { format!("sodium,{i:032x}") } else { format!("{},{},{},{}", i + 1, 7 * i + 3, 11, 13) };
-            let (x, y) = (team(&mut r, dex), team(&mut r, dex));
-            team::battle(dex, format, &seed, [&x, &y], None).expect("a battle")
-        })
-        .collect();
-    let (mut turns, mut decisions, mut done, mut stepped) = (0u64, 0u64, 0u64, 0u64);
-    let before = ALLOCS.load(Ordering::Relaxed);
+    let games: Vec<Battle> = (0..battles.min(200)).map(|i| team::battle(dex, format, &format!("sodium,{i:032x}"), [&x, &y], None).expect("a battle")).collect();
+    let (mut turns, mut stepped) = (0u64, 0u64);
+    let mut r = Rng::new(1);
     let t0 = Instant::now();
     for i in 0..battles {
         let mut b = games[i % games.len()].clone();
@@ -141,19 +141,64 @@ fn main() {
             let a = ALLOCS.load(Ordering::Relaxed);
             b.commit_choices().expect("all ported");
             stepped += ALLOCS.load(Ordering::Relaxed) - a;
-            decisions += 1;
         }
-        done += b.ended as u64;
         turns += b.turn as u64;
     }
-    let ns = t0.elapsed().as_nanos() as f64;
-    let allocs = ALLOCS.load(Ordering::Relaxed) - before;
-    println!(
-        "{battles} games ({done} ended), {turns} turns, {decisions} decisions: {:.0} ns/turn, {:.0} ns/decision, {} allocations in commit_choices, {} more around it (refused switches word their error), Battle {} bytes",
-        ns / turns as f64,
-        ns / decisions as f64,
-        stepped,
-        allocs - stepped,
-        std::mem::size_of::<Battle>()
-    );
+    report(&format!("event core, gen {gen_}, Battle {} bytes", std::mem::size_of::<Battle>()), battles, t0, turns, stepped)
+}
+fn current(doubles: bool, battles: usize, ps: bool) -> f64 {
+    let team = |t: &str| {
+        let sets: Vec<String> = unpack(t)
+            .expect("a team")
+            .iter()
+            .map(|s| {
+                let id = |k: &str| to_id(s.str_of(k));
+                let moves = s.get("moves").map(|m| m.stringify().to_lowercase()).unwrap_or_default();
+                let evs = s.get("evs").map(|e| e.stringify()).unwrap_or_default();
+                format!(r#"{{"species":"{}","level":50,"ability":"{}","item":"{}","nature":"{}","moves":{},"evs":{evs}}}"#, id("species"), id("ability"), id("item"), id("nature"), moves.replace([' ', '-'], ""))
+            })
+            .collect();
+        TeamBuilder::from_json(&format!("[{}]", sets.join(","))).expect("a team")
+    };
+    let (x, y) = (team(TEAM_A), team(TEAM_B));
+    let format = if doubles { Format::Doubles } else { Format::Singles };
+    let n = format.active_count();
+    let (mut turns, mut stepped) = (0u64, 0u64);
+    let mut bufs = [Vec::with_capacity(2), Vec::with_capacity(2)];
+    let mut legal: Vec<Choice> = Vec::with_capacity(64);
+    let mut r = Rng::new(1);
+    let t0 = Instant::now();
+    for i in 0..battles {
+        let mut b = Current::with_rng(BattleConfig { format, seed: i as u64 }, if ps { Rng::ps(&format!("sodium,{i:032x}")).expect("a seed") } else { Rng::new(i as u64) }, x.clone(), y.clone());
+        for _ in 0..1000 {
+            for (side, buf) in [SideRef::P1, SideRef::P2].into_iter().zip(&mut bufs) {
+                buf.clear();
+                for slot in 0..n {
+                    b.legal_choices_into(side, slot as u8, &mut legal);
+                    buf.push(legal[r.range(legal.len() as u32) as usize]);
+                }
+            }
+            let a = ALLOCS.load(Ordering::Relaxed);
+            let res = b.step(&bufs[0], &bufs[1]);
+            stepped += ALLOCS.load(Ordering::Relaxed) - a;
+            turns += 1;
+            if matches!(res, StepResult::Ended { .. }) {
+                break;
+            }
+        }
+    }
+    report("current engine, gen 9", battles, t0, turns, stepped)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let arg = |k: &str, d: &str| args.iter().position(|a| a == k).map_or(d.to_string(), |i| args[i + 1].clone());
+    let battles: usize = arg("--battles", "2000").parse().expect("a number");
+    let doubles = !args.iter().any(|a| a == "--singles");
+    let only = arg("--only", "");
+    let new = (only != "current").then(|| event(&arg("--gen", "8"), doubles, battles));
+    let old = (only != "event").then(|| current(doubles, battles, args.iter().any(|a| a == "--ps")));
+    if let (Some(a), Some(b)) = (new, old) {
+        println!("{:.2} times the current engine's time", a / b);
+    }
 }

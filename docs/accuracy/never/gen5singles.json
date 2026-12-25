@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen5singles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Barrage, Egg Bomb, Magma Storm, Psystrike, Relic Song, Heal Order, Sketch, Luster Purge, V-create, Aeroblast, Attack Order, Crush Grip, Doom Desire, Glaciate, Sacred Fire",
+  "abilities": "Steadfast, Illuminate, Honey Gather, Suction Cups, Heavy Metal, Toxic Boost, Flare Boost",
+  "items": "Plume Fossil, Deep Sea Scale, Dusk Stone, Grip Claw, Master Ball, Quick Ball, Timer Ball",
+  "formes": "Meloetta-Pirouette"
+ },
+ "mechanics": {
+  "batch": "gen5singles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Triple Kick, Fiery Dance, Barrage, Egg Bomb, Spike Cannon, Pay Day, Bonemerang, Lovely Kiss, Relic Song, Techno Blast, Dark Void, Luster Purge, Milk Drink, Searing Shot, Attack Order, Crush Grip, Doom Desire, Freeze Shock, Ice Burn, Night Daze, Chatter",
+  "abilities": "Tangled Feet, Lightning Rod, Friend Guard, Filter, Plus, Healer, Leaf Guard, Run Away, Steadfast, Telepathy, Harvest, Water Veil, Illuminate, Snow Cloak, Skill Link, Immunity, Honey Gather, Flare Boost, Heatproof",
+  "items": "Aspear Berry, Ghost Gem, Ground Gem, Old Amber, Plume Fossil, Chill Drive, Electirizer, Up-Grade, Friend Ball, Luxury Ball, Poke Ball, Quick Ball, Timer Ball",
+  "formes": "Castform-Sunny, Castform-Snowy, Meloetta-Pirouette"
+ }
+}

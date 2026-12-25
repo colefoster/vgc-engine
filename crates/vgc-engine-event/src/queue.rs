@@ -1,8 +1,8 @@
 //! `sim/battle-queue.ts`.
 
 use crate::battle::Battle;
-use crate::dex::pre;
-use crate::ids::{ev, mv};
+use crate::dex::{mp, pre};
+use crate::ids::{cn, ev, mv};
 use crate::state::*;
 use crate::val::*;
 
@@ -37,17 +37,18 @@ impl Battle {
     pub fn action_speed(&mut self, a: &mut Action) {
         if a.ch == Ch::Move {
             let d = self.md(a.mv);
-            let t = self.get_target(a.pokemon, a.mv, d.tg, a.target_loc, NONE);
-            let e = Eff::mv(a.mv);
-            let mut p = Val::N(d.prio as f64);
-            p = self.single(ev::MODIFY_PRIORITY, pre::ON, e, StRef::default(), a.pokemon, t, Fx::NONE, p);
-            // The queued move is an active move; Prankster marks it.
-            let m = self.new_move(a.mv);
-            self.mm(m).prankster = a.prankster;
-            p = self.run_event(ev::MODIFY_PRIORITY, a.pokemon, t, self.mfx(m), p);
-            a.prankster = self.m(m).prankster;
-            a.prio = if self.gen_ > 5 { p.n0() as i8 } else { d.prio };
-            a.priority = p.n0() as f32 + a.fractional;
+            // Nothing can change the priority: the same without making the active moves.
+            if a.max_move == 0 && a.zmove == 0 && d.hit.eff.mask >> ev::MODIFY_PRIORITY & 1 == 0 {
+                let t = self.get_target(a.pokemon, a.mv, d.tg, a.target_loc, NONE);
+                if self.no_handlers(ev::MODIFY_PRIORITY, a.pokemon, t) {
+                    a.prio = d.prio;
+                    a.priority = d.prio as f32 + a.fractional;
+                } else {
+                    self.modified_priority(a, Some(t));
+                }
+            } else {
+                self.modified_priority(a, None);
+            }
         }
         a.speed = if a.pokemon == NONE {
             1.0
@@ -56,6 +57,37 @@ impl Battle {
         } else {
             self.pokemon_action_speed(a.pokemon) as f32
         };
+    }
+    /// `target`: the move's target, when it was already picked.
+    fn modified_priority(&mut self, a: &mut Action, target: Option<P>) {
+        {
+            let d = self.md(a.mv);
+            // The queued move is an active move; Prankster marks it.
+            let base = self.new_move(a.mv);
+            self.mm(base).prankster = a.prankster;
+            self.mm(base).prio = a.prio;
+            let mut m = base;
+            if a.zmove != 0 {
+                let z = self.z_move(a.mv, a.pokemon, true);
+                if z != 0 && self.md(z).is(mp::IS_Z) {
+                    m = self.new_move(z);
+                }
+            }
+            if a.max_move != 0 && a.mv != mv::STRUGGLE {
+                m = self.active_max_move(base, a.pokemon);
+            }
+            let held = self.hold(m);
+            let _ = self.hold(base);
+            let id = self.m(m).id;
+            let mut p = Val::N(self.md(id).prio as f64);
+            let t = target.unwrap_or_else(|| self.get_target(a.pokemon, a.mv, d.tg, a.target_loc, NONE));
+            p = self.single(ev::MODIFY_PRIORITY, pre::ON, Eff::mv(id), StRef::default(), a.pokemon, t, Fx::NONE, p);
+            p = self.run_event(ev::MODIFY_PRIORITY, a.pokemon, t, self.mfx(m), p);
+            a.prankster = self.m(base).prankster;
+            self.held = held;
+            a.prio = if self.gen_ > 5 { p.n0() as i8 } else { d.prio };
+            a.priority = p.n0() as f32 + a.fractional;
+        }
     }
     /// `resolveAction`: the action filled out, after the actions that come before it (a Mega Evolution and a move's
     /// `beforeTurnCallback` can both do).
@@ -79,15 +111,25 @@ impl Battle {
         let mut out = Resolved { v: [a; 4], n: 0 };
         if !mid_turn {
             if a.ch == Ch::Move {
-                if self.md(a.mv).hit.eff.has(ev::BEFORE_TURN_CALLBACK, pre::ON) {
+                let plain = a.max_move == 0 && a.zmove == 0;
+                if plain && self.md(a.mv).hit.eff.has(ev::BEFORE_TURN_CALLBACK, pre::ON) {
                     let b = Action { mv: a.mv, target_loc: a.target_loc, ..Action::new(Ch::BeforeTurnMove, a.pokemon) };
                     out.unshift(self.resolve_action(b, false).last());
                 }
-                if self.md(a.mv).hit.eff.has(ev::PRIORITY_CHARGE_CALLBACK, pre::ON) {
+                if a.mega == Mega::Yes && !self.is_sky_dropped(a.pokemon) {
+                    out.unshift(self.resolve_action(Action::new(Ch::MegaEvo, a.pokemon), false).last());
+                }
+                if a.max_move != 0 && !self.has_vol(a.pokemon, cn::DYNAMAX) {
+                    out.unshift(self.resolve_action(Action::new(Ch::Dynamax, a.pokemon), false).last());
+                }
+                if plain && self.md(a.mv).hit.eff.has(ev::PRIORITY_CHARGE_CALLBACK, pre::ON) {
                     out.unshift(self.resolve_action(Action { mv: a.mv, ..Action::new(Ch::PriorityCharge, a.pokemon) }, false).last());
                 }
-                let m = self.new_move(a.mv);
-                a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, self.mfx(m), Val::ZERO).n0() as f32;
+                a.fractional = 0.0;
+                if !self.no_handlers(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE) {
+                    let m = self.new_move(a.mv);
+                    a.fractional = self.run_event(ev::FRACTIONAL_PRIORITY, a.pokemon, NONE, self.mfx(m), Val::ZERO).n0() as f32;
+                }
             } else if matches!(a.ch, Ch::Switch | Ch::Instaswitch) {
                 let f = self.p(a.pokemon).switch_flag;
                 if !matches!(f, SW_NO | SW_YES) {
@@ -96,7 +138,8 @@ impl Battle {
                 self.pm(a.pokemon).switch_flag = SW_NO;
             }
         }
-        if a.mv != mv::NONE {
+        // A move without an id is Recharge.
+        if a.mv != mv::NONE || a.ch == Ch::Move {
             if a.target_loc == 0 {
                 let t = self.random_target(a.pokemon, self.md(a.mv).tg);
                 if t != NONE {
@@ -105,7 +148,10 @@ impl Battle {
             }
             a.original_target = self.at_loc(a.pokemon, a.target_loc);
         }
-        self.action_speed(&mut a);
+        // Gen 7 sorts the move of a Pokemon that Mega Evolves only after it has.
+        if !(self.gen_ == 7 && a.mega == Mega::Yes) {
+            self.action_speed(&mut a);
+        }
         out.v[out.n] = a;
         out.n += 1;
         out
@@ -115,12 +161,27 @@ impl Battle {
         let r = self.resolve_action(a, false);
         r.v[..r.n].iter().for_each(|&x| self.queue.push(x));
     }
+    /// `prioritizeAction(resolveAction(choice)[0])`: only what comes first of the action is queued (Instruct).
+    pub fn prioritize_choice(&mut self, a: Action) {
+        let first = self.resolve_action(a, false).v[0];
+        self.queue.insert(0, Action { order: 3, source_effect: Eff::NONE, ..first });
+    }
+    /// `prioritizeAction(action, move)` on the queue's action `i`.
+    pub fn prioritize_action(&mut self, i: usize, by: u8) {
+        let k = *self.m(by);
+        let a = self.queue.remove(i);
+        self.queue.insert(0, Action { order: 3, source_effect: Eff::mv(k.id), source_ignores_ability: k.is(mp::IGNORE_ABILITY), ..a });
+    }
     /// `insertChoice`.
     pub fn insert_choice(&mut self, a: Action) {
+        self.insert_action(a, false);
+    }
+    /// `insertChoice(choice, midTurn)`.
+    pub fn insert_action(&mut self, a: Action, mid_turn: bool) {
         if a.pokemon != NONE {
             self.pm(a.pokemon).speed = self.pokemon_action_speed(a.pokemon) as f32;
         }
-        let r = self.resolve_action(a, false);
+        let r = self.resolve_action(a, mid_turn);
         let head = r.v[0];
         let mut lo = None;
         let mut hi = None;
@@ -143,10 +204,14 @@ impl Battle {
         };
         r.v[..r.n].iter().rev().for_each(|&x| self.queue.insert(at, x));
     }
+    /// `changeAction`.
+    pub fn change_action(&mut self, p: P, a: Action) {
+        self.cancel_action(p);
+        self.insert_choice(a);
+    }
     pub fn sort_queue(&mut self) {
-        let mut q = self.queue;
-        self.speed_sort(&mut q.v[..q.n as usize], cmp);
-        self.queue = q;
+        let q = &mut self.queue;
+        crate::battle::speed_sort(&mut self.prng, q.list_mut(), cmp);
     }
     pub fn will_act(&self) -> bool {
         self.queue.list().iter().any(|a| matches!(a.ch, Ch::Move | Ch::Switch | Ch::Instaswitch))
@@ -161,7 +226,7 @@ impl Battle {
     pub fn cancel_action(&mut self, p: P) {
         let mut i = 0;
         while i < self.queue.n as usize {
-            if self.queue.v[i].pokemon == p && self.queue.v[i].ch != Ch::RunSwitch {
+            if self.queue[i].pokemon == p && self.queue[i].ch != Ch::RunSwitch {
                 self.queue.remove(i);
             } else {
                 i += 1;

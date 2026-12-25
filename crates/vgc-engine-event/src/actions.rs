@@ -3,6 +3,7 @@
 use crate::add;
 use crate::battle::{Battle, Mons};
 use crate::dex::{Cat, HitFx, Multihit, SelfDestruct, SelfSwitch, Tg, mp, pre};
+use crate::formes::Power;
 use crate::ids::{ab, cn, ev, it, mf, mv};
 use crate::state::*;
 use crate::val::*;
@@ -108,14 +109,27 @@ impl Battle {
         if self.gen_ <= 4 && self.p(p).item_knocked_off && self.p(p).item != 0 {
             self.hint("In Gens 3-4, Knock Off makes a Pokémon lose its held item every time it switches in.", false, NONE);
             self.pm(p).item = 0;
+            self.touch_poke(p);
         }
         if self.gen_ <= 2 {
             // Mirror Move sees this.
             for q in self.all_active(false) {
                 self.pm(q).last_move = 0;
             }
-            // Gen 1: a trapper's Metronome, `lastSelectedMove`: with the gen 1 scripts.
-            self.sides[side].last_selected_slot = 0;
+            if self.gen_ == 1 {
+                self.sides[side].last_selected_slot = 0;
+                for q in self.foes(p, false) {
+                    let s = &self.sides[side ^ 1];
+                    let slot = self.p(q).slots().get(s.last_selected_slot as usize).map(|m| m.id);
+                    if self.has_vol(q, cn::PARTIALTRAPPINGLOCK) && slot == Some(mv::METRONOME) {
+                        self.sides[side ^ 1].last_selected_move = mv::METRONOME;
+                        self.sides[side ^ 1].last_enemy_selected_move = mv::METRONOME;
+                        if self.will_move(q).is_some() {
+                            self.change_action(q, Action { mv: mv::METRONOME, ..Action::new(Ch::Move, q) });
+                        }
+                    }
+                }
+            }
         }
         let (a, i) = (self.p(p).ability, self.p(p).item);
         let st = self.init_state(a, p);
@@ -200,13 +214,19 @@ impl Battle {
         let queued = self.queued.take();
         self.pm(p).active_move_actions += 1;
         let mut source = source;
-        let mut target = self.get_target(p, id, self.md(id).tg, loc, original);
+        let power = queued.map_or(Power::None, |q| q.power);
+        let aim = match power {
+            Power::None => id,
+            Power::Z => self.z_move(id, p, true),
+            Power::Max => self.max_move(id, p),
+        };
+        let mut target = self.get_target(p, aim, self.md(aim).tg, loc, original);
         let mut base = self.new_move(id);
-        if let Some((prio, prank)) = queued {
-            self.mm(base).prio = prio;
-            self.mm(base).prankster = prank;
+        if let Some(q) = queued {
+            self.mm(base).prio = q.prio;
+            self.mm(base).prankster = q.prankster;
         }
-        if id != mv::STRUGGLE && !external {
+        if id != mv::STRUGGLE && !external && power == Power::None {
             if let Val::E(e) = self.run_event(ev::OVERRIDE_ACTION, p, target, self.mfx(base), Val::U) {
                 let (prio, prank) = (self.m(base).prio, self.m(base).prankster);
                 base = self.new_move(e.id());
@@ -215,18 +235,25 @@ impl Battle {
                 target = self.random_target(p, self.m(base).tg);
             }
         }
-        let id = self.m(base).id;
+        let base_id = self.m(base).id;
         let _ = self.hold(base);
-        self.mm(base).external = external;
-        self.set_active_move(base, p, target);
-        let will = self.run_event(ev::BEFORE_MOVE, p, target, self.mfx(base), Val::U);
+        let mut m = match power {
+            Power::None => base,
+            Power::Z => self.active_z_move(base, p),
+            Power::Max => self.active_max_move(base, p),
+        };
+        let _ = self.hold(m);
+        let id = self.m(m).id;
+        self.mm(m).external = external;
+        self.set_active_move(m, p, target);
+        let will = self.run_event(ev::BEFORE_MOVE, p, target, self.mfx(m), Val::U);
         if !will.truthy() {
-            self.run_event(ev::MOVE_ABORTED, p, target, self.mfx(base), Val::U);
+            self.run_event(ev::MOVE_ABORTED, p, target, self.mfx(m), Val::U);
             self.clear_active_move(true);
             self.pm(p).move_this_turn_result = will.into();
             return;
         }
-        if self.callback(Eff::mv(id), ev::BEFORE_MOVE_CALLBACK, p, target, self.mfx(base)).truthy() {
+        if self.callback(Eff::mv(id), ev::BEFORE_MOVE_CALLBACK, p, target, self.mfx(m)).truthy() {
             self.clear_active_move(true);
             self.pm(p).move_this_turn_result = Tri::F;
             return;
@@ -234,7 +261,7 @@ impl Battle {
         self.pm(p).last_damage = 0;
         if !external {
             if self.locked_move(p).is_none() {
-                if self.deduct_pp(p, id, 1) == 0 && id != mv::STRUGGLE {
+                if self.deduct_pp(p, base_id, 1) == 0 && id != mv::STRUGGLE {
                     add!(self, "|cant|{}|nopp|{}", self.nm(p), self.name(Eff::mv(id)));
                     self.clear_active_move(true);
                     self.pm(p).move_this_turn_result = Tri::F;
@@ -243,11 +270,19 @@ impl Battle {
             } else {
                 source = Fx::of(Eff::cn(cn::LOCKEDMOVE));
             }
-            self.move_used(p, id, loc);
+            self.move_used(p, m, loc);
         }
         let no_lock = external && !self.has_vol(p, cn::LOCKEDMOVE);
+        if power == Power::Z {
+            if self.p(p).illusion != NONE {
+                self.single(ev::END, pre::ON, Eff::ab(ab::ILLUSION), self.aref(p), p, NONE, Fx::NONE, Val::U);
+            }
+            add!(self, "|-zpower|{}", self.nm(p));
+            self.sides[self.p(p).side as usize].z_move_used = true;
+        }
+        let old = m;
+        self.power = power;
         let did = self.use_move(base, p, Some(target), source);
-        let mut m = base;
         self.last_successful_move = if did.truthy() && self.active_move != NOMV { self.m(self.active_move).id } else { 0 };
         if self.active_move != NOMV {
             m = self.active_move;
@@ -274,7 +309,7 @@ impl Battle {
         self.resolve_faints(false, false, true);
         self.check_win(None);
         if self.gen_ <= 4 {
-            self.active_move = base;
+            self.active_move = old;
         }
     }
 
@@ -290,7 +325,7 @@ impl Battle {
         l.v[..n].sort_by_key(|&t| (self.p(t).stored[SPE], std::cmp::Reverse(self.p(t).ability_state.effect_order)));
         let (id, first) = (self.m(m).id, self.active_target);
         for d in l {
-            if self.resolve_faints(false, false, true).is_some() {
+            if self.resolve_faints(false, false, true) == Some(true) {
                 break;
             }
             if self.p(d).fainted {
@@ -313,13 +348,29 @@ impl Battle {
         self.pm(p).move_this_turn_result = Tri::U;
         let held = self.hold(m);
         let r = self.use_move_inner(m, p, target, source);
+        if self.p(p).last_used_m == m {
+            self.pm(p).last_used_ty = self.m(m).ty;
+        }
+        if self.p(p).last_move_m == m {
+            let tg = self.m(m).tg;
+            let k = self.pm(p);
+            (k.last_move_tg, k.last_move_m) = (tg, NOMV);
+        }
         self.held = held;
         if self.p(p).move_this_turn_result == Tri::U {
             self.pm(p).move_this_turn_result = r.into();
         }
         r
     }
+    /// `pokemon.lastMoveUsed = move`.
+    pub fn set_last_used(&mut self, p: P, m: u8) {
+        let (id, ty) = (self.m(m).id, self.m(m).ty);
+        let k = self.pm(p);
+        (k.last_move_used, k.last_used_ty, k.last_used_m) = (id, ty, m);
+    }
     pub fn base_use_move_inner(&mut self, m: u8, p: P, target: Option<P>, source: Fx) -> Val {
+        let power = std::mem::take(&mut self.power);
+        let mut m = m;
         let mut source = source;
         if source.is_none() && !matches!(self.effect.e.kind(), Kind::None | Kind::Anon) {
             source = self.effect;
@@ -327,8 +378,33 @@ impl Battle {
         if source.e == Eff::mv(mv::INSTRUCT) || source.e == Eff::it(it::CUSTAPBERRY) {
             source = Fx::NONE;
         }
+        let base_id = self.m(m).id;
+        self.set_last_used(p, m);
+        let by = if source.m != NOMV { self.m(source.m).props } else { 0 };
+        if power != Power::None || by & (mp::IS_Z | mp::IS_MAX) != 0 {
+            let t = target.unwrap_or(NONE);
+            let status = self.m(m).cat == Cat::Status;
+            if base_id == mv::WEATHERBALL && power == Power::Z {
+                // Its type changes only when the player used it.
+                self.single_mv(ev::MODIFY_TYPE, m, p, t, Val::M(m));
+                if self.m(m).ty != ty::NORMAL {
+                    source = self.mfx(m);
+                }
+            }
+            if power == Power::Z || (!status && by & mp::IS_Z != 0) {
+                m = self.active_z_move(m, p);
+            }
+            if power == Power::Max && !status {
+                self.single_mv(ev::MODIFY_TYPE, m, p, t, Val::M(m));
+                self.run_event(ev::MODIFY_TYPE, p, t, self.mfx(m), Val::M(m));
+            }
+            if power == Power::Max || (!status && by & mp::IS_MAX != 0) {
+                m = self.active_max_move(m, p);
+            }
+            // `use_move` lets go of it.
+            let _ = self.hold(m);
+        }
         let id = self.m(m).id;
-        self.pm(p).last_move_used = id;
         if self.active_move != NOMV {
             let a = *self.m(self.active_move);
             self.mm(m).prio = a.prio;
@@ -364,7 +440,10 @@ impl Battle {
         }
         let ok = self.run_event(ev::MODIFY_TYPE, p, target, self.mfx(m), Val::M(m)).truthy()
             && self.run_event(ev::MODIFY_MOVE, p, target, self.mfx(m), Val::M(m)).truthy();
-        if self.m(m).tg != base_tg {
+        if !ok {
+            // `move` is `false` now, whose target is another one too: in doubles that draws a foe (sim/battle-actions.ts:503).
+            self.random_target(p, Tg::Normal);
+        } else if self.m(m).tg != base_tg {
             target = self.random_target(p, self.m(m).tg);
         }
         if !ok || self.p(p).fainted {
@@ -377,8 +456,16 @@ impl Battle {
                 e => format!("|[from] {}", self.fullname(e)),
             };
             let name = if id == mv::HIDDENPOWER { "Hidden Power" } else { self.name(Eff::mv(id)) };
-            let line = format!("|move|{}|{name}|{}{from}", self.nm(p), self.nm(target));
+            // `isZ === true`: a status move with Z-Power.
+            let line = if power == Power::Z && !self.md(id).is(mp::IS_Z) {
+                format!("|move|{}|Z-{name}|{}|[anim]{name}{from}", self.nm(p), self.nm(target))
+            } else {
+                format!("|move|{}|{name}|{}{from}", self.nm(p), self.nm(target))
+            };
             self.add_move(line);
+        }
+        if power == Power::Z {
+            self.run_z_power(m, p);
         }
         if target == NONE {
             self.no_target(p);
@@ -395,7 +482,7 @@ impl Battle {
                 extra += self.run_event(ev::DEDUCT_PP, t, p, self.mfx(m), Val::U).n0() as u8;
             }
             if extra > 0 {
-                self.deduct_pp(p, if caller { source.e.id() } else { id }, extra);
+                self.deduct_pp(p, if caller { source.e.id() } else { base_id }, extra);
             }
         }
         let mut r = self.single_mv(ev::TRY_MOVE, m, p, target, Val::U);
@@ -460,7 +547,7 @@ impl Battle {
         }
         Val::T
     }
-    fn no_target(&mut self, p: P) {
+    pub fn no_target(&mut self, p: P) {
         self.attr_last_move("[notarget]");
         add!(self, "|{}|{}", if self.gen_ >= 5 { "-fail" } else { "-notarget" }, self.nm(p));
     }
@@ -473,7 +560,7 @@ impl Battle {
     // ---- hitting ----
 
     fn try_prepare(&mut self, m: u8, p: P, target: P) -> Val {
-        let mut r = self.single_mv(ev::TRY, m, p, target, Val::U);
+        let mut r = if self.m(m).delayed { Val::T } else { self.single_mv(ev::TRY, m, p, target, Val::U) };
         if r.truthy() {
             r = self.single_mv(ev::PREPARE_HIT, m, target, p, Val::U);
         }
@@ -483,6 +570,15 @@ impl Battle {
         r
     }
 
+    /// `trySpreadMoveHit([target], pokemon, move, true)` of a delayed attack.
+    pub fn delayed_hit(&mut self, t: P, p: P, m: u8) -> bool {
+        let held = self.hold(m);
+        self.mm(m).delayed = true;
+        self.set_active_move(m, p, t);
+        let r = self.try_spread_move_hit(Mons::of(&[t]), p, m);
+        self.held = held;
+        r
+    }
     /// `trySpreadMoveHit`.
     fn try_spread_move_hit(&mut self, targets: Mons, p: P, m: u8) -> bool {
         if targets.n > 1 && !self.m(m).is(mp::SMART_TARGET) {
@@ -520,6 +616,9 @@ impl Battle {
                 continue;
             }
             failed |= res[..t.n].contains(&Val::F);
+            if failed {
+                self.mm(m).props &= !mp::SMART_TARGET;
+            }
             let mut left = Mons::EMPTY;
             for i in 0..t.n {
                 if res[i].hit() {
@@ -531,15 +630,28 @@ impl Battle {
                 break;
             }
         }
+        self.mm(m).hit_targets = t;
         let did = t.n > 0;
         if !did && !failed {
             self.pm(p).move_this_turn_result = Tri::Null;
         }
-        if self.m(m).spread_hit && self.log.is_some() {
-            let l: Vec<String> = t.list().iter().map(|&x| format!("p{}{}", self.p(x).side + 1, (b'a' + self.p(x).position) as char)).collect();
-            self.attr_last_move(&format!("[spread] {}", l.join(",")));
+        if self.m(m).spread_hit {
+            self.attr_spread(&t);
         }
         did
+    }
+    /// `attrLastMove('[spread] ...')` with the slots of those hit.
+    pub fn attr_spread(&mut self, hit: &Mons) {
+        if self.log.is_some() {
+            let l: Vec<String> = hit.list().iter().map(|&x| format!("p{}{}", self.p(x).side + 1, (b'a' + self.p(x).position) as char)).collect();
+            self.attr_last_move(&format!("[spread] {}", l.join(",")));
+        }
+    }
+    /// Dragon Darts that miss one of two foes both go to the other: no message, and no smart target any more.
+    pub fn no_longer_smart(&mut self, m: u8) -> bool {
+        let smart = self.m(m).is(mp::SMART_TARGET);
+        self.mm(m).props &= !mp::SMART_TARGET;
+        smart
     }
     pub fn miss(&mut self, p: P, t: P, m: u8) {
         if !self.m(m).spread_hit {
@@ -556,7 +668,7 @@ impl Battle {
             } else {
                 self.run_event(ev::INVULNERABILITY, t, p, self.mfx(m), Val::U)
             };
-            if res[i] == Val::F {
+            if res[i] == Val::F && !self.no_longer_smart(m) {
                 self.miss(p, t, m);
             }
         }
@@ -576,7 +688,7 @@ impl Battle {
     }
     fn hit_step_type_immunity(&mut self, targets: &[P], _: P, m: u8, res: &mut [Val]) -> bool {
         for (i, &t) in targets.iter().enumerate() {
-            res[i] = Val::b(self.run_immunity(t, m, true));
+            res[i] = Val::b(self.run_immunity(t, m, !self.m(m).is(mp::SMART_TARGET)));
         }
         true
     }
@@ -587,7 +699,10 @@ impl Battle {
             } else if !self.single_mv(ev::TRY_IMMUNITY, m, t, p, Val::U).truthy() {
                 true
             } else if self.gen_ >= 7 && self.m(m).prankster && self.has_ability(p, ab::PRANKSTER) && !self.is_ally(t, p) && self.types(t).has(ty::DARK) {
-                self.hint("Since gen 7, Dark is immune to Prankster moves.", false, NONE);
+                let st = self.m(m).main.status;
+                if st == 0 || !self.types(t).list().iter().any(|&x| self.dex.immune[st as usize] >> x & 1 != 0) {
+                    self.hint("Since gen 7, Dark is immune to Prankster moves.", false, NONE);
+                }
                 true
             } else {
                 false
@@ -610,7 +725,7 @@ impl Battle {
                     let ot = self.md(k.id).ohko_type;
                     let base = if ot == ty::ICE && self.gen_ >= 7 && !self.has_type(p, ty::ICE) { 20.0 } else { 30.0 };
                     let (a, b) = (self.p(p).level as f64, self.p(t).level as f64);
-                    if a >= b && (ot == 0 || !self.has_type(t, ot)) {
+                    if !self.has_vol(t, cn::DYNAMAX) && a >= b && (ot == 0 || !self.has_type(t, ot)) {
                         acc = Val::N(base + a - b);
                     } else {
                         add!(self, "|-immune|{}|[ohko]", self.nm(t));
@@ -649,7 +764,12 @@ impl Battle {
         if acc == Val::T || self.random_chance(acc.n0(), 100) {
             return true;
         }
-        self.miss(p, t, m);
+        if !self.no_longer_smart(m) {
+            self.miss(p, t, m);
+        }
+        if !self.m(m).is(mp::OHKO) && self.has_item(p, it::BLUNDERPOLICY) && self.use_item(p, NONE, Fx::NONE) {
+            self.boost(Boosts::of(&[(SPE, 2)]), p, NONE, Fx::NONE, false, false);
+        }
         false
     }
     fn hit_step_break_protect(&mut self, targets: &[P], p: P, m: u8, _: &mut [Val]) -> bool {
@@ -746,6 +866,8 @@ impl Battle {
         let mut dealt = [Val::U; 6];
         let mut copy = [NONE; 6];
         copy[..n].copy_from_slice(targets);
+        // Dragon Darts: one hit each while both foes are targets.
+        let darts = self.md(id).is(mp::SMART_TARGET);
         let mut hit = 1u8;
         while hit <= hits {
             if damage.contains(&Val::F) {
@@ -759,8 +881,22 @@ impl Battle {
             }
             self.mm(m).hit = hit;
             self.mm(m).last_hit = hit == hits;
-            copy[..n].copy_from_slice(targets);
+            let split = darts && n > 1 && self.m(m).is(mp::SMART_TARGET);
+            let c = if split { 1 } else { n };
+            if split {
+                copy[0] = targets[hit as usize - 1];
+            } else {
+                copy[..n].copy_from_slice(targets);
+            }
             let t = copy[0];
+            if darts {
+                if hit == 1 {
+                    self.retarget_last_move(t);
+                } else if self.log.is_some() {
+                    let line = format!("|-anim|{}|{}|{}", self.nm(p), self.name(Eff::mv(id)), self.nm(t));
+                    self.add_move(line);
+                }
+            }
             if self.m(m).is(mp::MULTIACCURACY) && hit > 1 {
                 let k = *self.m(m);
                 let mut acc = k.acc.map_or(Val::T, |a| Val::N(a as f64));
@@ -779,12 +915,19 @@ impl Battle {
                     break;
                 }
             }
-            self.spread_move_hit(&mut copy[..n], &mut dealt[..n], p, m, None, false, false);
-            if dealt[..n].iter().all(|v| *v == Val::F) {
+            let at = if split { hit as usize - 1 } else { 0 };
+            let mut now = [Val::U; 6];
+            self.spread_move_hit(&mut copy[..c], &mut now[..c], p, m, None, false, false);
+            dealt[at..at + c].copy_from_slice(&now[..c]);
+            if split && at > 0 {
+                // Showdown's `damage` keeps only the last hit's entry.
+                damage[..at].fill(Val::U);
+            }
+            if dealt[..at + c].iter().all(|v| *v == Val::F) {
                 break;
             }
             null_damage = false;
-            for i in 0..n {
+            for i in at..at + c {
                 let d = if dealt[i] == Val::T { 0.0 } else { dealt[i].n0() };
                 damage[i] = Val::N(d);
                 self.mm(m).total_damage += d as i32;
@@ -805,19 +948,24 @@ impl Battle {
             let w = self.p(p).hp == 0;
             self.resolve_faints(false, false, w);
         }
-        if multihit != Multihit::None {
+        if multihit != Multihit::None && !darts {
             add!(self, "|-hitcount|{}|{}", self.nm(targets[0]), hit - 1);
         }
         let total = self.m(m).total_damage;
         if total != 0 || (self.m(m).is(mp::STRUGGLE_RECOIL) && (0..n).any(|i| damage[i] == Val::ZERO && is_poke(copy[i]))) {
             self.apply_recoil(total as f64, id, p);
         }
+        let smart = darts && self.m(m).is(mp::SMART_TARGET);
+        if smart {
+            copy[..n].copy_from_slice(targets);
+        }
+        let times = if smart { 1 } else { hit - 1 };
         for i in 0..n {
             if is_poke(copy[i]) && copy[i] != p {
                 self.got_attacked(copy[i], id, dealt[i], p);
                 if matches!(dealt[i], Val::N(_)) {
                     let k = self.pm(copy[i]);
-                    k.times_attacked = k.times_attacked.saturating_add(hit - 1);
+                    k.times_attacked = k.times_attacked.saturating_add(times);
                 }
             }
         }
@@ -835,6 +983,9 @@ impl Battle {
             let mut v = [Val::T; 6];
             self.run_event_multi(ev::AFTER_MOVE_SECONDARY, left.list(), p, self.mfx(m), &mut v[..left.n], false);
             for i in 0..n {
+                if n > 1 && !matches!(damage[i], Val::N(_)) {
+                    continue;
+                }
                 let d = if n == 1 { total as f64 } else { damage[i].n0() };
                 let k = self.p(targets[i]);
                 if k.hp > 0 {
@@ -968,6 +1119,9 @@ impl Battle {
         }
         if data.is_none() {
             if let Some(l) = self.m(m).secs {
+                if l.overflowed() {
+                    self.stop("overflow: secondaries of a move");
+                }
                 self.secondaries(targets, p, m, l, is_self);
             }
         }
@@ -1128,7 +1282,8 @@ impl Battle {
             }
             if !secondary && !s.boosts.is_empty() {
                 let roll = self.prng.random(100);
-                if s.chance == 0 || roll < s.chance as u32 {
+                let chance = self.m(m).self_chance as u32;
+                if chance == 0 || roll < chance {
                     self.move_hit(p, p, m, Some(s), secondary, true);
                 }
                 if self.m(m).multihit == Multihit::None {
@@ -1144,7 +1299,11 @@ impl Battle {
             if t == FAILED {
                 continue;
             }
-            let Val::S(l) = self.run_event(ev::MODIFY_SECONDARIES, t, p, self.mfx(m), Val::S(l)) else { continue };
+            self.secs = l;
+            if self.run_event(ev::MODIFY_SECONDARIES, t, p, self.mfx(m), Val::S) != Val::S {
+                continue;
+            }
+            let l = self.secs;
             for &Sec { fx, chance } in l.list() {
                 let roll = self.prng.random(100);
                 let Some(s) = fx else { continue };
@@ -1195,6 +1354,9 @@ impl Battle {
         if d.hit.eff.has(ev::DAMAGE_CALLBACK, pre::ON) {
             return self.callback(Eff::mv(id), ev::DAMAGE_CALLBACK, p, t, fx);
         }
+        if let Some(n) = self.m(m).damage.filter(|&n| n != 0) {
+            return Val::N(n as f64);
+        }
         match d.damage {
             crate::dex::FixedDamage::Level => return Val::N(self.p(p).level as f64),
             crate::dex::FixedDamage::N(n) if n > 0 => return Val::N(n as f64),
@@ -1233,10 +1395,14 @@ impl Battle {
         bp = clamp(r.n0(), 1.0, f64::MAX);
 
         let k = *self.m(m);
+        // A Max Move without Dynamax, or of a Max Move, does nothing.
+        if k.is(mp::IS_MAX) && (!self.has_vol(p, cn::DYNAMAX) || self.md(k.base_move).is(mp::IS_MAX)) {
+            bp = 0.0;
+        }
         let attacker = if k.is(mp::OFF_FROM_TARGET) { t } else { p };
         let defender = if k.is(mp::DEF_FROM_SOURCE) { p } else { t };
         let phys = k.cat == Cat::Physical;
-        let atk_stat = d.off_stat.map_or(if phys { ATK } else { SPA }, |s| s as usize);
+        let atk_stat = k.off_stat.map_or(if phys { ATK } else { SPA }, |s| s as usize);
         let def_stat = d.def_stat.map_or(if phys { DEF } else { SPD }, |s| s as usize);
         let mut ab_ = self.p(attacker).boosts[atk_stat];
         let mut db = self.p(defender).boosts[def_stat];
@@ -1265,6 +1431,8 @@ impl Battle {
         let mut d = base + 2.0;
         if k.spread_hit {
             d = modify(d, 0.75);
+        } else if k.parental_bond && k.hit > 1 {
+            d = modify(d, if self.gen_ > 6 { 0.25 } else { 0.5 });
         }
         d = self.priority_event(ev::WEATHER_MODIFY_DAMAGE, p, t, fx, Val::N(d)).n0();
         let crit = k.hits[slot].crit;

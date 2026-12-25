@@ -31,7 +31,6 @@ pub struct EffectState {
     pub mv: u16,
     /// Per-effect numbers; each handler file names its own indexes.
     pub d: [i16; 4],
-    pub types: Types,
 }
 
 /// Where an effect's state lives.
@@ -109,9 +108,83 @@ impl<const N: usize> Set<N> {
     }
 }
 
-pub type Vols = Set<16>;
-/// Volatile sets: one per active slot, and spares for a switch that copies them (Baton Pass).
-pub const VOL_SETS: usize = 6;
+/// Room for the volatiles of all Pokemon together. Showdown has no limit, and one Pokemon can have 17 in a legal game
+/// (tests/gate/limits.txt). For gens 1-8: at most 29 kinds last until something ends them, so 116 on four active Pokemon.
+/// The timed ones take a move each to keep up: four moves a turn hold up at most 26, and items, abilities and extra moves
+/// add at most 4 a Pokemon. National Dex has more kinds, but it is singles only: two active Pokemon, so 80 each.
+pub const VOLS: usize = 160;
+/// The volatiles of every Pokemon, each one's together and in insertion order, with no gaps.
+#[derive(Clone, Copy, Debug)]
+pub struct Vols {
+    n: u8,
+    at: [u8; MONS],
+    len: [u8; MONS],
+    v: [EffectState; VOLS],
+}
+impl Default for Vols {
+    fn default() -> Self {
+        Vols { n: 0, at: [0; MONS], len: [0; MONS], v: [EffectState::default(); VOLS] }
+    }
+}
+impl Vols {
+    #[inline(always)]
+    pub fn list(&self, p: P) -> &[EffectState] {
+        let at = self.at[p as usize] as usize;
+        &self.v[at..at + self.len[p as usize] as usize]
+    }
+    pub fn get_mut(&mut self, p: P, id: u16) -> Option<&mut EffectState> {
+        let at = self.at[p as usize] as usize;
+        self.v[at..at + self.len[p as usize] as usize].iter_mut().find(|s| s.id == id)
+    }
+    /// False when there is no room; the caller reports it (`Battle::fits`).
+    #[must_use]
+    pub fn insert(&mut self, p: P, s: EffectState) -> bool {
+        if let Some(x) = self.get_mut(p, s.id) {
+            *x = s;
+            return true;
+        }
+        let (n, i) = (self.n as usize, p as usize);
+        if n == VOLS {
+            return false;
+        }
+        if self.len[i] == 0 {
+            self.at[i] = self.n;
+        }
+        let end = self.at[i] + self.len[i];
+        self.v.copy_within(end as usize..n, end as usize + 1);
+        self.v[end as usize] = s;
+        for q in (0..MONS).filter(|&q| q != i) {
+            self.at[q] += (self.len[q] > 0 && self.at[q] >= end) as u8;
+        }
+        self.len[i] += 1;
+        self.n += 1;
+        true
+    }
+    /// Takes out `count` entries of `p`'s from place `from` on.
+    fn cut(&mut self, p: P, from: usize, count: u8) {
+        self.v.copy_within(from + count as usize..self.n as usize, from);
+        for q in 0..MONS {
+            if self.len[q] > 0 && self.at[q] as usize > from {
+                self.at[q] -= count;
+            }
+        }
+        self.len[p as usize] -= count;
+        self.n -= count;
+    }
+    pub fn remove(&mut self, p: P, id: u16) -> bool {
+        let Some(i) = self.list(p).iter().position(|s| s.id == id) else { return false };
+        self.cut(p, self.at[p as usize] as usize + i, 1);
+        true
+    }
+    /// False when there were none.
+    pub fn clear(&mut self, p: P) -> bool {
+        let n = self.len[p as usize];
+        if n > 0 {
+            self.cut(p, self.at[p as usize] as usize, n);
+        }
+        n > 0
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MoveSlot {
@@ -122,6 +195,8 @@ pub struct MoveSlot {
     pub disabled: u8,
     pub used: bool,
     pub virtual_: bool,
+    /// `target`: Mimic and Sketch take it from the active move they copy. Those of gens 2-4 leave it out.
+    pub tg: Option<Tg>,
     pub disabled_source: Eff,
 }
 
@@ -154,6 +229,7 @@ pub const TRAPPED: u8 = 2;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Attacker {
     pub source: P,
+    /// `Battle::get_slot`.
     pub slot: u8,
     pub mv: u16,
     /// -1: not a number.
@@ -200,16 +276,25 @@ pub struct Pokemon {
     pub apparent: Types,
     pub base_slots: [MoveSlot; 4],
     pub n_base_slots: u8,
+    /// A bit for each base slot Sketch filled: its `ppUps` stays Sketch's 0.
+    pub sketched: u8,
     /// The moves after Transform / Mimic; the base moves otherwise.
     pub own_slots: Option<([MoveSlot; 4], u8)>,
     pub status_state: EffectState,
     pub ability_state: EffectState,
     pub item_state: EffectState,
-    /// Index into the battle's volatile sets, or `NONE`.
-    pub vols: u8,
     pub switch_flag: u16,
     pub last_move: u16,
+    /// Of `lastMove`, an active move: `baseMove`, and whether Z-Power made it `isZ`.
+    pub last_move_base: u16,
+    pub last_move_z: bool,
+    /// `lastMove.target`, which the move's use may change, and that active move's number until its use is over.
+    pub last_move_tg: Tg,
+    pub last_move_m: u8,
     pub last_move_used: u16,
+    /// `lastMoveUsed.type`, which the move's use may change, and that active move's number.
+    pub last_used_ty: u8,
+    pub last_used_m: u8,
     pub last_move_target_loc: i8,
     pub move_this_turn: u16,
     pub move_this_turn_result: Tri,
@@ -217,8 +302,9 @@ pub struct Pokemon {
     /// HP after this turn's damage; -1 = not hurt.
     pub hurt_this_turn: i16,
     pub last_damage: i32,
-    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`.
-    pub attacked_by: [Attacker; 12],
+    /// `attackedBy`, without the entries nothing can read: see `Battle::got_attacked`. At most two
+    /// for each other Pokemon.
+    pub attacked_by: [Attacker; 2 * (MONS - 1)],
     pub n_attacked: u8,
     pub times_attacked: u8,
     pub active_turns: u16,
@@ -254,6 +340,23 @@ pub struct Pokemon {
     pub stats_raised: bool,
     pub stats_lowered: bool,
     pub known_type: bool,
+    /// The set's species and ability, which a forme change that ends with fainting goes back to.
+    pub set_species: u16,
+    pub set_ability: u16,
+    pub set_item: u16,
+    pub forme_regression: bool,
+    /// `canMegaEvo`: the forme, or 0.
+    pub can_mega: u16,
+    pub can_ultra: bool,
+    /// `gigantamax`, `canGigantamax` (the G-Max Move, or 0) and `dynamaxLevel`.
+    pub gigantamax: bool,
+    pub gmax: u16,
+    pub dynamax_level: u8,
+    /// `illusion`: the Pokemon it looks like, or `NONE`.
+    pub illusion: P,
+    pub bond_triggered: bool,
+    /// `truantTurn` (gen 3).
+    pub truant_turn: bool,
 }
 impl Pokemon {
     pub fn slots(&self) -> &[MoveSlot] {
@@ -271,6 +374,16 @@ impl Pokemon {
     /// `getMoveData`.
     pub fn slot(&self, id: u16) -> Option<&MoveSlot> {
         self.slots().iter().find(|s| s.id == id)
+    }
+    /// Mimic replaces one slot; Showdown's list still holds the base slots themselves in the other places, so PP spent
+    /// there is spent on the base moves. Call it after changing slot `i`.
+    pub fn share_slot(&mut self, i: usize) {
+        if let Some((s, n)) = &self.own_slots {
+            if i < *n as usize && !s[i].virtual_ {
+                self.base_slots[i].pp = s[i].pp;
+                self.base_slots[i].used = s[i].used;
+            }
+        }
     }
     pub fn has_move(&self, id: u16) -> bool {
         id != 0 && self.slot(id).is_some()
@@ -310,14 +423,36 @@ pub struct Action {
     pub target_loc: i8,
     pub mv: u16,
     pub event: u8,
-    /// The pivot move behind a switch.
+    /// The pivot move behind a switch, or the Pledge move that brought this one forward.
     pub source_effect: Eff,
+    /// `sourceEffect.ignoreAbility`.
+    pub source_ignores_ability: bool,
     pub priority: f32,
     /// The move's priority and `pranksterBoosted` as `getActionSpeed` left them on the queued move.
     pub prio: i8,
     pub prankster: bool,
     pub fractional: f32,
     pub speed: f32,
+    pub mega: Mega,
+    /// `zmove`, `maxMove`: move ids, or 0.
+    pub zmove: u16,
+    pub max_move: u16,
+}
+/// `action.mega`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Mega {
+    #[default]
+    No,
+    Yes,
+    /// The Pokemon has Mega Evolved and its move is back in the queue (gen 7).
+    Done,
+}
+/// What `run_move` takes over from a queued move: its priority and `pranksterBoosted`, and how it is powered up.
+#[derive(Clone, Copy, Debug)]
+pub struct Queued {
+    pub prio: i8,
+    pub prankster: bool,
+    pub power: crate::formes::Power,
 }
 impl Action {
     pub fn new(ch: Ch, pokemon: P) -> Action {
@@ -331,11 +466,15 @@ impl Action {
             mv: 0,
             event: 0,
             source_effect: Eff::NONE,
+            source_ignores_ability: false,
             priority: 0.0,
             prio: 0,
             prankster: false,
             fractional: 0.0,
             speed: 0.0,
+            mega: Mega::No,
+            zmove: 0,
+            max_move: 0,
         }
     }
 }
@@ -344,38 +483,74 @@ pub const QUEUE: usize = 16;
 #[derive(Clone, Copy, Debug)]
 pub struct Queue {
     pub n: u8,
+    /// Where the first action is in `v`: taking it off the front moves nothing.
+    at: u8,
     /// An action did not fit; the turn loop stops the battle.
     pub full: bool,
-    pub v: [Action; QUEUE],
+    v: [Action; QUEUE],
 }
 impl Queue {
     pub fn new() -> Queue {
-        Queue { n: 0, full: false, v: [Action::new(Ch::Pass, NONE); QUEUE] }
+        Queue { n: 0, at: 0, full: false, v: [Action::new(Ch::Pass, NONE); QUEUE] }
+    }
+    pub fn clear(&mut self) {
+        (self.n, self.at) = (0, 0);
     }
     pub fn list(&self) -> &[Action] {
-        &self.v[..self.n as usize]
+        &self.v[self.at as usize..(self.at + self.n) as usize]
     }
-    pub fn insert(&mut self, at: usize, a: Action) {
+    pub fn list_mut(&mut self) -> &mut [Action] {
+        &mut self.v[self.at as usize..(self.at + self.n) as usize]
+    }
+    pub fn insert(&mut self, i: usize, a: Action) {
         let n = self.n as usize;
         if n == QUEUE {
             self.full = true;
             return;
         }
-        self.v.copy_within(at..n, at + 1);
-        self.v[at] = a;
+        if self.at > 0 {
+            let at = self.at as usize;
+            self.v.copy_within(at..at + i, at - 1);
+            self.at -= 1;
+        } else {
+            self.v.copy_within(i..n, i + 1);
+        }
+        self.v[self.at as usize + i] = a;
         self.n += 1;
     }
     pub fn push(&mut self, a: Action) {
-        self.insert(self.n as usize, a);
+        let end = (self.at + self.n) as usize;
+        if end < QUEUE {
+            self.v[end] = a;
+            self.n += 1;
+        } else {
+            self.insert(self.n as usize, a);
+        }
     }
     pub fn remove(&mut self, i: usize) -> Action {
-        let a = self.v[i];
-        self.v.copy_within(i + 1..self.n as usize, i);
+        let l = self.list_mut();
+        let a = l[i];
+        if i == 0 {
+            self.at += 1;
+        } else {
+            l.copy_within(i + 1.., i);
+        }
         self.n -= 1;
         a
     }
     pub fn shift(&mut self) -> Option<Action> {
         (self.n > 0).then(|| self.remove(0))
+    }
+}
+impl std::ops::Index<usize> for Queue {
+    type Output = Action;
+    fn index(&self, i: usize) -> &Action {
+        &self.list()[i]
+    }
+}
+impl std::ops::IndexMut<usize> for Queue {
+    fn index_mut(&mut self, i: usize) -> &mut Action {
+        &mut self.list_mut()[i]
     }
 }
 impl Default for Queue {
@@ -430,8 +605,11 @@ pub struct ActiveMove {
     pub main: Main,
     /// `delete move.onHit`, or another function in its place (Fling).
     pub on_hit: OnHit,
-    /// `move.self`.
+    /// `move.self`, and its `chance` (0 = always), which Serene Grace and the rainbow double.
     pub self_: Option<&'static HitFx>,
+    pub self_chance: u16,
+    /// `overrideOffensiveStat`, which Wonder Room changes.
+    pub off_stat: Option<u8>,
     pub self_boost: bool,
     pub secs: Option<Secs>,
     pub self_switch: SelfSwitch,
@@ -440,6 +618,8 @@ pub struct ActiveMove {
     pub parental_bond: bool,
     /// `move.allies` (Beat Up).
     pub allies: Mons,
+    /// `move.hitTargets`, empty when not set.
+    pub hit_targets: Mons,
     pub ignore_immunity: Option<bool>,
     /// `ignoreImmunity[type]`, a bit each.
     pub ignore_immunity_types: u32,
@@ -451,9 +631,13 @@ pub struct ActiveMove {
     pub crash_damage: bool,
     /// Gen 2 Tri Attack's `statusRoll`.
     pub status_roll: u16,
+    /// The hit of Future Sight or Doom Desire two turns later: the move without its functions (`moveData`).
+    pub delayed: bool,
     /// `isZOrMaxPowered` and `baseMove`.
     pub z_or_max: bool,
     pub base_move: u16,
+    /// `damage` given on the move object itself (Bide, Future Sight).
+    pub damage: Option<i32>,
     pub hit: u8,
     pub last_hit: bool,
     pub total_damage: i32,
@@ -487,11 +671,14 @@ impl ActiveMove {
             main: Main { boosts: d.hit.boosts, heal: d.hit.heal, status: d.hit.status, volatile: d.hit.volatile, side_cond: d.hit.side_cond },
             on_hit: OnHit::Own,
             self_: d.hit.self_.as_deref(),
+            self_chance: d.hit.self_.as_deref().map_or(0, |s| s.chance.into()),
+            off_stat: d.off_stat,
             self_boost: true,
             self_switch: d.self_switch,
             multihit: d.multihit,
             parental_bond: false,
             allies: Mons::EMPTY,
+            hit_targets: Mons::EMPTY,
             ignore_immunity: d.ignore_immunity,
             ignore_immunity_types: d.ignore_immunity_types,
             type_changer: 0,
@@ -500,8 +687,10 @@ impl ActiveMove {
             magnitude: 0,
             crash_damage: false,
             status_roll: 0,
+            delayed: false,
             z_or_max: false,
             base_move: 0,
+            damage: None,
             hit: 0,
             last_hit: false,
             total_damage: 0,
@@ -527,10 +716,17 @@ impl ActiveMove {
         self.flags & f != 0
     }
 }
+/// At most five are held at once. In gen 3 three moves that call a move can follow each other (tools/event-core/limit-counts.cjs),
+/// then come the called move and the copy that Magic Coat sends back. From gen 5 on it is one such move, the called one, and
+/// its Z-Move or bounced copy; a damaging Z-Move holds three by itself but calls none. That leaves three for moves made in
+/// passing, like the one a King's Shield hands to its boost.
 pub const ACTIVE_MOVES: usize = 8;
 
-pub type SideConds = Set<16>;
-pub type SlotConds = Set<5>;
+/// Every kind there is: 5, 9, 14, 17, 18 and 22 in gens 3-8, 23 in National Dex. A legal game had 17 (tests/gate/limits.txt).
+pub type SideConds = Set<24>;
+/// Every kind there is: Wish, a delayed attack, Healing Wish, Lunar Dance and the heal of a Z-Move in gens 3-8, and Revival
+/// Blessing in National Dex.
+pub type SlotConds = Set<6>;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Req {
@@ -549,8 +745,10 @@ pub struct ReqMove {
     pub maxpp: u8,
     pub disabled: bool,
     /// Not in a new request: only a refused choice adds it.
-    pub disabled_source: Option<Eff>,
-    pub tg: Tg,
+    /// Refused as disabled: the request then has an empty `disabledSource`.
+    pub refused: bool,
+    /// None: `target: undefined`.
+    pub tg: Option<Tg>,
 }
 /// `getMoveRequestData`.
 #[derive(Clone, Copy, Debug, Default)]
@@ -561,9 +759,21 @@ pub struct MoveReq {
     pub locked: bool,
     pub struggle: bool,
     pub trapped: bool,
+    /// Learned from a refused switch, so the last key of the request.
+    pub late_trapped: bool,
     pub maybe_trapped: bool,
     pub maybe_disabled: bool,
     pub maybe_locked: bool,
+    /// `Some(false)` after a refused choice took it back.
+    pub can_mega: Option<bool>,
+    pub can_ultra: Option<bool>,
+    /// `canZMove`: per move, the Z-Move or 0.
+    pub can_z: bool,
+    pub z: [u16; 4],
+    pub can_dynamax: Option<bool>,
+    /// `maxMoves`: per move, the Max Move and whether it is disabled.
+    pub has_max: bool,
+    pub max: [(u16, bool); 4],
 }
 impl MoveReq {
     pub fn list(&self) -> &[ReqMove] {
@@ -576,7 +786,27 @@ impl MoveReq {
 pub struct Chosen {
     pub a: Action,
     /// The move id the player sent, when a lock replaced it.
-    pub original: Option<(u16, i8)>,
+    pub original: Option<(u16, i8, Extra)>,
+    /// Gen 1: the move slot, unless a lock chose.
+    pub slot: Option<u8>,
+}
+/// The word after a move choice.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Extra {
+    #[default]
+    None,
+    Mega,
+    MegaX,
+    MegaY,
+    Ultra,
+    Z,
+    Dynamax,
+    Tera,
+}
+impl Extra {
+    pub fn word(self) -> &'static str {
+        ["", "mega", "megax", "megay", "ultra", "zmove", "dynamax", "terastallize"][self as usize]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -589,17 +819,25 @@ pub struct Choice {
     pub forced_passes: u8,
     /// Bit per party slot.
     pub switch_ins: u8,
+    pub mega: bool,
+    pub ultra: bool,
+    pub zmove: bool,
+    pub dynamax: bool,
 }
 impl Default for Choice {
     fn default() -> Self {
         Choice {
-            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None }; 6],
+            acts: [Chosen { a: Action::new(Ch::Pass, NONE), original: None, slot: None }; 6],
             n: 0,
             cant_undo: false,
             error: false,
             forced_switches: 0,
             forced_passes: 0,
             switch_ins: 0,
+            mega: false,
+            ultra: false,
+            zmove: false,
+            dynamax: false,
         }
     }
 }
@@ -612,9 +850,13 @@ pub struct Side {
     pub active: [P; 2],
     pub pokemon_left: u8,
     pub total_fainted: u8,
-    /// Gen 1.
+    /// Gen 1 (sim/side.ts:205): the move and slot last selected, the same move as the opponent's game sees it, the last
+    /// move used, and that one as the opponent's game sees it.
     pub last_selected_move: u16,
     pub last_selected_slot: u8,
+    pub last_enemy_selected_move: u16,
+    pub last_move: u16,
+    pub last_enemy_move: u16,
     pub fainted_this_turn: P,
     pub fainted_last_turn: P,
     pub conds: SideConds,
@@ -624,6 +866,9 @@ pub struct Side {
     pub wait: bool,
     pub move_req: [MoveReq; 2],
     pub choice: Choice,
+    pub mega_used: bool,
+    pub z_move_used: bool,
+    pub dynamax_used: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]

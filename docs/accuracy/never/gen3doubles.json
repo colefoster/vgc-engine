@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen3doubles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Jump Kick, Blaze Kick, Muddy Water, Sketch, Milk Drink",
+  "abilities": "Magma Armor, Illuminate, Stench, Water Veil",
+  "items": "Stick, Hondew Berry, Mail, Rawst Berry, Razz Berry, Watmel Berry, Claw Fossil, Dome Fossil, Root Fossil, Dragon Scale, Metal Powder, Up-Grade, Dive Ball, Friend Ball, Great Ball, Leaf Stone, Nest Ball, Sun Stone, Ultra Ball",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen3doubles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Sketch",
+  "abilities": "Plus, Minus, Illuminate, Stench, Sticky Hold",
+  "items": "Hondew Berry, Magost Berry, Nanab Berry, Nomel Berry, Pamtre Berry, Qualot Berry, Helix Fossil, Dragon Scale, Up-Grade, Dive Ball, Fire Stone, Friend Ball, Leaf Stone, Luxury Ball, Net Ball, Poke Ball, Premier Ball, Ultra Ball, Water Stone",
+  "formes": ""
+ }
+}

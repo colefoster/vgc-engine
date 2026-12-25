@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen4doubles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Triple Kick, Magma Storm, Lunar Dance, Camouflage, Conversion, Crush Grip, Sketch, Dark Void, Heal Order, Luster Purge, Milk Drink, Arm Thrust, Rock Wrecker, Sacred Fire",
+  "abilities": "Plus, Minus, Magma Armor, Motor Drive",
+  "items": "Deep Sea Tooth, Fast Ball, Sport Ball, Tamato Berry, Master Ball, Nest Ball, Shiny Stone",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen4doubles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Kinesis, Magma Storm, Sketch, Heal Order, Needle Arm, Milk Drink, Rock Wrecker",
+  "abilities": "Plus, Minus, Magma Armor, Sticky Hold, Suction Cups, Poison Heal",
+  "items": "Lure Ball, Coba Berry, Hondew Berry, Rose Incense, Dive Ball",
+  "formes": ""
+ }
+}

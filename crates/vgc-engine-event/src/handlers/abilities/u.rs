@@ -26,3 +26,31 @@ pub fn unnerve_start(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= e76243cd ability:unburden.onAfterUseItem
+pub fn unburden_after_use_item(b: &mut Battle, a: &Args) -> Val {
+    if a.target != b.st().target {
+        return Val::U;
+    }
+    unburden_take_item(b, a)
+}
+//= 66f93cf4 ability:unburden.onTakeItem
+pub fn unburden_take_item(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::UNBURDEN, NONE, Fx::NONE);
+    Val::U
+}
+//= 1b2cea3d ability:unburden.onEnd
+pub fn unburden_end(b: &mut Battle, a: &Args) -> Val {
+    b.remove_volatile(a.target, cn::UNBURDEN);
+    Val::U
+}
+//= 17bb1962 condition:unburden.onModifySpe
+pub fn unburden_modify_spe(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).item == 0 && !b.ignoring_ability(a.target) { b.chain_modify(2.0, 1.0) } else { Val::U }
+}
+//= ac1f4d6f ability:unseenfist.onModifyMove
+pub fn unseenfist_modify_move(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::CONTACT) {
+        b.mm(a.fx.m).flags &= !mf::PROTECT;
+    }
+    Val::U
+}

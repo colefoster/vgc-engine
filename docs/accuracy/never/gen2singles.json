@@ -1,0 +1,16 @@
+{
+ "uniform": {
+  "batch": "gen2singles-dev-uniform-44700",
+  "games": 1000,
+  "species": "",
+  "moves": "",
+  "items": "Dragon Fang, Level Ball, Light Ball, Love Ball, Lucky Punch, Lure Ball, Moon Ball, Spell Tag, Sport Ball, Thick Club, Mail, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Master Ball, Poke Ball, Sun Stone, Ultra Ball, Water Stone"
+ },
+ "mechanics": {
+  "batch": "gen2singles-dev-mechanics-44700",
+  "games": 1000,
+  "species": "",
+  "moves": "Sketch",
+  "items": "Dragon Fang, Fast Ball, Level Ball, Light Ball, Love Ball, Lure Ball, Metal Powder, Sport Ball, Thick Club, Burnt Berry, Friend Ball, Great Ball, Leaf Stone, Sun Stone, Thunder Stone, Ultra Ball, Water Stone"
+ }
+}

@@ -33,8 +33,12 @@ impl Battle {
             return "null".into();
         }
         let k = self.p(p);
-        let name = &l.names[p as usize];
+        let name = &l.names[if k.illusion != NONE { k.illusion } else { p } as usize];
         if k.is_active { format!("p{}{}: {name}", k.side + 1, (b'a' + k.position) as char) } else { format!("p{}: {name}", k.side + 1) }
+    }
+    /// `pokemon.name`.
+    pub fn nick(&self, p: P) -> &str {
+        self.log.as_ref().map_or("", |l| &l.names[p as usize])
     }
     /// `${side}`.
     pub fn side_nm(&self, s: u8) -> String {
@@ -72,13 +76,20 @@ impl Battle {
         }
         (secret, shared)
     }
-    /// `getUpdatedDetails`.
+    /// `pokemon.details`: set at the last permanent forme change.
     pub fn details(&self, p: P) -> String {
+        self.details_as(p, self.p(p).base_species, self.p(p).level)
+    }
+    /// `getUpdatedDetails(level)`: the forme it has now.
+    pub fn updated_details(&self, p: P, level: u8) -> String {
+        self.details_as(p, self.p(p).species, level)
+    }
+    fn details_as(&self, p: P, species: u16, level: u8) -> String {
         let k = self.p(p);
-        let d = &self.dex.species[k.base_species as usize];
+        let d = &self.dex.species[species as usize];
         let mut s = if matches!(d.eff.name, "Greninja-Bond" | "Rockruff-Dusk") { d.base_name } else { d.eff.name }.to_string();
-        if k.level != 100 {
-            s += &format!(", L{}", k.level);
+        if level != 100 {
+            s += &format!(", L{level}");
         }
         match k.gender {
             crate::dex::Gender::M => s += ", M",
@@ -96,11 +107,13 @@ impl Battle {
         let (name, rest) = d.split_at(d.find(',').unwrap_or(d.len()));
         let base = name.split('-').next().unwrap_or("");
         let hidden = matches!(base, "Greninja" | "Gourgeist" | "Pumpkaboo" | "Xerneas" | "Silvally" | "Urshifu" | "Dudunsparce")
-            || (matches!(base, "Arceus" | "Genesect") && self.gen_ <= 7)
+            || (base == "Arceus" && self.gen_ <= 8)
+            || (base == "Genesect" && self.gen_ <= 7)
             || (matches!(base, "Zacian" | "Zamazenta") && !name.ends_with("-Crowned"));
         if hidden && !(name == "Greninja-Ash" && self.gen_ <= 7) { format!("{base}-*{rest}") } else { d }
     }
-    fn split(&mut self, side: u8, secret: String, shared: String) {
+    /// `addSplit`. An empty `shared` is Showdown's missing one.
+    pub fn split(&mut self, side: u8, secret: String, shared: String) {
         if let Some(l) = self.log.as_mut() {
             l.lines.push(format!("|split|p{}", side + 1));
             l.lines.push(secret);
@@ -119,7 +132,10 @@ impl Battle {
     pub fn add_switch(&mut self, head: &str, p: P, tail: &str) {
         if self.log.is_some() {
             let (a, b) = self.health(p);
-            let (n, d) = (self.nm(p), self.details(p));
+            let ill = self.p(p).illusion;
+            // Without the Illusion Level Mod the disguise has the holder's level.
+            let level = self.p(if self.format.illusion_level && ill != NONE { ill } else { p }).level;
+            let (n, d) = (self.nm(p), if ill != NONE { self.updated_details(ill, level) } else { self.details(p) });
             self.split(self.p(p).side, format!("{head}|{n}|{d}|{a}{tail}"), format!("{head}|{n}|{d}|{b}{tail}"));
         }
     }

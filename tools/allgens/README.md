@@ -19,7 +19,7 @@ $A coverage gen9singles-dev-uniform-0
 $A selfcheck                               # prove the comparer
 $A probe gen9singles --count 500 --want ability:trace,move:surf   # games that lean on something; never a score
 $A probe gen7singles --count 500 && $A handlers gen7singles-probe-mechanics-0   # Showdown code that never ran
-$A scenarios gate gen9singles              # run the recorded scenarios
+$A scenarios gate gen9                     # run the recorded scenarios
 $A scenario gen9singles ability:trace      # one scenario next to Showdown
 $A clean                                   # shrink .cache/allgens; --all empties it
 ```
@@ -33,10 +33,7 @@ or `--plain` (no shiny Pokemon or cosmetic formes). Look at its misses with `tri
 `batch` and `probe` keep `.cache/allgens` under 300 MB. Saved misses of old batches go first, and `replay` makes any
 game of a batch again.
 
-Final batches (`--space final`) are for the Oracle PM. The tool refuses a seed range that was ever taken, an engine built
-from uncommitted code or other dex data, and an uncommitted tool. The keys of a final's games hold a salt drawn when its
-range is taken, so nobody can play them before. Its causes are not printed. Opening them with `triage`, `show` or `replay`
-marks the batch `read`, and the row then needs new seeds.
+With `--where unraid` the games are played in a container there. Every run has its own name and folder, and removes them.
 
 `build` exports one commit with `git archive` into an empty folder and builds it in a target folder of its own, so an engine
 is what its `engine.json` says. An engine is named after the last commit that changed what the build reads. Long jobs on
@@ -44,7 +41,7 @@ the Mac ask `harvest bot-check` and wait for `/tmp/sp_heavy.lock`.
 
 ## What counts as a pass
 
-A row has two parts. Each needs 20,000 games on unread seeds with at most 12 misses, and the row needs both:
+A row has two parts, and each needs a final of its own: 20,000 games on unread seeds with at most 12 misses.
 
 - **uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and each slot's choice
   is uniform over everything Showdown accepts: every move with every target and mechanic, and every switch. These games
@@ -52,8 +49,37 @@ A row has two parts. Each needs 20,000 games on unread seeds with at most 12 mis
 - **mechanics:** teams lean on items that go with the species, and players use each mechanic at a set rate (`RATES`).
   Uniform games rarely get to a Mega or a Z-Move, because the stone or crystal has to be on the right Pokemon.
 
-It also needs a passing scenario for every legal move and ability, and all of it on one engine commit. Every game asked for
-counts; one that crashed, timed out, was refused, or that the tool failed on is a miss.
+On the same engine commit the row also needs the full test suite (`tests`) and, for every legal move and ability, a passing
+scenario in which it had its effect. The tool, the pool and Showdown's build have to be today's. Every game asked for
+counts; one that crashed, timed out, was refused, or that the tool failed on is a miss. A later development batch below
+the bar turns the row to `regressed`, if its engine includes the one that passed, until a clean one of 20,000 games.
+
+### Finals
+
+`lib/finals.js` has the rules. They are for the Oracle PM (`batch ROWS --space final --count 20000`).
+
+- There is one final for each row, part and engine commit. It can't be voided, and the scoreboard lists every one ever
+  opened with its attempt number.
+- After a final that failed, was read or never finished, the next needs a newer engine commit whose code differs
+  (`lib/rust.js`: comments, tests and white space do not count), on which one of the games the last final missed now
+  matches, and before it a development batch of 20,000 games on that engine with at most 12 misses.
+- A final that broke or was cut off can be finished: `finish BATCH` plays the same games on the same engine.
+- A final that passed can be played again on its engine once the tool, the pool or Showdown's build has changed. Then all
+  finals on that engine have to pass.
+- The engine has to come from a clean commit with the known dex data, and the tool has to be committed.
+- The keys of its games hold a salt drawn when its range is taken, so nobody can play them before.
+- Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`. They
+  refuse a final that did not fail, unless `--give-up-final`.
+- For that, scoring a final keeps up to 50 of its missed games, sealed, in `.git/allgens/finals/`, with their hashes in the
+  ledger. `batch` replays them on the Mac, on the new engine and on the one that failed, which still has to miss the game
+  as it did then: if it breaks down in another way, the game shows nothing. So it needs Mac builds of both commits. Timeouts and errors of the tool are played once more when the final is played,
+  and are kept only if they miss again. If no kept game can be used any more, another final needs `reopen FINAL --why CAUSE --approved-by NAME`.
+  The scoreboard shows it, with how many missed games were lost, altered, gone or never kept.
+- A final that was cut off has to be finished before there is another, also when it was read.
+- A bad development batch counts against a row that passed until a full clean one follows it, on an engine that has the bad
+  one's changes. Voiding it does not help; the scoreboard lists it with the reason. For a branch that was given up there is
+  `dismiss BATCH --why TEXT --approved-by NAME`, which is
+  refused or ends while main or the row's newest engine has those changes, or once any engine with them is used again.
 
 ## Rows
 
@@ -110,12 +136,59 @@ not enough.
 
 ## Scenarios
 
-`scenarios/<row>.jsonl.gz` has short battles recorded from Showdown, at least one for each legal move and ability that can
-be used, plus more for the handlers those did not show. `scenarios mine` finds them: it plays small random games around
-the target and keeps the shortest of the first three in which `handlers.js` saw it take effect. Each stores the teams,
-the choices and a hash of Showdown's answer to every write.
+`scenarios/<set>.jsonl.br` has short battles recorded from Showdown, at least one for each legal move and ability that can
+be used, plus more for the handlers those did not show. Rows of one game type on one mod share a set (`scenarioSets` in
+`rows.json`); singles and doubles never do. `scenarios mine` plays small random games around the target and
+keeps the shortest of the first three in which `handlers.js` saw it take effect. Each scenario has the teams, the choices
+and a hash of Showdown's answer to every write. How good it is (`p`):
 
-`lib/gate.js` runs them on an engine without Showdown. It fails when a scenario changes from what
-`docs/accuracy/scenarios.json` records, in either direction; `--update` records the new state. `docs/accuracy/SCENARIOS.md`
-lists, for each row, what passes, what fails and what has no scenario. Rows with the same mod and game type share a file
-(`scenariosFrom`). Mine again after moving the Showdown pin.
+- 3: the move worked and its own code had an effect, or the ability's code did
+- 2: the move worked, but its own code had no effect that could be seen
+- 1: the move was only seen to fail, or the ability was there and nothing came of it. This counts only for a name that
+  `listed.json` has for the row.
+
+`listed.json` has the names with no effect to show in a row: abilities that do nothing in battle (Run Away), and moves and
+abilities for allies in a singles row. Each has its reason, and `lib/listed.js` proves it from Showdown's code: no handler,
+no flag and no other code that names it, or the very line that makes it fail. The self-check runs that proof. The
+scoreboard counts these names apart. `lib/scripted.js` has the few scenarios that random games can't get to.
+
+Reading the code was not enough, so each name is also played against a blank stand-in (`lib/twin.js`): the same game twice,
+3,000 with the name in play, and for an ability 3,000 more that tie on purpose. `allgens.js listed` plays them and keeps the
+counts in `docs/accuracy/stand-ins.json`. A name counts on the scoreboard only while none of its games differs and they were
+made with today's `twin.js` and entry. One that differs comes off the list; `scenarios mine SET --twins` records a game for it.
+
+In doubles, a move or ability that can touch an ally has to be seen doing it (`y`): a spread move hits its whole range, an
+ally ability acts on the partner, a redirection turns a move away. `SCENARIOS.md` names those never seen to, mostly ones
+whose code only mentions allies to leave them out.
+
+`lib/gate.js` runs them on an engine without Showdown:
+
+```sh
+node tools/allgens/lib/gate.js --engine <vgc> --sets gen4 --match move:surf
+```
+
+It fails when a scenario changes from what `docs/accuracy/scenarios.json` records, in either direction. `--update` records
+the new state with the hash of the scenario file and the engine commit, taken from the `engine.json` next to the binary; a record for another file counts for nothing.
+`--engine showdown` checks the recordings themselves. `docs/accuracy/SCENARIOS.md` lists, for each row, what passes, what
+fails and what has no scenario. Mine again after moving the Showdown pin.
+
+## Where random games are blind
+
+`docs/accuracy/blind/<row>.txt` lists the lines of Showdown that no batch and no scenario of the row ever ran. The counts
+come from V8's block coverage of Showdown's build (`lib/lines.js`), so half a condition that never held is on the list too.
+Only code that the row's battles use is listed: the handlers of its legal moves, abilities and items, its conditions and
+rules, and the simulator as its mod left it. Code behind a check for another generation is left out.
+
+The order is by how likely the place can be reached: first what other rows of the same generation and game type did
+run, then moves, abilities, items and conditions, then the simulator's own code that ran in other generations (often for
+things this one does not have), then what nobody ran. Within each, the
+places whose function ran most often come first. Being on the list means not reached so far. It does not mean that a place
+can't be reached, however many games were aimed at it.
+
+Scored batches add to the counts by themselves, in `.git/allgens/lines/`, which every worktree shares. A probe does not.
+More games, on Showdown alone, and recorded ones:
+
+```sh
+$A lines gen2singles --count 5000 --scenarios --gate crates/vgc-engine-event/tests/gate/scripted.txt
+$A lines gen2singles                       # only writes the list again
+```

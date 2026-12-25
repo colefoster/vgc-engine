@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen4singles-dev-uniform-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Twineedle, Jump Kick, Lovely Kiss, Conversion 2, Doom Desire, Sketch, Heart Swap, Needle Arm, Luster Purge, Attack Order, Rock Wrecker",
+  "abilities": "Plus, Minus",
+  "items": "Love Ball, Stick, Electirizer, Luxury Ball, Quick Ball, Thunder Stone",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen4singles-dev-mechanics-7300",
+  "games": 1000,
+  "species": "",
+  "moves": "Twineedle, Lunar Dance, Crabhammer, Camouflage, Conversion, Sharpen, Sketch, Seed Flare, Luster Purge",
+  "abilities": "Leaf Guard, Reckless, Plus, Minus, Magma Armor, Illuminate, Storm Drain, Stench, Honey Gather",
+  "items": "Fast Ball, Heavy Ball, Armor Fossil, Protector, Luxury Ball, Sun Stone",
+  "formes": "Cherrim-Sunshine"
+ }
+}
