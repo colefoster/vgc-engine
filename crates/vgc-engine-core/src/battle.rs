@@ -11712,6 +11712,18 @@ impl Battle {
             self.p_drop_blocked(side, slot, &[4]);
             return;
         }
+        // stickyweb drops the stat as a fresh `getActiveMove('stickyweb')`, which no Infiltrator
+        // has marked: Mist stops it whoever stands across (data/moves.ts stickyweb, mist).
+        if self.side(side).conditions.mist_turns > 0
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                m.boosts[4] > -6 && m.effective_ability_id() != data::ability_id::MIRRORARMOR && m.effective_ability_id() != data::ability_id::CONTRARY
+            })
+            && self.side(side.opposing()).active_mon(0).is_some_and(|m| m.effective_ability_id() == data::ability_id::INFILTRATOR)
+        {
+            pmon!(self, "-activate", side, slot, "|move: Sticky Web");
+            pmon!(self, "-activate", side, slot, "|move: Mist");
+            return;
+        }
         // Spe is boost index 4. Source = the Sticky Web setter's side,
         // slot 0 (PS `pokemon.side.foe.active[0]`). Mirror Armor reflect
         // and White Herb restore ride through from here.
