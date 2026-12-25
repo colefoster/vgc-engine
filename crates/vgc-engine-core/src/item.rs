@@ -259,6 +259,14 @@ pub fn type_resist_berry_fires(
         {
             return false;
         }
+        // Tera Shell makes the hit resisted (data/abilities.ts terashell onEffectiveness).
+        if !breaks_mold
+            && defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && (defender.current_hp >= defender.stats.hp || battle.hit_shelled)
+        {
+            return false;
+        }
         use crate::damage::TypeEff;
         let mut eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
         // A Normal or Fighting hit that lands on a Ghost went past the immunity
