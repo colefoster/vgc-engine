@@ -11737,7 +11737,10 @@ self.trigger_emergency_exits();
                 }
             }
             self.faint_forme_cleanup();
-            if self.switch_in_emergency_exit(&ins[..n_ins]) || asked_again {
+            // An Eject Pack the newcomer's entry set off (Intimidate, Sticky Web) asks at once: this
+            // runAction ends in a switch request too (data/items.ts ejectpack onAnySwitchIn).
+            let ejected = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
+            if self.switch_in_emergency_exit(&ins[..n_ins]) || asked_again || self.p1.any_active(ejected) || self.p2.any_active(ejected) {
                 self.apply_self_switches(p1_choices, p2_choices);
             }
         }
