@@ -7374,7 +7374,10 @@ impl Battle {
         };
         let n_active = self.format().active_count();
         if let Some(a) = self.side(atk_side).active_mon(atk_slot as usize) {
-            let spe = self.ps_speed(atk_side, atk_slot as usize).unwrap_or(0);
+            // An Explosion's user is at 0 HP but not `fainted`: it keeps its cached Speed.
+            let cached = self.ps_speed_cache[atk_side as usize].get(self.side(atk_side).active[atk_slot as usize] as usize).copied();
+            let live = self.ps_action_live & (1 << (atk_side as usize * 2 + atk_slot as usize)) != 0;
+            let spe = cached.filter(|_| live && a.current_hp == 0).or(self.ps_speed(atk_side, atk_slot as usize)).unwrap_or(0);
             if matches!(current_ability(a), A::NEUROFORCE | A::SNIPER | A::TINTEDLENS) {
                 push(&mut h, (0, spe, 7));
             }
