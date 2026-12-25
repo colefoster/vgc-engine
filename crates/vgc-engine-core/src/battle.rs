@@ -29720,9 +29720,9 @@ impl Battle {
                         s != tslot as usize
                             && self.side(tside).active_mon(s).is_some_and(|ally| ally.is_alive() && ally.effective_ability_id() == data::ability_id::FRIENDGUARD)
                     }),
-                    // The delayed hit has no live attacker in the turn queue;
-                    // Analytic does not apply.
-                    attacker_moves_last: false,
+                    // Nobody is left to move in the residual, so an Analytic user still on the
+                    // field has its boost (data/abilities.ts analytic onBasePower).
+                    attacker_moves_last: true,
                     champions: self.champions,
                     defender_resist_berry: future_berry,
                     parental_bond_hit: false, attacker_stat_mod: atk_mod, defender_stat_mod: def_mod,
