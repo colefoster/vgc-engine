@@ -6649,6 +6649,18 @@ impl Battle {
         }
     }
 
+    /// clearTerrain's eachEvent('TerrainChange') inside Ice Spinner's hit, once.
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    fn ps_ice_spinner_ties(&mut self) {
+        if let Some((w, _)) = self.ps_field_seen.filter(|f| f.1 != crate::terrain::Terrain::None) {
+            let dead = self.ps_hit_dead;
+            self.ps_hit_update();
+            self.ps_hit_dead = dead;
+            self.ps_field_seen = Some((w, crate::terrain::Terrain::None));
+        }
+    }
+
     /// `ps-rng` only: the hit loop's per-hit `eachEvent('Update')`
     /// (data/mods/champions/scripts.ts:538). A mon the hit knocked out has
     /// 0 HP but PS marks it `fainted` only in faintMessages after the loop
@@ -21846,6 +21858,19 @@ impl Battle {
             }
         }
 
+        // Ice Spinner's onAfterHit clears the terrain ahead of the hit's Update, whose
+        // Ice Face changes the target's Speed (data/moves.ts icespinner, data/abilities.ts
+        // iceface); the terrain itself goes once the hit is over.
+        #[cfg(feature = "ps-rng")]
+        if ctx.move_id == data::move_id::ICESPINNER
+            && self.ps_inline_hit_updates
+            && self.rng.is_ps()
+            && self.terrain != crate::terrain::Terrain::None
+            && (self.champions || self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive()))
+        {
+            self.ps_ice_spinner_ties();
+        }
+
         // Pinch berries (Sitrus / Starf etc.) are eaten at the hit loop's
         // eachEvent('Update'), after the move's AfterHit (Knock Off takes
         // the berry first): data/mods/champions/scripts.ts:538. Starf Berry
@@ -25756,14 +25781,9 @@ impl Battle {
             // `fainted` until the loop's faintMessages, sim/field.js:163).
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() && self.terrain != crate::terrain::Terrain::None {
-                if let Some((w, _)) = self.ps_field_seen {
-                    let dead = self.ps_hit_dead;
-                    self.ps_hit_update();
-                    self.ps_hit_dead = dead;
-                    self.ps_field_seen = Some((w, crate::terrain::Terrain::None));
-                }
+                self.ps_ice_spinner_ties();
             }
-            self.terrain = crate::terrain::Terrain::None;
+            let had = std::mem::replace(&mut self.terrain, crate::terrain::Terrain::None) != crate::terrain::Terrain::None;
             self.terrain_turns = 0;
             // Mimicry's lines follow the `-fieldend`.
             self.sync_weather_terrain_cache();
