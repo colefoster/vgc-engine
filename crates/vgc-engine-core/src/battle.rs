@@ -4623,7 +4623,14 @@ impl Battle {
             m.foe_boosts_herb && !heard.is_empty() && m.effective_item_id() == data::item_id::MIRRORHERB
         };
         if !ability {
-            self.forget_foe_boosts(side, slot);
+            // A suppressed Opportunist keeps its own record for when its handler runs again (data/abilities.ts opportunist).
+            if current_ability(m) == data::ability_id::OPPORTUNIST && m.effective_ability_id() != data::ability_id::OPPORTUNIST {
+                if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    m.foe_boosts_herb = false;
+                }
+            } else {
+                self.forget_foe_boosts(side, slot);
+            }
         }
         if !alive || !holds {
             return;
@@ -4848,7 +4855,9 @@ impl Battle {
     fn opportunist_handler(&mut self, side: SideRef, slot: u8, user: Option<(SideRef, u8)>) {
         self.copy_foe_boosts(side, slot, true, user);
         // Mirror Herb reads the same record.
-        if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::MIRRORHERB) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.effective_ability_id() == data::ability_id::OPPORTUNIST && m.effective_item_id() != data::item_id::MIRRORHERB
+        }) {
             self.forget_foe_boosts(side, slot);
         }
     }
