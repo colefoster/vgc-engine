@@ -21327,10 +21327,11 @@ self.trigger_emergency_exits();
         };
         // Both lines name the thief's `[of]` before the swap's state changes.
         let lines = self.plog().then(|| {
-            // The hit loop's faintMessages have already taken a downed thief off the field.
+            // The hit loop's faintMessages have already taken a downed thief off the field,
+            // but not one its own recoil downed after them.
             let team = self.side(source_side).active[source_slot as usize];
             let of = match self.side(source_side).active_mon(source_slot as usize) {
-                Some(s) if !s.is_alive() => format!("p{}: {}", source_side as u8 + 1, self.p_name(source_side, team)),
+                Some(s) if !s.is_alive() && !self.user_up_after_loop => format!("p{}: {}", source_side as u8 + 1, self.p_name(source_side, team)),
                 _ => self.p_ident(source_side, source_slot),
             };
             let name = crate::battle_protocol::item_name(item);
