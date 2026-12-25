@@ -1049,6 +1049,10 @@ pub struct Battle {
     /// the calc can report the uncapped damage. `None` in production.
     #[serde(skip)]
     pub(crate) captured_uncapped_damage: Option<u32>,
+    /// `damage_only`: a hit took the target's last HP, and `apply_damage_step`
+    /// kept it in at 1 HP for the move's later hits.
+    #[serde(skip)]
+    pub(crate) captured_ko: bool,
     /// `damage_only` accuracy forcing hook. When `Some(true)`, every
     /// accuracy check in `resolve_move_with_pending` skips the RNG
     /// draw and reports a hit; `Some(false)` reports a miss (unused,
@@ -1565,6 +1569,7 @@ impl Battle {
             force_crit: None,
             captured_move_damage: None,
             captured_uncapped_damage: None,
+            captured_ko: false,
             force_accuracy_hit: None,
             force_is_spread: None,
             calc_mods: crate::damage_api::CalcMods::default(),
@@ -20359,6 +20364,7 @@ self.trigger_emergency_exits();
             *acc = acc.saturating_add(app.effective_dmg as u32);
         }
         let calc_only = self.captured_move_damage.is_some();
+        let mut calc_ko = false;
         let mut result = ApplyResult::default();
         let cross_side = app.target_side != app.attacker_side;
         let attacker_idx = self.side(app.attacker_side).active.get(app.attacker_slot as usize).copied().unwrap_or(0);
@@ -20374,6 +20380,7 @@ self.trigger_emergency_exits();
             if calc_only && t.current_hp == 0 {
                 // A calc adds up every hit of a multi-hit move: keep the target in.
                 t.current_hp = 1; // AUDIT-OK: damage_only's synthetic battle
+                calc_ko = true;
             }
             t.lost_focus |= app.effective_dmg > 0;
             // Berserk reads an ally's spread hit too (sim/pokemon.ts getLastAttackedBy).
@@ -20409,6 +20416,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        self.captured_ko |= calc_ko;
         result.fainted = self.check_target_fainted(app.target_side, app.target_slot);
         result.is_real_hit = app.effective_dmg > 0 && cross_side;
 

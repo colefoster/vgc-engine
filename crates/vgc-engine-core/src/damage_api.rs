@@ -222,6 +222,9 @@ fn single_roll(q: &DamageQuery, mods: &CalcMods, k: u8) -> (u16, u16) {
     let hp_delta = hp_before.saturating_sub(battle.p2.team[0].current_hp) as u32;
     let capped = captured.max(hp_delta);
     let raw = battle.captured_uncapped_damage.unwrap_or(0).max(capped);
+    // Disguise's chip is HP lost that no hit dealt, so the hits alone can fall
+    // short of a KO that happened.
+    let capped = if battle.captured_ko { capped.max(hp_before as u32) } else { capped };
     let clip = |v: u32| v.min(u16::MAX as u32) as u16;
     (clip(raw), clip(capped))
 }

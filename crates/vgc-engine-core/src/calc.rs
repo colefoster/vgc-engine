@@ -1600,6 +1600,86 @@ mod tests {
         assert_eq!((r.ko_chance, r.survived_by), (KoChance::None, None));
     }
 
+    /// How often `n` uses of the move KO, over every roll of each use, in
+    /// real turns: (KOs in exactly 1, 2, 3 uses) of 16^n.
+    fn ko_uses(atk: &str, def: &str, mv: &str, terrain: Terrain) -> [u32; 3] {
+        let slug = resolve_move(mv).unwrap();
+        let a = QuickMon::parse(atk).unwrap().to_pokemon(&slug).unwrap();
+        let d = QuickMon::parse(def).unwrap().to_pokemon("splash").unwrap();
+        let cfg = crate::battle::BattleConfig { format: crate::Format::Singles, seed: 1 };
+        let mut start = crate::battle::Battle::new_for_calc(cfg, vec![a], vec![d], false);
+        start.champions = true;
+        start.set_terrain(terrain);
+        start.set_force_crit(Some(false));
+        start.set_force_accuracy_hit(Some(true));
+        let mv = [crate::Choice::Move { actor_slot: 0, move_slot: 0, target: Some(crate::Target { side: crate::SideRef::P2, slot: 0 }) }];
+        let mut live = vec![start];
+        let mut kos = [0; 3];
+        for n in &mut kos {
+            let mut next = Vec::new();
+            for b in &live {
+                for k in 0..16 {
+                    let mut b = b.clone();
+                    b.set_force_damage_roll(Some(k));
+                    b.step(&mv, &[crate::Choice::Pass { actor_slot: 0 }]);
+                    if b.p2.team[0].is_alive() { next.push(b) } else { *n += 1 }
+                }
+            }
+            live = next;
+        }
+        kos
+    }
+
+    #[test]
+    fn disguise_and_ice_face_ko_odds_match_battles() {
+        // Disguise turns the first hit into 1/8 of max HP and Ice Face into
+        // nothing (data/abilities.ts disguise, iceface); the next hits land,
+        // on Eiscue-Noice's lower Defense for the latter.
+        let water = "Urshifu-Rapid-Strike / Unseen Fist / 252 Atk";
+        for (atk, def, mv) in [
+            ("Garchomp / 252 Atk", "Mimikyu / Disguise / 50%", "Poison Jab"),
+            ("Garchomp / 252 Atk", "Mimikyu-Busted / Disguise / 50%", "Poison Jab"),
+            ("Garchomp", "Mimikyu / Disguise / 50%", "Poison Jab"),
+            ("Garchomp", "Mimikyu-Busted / Disguise / 50%", "Poison Jab"),
+            ("Garchomp", "Mimikyu / Disguise", "Earthquake"),
+            ("Garchomp", "Mimikyu / Disguise / 80%", "Earthquake"),
+            ("Garchomp", "Mimikyu / Disguise / 10%", "Earthquake"),
+            ("Garchomp", "Eiscue / Ice Face / 80%", "Earthquake"),
+            ("Garchomp / 252 Atk", "Eiscue / Ice Face / 252 HP / 252 Def", "Earthquake"),
+            (water, "Mimikyu / Disguise / 252 HP / 252 Def / 50%", "Surging Strikes"),
+            (water, "Mimikyu / Disguise / 252 HP / 252 Def", "Surging Strikes"),
+            (water, "Eiscue / Ice Face / 252 HP / 252 Def / 50%", "Surging Strikes"),
+            ("Garchomp", "Breloom @ Focus Sash / Technician", "Poison Jab"),
+        ] {
+            // Misty Terrain keeps Poison Jab from poisoning.
+            let field = Field::terrain(Terrain::Misty);
+            let r = calc(&QuickMon::parse(atk).unwrap(), &QuickMon::parse(def).unwrap(), mv, field).unwrap();
+            let kos = ko_uses(atk, def, mv, Terrain::Misty);
+            let one = match r.ko_chance {
+                KoChance::None => 0,
+                KoChance::Guaranteed => 16,
+                KoChance::Chance { pct } => (pct as u32 * 16 + 50) / 100,
+            };
+            assert_eq!(one, kos[0], "{mv} into {def}: {:?}, battles {kos:?}", r.ko_chance);
+            let first = kos.iter().position(|&n| n > 0).unwrap();
+            let odds = kos[first] as f32 / 16f32.powi(first as i32 + 1);
+            assert_eq!(r.multi_hit.hits as usize, first + 1, "{mv} into {def}: {}, battles {kos:?}", r.multi_hit.label());
+            assert!((r.multi_hit.chance - odds).abs() < 0.001, "{mv} into {def}: {}, battles {kos:?}", r.multi_hit.label());
+        }
+        // A Focus Sash behind the Disguise is not what held.
+        let r = calc(
+            &QuickMon::parse("Garchomp / 252 Atk").unwrap(),
+            &QuickMon::parse("Mimikyu @ Focus Sash / Disguise").unwrap(),
+            "Earthquake",
+            Field::none(),
+        );
+        assert_eq!(r.unwrap().survived_by, None);
+        // 252/252 Mimikyu at 50% never lives through Surging Strikes, whatever its EVs.
+        let hurt = QuickMon::parse("Mimikyu / Disguise / 252 HP / 50%").unwrap();
+        let s = min_evs_to_survive(&QuickMon::parse(water).unwrap(), &hurt, "Surging Strikes", DefStat::Def, Field::none(), 16);
+        assert_eq!(s.unwrap().evs, None);
+    }
+
     #[test]
     fn defender_does_not_act_before_the_hit() {
         // PS getDamage runs no defender action. A faster Protean defender
