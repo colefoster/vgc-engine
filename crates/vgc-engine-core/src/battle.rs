@@ -14765,6 +14765,8 @@ self.trigger_emergency_exits();
                     self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
                     self.p_push("|-ohko".to_string());
                     pmon!(self, "-end", tside, tslot, "|Substitute");
+                    // AfterSubDamage (data/items.ts airballoon).
+                    self.sub_air_balloon_pop(tside, tslot, false);
                     any_damage_dealt = any_damage_dealt.saturating_add(1);
                     // The doll took it: nothing for Shell Bell's `totalDamage`.
                     self.move_sub_absorbed = self.move_sub_absorbed.saturating_add(1);
