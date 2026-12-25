@@ -837,13 +837,13 @@ pub struct Battle {
     pub(crate) fling_pending: Option<(SideRef, u8, u16)>,
     /// data/moves.ts healingwish slot condition: `[side][slot]`.
     #[serde(default)]
-    healing_wish: [[bool; 2]; 2],
+    pub(crate) healing_wish: [[bool; 2]; 2],
     /// Wishes and Lunar Dances a Swap event has reached: from then on Showdown's SwitchIn event
     /// passes them over (runEvent writes its target into the slot condition's state, and
     /// fieldEvent looks for that state among the target's volatiles). Bits side * 2 + slot,
     /// Lunar Dance's 4 higher; 8 higher, a Lunar Dance waits that came before the wish.
     #[serde(default)]
-    wish_swapped: u16,
+    pub(crate) wish_swapped: u16,
     /// Lunar Dance's slot condition (data/moves.ts lunardance).
     #[serde(default)]
     pub(crate) lunar_dance: [[bool; 2]; 2],
@@ -5841,7 +5841,7 @@ impl Battle {
                 // runAction's Update eats an HP berry the self-hit enabled
                 // (sim/battle.ts:2357; items.ts sitrusberry onUpdate). None follows a win.
                 if !self.p1.is_defeated() && !self.p2.is_defeated() {
-                    self.update_hp_berries();
+                    self.action_update_berries();
                 }
                 self.finalize_move_resolution(&mut order, idx, &mut pending_kind);
         self.attract_update();
@@ -8567,7 +8567,7 @@ impl Battle {
         self.trace_after_ability_change();
         // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
         if !self.p1.is_defeated() && !self.p2.is_defeated() {
-            self.update_hp_berries();
+            self.action_update_berries();
         }
         self.mold_user = mold_user;
         self.multi_targeted_defenders = 0;
@@ -9405,17 +9405,9 @@ impl Battle {
             if self.plog() {
                 self.p_unnerve_user_down();
             }
-            // Starf Berry's pick comes after the Update's own tie draws.
-            #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated())
-                && self.p1.any_active(crate::item::drawing_berry_due) | self.p2.any_active(crate::item::drawing_berry_due)
-            {
-                self.ps_active_ties(false, "shuffle");
-                self.ps_action_update_drawn = true;
-            }
             // No Update of the action's follows a win (sim/battle.ts runAction).
             if self.status_hit_loop_ran() || !(self.p1.is_defeated() || self.p2.is_defeated()) {
-                self.update_hp_berries();
+                self.action_update_berries();
             }
         }
         self.mold_user = mold_user;
@@ -9545,6 +9537,56 @@ impl Battle {
             }) {
                 crate::ability::trace_update(self, side, slot);
             }
+        }
+    }
+
+    /// The Berries of the action's Update. Its sort comes before what a due Starf or Figy Berry
+    /// draws: that is made here, and `ps_post_action_update` has the rest (sim/battle.ts runAction, eachEvent).
+    fn action_update_berries(&mut self) {
+        #[cfg(feature = "ps-rng")]
+        {
+            let due = crate::item::drawing_berry_due;
+            if self.rng.is_ps() && !self.ps_action_update_drawn && !(self.p1.is_defeated() || self.p2.is_defeated())
+                && (self.p1.any_active(due) || self.p2.any_active(due))
+            {
+                let (order, k) = self.ps_update_sort();
+                self.ps_action_update_drawn = true;
+                self.hp_berries_in(&order[..k]);
+                return;
+            }
+        }
+        self.update_hp_berries();
+    }
+
+    /// eachEvent('Update')'s sort of the actives, its ties shuffled, and the order it gives.
+    #[cfg(feature = "ps-rng")]
+    #[track_caller]
+    fn ps_update_sort(&mut self) -> ([(SideRef, u8); 4], usize) {
+        let (mut keys, mut order, mut n) = ([0i64; 4], [(SideRef::P1, 0u8); 4], 0);
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let up = self.side(side).active_mon(slot).is_some_and(|m| m.is_alive())
+                    || self.ps_entry_ko & (1 << (side as usize * 2 + slot)) != 0;
+                if let Some(k) = self.ps_speed(side, slot).filter(|_| up) {
+                    (keys[n], order[n]) = (-k, (side, slot as u8));
+                    n += 1;
+                }
+            }
+        }
+        crate::order::ps_speed_sort(&mut keys[..n], &mut order[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+        (order, n)
+    }
+
+    /// Each mon's Berry and cures, in this order.
+    #[cfg(feature = "ps-rng")]
+    fn hp_berries_in(&mut self, order: &[(SideRef, u8)]) {
+        for &(side, slot) in order {
+            if self.side(side).active_mon(slot as usize).map_or(true, crate::item::update_idle) {
+                continue;
+            }
+            let mut rng = self.lend_rng();
+            crate::item::on_after_damage(self, side, slot, &mut rng);
+            self.restore_rng(rng);
         }
     }
 
@@ -9684,19 +9726,24 @@ impl Battle {
             }
             // PS: the residual action ends with eachEvent('Update').
             self.attract_update();
+            // A Red Card's drag comes before the Update: `run_pending_drags` has the Berries then.
+            let dragging = self.force_switch_flags != [[false; 2]; 2];
             // Starf Berry's pick comes after that Update's own tie draws.
             #[cfg(feature = "ps-rng")]
             {
-                starf = self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
+                starf = !dragging && self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
                 if starf {
                     // The berries' Update is still ahead: these sorts are its own.
                     self.in_residual = false;
-                    self.ps_active_ties(false, "shuffle");
+                    let (order, k) = self.ps_update_sort();
                     self.ps_update_volatile_ties();
                     self.in_residual = true;
+                    self.hp_berries_in(&order[..k]);
                 }
             }
-            self.update_hp_berries();
+            if !dragging && !starf {
+                self.update_hp_berries();
+            }
             self.in_residual = false;
             self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
@@ -9717,10 +9764,12 @@ impl Battle {
         // residual action (sim/battle.ts runAction checkWin).
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
+            // `run_pending_drags` drew the sort ahead of a Berry's roll.
+            let drawn = std::mem::take(&mut self.ps_action_update_drawn);
             if !starf {
                 if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
                     self.ps_attract_tie(pair);
-                } else {
+                } else if !drawn {
                     self.ps_active_ties(false, "shuffle");
                 }
                 self.ps_update_volatile_ties();
@@ -12323,6 +12372,14 @@ impl Battle {
             self.ps_update_ties_for_trace();
             self.ps_update_volatile_ties();
         }
+        // An entering gas already stops the others' abilities (sim/pokemon.ts ignoringAbility).
+        let gas = |b: &Self, s: SideRef| (0..2u8).any(|sl| {
+            unstarted & 1 << (s as u8 * 2 + sl) != 0
+                && b.side(s).active_mon(sl as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS)
+        });
+        if gas(self, SideRef::P1) || gas(self, SideRef::P2) {
+            crate::ability::recompute_neutralizing_gas(self);
+        }
         self.attract_update();
         self.ps_trace_order = ([0; 4], 0);
         self.ps_attract_order = ([0; 4], 0);
@@ -14104,7 +14161,7 @@ impl Battle {
             }
         }
         if !called && !move_locked {
-            self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
+            self.deduct_pp_main(actor_side, actor_slot, move_slot, move_id, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
         }
         // useMoveInner's ModifyMove, ahead of TryMove and the accuracy roll.
         // Present's gift: 20% a heal (0 here), else 40 / 80 / 120 power
@@ -22473,7 +22530,7 @@ impl Battle {
         let (magic_guard, rock_head) = (crate::ability::has_magic_guard(a), crate::ability::has_rock_head(a));
         let recoil = if struggle {
             (a.stats.hp + 2) / 4
-        } else if magic_guard || (rock_head && m.recoil_num > 0) {
+        } else if magic_guard || (rock_head && (m.recoil_num > 0 || ctx.move_id == data::move_id::CHLOROBLAST)) {
             return;
         } else if m.recoil_num > 0 {
             let den = m.recoil_den.max(1) as u32;
@@ -23762,7 +23819,7 @@ impl Battle {
         attacker: &Pokemon,
         target: Option<Target>,
     ) -> ChargeOutcome {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, move_id, m, target));
         // twoturnmove onStart: a called move keeps the slot its first turn's redirection
         // gave it, not the chosen one (data/conditions.ts twoturnmove).
         let loc = if self.called_from != u16::MAX && matches!(m.target, 0 | 4 | 10 | 13) {
@@ -23992,13 +24049,14 @@ impl Battle {
         actor_side: SideRef,
         actor_slot: u8,
         move_slot: u8,
+        move_id: u16,
         m: &data::MoveDef,
         attacker: &Pokemon,
         target: Option<Target>,
         pressure_target: Option<Target>,
         skip_pp_deduct: bool,
     ) {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, move_id, m, target));
         // 3. PP cost — ticked even on miss / immunity (PS behavior).
         // Also: Choice items lock the holder into this move slot after
         // a successful invocation (PP-consumption suffices).
@@ -24263,7 +24321,7 @@ impl Battle {
         target: Option<Target>,
         pending_kind: &[[u8; 2]; 2],
     ) -> MoveIdentityOutcome {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, move_id, m, target));
         // Destiny Bond clears the moment its holder executes any move other
         // than Destiny Bond itself — PS data/moves.ts:destinybond condition
         // onBeforeMove (priority -1). Placed AFTER the can-act gates (a
@@ -25689,7 +25747,10 @@ impl Battle {
             self.p_tag_step(crate::protocol::step::RECOIL);
             self.ps_damage_event((actor_side, actor_slot));
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
-            let skip = attacker_post.is_some_and(crate::ability::has_magic_guard);
+            // Chloroblast's effect is 'recoil', which Rock Head stops (data/abilities.ts rockhead).
+            let skip = attacker_post.is_some_and(|a| {
+                crate::ability::has_magic_guard(a) || move_id == data::move_id::CHLOROBLAST && crate::ability::has_rock_head(a)
+            });
             if !skip {
                 user_recoiled = true;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
@@ -28304,7 +28365,7 @@ impl Battle {
         self.end_active_move();
         // The action's Update comes after the drags (sim/battle.ts runAction): a
         // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
-        self.update_hp_berries();
+        self.action_update_berries();
         // The action's Update sees the source gone (data/moves.ts attract onUpdate).
         self.attract_update();
     }
@@ -28374,15 +28435,15 @@ impl Battle {
     /// The `lastMoveTargetLoc` a used move leaves (sim/pokemon.ts moveUsed). A scripted move
     /// (Counter), or a Curse chosen by a non-Ghost, keeps resolveAction's foe pick: Instruct
     /// repeats it there, without a new draw.
-    fn used_loc(&self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>) -> u8 {
+    fn used_loc(&self, side: SideRef, slot: u8, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> u8 {
         #[cfg(feature = "ps-rng")]
-        if target.is_none() && (m.target == 14 || m.slug == "curse") {
+        if target.is_none() && (m.target == 14 || move_id == data::move_id::CURSE) {
             let pick = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
             if pick < 2 {
                 return enc_target(Some(Target { side: side.opposing(), slot: pick }));
             }
         }
-        let _ = (side, slot, m);
+        let _ = (side, slot, move_id, m);
         enc_target(target)
     }
 
@@ -37784,9 +37845,16 @@ impl Battle {
                 // at exactly 1/2 HP must eat its Sitrus — the engine left it
                 // unhealed). mem::replace swaps self.rng across the &mut self
                 // borrow exactly like the in-combat hit path (Starf draws RNG).
-                let mut rng = self.lend_rng();
-                crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
-                self.restore_rng(rng);
+                // One whose Berry draws eats in the loop's Update, after its sort.
+                #[cfg(feature = "ps-rng")]
+                let waits = self.rng.is_ps() && self.ps_inline_hit_updates && self.drawing_berry_held();
+                #[cfg(not(feature = "ps-rng"))]
+                let waits = false;
+                if !waits {
+                    let mut rng = self.lend_rng();
+                    crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
+                    self.restore_rng(rng);
+                }
             }
             data::move_id::PAINSPLIT => {
                 // PS data/moves.ts:painsplit onHit: averages user + target
