@@ -707,7 +707,9 @@ fn hp_berries_on_update(
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             // Self-boost (+1) on the pinch-berry holder.
             let n = ripened(battle, side, slot);
+            let at = std::mem::replace(&mut battle.rises_at, crate::battle::RISES_UPDATE);
             battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, n)], side, slot);
+            battle.rises_at = at;
         }
     }
     // Oran Berry — PS data/items.ts:oranberry (line 4392): onUpdate eats
@@ -809,7 +811,9 @@ fn hp_berries_on_update(
             // The hit loop's Update, after every target of a spread move.
             #[cfg(feature = "ps-rng")]
             if let Some(p) = rng.ps_mut() {
-                p.window_force_ranked(crate::ps_rng::phase::LOOP_UPDATE, battle.ps_update_rank(side, slot));
+                use crate::ps_rng::phase;
+                let (step, first) = if battle.closing_update { (phase::LOOP_END, 1) } else { (phase::LOOP_UPDATE, 0) };
+                p.window_force_ranked(step, first + battle.ps_update_rank(side, slot));
             }
             let chosen = cands[sample_index(rng, n)];
             #[cfg(feature = "ps-rng")]
@@ -818,7 +822,9 @@ fn hp_berries_on_update(
             }
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             let n = 2 * ripened(battle, side, slot);
+            let at = std::mem::replace(&mut battle.rises_at, crate::battle::RISES_UPDATE);
             battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);
+            battle.rises_at = at;
         }
     }
 
@@ -1672,7 +1678,9 @@ fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16
     if !crate::ability::foes_all_down(battle, side) {
         battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
         let n = ripened(battle, side, slot);
+        battle.rises_at = crate::battle::RISES_LATE;
         battle.apply_boosts(side, slot, &[(stat, n)], side, slot);
+        battle.rises_at = 0;
     }
     after_berry_eaten(battle, side, slot, item_id);
     maybe_on_item_consumed(battle, side, slot, item_id);

@@ -3035,8 +3035,12 @@ pub(crate) fn on_damaging_hit_parts(
                     let saved = battle.p_key_save();
                     battle.p_set_hit(255);
                     battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
+                    if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTBUTTON) {
+                        // ejectbutton onAfterMoveSecondaryPriority 2 (data/items.ts).
+                        battle.p_sub(15);
+                    }
                     // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
-                    battle.rises_late = true;
+                    battle.rises_at = crate::battle::RISES_LATE;
                     battle.apply_boosts_lent(
                     rng,
                     true,
@@ -3046,7 +3050,7 @@ pub(crate) fn on_damaging_hit_parts(
                         target_side,
                         target_slot,
                     );
-                    battle.rises_late = false;
+                    battle.rises_at = 0;
                     battle.p_key_restore(saved);
                 }
             }
@@ -3794,7 +3798,9 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
             battle.p_sub(15);
         }
         // Berserk self-boost (+1 SpA) on crossing 50%.
+        battle.rises_at = crate::battle::RISES_LATE;
         battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
+        battle.rises_at = 0;
         battle.p_key_restore(saved);
     }
 }
