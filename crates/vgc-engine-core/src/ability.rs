@@ -2682,17 +2682,23 @@ pub(crate) fn on_damaging_hit_parts(
                 let alive = battle.side(sd).active_mon(s as usize)
                     .is_some_and(|m| m.is_alive());
                 if !alive { continue; }
-                // Cross-side drops respect blocks_opposing_stat_drop_for(spe);
-                // ally drops (own side) are NOT blocked by Clear Body — PS
-                // gates `target.isAlly(source)` separately. Cotton Down's
-                // source is the Cotton Down holder; allies on its side
-                // get the drop too.
+                // cottondown onDamagingHit: `-ability` once, then each boost, which
+                // Clear Body and its kin veto for the holder's ally too: they only
+                // pass a mon's own drops (data/abilities.ts clearbody onTryBoost).
                 let cross_side = sd != target_side;
-                let blocked = cross_side && battle.stat_drop_blocked(sd, s, 4);
-                if blocked { continue; }
-                // cottondown onDamagingHit: `-ability` once, then each boost.
                 if !std::mem::replace(&mut announced, true) {
                     pmon!(battle, "-ability", target_side, target_slot, "|Cotton Down");
+                }
+                if battle.stat_drop_blocked(sd, s, 4) {
+                    battle.p_drop_blocked(sd, s, &[4]);
+                    #[cfg(feature = "ps-rng")]
+                    {
+                        std::mem::swap(battle.rng_mut(), rng);
+                        battle.ps_try_boost_ties((sd, s));
+                        battle.ps_after_boost((sd, s));
+                        std::mem::swap(battle.rng_mut(), rng);
+                    }
+                    continue;
                 }
                 battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                 // Cotton Down lowers Spe of every other active; source is
