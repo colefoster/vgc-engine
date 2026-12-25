@@ -215,6 +215,10 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                         if m.get("last_move_id") == Some(&implied) {
                             m.remove("last_move_id");
                         }
+                        // `mimic` gained a key of its own; the others stay compared.
+                        if m["mimic"]["target"] == serde_json::json!(255) {
+                            m["mimic"].as_object_mut().unwrap().remove("target");
+                        }
                         for (key, rest) in [
                             ("lockin_true", serde_json::json!(0)),
                             ("ps_resolve_pick", serde_json::json!(0)),
@@ -253,6 +257,9 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("mimic", serde_json::json!({"slot": 255, "pp": 0, "max_pp": 0})),
                             ("micle_turns", serde_json::json!(0)),
                             ("pledge_type", serde_json::json!(0)),
+                            ("embodied", serde_json::json!(false)),
+                            ("trace_stopped", serde_json::json!(false)),
+                            ("type_unknown", serde_json::json!(false)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);
@@ -297,6 +304,14 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("gas_ended", serde_json::json!(0)),
                     ("pledge_chain", serde_json::json!([[0, 0], [0, 0]])),
                     ("mega_late_stall", serde_json::json!([[false, false], [false, false]])),
+                    ("mycelium_slow", serde_json::json!(0)),
+                    ("hazards_pending", serde_json::json!(0)),
+                    ("curse_called_at_self", serde_json::json!(false)),
+                    ("ps_suppressor_copy_down", serde_json::json!(0)),
+                    ("ps_no_maybe_trap", serde_json::json!(false)),
+                    ("dance_lock", serde_json::json!([0, 0, 0, 0])),
+                    ("ps_drawn_aim", serde_json::json!([[255, 255], [255, 255]])),
+                    ("recharge_queued", serde_json::json!(0)),
                 ] {
                     if battle[key] == rest {
                         battle.as_object_mut().unwrap().remove(key);
