@@ -6552,8 +6552,11 @@ impl Battle {
         if at(pair[1]) < at(pair[0]) {
             if let Some(l) = self.protocol.log_mut() {
                 // A hit loop's Update may have the move's own lines behind it.
-                let ends = |s: &String| s.ends_with("|Attract|[silent]");
-                if let Some(k) = l.lines.windows(2).rposition(|w| w.iter().all(ends)) {
+                let of = |s: &String, x: u8| {
+                    let tag = crate::battle_protocol::slot_tag(if x >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, x & 0xF);
+                    s.ends_with("|Attract|[silent]") && s.as_bytes().get(6..9) == Some(&tag[..])
+                };
+                if let Some(k) = l.lines.windows(2).rposition(|w| of(&w[0], pair[0]) && of(&w[1], pair[1])) {
                     l.lines.swap(k, k + 1);
                 }
             }
@@ -33404,7 +33407,7 @@ impl Battle {
             if n == 0 && self.plog() && self.rng.is_ps() {
                 let (spe, id) = (self.ps_speed(side, slot as usize).unwrap_or(0), (side as u8) << 4 | slot);
                 let tied = last.filter(|l| l.0 == spe).map(|l| [l.1, id]);
-                if let Some(l) = self.protocol.log_mut() {
+                if let Some(l) = self.protocol.log_mut().filter(|_| tied.is_some()) {
                     l.attract_tie = tied;
                 }
                 last = Some((spe, id));
