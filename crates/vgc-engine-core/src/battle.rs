@@ -26013,6 +26013,18 @@ impl Battle {
         // The hit loop ends once: a user its own recoil downs after that waits for
         // the action's faintMessages, and so does its Faint event (sim/battle.ts runAction).
         let mut loop_ended = false;
+        // A crash comes with no hit loop: the user it downs waits the same way
+        // (sim/battle-actions.ts useMoveInner onMoveFail).
+        if any_damage_dealt == 0
+            && !self.zero_hit_this_move
+            && matches!(move_id, data::move_id::JUMPKICK | data::move_id::HIGHJUMPKICK | data::move_id::AXEKICK | data::move_id::SUPERCELLSLAM)
+        {
+            self.note_user_up();
+            if !self.user_up_after_loop {
+                self.end_active_move();
+                loop_ended = true;
+            }
+        }
         // Self effects run in spreadMoveHit's selfDrops step (before the
         // secondaries); the window sorts them there.
         self.p_tag_step(crate::protocol::step::SELF_DROP);
