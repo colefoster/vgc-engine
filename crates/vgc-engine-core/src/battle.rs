@@ -26358,6 +26358,19 @@ impl Battle {
             }
         }
 
+        // A Neutralizing Gas the loop's faintMessages ended gives the abilities back ahead of the
+        // user's recoil, the loop's Update, AfterMoveSecondary and Life Orb (sim/battle-actions.ts hitStepMoveHitLoop).
+        for k in 0..self.after_secondary_pending.len() {
+            let Some((s, sl, ..)) = self.after_secondary_pending[k] else { continue };
+            if (s, sl) != (actor_side, actor_slot)
+                && self.side(s).active_mon(sl as usize).is_some_and(|d| d.fainted && current_ability(d) == data::ability_id::NEUTRALIZINGGAS)
+            {
+                self.hit_loop_end_once(&mut loop_ended);
+                self.p_set_hit(255);
+                self.p_tag_step(crate::protocol::step::RECOIL);
+                self.last_gas_end(s, sl);
+            }
+        }
         let hp_before_recoil = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
         let mut user_recoiled = self.sub_recoil_done > 0;
         let recoil_dealt = any_damage_dealt.saturating_sub(self.sub_recoil_done);
@@ -26498,19 +26511,6 @@ impl Battle {
         // onMoveFail's recoil (Steel Beam into Protect) has no hit loop behind it: the user's Berry waits
         // for the action's Update, after AfterMove (data/moves.ts steelbeam, sim/battle.ts runAction).
         let failed_recoil = max_hp_recoil && !connected && matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN);
-        // A Neutralizing Gas the loop's faintMessages ended gives the abilities back ahead of the
-        // loop's Update, AfterMoveSecondary and Life Orb (sim/battle-actions.ts hitStepMoveHitLoop).
-        for k in 0..self.after_secondary_pending.len() {
-            let Some((s, sl, ..)) = self.after_secondary_pending[k] else { continue };
-            if (s, sl) != (actor_side, actor_slot)
-                && self.side(s).active_mon(sl as usize).is_some_and(|d| d.fainted && current_ability(d) == data::ability_id::NEUTRALIZINGGAS)
-            {
-                self.hit_loop_end_once(&mut loop_ended);
-                self.p_set_hit(255);
-                self.p_tag_step(crate::protocol::step::RECOIL);
-                self.last_gas_end(s, sl);
-            }
-        }
         // The hit loop's closing eachEvent('Update') comes right after
         // applyRecoilDamage and before afterMoveSecondaryEvent and the
         // targets' EmergencyExit (data/mods/champions/scripts.ts:562-583):
