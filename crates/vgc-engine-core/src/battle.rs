@@ -27607,6 +27607,10 @@ impl Battle {
             // forceSwitch counts once the flag is set, the drag comes later
             // (runMoveEffects' didSomething, sim/battle-actions.ts).
             "roar" | "whirlwind" => self.force_switch_flags.iter().flatten().any(|&f| f),
+            // An instructed repeat's PrepareHit failed, whatever the first one left up.
+            #[cfg(feature = "ps-rng")]
+            "protect" | "detect" | "spikyshield" | "kingsshield" | "banefulbunker" | "silktrap"
+            | "burningbulwark" | "obstruct" | "maxguard" | "endure" if self.ps_status_missed => false,
             "protect" | "detect" | "spikyshield" | "kingsshield" | "banefulbunker" | "silktrap"
             | "burningbulwark" | "obstruct" | "maxguard" => user.is_protected_this_turn(),
             "endure" => user.volatiles.has(crate::pokemon::VolatileKind::Endure),
@@ -34664,6 +34668,8 @@ impl Battle {
                 // <https://bulbapedia.bulbagarden.net/wiki/Protect_(move)>.
                 if !will_act {
                     self.p_try_fail(actor_side, actor_slot);
+                    // (An instructed repeat fails though the first one is still up.)
+                    self.ps_status_failed();
                     return;
                 }
                 // Mark the issuer as having attempted a stall move.
@@ -34729,6 +34735,7 @@ impl Battle {
                     actor.set_stall(0, true);
                     // StallMove failed: onPrepareHit false (`-fail`, `[still]`).
                     self.p_try_fail(actor_side, actor_slot);
+                    self.ps_status_failed();
                 }
             }
             data::move_id::ENDURE => {
@@ -34744,6 +34751,8 @@ impl Battle {
                 // → fail with NO draw and NO counter bump.
                 if !will_act {
                     self.p_try_fail(actor_side, actor_slot);
+                    // (An instructed repeat fails though the first one is still up.)
+                    self.ps_status_failed();
                     return;
                 }
                 let stall_counter = {
