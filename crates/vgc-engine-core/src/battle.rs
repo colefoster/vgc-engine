@@ -15023,85 +15023,10 @@ impl Battle {
         // by cloning the attacker snapshot and scaling the stat in
         // place before passing to calculate_damage.
         let atk_stats_ovr = attacker.stats;
-        // The offensive stat's ModifyAtk / ModifySpA chain, applied once to
-        // the boosted stat in damage.rs (sim/battle-actions.ts getDamage).
-        // Body Press reads Def, but getDamage resets attackStat to the
-        // category's before the event, so it still runs ModifyAtk.
-        let mut atk_chain: u64 = 4096;
         let physical_move = m.category == 0;
         let special_move = m.category == 1;
-        if attacker_item_id == data::item_id::CHOICEBAND && physical_move {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-        }
-        if attacker_item_id == data::item_id::CHOICESPECS && special_move {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-        }
-        if physical_move {
-            if self.flower_gift_boosts(actor_side, actor_slot) {
-                atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-            }
-        }
-        // Pinch abilities — Overgrow / Blaze / Torrent / Swarm. PS
-        // data/abilities.ts: `onModifyAtk` / `onModifySpA`
-        //   if (move.type === '<Type>' && attacker.hp <= attacker.maxhp / 3)
-        //     return this.chainModify(1.5);
-        // ×1.5 to the offensive stat for the matching-type move when the
-        // holder is at ≤ 1/3 max HP. Same stat-scaling mechanism as Choice
-        // Band/Specs (and stacks with them). `hp <= maxhp/3` ⟺ `3·hp ≤ maxhp`
-        // (integer-safe). Uses the move's static type — a pinch-ability holder
-        // can't also carry a type-changing ability, so the only unmodeled edge
-        // is Weather Ball's weather-typing. Not breakable. Bulbapedia:
-        // <https://bulbapedia.bulbagarden.net/wiki/Overgrow_(Ability)> et al.
-        let pinch_type = match attacker.effective_ability_id() {
-            data::ability_id::OVERGROW => Some(4u8), // Grass
-            data::ability_id::BLAZE => Some(1),      // Fire
-            data::ability_id::TORRENT => Some(2),    // Water
-            data::ability_id::SWARM => Some(11),     // Bug
-            _ => None,
-        };
-        if let Some(pt) = pinch_type {
-            // move.type after ModifyType: Weather Ball, Tera Blast, Electrify ...
-            if crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
-                    weather: self.effective_weather_for(actor_side, actor_slot),
-                    terrain: self.terrain,
-                    champions: self.champions,
-                    ..DamageContext::default()
-                }) == pt
-                && (attacker.current_hp as u32) * 3 <= attacker.stats.hp as u32
-            {
-                if physical_move || special_move {
-                    atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-                }
-            }
-        }
-        // Paradox booster (Protosynthesis / Quark Drive): attacker's
-        // boosted_stat (if 0=atk or 2=spa) gets ×1.3007 to the offensive
-        // stat used by this move. PS `chainModify([5325, 4096])` with
-        // `modify` round-half-down rather than the engine's previous
-        // `13/10` truncate — the rounding differs on ~40% of stat
-        // values and the off-by-one propagates into base damage. PS
-        // `sim/battle.ts:modify` (line 2345):
-        //   return tr((tr(value * modifier) + 2048 - 1) / 4096)
-        // i.e. floor((v * 5325 + 2047) / 4096). Apply that exact form
-        // here so paradox-boosted damage matches PS bit-for-bit.
-        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protosynthesis_(Ability)>.
-        // (Not while the ability is suppressed: data/conditions.ts protosynthesis, pokemon.ignoringAbility().)
-        if ((attacker.boosted_stat == 0 && physical_move) || (attacker.boosted_stat == 2 && special_move)) && !attacker.ability_suppressed {
-            atk_chain = crate::damage::chain_modify(atk_chain, 5325, 4096);
-        }
-        // Plus / Minus (data/abilities.ts plus, minus onModifySpA): x1.5 with
-        // an ally holding either.
-        if special_move
-            && matches!(attacker.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
-            && (0..self.format().active_count()).any(|s| {
-                s != actor_slot as usize
-                    && self.side(actor_side).active_mon(s).is_some_and(|ally| {
-                        ally.is_alive() && matches!(ally.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
-                    })
-            })
-        {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-        }
+        let off_ruin = self.compute_ruin_flags();
+        let atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
         // Hadron Engine: Iron Moth's signature — SpA ×5461/4096 (≈1.333)
         // on special moves while Electric Terrain is up. The ability also
         // sets Electric Terrain on switch-in (`ability::on_switch_in`).
@@ -15140,71 +15065,6 @@ impl Battle {
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/No_Guard_(Ability)>.
         let attacker_no_guard =
             attacker.effective_ability_id() == data::ability_id::NOGUARD;
-        // Hadron Engine / Orichalcum Pulse — signature paradox boosters.
-        // Both are rare-ability + gated on terrain/weather; outlined into
-        // `apply_rare_attacker_ability_atk_mods` to keep the hot icache compact.
-        // Ruin abilities stay inline — a non-Ruin attacker still feels them
-        // when an opponent holds the ability, so they can't be gated on
-        // attacker_ability_id alone. See PR-LC4.
-        if matches!(
-            attacker_ability_id,
-            data::ability_id::HADRONENGINE
-                | data::ability_id::ORICHALCUMPULSE
-        ) {
-            self.apply_rare_attacker_ability_atk_mods(
-                actor_side,
-                actor_slot,
-                &attacker,
-                physical_move,
-                special_move,
-                &mut atk_chain,
-            );
-        }
-        // Ruin abilities (gen 9 paradox quartet): Tablets of Ruin
-        // (Wo-Chien, lowers Atk) / Vessel of Ruin (Chi-Yu, lowers SpA) /
-        // Sword of Ruin (Chien-Pao, lowers Def) / Beads of Ruin (Ting-Lu,
-        // lowers SpD) each lower one stat by x0.75 on EVERY active mon
-        // except the one whose stat is the ability holder itself. PS data/
-        // abilities.ts:{tabletsofruin,vesselofruin,swordofruin,beadsofruin}
-        // use `onAnyModify{Atk,SpA,Def,SpD}` with chainModify(0.75) and
-        // exclude ONLY the stat-owner via `if (source.hasAbility(...)) return;`
-        // / `if (target.hasAbility(...)) return;` — NOT the holder's whole
-        // side, so in doubles a Ruin holder's own ally is affected too. PS
-        // dedupes via `move.ruined{Atk,SpA,Def,SpD}`, so multiple holders of
-        // the SAME ability apply ×0.75 once (no stacking). Mold Breaker does
-        // NOT bypass — Ruin abilities are not in PS's `breakable` list.
-        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Tablets_of_Ruin_(Ability)>
-        //            <https://bulbapedia.bulbagarden.net/wiki/Vessel_of_Ruin_(Ability)>
-        //            <https://bulbapedia.bulbagarden.net/wiki/Sword_of_Ruin_(Ability)>
-        //            <https://bulbapedia.bulbagarden.net/wiki/Beads_of_Ruin_(Ability)>.
-        // PR-LC5: single-walk Ruin field scan. The previous code called a
-        // per-ability `field_has_ruin` closure up to 4 times per action (twice
-        // up here for offense, twice per target below for defense), walking
-        // every active slot and resolving `effective_ability_id()` each time.
-        // The four predicates are identical — "any active live mon on the
-        // field has effective_ability_id == X" — so one walk produces the
-        // full 4-bit bitset via `compute_ruin_flags` and each ability arm
-        // reads its bit. Behavior is byte-identical, including PS's
-        // per-target re-evaluation when a Ruin holder faints mid-spread-move
-        // (the helper is still called per target-iter inside the loop below).
-        // Offensive Ruin: the attacker is the stat-owner, so it is excluded
-        // only when IT holds the ability (PS `source.hasAbility(...)`); any
-        // other holder on the field — including the attacker's own ally —
-        // still reduces its Atk/SpA.
-        let off_ruin = self.compute_ruin_flags();
-        if attacker_ability_id != data::ability_id::TABLETSOFRUIN
-            && off_ruin.tablets
-            && physical_move
-        {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
-        }
-        if attacker_ability_id != data::ability_id::VESSELOFRUIN
-            && off_ruin.vessel
-            && special_move
-        {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
-        }
-
         // Water Bubble / Toxic Boost / Flare Boost — outlined into the
         // cold `apply_rare_attacker_ability_atk_mods` helper alongside
         // Hadron Engine / Orichalcum Pulse above (gated by the same
@@ -21078,6 +20938,167 @@ impl Battle {
         Some(pair)
     }
 
+    /// The ModifyAtk / ModifySpA chain of a damaging move's user, as the field stands now.
+    #[inline(always)]
+    fn offense_chain(&self, actor_side: SideRef, actor_slot: u8, attacker: &Pokemon, m: &data::MoveDef, move_id: u16, attacker_item_id: u16, off_ruin: RuinFlags) -> u64 {
+        // The offensive stat's ModifyAtk / ModifySpA chain, applied once to
+        // the boosted stat in damage.rs (sim/battle-actions.ts getDamage).
+        // Body Press reads Def, but getDamage resets attackStat to the
+        // category's before the event, so it still runs ModifyAtk.
+        let mut atk_chain: u64 = 4096;
+        let physical_move = m.category == 0;
+        let special_move = m.category == 1;
+        if attacker_item_id == data::item_id::CHOICEBAND && physical_move {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+        }
+        if attacker_item_id == data::item_id::CHOICESPECS && special_move {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+        }
+        if physical_move {
+            if self.flower_gift_boosts(actor_side, actor_slot) {
+                atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+            }
+        }
+        // Pinch abilities — Overgrow / Blaze / Torrent / Swarm. PS
+        // data/abilities.ts: `onModifyAtk` / `onModifySpA`
+        //   if (move.type === '<Type>' && attacker.hp <= attacker.maxhp / 3)
+        //     return this.chainModify(1.5);
+        // ×1.5 to the offensive stat for the matching-type move when the
+        // holder is at ≤ 1/3 max HP. Same stat-scaling mechanism as Choice
+        // Band/Specs (and stacks with them). `hp <= maxhp/3` ⟺ `3·hp ≤ maxhp`
+        // (integer-safe). Uses the move's static type — a pinch-ability holder
+        // can't also carry a type-changing ability, so the only unmodeled edge
+        // is Weather Ball's weather-typing. Not breakable. Bulbapedia:
+        // <https://bulbapedia.bulbagarden.net/wiki/Overgrow_(Ability)> et al.
+        let pinch_type = match attacker.effective_ability_id() {
+            data::ability_id::OVERGROW => Some(4u8), // Grass
+            data::ability_id::BLAZE => Some(1),      // Fire
+            data::ability_id::TORRENT => Some(2),    // Water
+            data::ability_id::SWARM => Some(11),     // Bug
+            _ => None,
+        };
+        if let Some(pt) = pinch_type {
+            // move.type after ModifyType: Weather Ball, Tera Blast, Electrify ...
+            if crate::damage::move_type_in_ctx(attacker, move_id, &DamageContext {
+                    weather: self.effective_weather_for(actor_side, actor_slot),
+                    terrain: self.terrain,
+                    champions: self.champions,
+                    ..DamageContext::default()
+                }) == pt
+                && (attacker.current_hp as u32) * 3 <= attacker.stats.hp as u32
+            {
+                if physical_move || special_move {
+                    atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+                }
+            }
+        }
+        // Paradox booster (Protosynthesis / Quark Drive): attacker's
+        // boosted_stat (if 0=atk or 2=spa) gets ×1.3007 to the offensive
+        // stat used by this move. PS `chainModify([5325, 4096])` with
+        // `modify` round-half-down rather than the engine's previous
+        // `13/10` truncate — the rounding differs on ~40% of stat
+        // values and the off-by-one propagates into base damage. PS
+        // `sim/battle.ts:modify` (line 2345):
+        //   return tr((tr(value * modifier) + 2048 - 1) / 4096)
+        // i.e. floor((v * 5325 + 2047) / 4096). Apply that exact form
+        // here so paradox-boosted damage matches PS bit-for-bit.
+        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protosynthesis_(Ability)>.
+        // (Not while the ability is suppressed: data/conditions.ts protosynthesis, pokemon.ignoringAbility().)
+        if ((attacker.boosted_stat == 0 && physical_move) || (attacker.boosted_stat == 2 && special_move)) && !attacker.ability_suppressed {
+            atk_chain = crate::damage::chain_modify(atk_chain, 5325, 4096);
+        }
+        // Plus / Minus (data/abilities.ts plus, minus onModifySpA): x1.5 with
+        // an ally holding either.
+        if special_move
+            && matches!(attacker.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
+            && (0..self.format().active_count()).any(|s| {
+                s != actor_slot as usize
+                    && self.side(actor_side).active_mon(s).is_some_and(|ally| {
+                        ally.is_alive() && matches!(ally.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
+                    })
+            })
+        {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+        }
+        let attacker_ability_id = attacker.effective_ability_id();
+        // Hadron Engine / Orichalcum Pulse — signature paradox boosters.
+        // Both are rare-ability + gated on terrain/weather; outlined into
+        // `apply_rare_attacker_ability_atk_mods` to keep the hot icache compact.
+        // Ruin abilities stay inline — a non-Ruin attacker still feels them
+        // when an opponent holds the ability, so they can't be gated on
+        // attacker_ability_id alone. See PR-LC4.
+        if matches!(
+            attacker_ability_id,
+            data::ability_id::HADRONENGINE
+                | data::ability_id::ORICHALCUMPULSE
+        ) {
+            self.apply_rare_attacker_ability_atk_mods(
+                actor_side,
+                actor_slot,
+                attacker,
+                physical_move,
+                special_move,
+                &mut atk_chain,
+            );
+        }
+        // Ruin abilities (gen 9 paradox quartet): Tablets of Ruin
+        // (Wo-Chien, lowers Atk) / Vessel of Ruin (Chi-Yu, lowers SpA) /
+        // Sword of Ruin (Chien-Pao, lowers Def) / Beads of Ruin (Ting-Lu,
+        // lowers SpD) each lower one stat by x0.75 on EVERY active mon
+        // except the one whose stat is the ability holder itself. PS data/
+        // abilities.ts:{tabletsofruin,vesselofruin,swordofruin,beadsofruin}
+        // use `onAnyModify{Atk,SpA,Def,SpD}` with chainModify(0.75) and
+        // exclude ONLY the stat-owner via `if (source.hasAbility(...)) return;`
+        // / `if (target.hasAbility(...)) return;` — NOT the holder's whole
+        // side, so in doubles a Ruin holder's own ally is affected too. PS
+        // dedupes via `move.ruined{Atk,SpA,Def,SpD}`, so multiple holders of
+        // the SAME ability apply ×0.75 once (no stacking). Mold Breaker does
+        // NOT bypass — Ruin abilities are not in PS's `breakable` list.
+        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Tablets_of_Ruin_(Ability)>
+        //            <https://bulbapedia.bulbagarden.net/wiki/Vessel_of_Ruin_(Ability)>
+        //            <https://bulbapedia.bulbagarden.net/wiki/Sword_of_Ruin_(Ability)>
+        //            <https://bulbapedia.bulbagarden.net/wiki/Beads_of_Ruin_(Ability)>.
+        // PR-LC5: single-walk Ruin field scan. The previous code called a
+        // per-ability `field_has_ruin` closure up to 4 times per action (twice
+        // up here for offense, twice per target below for defense), walking
+        // every active slot and resolving `effective_ability_id()` each time.
+        // The four predicates are identical — "any active live mon on the
+        // field has effective_ability_id == X" — so one walk produces the
+        // full 4-bit bitset via `compute_ruin_flags` and each ability arm
+        // reads its bit. Behavior is byte-identical, including PS's
+        // per-target re-evaluation when a Ruin holder faints mid-spread-move
+        // (the helper is still called per target-iter inside the loop below).
+        // Offensive Ruin: the attacker is the stat-owner, so it is excluded
+        // only when IT holds the ability (PS `source.hasAbility(...)`); any
+        // other holder on the field — including the attacker's own ally —
+        // still reduces its Atk/SpA.
+        if attacker_ability_id != data::ability_id::TABLETSOFRUIN
+            && off_ruin.tablets
+            && physical_move
+        {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
+        }
+        if attacker_ability_id != data::ability_id::VESSELOFRUIN
+            && off_ruin.vessel
+            && special_move
+        {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
+        }
+        atk_chain
+    }
+
+    /// The same for a later hit: getDamage runs the event again, and an earlier hit may have
+    /// changed the weather, the terrain or the user (data/mods/champions/scripts.ts
+    /// hitStepMoveHitLoop, data/abilities.ts sandspit, orichalcumpulse).
+    #[inline(never)]
+    fn later_hit_offense_chain(&self, ctx: &mut PerTargetContext) -> u64 {
+        let live = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).map_or(255, |a| a.boosted_stat);
+        let was = std::mem::replace(&mut ctx.attacker.boosted_stat, live);
+        let chain = self.offense_chain(ctx.actor_side, ctx.actor_slot as u8, &ctx.attacker, &ctx.move_def, ctx.move_id, ctx.attacker_item_id, self.compute_ruin_flags());
+        ctx.attacker.boosted_stat = was;
+        chain
+    }
+
     fn apply_single_hit(&mut self, ctx: &mut PerTargetContext, hit_idx: u32) {
         if self.roll_multiaccuracy_or_break(ctx, hit_idx) {
             return;
@@ -21194,6 +21215,9 @@ impl Battle {
                 }
             }
             ctx.per_hit_inv.inputs.defender_resist_berry = fires;
+        }
+        if hit_idx >= 1 && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
+            ctx.per_hit_inv.inputs.attacker_stat_mod = self.later_hit_offense_chain(ctx) as u32;
         }
         let mut dmg: u16 = self.compute_per_hit_damage(
             hit_idx,
@@ -27076,7 +27100,10 @@ impl Battle {
             }
             data::move_id::GASTROACID => ps_cantsuppress(current_ability(t)),
             data::move_id::YAWN => t.status != Status::None,
-            data::move_id::WORRYSEED => matches!(current_ability(t), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
+            data::move_id::WORRYSEED => {
+                let ab = current_ability(t);
+                ps_cantsuppress(ab) || matches!(ab, data::ability_id::TRUANT | data::ability_id::INSOMNIA)
+            }
             data::move_id::ATTRACT | data::move_id::CAPTIVATE => true,
             // onTryImmunity: runTrappingImmunity (data/moves.ts octolock, meanlook, block).
             data::move_id::OCTOLOCK | data::move_id::MEANLOOK | data::move_id::BLOCK => self.trap_immune(ts, tslot),
