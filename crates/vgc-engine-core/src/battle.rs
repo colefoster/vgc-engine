@@ -4738,11 +4738,15 @@ impl Battle {
     fn record_foe_rises(&mut self, boosted_side: SideRef, deltas: &[(u8, i8)], herbs: bool) {
         let opp = boosted_side.opposing();
         let first = self.rises_at == RISES_FIRST;
+        let gas_down = crate::ability::gas_down(self);
         for slot in 0..self.format().active_count() {
             if let Some(m) = self.side_mut(opp).active_mon_mut(slot) {
                 // A suppressed Mirror Herb (Magic Room, Klutz, Embargo) runs no handler.
                 let herb = m.effective_item_id() == data::item_id::MIRRORHERB && (herbs || m.foe_boosts_herb);
-                if m.is_alive() && (m.effective_ability_id() == data::ability_id::OPPORTUNIST || herb) {
+                // A gas that just went down holds it back no more (data/abilities.ts neutralizinggas onEnd).
+                let opportunist = m.effective_ability_id() == data::ability_id::OPPORTUNIST
+                    || gas_down && m.ability_suppressed && current_ability(m) == data::ability_id::OPPORTUNIST && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+                if m.is_alive() && (opportunist || herb) {
                     m.foe_boosts_herb |= herb;
                     let mut heard = Rises { by: m.foe_boosts_pending, order: m.foe_boosts_order };
                     deltas.iter().for_each(|&(i, d)| if first { heard.add_first(i, d) } else { heard.add(i, d) });
