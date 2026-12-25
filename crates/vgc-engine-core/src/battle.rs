@@ -18073,6 +18073,15 @@ impl Battle {
             self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
             self.after_move_event();
             self.dancing = outer;
+            // One the copy knocked out after its Eject Button has no switchFlag any more
+            // (sim/pokemon.ts faint).
+            for s in [SideRef::P1, SideRef::P2] {
+                for sl in 0..n {
+                    if let Some(m) = self.side_mut(s).active_mon_mut(sl).filter(|m| !m.is_alive() && m.pending_self_switch() && !m.pending_switch_revives()) {
+                        m.set_pending_self_switch(false);
+                    }
+                }
+            }
             // A copied Petal Dance doesn't lock the dancer in (`noLock`,
             // sim/battle-actions.ts runMove).
             if !was_locked {
