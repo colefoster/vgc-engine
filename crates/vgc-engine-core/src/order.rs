@@ -787,7 +787,11 @@ pub(crate) fn resort_from(
         // tied with nothing.
         // So did one queue.cancelMove dropped (Smack Down grounding a Fly or
         // Bounce user, data/moves.ts smackdown; a Pursuit already run).
-        if battle.replaced_mid_turn[si][sl] || battle.pursuit_consumed[si][sl] {
+        // And a Tatsugiri a Dondozo just took in (data/abilities.ts commander).
+        if battle.replaced_mid_turn[si][sl]
+            || battle.pursuit_consumed[si][sl]
+            || battle.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.commanding)
+        {
             out[k] = (i8::MAX, k as i32, 0, 0);
             continue;
         }
