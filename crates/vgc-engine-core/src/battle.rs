@@ -10885,6 +10885,14 @@ self.trigger_emergency_exits();
         // (sim/battle.ts eachEvent; Trick Room reverses it).
         // Under ps-rng the field sync's WeatherChange sort, ties shuffled.
         let (rec, n) = std::mem::replace(&mut self.ps_weather_change_order, ([0; 4], 0));
+        let answers = |m: &Pokemon| {
+            m.species_id == data::species_id::EISCUENOICE
+                || m.ability_id == data::ability_id::PROTOSYNTHESIS
+                || matches!(m.effective_ability_id(), data::ability_id::FORECAST | data::ability_id::FLOWERGIFT)
+        };
+        if !self.p1.any_active(answers) && !self.p2.any_active(answers) {
+            return;
+        }
         let (order, k) = match n {
             0 => self.update_event_order(),
             n => {
