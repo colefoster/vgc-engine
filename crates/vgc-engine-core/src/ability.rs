@@ -835,7 +835,7 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // veto) and the AfterEachBoost reactions (sim/battle.ts:2076-2083);
         // its Spe boost touches nothing the drop reads.
         let adrenaline_orb = |battle: &mut Battle| {
-            if adrenaline {
+            if adrenaline && battle.side(opp).active_mon(s as usize).is_some_and(|m| m.boosts[4] < 6) {
                 if let Some(t) = battle.side_mut(opp).active_mon_mut(s as usize) {
                     t.consume_item();
                 }
@@ -901,14 +901,15 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // Defiant / Competitive, Eject Pack; White Herb waits for the
         // Update after the whole ability (data/items.ts whiteherb onUpdate).
         battle.after_drop_no_herb(opp, s, before, true);
-        if !floored {
-            adrenaline_orb(battle);
-        }
         // Rattled — PS `data/abilities.ts:rattled` onAfterBoost grants +1 Spe
         // on an Intimidate target (stacks with the drop).
-        if target_ability == data::ability_id::RATTLED {
+        // Both answer AfterBoost, the ability ahead of the item (sim/battle.ts resolvePriority).
+        if target_ability == data::ability_id::RATTLED && !floored {
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::RATTLED));
             battle.apply_boosts(opp, s, &[(4, 1)], opp, s);
+        }
+        if !floored {
+            adrenaline_orb(battle);
         }
     }
     battle.herbs_wait = herbs_wait;
