@@ -30015,6 +30015,9 @@ impl Battle {
         // item and ability do nothing (sim/pokemon.ts ignoringItem,
         // ignoringAbility: gen 5+ `!isActive`; boosts clear in clearVolatile).
         let mut src_mon = self.side(src_side).team[src_idx].clone();
+        // The hit runs no ModifyType: its caster's Electrify changes nothing (data/moves.ts
+        // futuresight moveData, data/conditions.ts futuremove).
+        src_mon.volatiles.remove(crate::pokemon::VolatileKind::Electrify);
         let src_active = self.side(src_side).active.iter().any(|&a| a as usize == src_idx) && src_mon.is_alive();
         if !src_active {
             src_mon.gem_lit = false;
@@ -30363,7 +30366,8 @@ impl Battle {
                 self.side_mut(src_side).team[src_idx].stellar_boosted_types |= crate::damage::stellar_bit(future_type);
             }
             if self.plog() {
-                let attacker = self.side(src_side).team[src_idx].clone();
+                let mut attacker = self.side(src_side).team[src_idx].clone();
+                attacker.volatiles.remove(crate::pokemon::VolatileKind::Electrify);
                 if let Some(defender) = self.side(tside).active_mon(tslot as usize).cloned() {
                     self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &attacker, &defender, ps_crit, true);
                 }

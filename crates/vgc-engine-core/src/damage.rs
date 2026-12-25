@@ -916,6 +916,8 @@ fn normalizes(attacker: &Pokemon, move_id: u16) -> bool {
             data::move_id::HIDDENPOWER | data::move_id::JUDGMENT | data::move_id::MULTIATTACK
                 | data::move_id::NATURALGIFT | data::move_id::REVELATIONDANCE | data::move_id::STRUGGLE
                 | data::move_id::TECHNOBLAST | data::move_id::TERRAINPULSE | data::move_id::WEATHERBALL
+                // Their hit runs no ModifyType (data/conditions.ts futuremove).
+                | data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE
         )
         && !(move_id == data::move_id::TERABLAST && attacker.terastallized)
 }
