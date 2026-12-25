@@ -24825,6 +24825,8 @@ impl Battle {
         if user_update_due {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
+            // attract's onUpdate (subOrder 2) comes ahead of the item's (data/moves.ts attract).
+            self.attract_update();
             let mut rng = self.lend_rng();
             crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
             self.restore_rng(rng);
