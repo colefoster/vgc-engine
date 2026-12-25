@@ -97,7 +97,9 @@ mod tests {
         REACHED.with(|r| r.borrow().iter().cloned().collect())
     }
 
+    /// (`reached_fallback` is only called in a debug build.)
     #[test]
+    #[cfg_attr(not(debug_assertions), ignore)]
     fn unimplemented_moves_are_exactly_the_listed_ones() {
         for champions in [false, true] {
             assert_eq!(silent_moves(champions), unimplemented_moves(champions), "champions: {champions}");
