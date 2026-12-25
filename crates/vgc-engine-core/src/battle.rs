@@ -4543,8 +4543,8 @@ impl Battle {
     #[inline(never)]
     fn flush_foe_boost_copies_in(&mut self, order: &[(SideRef, u8)]) {
         for &(side, slot) in order {
-            self.copy_foe_boosts(side, slot, true);
-            self.copy_foe_boosts(side, slot, false);
+            self.copy_foe_boosts(side, slot, true, None);
+            self.copy_foe_boosts(side, slot, false, None);
         }
         let due = std::mem::take(&mut self.eject_pack_due);
         for &(side, slot) in order {
@@ -4610,8 +4610,8 @@ impl Battle {
     }
 
     /// Opportunist's (`ability`) or Mirror Herb's handler: spends what its holder collected. Both read one record,
-    /// which goes with the item's handler, the later of the two (subOrder 7 and 8).
-    fn copy_foe_boosts(&mut self, side: SideRef, slot: u8, ability: bool) {
+    /// which goes with the item's handler, the later of the two (subOrder 7 and 8). `user`: the event's target.
+    fn copy_foe_boosts(&mut self, side: SideRef, slot: u8, ability: bool, user: Option<(SideRef, u8)>) {
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
         let (heard, alive) = (Rises { by: m.foe_boosts_pending, order: m.foe_boosts_order }, m.is_alive());
         if heard.order == 0 {
@@ -4643,15 +4643,38 @@ impl Battle {
             self.ps_try_boost_ties((side, slot));
             self.ps_after_boost_ties((side, slot));
         }
+        for e in eff[..n].iter_mut() {
+            match ab {
+                data::ability_id::SIMPLE => e.1 = e.1.saturating_mul(2),
+                data::ability_id::CONTRARY => e.1 = -e.1,
+                _ => {}
+            }
+        }
+        // Contrary made drops of them, and boost()'s source is the event's target, the move's user:
+        // Flower Veil and Mist delete another mon's (data/abilities.ts flowerveil, data/moves.ts mist).
+        let veto = if n > 0 && ab == data::ability_id::CONTRARY && !self.in_residual && user != Some((side, slot)) {
+            self.copied_drop_veto(side, slot)
+        } else {
+            None
+        };
+        let veto = veto.filter(|_| {
+            self.side(side).active_mon(slot as usize).is_some_and(|m| eff[..n].iter().any(|e| m.boosts[e.0 as usize] > -6))
+        });
+        if veto.is_some() {
+            let floored = self.side(side).active_mon(slot as usize).map_or([false; 7], |m| m.boosts.map(|b| b <= -6));
+            let mut k = 0;
+            for i in 0..n {
+                if floored[eff[i].0 as usize] {
+                    eff[k] = eff[i];
+                    k += 1;
+                }
+            }
+            n = k;
+        }
         let mut before = [0; 7];
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             before = m.boosts;
             for e in eff[..n].iter_mut() {
-                if ab == data::ability_id::SIMPLE {
-                    e.1 = e.1.saturating_mul(2);
-                } else if ab == data::ability_id::CONTRARY {
-                    e.1 = -e.1;
-                }
                 // boost() sets statsRaisedThisTurn (sim/battle.ts:2084): Burning
                 // Jealousy and Alluring Voice read it.
                 let stage = &mut m.boosts[e.0 as usize];
@@ -4672,8 +4695,32 @@ impl Battle {
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.consume_item();
         }
+        match veto {
+            Some(Some(h)) if self.plog() => {
+                let of = self.p_ident(side, h);
+                pmon!(self, "-block", side, slot, "|ability: Flower Veil|[of] {of}");
+            }
+            Some(None) => pmon!(self, "-activate", side, slot, "|move: Mist"),
+            _ => {}
+        }
         self.p_boost_lines(side, slot, &eff[..n], before, crate::protocol::BoostFx::Item(data::item_id::MIRRORHERB));
         crate::ability::on_item_consumed(self, side, slot);
+    }
+
+    /// What deletes the drops of another mon's boost() on `slot`: an ally's or its own Flower Veil (the holder's
+    /// slot) or its side's Mist (`None`).
+    fn copied_drop_veto(&self, side: SideRef, slot: u8) -> Option<Option<u8>> {
+        let grass = self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            let (types, n) = m.effective_types();
+            types[..n as usize].contains(&4) || m.added_type == 4
+        });
+        let veil = (0..self.format().active_count() as u8).find(|&s| {
+            grass && self.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
+        });
+        match veil {
+            Some(h) => Some(Some(h)),
+            None => (self.side(side).conditions.mist_turns > 0).then_some(None),
+        }
     }
 
     /// The rise of an ability that absorbs the move in the TryHit step, which every target goes through before the
@@ -4789,8 +4836,8 @@ impl Battle {
             match kind {
                 LOCK => self.lock_after_move(side, slot),
                 CHARGE => self.charge_after_move(side, slot),
-                COPY => self.opportunist_handler(side, slot),
-                _ => self.boost_item_handler(side, slot),
+                COPY => self.opportunist_handler(side, slot, user),
+                _ => self.boost_item_handler(side, slot, user),
             }
         }
         if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
@@ -4798,8 +4845,8 @@ impl Battle {
         }
     }
 
-    fn opportunist_handler(&mut self, side: SideRef, slot: u8) {
-        self.copy_foe_boosts(side, slot, true);
+    fn opportunist_handler(&mut self, side: SideRef, slot: u8, user: Option<(SideRef, u8)>) {
+        self.copy_foe_boosts(side, slot, true, user);
         // Mirror Herb reads the same record.
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::MIRRORHERB) {
             self.forget_foe_boosts(side, slot);
@@ -4807,10 +4854,10 @@ impl Battle {
     }
 
     /// White Herb's, Mirror Herb's or Eject Pack's handler, whichever the mon holds now.
-    fn boost_item_handler(&mut self, side: SideRef, slot: u8) {
+    fn boost_item_handler(&mut self, side: SideRef, slot: u8, user: Option<(SideRef, u8)>) {
         match self.side(side).active_mon(slot as usize).map(|m| m.item_id) {
             Some(data::item_id::WHITEHERB) => crate::item::white_herb_after_move_now(self, side, slot),
-            Some(data::item_id::MIRRORHERB) => self.copy_foe_boosts(side, slot, false),
+            Some(data::item_id::MIRRORHERB) => self.copy_foe_boosts(side, slot, false, user),
             Some(data::item_id::EJECTPACK) => {
                 let bit = 1 << (side as u8 * 2 + slot.min(1));
                 if self.eject_pack_due & bit != 0 {
@@ -30111,12 +30158,12 @@ impl Battle {
             }
             self.p_res(29, if fam == rf::ABIL29 { 7 } else { 8 }, Some((side, slot)));
             if fam == rf::ABIL29 {
-                self.opportunist_handler(side, slot);
+                self.opportunist_handler(side, slot, None);
                 self.shields_down_update(side, slot);
                 self.hunger_switch_update(side, slot);
             } else {
                 // onResidual, order 29 (data/items.ts whiteherb, mirrorherb, ejectpack).
-                self.boost_item_handler(side, slot);
+                self.boost_item_handler(side, slot, None);
             }
         }
         if g > 0 {
