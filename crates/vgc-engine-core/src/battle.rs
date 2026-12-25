@@ -29631,10 +29631,31 @@ impl Battle {
             self.ps_get_target_draw_with(ts, tslot, mid, target, false);
             self.ps_get_stat_ties(ts, tslot, crate::ps_events::PsEvent::ModifySpe);
         }
+        // A new action has the usual order, Quash's or After You's gone (sim/battle-queue.ts changeAction).
+        self.turn_keys.bias[si][sl] = 0;
         #[allow(unused_mut)]
         let mut insert = 255u8;
+        // insertChoice places the whole block by its first action, a beforeTurnMove (order 5) or a
+        // priorityChargeMove (107): ahead of every move but After You's (order 3).
+        let leads = matches!(mid, data::move_id::COUNTER | data::move_id::MIRRORCOAT
+            | data::move_id::BEAKBLAST | data::move_id::CHILLYRECEPTION | data::move_id::FOCUSPUNCH | data::move_id::SHELLTRAP);
+        if leads {
+            insert = [SideRef::P1, SideRef::P2]
+                .into_iter()
+                .flat_map(|s| (0..2usize).map(move |x| (s, x)))
+                .filter(|&(s, x)| {
+                    let i = s as usize;
+                    x < self.format().active_count()
+                        && (s, x) != (ts, sl)
+                        && matches!(pending_kind[i][x], 1 | 2)
+                        && !self.replaced_mid_turn[i][x]
+                        && !self.pursuit_consumed[i][x]
+                        && self.turn_keys.bias[i][x] < 0
+                })
+                .count() as u8;
+        }
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
+        if self.rng.is_ps() && !leads {
             // insertChoice: the queue (target's action cancelled) is sorted,
             // so the first / last tie index are the counts of actions ahead
             // of / tied with the new one; `random(first, last + 1)` on a tie.
