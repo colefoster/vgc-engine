@@ -5081,6 +5081,10 @@ impl Battle {
                     // An order nobody read: not part of a save.
                     self.ps_trace_order = ([0; 4], 0);
                     self.ps_attract_order = ([0; 4], 0);
+                    // Nor a move's own marks: what they were for is over.
+                    self.destiny_bond_downed = 0;
+                    self.bust_downed = 0;
+                    self.ps_fling_update_tie = false;
                     #[cfg(feature = "ps-rng")]
                     if matches!(r, StepResult::Ended { .. }) {
                         // An Update after the win may run for the log alone.
