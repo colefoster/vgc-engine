@@ -1,7 +1,7 @@
 //! Save/load differential over input logs (see `vgc_engine_conformance::save_load`).
 //!
 //! usage: save_load_gate [--threads N] [--fields] <file.inputs.jsonl>...
-//! Prints each lost field with its count, then a summary. Exit 1 on any
+//! Prints each lost field with its count and a game that loses it, then a summary. Exit 1 on any
 //! difference.
 
 use std::collections::BTreeMap;
@@ -28,7 +28,7 @@ fn main() -> ExitCode {
         games.extend(parse_inputs(&vgc_engine_conformance::read_text(f.as_ref()).expect("read inputs")));
     }
     let next = AtomicUsize::new(0);
-    let total = Mutex::new((0u64, BTreeMap::<String, u64>::new(), BTreeMap::<String, u64>::new(), 0u64));
+    let total = Mutex::new((0u64, BTreeMap::<String, (u64, usize)>::new(), BTreeMap::<String, u64>::new(), 0u64));
     std::thread::scope(|sc| {
         for _ in 0..threads {
             sc.spawn(|| loop {
@@ -39,7 +39,7 @@ fn main() -> ExitCode {
                 let mut t = total.lock().unwrap();
                 t.0 += m.decisions;
                 for (f, n) in m.lost_fields {
-                    *t.1.entry(f).or_default() += n;
+                    t.1.entry(f).or_insert_with(|| (0, k + 1)).0 += n;
                 }
                 if let Some(d) = m.divergence {
                     t.3 += 1;
@@ -47,7 +47,7 @@ fn main() -> ExitCode {
                 }
                 t.0 += r.decisions;
                 for (f, n) in r.lost_fields {
-                    *t.1.entry(f).or_default() += n;
+                    t.1.entry(f).or_insert_with(|| (0, k + 1)).0 += n;
                 }
                 if let Some(d) = r.divergence {
                     t.3 += 1;
@@ -59,8 +59,8 @@ fn main() -> ExitCode {
         }
     });
     let t = total.into_inner().unwrap();
-    for (f, n) in &t.1 {
-        println!("lost {n:8} {f}");
+    for (f, (n, game)) in &t.1 {
+        println!("lost {n:8} {f} (as in game {game})");
     }
     for (d, n) in t.2.iter().take(40) {
         println!("diverged {n:4} {d}");
