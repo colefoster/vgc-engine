@@ -56,9 +56,13 @@ function count(ledgerFile, b) {
 const kind = failure => (!failure ? null : /^could not run /.test(failure.text) ? 'unstarted' : failure.kind);
 /**
  * Whether the engine that missed a game still does: 'misses', 'gone' when it matches now, or 'unsure' when it broke down in
- * another way than it did then, which can be this machine's doing.
+ * another way or at another write than it did then, which can be this machine's doing.
  */
-const still = (saved, answer, diff) => (!diff ? 'gone' : kind(answer.failure) && (kind(answer.failure) === 'unstarted' || kind(answer.failure) !== kind(saved.failure)) ? 'unsure' : 'misses');
+function still(saved, { failure }, diff) {
+	if (!diff) return 'gone';
+	if (!failure) return 'misses';
+	return kind(failure) !== 'unstarted' && kind(failure) === kind(saved.failure) && failure.write === saved.failure.write ? 'misses' : 'unsure';
+}
 
 /** Plays doubtful games once more: play(n) says whether it missed again. Returns those that did, 10 at most. */
 async function again(numbers, play) {

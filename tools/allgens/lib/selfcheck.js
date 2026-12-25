@@ -185,7 +185,7 @@ const MACHINERY = {
 		const row = loadRow('gen1singles');
 		const pool = prepare(row, loadPool(row));
 		// Everything else is there: a newer engine with other code, and a clean development batch on it.
-		const again = ({ missed = [3, 5], change = x => x, how = ['mac'], before, damage, old = '#!/bin/sh\nexit 1\n', failure = { kind: 'refused', text: 'exit 1: ' }, hashes = true } = {}) => throwaway(({ env, open, score, engine, dir }) => {
+		const again = ({ missed = [3, 5], change = x => x, how = ['mac'], before, damage, old = '#!/bin/sh\nexit 1\n', failure = { kind: 'refused', text: 'exit 1: ', write: 0 }, hashes = true } = {}) => throwaway(({ env, open, score, engine, dir }) => {
 			const first = open({ row: 'gen1singles', part: 'uniform', engine: a });
 			const kept = {};
 			for (const n of missed) {
@@ -223,7 +223,7 @@ const MACHINERY = {
 		if (again({ hashes: false, change: differ, before: id => ['reopen', id, '--why', 'x', '--approved-by', 'y'] }).second) return 'a final without hashes was reopened';
 		if (again({ hashes: false, damage: at => fs.writeFileSync(at, 'x') }).second) return 'a broken copy without a hash showed a fix';
 		// The engine that failed has to miss the game as it did then, not break down on this machine.
-		for (const [what, how] of Object.entries({ 'gave wrong text': { failure: null }, 'timed out': { failure: { kind: 'timeout', text: 'no answer' } }, 'could not even start now': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'exit 101: ' } }, 'never started': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'could not run vgc: x' } } })) {
+		for (const [what, how] of Object.entries({ 'gave wrong text': { failure: null }, 'timed out': { failure: { kind: 'timeout', text: 'no answer', write: 0 } }, 'broke down later': { failure: { kind: 'refused', text: 'exit 1: ', write: 2 } }, 'could not even start now': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'exit 101: ', write: 0 } }, 'never started': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'could not run vgc: x', write: 0 } } })) {
 			const broke = again(how);
 			if (broke.second || !/broke down in another way/.test(broke.said)) return `the engine that failed ${what}: ${broke.said.slice(-400)}`;
 		}
@@ -254,12 +254,19 @@ const MACHINERY = {
 		if (!approved.second) return `approved: ${approved.said.slice(-400)}`;
 		return /failed; another was approved by the coordinator: the disk was full \(20 missed, 0 kept, 0 lost, 0 altered, 0 gone, 20 never kept\)/.test(approved.board) ? null : 'the approval is not on the scoreboard';
 	},
-	'a command under someone\'s lockf does not wait for the same lock': () => (process.platform !== 'darwin' ? null : throwaway(({ env, dir }) => {
+	'a command under someone\'s lockf asks bot-check, and does not wait for the same lock': () => (process.platform !== 'darwin' ? null : throwaway(({ env, dir }) => {
 		// Another lock file with the same name, so that this never waits for the machine's own; a second lockf leaves a mark.
 		fs.writeFileSync(path.join(dir, 'lockf'), `#!/bin/sh\ntouch '${dir}/second'\n`, { mode: 0o755 });
-		const r = spawnSync('/usr/bin/lockf', [path.join(dir, 'sp_heavy.lock'), process.execPath, path.join(__dirname, '../allgens.js'), 'build', '--where', 'mac', '--src', dir], { env: { ...env, ALLGENS_LOCKED: '', PATH: `${dir}:${env.PATH}` }, encoding: 'utf8' });
+		const bot = path.join(dir, 'Dev/headquarters/bin/harvest');
+		fs.mkdirSync(path.dirname(bot), { recursive: true });
+		const under = says => {
+			fs.writeFileSync(bot, `#!/bin/sh\nexit ${says}\n`, { mode: 0o755 });
+			return spawnSync('/usr/bin/lockf', [path.join(dir, 'sp_heavy.lock'), process.execPath, path.join(__dirname, '../allgens.js'), 'build', '--where', 'mac', '--src', dir], { env: { ...env, HOME: dir, ALLGENS_LOCKED: '', PATH: `${dir}:${env.PATH}` }, encoding: 'utf8' }).stderr;
+		};
+		const fine = under(0);
 		if (fs.existsSync(path.join(dir, 'second'))) return 'it asked for the lock again';
-		return /not a git repository/.test(r.stderr) ? null : `it did not get to the build: ${r.stderr.slice(-300)}`;
+		if (!/not a git repository/.test(fine)) return `it did not get to the build: ${fine.slice(-300)}`;
+		return /bot-check says no/.test(under(1)) ? null : 'it went on although bot-check said no';
 	})),
 	'a final that was cut off has to be finished, also when it was read': () => {
 		const made = { row: 'x', part: 'u', space: 'final', count: NEED, showdown: 'p', dist: 'd', version: 'v', pool: 'o' };
@@ -364,7 +371,7 @@ const MACHINERY = {
 		return /tried .*the coordinator \| the branch was dropped \| yes/.test(board) ? null : 'the dismissed one is not there';
 	}),
 	'a listed name counts as listed, whatever it showed in another row': () => {
-		const given = r => ({ file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:followme', r, p: 3 }], sha: 'x' }, status: {} });
+		const given = r => ({ file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:afteryou', r, p: 3 }], sha: 'x' }, status: {} });
 		const [there, own] = [table('champnd', given('champnddraft')), table('champnddraft', given('champnddraft'))];
 		return there.listed.length === 1 && !there.proven.length && !own.listed.length && own.proven.length === 1 ? null : `champnd ${there.listed.length}, champnddraft ${own.proven.length}`;
 	},
@@ -432,6 +439,8 @@ const MACHINERY = {
 				'the scenarios ran on another engine': [[u, m], { scenarios: { ...scenarios, engine: 'f' } }], 'the test suite did not run': [[u, m], { tests: {} }], 'the test suite fails': [[u, m], { tests: { e: { ...suite, ok: false } } }], 'the Python job did not run': [[u, m], { tests: { e: { ok: true, results: suite.results.slice(0, -2) } } }],
 			},
 		};
+		const playing = verdict({ all: [u, { ...m, scored: undefined, status: 'open' }], row: 'x', parts: ['uniform', 'mechanics'], scenarios, tests: { e: suite }, current: made }, git).why.join('; ');
+		if (playing !== 'mechanics final running, or cut off') return `while a final runs it says: ${playing}`;
 		for (const [right, list] of Object.entries(cases)) for (const [when, args] of Object.entries(list)) if (judge(...args) !== right) return `${judge(...args)} instead of ${right} when ${when}`;
 		return null;
 	},

@@ -7,6 +7,7 @@
 'use strict';
 const { segmentHash } = require('./compare.js');
 const { legal } = require('./coverage.js');
+const { paths } = require('./handlers.js');
 const { loadPool } = require('./pool.js');
 const { BattleStream, Teams } = require('./ps.js');
 const { Rng } = require('./rng.js');
@@ -115,12 +116,27 @@ function choose(side, rng, focus) {
 	}).join(', ');
 }
 
+/** The row's abilities and items that answer an event the ability answers too, which is what ties with it. */
+function companions(row, id) {
+	const { dex } = row;
+	const events = data => new Set(paths(data).map(p => p.replace(/^.*\./, '').replace(/^on(Ally|Foe|Source|Any)?/, '')));
+	const mine = events(dex.data.Abilities[id]);
+	const same = data => [...events(data)].some(e => mine.has(e));
+	const all = legal(row.id);
+	return {
+		abilities: all.abilities.filter(a => dex.abilities.get(a).id !== id && same(dex.data.Abilities[dex.abilities.get(a).id])),
+		items: all.items.filter(i => same(dex.data.Items[dex.items.get(i).id])),
+	};
+}
+
 /**
- * Plays aimed games until `enough` of them differ: { games, differ, used, best }. used counts the games in which the move
- * was used or the ability was on an active Pokemon; best is the shortest that differs, up to there. Half of the games are
- * mirrors, for the speed ties.
+ * Plays aimed games until `enough` of them differ: { games, differ, used, best, seen }. used counts the games in which the
+ * move was used or the ability was on an active Pokemon, and seen is the shortest of them; best is the shortest that
+ * differs, up to there. Half of the games are mirrors, for the speed ties. With `loose`, the mirrored foes also get
+ * abilities and items that answer the same events, legal on them or not: what differs then can be impossible in a legal
+ * game, but what doesn't is the safer for it.
  */
-function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8 } = {}) {
+function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8, loose } = {}) {
 	const twin = new Twin(rowId, target, code);
 	const { row } = twin;
 	const { dex } = row;
@@ -133,8 +149,9 @@ function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8 }
 	});
 	const help = helps.length ? wanted(row, pool, helps) : null;
 	const focus = new Set([...own.focus, ...(help ? help.focus : [])]);
+	const tie = loose && twin.kind === 'ability' ? companions(row, twin.id) : null;
 	const least = Math.max(row.rules.minTeamSize || 1, row.rules.pickedTeamSize || 1, row.doubles ? 3 : 2);
-	const result = { games: 0, differ: 0, used: 0, best: null };
+	const result = { games: 0, differ: 0, used: 0, best: null, seen: null };
 	for (; result.games < count && result.differ < enough; result.games++) {
 		const rng = new Rng(`${rowId}|twin|${target}|${result.games}`);
 		const team = () => {
@@ -149,7 +166,11 @@ function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8 }
 			});
 		};
 		const one = team();
-		const teams = [one, rng.chance(0.5) ? structuredClone(one) : team()];
+		const teams = [one, tie || rng.chance(0.5) ? structuredClone(one) : team()];
+		for (const set of tie ? teams[1] : []) {
+			if (tie.abilities.length && rng.chance(0.7)) set.ability = rng.pick(tie.abilities);
+			if (tie.items.length && rng.chance(0.5)) set.item = rng.pick(tie.items);
+		}
 		const writes = [`>start ${JSON.stringify({ formatid: row.format, seed: `sodium,${rng.hex}` })}`, ...teams.map((t, i) => `>player p${i + 1} ${JSON.stringify({ name: `Player ${i + 1}`, team: Teams.pack(t) })}`)];
 		const stream = new BattleStream({ keepAlive: true });
 		stream.push = () => {};
@@ -170,6 +191,7 @@ function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8 }
 		}
 		used ||= twin.kind === 'move' && battle.log.some(l => l.startsWith('|move|') && l.split('|')[3] === twin.effect.name);
 		if (used) result.used++;
+		if (used && (!result.seen || writes.length < result.seen.length)) result.seen = [...writes];
 		const at = twin.differs(writes);
 		if (at < 0) continue;
 		result.differ++;
@@ -179,9 +201,33 @@ function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8 }
 	return result;
 }
 
-module.exports = { test, Twin };
+/** Writes as a scenario of scenarios.js. p is 3 for a game that differs from the one with the stand-in, else 1. */
+function scenario(rowId, target, writes, p) {
+	const { row } = new Twin(rowId, target);
+	const teams = writes.slice(1, 3).map(w => JSON.parse(w.slice('>player p1 '.length)).team);
+	for (const t of teams) {
+		const problems = row.validator.validateTeam(Teams.unpack(t));
+		if (problems) throw new Error(`${rowId} ${target}: ${problems.join('; ')}`);
+	}
+	const segments = [];
+	const stream = new BattleStream({ keepAlive: true });
+	stream.push = m => segments.at(-1).push(m);
+	for (const w of writes) {
+		segments.push([]);
+		stream.write(w);
+	}
+	return {
+		t: target, r: rowId, p, ...(p === 3 ? { w: 'differs from the same game with a stand-in' } : {}), s: JSON.parse(writes[0].slice('>start '.length)).seed.replace('sodium,', ''), a: teams[0], b: teams[1],
+		c: writes.slice(3).map(w => w.slice(1)).join('\n'), h: segments.map(segmentHash).join(''),
+	};
+}
+
+module.exports = { scenario, test, Twin };
 
 if (require.main === module) {
 	const [rowId, target, options] = process.argv.slice(2);
-	console.log(JSON.stringify(test(rowId, target, JSON.parse(options || '{}'))));
+	const { record, ...how } = JSON.parse(options || '{}');
+	const result = test(rowId, target, how);
+	const writes = result.best || result.seen;
+	console.log(JSON.stringify(record ? writes && scenario(rowId, target, writes, result.best ? 3 : 1) : result));
 }

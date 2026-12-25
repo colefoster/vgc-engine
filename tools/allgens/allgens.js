@@ -14,6 +14,7 @@ const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const { finalsOf, unfit } = require('./lib/finals.js');
+const { check: checkListed, prove } = require('./lib/listed.js');
 const ledger = require('./lib/ledger.js');
 const missed = require('./lib/missed.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
@@ -61,11 +62,13 @@ const HELP = `node tools/allgens/allgens.js <command>
                                              docs/accuracy/never/<row>.json, as scoring a batch does
   clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
-  scenarios mine [SETS] [--only TARGETS | --scripted] [--budget N] [--jobs N] [--where mac|unraid]
+  scenarios mine [SETS] [--only TARGETS | --scripted | --twins] [--budget N] [--jobs N] [--where mac|unraid]
                                              find and record scenarios for every move, ability and handler
   scenarios gate [SETS] [--engine DIR] [--match TEXT] [--update]
                                              run them on an engine (lib/gate.js does it without Showdown)
   scenarios report                           rewrite docs/accuracy/SCENARIOS.md
+  listed [--games N] [--jobs N]              play every name of listed.json against a blank stand-in, and keep the counts
+                                             in docs/accuracy/stand-ins.json. A name that makes a difference can't be listed
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
   formats                                    rewrite tools/allgens/formats.json: how a battle starts in every row
   selfcheck [ROWS] [--games N] [--only TEXT] prove the comparer: Showdown against itself, and planted faults
@@ -133,9 +136,10 @@ function underLock() {
 
 /** A long job on this Mac waits its turn: Cole's bot must be fine, and the lock keeps heavy jobs one at a time. */
 function heavy(needed) {
-	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin' || underLock()) return;
+	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin') return;
 	const check = [path.join(os.homedir(), 'Dev/headquarters/bin/harvest'), path.join(os.homedir(), 'Dev/headquarters/operations/harvest/bin/harvest')].find(f => fs.existsSync(f));
 	if (check && run(check, ['bot-check'], { stdio: ['ignore', 'ignore', 'inherit'] })) throw new Error('bot-check says no heavy jobs on this Mac now');
+	if (underLock()) return os.setPriority(10); // as nice does; the lock is held already
 	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
 }
 
@@ -440,7 +444,7 @@ const commands = {
 	},
 
 	async scenarios() {
-		const { mine, report, script } = require('./lib/scenarios.js');
+		const { mine, report, script, twins } = require('./lib/scenarios.js');
 		const { fileOf, recorded } = require('./lib/gate.js');
 		const what = argv[1];
 		const jobs = +flag('jobs', 6);
@@ -451,6 +455,10 @@ const commands = {
 			if (unknown) throw new Error(`no scenario set ${unknown}; sets: ${Object.keys(SETS).join(', ')}`);
 			if (has('scripted')) {
 				sets.forEach(script);
+				return;
+			}
+			if (has('twins')) {
+				for (const set of sets) await twins(set, { jobs });
 				return;
 			}
 			if (where === 'unraid' && !inside) {
@@ -470,6 +478,13 @@ const commands = {
 			if (status) process.exitCode = status;
 		} else if (what === 'report') report();
 		else throw new Error('scenarios mine, gate or report');
+	},
+
+	async listed() {
+		await prove({ jobs: +flag('jobs', 6), games: +flag('games', 1000) });
+		const wrong = checkListed();
+		console.log(wrong.length ? wrong.join('\n') : 'every listed name is proven');
+		if (wrong.length) process.exitCode = 1;
 	},
 
 	async scenario() {

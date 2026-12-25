@@ -1,10 +1,11 @@
 // Builds the scenario files with mine.js, and the report of what has a passing scenario.
 'use strict';
-const { fork } = require('child_process');
+const { execFile, fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const { promisify } = require('util');
 const { load, recorded, result, store } = require('./gate.js');
-const { listed } = require('./listed.js');
+const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
 const { unshown } = require('./unshown.js');
 const { PIN } = require('./ps.js');
@@ -89,6 +90,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 	const rare = before.header.showdown === PIN ? before.scenarios.filter(s => s.t.startsWith('line:')) : [];
 	store(set, { set, formats: { ...(rare.length ? before.header.formats : {}), ...Object.fromEntries(rows.map(r => [r.id, r.format])) }, showdown: PIN, none, ...(alone.length ? { alone } : {}), unshown: [...wanted].filter(h => !acted.has(h)).sort() }, [...all.filter(([, r]) => r.scenario).map(([, r]) => r.scenario), ...rare]);
 	script(set);
+	await twins(set, { jobs });
 	console.log(`${said}; ${wanted.size} more handlers wanted, ${[...wanted].filter(h => acted.has(h)).length} shown; ${((Date.now() - started) / 1000).toFixed(0)} s`);
 }
 
@@ -106,9 +108,12 @@ function table(rowId, given = {}) {
 	const { header, scenarios } = file;
 	if (header.showdown !== PIN) throw new Error(`the ${from} scenarios are from another Showdown: mine them again`);
 	for (const id of Object.keys(header.formats)) if (!row.clauses && loadRow(id).dex.currentMod !== row.dex.currentMod) throw new Error(`${rowId} can't share the ${from} scenarios`);
-	const by = new Map(scenarios.map(s => [s.t, s]));
+	// What another row of the set showed by a Z-Move's effect says nothing about one that bans them. One for this row alone goes before.
+	const usable = s => s.r === rowId || !(row.rules.has('zmoveclause') && /\[zeffect\]$/.test(s.w || ''));
+	const by = new Map([...scenarios.filter(usable).map(s => [s.t, s]), ...(row.clauses ? [] : scenarios.filter(s => s.t.endsWith(`@${rowId}`)).map(s => [s.t.split('@')[0], s]))]);
+	const nameOf = t => (by.has(t) ? by.get(t).t : t);
 	const run = result(from, file, given.status);
-	const passing = t => !!run && !run.failing.has(t);
+	const passing = t => !!run && !run.failing.has(nameOf(t));
 	const names = listed(rowId, given.list);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
 	// A mode is part of what a row is, so a scenario from the other one shows nothing about it.
@@ -126,6 +131,46 @@ function table(rowId, given = {}) {
 		listedPass: excused.filter(passing).length,
 		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length,
 	};
+}
+
+/**
+ * For what mining only saw doing nothing, or not at all, in a row: the shortest game that differs from the same one with a
+ * stand-in (twin.js), and for the listed names one that has them in play.
+ */
+async function twins(set, { budget = 1500, jobs = 6 } = {}) {
+	const todo = [...SETS[set].mine, ...(SETS[set].also || [])].filter(r => !loadRow(r).doubles).flatMap(r => {
+		const t = table(r);
+		return [...t.idle, ...t.missing].map(name => [r, name, LIST.find(l => l.name === name && l.rows.includes(r))]);
+	});
+	const found = [];
+	await Promise.all(Array.from({ length: jobs }, async () => {
+		for (let x = todo.shift(); x; x = todo.shift()) {
+			const [row, name, entry] = x;
+			let out = 'null';
+			try {
+				out = (await promisify(execFile)(process.execPath, [path.join(__dirname, 'twin.js'), row, name, JSON.stringify({ record: true, count: entry ? 100 : budget, enough: 8, ...(entry && name.startsWith('move') ? { code: entry.code } : {}) })], { maxBuffer: 1 << 28 })).stdout;
+			} catch (e) {
+				console.error(`${row} ${name}: ${`${e.stderr || e}`.split('\n').find(l => /Error/.test(l))}`);
+			}
+			const s = JSON.parse(out.trim().split('\n').at(-1));
+			console.log(`${row} ${name}: ${s ? `proof ${s.p}` : 'nothing'}${entry ? ', listed' : ''}`);
+			if (s) found.push(s);
+		}
+	}));
+	const now = load(set);
+	for (const s of found.sort((a, b) => b.p - a.p)) {
+		now.header.formats[s.r] = loadRow(s.r).format;
+		const old = now.scenarios.findIndex(x => x.t === s.t);
+		// Another row of the set may need its own beside it.
+		if (old >= 0 && (now.scenarios[old].p === 3 || s.p === 1)) {
+			if (table(s.r).missing.includes(s.t)) now.scenarios.push({ ...s, t: `${s.t}@${s.r}` });
+		} else {
+			if (old >= 0) now.scenarios.splice(old, 1);
+			now.scenarios.push(s);
+			if (s.p === 3) now.header.none = now.header.none.filter(([t]) => t !== s.t);
+		}
+	}
+	store(set, now.header, now.scenarios.sort((a, b) => (a.t < b.t ? -1 : 1)));
 }
 
 /** Records the hand-written scenarios of a set into its file, in place of what it has for the same targets. */
@@ -192,4 +237,4 @@ function report() {
 	console.log(REPORT);
 }
 
-module.exports = { addRare, mine, report, script, setOf, table };
+module.exports = { addRare, mine, report, script, setOf, table, twins };

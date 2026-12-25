@@ -102,13 +102,13 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	const last = finals.map(f => f.at(-1));
 	parts.forEach((part, i) => {
 		if (!last[i]) why.push(`no ${part} final`);
-		else if (last[i].state !== 'passed') why.push(`${part} final ${last[i].state}`);
+		else if (last[i].state !== 'passed') why.push(`${part} final ${last[i].state === 'unfinished' ? 'running, or cut off' : last[i].state}`);
 		else if (!same(last[i], current)) why.push(`${part} final made with another tool, pool or Showdown`);
 	});
 	const engine = last[0] && last[0].engine;
 	if (last.every(Boolean)) {
 		if (last.some(b => b.engine !== engine)) why.push('finals on two engine commits');
-		else if (finals.flat().some(b => b.engine === engine && b.state !== 'passed')) why.push('another final on this engine did not pass');
+		else if (finals.flat().some(b => b.engine === engine && b.state !== 'passed' && !last.includes(b))) why.push('another final on this engine did not pass');
 	}
 	const total = scenarios.all.length;
 	const good = (scenarios.pass || []).length;
