@@ -559,6 +559,9 @@ pub struct Battle {
     /// Tera Shell took this hit as resisted.
     #[serde(skip)]
     pub(crate) hit_shelled: bool,
+    /// The type a Future Sight or Doom Desire is landing as, plus one: 0 outside its hit.
+    #[serde(skip)]
+    pub(crate) landing_type: u8,
     /// BeforeMove stopped the action: no AfterMove event (sim/battle-actions.ts runMove).
     #[serde(skip)]
     pub(crate) move_stopped: bool,
@@ -1730,6 +1733,7 @@ impl Battle {
             between_turns: false,
             move_stopped: false,
             hit_shelled: false,
+            landing_type: 0,
             trace_later: false,
             mold_user: 0,
             dragging: false,
@@ -30590,6 +30594,7 @@ impl Battle {
     fn resolve_future_hit(&mut self, tside: SideRef, tslot: u8, entry: FutureEffect) {
         let target_up = self.side(tside).active_mon(tslot as usize).is_some_and(|m| m.is_alive());
         self.resolve_future_hit_inner(tside, tslot, entry);
+        self.landing_type = 0;
         // The hit's own steps moved the log key: back to this residual handler.
         // (Its HP Berry Update ran inside the hit, `resolve_future_hit_inner`.)
         self.p_res(3, 0, Some((tside, tslot)));
@@ -30732,6 +30737,7 @@ impl Battle {
         } else {
             self.moves()[entry.move_id as usize].type_
         };
+        self.landing_type = future_type + 1;
         // hitStepInvulnerabilityEvent: a target in Fly or Phantom Force dodges, and
         // `[miss]` lands on the last move line (sim/battle-actions.ts).
         // A commanding Tatsugiri dodges whoever has No Guard.

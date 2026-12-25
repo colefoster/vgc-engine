@@ -1564,13 +1564,21 @@ fn hit_is_super_effective(
         // A future move whose source has left the field hits with its own type.
         (None, Some(d)) => {
             use crate::damage::TypeEff;
+            let own = data::MOVES[move_id as usize].type_;
             matches!(
-                crate::damage::effectiveness_for_attack(d, move_id, data::MOVES[move_id as usize].type_, d),
+                crate::damage::effectiveness_for_attack(d, move_id, if battle.landing_type != 0 { battle.landing_type - 1 } else { own }, d),
                 TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
             )
         }
         // Tera Shell made the hit resisted (sim/pokemon.ts runEffectiveness).
         (_, Some(_)) if battle.hit_shelled => false,
+        (Some(a), Some(d)) if battle.landing_type != 0 => {
+            use crate::damage::TypeEff;
+            matches!(
+                crate::damage::effectiveness_for_attack(a, move_id, battle.landing_type - 1, d),
+                TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
+            )
+        }
         (Some(a), Some(d)) => {
             let move_type = crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
                 weather: battle.effective_weather(),

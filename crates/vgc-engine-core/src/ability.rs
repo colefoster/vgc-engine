@@ -2609,6 +2609,11 @@ pub(crate) fn color_change_to(battle: &mut Battle, target_side: SideRef, target_
 }
 
 pub(crate) fn hit_move_type(battle: &Battle, attacker_side: SideRef, attacker_slot: u8, move_id: u16) -> u8 {
+    // A landing Future Sight has the type it was given, whatever Electrify makes of its caster's moves
+    // (data/conditions.ts futuremove onEnd).
+    if battle.landing_type != 0 {
+        return battle.landing_type - 1;
+    }
     match battle.side(attacker_side).active_mon(attacker_slot as usize) {
         Some(a) => crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
             weather: battle.effective_weather_for(attacker_side, attacker_slot),
