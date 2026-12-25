@@ -9768,10 +9768,12 @@ impl Battle {
             // `run_pending_drags` drew the sort ahead of a Berry's roll.
             let drawn = std::mem::take(&mut self.ps_action_update_drawn);
             if !starf {
-                if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
-                    self.ps_attract_tie(pair);
-                } else if !drawn {
-                    self.ps_active_ties(false, "shuffle");
+                // (As in `ps_post_action_update`: not again for the log's sake.)
+                let tie = self.protocol.log_mut().and_then(|l| l.attract_tie.take());
+                match tie {
+                    _ if drawn => {}
+                    Some(pair) => self.ps_attract_tie(pair),
+                    None => self.ps_active_ties(false, "shuffle"),
                 }
                 self.ps_update_volatile_ties();
             }

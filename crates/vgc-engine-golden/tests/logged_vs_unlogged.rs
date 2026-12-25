@@ -129,6 +129,51 @@ fn a_tied_attract_end_beside_a_starf_berry_draws_once() {
     }
 }
 
+/// The same in the residual: Future Sight sets off a Red Card, the drag takes the Attract's source out, and the
+/// two tied mons' Attract ends in the Update whose draws a due Figy Berry pulled forward.
+#[cfg(feature = "ps-rng")]
+#[test]
+fn a_tied_attract_end_after_a_residual_drag_draws_once() {
+    use vgc_engine_core::TeamBuilder;
+    let p1 = r#"[
+        {"species":"gardevoir","level":100,"gender":"M","ability":"telepathy","nature":"hardy","moves":["attract","futuresight","splash"]},
+        {"species":"salazzle","level":100,"gender":"M","ability":"corrosion","nature":"hardy","moves":["splash","superfang","toxic"]},
+        {"species":"magikarp","level":100,"ability":"swiftswim","nature":"hardy","moves":["splash"]}
+    ]"#;
+    let p2 = r#"[
+        {"species":"blissey","level":100,"gender":"F","ability":"serenegrace","item":"redcard","nature":"modest","moves":["splash"]},
+        {"species":"blissey","level":100,"gender":"F","ability":"gluttony","item":"figyberry","nature":"modest","moves":["splash"]},
+        {"species":"magikarp","level":100,"ability":"swiftswim","nature":"hardy","moves":["splash"]}
+    ]"#;
+    let mv = |actor_slot, move_slot, foe: u8| Choice::Move { actor_slot, move_slot, target: Some(vgc_engine_core::Target { side: SideRef::P2, slot: foe }) };
+    let idle = |actor_slot| Choice::Move { actor_slot, move_slot: 0, target: None };
+    let rest = |actor_slot| Choice::Move { actor_slot, move_slot: 2, target: None };
+    let mut met = 0;
+    for seed in 1..=24 {
+        let (a, b) = (TeamBuilder::from_json(p1).unwrap(), TeamBuilder::from_json(p2).unwrap());
+        let cfg = BattleConfig { format: Format::Doubles, seed };
+        let dice = || Rng::ps(&format!("{seed},8,8,8")).unwrap();
+        let id = "gen9doublescustomgame";
+        let mut plain = Battle::with_rng(cfg.clone(), dice(), a.clone(), b.clone());
+        plain.set_format_id(id);
+        let opts = ProtocolOptions { timestamp: Some(0), ..ProtocolOptions::default() };
+        let mut logged = Battle::with_protocol(cfg, dice(), a, b, &opts, id, None);
+        for ours in [
+            [mv(0, 0, 0), idle(1)], [mv(0, 0, 1), idle(1)], [mv(0, 1, 0), idle(1)],
+            [rest(0), mv(1, 1, 1)], [rest(0), mv(1, 2, 1)], [idle(0), idle(1)], [idle(0), idle(1)],
+        ] {
+            let theirs = [idle(0), idle(1)];
+            plain.step(&ours, &theirs);
+            logged.step(&ours, &theirs);
+            assert_eq!(serde_json::to_value(&plain).unwrap(), serde_json::to_value(&logged).unwrap(), "seed {seed}");
+        }
+        let log = logged.protocol_view(ProtocolView::Omniscient).unwrap_or_default();
+        let ends = log.iter().filter(|l| l.contains("|-end|") && l.contains("|Attract|")).count();
+        met += (ends == 2 && log.iter().any(|l| l.contains("|Figy Berry|[eat]"))) as u32;
+    }
+    assert!(met > 0, "no seed had both Attracts end beside an eaten Figy Berry");
+}
+
 /// A rise heard before the last foe fell to a Rocky Helmet is not copied any more, log or not
 /// (sim/battle.ts boost: `!target.side.foePokemonLeft()`).
 #[cfg(feature = "ps-rng")]
