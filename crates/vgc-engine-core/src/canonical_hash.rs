@@ -1130,7 +1130,7 @@ mod tests {
         "ps_fainted_transform_moves", "ps_suppressor_copy_down", "receiver_possible", "ps_speed_cache", "ps_status_missed", "ps_action_live",
         "mycelium_slow", "hazards_pending", "ps_no_maybe_trap", "ps_hit_dead", "ps_update_gone", "tera_shifted", "ps_twoturn_release", "ps_charge_volatile",
         "ps_recharge_changed", "ps_status_fnt", "ps_move_used", "ps_commit_moves", "ps_commit_megas",
-        "ps_commit_teras",
+        "ps_commit_teras", "dance_lock", "ps_drawn_aim",
     ];
     const NOT_KEYED_CONDITIONS: &[&str] = &[
         "hazard_order", "res_order", "pledge_order", "revived_faints", "faint_handled",

@@ -594,7 +594,7 @@ mod tests {
         let slugs: Vec<_> = m.moves.iter().take(3).map(|&x| crate::data::MOVES[x as usize].slug).collect();
         assert_eq!(slugs, ["visegrip", "highjumpkick", "feintattack"]);
         assert_eq!(build("Kingler||||tackle,notamove|Serious||||||").unwrap_err().to_string(), "unknown move: notamove");
-        assert_eq!(build("Kingler||||tackle|Serious|||||,,,,,Bogus|").unwrap_err().to_string(), "unknown Tera type: Bogus");
+        assert_eq!(build("Kingler||||tackle|Serious||||||,,,,,Bogus").unwrap_err().to_string(), "unknown Tera type: Bogus");
     }
 
     #[test]

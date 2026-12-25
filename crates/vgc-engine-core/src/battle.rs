@@ -743,7 +743,7 @@ pub struct Battle {
     pub(crate) dancer_last: u16,
     /// The dance a dancer's Choice item locked it into this turn when it has no such move
     /// (`choicelock`'s move, data/conditions.ts), one per slot.
-    #[serde(skip)]
+    #[serde(default)]
     dance_lock: [u16; 4],
     /// useMove's own result for the last status move: a caller's is not the called move's
     /// (`moveDidSomething`, sim/battle-actions.ts runMove).
@@ -3124,6 +3124,12 @@ impl Battle {
         self.down_key[seat] = epoch | class;
     }
 
+    /// No faint waits at a decision, so nothing of this is serialized.
+    fn clear_faint_order(&mut self) {
+        (self.down_key, self.down_epoch, self.acting) = ([0; 4], 0, 0);
+        self.status_did = false;
+    }
+
     /// The active mons at 0 HP whose End hasn't run, one bit each (`side * 2 + slot`).
     fn faints_due(&self) -> u8 {
         let mut due = 0;
@@ -5209,6 +5215,12 @@ self.trigger_emergency_exits();
                 // The next turn's resolveAction draws come before it is set again.
                 self.curse_self_queued = [[false; 2]; 2];
                 self.clear_move_scratch();
+                self.clear_faint_order();
+                self.dance_lock = [0; 4];
+                #[cfg(feature = "ps-rng")]
+                {
+                    self.ps_drawn_aim = [[255; 2]; 2];
+                }
                 self.mega_keeps_stall = [[false; 2]; 2];
                 self.mega_late_stall = [[false; 2]; 2];
                 // Unserialized step-local records of the last sorts.
@@ -11485,6 +11497,9 @@ self.trigger_emergency_exits();
 
     fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
         self.clear_move_scratch();
+        if self.faints_due() == 0 {
+            self.clear_faint_order();
+        }
         self.p_mid_turn_resumed = false;
         // runAction's switch request comes before any pending switch runs.
         self.p_mid_turn_sync();
