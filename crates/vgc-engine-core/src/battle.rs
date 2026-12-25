@@ -3077,6 +3077,18 @@ impl Battle {
             pmon!(self, "-ability", side, holder, "|{new}|{from}|[from] ability: {from}|[of] {of}");
         }
         crate::ability::on_start(self, side, holder);
+        // The spread move that took the partner hit the holder too: AfterMoveSecondary comes
+        // after these faints and finds Color Change (sim/battle-actions.ts hitStepMoveHitLoop).
+        if gained == data::ability_id::COLORCHANGE {
+            if let Some((us, usl, _)) = self.after_move_user {
+                let mv = self.last_move_any;
+                if self.ps_damaged_by[side as usize * 2 + (holder as usize).min(1)] & self.damager_bit(us, usl) != 0
+                    && self.moves().get(mv as usize).is_some_and(|m| matches!(m.target, 5 | 6))
+                {
+                    crate::ability::color_change(self, side, holder, us, usl, mv);
+                }
+            }
+        }
         self.p_tag_step(crate::protocol::step::HITCOUNT);
     }
 
