@@ -952,6 +952,9 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // its Spe boost touches nothing the drop reads.
         let adrenaline_orb = |battle: &mut Battle| {
             if adrenaline && battle.side(opp).active_mon(s as usize).is_some_and(|m| m.boosts[4] < 6) {
+                // Its boost's own AfterBoost still finds the orb (sim/pokemon.ts useItem).
+                #[cfg(feature = "ps-rng")]
+                battle.ps_after_boost_ties((opp, s));
                 if let Some(t) = battle.side_mut(opp).active_mon_mut(s as usize) {
                     t.consume_item();
                 }
