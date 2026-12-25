@@ -3153,6 +3153,37 @@ impl Battle {
         self.sync_weather_terrain_cache();
     }
 
+    /// A Castform the same hit took to 0 HP, still queued behind the suppressor `holder`: it changes
+    /// before its own `|faint|` (sim/battle.ts faintMessages, data/abilities.ts forecast). Log only.
+    #[cold]
+    #[inline(never)]
+    fn downed_castform(&self, holder: (SideRef, u8)) -> Option<(SideRef, u8, &'static str)> {
+        let queue = &self.protocol.log()?.faint_queue;
+        let place = |(s, sl): (SideRef, u8)| {
+            let idx = *self.side(s).active.get(sl as usize)?;
+            queue.iter().position(|&q| q == (s as u8, idx))
+        };
+        let first = place(holder)?;
+        [(SideRef::P1, 0), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)].into_iter().find_map(|(s, sl)| {
+            let m = self.side(s).active_mon(sl as usize)?;
+            if place((s, sl)).is_none_or(|p| p < first)
+                || current_ability(m) != data::ability_id::FORECAST
+                || m.ability_suppressed
+                || m.transform_base.is_some()
+                || !m.species().slug.starts_with("castform")
+            {
+                return None;
+            }
+            let slug = match self.effective_weather_for(s, sl) {
+                crate::weather::Weather::Sun => "castformsunny",
+                crate::weather::Weather::Rain => "castformrainy",
+                crate::weather::Weather::Snow => "castformsnowy",
+                _ => "castform",
+            };
+            data::SPECIES.iter().find(|d| d.slug == slug && d.slug != m.species().slug).map(|d| (s, sl, d.name))
+        })
+    }
+
     /// The hit loop's resolveFaints runs a fainted Cloud Nine or Air Lock holder's End:
     /// its eachEvent('WeatherChange') reaches Forecast and Protosynthesis ahead of
     /// `-hitcount` (sim/battle.ts resolveFaints, data/abilities.ts cloudnine, forecast).
@@ -3170,7 +3201,10 @@ impl Battle {
         let holder = [SideRef::P1, SideRef::P2].into_iter()
             .flat_map(|s| [(s, 0u8), (s, 1)])
             .find(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(down));
-        if let Some((hs, hsl)) = holder.filter(|_| self.cached_weather == self.weather && (self.p1.any_active(hears) || self.p2.any_active(hears))) {
+        let downed = holder.and_then(|h| self.downed_castform(h));
+        if let Some((hs, hsl)) = holder.filter(|_| {
+            self.cached_weather == self.weather && (downed.is_some() || self.p1.any_active(hears) || self.p2.any_active(hears))
+        }) {
             // After the loop's `|faint|` lines, which this prints first.
             let count = self.protocol.log_mut().and_then(|l| l.hitcount.take());
             self.p_loop_end();
@@ -3178,6 +3212,12 @@ impl Battle {
             // Right behind the holder's own `|faint|`.
             let mark = self.p_faint_event_mark();
             self.refresh_weather_formes(false);
+            if let Some((s, sl, name)) = downed {
+                // Its slot is still its own: `fainted` comes with its line.
+                let idx = self.side(s).active.get(sl as usize).copied().unwrap_or(255);
+                let who = format!("p{}{}: {}", s as u8 + 1, if sl == 0 { 'a' } else { 'b' }, self.p_name(s, idx));
+                self.p_push(format!("|-formechange|{who}|{name}|[msg]|[from] ability: Forecast"));
+            }
             self.p_faint_event_place(mark, hs, hsl);
             self.p_loop_hitcount(count);
         }
@@ -6889,7 +6929,7 @@ impl Battle {
             };
             // No Retreat's trap is PS's `trapped` volatile, added by noretreat's
             // onStart (data/moves.ts noretreat); the engine keeps only NoRetreat.
-            if held || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
+            if held || (k == V::Trapped && m.no_retreat_traps()) {
                 h[n] = (spe, 2);
                 n += 1;
             }
@@ -11712,12 +11752,21 @@ impl Battle {
                     std::mem::swap(&mut st.atk, &mut st.def);
                 }
                 for v in &vols.items[..vols.len as usize] {
+                    // gastroacid onCopy: gone where it can't work (data/moves.ts).
+                    if v.kind == V::GastroAcid && ps_cantsuppress(current_ability(incoming)) {
+                        continue;
+                    }
                     if matches!(v.kind, V::PowerTrick | V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
                         | V::LeechSeed | V::Curse | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise
                         | V::Telekinesis | V::GastroAcid | V::FocusEnergy | V::LaserFocus | V::Charge
                         | V::Tarshot | V::DragonCheer | V::Stall | V::Flinch | V::HelpingHand | V::NoRetreat | V::Electrify)
                     {
-                        incoming.volatiles.add(*v);
+                        let mut v = *v;
+                        // Its `trapped` has noCopy (data/conditions.ts trapped).
+                        if v.kind == V::NoRetreat {
+                            v.payload = 1;
+                        }
+                        incoming.volatiles.add(v);
                     }
                 }
                 incoming.sync_move_locks();
@@ -14740,7 +14789,9 @@ impl Battle {
         }
         // A foe-targeting move with every foe down has no target either.
         let foes_down = !self.curse_on_self(move_id, &attacker) && {
-            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive()) || self.bust_lies(s, sl as u8);
+            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive())
+                // (With every foe down getRandomTarget names the first slot.)
+                || self.bust_lies(s, sl as u8) && target.map_or(sl == 0, |t| (t.side, t.slot) == (s, sl as u8) || sl == 0);
             let n = self.format().active_count();
             let foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
             let ally_up = n > 1 && up(actor_side, (actor_slot ^ 1) as usize);
@@ -14823,11 +14874,28 @@ impl Battle {
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
             };
+            // One at 0 HP: the accuracy roll, then a hit loop that stops at once (`bust_lying`).
+            if let Some(t) = target.filter(|t| self.bust_lying != 0 && matches!(m.target, 0 | 4 | 10) && self.bust_lies(t.side, t.slot)) {
+                if let Some(d) = self.side(t.side).active_mon(t.slot as usize).cloned() {
+                    let _ = self.roll_accuracy(
+                        &attacker, &d, m, move_id, actor_side, actor_slot, t.side, t.slot,
+                        attacker.effective_ability_id(), attacker.effective_item_id(), false, false, pending_kind, false,
+                    );
+                }
+                self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
+                return;
+            }
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
             self.status_quick_guarded = false;
             self.called_result = None;
             let before = self.status_effect_snapshot();
+            // Who waits for Berserk's check, and what a spread move could change on them.
+            let waits = |m: &&Pokemon| m.gluttony_off && matches!(m.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
+            let look = |m: &Pokemon| (m.boosts, m.status, m.volatiles.len, m.item_id);
+            let waiting = (matches!(m.target, 5 | 6) && (self.p1.any_active(|m| waits(&m)) || self.p2.any_active(|m| waits(&m)))).then(|| {
+                [SideRef::P1, SideRef::P2].map(|s| [0usize, 1].map(|sl| self.side(s).active_mon(sl).filter(waits).map(look)))
+            });
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
             let bounce_holder = if m.is_reflectable { self.find_magic_bounce_target(actor_side, m, target) } else { None };
             let bounced = bounce_holder.is_some();
@@ -14842,6 +14910,21 @@ impl Battle {
             if let Some((ts, tsl)) = berserk_target.filter(|_| self.status_did && matches!(m.target, 0 | 1 | 2 | 3 | 4 | 10)) {
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tsl as usize).filter(|t| t.gluttony_off) {
                     t.gluttony_off = !matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
+                }
+            }
+            // A spread move's ends it for each target it did something to.
+            if let Some(was) = waiting {
+                for s in [SideRef::P1, SideRef::P2] {
+                    for sl in 0..self.format().active_count().min(2) {
+                        if (s, sl as u8) == (actor_side, actor_slot) {
+                            continue;
+                        }
+                        if let (Some(w), Some(t)) = (was[s as usize][sl], self.side_mut(s).active_mon_mut(sl)) {
+                            if t.is_alive() && look(t) != w {
+                                t.gluttony_off = false;
+                            }
+                        }
+                    }
                 }
             }
             self.status_effect_done = false;
@@ -14945,7 +15028,7 @@ impl Battle {
         // A fainted ally kept as the target: only a redirect (Follow Me ...)
         // gives the move a target; otherwise it fails (getMoveTargets,
         // sim/pokemon.ts:822-840).
-        let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.listed_target(s, sl);
+        let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.listed_target(s, sl) || b.bust_lies(s, sl);
         // With every foe down getRandomTarget still names the first foe slot, so the
         // user's own partner can draw the move in: Storm Drain, Lightning Rod
         // (data/mods/champions/scripts.ts getRandomTarget, sim/battle.ts).
@@ -15191,7 +15274,7 @@ impl Battle {
         // `Pokemon.ignoringItem()`), so this single read suppresses every
         // attacker-item damage effect below (Life Orb, Choice Band/Specs,
         // Expert Belt, Muscle Band, Wise Glasses, Wide/Zoom Lens, …) at once.
-        let attacker_item_id = attacker.effective_item_id();
+        let mut attacker_item_id = attacker.effective_item_id();
         // Life Orb — PS `data/items.ts:lifeorb` applies
         // `chainModify([5324, 4096])` via `modify`, which is *not* equal
         // to a plain ×1.3 truncate. PS form (sim/battle.ts:2345
@@ -15210,7 +15293,7 @@ impl Battle {
         let physical_move = m.category == 0;
         let special_move = m.category == 1;
         let off_ruin = self.compute_ruin_flags();
-        let atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
+        let mut atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
         // Hadron Engine: Iron Moth's signature — SpA ×5461/4096 (≈1.333)
         // on special moves while Electric Terrain is up. The ability also
         // sets Electric Terrain on switch-in (`ability::on_switch_in`).
@@ -17317,6 +17400,16 @@ impl Battle {
             // snapshot, so every target of the move gets the boost.
             if berry_move_type == 0 && damaging {
                 self.use_normal_gem(actor_side, actor_slot, tside, tslot, m.name, defender.substitute_hp() == 0);
+                // Symbiosis may have put another item in the Gem's place, all before getDamage
+                // (sim/battle-actions.ts spreadMoveHit).
+                let given = self.side(actor_side).active_mon(actor_slot as usize).filter(|a| a.gem_lit && a.item_id != attacker.item_id && a.item_id != u16::MAX).map(|a| a.item_id);
+                if let Some(item) = given {
+                    attacker.item_id = item;
+                    attacker.gem_lit = true;
+                    attacker.sync_item();
+                    attacker_item_id = attacker.effective_item_id();
+                    atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
+                }
             }
             let inputs = crate::damage::DamageInputs {
                 ssa_physical: move_id == data::move_id::SHELLSIDEARM && m.category == 0,
@@ -19416,6 +19509,11 @@ impl Battle {
     #[inline(never)]
     fn apply_crash_damage(&mut self, actor_side: SideRef, actor_slot: u8) {
         self.ps_damage_event((actor_side, actor_slot));
+        // onMoveFail: no hit loop ran, so a user it downs faints after AfterMove's Mirror Herb
+        // (sim/battle-actions.ts useMoveInner, sim/battle.ts runAction).
+        if let Some(l) = self.protocol.log_mut() {
+            l.loop_ended = true;
+        }
         let user = self.side(actor_side).active_mon(actor_slot as usize);
         let skip = user.is_some_and(crate::ability::has_magic_guard);
         if !skip {
@@ -24546,7 +24644,7 @@ impl Battle {
                 // it; a fainted ally left as the target fails the move
                 // (sim/pokemon.ts:822-840).
                 let r = self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target);
-                let alive = |(s, sl): (SideRef, u8)| self.side(s).active_mon(sl as usize).is_some_and(|a| a.is_alive());
+                let alive = |(s, sl): (SideRef, u8)| self.side(s).active_mon(sl as usize).is_some_and(|a| a.is_alive()) || self.bust_lies(s, sl);
                 return match r {
                     Some(x) if alive(x) => Some(Some(Target { side: x.0, slot: x.1 })),
                     _ => None,
@@ -24621,7 +24719,7 @@ impl Battle {
         // Lightning Rod or Storm Drain draws the move in (sim/battle.ts getRandomTarget).
         if targets.is_empty() && self.format().active_count() > 1 && matches!(m.target, 0 | 10 | 13) {
             let t = self.resolve_targets(actor_side, actor_slot, move_id, attacker, m, TargetBuf::single((actor_side.opposing(), 0)));
-            return (t.len() == 1 && self.listed_target(t[0].0, t[0].1)).then(|| t[0]);
+            return (t.len() == 1 && (self.listed_target(t[0].0, t[0].1) || self.bust_lies(t[0].0, t[0].1))).then(|| t[0]);
         }
         let targets = self.resolve_targets(actor_side, actor_slot, move_id, attacker, m, targets);
         (targets.len() == 1).then(|| targets[0])
@@ -27556,10 +27654,10 @@ impl Battle {
     /// Elsewhere a commanding Tatsugiri is listed and then missed.
     pub(crate) fn listed_target(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && !(self.champions && t.commanding))
-            || self.bust_lies(side, slot)
     }
 
-    /// Whether `bust_lying` has the mon in this slot.
+    /// Whether `bust_lying` has the mon in this slot. A move aimed at it keeps it as its target; spread
+    /// moves and random picks, which ask for HP, pass it over (sim/pokemon.ts foes, alliesAndSelf).
     #[inline]
     fn bust_lies(&self, side: SideRef, slot: u8) -> bool {
         self.bust_lying != 0 && self.bust_lying & (1 << (side as u8 * 2 + slot.min(1))) != 0
@@ -28236,7 +28334,7 @@ impl Battle {
         // partiallytrapped onTrapPokemon traps only while its source is active
         // (data/conditions.ts:248-251).
         if mon.volatiles.get(crate::pokemon::VolatileKind::PartialTrap).is_some_and(|v| self.partial_trap_source_active(v.payload))
-            || mon.volatiles.has(crate::pokemon::VolatileKind::NoRetreat)
+            || mon.no_retreat_traps()
             || mon.volatiles.has(crate::pokemon::VolatileKind::Ingrain)
         {
             return true;
@@ -30015,6 +30113,15 @@ impl Battle {
         }
         // lumberry onAfterSetStatus eats at once, after Synchronize
         // (onAfterSetStatusPriority -1, data/items.ts).
+        // One just flung is still held until the fling volatile's Update, which then finds
+        // no item (data/moves.ts fling condition onUpdate).
+        if self.fling_pending == Some((side, slot, data::item_id::LUMBERRY)) {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.item_id == u16::MAX && m.current_hp > 0) {
+                m.item_id = data::item_id::LUMBERRY;
+                m.sync_item();
+                self.fling_pending = Some((side, slot, u16::MAX));
+            }
+        }
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::LUMBERRY) {
             crate::item::eat_cure_berry(self, side, slot);
         }
@@ -30599,6 +30706,10 @@ impl Battle {
                 self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, 0, 0, 0);
                 self.multihit_now = false;
                 self.disguise_bust_at(tside, tslot);
+                // AfterMoveSecondary comes for a 0 too (data/items.ts redcard).
+                if src_slot != crate::battle_protocol::OFF_FIELD {
+                    let _ = crate::item::try_consume_red_card(self, tside, tslot, src_side, src_slot);
+                }
                 return;
             }
             // A future move no longer removes Endure before it hits
@@ -32406,7 +32517,7 @@ impl Battle {
     fn trap_held(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| {
             t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload))
-                || t.volatiles.has(crate::pokemon::VolatileKind::NoRetreat)
+                || t.no_retreat_traps()
         })
     }
 
@@ -37744,10 +37855,7 @@ impl Battle {
                     // a mon already trapped. Then Champions keeps the volatile
                     // silently, and elsewhere the volatile doesn't stick
                     // (data/moves.ts, data/mods/champions/moves.ts noretreat).
-                    let already_trapped = self
-                        .side(actor_side)
-                        .active_mon(actor_slot as usize)
-                        .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Trapped));
+                    let already_trapped = self.trap_held(actor_side, actor_slot);
                     // addVolatile('noretreat') after the boosts, then its onStart's
                     // addVolatile('trapped'), which a trapped mon or a Ghost
                     // (runStatusImmunity's type check) never sorts (sim/pokemon.ts
@@ -37767,7 +37875,8 @@ impl Battle {
                             let _ = a.volatiles.add(crate::pokemon::Volatile {
                                 kind: crate::pokemon::VolatileKind::NoRetreat,
                                 turns_remaining: 0,
-                                payload: 0,
+                                // The trap stays the other mon's, and leaves with it.
+                                payload: already_trapped as u32,
                             });
                         }
                     }
@@ -40245,7 +40354,6 @@ fn enumerate_targets(
             .side(side)
             .active_mon(slot as usize)
             .is_some_and(|m| m.is_alive() && !m.commanding)
-            || battle.bust_lies(side, slot)
     };
     let on_field = |side: SideRef, slot: u8| -> bool { battle.listed_target(side, slot) };
     match m.target {
@@ -40256,7 +40364,7 @@ fn enumerate_targets(
         // through the same single-target path.
         0 | 4 | 10 | 13 | 14 => {
             if let Some(t) = chosen {
-                if alive(t.side, t.slot) {
+                if alive(t.side, t.slot) || battle.bust_lies(t.side, t.slot) {
                     return TargetBuf::single((t.side, t.slot));
                 }
                 // getTarget keeps a chosen commanding foe too: the hit step

@@ -2008,6 +2008,12 @@ impl Pokemon {
         }
     }
 
+    /// No Retreat's own `trapped` volatile holds the mon. A payload of 1: it was trapped already
+    /// (Champions) or got the volatile by Baton Pass, so it has none (data/moves.ts noretreat).
+    pub(crate) fn no_retreat_traps(&self) -> bool {
+        self.volatiles.get(VolatileKind::NoRetreat).is_some_and(|v| v.payload == 0)
+    }
+
     /// The mon's own four moves, without the one a called lock lent to slot 3.
     pub(crate) fn own_moves(&self) -> [u16; 4] {
         let mut m = self.moves;

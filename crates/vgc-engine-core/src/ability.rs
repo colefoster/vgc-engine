@@ -3376,7 +3376,8 @@ pub(crate) fn on_damaging_hit_parts(
                     .side_mut(attacker_side)
                     .active_mon_mut(attacker_slot as usize)
                 {
-                    a.set_disable(4, slot as u8);
+                    // By name: a called move may borrow the slot later on.
+                    a.set_disable_move(4, slot as u8, move_id);
                 }
                 // disable onStart with Cursed Body as the effect (data/moves.ts disable).
                 if battle.plog() {

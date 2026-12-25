@@ -574,7 +574,7 @@ impl Battle {
         let mut maybe_species = false;
         if !ghost {
             if m.volatiles.get(VolatileKind::PartialTrap).is_some_and(|v| self.partial_trap_source_active(v.payload))
-                || m.volatiles.has(VolatileKind::NoRetreat)
+                || m.no_retreat_traps()
             {
                 trapped = Some(false);
             }
