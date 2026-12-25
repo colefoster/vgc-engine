@@ -1556,6 +1556,21 @@ mod tests {
     }
 
     #[test]
+    fn multi_hit_rolls_count_the_hits_after_a_ko() {
+        // @smogon/calc 0.11.0, the hits' rolls added up: the total is the
+        // same at 215, 65 and 22 HP. The engine stopped at the hit that KOs.
+        let atk = QuickMon::parse("Urshifu-Rapid-Strike / Unseen Fist / 252 Atk").unwrap();
+        for hp in ["100%", "30%", "10%"] {
+            let def = QuickMon::parse(&format!("Garchomp / Rough Skin / 252 HP / {hp}")).unwrap();
+            assert_eq!(
+                calc(&atk, &def, "Surging Strikes", Field::none()).unwrap().rolls,
+                [102, 108, 108, 108, 108, 111, 111, 111, 117, 117, 117, 117, 120, 120, 120, 126],
+                "{hp}"
+            );
+        }
+    }
+
+    #[test]
     fn defender_does_not_act_before_the_hit() {
         // PS getDamage runs no defender action. A faster Protean defender
         // used to Splash first and turn Normal, so Psychic hit a Dark type.

@@ -20358,6 +20358,7 @@ self.trigger_emergency_exits();
         if let Some(acc) = self.captured_move_damage.as_mut() {
             *acc = acc.saturating_add(app.effective_dmg as u32);
         }
+        let calc_only = self.captured_move_damage.is_some();
         let mut result = ApplyResult::default();
         let cross_side = app.target_side != app.attacker_side;
         let attacker_idx = self.side(app.attacker_side).active.get(app.attacker_slot as usize).copied().unwrap_or(0);
@@ -20370,6 +20371,10 @@ self.trigger_emergency_exits();
             // computed from the target's remaining HP, not the overkill.
             result.damage_dealt = app.effective_dmg.min(t.current_hp);
             t.current_hp = t.current_hp.saturating_sub(app.effective_dmg);
+            if calc_only && t.current_hp == 0 {
+                // A calc adds up every hit of a multi-hit move: keep the target in.
+                t.current_hp = 1; // AUDIT-OK: damage_only's synthetic battle
+            }
             t.lost_focus |= app.effective_dmg > 0;
             // Berserk reads an ally's spread hit too (sim/pokemon.ts getLastAttackedBy).
             if app.effective_dmg > 0 && !cross_side {
