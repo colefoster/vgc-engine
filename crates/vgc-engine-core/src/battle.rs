@@ -19136,7 +19136,9 @@ impl Battle {
     ) -> bool {
         // The invulnerability step comes before TryHit: the dodge is a `-miss`,
         // printed by the hit steps, and no ability answers.
-        if self.status_target_dodges(actor_side, actor_slot, move_id, m, tside, tslot) {
+        if self.status_target_dodges(actor_side, actor_slot, move_id, m, tside, tslot)
+            || matches!(m.target, 5 | 6) && self.dodges_unless_sure(actor_side, actor_slot, tside, tslot)
+        {
             return false;
         }
         let is_self = tside == actor_side && tslot == actor_slot;
