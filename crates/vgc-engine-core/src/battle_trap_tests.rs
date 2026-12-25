@@ -127,6 +127,25 @@ fn torment_and_cannot_use_twice_moves_are_not_offered_again() {
 }
 
 #[test]
+fn a_commanded_dondozo_does_not_leave_by_its_own_move() {
+    // sim/battle-actions.ts runMoveEffects: no switchFlag while `commanded`;
+    // Teleport then did nothing and fails.
+    for (k, id) in ["uturn", "partingshot", "teleport", "chillyreception"].into_iter().enumerate() {
+        let p1 = format!(r#"[{{"species":"dondozo","level":50,"ability":"unaware","moves":["{id}"]}},
+            {{"species":"tatsugiri","level":50,"ability":"commander","moves":["splash"]}},
+            {{"species":"blissey","level":50,"ability":"naturalcure","moves":["splash"]}}]"#);
+        let mut b = logged(Format::Doubles, &p1, VICTIM, 1);
+        assert!(b.p1.team[0].commanded);
+        let c = mv(0, 0, if k < 2 { foe() } else { None });
+        assert!(b.mid_turn_picks(SideRef::P1, c).is_empty(), "{id}: no pick to make");
+        b.step(&[c, Choice::Switch { actor_slot: 0, team_index: 2 }], &[mv(0, 0, None), mv(1, 0, None)]);
+        assert_eq!(b.p1.active[0], 0, "{id}");
+        let failed = log_lines(&b).iter().any(|l| l == "|-fail|p1a: Dondozo");
+        assert_eq!(failed, id == "teleport", "{id}: {:?}", log_lines(&b));
+    }
+}
+
+#[test]
 fn mean_look_fails_on_a_ghost() {
     // Since Showdown 75b873fd9 Mean Look's onTryImmunity runs
     // runTrappingImmunity: a Ghost target is immune in hitStepTryImmunity,

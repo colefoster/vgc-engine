@@ -2642,7 +2642,7 @@ impl Battle {
             m::NORETREAT => u.volatiles.has(V::NoRetreat),
             m::CLANGOROUSSOUL => u.current_hp as u32 * 100 <= u.stats.hp as u32 * 33,
             m::FILLETAWAY => u.current_hp as u32 * 2 <= u.stats.hp as u32,
-            m::TELEPORT => !self.has_eligible_bench(side),
+            m::TELEPORT => !self.can_self_switch(side, slot),
             m::FOLLOWME | m::RAGEPOWDER => self.format().active_count() < 2,
             m::AURAWHEEL => !crate::pokemon::is_morpeko(u.species_id),
             _ => false,
@@ -4307,7 +4307,7 @@ impl Battle {
             | data::move_id::TELEPORT
             | data::move_id::CHILLYRECEPTION
             | data::move_id::BATONPASS
-            | data::move_id::SHEDTAIL => out.extend(
+            | data::move_id::SHEDTAIL if !s.active_mon(actor_slot as usize).is_some_and(|m| m.commanded) => out.extend(
                 s.switch_candidates(actor_slot as usize)
                     .map(|team_index| Choice::Switch { actor_slot, team_index }),
             ),
@@ -20564,7 +20564,7 @@ self.trigger_emergency_exits();
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
                 .is_some_and(|a| a.is_alive());
-            if still_alive && self.has_eligible_bench(actor_side) && !self.eject_cancel_self_switch {
+            if still_alive && self.can_self_switch(actor_side, actor_slot) && !self.eject_cancel_self_switch {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.set_pending_self_switch(true);
                 }
@@ -25049,6 +25049,12 @@ self.trigger_emergency_exits();
             }
             _ => None,
         }
+    }
+
+    /// Whether a self-switch move takes its user out: someone is on the bench
+    /// and the user is no commanded Dondozo (sim/battle-actions.ts runMoveEffects).
+    fn can_self_switch(&self, side: SideRef, slot: u8) -> bool {
+        self.has_eligible_bench(side) && !self.side(side).active_mon(slot as usize).is_some_and(|m| m.commanded)
     }
 
     /// Attempt to apply a status to a specific mon. No-op if the mon
@@ -34526,7 +34532,7 @@ self.trigger_emergency_exits();
                     }
                     dropped_any |= mirror_armor;
                 }
-                if dropped_any && self.has_eligible_bench(actor_side) {
+                if dropped_any && self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
                     }
@@ -34638,8 +34644,7 @@ self.trigger_emergency_exits();
                 // to switch to (or while commanded); otherwise a
                 // `copyvolatile` self-switch. Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Baton_Pass_(move)>.
-                let commanded = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.commanded);
-                if self.has_eligible_bench(actor_side) && !commanded {
+                if self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_copy_switch();
                     }
@@ -34652,7 +34657,7 @@ self.trigger_emergency_exits();
                 // user has no alive bench mon. Failure is silent (PP
                 // already deducted upstream). Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Teleport_(move)>.
-                if self.has_eligible_bench(actor_side) {
+                if self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
                     }
@@ -34668,7 +34673,7 @@ self.trigger_emergency_exits();
                 // field.setWeather fails when Snow is already up, so a
                 // repeat use does not refresh the duration (Icy Rock 8).
                 self.set_weather_from_move(crate::weather::Weather::Snow, actor_side, actor_slot, move_id);
-                if self.has_eligible_bench(actor_side) {
+                if self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
                     }
