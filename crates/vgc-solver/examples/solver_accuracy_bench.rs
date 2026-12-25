@@ -27,15 +27,16 @@
 //!   1. **Production (under test)** — the shipped [`vgc_solver::endgame_solve`]
 //!      with production settings: double-oracle + transposition table + BOTH
 //!      collapses ON (ko_split enrichment + mutual-focus joint collapse),
-//!      lossless damage (`lossy_damage_3bucket: false`,
+//!      every damage roll (`lossy_damage_3bucket: false`,
 //!      `auto_lossy_damage_threshold: None`). This is the code path a real
 //!      caller uses.
 //!
 //!   2. **Independent reference oracle** — a from-scratch recursion in THIS
 //!      file that, at EVERY node, materializes the FULL row×col payoff matrix
 //!      and calls [`vgc_solver::solve_zero_sum`] (plain simplex LP, NO
-//!      double-oracle, NO transposition table) over FULLY-LOSSLESS
-//!      enumeration (`set_ko_split_disabled(true)` +
+//!      double-oracle, NO transposition table) over the enumeration of
+//!      every roll, whose outcomes merge by `canonical_hash` alone: HP in one
+//!      bucket and a Substitute's HP count as equal, in both solvers (`set_ko_split_disabled(true)` +
 //!      `set_joint_collapse_disabled(true)` for the reference pass, restored
 //!      after). It enumerates joint actions itself (Cartesian product of
 //!      `legal_choices`, dropping the illegal double-switch-to-same-bench
@@ -1238,6 +1239,18 @@ fn run_scenario(s: &Scenario, max_abs_delta: &mut f64) -> Row {
              (col strategy must hold row to <= value + {:.0e}); production root policy\n\
              is NOT an equilibrium of the reference matrix.\n",
             s.name, s.kind, secured_col, ref_value, SECURE_TOL
+        );
+    }
+
+    // The tensor path's root policy too.
+    let secured_row_t = row_secured_value(&align_policy(&tensor.row_joint_policy, &row_actions), &ref_matrix);
+    let secured_col_t = col_secured_value(&align_policy(&tensor.col_joint_policy, &col_actions), &ref_matrix);
+    if secured_row_t < ref_value - SECURE_TOL || secured_col_t > ref_value + SECURE_TOL {
+        panic!(
+            "\n\n*** TENSOR POLICY VIOLATION [{}] ({}) ***\n\
+             without outcome classes the row policy secures {:.12} and the col policy\n\
+             allows {:.12}, but Nash value = {:.12} (tolerance {:.0e})\n",
+            s.name, s.kind, secured_row_t, secured_col_t, ref_value, SECURE_TOL
         );
     }
 

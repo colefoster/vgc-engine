@@ -520,7 +520,7 @@ struct Seat {
     ripen_weaken: bool,
     defense_curl: bool,
     added_type: u8,
-    /// The foes that have hit it, on any turn, where somebody can use Metal Burst or Comeuppance: the move's aim, so
+    /// In doubles, the foes that have hit it, on any turn, where somebody can use Metal Burst or Comeuppance: the move's aim, so
     /// whose Pressure it pays (data/moves.ts metalburst onModifyTarget). By place in the team.
     foe_hits: [u8; 4],
 }
@@ -529,7 +529,7 @@ fn seats(b: &Battle) -> [Seat; 4] {
     use crate::data::ability_id as A;
     let mut out = [Seat::default(); 4];
     let mut stamps = [None; 4];
-    let aims = in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
+    let aims = b.format().active_count() > 1 && in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
     for (i, (s, slot)) in [(&b.p1, 0), (&b.p1, 1), (&b.p2, 0), (&b.p2, 1)].into_iter().enumerate() {
         let Some(m) = s.active_mon(slot) else { continue };
         if matches!(crate::ability::current_ability(m), A::LIGHTNINGROD | A::STORMDRAIN | A::DANCER) {
@@ -1937,6 +1937,24 @@ mod tests {
             b.canonical_hash(),
             "absent sub vs active sub must NOT collapse"
         );
+    }
+
+    #[test]
+    fn metronome_can_call_beat_up_so_the_teams_order_is_keyed() {
+        use crate::data::move_id::{METRONOME, SPLASH};
+        let mut a = fixture();
+        for m in a.p1.team.iter_mut().chain(a.p2.team.iter_mut()) {
+            m.moves = [SPLASH, u16::MAX, u16::MAX, u16::MAX];
+        }
+        let swapped = |a: &Battle| {
+            let mut b = a.clone();
+            b.p1.ps_order.swap(2, 3);
+            b
+        };
+        assert_eq!(a.canonical_hash(), swapped(&a).canonical_hash(), "nothing reads the order here");
+        a.p1.team[0].moves[0] = METRONOME;
+        assert_ne!(a.canonical_hash(), swapped(&a).canonical_hash(), "Metronome can call Beat Up");
+        assert_ne!(a.canonical_hash_reference(), swapped(&a).canonical_hash_reference());
     }
 
     #[test]
