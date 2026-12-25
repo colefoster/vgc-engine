@@ -29823,6 +29823,15 @@ impl Battle {
         }
         // lumberry onAfterSetStatus eats at once, after Synchronize
         // (onAfterSetStatusPriority -1, data/items.ts).
+        // One just flung is still held until the fling volatile's Update, which then finds
+        // no item (data/moves.ts fling condition onUpdate).
+        if self.fling_pending == Some((side, slot, data::item_id::LUMBERRY)) {
+            if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.item_id == u16::MAX && m.current_hp > 0) {
+                m.item_id = data::item_id::LUMBERRY;
+                m.sync_item();
+                self.fling_pending = Some((side, slot, u16::MAX));
+            }
+        }
         if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == data::item_id::LUMBERRY) {
             crate::item::eat_cure_berry(self, side, slot);
         }
