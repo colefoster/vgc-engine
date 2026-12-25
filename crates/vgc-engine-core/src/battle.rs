@@ -9087,8 +9087,8 @@ impl Battle {
             self.mold_user = 0;
         }
         self.trace_after_ability_change();
-        // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
-        if !self.p1.is_defeated() && !self.p2.is_defeated() {
+        // No Update follows a win, and a drag comes ahead of it (sim/battle.ts runAction).
+        if !self.p1.is_defeated() && !self.p2.is_defeated() && self.force_switch_flags == [[false; 2]; 2] {
             self.action_update_berries();
         }
         self.mold_user = mold_user;
