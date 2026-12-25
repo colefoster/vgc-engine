@@ -410,7 +410,8 @@ impl Battle {
         let mut actives: Vec<(SideRef, u8, i64)> = Vec::with_capacity(4);
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) as u8 {
-                if self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) {
+                // (One Revival Blessing brought back this turn is among them.)
+                if self.revive_waiting & (1 << (side as u8 * 2 + slot)) != 0 || self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive()) {
                     actives.push((side, slot, self.p_res_speed(side, slot)));
                 }
             }

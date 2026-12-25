@@ -738,7 +738,7 @@ pub struct Battle {
     revive_waits: bool,
     /// Bit `side * 2 + slot`: such a mon, down until then.
     #[serde(default)]
-    revive_waiting: u8,
+    pub(crate) revive_waiting: u8,
     /// The status move being resolved cannot miss its target (Glaive Rush
     /// volatile or No Guard): `rolled_accuracy_passed` draws nothing.
     #[serde(default)]
@@ -6647,7 +6647,8 @@ impl Battle {
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() {
-                if !self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
+                // One revived this turn is up in its slot, though it takes no part before its switch (`ps_entry_ko`).
+                if !self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) && self.ps_entry_ko & self.revive_waiting & (1 << (side as usize * 2 + slot.min(1))) == 0 {
                     continue;
                 }
                 if let Some(k) = self.ps_speed(side, slot) {
@@ -10157,7 +10158,16 @@ impl Battle {
             self.res_ability_new = 0;
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
+            // A mon Revival Blessing brought back is among the actives already (sim/battle.ts getAllActive).
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_entry_ko |= self.revive_waiting;
+            }
             self.resolve_end_of_turn();
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_entry_ko &= !self.revive_waiting;
+            }
             // A Cloud Nine / Air Lock holder a residual took down: its End sorts the
             // actives, itself still among them (sim/battle.ts faintMessages).
             #[cfg(feature = "ps-rng")]
@@ -28821,9 +28831,11 @@ impl Battle {
         // `-heal` names it as an inactive mon (`p1: Name`), then it is back.
         self.p_hp_idx("-heal", side, idx, "|[from] move: Revival Blessing");
         if let Some(sl) = active_slot.filter(|_| self.revive_waits) {
-            // The revivalblessing action's Update has the mon back in its slot.
+            // The revivalblessing action's Update has the mon back in its slot, at the Speed its faint left
+            // it (sim/battle.ts faintMessages, clearVolatile).
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
+                self.ps_reset_speed(side, sl);
                 self.ps_active_ties(false, "shuffle");
             }
             let m = &mut self.side_mut(side).team[idx as usize];
