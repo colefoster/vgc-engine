@@ -740,6 +740,10 @@ pub struct Battle {
     /// The dancer's own last move, which its copy is not (sim/battle-actions.ts runMove externalMove).
     #[serde(skip)]
     pub(crate) dancer_last: u16,
+    /// The dance a dancer's Choice item locked it into this turn when it has no such move
+    /// (`choicelock`'s move, data/conditions.ts), one per slot.
+    #[serde(skip)]
+    dance_lock: [u16; 4],
     /// useMove's own result for the last status move: a caller's is not the called move's
     /// (`moveDidSomething`, sim/battle-actions.ts runMove).
     #[serde(skip)]
@@ -1590,6 +1594,7 @@ impl Battle {
             ps_fling_update_tie: false,
             called_ran: false,
             dancer_last: u16::MAX,
+            dance_lock: [0; 4],
             status_did: false,
             faints_to_come: 0,
             called_result: None,
@@ -7997,6 +8002,7 @@ self.trigger_emergency_exits();
         #[cfg(not(feature = "ps-rng"))]
         let ps = false;
         self.quick_frac = Some([[false; 2]; 2]);
+        self.dance_lock = [0; 4];
         self.grass_before_protean = None;
         self.mycelium_slow = 0;
         for side in [SideRef::P1, SideRef::P2] {
@@ -17119,6 +17125,7 @@ self.trigger_emergency_exits();
                 // (data/items.ts choiceband, data/conditions.ts choicelock).
                 let own = d.moves.iter().position(|&id| id == move_id).map_or(crate::choice::STRUGGLE_MOVE_SLOT, |i| i as u8);
                 d.lock_choice(own);
+                self.dance_lock[ds as usize * 2 + (dsl as usize).min(1)] = move_id;
             }
             // A confused dancer's self-hit lands inside its BeforeMove
             // (data/conditions.ts confusion onBeforeMove), as Instruct's does.
@@ -23922,7 +23929,11 @@ self.trigger_emergency_exits();
             // holder (data/conditions.ts choicelock, twoturnmove).
             let borrowed = move_slot == 3 && a.borrowed_slot.0 != u16::MAX;
             let other = if dancing {
-                a.locked_move_slot() != crate::choice::STRUGGLE_MOVE_SLOT && own_move(a, a.locked_move_slot()) != move_id
+                let lock = match a.locked_move_slot() {
+                    crate::choice::STRUGGLE_MOVE_SLOT => self.dance_lock[actor_side as usize * 2 + (actor_slot as usize).min(1)],
+                    s => own_move(a, s),
+                };
+                lock != move_id
             } else {
                 a.locked_move_slot() != move_slot || (borrowed && a.borrowed_slot.0 != move_id)
             };
