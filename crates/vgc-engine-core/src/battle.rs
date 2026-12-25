@@ -6246,13 +6246,20 @@ impl Battle {
                 }
             }
         }
-        crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
-        let at = |x: u8| items[..n].iter().position(|&i| i == x);
+        self.ps_attract_tie_sort(pair, &mut keys[..n], &mut items[..n]);
+    }
+
+    /// Draws an Update's sort of `items` and puts `pair`'s two Attract lines in its order.
+    #[cfg(feature = "ps-rng")]
+    fn ps_attract_tie_sort(&mut self, pair: [u8; 2], keys: &mut [i64], items: &mut [u8]) {
+        crate::order::ps_speed_sort(keys, items, |a, b| self.rng.ps_random_range("shuffle", a, b));
+        let at = |x: u8| items.iter().position(|&i| i == x);
         if at(pair[1]) < at(pair[0]) {
             if let Some(l) = self.protocol.log_mut() {
-                let k = l.lines.len();
-                if k >= 2 && l.lines[k - 2..].iter().all(|s| s.ends_with("|Attract|[silent]")) {
-                    l.lines.swap(k - 2, k - 1);
+                // A hit loop's Update may have the move's own lines behind it.
+                let ends = |s: &String| s.ends_with("|Attract|[silent]");
+                if let Some(k) = l.lines.windows(2).rposition(|w| w.iter().all(ends)) {
+                    l.lines.swap(k, k + 1);
                 }
             }
         }
@@ -6640,6 +6647,7 @@ impl Battle {
             return;
         }
         let mut keys = [0i64; 4];
+        let mut items = [0u8; 4];
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) {
@@ -6656,13 +6664,20 @@ impl Battle {
                     None
                 };
                 if let Some(k) = key {
-                    keys[n] = k;
+                    keys[n] = -k;
+                    items[n] = (side as u8) << 4 | slot as u8;
                     n += 1;
                 }
             }
         }
-        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
-        let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+        // This Update ended Attract on two mons of one Speed (data/moves.ts attract onUpdate).
+        if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
+            self.ps_attract_tie_sort(pair, &mut keys[..n], &mut items[..n]);
+        } else {
+            keys[..n].iter_mut().for_each(|k| *k = -*k);
+            keys[..n].sort_unstable_by(|a, b| b.cmp(a));
+            let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+        }
         self.ps_update_volatile_ties();
     }
 
