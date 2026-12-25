@@ -150,6 +150,13 @@ function heavy(needed) {
 	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
 }
 
+/** A batch's games can only be played again with what they were drawn and played with. */
+function sameGames(b) {
+	for (const [k, now] of [['showdown', PIN], ['dist', DIST_SHA], ['version', toolVersion()], ['pool', loadPool(loadRow(b.row)).sha]]) {
+		if (b[k] !== now) throw new Error(`${b.batch} was opened with ${k} ${b[k]}, and it is ${now} now: its games would be others`);
+	}
+}
+
 const commands = {
 	help: () => console.log(HELP),
 
@@ -203,9 +210,7 @@ const commands = {
 		if (engine.commit + (engine.dirty ? '-dirty' : '') !== b.engine) throw new Error(`${b.batch} is for engine ${b.engine}, not ${engine.commit}${engine.dirty ? ' with changes' : ''}`);
 		const no = b.space === 'final' && unfit({ engine, dex: DEX, toolDirty: toolDirty() });
 		if (no) throw new Error(no);
-		for (const [k, now] of [['showdown', PIN], ['dist', DIST_SHA], ['version', toolVersion()], ['pool', loadPool(loadRow(b.row)).sha]]) {
-			if (b[k] !== now) throw new Error(`${b.batch} was opened with ${k} ${b[k]}, and it is ${now} now: its games would be others`);
-		}
+		sameGames(b);
 		heavy(where === 'mac' && b.count > 2000);
 		await playOpened([b], engine, where, jobs);
 	},
@@ -367,6 +372,11 @@ const commands = {
 		const [where, inside, jobs] = [flag('where', 'mac'), flag('vgc'), +flag('jobs', 4)];
 		const ids = argv.slice(1);
 		const finals = ids.map(id => ledger.batches().find(b => b.batch === id && b.space === 'final' && b.scored) || (() => { throw new Error(`${id} is no scored final`); })());
+		if (!inside) {
+			finals.forEach(sameGames);
+			// What an earlier run left must not be taken for this one's result.
+			for (const b of finals) fs.rmSync(batchDir(`${b.batch}-repeat`), { recursive: true, force: true });
+		}
 		if (where === 'unraid' && !inside) {
 			onUnraid({ rows: finals.map(b => b.row), engine: null, jobs, get: ids.map(id => `.cache/allgens/batches/${id}-repeat`), args: ['repeat', ...ids] });
 		} else {
@@ -379,7 +389,10 @@ const commands = {
 			const first = [batchDir(b.batch), path.join(path.dirname(ledger.file()), 'repeat', b.batch)].find(d => fs.existsSync(path.join(d, 'results.sealed')));
 			if (!first) throw new Error(`the results of ${b.batch} are not here any more`);
 			const was = new Map(readResults(first, b.salt).map(x => [x.n, x]));
-			const other = readResults(batchDir(`${b.batch}-repeat`), b.salt).filter(x => !x.sha || x.sha !== was.get(x.n).sha);
+			const back = path.join(batchDir(`${b.batch}-repeat`), 'summary.json');
+			const s = fs.existsSync(back) && readJson(back);
+			if (!s || s.prefix !== ledger.prefix(b) || s.from !== b.from || s.games !== b.count) throw new Error(`${b.batch}: the second pass did not come back`);
+			const other = readResults(path.dirname(back), b.salt).filter(x => !x.sha || x.sha !== was.get(x.n).sha);
 			console.log(`${b.batch}: ${other.length} of ${b.count} games differ from the first pass`);
 			for (const x of other) console.log(`  game ${x.n}: turns ${was.get(x.n).turns} and ${x.turns}, writes ${was.get(x.n).writes} and ${x.writes}${x.showdownCrash ? `, Showdown crashed: ${x.showdownCrash}` : ''}${x.toolError ? `, ${x.toolError}` : ''}`);
 		}

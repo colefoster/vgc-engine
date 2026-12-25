@@ -114,20 +114,21 @@ function table(rowId, given = {}) {
 	const nameOf = t => (by.has(t) ? by.get(t).t : t);
 	const run = result(from, file, given.status);
 	const passing = t => !!run && !run.failing.has(nameOf(t));
-	const names = listed(rowId, given.list, given.games);
+	const entered = new Set((given.list || LIST).filter(l => l.rows.includes(rowId)).map(l => l.name));
+	const proven = listed(rowId, given.list, given.games);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
 	// A mode is part of what a row is, so a scenario from the other one shows nothing about it.
 	const wrongMode = scenarios.find(s => !row.clauses && loadRow(s.r).doubles !== row.doubles);
 	if (wrongMode) throw new Error(`${from} has ${wrongMode.t} from ${wrongMode.r}, which says nothing about ${rowId}`);
 	const extra = scenarios.filter(s => s.t.includes('.') && (!s.t.startsWith('line:') || s.r === rowId));
 	// A listed name can have shown an effect in another row of the set, by means that this row bans.
-	const only = t => names.has(t) && (by.get(t).p === 1 || by.get(t).r !== rowId);
-	const excused = all.filter(t => by.has(t) && only(t));
+	const only = t => entered.has(t) && (by.get(t).p === 1 || by.get(t).r !== rowId);
+	const excused = all.filter(t => by.has(t) && only(t) && proven.has(t));
 	const own = p => at(p).filter(t => !only(t));
 	const shown = [...own(3), ...own(2), ...excused];
 	return {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
-		proven: own(3), workedOnly: own(2), idle: own(1), listed: excused,
+		proven: own(3), workedOnly: own(2), idle: all.filter(t => by.has(t) && !excused.includes(t) && (by.get(t).p === 1 || only(t))), listed: excused,
 		listedPass: excused.filter(passing).length,
 		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length,
 	};

@@ -16,7 +16,7 @@ const { promisify } = require('util');
 const { legal } = require('./coverage.js');
 const { paths } = require('./handlers.js');
 const { PIN, PS_DIR } = require('./ps.js');
-const { DOCS, loadRow } = require('./rows.js');
+const { DOCS, loadRow, ROWS } = require('./rows.js');
 
 const LIST = require('../listed.json');
 const DIST = path.join(PS_DIR, 'dist');
@@ -65,8 +65,8 @@ const evidence = () => {
 const ways = l => (l.name.startsWith('ability') ? ['legal', 'ties'] : ['legal']);
 
 let code;
-/** What an entry's games were made with: the code of twin.js and what it goes through, and what the entry says. */
-function stamp({ name, reason, code: line, event }) {
+/** What an entry's games in a row were made with: the code of twin.js and what it goes through, the row, and what the entry says. */
+function stamp({ name, reason, code: line, event }, rowId) {
 	if (!code) {
 		const hash = createHash('sha256').update(`${paths}`); // all that twin.js takes from handlers.js
 		const seen = new Set(['handlers.js']);
@@ -80,7 +80,7 @@ function stamp({ name, reason, code: line, event }) {
 		visit('twin.js');
 		code = hash.digest('hex');
 	}
-	return createHash('sha256').update(JSON.stringify([code, name, reason, line, event])).digest('hex').slice(0, 12);
+	return createHash('sha256').update(JSON.stringify([code, ROWS.find(r => r.id === rowId), name, reason, line, event])).digest('hex').slice(0, 12);
 }
 
 /** Why the games against a stand-in don't show that a listed name has no effect in a row: [] when they do. */
@@ -88,7 +88,7 @@ function unproven(rowId, l, known = evidence()) {
 	const why = [];
 	for (const how of ways(l)) {
 		const { games = 0, used = 0, differ = 0, by } = known[`${rowId} ${l.name} ${how}`] || {};
-		if (by && by !== stamp(l)) why.push(`its games against a stand-in (${how}) are from other code or another entry: run \`listed\``);
+		if (by && by !== stamp(l, rowId)) why.push(`its games against a stand-in (${how}) are from other code, another entry or another row: run \`listed\``);
 		else if (!by || used < GAMES) why.push(`in play in ${used} games against a stand-in (${how}), not ${GAMES}: run \`listed\``);
 		if (differ) why.push(`${differ} of ${games} games differ from those with a stand-in (${how})`);
 	}
@@ -160,7 +160,7 @@ async function prove({ jobs = 6, games = GAMES } = {}) {
 		for (const row of l.rows) {
 			for (const how of ways(l)) {
 				const key = `${row} ${l.name} ${how}`;
-				if (all[key] && all[key].by === stamp(l) && all[key].used >= games) names[key] = all[key];
+				if (all[key] && all[key].by === stamp(l, row) && all[key].used >= games) names[key] = all[key];
 				else todo.push([key, row, l, { count: games, loose: how === 'ties', ...(l.name.startsWith('move') ? { code: l.code } : {}) }]);
 			}
 		}
@@ -171,7 +171,7 @@ async function prove({ jobs = 6, games = GAMES } = {}) {
 			const [key, row, l, options] = t;
 			const said = await promisify(execFile)(process.execPath, [path.join(__dirname, 'twin.js'), row, l.name, JSON.stringify(options)], { maxBuffer: 1 << 28 });
 			const r = JSON.parse(said.stdout.trim().split('\n').at(-1));
-			names[key] = { games: r.games, used: r.used, differ: r.differ, by: stamp(l) };
+			names[key] = { games: r.games, used: r.used, differ: r.differ, by: stamp(l, row) };
 			if (r.differ) console.log(`${key}: ${r.differ} of ${r.games} games differ, so it can act`);
 			save();
 		}

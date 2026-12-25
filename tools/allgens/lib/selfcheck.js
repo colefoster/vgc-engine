@@ -46,7 +46,7 @@ const FAULTS = {
 
 /** Checks of the machinery around the comparer. Each resolves to null, or to what went wrong. */
 /** The games of stand-ins.json as they have to be for a list to count. */
-const inOrder = list => Object.fromEntries(list.flatMap(l => l.rows.flatMap(row => ['legal', 'ties'].map(how => [`${row} ${l.name} ${how}`, { games: GAMES, used: GAMES, differ: 0, by: stamp(l) }]))));
+const inOrder = list => Object.fromEntries(list.flatMap(l => l.rows.flatMap(row => ['legal', 'ties'].map(how => [`${row} ${l.name} ${how}`, { games: GAMES, used: GAMES, differ: 0, by: stamp(l, row) }]))));
 
 const MACHINERY = {
 	'a killed worker fails the batch': async row => {
@@ -156,6 +156,27 @@ const MACHINERY = {
 		const said = [missedGames.still(at('timeout', 3), at('timeout', 9), {}), missedGames.still(at('crash', 3), at('crash', 9), {}), missedGames.still(at('crash', 3), at('crash', 3), {}), missedGames.still(at('timeout', 3), at('crash', 3), {})].join();
 		return said === 'misses,unsure,misses,unsure' ? null : said;
 	},
+	'a coverage pass played again is compared with the first, and only its own result is': () => throwaway(({ env, dir, open }) => {
+		const b = open({ row: 'gen1singles', part: 'uniform', engine: 'e'.repeat(40) });
+		const lib = f => JSON.stringify(path.join(__dirname, f));
+		const first = path.join(dir, 'repeat', b.batch);
+		const made = execFileSync(process.execPath, ['-e', `const l = require(${lib('ledger.js')}); const b = l.batches()[0];
+			require(${lib('batch.js')}).runGames({ row: b.row, prefix: l.prefix(b), from: b.from, count: b.count, command: null, dir: ${JSON.stringify(first)}, jobs: 2, quiet: true, options: { part: b.part, coverageOnly: true, seal: b.salt } }).then(() => { l.scored(b.batch, { games: b.count, identical: b.count }); console.log(b.count); })`], { env, encoding: 'utf8' }).trim();
+		const stub = path.join(dir, 'unraid-run');
+		fs.writeFileSync(stub, '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+		const again = (...more) => {
+			const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'repeat', b.batch, '--jobs', '2', ...more], { env: { ...env, ALLGENS_LOCKED: '1', ALLGENS_UNRAID: stub }, encoding: 'utf8' });
+			return `${r.status} ${r.stdout}${r.stderr}`;
+		};
+		const fine = again();
+		if (!fine.startsWith(`0 ${b.batch}: 0 of ${made} games differ`)) return fine.slice(-400);
+		// The folder of that run is still there when the next one fails.
+		const lost = again('--where', 'unraid');
+		if (!/^1 [^]*did not come back/.test(lost)) return `after a run that failed: ${lost.slice(-400)}`;
+		const text = fs.readFileSync(env.ALLGENS_LEDGER, 'utf8');
+		fs.writeFileSync(env.ALLGENS_LEDGER, text.replace(/"pool":"\w+"/, '"pool":"x"'));
+		return /was opened with pool x/.test(again()) ? null : 'it was played with another pool';
+	}),
 	'a stand-in shows an effect, however the move or ability has it': () => {
 		// In code, in a condition of its own, and in plain data.
 		const same = ['move:wish', 'move:trickroom', 'move:gravity', 'move:raindance', 'move:recover', 'move:uturn', 'move:stealthrock', 'ability:intimidate', 'ability:healer'].filter(x => !standIn('gen8singles', x, { count: 100, enough: 1 }).differ);
@@ -167,7 +188,12 @@ const MACHINERY = {
 		const count = (change, entry = l) => table('gen3singles', { file, status: {}, list: [entry], games: Object.fromEntries(Object.entries(inOrder([l])).map(([k, g]) => [k, k.endsWith('ties') ? { ...g, ...change } : g])) }).listed.length;
 		if (!count({})) return 'it does not count with them';
 		const wrong = Object.entries({ 'too few': count({ used: GAMES - 1 }), 'one that differs': count({ differ: 1 }), 'other code': count({ by: 'x' }), 'no word of the code': count({ by: undefined }), 'another entry': count({}, { ...l, reason: 'fails', code: 'x' }) }).find(([, n]) => n);
-		return wrong ? `it counts with ${wrong[0]}` : null;
+		if (wrong) return `it counts with ${wrong[0]}`;
+		// Nor does it count by what another row of its set showed.
+		const elsewhere = { list: [{ name: 'move:afteryou', rows: ['champnd'] }], games: {}, status: {}, file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:afteryou', r: 'champnddraft', p: 3 }], sha: 'x' } };
+		const t = table('champnd', elsewhere);
+		if (t.shown.length || t.idle.length !== 1) return `without its games it counts by another row's scenario: ${t.shown.length}`;
+		return stamp(l, 'gen3singles') === stamp(l, 'gen4singles') ? 'the row makes no difference to its proof' : null;
 	},
 	'every listed name is proven to have no effect in its rows, and others are not taken': () => {
 		const wrong = proveListed();
