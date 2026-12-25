@@ -1,19 +1,48 @@
 [build-system]
-requires = ["maturin>=1.7,<2.0"]
+# 1.13.2: features that depend on the Python version, abi3 ones included.
+requires = ["maturin>=1.13.2,<2.0"]
 build-backend = "maturin"
 
 [project]
 name = "vgc-engine"
 version = "0.9.0"
-description = "Rust Pokémon battle simulator — pyo3 bindings"
+description = "Fast Pokémon battle simulator for bots, search and reinforcement learning (Gen 9 and Pokémon Champions), written in Rust"
+readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "MIT OR Apache-2.0" }
+license = "MIT OR Apache-2.0"
+license-files = ["LICENSE-MIT", "LICENSE-APACHE", "NOTICE"]
+authors = [{ name = "Cole Foster" }]
+keywords = ["pokemon", "pokemon-showdown", "battle-simulator", "vgc", "reinforcement-learning", "mcts", "damage-calculator"]
 classifiers = [
-    "Programming Language :: Rust",
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Programming Language :: Rust",
+    "Topic :: Games/Entertainment :: Simulation",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
 ]
+
+[project.urls]
+Homepage = "https://vgc-engine.colefoster.ca"
+Repository = "https://github.com/colefoster/vgc-engine"
+Documentation = "https://github.com/colefoster/vgc-engine/blob/main/docs/python.md"
+Issues = "https://github.com/colefoster/vgc-engine/issues"
 
 [tool.maturin]
 module-name = "vgc_engine"
-features = ["pyo3/extension-module"]
 manifest-path = "Cargo.toml"
+# These apply only when `--features` is not given on the command line.
+features = [
+    "pyo3/extension-module",
+    # Showdown seeds and sessions.
+    "ps-rng",
+    # One wheel for Python 3.11 and every later version. The buffer API needs 3.11, so 3.9 and 3.10 get their own.
+    { feature = "pyo3/abi3-py311", python-version = ">=3.11" },
+]

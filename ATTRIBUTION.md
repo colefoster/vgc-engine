@@ -19,7 +19,7 @@ them. Names are used only to identify game mechanics.
 | Source | Licence | What is used here |
 |---|---|---|
 | [Pokémon Showdown](https://github.com/smogon/pokemon-showdown) | MIT | Exported data, generated name tables, simulator output used as test fixtures, behaviour oracle |
-| [`@pkmn/dex`](https://github.com/pkmn/ps) | MIT | Dex JSON read by `build.rs` and compiled into `vgc-engine-data` |
+| [`@pkmn/dex`](https://github.com/pkmn/ps) | MIT | Dex JSON in `data/dex/`, read by `build.rs` and compiled into `vgc-engine-data` |
 | [`@smogon/calc`](https://github.com/smogon/damage-calc) | MIT | Dev-only test oracle; its output is cached as fixtures |
 | [Smogon usage statistics](https://www.smogon.com/stats/) | None stated | Usage files under `data/smogon-stats/` |
 | [Bring Four](https://bringfour.com) | See below | `data/smogon-stats/2026-09/bringfour-regmc-reveals.json` |
@@ -61,9 +61,9 @@ this repository contains data derived from it:
 contributors. It is a packaging of Pokémon Showdown's data, so PS's notice also applies.
 
 `crates/vgc-engine-data/build.rs` reads species, move, item, ability, learnset and type-chart
-JSON extracted from `@pkmn/dex` 0.10.7 (the `localdex` package's `data/` directory) from
-`$VGC_DEX_DIR`, and compiles the tables into the crate. That JSON is not stored in this
-repository, but **every build of `vgc-engine-data` (and the Python wheel) contains data
+JSON extracted from `@pkmn/dex` 0.10.7 (the `localdex` package's `data/` directory) and
+compiles the tables into the crate. That JSON is stored unchanged in `data/dex/`, and
+`$VGC_DEX_DIR` can name another copy. **Every build of `vgc-engine-data` (and the Python wheel) contains data
 derived from it**, so redistributed binaries should carry [`NOTICE`](NOTICE).
 
 `build.rs` applies a few Pokémon Champions corrections on top of the dump (Mega abilities,

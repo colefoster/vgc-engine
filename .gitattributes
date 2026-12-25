@@ -1,1 +1,3 @@
 docs/accuracy/seeds.jsonl merge=union
+# Checked byte for byte (SHA256SUMS).
+data/dex/* -text

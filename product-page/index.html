@@ -252,7 +252,7 @@
   <div class="wrap">
     <p class="kicker">04 · Quickstart</p>
     <h2 id="qs-title">From a team list to a branched turn.</h2>
-    <p class="section-lede">There is no PyPI package or GitHub release yet, so you build from source. You need git, Rust (stable), Python 3.9 to 3.13 (the pinned PyO3 does not build for 3.14) and <code>curl</code>. On Debian and Ubuntu, also install <code>python3-venv</code>. The data build reads the <code>@pkmn/dex</code> JSON from <code>VGC_DEX_DIR</code>; the steps below fetch the same pinned copy CI uses.</p>
+    <p class="section-lede">There is no PyPI package or GitHub release yet, so <code>pip</code> builds it from source, which takes a minute or two. You need git, a current stable <a href="https://rustup.rs">Rust</a> and Python 3.9 or newer. On Debian and Ubuntu, also install <code>python3-venv</code>.</p>
 
     <div class="tabs" id="code-tabs">
       <div class="tablist" role="tablist" aria-label="Code examples">
@@ -264,24 +264,14 @@
 
       <div class="tabpanel" id="panel-install" role="tabpanel" aria-labelledby="tab-install" tabindex="0">
         <button type="button" class="copy" data-copy="code-install">Copy</button>
-<pre><code id="code-install">git clone https://github.com/colefoster/vgc-engine.git
+<pre><code id="code-install">python3 -m venv .venv          <span class="c"># Windows: py -m venv .venv</span>
+source .venv/bin/activate      <span class="c"># Windows: .venv\Scripts\activate</span>
+pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
+python -c "import vgc_engine; print('ok')"
+
+<span class="c"># Optional: the vgc command</span>
+git clone https://github.com/colefoster/vgc-engine
 cd vgc-engine
-
-<span class="c"># @pkmn/dex JSON for build.rs (localdex 0.1.1, as in CI)</span>
-mkdir -p .dex
-curl -fsSL https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz | tar xz -C .dex
-export VGC_DEX_DIR="$PWD/.dex/package/data"
-
-<span class="c"># Build and install the Python module.</span>
-<span class="c"># ps-rng enables ps_seed and Showdown sessions; without it they raise.</span>
-python3 -m venv .venv
-.venv/bin/pip install maturin
-.venv/bin/maturin build --release -m crates/vgc-engine-py/Cargo.toml \
-    --features ps-rng -i .venv/bin/python -o dist
-.venv/bin/pip install --force-reinstall --no-index --find-links dist vgc-engine
-.venv/bin/python -c "import vgc_engine; print('ok')"
-
-<span class="c"># Optional: the vgc CLI</span>
 cargo build --release -p vgc-engine-cli --bin vgc
 ./target/release/vgc calc chomp rillaboom eq</code></pre>
       </div>
@@ -344,7 +334,7 @@ r[<span class="s">"min"</span>], r[<span class="s">"max"</span>]</code></pre>
 
       <div class="tabpanel" id="panel-cli" role="tabpanel" aria-labelledby="tab-cli" tabindex="0" hidden>
         <button type="button" class="copy" data-copy="code-cli">Copy</button>
-<pre><code id="code-cli"><span class="c"># Test the default workspace, as CI does (needs VGC_DEX_DIR)</span>
+<pre><code id="code-cli"><span class="c"># In a clone: test the default workspace, as CI does</span>
 cargo test --workspace --exclude vgc-engine-py
 
 <span class="c"># The `vgc` fast-calc front end: terse specs and aliases</span>
@@ -363,7 +353,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
       <p class="sr-only" aria-live="polite" id="copy-live"></p>
     </div>
 
-    <p class="fine">Verified on macOS arm64 with Python 3.9.6 and 3.13.18 from a fresh clone of <code>main</code> at 0.8.0 (2026-12-05), and in a clean Debian 12 container on x86_64 with Python 3.11 (2026-12-20). On Linux, CI runs <code>cargo test</code> and the Python tests on 3.9 and 3.13, and wheels for x86_64 serving hosts are built natively with <code>--features ps-rng</code>.</p>
+    <p class="fine">More in the <a href="https://github.com/colefoster/vgc-engine/blob/main/docs/python.md">Python guide</a>, the <a href="https://github.com/colefoster/vgc-engine/tree/main/examples">examples</a> and the <a href="https://github.com/colefoster/vgc-engine/tree/main/benchmarks">speed test against Showdown</a>.</p>
 
     <div class="cta-strip">
       <p>Full build notes, the Python API and protocol docs live in the repo.</p>
@@ -549,7 +539,7 @@ cargo test -p vgc-engine-core --features ps-rng</code></pre>
     </details>
     <details>
       <summary>Can I pip install it?</summary>
-      <p>Not yet. There is no PyPI package or GitHub release; build the wheel from source as in the <a href="#quickstart">quickstart</a>.</p>
+      <p>From GitHub, yes: the <a href="#quickstart">quickstart</a> has the command, which builds it on your machine. It is not on PyPI yet.</p>
     </details>
     <details>
       <summary>What's the license?</summary>
