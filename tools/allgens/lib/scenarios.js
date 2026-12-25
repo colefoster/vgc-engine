@@ -4,7 +4,7 @@ const { execFile, fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
-const { load, recorded, result, store } = require('./gate.js');
+const { gate, load, recorded, result, store } = require('./gate.js');
 const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
 const { unshown } = require('./unshown.js');
@@ -174,6 +174,17 @@ async function twins(set, { budget = 1500, jobs = 6 } = {}) {
 	store(set, now.header, now.scenarios.sort((a, b) => (a.t < b.t ? -1 : 1)));
 }
 
+/**
+ * Mining plays with the handler recorder on, which wraps Showdown's code. So what a set has recorded is played on an
+ * untouched Showdown, and a scenario that comes out differently there is an error.
+ */
+async function checkRecorded(set, jobs) {
+	const { ran, failing } = await gate(load(set), [process.execPath, path.join(__dirname, 'ps-stdio.js')], jobs);
+	const names = Object.keys(failing);
+	if (names.length || !ran) throw new Error(`${set}: ${names.length} of ${ran} scenarios are not what Showdown does by itself: ${names.slice(0, 20).join(', ')}`);
+	console.log(`${set}: all ${ran} scenarios are the same on Showdown without the recorder`);
+}
+
 /** Records the hand-written scenarios of a set into its file, in place of what it has for the same targets. */
 function script(set) {
 	const { CASES, record } = require('./scripted.js');
@@ -238,4 +249,4 @@ function report() {
 	console.log(REPORT);
 }
 
-module.exports = { addRare, mine, report, script, setOf, table, twins };
+module.exports = { addRare, checkRecorded, mine, report, script, setOf, table, twins };

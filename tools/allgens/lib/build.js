@@ -65,7 +65,7 @@ function build({ src, where = 'mac', pkg = 'vgc-engine-cli', bin = 'vgc', engine
 		const run = (command, args, options) => {
 			const r = spawnSync(command, args, { stdio: 'inherit', ...options });
 			if (r.error) throw r.error;
-			if (r.status) throw new Error(`${path.basename(command)} exited ${r.status}`);
+			if (r.status !== 0) throw new Error(`${path.basename(command)} ended with ${r.signal || `exit ${r.status}`}`);
 		};
 		if (where === 'unraid') {
 			const name = `ag-oracle-build-${id}-${process.pid.toString(36)}`;
@@ -129,8 +129,8 @@ async function testSuite(src, { serial } = {}) {
 			const script = commands.map((c, i) => `${c} --no-fail-fast > ${files[i]}.log 2>&1; echo $? > ${files[i]}.status`).join('; ');
 			spawn(UNRAID, [name, work, '--cargo', '--cpus', `${cpus}`, '--memory', `${memory}`, '--minutes', '180', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
 				'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', `CARGO_BUILD_JOBS=${cpus}`, ...files.flatMap(f => ['--get', `${f}.log`, '--get', `${f}.status`]), '--', 'sh', '-c', script], { stdio: 'inherit' })
-				.on('error', reject).on('close', status => {
-					if (status) return reject(new Error(`unraid-run ${name} exited ${status}`));
+				.on('error', reject).on('close', (status, signal) => {
+					if (status !== 0) return reject(new Error(`unraid-run ${name} ended with ${signal || `exit ${status}`}`));
 					spawnSync(UNRAID, ['--clean', name, '--apply'], { stdio: 'inherit' });
 					resolve();
 				});
@@ -152,7 +152,7 @@ async function testSuite(src, { serial } = {}) {
 			const file = `suite/wheel-${version}`;
 			const p = spawnSync(UNRAID, [n, work, '--image', `python:${version}-bookworm`, '--cpus', '4', '--memory', '4', '--minutes', '120', '--wait', '60', '--mount', `${UNRAID_DEX}:/dex`,
 				'--env', 'VGC_DEX_DIR=/dex/package/data', '--env', 'CARGO_BUILD_JOBS=4', '--get', `${file}.log`, '--get', `${file}.status`, '--', 'bash', '-c', `mkdir -p suite; (${WHEEL}) > ${file}.log 2>&1; echo $? > ${file}.status`], { stdio: 'inherit' });
-			if (p.status) throw new Error(`unraid-run exited ${p.status}`);
+			if (p.status !== 0) throw new Error(`unraid-run ended with ${p.signal || `exit ${p.status}`}`);
 			const text = fs.readFileSync(path.join(work, `${file}.log`), 'utf8');
 			const count = word => +((text.match(new RegExp(`(\\d+) ${word}`, 'g')) || []).at(-1) || '0').split(' ')[0];
 			const status = +fs.readFileSync(path.join(work, `${file}.status`), 'utf8') || (count('passed') ? 0 : 1);

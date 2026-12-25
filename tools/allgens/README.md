@@ -101,8 +101,8 @@ Champions rows are the formats that the engine's `ps_formats.json` and the pinne
 
 ## Games
 
-Development batches and probes are played with the handler recorder on. Each miss is played once more on an untouched
-Showdown (`lib/plain.js`); a game that the recorder had changed is judged by that play and counted apart (`recorder`).
+Every score, a probe's too, is against an untouched Showdown. The games are then played again with the handler recorder on,
+only for coverage; `unrepeated.json` has the numbers of those that the recorder changed, if any.
 
 A game depends only on its key, `<row>|<space>|<part>|<number>` (a final's has its salt before the number), the pool and
 this code.

@@ -14,7 +14,7 @@ const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
 const { legal } = require('./coverage.js');
-const { paths } = require('./handlers.js');
+const { isConstant, isEmpty, isHandler, paths } = require('./handlers.js');
 const { PIN, PS_DIR } = require('./ps.js');
 const { DOCS, loadRow, ROWS } = require('./rows.js');
 
@@ -68,7 +68,7 @@ let code;
 /** What an entry's games in a row were made with: the code of twin.js and what it goes through, the row, and what the entry says. */
 function stamp({ name, reason, code: line, event }, rowId) {
 	if (!code) {
-		const hash = createHash('sha256').update(`${paths}`); // all that twin.js takes from handlers.js
+		const hash = createHash('sha256').update([paths, isConstant, isEmpty, isHandler].join('\n')); // what twin.js takes from handlers.js, and what that uses
 		const seen = new Set(['handlers.js']);
 		const visit = f => {
 			if (seen.has(f)) return;

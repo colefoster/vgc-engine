@@ -234,4 +234,4 @@ function universe(row, legal) {
 	return [...new Set(out)];
 }
 
-module.exports = { forAlly, paths, Recorder, universe };
+module.exports = { forAlly, isConstant, isEmpty, isHandler, paths, Recorder, universe };
