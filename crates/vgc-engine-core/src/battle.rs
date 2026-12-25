@@ -24255,12 +24255,12 @@ self.trigger_emergency_exits();
                     started = true;
                 }
             }
-            // Destiny Bond takes the user down only at faintMessages, after the
-            // hit's selfDrops (data/moves.ts destinybond onFaint): the Uproar
-            // still starts on the doomed user. Log only: it faints right after.
-            let db_bit = 1 << (actor_side as u8 * 2 + actor_slot.min(1));
-            let doomed = !started && self.destiny_bond_downed & db_bit != 0
-                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.volatiles.has(V::Uproar));
+            // Destiny Bond takes the user down only at faintMessages and a Rowap Berry in
+            // DamagingHit, both after the hit's selfDrops (sim/battle-actions.ts
+            // spreadMoveHit): the Uproar still starts on the doomed user. Log only: it
+            // faints right after.
+            let doomed = !started
+                && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.is_alive() && !a.volatiles.has(V::Uproar));
             if doomed {
                 self.p_set_hit(0);
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
