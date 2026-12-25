@@ -81,7 +81,17 @@ impl Battle {
             };
             let Choice::Switch { team_index, .. } = c else { continue };
             let benched = s.team[team_index as usize].is_alive() && !s.active[..n].contains(&team_index);
-            if !benched && !self.mid_turn_picks(side, first).contains(&c) {
+            // A partner that switches or pivots away is on the bench by then.
+            let partner_left = n == 2
+                && s.active[slot ^ 1] == team_index
+                && s.team[team_index as usize].is_alive()
+                && choices.iter().find(|p| p.actor_slot() as usize == slot ^ 1).is_some_and(|&p| {
+                    matches!(p, Choice::Switch { .. })
+                        || self.mid_turn_picks(side, p).iter().any(|q| {
+                            matches!(q, Choice::Switch { team_index, .. } if s.team[*team_index as usize].is_alive())
+                        })
+                });
+            if !benched && !partner_left && !self.mid_turn_picks(side, first).contains(&c) {
                 return Err(format!("team member {team_index} can't come in during the turn for slot {slot}"));
             }
         }

@@ -83,6 +83,36 @@ fn two_fainted_and_two_left_must_both_be_replaced() {
     }
 }
 
+/// With one mon left on the bench the slot that leaves later gets its partner back.
+#[test]
+fn two_ways_out_with_one_on_the_bench() {
+    let foe = || team(&["Gengar/Cursed Body: Protect", "Gengar/Cursed Body: Protect"]);
+    let p1 = team(&["Electrode/Static: Volt Switch", "Dragapult/Infiltrator: U-turn", "Garchomp/Rough Skin: Protect"]);
+    let b = with(Format::Doubles, 1, p1, foe(), true);
+    let sw = |actor_slot, team_index| Choice::Switch { actor_slot, team_index };
+    let joints = joint_actions(&b, SideRef::P1);
+    let is_move = |j: &[Choice], slot: usize| matches!(j[slot], Choice::Move { .. });
+    for want in [vec![sw(0, 2), sw(1, 0)], vec![sw(0, 1), sw(1, 2)]] {
+        assert!(joints.iter().any(|j| is_move(j, 0) && is_move(j, 1) && j[2..] == want[..]), "both pivot, {want:?}");
+    }
+    assert!(joints.iter().any(|j| j[0] == sw(0, 2) && is_move(j, 1) && j[2..] == [sw(1, 0)]), "slot 0 switches, slot 1 pivots");
+    assert!(joints.iter().any(|j| is_move(j, 0) && j[1] == sw(1, 2) && j[2..] == [sw(0, 1)]), "slot 1 switches, slot 0 pivots");
+    for j in &joints {
+        b.check_choices_strict(SideRef::P1, j).unwrap();
+    }
+
+    // Two Revival Blessings and one fainted mon: whoever moves first revives it.
+    let p1 = team(&["Pawmot/Volt Absorb: Revival Blessing", "Rabsca/Synchronize: Revival Blessing", "Garchomp/Rough Skin: Protect"]);
+    let mut b = with(Format::Doubles, 1, p1, foe(), true);
+    b.p1.team[2].current_hp = 0;
+    b.p1.team[2].fainted = true;
+    let joints = joint_actions(&b, SideRef::P1);
+    assert!(joints.iter().any(|j| is_move(j, 0) && is_move(j, 1)), "{joints:?}");
+    for j in &joints {
+        b.check_choices_strict(SideRef::P1, j).unwrap();
+    }
+}
+
 /// Every turn of random games: no side without a joint, and the strict check
 /// takes each joint listed.
 #[test]
