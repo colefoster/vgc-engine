@@ -9795,6 +9795,11 @@ impl Battle {
             // The residual action opens with `|` (sim/battle.ts:2812).
             plog!(self, "|");
             self.in_residual = true;
+            // Nobody the turn's last action felled counts any more.
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_action_live = self.live_mask();
+            }
             self.down_actor(0);
             self.item_fresh = 0;
             self.res_ability_new = 0;
