@@ -664,7 +664,9 @@ fn hp_berries_on_update(
     let gluttony = battle
         .side(side)
         .active_mon(slot as usize)
-        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY);
+        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY)
+        // Its own Start sets it off (data/abilities.ts gluttony).
+        && battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0;
     let quarter = if gluttony { current * 2 <= max } else { current * 4 <= max };
     if item_id == data::item_id::SITRUSBERRY && current * 2 <= max {
         // Heal 25% max HP, consume berry. PS data/items.ts:sitrusberry —
