@@ -17030,7 +17030,9 @@ self.trigger_emergency_exits();
         let (Choice::Move { move_slot, target, .. } | Choice::Terastallize { move_slot, target, .. } | Choice::MegaEvolve { move_slot, target, .. }) = action.choice else { return };
         let (side, slot) = (action.side, action.actor_slot);
         let Some(user) = self.side(side).active_mon(slot as usize) else { return };
-        let Some(&move_id) = user.moves.get(move_slot as usize) else { return };
+        // The move made is the one Encore swapped in (runMove's OverrideAction).
+        let made = if self.encore_swapped != u16::MAX { user.last_move_id } else { user.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX) };
+        let move_id = made;
         // Mimic's slot already holds the move it took: Mimic was the one used.
         if move_id == u16::MAX || self.last_move_any == data::move_id::MIMIC {
             return;
@@ -17041,7 +17043,6 @@ self.trigger_emergency_exits();
             data::move_id::COPYCAT | data::move_id::METRONOME | data::move_id::SLEEPTALK | data::move_id::MEFIRST if self.last_move_any != u16::MAX => (self.last_move_any, self.status_did),
             id => (id, user.move_this_turn_result == crate::pokemon::MoveResult::Succeeded),
         };
-        // Another move was made if Encore swapped it.
         if !self.moves()[move_id as usize].is_dance || !did || self.last_move_any != move_id {
             return;
         }
