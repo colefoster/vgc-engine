@@ -1,6 +1,6 @@
 {
  "champions": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"caba5cf59bb7","ran":1131,"date":"2026-12-24","failing":""},
- "champions-natdex": {"engine":"87fdd001ad12420db95e4356b1b375823c32b746","file":"3f16bd4ed45d","ran":1807,"date":"2026-12-25","failing":""},
+ "champions-natdex": {"engine":"87fdd001ad12420db95e4356b1b375823c32b746","file":"68a4e0ffb8d7","ran":1807,"date":"2026-12-25","failing":""},
  "champions-regmb": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"8c2975e27d0e","ran":978,"date":"2026-12-24","failing":""},
  "clauses": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-24","failing":""},
  "gen1": {"engine":"638db243a72884861d71412b76b59f5545f474f2","file":"00f85d44ba6b","ran":178,"date":"2026-12-24","failing":""},
