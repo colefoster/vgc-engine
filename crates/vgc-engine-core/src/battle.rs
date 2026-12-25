@@ -12968,6 +12968,10 @@ self.trigger_emergency_exits();
             // of onTry (sim/battle-actions.ts useMoveInner, sim/pokemon.ts).
             let foe = actor_side.opposing();
             if !(0..self.format().active_count()).any(|s| self.side(foe).active_mon(s).is_some_and(|d| d.is_alive())) {
+                // onModifyTarget has named its last hitter already (data/moves.ts metalburst).
+                if matches!(move_id, data::move_id::METALBURST | data::move_id::COMEUPPANCE) && attacker.foe_hit_slot != 0 {
+                    self.p_retarget(foe, attacker.foe_hit_slot - 1);
+                }
                 self.p_attr("[notarget]");
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
