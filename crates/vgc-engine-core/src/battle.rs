@@ -21285,10 +21285,9 @@ self.trigger_emergency_exits();
             result.damage_dealt = app.effective_dmg.min(t.current_hp);
             t.current_hp = t.current_hp.saturating_sub(app.effective_dmg);
             t.lost_focus |= app.effective_dmg > 0;
-            // Berserk reads an ally's spread hit too (sim/pokemon.ts getLastAttackedBy).
-            if app.effective_dmg > 0 && !cross_side {
-                t.last_damage_taken = app.effective_dmg;
-            }
+            // Berserk and Anger Shell read the last hit, an ally's or one Endure held to 0
+            // included (sim/pokemon.ts getLastAttackedBy, data/abilities.ts angershell).
+            t.last_damage_taken = app.effective_dmg;
             // Mark this target as "damaged this turn" (spreadDamage's
             // hurtThisTurn): an ally's hit counts too.
             if app.effective_dmg > 0 {
@@ -21305,7 +21304,6 @@ self.trigger_emergency_exits();
                 };
                 t.last_attacker = (aside_byte, app.attacker_slot);
                 t.last_attacker_category = app.move_category;
-                t.last_damage_taken = app.effective_dmg;
                 t.last_foe_damage = app.effective_dmg;
                 t.record_foe_hit(attacker_idx, app.attacker_slot);
                 // Per-category attribution for Counter / Mirror Coat.
