@@ -529,7 +529,7 @@ fn seats(b: &Battle) -> [Seat; 4] {
     use crate::data::ability_id as A;
     let mut out = [Seat::default(); 4];
     let mut stamps = [None; 4];
-    let aims = b.format().active_count() > 1 && in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
+    let aims = two_a_side(b) && in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
     for (i, (s, slot)) in [(&b.p1, 0), (&b.p1, 1), (&b.p2, 0), (&b.p2, 1)].into_iter().enumerate() {
         let Some(m) = s.active_mon(slot) else { continue };
         if matches!(crate::ability::current_ability(m), A::LIGHTNINGROD | A::STORMDRAIN | A::DANCER) {
@@ -718,6 +718,10 @@ impl Battle {
 }
 
 // ---- Fast key -------------------------------------------------------------
+
+fn two_a_side(b: &Battle) -> bool {
+    b.format().active_count() > 1
+}
 //
 // The same projection as the serde views above, written field by field into
 // fixed-layout byte blocks and absorbed by a 4-lane folded-multiply hash.
