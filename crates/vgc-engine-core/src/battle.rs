@@ -5701,9 +5701,7 @@ impl Battle {
                 // runAction's Update eats an HP berry the self-hit enabled
                 // (sim/battle.ts:2357; items.ts sitrusberry onUpdate). None follows a win.
                 if !self.p1.is_defeated() && !self.p2.is_defeated() {
-                    #[cfg(feature = "ps-rng")]
-                    self.ps_action_update_ahead_of_berries();
-                    self.update_hp_berries();
+                    self.action_update_berries();
                 }
                 self.finalize_move_resolution(&mut order, idx, &mut pending_kind);
         self.attract_update();
@@ -8429,8 +8427,7 @@ impl Battle {
         self.trace_after_ability_change();
         // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
         if !self.p1.is_defeated() && !self.p2.is_defeated() {
-            self.ps_action_update_ahead_of_berries();
-            self.update_hp_berries();
+            self.action_update_berries();
         }
         self.mold_user = mold_user;
         self.multi_targeted_defenders = 0;
@@ -9268,11 +9265,9 @@ impl Battle {
             if self.plog() {
                 self.p_unnerve_user_down();
             }
-            #[cfg(feature = "ps-rng")]
-            self.ps_action_update_ahead_of_berries();
             // No Update of the action's follows a win (sim/battle.ts runAction).
             if self.status_hit_loop_ran() || !(self.p1.is_defeated() || self.p2.is_defeated()) {
-                self.update_hp_berries();
+                self.action_update_berries();
             }
         }
         self.mold_user = mold_user;
@@ -9405,14 +9400,53 @@ impl Battle {
         }
     }
 
-    /// The action's Update sorts the actives before a due Starf or Figy Berry draws: do that
-    /// now, and leave `ps_post_action_update` the rest (sim/battle.ts runAction, eachEvent).
+    /// The Berries of the action's Update. Its sort comes before what a due Starf or Figy Berry
+    /// draws: that is made here, and `ps_post_action_update` has the rest (sim/battle.ts runAction, eachEvent).
+    fn action_update_berries(&mut self) {
+        #[cfg(feature = "ps-rng")]
+        {
+            let due = crate::item::drawing_berry_due;
+            if self.rng.is_ps() && !self.ps_action_update_drawn && !(self.p1.is_defeated() || self.p2.is_defeated())
+                && (self.p1.any_active(due) || self.p2.any_active(due))
+            {
+                let (order, k) = self.ps_update_sort();
+                self.ps_action_update_drawn = true;
+                self.hp_berries_in(&order[..k]);
+                return;
+            }
+        }
+        self.update_hp_berries();
+    }
+
+    /// eachEvent('Update')'s sort of the actives, its ties shuffled, and the order it gives.
     #[cfg(feature = "ps-rng")]
-    fn ps_action_update_ahead_of_berries(&mut self) {
-        let due = crate::item::drawing_berry_due;
-        if self.rng.is_ps() && !self.ps_action_update_drawn && !(self.p1.is_defeated() || self.p2.is_defeated()) && (self.p1.any_active(due) || self.p2.any_active(due)) {
-            self.ps_active_ties(false, "shuffle");
-            self.ps_action_update_drawn = true;
+    #[track_caller]
+    fn ps_update_sort(&mut self) -> ([(SideRef, u8); 4], usize) {
+        let (mut keys, mut order, mut n) = ([0i64; 4], [(SideRef::P1, 0u8); 4], 0);
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                let up = self.side(side).active_mon(slot).is_some_and(|m| m.is_alive())
+                    || self.ps_entry_ko & (1 << (side as usize * 2 + slot)) != 0;
+                if let Some(k) = self.ps_speed(side, slot).filter(|_| up) {
+                    (keys[n], order[n]) = (-k, (side, slot as u8));
+                    n += 1;
+                }
+            }
+        }
+        crate::order::ps_speed_sort(&mut keys[..n], &mut order[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+        (order, n)
+    }
+
+    /// Each mon's Berry and cures, in this order.
+    #[cfg(feature = "ps-rng")]
+    fn hp_berries_in(&mut self, order: &[(SideRef, u8)]) {
+        for &(side, slot) in order {
+            if self.side(side).active_mon(slot as usize).map_or(true, crate::item::update_idle) {
+                continue;
+            }
+            let mut rng = self.lend_rng();
+            crate::item::on_after_damage(self, side, slot, &mut rng);
+            self.restore_rng(rng);
         }
     }
 
@@ -9561,12 +9595,13 @@ impl Battle {
                 if starf {
                     // The berries' Update is still ahead: these sorts are its own.
                     self.in_residual = false;
-                    self.ps_active_ties(false, "shuffle");
+                    let (order, k) = self.ps_update_sort();
                     self.ps_update_volatile_ties();
                     self.in_residual = true;
+                    self.hp_berries_in(&order[..k]);
                 }
             }
-            if !dragging {
+            if !dragging && !starf {
                 self.update_hp_berries();
             }
             self.in_residual = false;
@@ -28195,9 +28230,7 @@ impl Battle {
         self.end_active_move();
         // The action's Update comes after the drags (sim/battle.ts runAction): a
         // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
-        #[cfg(feature = "ps-rng")]
-        self.ps_action_update_ahead_of_berries();
-        self.update_hp_berries();
+        self.action_update_berries();
         // The action's Update sees the source gone (data/moves.ts attract onUpdate).
         self.attract_update();
     }
@@ -28275,7 +28308,7 @@ impl Battle {
                 return enc_target(Some(Target { side: side.opposing(), slot: pick }));
             }
         }
-        let _ = (side, slot, m);
+        let _ = (side, slot, move_id, m);
         enc_target(target)
     }
 
