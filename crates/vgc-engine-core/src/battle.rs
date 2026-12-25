@@ -565,6 +565,9 @@ pub struct Battle {
     /// `ps-rng` only: a newcomer's Berry waits for the sort of runSwitch's own Update. Within one switch only.
     #[serde(skip)]
     pub(crate) ps_entry_berries_wait: bool,
+    /// The KOs of the hit whose AfterFaint waits for a Neutralizing Gas's End, within one move.
+    #[serde(skip)]
+    ko_boost_wait: u8,
     /// BeforeMove stopped the action: no AfterMove event (sim/battle-actions.ts runMove).
     #[serde(skip)]
     pub(crate) move_stopped: bool,
@@ -1738,6 +1741,7 @@ impl Battle {
             hit_shelled: false,
             landing_type: 0,
             ps_entry_berries_wait: false,
+            ko_boost_wait: 0,
             trace_later: false,
             mold_user: 0,
             dragging: false,
@@ -18486,7 +18490,12 @@ impl Battle {
                 self.faint_events();
             }
             self.p_tag_step(crate::protocol::step::AFTER_FAINT);
-            self.ko_boost_triggers(actor_side, actor_slot, move_id, kos);
+            if crate::ability::gas_down(self) {
+                // Behind the gas's End and the abilities that starts (`apply_self_effects`).
+                self.ko_boost_wait = kos;
+            } else {
+                self.ko_boost_triggers(actor_side, actor_slot, move_id, kos);
+            }
             self.p_key_restore(saved);
         }
         self.apply_self_effects(
@@ -26598,6 +26607,16 @@ impl Battle {
                 self.p_tag_step(crate::protocol::step::RECOIL);
                 self.last_gas_end(s, sl);
             }
+        }
+        // AfterFaint comes once faintMessages has run every End: a Curious Medicine or Costar the gas
+        // had held back finds the stages from before Chilling Neigh (sim/battle.ts faintMessages).
+        let kos = std::mem::take(&mut self.ko_boost_wait);
+        if kos > 0 {
+            let saved = self.p_key_save();
+            self.p_set_hit(255);
+            self.p_tag_step(crate::protocol::step::AFTER_FAINT);
+            self.ko_boost_triggers(actor_side, actor_slot, move_id, kos);
+            self.p_key_restore(saved);
         }
         let hp_before_recoil = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
         let mut user_recoiled = self.sub_recoil_done > 0;
