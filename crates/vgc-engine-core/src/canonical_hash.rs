@@ -1393,7 +1393,7 @@ mod tests {
         "zero_hit_this_move", "eject_cancel_self_switch", "move_sub_absorbed", "sub_recoil_done", "disguise_hit_this_move",
         "status_sure_hit", "status_acc_boost", "status_acc_pair", "status_pending_kind", "called_ran", "status_hit_failed",
         "last_hit_crit", "charge_end_after_yield", "boost_changes", "curse_called_at_self", "pursuit_intercepting", "pending_queue_reorder",
-        "hp_before_action", "copy_volatiles_next_switch", "shed_tail_next_switch", "ally_switch_pending", "late_rises", "gift_due",
+        "hp_before_action", "copy_volatiles_next_switch", "shed_tail_next_switch", "ally_switch_pending", "late_rises", "gift_due", "unhit_due",
         // Spent by the Update or the switches that end the action.
         "fling_pending", "force_switch_flags", "eject_pack_due", "ability_restamped", "hazards_pending", "run_switch_waiting", "tera_shifted",
         // Reset as a turn begins, or rebuilt from its choices.

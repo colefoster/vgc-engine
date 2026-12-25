@@ -1125,6 +1125,10 @@ pub struct Battle {
     /// leaves these to their own. Never serialized: set per target in the hit loop.
     #[serde(skip)]
     pub(crate) spread_unhit: u8,
+    /// Those the last hit's Update passed over that way. One the move then misses has no
+    /// Update of its own, so it gets that one after the loop. Never serialized either.
+    #[serde(skip)]
+    pub(crate) unhit_due: u8,
     /// Transient (move-scoped): the targets of the spread move being resolved that
     /// took their hit before the current one. getSpreadDamage runs before any
     /// damage lands, so a foe one of them knocked out still has its HP there
@@ -1776,6 +1780,7 @@ impl Battle {
             lunar_dance: [[false; 2]; 2],
             multi_targeted_defenders: 0,
             spread_unhit: 0,
+            unhit_due: 0,
             spread_hit_before: 0,
             dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
@@ -17700,6 +17705,7 @@ impl Battle {
             drag_target = ctx.drag_target;
         }
         self.spread_hit_before = 0;
+        let unhit_due = std::mem::take(&mut self.unhit_due);
         if self.innards_late != [0; 4] {
             for (i, dealt) in std::mem::take(&mut self.innards_late).into_iter().enumerate().filter(|x| x.1 > 0) {
                 let t = (if i < 2 { SideRef::P1 } else { SideRef::P2 }, i as u8 & 1);
@@ -17722,6 +17728,17 @@ impl Battle {
                 let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.restore_rng(rng);
+            }
+        } else if unhit_due != 0 {
+            // A Berry the Unnerve of a mon this move took down had held back goes too.
+            let (order, k) = self.update_event_order();
+            for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                if unhit_due & (1 << (s as u8 * 2 + sl.min(1))) != 0 && !self.side(s).active_mon(sl as usize).map_or(true, crate::item::update_idle) {
+                    self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
+                    let mut rng = self.lend_rng();
+                    crate::item::on_after_damage(self, s, sl, &mut rng);
+                    self.restore_rng(rng);
+                }
             }
         }
 
@@ -21778,6 +21795,7 @@ impl Battle {
                 self.ps_update_drawn = true;
                 (order, k) = self.ps_hit_update();
             }
+            self.unhit_due = 0;
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
                 // A spread move's targets each get a pass here, but PS runs one Update
                 // for the hit: its lines follow the holders' Speed order, not the
@@ -21790,6 +21808,7 @@ impl Battle {
                 // (data/mods/champions/scripts.ts spreadMoveHit): a target still
                 // to be hit eats and cures in its own hit's pass, after its damage.
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
+                    self.unhit_due |= 1 << (s as u8 * 2 + sl.min(1));
                     continue;
                 }
                 // With a partner still to be hit, Symbiosis makes the Berries' order matter: they wait for its pass,
