@@ -1511,6 +1511,8 @@ pub(crate) const RISES_UPDATE: u8 = 2;
 pub(crate) const RISES_LATE: u8 = 3;
 /// [`Battle::rises_at`]: the move's selfBoost.
 const RISES_SELF_BOOST: u8 = 4;
+/// [`Battle::rises_at`]: the caller passes them on.
+const RISES_HELD: u8 = 5;
 
 /// In [`Rises::order`]: Opportunist's record exists, though it may be empty (`ps-rng` only: it draws, no more).
 pub(crate) const RISES_HEARD: u32 = 1 << 31;
@@ -4404,7 +4406,7 @@ impl Battle {
         boosted_slot: u8,
         deltas: &[(u8, i8)],
     ) {
-        if !deltas.iter().any(|&(_, d)| d > 0) {
+        if !deltas.iter().any(|&(_, d)| d > 0) || self.rises_at == RISES_HELD {
             return;
         }
         if matches!(self.rises_at, RISES_HIT | RISES_UPDATE | RISES_SELF_BOOST) && self.after_move_user.is_some() {
@@ -35353,8 +35355,21 @@ impl Battle {
                     self.p_drop_blocked(ts, tslot, &[1]);
                 }
                 let deltas: &[(u8, i8)] = if def_blocked { &[(0, 2)] } else { &[(0, 2), (1, -2)] };
+                // Competitive's own boost() is over, AfterBoost and all, before this one's AfterBoost: the
+                // foes' Opportunist and Mirror Herb hear its rise first (sim/battle.ts boost).
+                let nested = !def_blocked && ts != actor_side
+                    && self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::COMPETITIVE);
+                if nested {
+                    self.rises_at = RISES_HELD;
+                }
                 self.apply_boosts(ts, tslot, deltas, actor_side, actor_slot);
+                if nested {
+                    self.rises_at = 0;
+                }
                 self.after_drop(ts, tslot, before, ts != actor_side);
+                if nested {
+                    self.mirror_to_opportunist(ts, tslot, &[(0, 2.min(6 - before[0]))]);
+                }
             }
             data::move_id::SWALLOW => {
                 // data/moves.ts swallow onTry + onHit.
