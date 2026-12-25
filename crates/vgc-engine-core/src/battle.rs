@@ -4793,7 +4793,7 @@ impl Battle {
 
     /// One of runEvent('AfterMove'), ('AfterMega') and ('AfterTerastallization'): every handler of the event in
     /// Showdown's one sort, by the holder's cached Speed, then subOrder: the user's lockedmove and charge volatiles
-    /// (2), Opportunist (7), then White Herb, Mirror Herb and Eject Pack (8). None has a priority. A tie is
+    /// (2), Opportunist and Teraform Zero (7), then White Herb, Mirror Herb and Eject Pack (8). None has a priority. A tie is
     /// shuffled, and the handlers run in the order drawn, each reading the state it finds (sim/battle.ts runEvent,
     /// comparePriority; data/items.ts whiteherb, mirrorherb, ejectpack; data/abilities.ts opportunist;
     /// data/conditions.ts lockedmove; data/moves.ts charge). `ties`: draw the shuffle.
@@ -4805,6 +4805,7 @@ impl Battle {
         const CHARGE: u8 = 1;
         const COPY: u8 = 2;
         const ITEM: u8 = 3;
+        const ZERO: u8 = 4;
         // Ascending: subOrder less Speed * 16.
         let mut keys = [0i64; 10];
         let mut h = [(0u8, SideRef::P1, 0u8); 10];
@@ -4818,10 +4819,14 @@ impl Battle {
         // and its foes' (sim/battle.ts findEventHandlers).
         if let Some((side, slot)) = user {
             if let (Some(speed), Some(m)) = (self.boost_handler_speed(side, slot, true), self.side(side).active_mon(slot as usize)) {
-                if m.lockin_turns > 0 && !m.volatiles.has(crate::pokemon::VolatileKind::Uproar) && !m.volatiles.has(crate::pokemon::VolatileKind::Rollout) {
+                if event == BoostEvent::AfterTera && current_ability(m) == data::ability_id::TERAFORMZERO {
+                    push(7 - speed * 16, (ZERO, side, slot));
+                }
+                let moved = event == BoostEvent::AfterMove;
+                if moved && m.lockin_turns > 0 && !m.volatiles.has(crate::pokemon::VolatileKind::Uproar) && !m.volatiles.has(crate::pokemon::VolatileKind::Rollout) {
                     push(2 - speed * 16, (LOCK, side, slot));
                 }
-                if m.is_charged() {
+                if moved && m.is_charged() {
                     push(2 - speed * 16, (CHARGE, side, slot));
                 }
             }
@@ -4868,6 +4873,7 @@ impl Battle {
                 LOCK => self.lock_after_move(side, slot),
                 CHARGE => self.charge_after_move(side, slot),
                 COPY => self.opportunist_handler(side, slot, user),
+                ZERO => self.teraform_zero(side, slot),
                 _ => self.boost_item_handler(side, slot, user),
             }
         }
@@ -10097,8 +10103,10 @@ impl Battle {
                 self.tera_forme_change(side, actor_slot);
                 // Mirror Herb and Opportunist's onAnyAfterTerastallization take Embody
                 // Aspect's boost; Eject Pack has no such handler (data/items.ts).
-                if self.boost_event_heard() {
-                    self.boost_event(BoostEvent::AfterTera, None, true);
+                if self.boost_event_heard()
+                    || self.side(side).active_mon(actor_slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::TERAFORMZERO)
+                {
+                    self.boost_event(BoostEvent::AfterTera, Some((side, actor_slot)), true);
                 }
                 // A Morpeko out of its set forme makes that forme its base and
                 // its details, with no message (sim/battle-actions.ts terastallize).
@@ -10123,9 +10131,7 @@ impl Battle {
     /// Ogerpon takes its Tera forme and Terapagos-Terastal becomes
     /// Terapagos-Stellar, permanently (formeChange: detailschange,
     /// updateMaxHp) and with the forme's ability (formeChange's setAbility,
-    /// which runs its Start: Embody Aspect's boost). Then
-    /// AfterTerastallization: Teraform Zero clears the weather and the
-    /// terrain (data/abilities.ts teraformzero).
+    /// which runs its Start: Embody Aspect's boost).
     fn tera_forme_change(&mut self, side: SideRef, slot: u8) {
         use data::species_id as sp;
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
@@ -10148,8 +10154,13 @@ impl Battle {
             self.p_swap_end_lines(side, slot, old_ability);
         }
         crate::ability::on_start(self, side, slot);
-        if target == sp::TERAPAGOSSTELLAR
-            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::TERAFORMZERO)
+    }
+
+    /// teraformzero onAfterTerastallization (data/abilities.ts).
+    fn teraform_zero(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.species_id == data::species_id::TERAPAGOSSTELLAR && m.effective_ability_id() == data::ability_id::TERAFORMZERO
+        })
             && (self.weather != crate::weather::Weather::None || self.terrain != crate::terrain::Terrain::None)
         {
             pmon!(self, "-ability", side, slot, "|Teraform Zero");
