@@ -8505,6 +8505,8 @@ self.trigger_emergency_exits();
         let s = action.side as usize;
         let slot = (action.actor_slot as usize).min(1);
         pending_kind[s][slot] = 0;
+        let last_move = self.last_move_any;
+        self.status_did = false;
         // ko_split/segment collapse soundness: the per-hit hp_bucket
         // partition is computed against ONE HP snapshot, so it is only
         // joint-invariant when this defender is hit by a SINGLE move this
@@ -8570,7 +8572,7 @@ self.trigger_emergency_exits();
         {
             self.last_success_move = self.last_move_any;
         }
-        self.run_dancers(action, pending_kind, will_act);
+        self.run_dancers(action, pending_kind, will_act, last_move);
         self.dance_target = no_target();
         #[cfg(feature = "ps-rng")]
         {
@@ -16997,7 +16999,7 @@ self.trigger_emergency_exits();
     /// resolved: `-activate|<dancer>|ability: Dancer`, then the move with no
     /// PP, at the first dance's target when that is the dancer's foe and the
     /// user its ally, else at the user. The copy runs BeforeMove.
-    fn run_dancers(&mut self, action: ScheduledAction, pending_kind: &[[u8; 2]; 2], will_act: bool) {
+    fn run_dancers(&mut self, action: ScheduledAction, pending_kind: &[[u8; 2]; 2], will_act: bool, last_move: u16) {
         let (Choice::Move { move_slot, target, .. } | Choice::Terastallize { move_slot, target, .. } | Choice::MegaEvolve { move_slot, target, .. }) = action.choice else { return };
         let (side, slot) = (action.side, action.actor_slot);
         let Some(user) = self.side(side).active_mon(slot as usize) else { return };
@@ -17057,6 +17059,9 @@ self.trigger_emergency_exits();
             let outer = std::mem::replace(&mut self.dancing, true);
             // externalMove skips OverrideAction, and the first dance's own swap isn't the copy's.
             self.encore_swapped = u16::MAX;
+            // A copy BeforeMove stops clears the active move: battle.lastMove stays the one before
+            // the dance (sim/battle.ts clearActiveMove). One that runs notes itself.
+            self.last_move_any = last_move;
             // The copy's own hit loop (none if BeforeMove stops it); the
             // first dance's closing Updates already ran.
             #[cfg(feature = "ps-rng")]
