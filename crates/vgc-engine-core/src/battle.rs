@@ -6751,27 +6751,27 @@ impl Battle {
         };
         if let Some(a) = self.side(us).active_mon(usl as usize) {
             let spe = self.ps_speed(us, usl as usize).unwrap_or(0);
-            if matches!(a.effective_ability_id(), A::COMPOUNDEYES | A::HUSTLE) {
+            if matches!(crate::ability::current_ability(a), A::COMPOUNDEYES | A::HUSTLE) {
                 push((-1, spe, 7));
             }
-            if matches!(a.effective_item_id(), I::WIDELENS | I::ZOOMLENS) {
+            if matches!(a.item_id, I::WIDELENS | I::ZOOMLENS) {
                 push((-2, spe, 8));
             }
         }
         if let Some(d) = self.side(ts).active_mon(tsl as usize) {
             let spe = self.ps_speed(ts, tsl as usize).unwrap_or(0);
-            match d.effective_ability_id() {
+            match crate::ability::current_ability(d) {
                 A::SANDVEIL | A::SNOWCLOAK | A::TANGLEDFEET => push((-1, spe, 7)),
                 A::WONDERSKIN => push((10, spe, 7)),
                 _ => {}
             }
-            if matches!(d.effective_item_id(), I::BRIGHTPOWDER | I::LAXINCENSE) {
+            if matches!(d.item_id, I::BRIGHTPOWDER | I::LAXINCENSE) {
                 push((-2, spe, 8));
             }
         }
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() {
-                if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && m.effective_ability_id() == A::VICTORYSTAR) {
+                if self.side(side).active_mon(slot).is_some_and(|m| m.is_alive() && crate::ability::current_ability(m) == A::VICTORYSTAR) {
                     push((-1, self.ps_speed(side, slot).unwrap_or(0), 7));
                 }
             }
@@ -6925,7 +6925,8 @@ impl Battle {
                 // just taken to 0 HP counts too (sim/battle-actions.ts trySpreadMoveHit).
                 let downed = self.downed_by_spread(side, slot as u8);
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || downed) else { continue };
-                if m.effective_ability_id() == data::ability_id::NOGUARD {
+                // (A suppressed No Guard is sorted all the same.)
+                if crate::ability::current_ability(m) == data::ability_id::NOGUARD {
                     push(&mut h, (0, self.ps_speed(side, slot).unwrap_or(0), 7));
                 }
             }
