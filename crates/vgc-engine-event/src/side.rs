@@ -484,10 +484,10 @@ impl Battle {
                 _ => {}
             }
         }
-        // "default, team": Showdown takes both, and then has Pokemon twice.
+        // "default, team" and "team, team": Showdown takes both, and its battle then has Pokemon twice. Refused here, a known difference.
         if self.sides[s as usize].choice.n > 0 {
-            self.stop("not ported: two teams in one choice");
-            return Ok(());
+            self.clear_choice(s);
+            return no("Can't choose for Team Preview: You already chose a team");
         }
         for (i, x) in l.into_iter().flatten().enumerate() {
             let p = self.sides[s as usize].order[x as usize - 1];
