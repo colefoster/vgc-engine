@@ -2,7 +2,8 @@
 
 Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
-- **Candidate**: none. `1b3c9476` failed champdou mechanics (6 of 10,000, limit 3) and gen9doubles mechanics (7 of 20,000, limit 5). The next one comes from `allgens/gen9-next` with `allgens/gen9-mine-c` merged: fixes for those games and for the probe games of champdou played on `1b3c9476`.
+- **Frozen**: `7c8d7914`, for every row but champdou, which missed 6 of 20,000 mechanics games (limit 5).
+- **Next version**: `allgens/gen9-next`, to be merged with `allgens/gen9-mine-c`. It must regress none of the twelve rows (paired games against `7c8d7914`); then champdou plays its deciding batch and its final on it.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
@@ -24,6 +25,12 @@ Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 - `af523c7a` also changed the re-sort after Revival Blessing, through the renamed `asl`; its message doesn't say so.
 - `step()` without a log no longer allocates (`step_allocations` in vgc-engine-golden).
 - An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
+
+## Solver key
+
+`05b9a4db` against `b04e2946`: hashing a state takes about 650 to 700 ns, before 555 to 586 ns; over 630,823 states the fast and
+the reference key merge the same ones. On 8 of 12 bench positions values, merges and table are equal, and three positions visit a few
+more nodes. The four doubles positions are unmeasured: they ran past 15 minutes.
 
 ## Known differences, for the next version
 
@@ -49,6 +56,8 @@ From games:
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
 - A Pickup holder at 0 HP after Perish Song.
+- From the deciding batches on `7c8d7914`, with the Core PM: a tied Moody or Update sort (77323, 72949, 80650, regmb 35255); a gas that ends as its holder faints (106987, 107294 of gen9doubles).
+- Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
 - A slower mon's Attract that ends in the Update after a faster mon's Berry prints first. The fix (one Update, mon by mon) was written but left out: it costs time in every Update. Tied mons take the drawn order.
