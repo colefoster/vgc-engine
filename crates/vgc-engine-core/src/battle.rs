@@ -2042,6 +2042,19 @@ impl Battle {
         }
     }
 
+    /// The terrain seeds and Room Service of the whole batch (onSwitchInPriority -1) come before its first -2
+    /// ability too, in Speed order (data/items.ts electricseed, roomservice).
+    fn seeds_before(&mut self, due: &mut bool, batch: &[(SideRef, u8)], i: usize, speed: &[(SideRef, u8)]) {
+        let (s, sl) = batch[i];
+        if *due && self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) < -1) {
+            *due = false;
+            for &(side, slot) in speed {
+                crate::item::try_consume_terrain_seed(self, side, slot);
+                crate::item::try_consume_room_service(self, side, slot);
+            }
+        }
+    }
+
     /// The leads' runSwitch batches all four switch-ins: their SwitchIn
     /// handlers run in Speed order, abilities (priority 0) before the
     /// items' negative-priority handlers (sim/battle-actions.ts:172-184;
@@ -2074,7 +2087,7 @@ impl Battle {
             }
         }
         self.p_pre_announce(&leads[..k]);
-        let mut shields_due = true;
+        let (mut shields_due, mut seeds_due) = (true, true);
         for i in 0..k {
             self.shields_down_before(&mut shields_due, &leads[..k], i);
             let (side, slot) = leads[i];
@@ -2082,6 +2095,7 @@ impl Battle {
                 continue;
             }
             self.batch_balloons_before(i, &leads[..k], &speed_order[..k]);
+            self.seeds_before(&mut seeds_due, &leads[..k], i, &speed_order[..k]);
             self.batch_switch_in_one(side, slot);
         }
         self.batch_balloons_end(&speed_order[..k]);
@@ -10907,7 +10921,7 @@ impl Battle {
         for (o, &(_, s, sl)) in by_prio.iter_mut().zip(&entered[..n]) {
             *o = (s, sl);
         }
-        let mut shields_due = true;
+        let (mut shields_due, mut seeds_due) = (true, true);
         let mut announced = false;
         for i in 0..n {
             // Unnerve and As One (priority 1) announce behind Neutralizing Gas and Tera Shift (2).
@@ -10922,6 +10936,7 @@ impl Battle {
             // replacement's Air Balloon (its own ability at -1 / -2, or already run
             // at a positive priority) is announced before this one's ability.
             self.batch_balloons_before(i, &by_prio[..n], &item_order[..n]);
+            self.seeds_before(&mut seeds_due, &by_prio[..n], i, &item_order[..n]);
             let (side, slot) = by_prio[i];
             self.batch_switch_in_one(side, slot);
             // fieldEvent's faintMessages after each handler: one its hazards knocked
