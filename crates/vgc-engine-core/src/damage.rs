@@ -1364,16 +1364,9 @@ pub(crate) fn calculate_damage_with_bp(
         let bp_local = if boost { (m.base_power as u32) * 3 / 2 } else { m.base_power as u32 };
         (m.type_, bp_local)
     } else if move_id == data::move_id::PSYBLADE {
-        // PS data/moves.ts:psyblade
-        //   onBasePower(bp, source) {
-        //     if (this.field.isTerrain('electricterrain') && source.isGrounded())
-        //       return this.chainModify(1.5);
-        //   }
-        // 80 → 120 BP under Electric Terrain (user grounded). Type stays
-        // Psychic. Iron Leaves signature. Bulbapedia:
-        // <https://bulbapedia.bulbagarden.net/wiki/Psyblade_(move)>.
-        let boost = matches!(ctx.terrain, crate::terrain::Terrain::Electric)
-            && attacker.is_grounded();
+        // data/moves.ts psyblade onBasePower: x1.5 under Electric Terrain, the user on the
+        // ground or not. <https://bulbapedia.bulbagarden.net/wiki/Psyblade_(move)>
+        let boost = matches!(ctx.terrain, crate::terrain::Terrain::Electric);
         let bp_local = if boost { (m.base_power as u32) * 3 / 2 } else { m.base_power as u32 };
         (m.type_, bp_local)
     } else if move_id == data::move_id::TERRAINPULSE {
