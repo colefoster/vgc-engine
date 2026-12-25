@@ -737,6 +737,9 @@ pub struct Battle {
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
+    /// The mons behind a fainting Neutralizing Gas in the faint queue, one bit each (`side * 2 + slot`).
+    #[serde(skip)]
+    pub(crate) faints_to_come: u8,
     /// A confusion self-hit broke a Disguise: its onUpdate bust waits for
     /// runAction's Update, after that action's faintMessages.
     #[serde(skip)]
@@ -1579,6 +1582,7 @@ impl Battle {
             double_shock_hit: false,
             ps_fling_update_tie: false,
             called_ran: false,
+            faints_to_come: 0,
             called_result: None,
             pending_disguise_bust: None,
             last_success_move: u16::MAX,
