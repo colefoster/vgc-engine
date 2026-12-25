@@ -3079,7 +3079,16 @@ impl Battle {
         }
         self.p_loop_end();
         if self.receiver_possible != Some(false) {
+            // Soul-Heart's ties are shuffled between the hit's Update and the closing one.
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_ranked(crate::ps_rng::phase::LOOP_UPDATE, 7);
+            }
             self.faint_events();
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_phase(None);
+            }
         }
     }
 
@@ -18247,7 +18256,9 @@ impl Battle {
         let (side, slot) = (action.side, action.actor_slot);
         let Some(user) = self.side(side).active_mon(slot as usize) else { return };
         // The move made is the one Encore swapped in (runMove's OverrideAction).
-        let made = if self.encore_swapped != u16::MAX { user.last_move_id } else { user.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX) };
+        // A called Petal Dance's last turn has given the slot back: runMove still made the dance (pokemon.lastMove).
+        let handed_back = self.last_move_any != u16::MAX && user.last_move_id == self.last_move_any;
+        let made = if self.encore_swapped != u16::MAX || handed_back { user.last_move_id } else { user.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX) };
         let move_id = made;
         // Mimic's slot already holds the move it took: Mimic was the one used.
         if move_id == u16::MAX || self.last_move_any == data::move_id::MIMIC {
@@ -29076,6 +29087,9 @@ impl Battle {
         source_slot: u8,
     ) {
         self.ps_set_status_order = ([0; 6], 0);
+        // Whose Uproar the sorted event reaches first (sleep only).
+        #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+        let mut first_uproar = None;
         // setStatus's runStatusImmunity: the Immunity event sorts once the
         // type chart lets the status through (Corrosion's poison skips it;
         // sim/pokemon.ts setStatus, reached before SetStatus's Uproar).
@@ -29103,6 +29117,9 @@ impl Battle {
                 let order = self.ps_event_order(crate::ps_events::PsEvent::SetStatus, (side, slot), src, "shuffle");
                 let mut rec = ([0u8; 6], 0u8);
                 for h in order.iter() {
+                    if h.kind == crate::ps_events::PsHandlerKind::Volatile && matches!(h.prefix, crate::ps_events::PsPrefix::Any) && first_uproar.is_none() {
+                        first_uproar = Some((h.side, h.slot));
+                    }
                     if h.kind == crate::ps_events::PsHandlerKind::Ability && h.side == side && (rec.1 as usize) < rec.0.len() {
                         let ally = matches!(h.prefix, crate::ps_events::PsPrefix::Ally) as u8;
                         rec.0[rec.1 as usize] = ally << 4 | h.slot;
@@ -29134,7 +29151,7 @@ impl Battle {
                     t[..n as usize].contains(&4) || m.added_type == 4
                 });
             if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
-                let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
+                let msg = if first_uproar.or_else(|| self.first_uproar(side)) == Some((side, slot)) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
             }
@@ -30126,7 +30143,17 @@ impl Battle {
             // The hit's eachEvent('Update'), as after any hit: the target eats the HP
             // Berry the damage brought into range right here, not after `|upkeep|`
             // (data/mods/champions/scripts.ts hitStepMoveHitLoop; data/items.ts oranberry).
-            let (order, k) = self.actives_by_speed();
+            #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+            let (mut order, mut k) = self.actives_by_speed();
+            // Its sort comes ahead of what a Starf or Figy Berry draws (sim/battle.ts eachEvent).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && self.drawing_berry_held() {
+                let saved = self.ps_action_live;
+                self.ps_action_live = self.live_mask() | 1 << (tside as u8 * 2 + tslot.min(1));
+                (order, k) = self.ps_hit_update();
+                self.ps_action_live = saved;
+                self.ps_update_drawn = true;
+            }
             for &(s, sl) in &order[..k] {
                 let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
@@ -30658,6 +30685,8 @@ impl Battle {
                 #[cfg(feature = "ps-rng")]
                 let live = self.live_mask();
                 self.resolve_future_hit(tside, tslot as u8, entry);
+                #[cfg(feature = "ps-rng")]
+                let drawn = std::mem::take(&mut self.ps_update_drawn);
                 // The hit runs the whole hit loop, with its two Updates (sim/battle.ts
                 // onEnd of futuremove -> trySpreadMoveHit; data/mods/champions/scripts.ts).
                 // A hit its Substitute took counts too (the probe sees the doll's HP).
@@ -30665,7 +30694,9 @@ impl Battle {
                 if self.rng.is_ps() && probe(self) != before {
                     let saved = self.ps_action_live;
                     self.ps_action_live = live;
-                    self.ps_hit_update();
+                    if !drawn {
+                        self.ps_hit_update();
+                    }
                     // The loop's faintMessages took the target; a user its Life Orb
                     // took down is not `fainted` until the handler is through.
                     if probe(self).0 == 0 {
@@ -33034,6 +33065,19 @@ impl Battle {
         }
         let infiltrates = self.side(side).active_mon(user_slot as usize).is_some_and(|u| u.effective_ability_id() == a::INFILTRATOR);
         (!bell && m.substitute_hp() > 0 && !infiltrates).then_some(u16::MAX)
+    }
+
+    /// The making-an-uproar mon whose onAnySetStatus stops a sleep on `side`: the fastest, and it
+    /// adds `[msg]` when it is the target itself (data/moves.ts uproar). A tie keeps the event's order.
+    fn first_uproar(&self, side: SideRef) -> Option<(SideRef, u8)> {
+        let n = self.format().active_count() as u8;
+        [side, side.opposing()]
+            .into_iter()
+            .flat_map(|sd| (0..n).map(move |sl| (sd, sl)))
+            .filter(|&(sd, sl)| {
+                self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
+            })
+            .min_by_key(|&(sd, sl)| std::cmp::Reverse(self.handler_speed(sd, sl)))
     }
 
     /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
@@ -37948,7 +37992,7 @@ impl Battle {
                     return;
                 }
                 if any_uproar {
-                    let msg = if uproar(self, actor_side, actor_slot) { "|[msg]" } else { "" };
+                    let msg = if self.first_uproar(actor_side) == Some((actor_side, actor_slot)) { "|[msg]" } else { "" };
                     pmon!(self, "-fail", actor_side, actor_slot, "|slp|[from] Uproar{msg}");
                     return;
                 }
