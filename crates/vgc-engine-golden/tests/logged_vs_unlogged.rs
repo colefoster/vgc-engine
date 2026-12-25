@@ -127,3 +127,39 @@ fn a_tied_attract_end_beside_a_starf_berry_draws_once() {
         assert_eq!(serde_json::to_value(&plain).unwrap(), serde_json::to_value(&logged).unwrap(), "seed {seed}");
     }
 }
+
+/// A rise heard before the last foe fell to a Rocky Helmet is not copied any more, log or not
+/// (sim/battle.ts boost: `!target.side.foePokemonLeft()`).
+#[cfg(feature = "ps-rng")]
+#[test]
+fn no_copied_rise_after_the_last_foe_fell() {
+    use vgc_engine_core::TeamBuilder;
+    for (ability, item) in [("opportunist", "leftovers"), ("immunity", "mirrorherb")] {
+        let p1 = format!(r#"[
+            {{"species":"blissey","level":100,"gender":"F","ability":"serenegrace","nature":"hardy","item":"rockyhelmet","moves":["splash"]}},
+            {{"species":"snorlax","level":100,"gender":"M","ability":"{ability}","nature":"hardy","item":"{item}","moves":["splash"]}}
+        ]"#);
+        let p2 = r#"[
+            {"species":"lucario","level":100,"gender":"M","ability":"innerfocus","nature":"hardy","moves":["poweruppunch","splash"]},
+            {"species":"crobat","level":100,"gender":"M","ability":"infiltrator","nature":"hardy","moves":["memento","splash"]}
+        ]"#;
+        let mv = |actor_slot, target| Choice::Move { actor_slot, move_slot: 0, target };
+        let hit = Some(vgc_engine_core::Target { side: SideRef::P1, slot: 0 });
+        let (a, b) = (TeamBuilder::from_json(&p1).unwrap(), TeamBuilder::from_json(p2).unwrap());
+        let cfg = BattleConfig { format: Format::Doubles, seed: 1 };
+        let dice = || Rng::ps("1,2,3,4").unwrap();
+        let id = "gen9doublescustomgame";
+        let mut plain = Battle::with_rng(cfg.clone(), dice(), a.clone(), b.clone());
+        plain.set_format_id(id);
+        let opts = ProtocolOptions { timestamp: Some(0), ..ProtocolOptions::default() };
+        let mut logged = Battle::with_protocol(cfg, dice(), a, b, &opts, id, None);
+        for battle in [&mut plain, &mut logged] {
+            battle.p2.team[0].current_hp = 1;
+            battle.step(&[mv(0, None), mv(1, None)], &[mv(0, hit), mv(1, hit)]);
+        }
+        let log = logged.protocol_view(ProtocolView::Omniscient).unwrap_or_default().join("\n");
+        assert!(log.contains("|-boost|p2a: Lucario|atk|1") && log.contains("|win|"), "{log}");
+        assert_eq!(plain.p1.team[1].boosts, [0; 7], "{ability} {item}");
+        assert_eq!(serde_json::to_value(&plain).unwrap(), serde_json::to_value(&logged).unwrap(), "{ability} {item}");
+    }
+}

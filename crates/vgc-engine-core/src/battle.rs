@@ -4594,7 +4594,7 @@ impl Battle {
         }
         let (mut eff, mut n) = heard.in_order();
         // boost() does nothing for a mon whose foes are all gone (sim/battle.ts boost).
-        let ended = self.protocol.log().is_some_and(|l| l.ended);
+        let ended = crate::ability::foes_all_down(self, side);
         if ended {
             n = 0;
         }
