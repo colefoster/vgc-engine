@@ -20620,6 +20620,9 @@ self.trigger_emergency_exits();
     /// 1 (Rough Skin, Iron Barbs, Aftermath, Innards Out), 2 (Rocky Helmet), else 3.
     fn dh_pending_min_order(&self) -> u8 {
         let mut min = 3u8;
+        if self.spread_unhit == 0 {
+            return min;
+        }
         // Every target's damage and drain come before any DamagingHit: a Rowap Berry
         // the first hit set off waits for the later drains (sim/battle.ts spreadDamage).
         // So does the Intimidate a Wandering Spirit gets: a mon at 0 HP takes no drop.
