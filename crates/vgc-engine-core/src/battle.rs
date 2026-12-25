@@ -11286,8 +11286,29 @@ impl Battle {
         // the runSwitch action's getActionSpeed, a second getStat('spe').
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !self.dragging {
+            // The leaver's Cloud Nine is gone by then, and a Neutralizing Gas on the field already
+            // holds the newcomer's ability (sim/field.ts suppressingWeather, sim/pokemon.ts
+            // ignoringAbility). The engine marks both further down.
+            let now = self.recompute_effective_weather();
+            let weather = std::mem::replace(&mut self.cached_weather, now);
+            let gassed = self.side(side).active_mon(actor_slot as usize).is_some_and(|m| {
+                !m.ability_suppressed && !crate::ability::is_unsuppressable_ability(current_ability(m)) && crate::ability::gas_suppresses(self, m, None)
+            });
+            let mark = |b: &mut Self, on: bool| {
+                if let Some(m) = b.side_mut(side).active_mon_mut(actor_slot as usize) {
+                    m.ability_suppressed = on;
+                    m.sync_ability();
+                }
+            };
+            if gassed {
+                mark(self, true);
+            }
             self.ps_update_speed(side, actor_slot as usize);
             self.ps_get_stat_ties(side, actor_slot, crate::ps_events::PsEvent::ModifySpe);
+            if gassed {
+                mark(self, false);
+            }
+            self.cached_weather = weather;
         }
         // Apply switch-in hazards. PS runs hazards BEFORE ability triggers
         // (which fire in `apply_switches` / caller after this returns).

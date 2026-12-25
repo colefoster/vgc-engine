@@ -524,7 +524,7 @@ fn is_untraceable_ability(ability_id: u16) -> bool {
 /// on the list — a holder never suppresses its own ability, nor a second
 /// NG holder's. Bulbapedia:
 /// <https://bulbapedia.bulbagarden.net/wiki/Neutralizing_Gas_(Ability)>.
-fn is_unsuppressable_ability(ability_id: u16) -> bool {
+pub(crate) fn is_unsuppressable_ability(ability_id: u16) -> bool {
     matches!(
         ability_id,
         data::ability_id::ASONEGLASTRIER
