@@ -21272,6 +21272,14 @@ impl Battle {
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
                     continue;
                 }
+                // An Illusion ends in DamagingHit, which a target still to be hit holds back here:
+                // the Berry waits for that one's pass, and has the holder's own name.
+                if self.spread_unhit != 0
+                    && self.dh_deferred.iter().flatten().any(|e| (e.0, e.1) == (s, sl))
+                    && self.side(s).active_mon(sl as usize).is_some_and(|m| m.illusion != 255)
+                {
+                    continue;
+                }
                 // The ability's onUpdate precedes the item's: a Berry sees the bust's chip.
                 if disguised && !busted && (s, sl) == (ctx.tside, ctx.tslot) {
                     self.disguise_bust(ctx);
