@@ -243,7 +243,12 @@ impl BattleStream {
         if name.is_empty() {
             name = format!("Player {}", k + 1);
         }
-        self.input.push(format!(">player {slot} {}", o.stringify()));
+        // A team given as a list is logged packed, as the battle has it by then.
+        let mut logged = o.clone();
+        if matches!(o.get("team"), Some(Json::Arr(_))) {
+            logged.set("team", Json::Str(ps_teams::pack(&sets)));
+        }
+        self.input.push(format!(">player {slot} {}", logged.stringify()));
         self.early.push(format!("|player|{slot}|{name}|{}|{}", text("avatar"), text("rating")));
         self.players[k] = Some(Player { name, avatar: text("avatar"), sets });
         if self.players.iter().all(Option::is_some) {
