@@ -226,11 +226,10 @@ impl BattleStream {
         let old = self.dex.is_some_and(|(d, _)| d.gen_ <= 2);
         for s in &mut sets {
             ps_teams::normalize_set(s)?;
-            // DVs are even IVs, in the set itself, which the records show.
-            for stat in ["hp", "atk", "def", "spa", "spd", "spe"] {
-                if let Some(ivs) = s.get_mut("ivs").filter(|_| old) {
-                    let iv = ivs.get(stat).and_then(Json::as_f64).unwrap_or(31.0);
-                    ivs.set(stat, Json::Num((iv as i32 & 30) as f64));
+            // DVs are even IVs, in the set itself, which the records show, whatever its keys are.
+            if let Some(Json::Obj(ivs)) = s.get_mut("ivs").filter(|_| old) {
+                for (_, iv) in ivs {
+                    *iv = Json::Num((iv.as_f64().unwrap_or(0.0) as i32 & 30) as f64);
                 }
             }
         }
