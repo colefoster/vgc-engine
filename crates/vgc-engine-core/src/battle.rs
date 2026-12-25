@@ -25911,16 +25911,19 @@ self.trigger_emergency_exits();
         // addVolatile's TryAddVolatile sort, before the vetoes below.
         #[cfg(feature = "ps-rng")]
         self.ps_try_add_volatile_ties((ts, tslot), (us, uslot));
+        // Own Tempo's TryAddVolatile answers first, silently, unless its holder's Speed is
+        // negative (Champions' Trick Room): the terrain's and Safeguard's handlers have
+        // none. Its line is its onHit's, whoever refused (data/abilities.ts owntempo).
+        let field_first = self.champions && self.trick_room_turns > 0;
+        if misty && (!tempo || field_first) {
+            pmon!(self, "-activate", ts, tslot, "|move: Misty Terrain");
+        } else if guarded && (!tempo || field_first) {
+            pmon!(self, "-activate", ts, tslot, "|move: Safeguard");
+        }
         if tempo {
             pmon!(self, "-immune", ts, tslot, "|confusion|[from] ability: Own Tempo");
-            return SpreadHit::Null;
         }
-        if misty {
-            pmon!(self, "-activate", ts, tslot, "|move: Misty Terrain");
-            return SpreadHit::Null;
-        }
-        if guarded {
-            pmon!(self, "-activate", ts, tslot, "|move: Safeguard");
+        if tempo || misty || guarded {
             return SpreadHit::Null;
         }
         let dur = 2 + self.rng.range(4);
