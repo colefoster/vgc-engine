@@ -1277,6 +1277,9 @@ pub struct Pokemon {
     /// hashed: it is always reset before it can matter again.
     #[serde(default)]
     pub used_item_this_turn: bool,
+    /// The gem volatile (data/conditions.ts gem): every hit of the user's this turn has the boost.
+    #[serde(default)]
+    pub gem_lit: bool,
     /// PS `pokemon.ateBerry` (sim/pokemon.ts eatItem), for Belch. Survives switching.
     #[serde(default)]
     pub ate_berry: bool,
@@ -1537,6 +1540,7 @@ impl Pokemon {
             metronome_move: u16::MAX,
             supreme_overlord_fallen: u8::MAX,
             used_item_this_turn: false,
+            gem_lit: false,
             ate_berry: false,
             ssa_contact: false,
             pledge_type: 0,

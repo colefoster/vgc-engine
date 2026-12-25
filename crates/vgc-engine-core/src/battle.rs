@@ -8637,6 +8637,7 @@ impl Battle {
         if self.turn != 0 {
             for m in self.p1.team.iter_mut().chain(self.p2.team.iter_mut()) {
                 m.used_item_this_turn = false;
+                m.gem_lit = false;
                 m.hurt_this_turn = false;
                 // Also statsRaised / LoweredThisTurn: a faint replacement's
                 // switch-in boost (Download) is cleared before the next turn.
@@ -11179,6 +11180,7 @@ impl Battle {
             incoming.metronome_move = if magic_room_active && incoming.item_id == data::item_id::METRONOME { crate::pokemon::METRONOME_GONE } else { u16::MAX };
             incoming.supreme_overlord_fallen = u8::MAX; // re-latched by its onStart
             incoming.used_item_this_turn = false;
+            incoming.gem_lit = false;
             incoming.move_this_turn_result = crate::pokemon::MoveResult::None;
             incoming.move_last_turn_result = crate::pokemon::MoveResult::None;
             incoming.moves_used = 0;
@@ -17806,6 +17808,7 @@ impl Battle {
                 && a.effective_ability_id() != data::ability_id::KLUTZ;
             if holds {
                 a.consume_item();
+                a.gem_lit = true;
             }
             holds
         });
@@ -29400,6 +29403,7 @@ impl Battle {
         let mut src_mon = self.side(src_side).team[src_idx].clone();
         let src_active = self.side(src_side).active.iter().any(|&a| a as usize == src_idx) && src_mon.is_alive();
         if !src_active {
+            src_mon.gem_lit = false;
             src_mon.boosts = Default::default();
             // The first of two that land in one residual can take down the second's caster:
             // Transform is over by then (sim/battle.ts faintMessages, sim/pokemon.ts clearVolatile).
