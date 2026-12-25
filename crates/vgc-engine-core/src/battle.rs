@@ -5978,12 +5978,12 @@ impl Battle {
                         return StepProgress::ChanceYield { pending, key, space };
                     }
                     self.p_action_end();
-                    self.attract_update();
+                    self.undragged_attract_update();
                     // runAction's faintMessages (sim/battle.ts:2835), before its Update.
                     self.faint_forme_cleanup();
                     // ...and that Update ends an Attract whose source the faintMessages just took
                     // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
-                    self.attract_update();
+                    self.undragged_attract_update();
                     self.run_pending_drags();
                     self.trigger_emergency_exits(order.get(idx).map(|a| (a.side, a.actor_slot)));
                     // runAction's Update comes before a switch request
@@ -6030,11 +6030,11 @@ impl Battle {
                     self.action_update_berries();
                 }
                 self.finalize_move_resolution(&mut order, idx, &mut pending_kind);
-        self.attract_update();
+        self.undragged_attract_update();
                 self.faint_forme_cleanup();
                 // ...and that Update ends an Attract whose source the faintMessages just took
                 // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
-                self.attract_update();
+                self.undragged_attract_update();
                 self.run_pending_drags();
                 self.trigger_emergency_exits(order.get(idx).map(|a| (a.side, a.actor_slot)));
                 #[cfg(feature = "ps-rng")]
@@ -8889,11 +8889,11 @@ impl Battle {
         }
         self.mold_user = mold_user;
         self.multi_targeted_defenders = 0;
-        self.attract_update();
+        self.undragged_attract_update();
         self.faint_forme_cleanup();
         // ...and that Update ends an Attract whose source the faintMessages just took
         // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
-        self.attract_update();
+        self.undragged_attract_update();
         self.run_pending_drags();
         self.trigger_emergency_exits(order.get(idx).map(|a| (a.side, a.actor_slot)));
         self.ps_post_action_update();
@@ -29059,6 +29059,15 @@ impl Battle {
         self.ability_switch_in(side, slot);
         crate::item::on_switch_in(self, side, slot);
         true
+    }
+
+    /// runAction's Update, unless a drag comes first: an Attract whose source fell to its Life Orb
+    /// behind a Dragon Tail ends after the drag (sim/battle.ts runAction, data/moves.ts attract).
+    #[inline(always)]
+    fn undragged_attract_update(&mut self) {
+        if self.force_switch_flags == [[false; 2]; 2] {
+            self.attract_update();
+        }
     }
 
     /// PS sim/battle.ts:2821-2829: after each action, every active mon with
