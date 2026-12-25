@@ -2987,6 +2987,10 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
+                    // Its faint ends the switchFlag a passed Revival Blessing left.
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.pending_revive_passed()) {
+                        m.set_pending_self_switch(false);
+                    }
                     self.forme_regression(side, slot);
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
@@ -4265,7 +4269,8 @@ impl Battle {
     ///   Teleport, Chilly Reception, Baton Pass): the living bench.
     /// - Revival Blessing: every fainted party member, active slot or bench
     ///   (PS sim/side.ts:958-977); none when nothing has fainted, since the
-    ///   move then fails (data/moves.ts:15121).
+    ///   move then fails (data/moves.ts:15121). Without a living bench also
+    ///   `Choice::Pass`, which revives nobody (sim/side.ts choosePass).
     ///
     /// Reactive switches (Eject Button, Eject Pack, Emergency Exit) can't be
     /// known before the turn; their pick is any living bench mon.
@@ -4293,13 +4298,18 @@ impl Battle {
             return;
         };
         match move_id {
-            data::move_id::REVIVALBLESSING => out.extend(
-                s.team
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, m)| m.fainted)
-                    .map(|(i, _)| Choice::Switch { actor_slot, team_index: i as u8 }),
-            ),
+            data::move_id::REVIVALBLESSING => {
+                out.extend(
+                    s.team
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, m)| m.fainted)
+                        .map(|(i, _)| Choice::Switch { actor_slot, team_index: i as u8 }),
+                );
+                if !out.is_empty() && s.switch_candidates(actor_slot as usize).next().is_none() {
+                    out.push(Choice::Pass { actor_slot });
+                }
+            }
             data::move_id::UTURN
             | data::move_id::VOLTSWITCH
             | data::move_id::FLIPTURN
@@ -8295,6 +8305,12 @@ self.trigger_emergency_exits();
         //     un-applied Switch choice for that slot and run the swap
         //     before end-of-turn residuals. PS analogue:
         //     `Battle.runSelfSwitch` (sim/battle.ts).
+        // A passed Revival Blessing was last asked about after the last move; the
+        // residual ends its slot condition (data/moves.ts revivalblessing, duration 1).
+        let passed = |m: &Pokemon| m.pending_revive_passed();
+        if self.p1.any_active(passed) || self.p2.any_active(passed) {
+            self.drop_passed_revives();
+        }
         self.apply_self_switches(p1_choices, p2_choices);
         self.tera_shifted = 0;
 
@@ -10772,7 +10788,7 @@ self.trigger_emergency_exits();
         let n_sw = self.format().active_count();
         let fastest = |b: &Self, side: SideRef| {
             (0..n_sw)
-                .filter_map(|s| b.side(side).active_mon(s).filter(|m| m.pending_self_switch()).map(|m| {
+                .filter_map(|s| b.side(side).active_mon(s).filter(|m| m.pending_self_switch() && !m.pending_revive_passed()).map(|m| {
                     let spe = crate::order::effective_speed(m, b.side(side).conditions.speed_mods(), b.effective_weather(), b.terrain) as i32;
                     if b.trick_room_turns > 0 { -spe } else { spe }
                 }))
@@ -10842,6 +10858,7 @@ self.trigger_emergency_exits();
             // slot can take several picks in one turn (U-turn, then an Eject
             // Button on the mon that came in), so up to 8, one bit each in
             // `mid_turn_picks_used`. Each entry is popped at most once.
+            const PASSED: u8 = u8::MAX;
             let mut deferred: [(u8, u8); 8] = [(0, 0); 8];
             let used = self.mid_turn_picks_used[side as usize];
             let mut consumed: [bool; 8] = std::array::from_fn(|i| used & (1 << i) != 0);
@@ -10869,7 +10886,13 @@ self.trigger_emergency_exits();
                             moved_slot[actor_slot as usize] = true;
                         }
                     }
-                    Choice::Pass { .. } => {}
+                    // `pass` to a Revival Blessing's request.
+                    Choice::Pass { actor_slot } => {
+                        if (actor_slot as usize) < 2 && moved_slot[actor_slot as usize] && n_deferred < deferred.len() {
+                            deferred[n_deferred] = (actor_slot, PASSED);
+                            n_deferred += 1;
+                        }
+                    }
                 }
             }
             let n = self.format().active_count() as u8;
@@ -10916,6 +10939,7 @@ self.trigger_emergency_exits();
                     .side(side)
                     .active_mon(slot as usize)
                     .is_some_and(|m| m.pending_switch_revives());
+                let passed = revives && self.side(side).active_mon(slot as usize).is_some_and(|m| m.pending_revive_passed());
                 // Clear the flag regardless — even if no replacement is
                 // available, the move doesn't re-fire next turn.
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -10941,12 +10965,16 @@ self.trigger_emergency_exits();
                 // slot and pop it. If none is queued, a self-switch silently
                 // fails; a forced one (Eject Button) takes the first bench mon.
                 let Some(pos) = (0..n_deferred)
-                    .find(|&i| !consumed[i] && deferred[i].0 == slot)
+                    .find(|&i| !consumed[i] && deferred[i].0 == slot && (revives || deferred[i].1 != PASSED))
                 else {
                     if forced {
                         self.force_switch_auto(side, slot);
                     }
-                    if revives {
+                    if passed {
+                        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                            m.set_pending_revive_passed();
+                        }
+                    } else if revives {
                         self.revive_party_member(side, None);
                     }
                     continue;
@@ -10961,6 +10989,15 @@ self.trigger_emergency_exits();
                     self.ps_update_speed_all();
                 }
                 let team_index = deferred[pos].1;
+                if team_index == PASSED {
+                    // choosePass leaves switchFlag and the slot condition, so nobody is
+                    // revived and the next action's end asks again (sim/side.ts choosePass).
+                    let ask_again = self.decision_phases;
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|_| ask_again) {
+                        m.set_pending_revive_passed();
+                    }
+                    continue;
+                }
                 if revives {
                     #[cfg(feature = "ps-rng")]
                     let benched = !self.side(side).active[..self.format().active_count()].contains(&team_index);
@@ -25267,6 +25304,18 @@ self.trigger_emergency_exits();
             }
         }
         None
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn drop_passed_revives(&mut self) {
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count() {
+                if let Some(m) = self.side_mut(side).active_mon_mut(slot).filter(|m| m.pending_revive_passed()) {
+                    m.set_pending_self_switch(false);
+                }
+            }
+        }
     }
 
     /// Revival Blessing's revive (PS sim/battle.ts:2781-2797): the picked

@@ -582,7 +582,7 @@ fn with_picks(battle: &Battle, side: SideRef, joint: Vec<Choice>) -> Vec<Vec<Cho
         out = out
             .iter()
             .flat_map(|j| {
-                own.iter().filter(|p| !j.iter().any(|c| target(c) == target(p))).map(|&p| {
+                own.iter().filter(|p| target(p).is_none() || !j.iter().any(|c| target(c) == target(p))).map(|&p| {
                     let mut j = j.clone();
                     j.push(p);
                     j
@@ -590,7 +590,8 @@ fn with_picks(battle: &Battle, side: SideRef, joint: Vec<Choice>) -> Vec<Vec<Cho
             })
             .collect();
     }
-    if !out.is_empty() {
+    let wanted = picks.iter().filter(|p| !p.is_empty()).count();
+    if out.iter().any(|j| j[joint.len()..].iter().filter(|c| target(c).is_some()).count() == wanted) {
         return out;
     }
     // The slots want the same last mon. A partner that has left by then is on
@@ -604,7 +605,10 @@ fn with_picks(battle: &Battle, side: SideRef, joint: Vec<Choice>) -> Vec<Vec<Cho
     match (picks[0].first(), picks[1].first()) {
         (Some(&a), Some(&b)) => {
             let revives = target(&a).is_some_and(|t| !s.team[t as usize].is_alive());
-            if revives { vec![with(&[Some(a), Some(b)])] } else { vec![with(&[Some(a), leaver(0)]), with(&[leaver(1), Some(b)])] }
+            if revives {
+                out.push(with(&[Some(a), Some(b)]));
+                out
+            } else { vec![with(&[Some(a), leaver(0)]), with(&[leaver(1), Some(b)])] }
         }
         (Some(_), None) => vec![with(&[leaver(1)])],
         _ => vec![with(&[leaver(0)])],
@@ -1205,7 +1209,7 @@ mod tests {
         }
         let mv = Choice::Move { actor_slot: 0, move_slot: 0, target: None };
         let sw = |team_index| Choice::Switch { actor_slot: 0, team_index };
-        assert_eq!(joint_actions(&b, SideRef::P1), vec![vec![mv, sw(1)], vec![mv, sw(2)]]);
+        assert_eq!(joint_actions(&b, SideRef::P1), vec![vec![mv, sw(1)], vec![mv, sw(2)], vec![mv, Choice::Pass { actor_slot: 0 }]]);
     }
 
     #[test]

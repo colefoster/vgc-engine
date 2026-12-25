@@ -16,7 +16,8 @@ const MAX_PICKS: usize = 8;
 impl Battle {
     /// Whether `choices` has the shape of one side's turn: at most one action per
     /// active slot, on slots, moves and team members that exist. Any later entry
-    /// for a slot must be a switch, the mid-turn pick `mid_turn_picks` describes.
+    /// for a slot must be a mid-turn pick as `mid_turn_picks` describes: a switch, or a pass
+    /// after Revival Blessing.
     /// A slot may be left out, and an action can still be illegal.
     pub fn check_choices(&self, side: SideRef, choices: &[Choice]) -> Result<(), String> {
         let n = self.format().active_count();
@@ -29,7 +30,8 @@ impl Battle {
                 return Err(format!("no active slot {slot}: this format has {n}"));
             }
             if std::mem::replace(&mut acted[slot], true) {
-                if !matches!(c, Choice::Switch { .. }) {
+                let passes = matches!(c, Choice::Pass { .. }) && self.asks_for_a_revive(side, choices, slot);
+                if !passes && !matches!(c, Choice::Switch { .. }) {
                     return Err(format!("more than one action for slot {slot}"));
                 }
                 picks += 1;
@@ -63,6 +65,19 @@ impl Battle {
         Ok(())
     }
 
+    /// Whether `slot`'s own action is Revival Blessing, whose pick may be passed.
+    fn asks_for_a_revive(&self, side: SideRef, choices: &[Choice], slot: usize) -> bool {
+        match choices.iter().find(|c| c.actor_slot() as usize == slot) {
+            Some(
+                Choice::Move { move_slot, .. } | Choice::Terastallize { move_slot, .. } | Choice::MegaEvolve { move_slot, .. },
+            ) => self
+                .side(side)
+                .active_mon(slot)
+                .is_some_and(|m| m.moves.get(*move_slot as usize) == Some(&crate::data::move_id::REVIVALBLESSING)),
+            _ => false,
+        }
+    }
+
     /// [`Battle::check_choices`], and every action must be one `legal_choices`
     /// offers, for every slot that has something to choose; the two slots can't
     /// switch to the same mon, Terastallize or Mega Evolve together. A mid-turn
@@ -79,7 +94,12 @@ impl Battle {
                 actions[slot] = Some(c);
                 continue;
             };
-            let Choice::Switch { team_index, .. } = c else { continue };
+            let Choice::Switch { team_index, .. } = c else {
+                if !self.mid_turn_picks(side, first).contains(&c) {
+                    return Err(format!("slot {slot} can't pass during the turn"));
+                }
+                continue;
+            };
             let benched = s.team[team_index as usize].is_alive() && !s.active[..n].contains(&team_index);
             // A partner that switches or pivots away is on the bench by then.
             let partner_left = n == 2

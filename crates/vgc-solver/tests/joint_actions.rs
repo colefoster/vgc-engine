@@ -107,7 +107,8 @@ fn two_ways_out_with_one_on_the_bench() {
     b.p1.team[2].current_hp = 0;
     b.p1.team[2].fainted = true;
     let joints = joint_actions(&b, SideRef::P1);
-    assert!(joints.iter().any(|j| is_move(j, 0) && is_move(j, 1)), "{joints:?}");
+    assert!(joints.iter().any(|j| is_move(j, 0) && is_move(j, 1) && j[2..] == [sw(0, 2), sw(1, 2)]), "{joints:?}");
+    assert!(joints.iter().any(|j| is_move(j, 0) && j[2..].contains(&Choice::Pass { actor_slot: 0 })), "no living bench: the pick may be passed");
     for j in &joints {
         b.check_choices_strict(SideRef::P1, j).unwrap();
     }

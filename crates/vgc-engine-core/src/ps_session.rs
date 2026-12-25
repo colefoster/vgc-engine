@@ -503,7 +503,13 @@ impl PsSession {
             SyncKind::MidTurn(_) => {
                 for k in 0..2 {
                     if let Some(Answer::Choices(c)) = &answers[k] {
-                        self.mid[k].extend(c.iter().copied().filter(|c| matches!(c, Choice::Switch { .. })));
+                        // A `pass` answers a Revival Blessing; elsewhere it fills a slot.
+                        let reviving = &self.reqs[k].reviving;
+                        self.mid[k].extend(c.iter().copied().filter(|c| match c {
+                            Choice::Switch { .. } => true,
+                            Choice::Pass { actor_slot } => reviving.get(*actor_slot as usize) == Some(&true),
+                            _ => false,
+                        }));
                     }
                 }
                 self.mid_answered += 1;

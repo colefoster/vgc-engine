@@ -2250,10 +2250,27 @@ impl Pokemon {
     }
 
     /// True when the pending pick is a Revival Blessing
-    /// ([`Pokemon::set_pending_revive`]).
+    /// ([`Pokemon::set_pending_revive`]), passed or not.
     #[inline]
     pub fn pending_switch_revives(&self) -> bool {
-        self.volatiles.get(VolatileKind::PendingSelfSwitch).is_some_and(|v| v.payload == 3)
+        self.volatiles.get(VolatileKind::PendingSelfSwitch).is_some_and(|v| v.payload == 3 || v.payload == 5)
+    }
+
+    /// A Revival Blessing pick answered with `pass` (payload 5): PS asks again
+    /// after each later action of the turn.
+    pub(crate) fn set_pending_revive_passed(&mut self) {
+        self.volatiles.remove(VolatileKind::PendingSelfSwitch);
+        self.volatiles.add(Volatile {
+            kind: VolatileKind::PendingSelfSwitch,
+            turns_remaining: 0,
+            payload: 5,
+        });
+    }
+
+    /// See [`Pokemon::set_pending_revive_passed`].
+    #[inline]
+    pub(crate) fn pending_revive_passed(&self) -> bool {
+        self.volatiles.get(VolatileKind::PendingSelfSwitch).is_some_and(|v| v.payload == 5)
     }
 
     /// Mark a Shed Tail switch (payload 4): the player picks the
