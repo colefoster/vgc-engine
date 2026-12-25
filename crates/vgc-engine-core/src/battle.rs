@@ -6682,9 +6682,9 @@ impl Battle {
                     for slot in 0..n_active {
                         let s = self.side(side);
                         let Some(m) = s.active_mon(slot) else { continue };
-                        // KO'd targets earlier in the faint queue are already
-                        // `fainted`; approximated by slot order.
-                        let later = (side as usize, slot) >= (hs as usize, hslot);
+                        // KO'd mons earlier in the faint queue are already `fainted`: the
+                        // user of an Explosion comes first.
+                        let later = (side, slot) == (hs, hslot) || self.faints_after((hs, hslot as u8), (side, slot as u8));
                         let pending = m.current_hp == 0 && self.ps_action_live & bit(side, slot) != 0 && later;
                         let key = if pending {
                             self.ps_speed_cache[side as usize].get(s.active[slot] as usize).copied()
