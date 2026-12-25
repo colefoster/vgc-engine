@@ -17547,6 +17547,7 @@ impl Battle {
             let per_hit_inv = PerHitInvariants {
                 move_id,
                 base_power: m.base_power as u32,
+                bp_override: fickle_override,
                 inputs,
                 beat_up_ctx_opt,
                 beat_up_base_atks,
@@ -23786,7 +23787,9 @@ impl Battle {
                     defender
                 };
                 #[cfg(feature = "ps-rng")]
-                self.ps_later_hit_damage_ties(inv, attacker);
+                self.ps_later_hit_damage_ties(inv, attacker, false);
+                #[cfg(feature = "ps-rng")]
+                self.ps_later_hit_damage_ties(inv, attacker, true);
                 let member_bp = 5 + (inv.beat_up_base_atks[hit_idx as usize] as u32 / 10);
                 // Beat Up multi-hit: per-member damage depends on ally HP and
                 // count varies; KO partition is too entangled. Pass `None`.
@@ -23848,11 +23851,28 @@ impl Battle {
                 let bp_ov = if ramped {
                     Some(inv.base_power * (hit_idx + 1))
                 } else {
-                    None
+                    inv.bp_override
                 };
                 #[cfg(feature = "ps-rng")]
                 if inv.fixed_dmg_snapshot.is_none() {
-                    self.ps_later_hit_damage_ties(inv, attacker);
+                    self.ps_later_hit_damage_ties(inv, attacker, false);
+                }
+                // Parental Bond's second Fickle Beam rolls its onBasePower again, between
+                // that event's sort and the stats' (data/moves.ts ficklebeam).
+                let bp_ov = if inv.move_id == data::move_id::FICKLEBEAM {
+                    let all_out = self.rng.chance_keyed(3, 10);
+                    if all_out && self.plog() {
+                        let (us, usl) = self.after_move_user.map_or((SideRef::P1, 0), |(s, sl, _)| (s, sl));
+                        self.p_attr("[anim] Fickle Beam All Out");
+                        pmon!(self, "-activate", us, usl, "|move: Fickle Beam");
+                    }
+                    all_out.then(|| inv.base_power * 2)
+                } else {
+                    bp_ov
+                };
+                #[cfg(feature = "ps-rng")]
+                if inv.fixed_dmg_snapshot.is_none() {
+                    self.ps_later_hit_damage_ties(inv, attacker, true);
                 }
                 // Multi-hit subsequent hit (hit_idx >= 1): cumulative damage
                 // across hits means a single-hit KO partition doesn't capture
