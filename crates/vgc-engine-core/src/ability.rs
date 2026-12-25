@@ -862,6 +862,12 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Unnerve (onSwitchInPriority 1) runs ahead of the hazards (priority 0):
     // sim/battle.ts fieldEvent's sort, data/abilities.ts unnerve.
     recompute_neutralizing_gas(battle);
+    // Neutralizing Gas (onSwitchInPriority 2) comes ahead of both.
+    let gas = battle.side(side).active_mon(slot as usize)
+        .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS);
+    if gas {
+        neutralizing_gas_start(battle, side, slot);
+    }
     battle.p_pre_announce_once(side, slot);
     // The mon's runSwitch: its held hazard lines come first.
     if let Some(l) = battle.protocol.log_mut() {
@@ -923,6 +929,31 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     }
 }
 
+/// neutralizinggas onSwitchIn (data/abilities.ts): announced ahead of the holder's own
+/// hazards. Each active's Ability Shield blocks it, an Illusion ends, and so do the strong
+/// weathers' abilities (the weather clears unless another unsuppressed holder keeps it).
+/// <https://bulbapedia.bulbagarden.net/wiki/Neutralizing_Gas_(Ability)>
+#[cold]
+#[inline(never)]
+fn neutralizing_gas_start(battle: &mut Battle, side: SideRef, slot: u8) {
+    battle.p_ability_announce(side, slot, data::ability_id::NEUTRALIZINGGAS);
+    let n = battle.format().active_count() as u8;
+    for s in [SideRef::P1, SideRef::P2] {
+        for sl in 0..n {
+            let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
+            if has_ability_shield(m) {
+                pmon!(battle, "-block", s, sl, "|item: Ability Shield");
+                continue;
+            }
+            if m.commanding {
+                continue;
+            }
+            battle.p_illusion_break(s, sl);
+            battle.primal_weather_end(s, sl);
+        }
+    }
+}
+
 /// The ability's `onStart`, which PS also runs when a move hands a mon a
 /// new ability (`Pokemon.setAbility`, sim/pokemon.ts:1943).
 pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
@@ -937,38 +968,8 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
             m.unnerved = true;
         }
     }
-    battle.p_ability_announce(side, slot, ability_id);
-    // neutralizinggas onSwitchIn: each active's Ability Shield blocks it, and
-    // an Illusion ends, with or without a log (data/abilities.ts neutralizinggas).
-    if ability_id == data::ability_id::NEUTRALIZINGGAS {
-        let n = battle.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for sl in 0..n {
-                let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
-                if has_ability_shield(m) {
-                    pmon!(battle, "-block", s, sl, "|item: Ability Shield");
-                    continue;
-                }
-                if m.commanding {
-                    continue;
-                }
-                battle.p_illusion_break(s, sl);
-            }
-        }
-    }
-    // ...and ends the strong weathers' abilities (their End: the weather clears
-    // unless another unsuppressed holder keeps it).
-    if ability_id == data::ability_id::NEUTRALIZINGGAS {
-        let n = battle.format().active_count() as u8;
-        for s in [SideRef::P1, SideRef::P2] {
-            for sl in 0..n {
-                let Some(m) = battle.side(s).active_mon(sl as usize).filter(|m| m.is_alive()) else { continue };
-                if has_ability_shield(m) || m.commanding {
-                    continue;
-                }
-                battle.primal_weather_end(s, sl);
-            }
-        }
+    if ability_id != data::ability_id::NEUTRALIZINGGAS {
+        battle.p_ability_announce(side, slot, ability_id);
     }
     // Supreme Overlord onStart (data/abilities.ts:4731-4737) latches the
     // fallen count; the base-power boost reads it, not the live count.
@@ -1972,6 +1973,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             }
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.item_id = item;
+                m.stale |= crate::endless::ITEM_GAINED;
                 m.sync_item();
                 m.sync_can_mega_evolve();
             }
@@ -2056,6 +2058,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 let last = m.consumed_item;
                 if m.is_alive() && m.item_id == u16::MAX && last != u16::MAX && data::ITEMS[last as usize].is_berry {
                     m.item_id = last;
+                    m.stale |= crate::endless::ITEM_GAINED;
                     m.sync_item();
                     m.consumed_item = u16::MAX;
                     m.sync_can_mega_evolve();
@@ -2273,19 +2276,7 @@ pub(crate) fn magician_steal(
                 a.item_id == u16::MAX && !(a.used_item_this_turn && a.consumed_item == data::item_id::NORMALGEM)
             });
         let held = attacker_itemless && !battle.sticky_hold_blocks(target_side, target_slot, attacker_side, attacker_slot);
-        let stealable = battle
-            .side(target_side)
-            .active_mon(target_slot as usize)
-            .and_then(|t| {
-                if held
-                    && t.item_id != u16::MAX
-                    && !t.holds_own_mega_stone()
-                {
-                    Some(t.item_id)
-                } else {
-                    None
-                }
-            });
+        let stealable = if held { battle.item_for((target_side, target_slot), (attacker_side, attacker_slot)) } else { None };
         if attacker_itemless {
             if let Some(item) = stealable {
                 if let Some(tm) =
@@ -2352,7 +2343,7 @@ pub(crate) fn color_change_to(battle: &mut Battle, target_side: SideRef, target_
     }
     let (types, num) = m.effective_types();
     let has = (0..num as usize).any(|i| types[i] == move_type) || (!m.terastallized && m.added_type == move_type);
-    if has || m.terastallized {
+    if has || !m.can_set_type() {
         return;
     }
     if let Some(m) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
@@ -2709,7 +2700,7 @@ pub(crate) fn on_damaging_hit_parts(
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Thermal_Exchange_(Ability)>.
     // `flags: { breakable: 1 }`: a Mold Breaker attacker suppresses it.
     let mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
-        matches!(a.effective_ability_id(), data::ability_id::MOLDBREAKER | data::ability_id::TERAVOLT | data::ability_id::TURBOBLAZE)
+        a.breaks_mold()
     });
     if target_part
         && target_alive
@@ -2790,7 +2781,7 @@ pub(crate) fn on_damaging_hit_parts(
     // fire (sheerforce sets `move.hasSheerForce` which the damage event
     // suppresses). Tatsugiri signature.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>.
-    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !foes_all_down(battle, target_side) {
+    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !battle.multihit_now && !foes_all_down(battle, target_side) {
         let sheer_force_strip = battle
             .side(attacker_side)
             .active_mon(attacker_slot as usize)
@@ -3374,6 +3365,7 @@ pub(crate) fn on_damaging_hit_parts(
             }
             battle.stamp_ability_order(attacker_side, attacker_slot);
             battle.stamp_ability_order(target_side, target_slot);
+            battle.skill_swap_staleness((attacker_side, attacker_slot), (target_side, target_slot));
             // battle.skillSwap(source = attacker, target = holder)
             // (sim/battle.ts:1325-1332).
             if battle.plog() {
@@ -3481,10 +3473,11 @@ pub(crate) fn on_damaging_hit_parts(
 pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, move_id: u16, a_side: SideRef, a_slot: u8, total: u16) {
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(a_side).active_mon(a_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
-    if sheer_force || !battle.side(ts).active_mon(tsl as usize).is_some_and(|t| t.is_alive() && t.effective_ability_id() == data::ability_id::BERSERK) {
+    if sheer_force {
         return;
     }
-    berserk_check(battle, ts, tsl, total as u32);
+    // Anger Shell waits for the last hit and reads the total too (data/abilities.ts angershell).
+    future_hit_after_move_secondary(battle, ts, tsl, total);
 }
 
 /// A Future Sight / Doom Desire hit's AfterMoveSecondary: futuremove onEnd runs
@@ -3533,6 +3526,10 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
         let saved = battle.p_key_save();
         battle.p_set_hit(255);
         battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
+        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTBUTTON) {
+            // ejectbutton onAfterMoveSecondaryPriority 2 (data/items.ts).
+            battle.p_sub(15);
+        }
         // Berserk self-boost (+1 SpA) on crossing 50%.
         battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
         battle.p_key_restore(saved);
@@ -3599,7 +3596,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
         let (has_symbiosis, partner_item) =
             match battle.side(side).active_mon(partner_slot as usize) {
                 Some(p) if p.is_alive() => (
-                    p.effective_ability_id() == data::ability_id::SYMBIOSIS && !p.holds_own_mega_stone(),
+                    p.effective_ability_id() == data::ability_id::SYMBIOSIS && p.item_for(p).is_some(),
                     p.item_id,
                 ),
                 _ => (false, u16::MAX),
@@ -3618,7 +3615,11 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // symbiosis's singleEvent('TakeItem', myItem, ..., pokemon): the item's
             // onTakeItem against the recipient (a Mega Stone can't go to its own
             // species); the donor keeps it then.
-            if !battle.side(side).active_mon(slot as usize).is_some_and(|r| crate::battle::item_takeable(partner_item, r)) {
+            let accepts = match (battle.side(side).active_mon(slot as usize), battle.side(side).active_mon(partner_slot as usize)) {
+                (Some(r), Some(donor)) => crate::item_take::allows(partner_item, r, donor),
+                _ => false,
+            };
+            if !accepts {
                 if let Some(p) = battle.side_mut(side).active_mon_mut(partner_slot as usize) {
                     p.item_id = partner_item;
                     p.sync_item();

@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "gen6singles-dev-uniform-0",
-  "games": 400,
-  "species": "Poliwhirl, Misdreavus, Unown, Teddiursa, Swablu, Dialga, Sawsbuck",
-  "moves": "Belch, Volt Tackle, Magnetic Flux, Egg Bomb, Fell Stinger, Venom Drench, Sacred Fire, Pay Day, Flower Shield, Rock Wrecker, Icicle Crash, Mat Block, Magma Storm, Grass Pledge, Meteor Mash, Spore, Rolling Kick, Steamroller, Crabhammer, Bonemerang, Bone Rush, Comet Punch, Lovely Kiss, Storm Throw, Conversion, Arm Thrust, Dark Void, Diamond Storm, Mystical Fire, Hyperspace Hole, Precipice Blades, Psycho Boost, Sketch, Gear Grind, Geomancy, Luster Purge, Oblivion Wing, Searing Shot, Techno Blast, V-create, Aeroblast, Aromatic Mist, Blue Flare, Crush Grip, Defend Order, Doom Desire, Fairy Lock, Fiery Dance, Freeze Shock, Fusion Bolt, Fusion Flare, Glaciate, Horn Leech, Night Daze, Noble Roar, Origin Pulse, Spiky Shield, Steam Eruption, Topsy-Turvy, Triple Kick, Chatter",
-  "abilities": "Magma Armor, Wonder Skin, Illuminate, Flower Gift, Multitype, Telepathy, Hyper Cutter, Steadfast, Pickup, Pickpocket, Battle Armor, Immunity, Magic Bounce, Plus, Honey Gather, Stall, Heavy Metal, Minus, Toxic Boost, Flare Boost, Bulletproof, Flower Veil, Grass Pelt, Aroma Veil, Tough Claws",
-  "items": "Cornn Berry, Durin Berry, Old Amber, Abomasite, Aerodactylite, Altarianite, Armor Fossil, Blastoisinite, Dome Fossil, Galladite, Gardevoirite, Helix Fossil, Jaw Fossil, Lopunnite, Lucky Punch, Pidgeotite, Pinsirite, Root Fossil, Sablenite, Sharpedonite, Skull Fossil, Tyranitarite, Burn Drive, Deep Sea Scale, Dragon Scale, Dubious Disc, Shock Drive, Babiri Berry, Cheri Berry, Dusk Ball, Friend Ball, Hard Stone, Heal Ball, Lagging Tail, Lustrous Orb, Master Ball, Miracle Seed, Moon Stone, Nest Ball, Net Ball, Premier Ball, Prism Scale, Qualot Berry, Quick Ball, Reaper Cloth, Thunder Stone, Timer Ball, Yache Berry",
-  "formes": "Charizard-Mega-X, Alakazam-Mega, Castform-Sunny, Castform-Rainy, Latias-Mega, Latios-Mega, Audino-Mega, Venusaur-Mega, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Mewtwo-Mega-X, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Kyogre-Primal, Groudon-Primal, Cherrim-Sunshine, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Abomasnow-Mega, Gallade-Mega, Diancie-Mega",
-  "formeAbilities": "Parental Bond, Aerilate, Primordial Sea, Desolate Land"
+  "batch": "gen6singles-final-uniform-0",
+  "games": 20000,
+  "species": "",
+  "moves": "Sketch",
+  "abilities": "",
+  "items": "",
+  "formes": "Latios-Mega, Audino-Mega, Venusaur-Mega, Charizard-Mega-Y, Beedrill-Mega, Pidgeot-Mega, Gengar-Mega, Gyarados-Mega, Mewtwo-Mega-X, Mewtwo-Mega-Y, Scizor-Mega, Heracross-Mega, Sceptile-Mega, Gardevoir-Mega, Mawile-Mega, Aggron-Mega, Manectric-Mega, Sharpedo-Mega, Absol-Mega, Glalie-Mega, Metagross-Mega, Abomasnow-Mega, Diancie-Mega",
+  "formeAbilities": ""
  },
  "mechanics": {
-  "batch": "gen6singles-dev-mechanics-0",
-  "games": 400,
-  "species": "Deerling, Vivillon, Abra, Spiritomb, Golurk, Florges, Carbink",
-  "moves": "Belch, Hold Hands, Volt Tackle, Drill Peck, Magnetic Flux, Barrage, Wood Hammer, Twineedle, Lava Plume, Spike Cannon, Pay Day, Tail Glow, Flower Shield, Water Shuriken, Mat Block, Misty Terrain, Land's Wrath, Poison Gas, Electric Terrain, King's Shield, Trick-or-Treat, Flying Press, Leaf Tornado, Spore, Kinesis, Rolling Kick, Bone Club, Bonemerang, Blaze Kick, Octazooka, Lovely Kiss, Storm Throw, Conversion, Conversion 2, Psystrike, Hold Back, Cotton Guard, Cotton Spore, Dark Void, Diamond Storm, Parabolic Charge, Heal Order, Heart Swap, Heat Crash, Hyperspace Fury, Hyperspace Hole, Needle Arm, Precipice Blades, Seed Flare, Sketch, Crafty Shield, Geomancy, Head Charge, Luster Purge, Milk Drink, Mist Ball, Oblivion Wing, V-create, Aeroblast, Aromatic Mist, Attack Order, Blue Flare, Bolt Strike, Crush Grip, Defend Order, Doom Desire, Dragon Ascent, Fairy Lock, Fiery Dance, Forest's Curse, Freeze Shock, Glaciate, Ice Burn, Night Daze, Noble Roar, Origin Pulse, Spiky Shield, Steam Eruption, Topsy-Turvy, Triple Kick, Chatter",
-  "abilities": "Inner Focus, Harvest, Magma Armor, Wonder Skin, Illuminate, Shell Armor, Multitype, Snow Cloak, Friend Guard, Telepathy, Leaf Guard, Pickup, Limber, Sand Rush, Magic Guard, Battle Armor, Healer, Filter, Immunity, Plus, Honey Gather, Suction Cups, Stall, Heavy Metal, Solid Rock, Toxic Boost, Flare Boost, Heatproof, Bad Dreams, Bulletproof, Cheek Pouch, Flower Veil, Symbiosis, Grass Pelt, Aroma Veil",
-  "items": "Magost Berry, Razz Berry, Altarianite, Ampharosite, Armor Fossil, Beedrillite, Big Nugget, Blue Orb, Charizardite X, Claw Fossil, Garchompite, Gardevoirite, Helix Fossil, Heracronite, Houndoominite, Jaw Fossil, Lopunnite, Lucarionite, Mawilite, Medichamite, Metagrossite, Mind Plate, Plume Fossil, Root Fossil, Sceptilite, Slowbronite, Steelixite, Venusaurite, Deep Sea Scale, Deep Sea Tooth, Dragon Scale, Magmarizer, Protector, Wave Incense, Whipped Dream, Binding Band, Cheri Berry, Colbur Berry, Dawn Stone, Dragon Fang, Float Stone, Grip Claw, Hard Stone, Heal Ball, Heat Rock, Hondew Berry, Luminous Moss, Magnet, Master Ball, Mental Herb, Moon Stone, Net Ball, Occa Berry, Payapa Berry, Poison Barb, Poke Ball, Pomeg Berry, Premier Ball, Prism Scale, Qualot Berry, Repeat Ball, Ring Target, Roseli Berry, Shiny Stone, Smooth Rock, Spell Tag",
-  "formes": "Charizard-Mega-X, Alakazam-Mega, Beedrill-Mega, Mewtwo-Mega-X, Sceptile-Mega, Swampert-Mega, Castform-Snowy, Glalie-Mega, Kyogre-Primal, Rayquaza-Mega, Lopunny-Mega",
-  "formeAbilities": "Primordial Sea, Delta Stream"
+  "batch": "gen6singles-final-mechanics-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "Toxic Boost",
+  "items": "",
+  "formes": "",
+  "formeAbilities": ""
  }
 }

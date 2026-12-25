@@ -38,6 +38,7 @@ debug-harness = ["dep:vgc-engine-golden"]
 
 [dependencies]
 vgc-engine-core = { workspace = true }
+vgc-engine-event = { workspace = true }
 clap = { workspace = true }
 serde_json = { workspace = true }
 # `vgc recon` (real replay -> position) lives in the replay crate.

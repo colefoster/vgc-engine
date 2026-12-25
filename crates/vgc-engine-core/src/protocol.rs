@@ -63,6 +63,14 @@ impl ProtocolView {
     }
 }
 
+/// What a set only changes in how its Pokemon is shown (`pokemon.details`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Look {
+    pub shiny: bool,
+    /// A cosmetic forme: the species the engine plays it as and the name PS shows (`Flabébé-Orange`).
+    pub cosmetic: Option<(u16, String)>,
+}
+
 /// Construction-time settings for a logged battle.
 #[derive(Debug, Clone)]
 pub struct ProtocolOptions {
@@ -72,6 +80,8 @@ pub struct ProtocolOptions {
     /// Per-side nicknames by team index; `None` = PS's default name, the
     /// base species (sim/pokemon.ts:328-332).
     pub nicknames: [Vec<Option<String>>; 2],
+    /// Per-side [`Look`]s by team index; a missing one is plain.
+    pub looks: [Vec<Look>; 2],
     /// Fixed `|t:|` value; `None` = wall-clock seconds (PS
     /// `Math.floor(Date.now() / 1000)`).
     pub timestamp: Option<u64>,
@@ -86,6 +96,7 @@ impl Default for ProtocolOptions {
             mode: ProtocolMode::Ps,
             player_names: ["Player 1".to_string(), "Player 2".to_string()],
             nicknames: [Vec::new(), Vec::new()],
+            looks: [Vec::new(), Vec::new()],
             timestamp: None,
             format_id: None,
         }
@@ -115,6 +126,8 @@ pub struct FormatPreamble {
     /// A `debug` format reports exact HP to everyone (`reportExactHP =
     /// !!format.debug`, sim/battle.ts:227; sim/pokemon.ts:2064).
     pub exact_hp: bool,
+    /// The `|raw|` text that lists custom rules, after the `|rule|` lines (sim/battle.ts:1993).
+    pub custom_rules: Option<&'static str>,
 }
 
 const CHAMPIONS_RULES: &[&str] = &[
@@ -135,6 +148,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: true,
             picked_team_size: 4,
             exact_hp: false,
+            custom_rules: None,
         },
         "gen9championsvgc2026regmb" | "regmb" => FormatPreamble {
             tier: "[Gen 9 Champions] VGC 2026 Reg M-B",
@@ -143,6 +157,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: true,
             picked_team_size: 4,
             exact_hp: false,
+            custom_rules: None,
         },
         "regmd" => format_preamble("gen9championsvgc2026regmd", doubles),
         // "[Gen 9] (Doubles) Custom Game" (config/formats.ts:149-156,
@@ -155,10 +170,12 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: false,
             picked_team_size: 0,
             exact_hp: true,
+            custom_rules: None,
         },
         // Every other gen 9 / Champions format PS knows (ps_formats.json).
-        other if crate::ps_formats::lookup(other).is_some() => {
-            let f = crate::ps_formats::lookup(other).expect("checked");
+        // As written: the custom rules after `@@@` are printed back.
+        _ if crate::ps_formats::lookup(format_id).is_some() => {
+            let f = crate::ps_formats::lookup(format_id).expect("checked");
             FormatPreamble {
                 tier: f.name,
                 rules: f.rules,
@@ -166,6 +183,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
                 open_team_sheets: f.open_team_sheets,
                 picked_team_size: f.picked_team_size,
                 exact_hp: f.debug,
+                custom_rules: f.custom_rules,
             }
         }
         _ => FormatPreamble {
@@ -175,6 +193,7 @@ pub fn format_preamble(format_id: &str, doubles: bool) -> FormatPreamble {
             open_team_sheets: false,
             picked_team_size: 0,
             exact_hp: false,
+            custom_rules: None,
         },
     }
 }
@@ -295,6 +314,8 @@ pub struct ProtocolLog {
     /// `[side][team index]` species shown in `details` (PS
     /// `pokemon.details`, changed only by a permanent forme change).
     pub(crate) details_species: [Vec<u16>; 2],
+    /// How each set looks, by team index.
+    pub(crate) looks: [Vec<Look>; 2],
     pub(crate) player_names: [String; 2],
     pub(crate) timestamp: Option<u64>,
     /// PS `faintQueue`: mons whose HP hit 0, in order, awaiting `|faint|`.
@@ -376,6 +397,8 @@ pub struct ProtocolLog {
     pub(crate) oracle_shuffles: Vec<(u32, u8, u32, u32, u32)>,
     /// The last `|turn|` number printed.
     pub(crate) cur_turn: u32,
+    /// The turn a turn-count clause ended the battle on, whose `|turn|` never came; else 0.
+    pub(crate) clause_turn: u32,
     /// Zero to Hero's `heroMessageDisplayed` per (side, team index) bit.
     pub(crate) hero_shown: u16,
     /// Wish's wisher (team index) per [side][slot], for `[wisher]`.
@@ -389,6 +412,8 @@ pub struct ProtocolLog {
     /// Air Balloons already announced for a switch-in batch, ahead of their
     /// holders' late (`onSwitchInPriority` < 0) abilities.
     pub(crate) balloon_announced: u8,
+    /// The fainted mon (side, team index) whose Faint event is running.
+    pub(crate) faint_event_of: Option<(u8, u8)>,
     /// PS `side.pokemon` order (position -> team index); switches swap.
     pub(crate) pos: [[u8; 6]; 2],
     /// `pickedTeamSize` (team preview's `maxChosenTeamSize`), 0 = none.
@@ -609,6 +634,7 @@ impl ProtocolLog {
             ended: false,
             names: [Vec::new(), Vec::new()],
             details_species: [Vec::new(), Vec::new()],
+            looks: [Vec::new(), Vec::new()],
             player_names: opts.player_names.clone(),
             timestamp: opts.timestamp,
             faint_queue: Vec::new(),
@@ -647,12 +673,14 @@ impl ProtocolLog {
             res_hold_faints: false,
             oracle_shuffles: Vec::new(),
             cur_turn: 0,
+            clause_turn: 0,
             hero_shown: 0,
             wishers: [[255; 2]; 2],
             hold_for: None,
             held: Vec::new(),
             pre_announced: 0,
             balloon_announced: 0,
+            faint_event_of: None,
             pos: [[0, 1, 2, 3, 4, 5]; 2],
             picked_team_size: 0,
             random_pick: None,

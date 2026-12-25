@@ -78,6 +78,11 @@ fn dex_name(t: Table, name: &str) -> Option<String> {
     }
 }
 
+/// Whether `id` is a species, item, ability, move or nature.
+pub(crate) fn is_dex_name(id: &str) -> bool {
+    [Table::Species, Table::Items, Table::Abilities, Table::Moves, Table::Natures].into_iter().any(|t| dex_name(t, id).is_some())
+}
+
 /// `Teams.unpackName` (sim/teams.ts:355-365).
 fn unpack_name(name: &str, t: Table) -> String {
     if name.is_empty() {
@@ -530,6 +535,16 @@ pub fn champions_stat_points(m: &mut TeamMember) {
     let ev = |sp: u8| if sp == 0 { 0 } else { (8 * sp as u16 - 4).min(255) as u8 };
     m.ivs = StatSpread::MAX_IV;
     m.evs = StatSpread { hp: ev(m.evs.hp), atk: ev(m.evs.atk), def: ev(m.evs.def), spa: ev(m.evs.spa), spd: ev(m.evs.spd), spe: ev(m.evs.spe) };
+}
+
+/// How the set looks: shiny, and a cosmetic forme's own name (sim/pokemon.ts:557).
+pub fn look(set: &Json) -> crate::protocol::Look {
+    let species = Some(set.str_of("species")).filter(|s| !s.is_empty()).unwrap_or_else(|| set.str_of("name"));
+    let id = to_id(species);
+    crate::protocol::Look {
+        shiny: set.get("shiny").is_some_and(Json::truthy),
+        cosmetic: crate::data::cosmetic_base(&id).and_then(|base| Some((base, dex_name(Table::Species, &id)?))),
+    }
 }
 
 /// The name PS gives the mon (sim/pokemon.ts:334, `set.name.substr(0, 20)`).

@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "gen6doubles-dev-uniform-0",
-  "games": 400,
-  "species": "Pikachu-Pop-Star, Muk, Honedge",
-  "moves": "Heart Stamp, Hold Hands, Volt Tackle, Magnetic Flux, Egg Bomb, Spider Web, Spike Cannon, Eruption, Sacred Fire, Tail Glow, Flower Shield, Petal Dance, Sludge, Sharpen, Mat Block, Land's Wrath, Teleport, Magma Storm, High Jump Kick, Lunar Dance, Meteor Mash, Submission, Kinesis, Rolling Kick, Bone Club, Bonemerang, Bone Rush, Lovely Kiss, Conversion, Conversion 2, Hold Back, Dark Void, Diamond Storm, Parabolic Charge, Parting Shot, Heal Order, Heart Swap, Heat Crash, Hyperspace Fury, Hyperspace Hole, Precipice Blades, Psycho Boost, Relic Song, Sketch, Crafty Shield, Electrify, Gear Grind, Geomancy, Head Charge, Luster Purge, Milk Drink, Oblivion Wing, Searing Shot, V-create, Aeroblast, Aromatic Mist, Defend Order, Doom Desire, Dragon Ascent, Fiery Dance, Glaciate, Ice Burn, Night Daze, Origin Pulse, Shift Gear, Spiky Shield, Chatter",
-  "abilities": "Run Away, Tangled Feet, Harvest, Magma Armor, Illuminate, Flower Gift, Multitype, Hyper Cutter, Steadfast, Limber, Pickpocket, Solar Power, Damp, Liquid Ooze, Hydration, Battle Armor, Filter, Marvel Scale, Plus, Light Metal, Honey Gather, Suction Cups, Poison Heal, Stall, Heavy Metal, Toxic Boost, Flare Boost, Heatproof, Bulletproof, Flower Veil, Symbiosis, Grass Pelt, Aroma Veil, Sweet Veil",
-  "items": "Durin Berry, Razz Berry, Alakazite, Altarianite, Audinite, Bluk Berry, Cameruptite, Claw Fossil, Cover Fossil, Dome Fossil, Houndoominite, Icicle Plate, Latiasite, Lucarionite, Lucky Punch, Mawilite, Medichamite, Pidgeotite, Plume Fossil, Red Orb, Sablenite, Scizorite, Sharpedonite, Stick, Swampertite, Deep Sea Tooth, Douse Drive, Magmarizer, Quick Powder, Thick Club, Up-Grade, Whipped Dream, Dive Ball, Dusk Ball, Dusk Stone, Grepa Berry, Hondew Berry, Lagging Tail, Luxury Ball, Magnet, Power Herb, Premier Ball, Repeat Ball, Roseli Berry, Smooth Rock, Timer Ball",
-  "formes": "Charizard-Mega-X, Alakazam-Mega, Latias-Mega, Latios-Mega, Audino-Mega, Venusaur-Mega, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Mewtwo-Mega-X, Mewtwo-Mega-Y, Ampharos-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Kyogre-Primal, Groudon-Primal, Rayquaza-Mega, Cherrim-Sunshine, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Abomasnow-Mega, Gallade-Mega, Meloetta-Pirouette, Diancie-Mega",
-  "formeAbilities": "Parental Bond, Aerilate, Primordial Sea, Desolate Land, Delta Stream"
+  "batch": "gen6doubles-final-uniform-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "",
+  "items": "",
+  "formes": "Charizard-Mega-X, Alakazam-Mega, Beedrill-Mega, Slowbro-Mega, Gengar-Mega, Pinsir-Mega, Gyarados-Mega, Ampharos-Mega, Swampert-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Kyogre-Primal, Groudon-Primal, Garchomp-Mega",
+  "formeAbilities": "Aerilate, Primordial Sea, Desolate Land"
  },
  "mechanics": {
-  "batch": "gen6doubles-dev-mechanics-0",
-  "games": 400,
-  "species": "Hoppip, Bagon, Tepig, Scraggy, Amaura",
-  "moves": "Belch, Glare, Heart Stamp, Hold Hands, Volt Tackle, Barrage, Egg Bomb, Wood Hammer, Spider Web, Aura Sphere, Weather Ball, Sacred Fire, Pay Day, Flower Shield, Water Shuriken, Powder, Land's Wrath, Magma Storm, King's Shield, Lunar Dance, Power Whip, Soft-Boiled, Circle Throw, Steamroller, Bone Rush, Conversion 2, Psystrike, Dark Void, Mystical Fire, Parting Shot, Heart Swap, Heat Crash, Hyperspace Fury, Hyperspace Hole, Needle Arm, Psycho Boost, Relic Song, Sketch, Crafty Shield, Head Charge, Milk Drink, Oblivion Wing, V-create, Aeroblast, Aromatic Mist, Attack Order, Blue Flare, Bolt Strike, Crush Grip, Defend Order, Doom Desire, Dragon Ascent, Fairy Lock, Fiery Dance, Forest's Curse, Freeze Shock, Glaciate, Horn Leech, Night Daze, Origin Pulse, Triple Kick, Chatter",
-  "abilities": "Early Bird, Magma Armor, Illuminate, Shell Armor, Flower Gift, Multitype, Ice Body, Steadfast, Unburden, Pickpocket, Sand Rush, Vital Spirit, Skill Link, Healer, Filter, Immunity, Marvel Scale, Light Metal, Honey Gather, Suction Cups, Poison Heal, Stall, Heavy Metal, Toxic Boost, Flare Boost, Cheek Pouch, Symbiosis, Grass Pelt, Aroma Veil, Mega Launcher",
-  "items": "Watmel Berry, Aerodactylite, Aggronite, Alakazite, Beedrillite, Cover Fossil, Diancite, Dome Fossil, Glalitite, Houndoominite, Icicle Plate, Jaw Fossil, Kangaskhanite, Lopunnite, Mewtwonite Y, Pidgeotite, Skull Fossil, Stone Plate, Venusaurite, Burn Drive, Dragon Scale, Dubious Disc, Electirizer, Protector, Sachet, Wave Incense, Chesto Berry, Dusk Stone, Fire Stone, Grip Claw, Kebia Berry, Lagging Tail, Light Clay, Luminous Moss, Luxury Ball, Oval Stone, Pixie Plate, Poison Barb, Pomeg Berry, Pretty Feather, Quick Ball, Sharp Beak, Shiny Stone, Shuca Berry, Snowball, Spell Tag, Tamato Berry, Ultra Ball, Water Stone",
-  "formes": "Alakazam-Mega, Castform-Rainy, Latias-Mega, Audino-Mega, Charizard-Mega-Y, Mewtwo-Mega-X, Mewtwo-Mega-Y, Blaziken-Mega, Sableye-Mega, Manectric-Mega, Castform-Snowy, Rayquaza-Mega, Cherrim-Sunshine, Gallade-Mega, Meloetta-Pirouette",
-  "formeAbilities": "Delta Stream"
+  "batch": "gen6doubles-final-mechanics-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "",
+  "items": "",
+  "formes": "",
+  "formeAbilities": ""
  }
 }

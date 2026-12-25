@@ -1,16 +1,16 @@
 {
  "uniform": {
-  "batch": "gen2singles-dev-uniform-0",
-  "games": 400,
-  "species": "Unown",
-  "moves": "Morning Sun, Triple Kick, Vital Throw, Conversion 2, Sketch",
-  "items": "Dragon Fang, Dragon Scale, Fast Ball, Heavy Ball, Level Ball, Love Ball, Lure Ball, Metal Powder, Moon Ball, Silver Powder, Stick, Thick Club, Burnt Berry, Ice Berry, Up-Grade, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Master Ball, Moon Stone, Poke Ball, Sun Stone, Thunder Stone, Ultra Ball, Water Stone"
+  "batch": "gen2singles-final-uniform-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "items": ""
  },
  "mechanics": {
-  "batch": "gen2singles-dev-mechanics-0",
-  "games": 400,
-  "species": "Unown",
-  "moves": "Jump Kick, Comet Punch, Crabhammer, Conversion, Sketch",
-  "items": "Dragon Fang, Dragon Scale, Heavy Ball, Level Ball, Light Ball, Love Ball, Lure Ball, Metal Powder, Silver Powder, Spell Tag, Sport Ball, Thick Club, Twisted Spoon, Burnt Berry, Ice Berry, Mail, Up-Grade, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Master Ball, Poke Ball, Sun Stone, Thunder Stone, Ultra Ball, Water Stone"
+  "batch": "gen2singles-final-mechanics-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "items": ""
  }
 }

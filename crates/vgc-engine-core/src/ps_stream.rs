@@ -394,7 +394,7 @@ impl BattleStream {
     fn start(&mut self, message: &str) -> Result<(), String> {
         let opts = Json::parse(message)?;
         let fid = opts.str_of("formatid");
-        let format = crate::ps_formats::lookup(fid).ok_or_else(|| format!("Unidentified format: {fid} (vgc-engine knows gen 9 and Champions formats)"))?;
+        let format = crate::ps_custom_rules::lookup(fid)?;
         self.seed = match opts.get("seed") {
             Some(Json::Str(s)) if !s.is_empty() => s.clone(),
             Some(Json::Arr(a)) if !a.is_empty() => a.iter().map(|v| match v {
@@ -500,6 +500,7 @@ impl BattleStream {
         let format = self.format.expect("started");
         let mut teams: [Vec<crate::Pokemon>; 2] = [Vec::new(), Vec::new()];
         let mut nicks: [Vec<Option<String>>; 2] = [Vec::new(), Vec::new()];
+        let mut looks = [Vec::new(), Vec::new()];
         for k in 0..2 {
             let p = self.players[k].as_ref().expect("both players");
             for s in &p.sets {
@@ -510,6 +511,7 @@ impl BattleStream {
                 let mon = crate::build_member_in(&m, format.champions()).map_err(|e| e.to_string())?;
                 teams[k].push(mon);
                 nicks[k].push(Some(ps_teams::display_name(s)));
+                looks[k].push(ps_teams::look(s));
             }
         }
         let names = [self.players[0].as_ref().unwrap().name.clone(), self.players[1].as_ref().unwrap().name.clone()];
@@ -517,6 +519,7 @@ impl BattleStream {
         let mut opts = ProtocolOptions::new(mode);
         opts.player_names = names;
         opts.nicknames = nicks;
+        opts.looks = looks;
         opts.timestamp = self.opts.timestamp;
         let cfg = BattleConfig { format: if format.doubles { Format::Doubles } else { Format::Singles }, seed: seed_hash(&self.seed) };
         let champions = format.champions();
@@ -674,7 +677,8 @@ impl BattleStream {
             Some(l) if l.starts_with("|win|") => l[5..].to_string(),
             _ => String::new(),
         };
-        let turns = s.raw_lines().iter().rev().find_map(|l| l.strip_prefix("|turn|").and_then(|t| t.parse::<f64>().ok())).unwrap_or(0.0);
+        let clause_turn = b.protocol_log().map_or(0, |l| l.clause_turn) as f64;
+        let turns = s.raw_lines().iter().rev().find_map(|l| l.strip_prefix("|turn|").and_then(|t| t.parse::<f64>().ok())).unwrap_or(0.0).max(clause_turn);
         // `side.pokemonLeft` drops with each printed faint (sim/battle.ts
         // faintMessages): the residual handlers PS never ran after the win
         // don't lower it.

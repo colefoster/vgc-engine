@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen3singles-dev-uniform-0",
-  "games": 400,
+  "batch": "gen3singles-final-uniform-0",
+  "games": 20000,
   "species": "",
-  "moves": "Hydro Cannon, Twineedle, Hyper Voice, Bind, Egg Bomb, Weather Ball, Lovely Kiss, Doom Desire, Sketch, Luster Purge, Aeroblast, Poison Tail",
-  "abilities": "Run Away, Plus, Minus, Pickup, Stench, Sticky Hold, Lightning Rod, Water Veil",
-  "items": "Metal Coat, Mystic Water, Silver Powder, Deep Sea Scale, Deep Sea Tooth, Bluk Berry, Cornn Berry, Durin Berry, Grepa Berry, Hondew Berry, Pamtre Berry, Pinap Berry, Pomeg Berry, Qualot Berry, Rabuta Berry, Helix Fossil, Metal Powder, Up-Grade, Dive Ball, Leaf Stone, Master Ball, Net Ball, Premier Ball, Repeat Ball, Timer Ball, Ultra Ball, Water Stone",
+  "moves": "",
+  "abilities": "",
+  "items": "",
   "formes": ""
  },
  "mechanics": {
-  "batch": "gen3singles-dev-mechanics-0",
-  "games": 400,
+  "batch": "gen3singles-final-mechanics-0",
+  "games": 20000,
   "species": "",
-  "moves": "Pin Missile, Jump Kick, Leaf Blade, Glare, Lovely Kiss, Doom Desire, Needle Arm, Mist Ball, Sacred Fire",
-  "abilities": "Damp, Plus, Minus, Magma Armor, Illuminate, Pickup, Vital Spirit, Stench, Battle Armor, Suction Cups",
-  "items": "Poison Barb, Deep Sea Tooth, Aspear Berry, Belue Berry, Bluk Berry, Grepa Berry, Kelpsy Berry, Leppa Berry, Mail, Magost Berry, Nanab Berry, Nomel Berry, Pomeg Berry, Qualot Berry, Razz Berry, Spelon Berry, Tamato Berry, Wepear Berry, Old Amber, Dome Fossil, Helix Fossil, Root Fossil, Dragon Scale, Up-Grade, Dive Ball, Fire Stone, Friend Ball, Great Ball, Leaf Stone, Moon Stone, Nest Ball, Net Ball, Premier Ball, Repeat Ball, Sun Stone, Thunder Stone, Timer Ball, Ultra Ball, Water Stone",
+  "moves": "",
+  "abilities": "",
+  "items": "",
   "formes": ""
  }
 }
