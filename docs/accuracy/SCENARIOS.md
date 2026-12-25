@@ -14,12 +14,12 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
 | Gen 1 singles | 164 | 164 | 164 | 0 | 0 | 0 | 0 | 14/14 | `gen1` |
 | Gen 2 singles | 250 | 250 | 250 | 0 | 0 | 0 | 0 | 93/93 | `gen2` |
-| Gen 3 singles | 429 | 0 | 423 | 0 | 0 | 6 | 0 | 0/158 | `gen3` |
-| Gen 4 singles | 589 | 0 | 579 | 0 | 0 | 10 | 0 | 0/270 | `gen4` |
-| Gen 5 singles | 722 | 0 | 710 | 0 | 0 | 12 | 0 | 0/349 | `gen5` |
-| Gen 6 singles | 808 | 0 | 795 | 0 | 0 | 13 | 0 | 0/418 | `gen6` |
-| Gen 7 singles | 941 | 0 | 932 | 0 | 0 | 9 | 0 | 0/489 | `gen7` |
-| Gen 8 singles | 938 | 0 | 928 | 0 | 0 | 10 | 0 | 0/390 | `gen8` |
+| Gen 3 singles | 429 | 0 | 425 | 0 | 0 | 4 | 0 | 0/158 | `gen3` |
+| Gen 4 singles | 589 | 0 | 581 | 0 | 0 | 8 | 0 | 0/270 | `gen4` |
+| Gen 5 singles | 722 | 0 | 717 | 0 | 0 | 5 | 0 | 0/349 | `gen5` |
+| Gen 6 singles | 808 | 0 | 801 | 0 | 0 | 7 | 0 | 0/418 | `gen6` |
+| Gen 7 singles | 941 | 0 | 936 | 0 | 0 | 5 | 0 | 0/489 | `gen7` |
+| Gen 8 singles | 938 | 0 | 931 | 0 | 0 | 7 | 0 | 0/390 | `gen8` |
 | Gen 9 singles | 957 | 0 | 938 | 0 | 0 | 2 | 17 | 0/426 | `gen9` |
 | Gen 3 doubles | 429 | 0 | 425 | 0 | 1 | 3 | 0 | 0/144 | `gen3-doubles` |
 | Gen 4 doubles | 589 | 0 | 7 | 0 | 0 | 0 | 582 | 0/8 | `gen4-doubles` |
@@ -36,8 +36,8 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 | Champions OU | 724 | 0 | 707 | 0 | 0 | 0 | 17 | 0/356 | `champions` |
 | Champions UU | 664 | 0 | 650 | 0 | 0 | 0 | 14 | 0/356 | `champions` |
 | Champions Draft | 739 | 0 | 722 | 0 | 0 | 0 | 17 | 0/356 | `champions` |
-| Champions National Dex | 1102 | 1098 | 1077 | 0 | 0 | 21 | 4 | 675/675 | `champions-natdex` |
-| Champions NatDex Draft | 1137 | 1132 | 1118 | 0 | 0 | 14 | 5 | 675/675 | `champions-natdex` |
+| Champions National Dex | 1102 | 1098 | 1087 | 0 | 0 | 11 | 4 | 675/675 | `champions-natdex` |
+| Champions NatDex Draft | 1137 | 1132 | 1123 | 0 | 0 | 9 | 5 | 675/675 | `champions-natdex` |
 | Champions Doubles OU | 736 | 0 | 17 | 0 | 0 | 0 | 719 | 0/27 | `champions-doubles` |
 | Champions 4v4 Doubles Draft | 748 | 0 | 17 | 0 | 0 | 0 | 731 | 0/27 | `champions-doubles` |
 | Champions 4v4 Doubles UU | 668 | 668 | 668 | 0 | 0 | 0 | 0 | 283/283 | `champions-regmb` |
@@ -66,32 +66,32 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 ### Gen 3 singles
 
 - Not run on an engine since the scenarios were recorded.
-- Listed (6): followme, helpinghand, runaway, illuminate, stench, lightningrod
+- Listed (4): runaway, illuminate, stench, lightningrod
 
 ### Gen 4 singles
 
 - Not run on an engine since the scenarios were recorded.
-- Listed (10): followme, helpinghand, runaway, plus, minus, illuminate, stormdrain, stench, lightningrod, honeygather
+- Listed (8): runaway, plus, minus, illuminate, stormdrain, stench, lightningrod, honeygather
 
 ### Gen 5 singles
 
 - Not run on an engine since the scenarios were recorded.
-- Listed (12): followme, ragepowder, helpinghand, afteryou, friendguard, plus, healer, runaway, telepathy, minus, illuminate, honeygather
+- Listed (5): afteryou, runaway, telepathy, illuminate, honeygather
 
 ### Gen 6 singles
 
 - Not run on an engine since the scenarios were recorded.
-- Listed (13): holdhands, followme, helpinghand, ragepowder, afteryou, aromaticmist, runaway, illuminate, friendguard, telepathy, healer, honeygather, symbiosis
+- Listed (7): afteryou, aromaticmist, runaway, illuminate, telepathy, honeygather, symbiosis
 
 ### Gen 7 singles
 
 - Not run on an engine since the scenarios were recorded.
-- Listed (9): telepathy, friendguard, runaway, powerofalchemy, healer, illuminate, honeygather, symbiosis, receiver
+- Listed (5): telepathy, runaway, illuminate, honeygather, symbiosis
 
 ### Gen 8 singles
 
 - Not run on an engine since the scenarios were recorded.
-- Listed (10): runaway, friendguard, healer, illuminate, curiousmedicine, telepathy, honeygather, symbiosis, receiver, ballfetch
+- Listed (7): runaway, illuminate, curiousmedicine, telepathy, honeygather, symbiosis, ballfetch
 
 ### Gen 9 singles
 
@@ -179,13 +179,13 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 ### Champions National Dex
 
 - No scenario (4): embodyaspectteal, embodyaspectwellspring, embodyaspectcornerstone, teraformzero
-- Listed (21): helpinghand, dragoncheer, holdhands, followme, ragepowder, afteryou, spotlight, coaching, aromaticmist, friendguard, powerofalchemy, healer, curiousmedicine, telepathy, honeygather, symbiosis, receiver, ballfetch, costar, commander, hospitality
+- Listed (11): dragoncheer, afteryou, coaching, aromaticmist, curiousmedicine, telepathy, honeygather, symbiosis, ballfetch, costar, hospitality
 - Handlers never shown in `champions-natdex` (177): angershell.onTryEatItem, battery.onAllyBasePower, battlebond.onModifyMove, berserk.onTryEatItem, commander.onAnySwitchIn, commander.onStart, commander.onUpdate, costar.onStart, curiousmedicine.onStart, damp.onAnyDamage, embodyaspectcornerstone.onStart, embodyaspecthearthflame.onStart, embodyaspectteal.onStart, embodyaspectwellspring.onStart, flashfire.condition.onEnd, flowerveil.onAllyTryAddVolatile, flowerveil.onAllyTryBoost, friendguard.onAnyModifyDamage, gorillatactics.onBeforeMove, healer.onResidual, heatproof.onDamage, hospitality.onStart, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, lightningrod.onAnyRedirectTarget, magmaarmor.onUpdate, minus.onModifySpA, opportunist.onAnyAfterMega, opportunist.onAnyAfterTerastallization, opportunist.onEnd, pastelveil.onAnySwitchIn, pastelveil.onStart, pastelveil.onUpdate, plus.onModifySpA, powerofalchemy.onAllyFaint, powerspot.onAllyBasePower, purifyingsalt.onTryAddVolatile, quarkdrive.condition.onModifyDef, receiver.onAllyFaint, ripen.onSourceModifyDamage, sapsipper.onAllyTryHitSide, soundproof.onAllyTryHitSide, stormdrain.onAnyRedirectTarget, sturdy.onTryHit, symbiosis.onAllyAfterUseItem, telepathy.onTryHit, teraformzero.onAfterTerastallization, thermalexchange.onUpdate, vitalspirit.onSetStatus, vitalspirit.onUpdate, waterbubble.onUpdate, waterveil.onUpdate, windrider.onStart, item:aguavberry.onTryEatItem, item:blueorb.onTakeItem, item:choicescarf.onStart, item:choicespecs.onStart, item:ejectpack.onAnyAfterMega, item:ejectpack.onEnd, item:electricseed.onStart, item:enigmaberry.onTryEatItem, item:figyberry.onTryEatItem, item:ghostiumz.onTakeItem, item:iapapaberry.onTryEatItem, item:leppaberry.onUpdate, item:loadeddice.onModifyMove, item:magoberry.onTryEatItem, item:mentalherb.fling.effect, item:mirrorherb.onAnyAfterMega, item:mirrorherb.onAnyAfterTerastallization, item:mirrorherb.onEnd, item:oranberry.onTryEatItem, item:psychicseed.onStart, item:sitrusberry.onTryEatItem, item:utilityumbrella.onStart, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:wikiberry.onTryEatItem, banefulbunker.condition.onHit, batonpass.onHit, batonpass.self.onHit, burningbulwark.condition.onHit, charge.condition.onMoveAborted, counter.condition.onRedirectTarget, curse.onModifyMove, dragoncheer.condition.onModifyCritRatio, dragoncheer.condition.onStart, fakeout.onTry, firepledge.condition.onResidual, firepledge.condition.onSideEnd, firepledge.condition.onSideStart, firepledge.onModifyMove, firepledge.onPrepareHit, flameburst.onAfterSubDamage, flameburst.onHit, fly.condition.onSourceModifyDamage, followme.condition.onFoeRedirectTarget, followme.condition.onStart, foresight.onTryHit, fusionbolt.onBasePower, gastroacid.condition.onCopy, grassknot.onTryHit, grasspledge.condition.onModifySpe, grasspledge.condition.onSideEnd, grasspledge.condition.onSideStart, grasspledge.onModifyMove, grasspledge.onPrepareHit, gravity.condition.onBeforeMove, gravity.condition.onModifyMove, happyhour.onTryHit, healblock.condition.onModifyMove, heatcrash.onTryHit, heavyslam.onTryHit, helpinghand.condition.onBasePower, helpinghand.condition.onRestart, helpinghand.condition.onStart, helpinghand.onTryHit, iceball.condition.onResidual, iceball.onAfterMove, icespinner.onAfterSubDamage, ivycudgel.onPrepareHit, kingsshield.condition.onHit, lowkick.onTryHit, lunardance.onTryHit, magnetrise.condition.onImmunity, metalburst.onModifyTarget, miracleeye.onTryHit, mirrorcoat.condition.onRedirectTarget, mortalspin.onAfterSubDamage, obstruct.condition.onHit, odorsleuth.onTryHit, orderup.onAfterMoveSecondarySelf, pollenpuff.onHit, pollenpuff.onTryHit, pollenpuff.onTryMove, powershift.condition.onCopy, powertrick.condition.onCopy, ragepowder.condition.onFoeRedirectTarget, ragepowder.condition.onStart, rapidspin.onAfterSubDamage, rollout.condition.onResidual, rollout.onAfterMove, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, silktrap.condition.onHit, skydrop.condition.onAnyBasePower, skydrop.condition.onAnyDragOut, skydrop.condition.onAnyInvulnerability, skydrop.condition.onRedirectTarget, smellingsalts.onHit, spikyshield.condition.onHit, splash.onTry, spotlight.condition.onFoeRedirectTarget, spotlight.condition.onStart, steelroller.onAfterSubDamage, stoneaxe.onAfterSubDamage, telekinesis.condition.onImmunity, telekinesis.condition.onUpdate, telekinesis.onTry, terablast.onModifyMove, terablast.onModifyType, terablast.onPrepareHit, terastarstorm.onModifyMove, terastarstorm.onModifyType, throatchop.condition.onModifyMove, torment.condition.onEnd, waterpledge.condition.onModifyMove, waterpledge.condition.onSideEnd, waterpledge.condition.onSideStart, waterpledge.onModifyMove, waterpledge.onPrepareHit
 
 ### Champions NatDex Draft
 
 - No scenario (5): embodyaspectteal, embodyaspectwellspring, embodyaspecthearthflame, embodyaspectcornerstone, teraformzero
-- Listed (14): dragoncheer, coaching, friendguard, powerofalchemy, healer, curiousmedicine, telepathy, honeygather, symbiosis, receiver, ballfetch, costar, commander, hospitality
+- Listed (9): dragoncheer, coaching, curiousmedicine, telepathy, honeygather, symbiosis, ballfetch, costar, hospitality
 
 ### Champions Doubles OU
 
