@@ -7094,6 +7094,21 @@ impl Battle {
         if plural { 2 } else { 1 }
     }
 
+    /// runEvent('ModifySecondaries') ties a Parental Bond user with the target's Shield Dust,
+    /// felled or not (sim/battle-actions.ts secondaries; data/abilities.ts parentalbond, shielddust).
+    #[cfg(feature = "ps-rng")]
+    #[inline(never)]
+    fn ps_modify_secondaries_tie(&mut self, user: (SideRef, u8), target: (SideRef, u8), m: &data::MoveDef) {
+        let has = m.has_secondary
+            || matches!(m.slug, "firefang" | "icefang" | "thunderfang" | "triplearrows")
+            || adds_flinch_roll(self, None, user.0, user.1, m.slug);
+        let dust = self.side(target.0).active_mon(target.1 as usize).is_some_and(|d| current_ability(d) == data::ability_id::SHIELDDUST);
+        let speed = |b: &Self, (s, sl): (SideRef, u8)| b.ps_speed_cache[s as usize].get(b.side(s).active[sl as usize] as usize).copied();
+        if has && dust && speed(self, user) == speed(self, target) {
+            let _ = self.rng.ps_random_range("shuffle", 0, 2);
+        }
+    }
+
     /// Shield Dust / Covert Cloak's ModifySecondaries empties the list.
     fn secondaries_filtered(&self, tside: SideRef, tslot: u8, attacker: &Pokemon) -> bool {
         self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
@@ -21694,6 +21709,10 @@ impl Battle {
         // Fling's onHit, whose Berry may draw, runs before the secondaries (sim/battle-actions.ts spreadMoveHit).
         if ctx.move_id == data::move_id::FLING && !hit_sub {
             self.fling_on_hit(ctx);
+        }
+        #[cfg(feature = "ps-rng")]
+        if !hit_sub && self.rng.is_ps() && current_ability(&ctx.attacker) == data::ability_id::PARENTALBOND {
+            self.ps_modify_secondaries_tie((ctx.actor_side, ctx.actor_slot), (ctx.tside, ctx.tslot), m);
         }
         let decision = crate::secondary::should_run_secondary_block(self, &ctx.attacker, m, alive_post, hit_sub);
         self.p_tag(crate::protocol::step::SECONDARY, ctx.tside, ctx.tslot);
