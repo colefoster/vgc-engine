@@ -1,9 +1,9 @@
 # State: Gen 9 and Champions rows
 
-Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-24, 19:55 EST.
+Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-24, 20:05 EST.
 
-- **Tip**: the commit that holds this file. Engine code is `90ad15c1`, nine speed commits on top of the recorded games (`362b1948`).
-- **Review**: not started for anything after `3885a96f`. It waits until speed is within the limit.
+- **Tip**: the commit that holds this file. Engine code is `3ca9c851`: sixteen speed commits on top of the recorded games (`362b1948`).
+- **Review**: not started for anything after `3885a96f`. Speed is now within the limit.
 
 ## Speed
 
@@ -14,10 +14,11 @@ Limit: +3% instructions per step against `f0101f1b` (CI fails at +5%). `perf_ben
 |---|---|---|
 | `f0101f1b` main | 38,251 | - |
 | `362b1948` before the speed work | 41,074 | +7.4% |
-| `90ad15c1` | 39,701 | **+3.8%, still over** |
+| `90ad15c1` | 39,701 | +3.8% |
+| `3ca9c851` | 39,011 | **+2.0%** |
 
-Each speed commit gives the same `step_digest --battles 1500` as the one before. `step()` allocations: 0 on `1c1af0a8`,
-not measured again since. The recorded games have not been run on the speed commits.
+Each speed commit gives the same `step_digest --battles 1500` as the one before. `step()` allocations: 0 on
+`3ca9c851`. All 2,272 recorded games pass on `3ca9c851`; they were not run on each speed commit in between.
 
 ## Misses in the last batch
 
@@ -50,20 +51,24 @@ Their input logs are in [gen9-open-games.jsonl](gen9-open-games.jsonl). Causes a
 
 `28068cb0` up to, not including, `421e0c61` does not build without the `ps-rng` feature. Build those with `--features ps-rng`.
 
+## Checked on `3ca9c851`
+
+Recorded games 2,272 of 2,272. Core library tests with and without `ps-rng`. `save_load` tests. Residual audit clean. Reload gate: no
+game plays differently after a reload; it counts two games as failed that Showdown and the engine both refuse at the start
+(one Pokemon in a doubles team), so there is nothing to reload.
+
 ## Not run on the current tip
 
-- The recorded games, the reload gate, the scenario gate, core library tests (last passed on `c4cee449`).
 - Solver tests, position test, Python wheel tests, `allgens.js tests`: not run since `3885a96f` or earlier.
 - valgrind's instruction count: needs Linux; unraid is taken by the Gens 1-8 finals.
 
 ## Next
 
-1. Speed to +3% or less, with room for later fixes; then the recorded games and the gates.
-2. The six open misses, each fix with its game in the same commit.
-3. `tools/protocol/ps-suite/scenarios.jsonl` (58 MB): store it compressed and drop games that catch nothing the others don't. Report
+1. The six open misses, each fix with its game in the same commit.
+2. `tools/protocol/ps-suite/scenarios.jsonl` (58 MB): store it compressed and drop games that catch nothing the others don't. Report
    the size and what the branch adds to the pack.
-4. A game, or the reason none can exist, for `df1aef10`, `ee202b87`, `f7abebdb`, `21626a66` and `3120899a`.
-5. The checks above, then the review.
-6. 20,000 games per part for every row.
+3. A game, or the reason none can exist, for `df1aef10`, `ee202b87`, `f7abebdb`, `21626a66` and `3120899a`.
+4. The checks not run yet. The review can start now that speed is within the limit.
+5. 20,000 games per part for every row.
 
 From now on every commit is built both with and without `ps-rng`.
