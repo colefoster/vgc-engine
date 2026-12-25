@@ -13150,7 +13150,12 @@ self.trigger_emergency_exits();
         }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
-        if move_id == data::move_id::TERABLAST && attacker.terastallized && self.hits_somebody(actor_side, actor_slot, target) {
+        if move_id == data::move_id::TERABLAST && attacker.terastallized
+            && (self.hits_somebody(actor_side, actor_slot, target)
+                // Its partner is gone, and Follow Me draws the move all the same.
+                || self.final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
+                    .is_some_and(|(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive())))
+        {
             self.p_attr(&format!("[anim] Tera Blast {}", crate::battle_protocol::tera_name(attacker.tera_type)));
         }
         // ivycudgel onPrepareHit: a non-Grass Ivy Cudgel names its type
