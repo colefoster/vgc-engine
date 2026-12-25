@@ -27042,17 +27042,18 @@ self.trigger_emergency_exits();
                     self.note_fx_damage(atk_side, atk_slot);
                 }
             }
-            protect_variant::BANEFUL => {
-                // safeguard onSetStatus prints for a move's status (data/moves.ts safeguard).
+            protect_variant::BANEFUL | protect_variant::BURNING => {
+                let status = if variant == protect_variant::BANEFUL { Status::Poison } else { Status::Burn };
+                // safeguard onSetStatus prints for a move's status. The effect is the shield's
+                // condition, so the attacker's Infiltrator is no way through (data/moves.ts
+                // safeguard, banefulbunker, burningbulwark).
                 if self.side(atk_side).conditions.safeguard_turns > 0
-                    && self.side(atk_side).active_mon(atk_slot as usize).is_some_and(|a| a.status == Status::None && a.effective_ability_id() != data::ability_id::INFILTRATOR)
+                    && self.side(atk_side).active_mon(atk_slot as usize)
+                        .is_some_and(|a| a.status == Status::None && !is_type_immune_to_status(a.effective_types(), status))
                 {
                     pmon!(self, "-activate", atk_side, atk_slot, "|move: Safeguard");
                 }
-                self.try_set_status_from_src(atk_side, atk_slot, Status::Poison, def_side, def_slot);
-            }
-            protect_variant::BURNING => {
-                self.try_set_status_from_src(atk_side, atk_slot, Status::Burn, def_side, def_slot);
+                self.try_set_status_from_src(atk_side, atk_slot, status, def_side, def_slot);
             }
             protect_variant::KINGS | protect_variant::OBSTRUCT | protect_variant::SILK => {
                 let deltas: &[(u8, i8)] = match variant {
