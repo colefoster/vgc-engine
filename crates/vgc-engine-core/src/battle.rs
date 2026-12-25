@@ -7524,7 +7524,7 @@ impl Battle {
     /// 7, Item 8) and the speed its holder's (none for a side condition).
     /// Ties shuffle (resolvePriority :950, comparePriority :404).
     #[cfg(feature = "ps-rng")]
-    fn ps_modify_damage_ties(&mut self, atk_side: SideRef, atk_slot: u8, def_side: SideRef, def_slot: u8) {
+    fn ps_modify_damage_ties(&mut self, atk_side: SideRef, atk_slot: u8, def_side: SideRef, def_slot: u8, off_field: Option<&Pokemon>) {
         if !self.rng.is_ps() {
             return;
         }
@@ -7552,6 +7552,15 @@ impl Battle {
             let flung = self.fling_pending.filter(|&(s, sl, _)| (s, sl) == (atk_side, atk_slot)).map(|f| f.2);
             if matches!(flung.unwrap_or(a.item_id), I::LIFEORB | I::EXPERTBELT) {
                 push(&mut h, (0, spe, 8));
+            }
+        } else if let Some(a) = off_field {
+            // The event is the attacker's own, so its handlers are found on the bench too, on its
+            // plain Speed (sim/battle.ts findEventHandlers).
+            if matches!(current_ability(a), A::NEUROFORCE | A::SNIPER | A::TINTEDLENS) {
+                push(&mut h, (0, a.stats.spe as i64, 7));
+            }
+            if matches!(a.item_id, I::LIFEORB | I::EXPERTBELT) {
+                push(&mut h, (0, a.stats.spe as i64, 8));
             }
         }
         for side in [SideRef::P1, SideRef::P2] {
@@ -17646,7 +17655,7 @@ impl Battle {
                 self.roll_initial_damage(roll_attacker, roll_defender, move_id, fixed_damage, inputs, fickle_override, ko_split_hp);
             #[cfg(feature = "ps-rng")]
             if fixed_damage.is_none() {
-                self.ps_modify_damage_ties(actor_side, actor_slot, tside, tslot);
+                self.ps_modify_damage_ties(actor_side, actor_slot, tside, tslot, None);
             }
             // Fixed-damage moves bypass EVERY damage multiplier below
             // (Life Orb / Expert Belt / Friend Guard / multihit / Thick
@@ -21589,7 +21598,7 @@ impl Battle {
         ctx.defender.sync_ability();
         #[cfg(feature = "ps-rng")]
         if hit_idx >= 1 && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
-            self.ps_modify_damage_ties(ctx.actor_side, ctx.actor_slot as u8, ctx.tside, ctx.tslot);
+            self.ps_modify_damage_ties(ctx.actor_side, ctx.actor_slot as u8, ctx.tside, ctx.tslot, None);
         }
 
         // Substitute interception. If the defender has a sub up, the
@@ -30490,8 +30499,7 @@ impl Battle {
             _ if ps_immune => 0,
             _ => self.rng.damage_roll(),
         };
-        // modifyDamage's runEvent('ModifyDamage') follows the roll. An
-        // off-field source brings no handlers of its own.
+        // modifyDamage's runEvent('ModifyDamage') follows the roll.
         #[cfg(feature = "ps-rng")]
         if !ps_immune {
             let src_slot = if src_active {
@@ -30499,7 +30507,7 @@ impl Battle {
             } else {
                 255
             };
-            self.ps_modify_damage_ties(src_side, src_slot, tside, tslot);
+            self.ps_modify_damage_ties(src_side, src_slot, tside, tslot, Some(&src_mon));
         }
 
         // The defender's resist berry and its ModifySpD, and the source's Choice Specs, as for
