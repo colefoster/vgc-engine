@@ -5028,6 +5028,7 @@ impl Battle {
                     // An order nobody read: not part of a save.
                     self.ps_trace_order = ([0; 4], 0);
                     self.ps_attract_order = ([0; 4], 0);
+                    #[cfg(feature = "ps-rng")]
                     if matches!(r, StepResult::Ended { .. }) {
                         // An Update after the win may run for the log alone.
                         self.ps_update_gone = [0; 4];
