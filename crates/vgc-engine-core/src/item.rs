@@ -882,6 +882,23 @@ fn hp_berries_on_update(
     }
 
     after_berry_eaten(battle, side, slot, item_id);
+    // AfterUseItem's ties draw from the battle's stream, lent out as `rng`, in this Update's place.
+    #[cfg(feature = "ps-rng")]
+    if rng.is_ps() {
+        use crate::ps_rng::phase;
+        let (step, first) = if battle.closing_update { (phase::LOOP_END, 1) } else { (phase::LOOP_UPDATE, 0) };
+        let rank = first + battle.ps_update_rank(side, slot);
+        if let Some(p) = rng.ps_mut() {
+            p.window_force_ranked(step, rank);
+        }
+        std::mem::swap(battle.rng_mut(), rng);
+        maybe_on_item_consumed(battle, side, slot, item_id);
+        std::mem::swap(battle.rng_mut(), rng);
+        if let Some(p) = rng.ps_mut() {
+            p.window_force_phase(None);
+        }
+        return;
+    }
     // Unburden speed latch / Symbiosis ally hand-off — fire once if a real
     // item was just consumed.
     maybe_on_item_consumed(battle, side, slot, item_id);
