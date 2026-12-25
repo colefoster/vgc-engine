@@ -1398,6 +1398,11 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_charge_volatile: [u16; 2],
+    /// How many of the mon's volatiles were there before those, or before the `twoturnmove`
+    /// of a move it is charging or has just released: 4 bits per team index.
+    #[cfg(feature = "ps-rng")]
+    #[serde(default)]
+    ps_charge_after: [u32; 2],
     /// `ps-rng` only: active slots (bit per slot, per side) whose queued
     /// 'recharge' action Champions Encore replaced this turn
     /// (data/mods/champions/moves.ts encore, queue.changeAction). `mustrecharge`
@@ -1907,6 +1912,8 @@ impl Battle {
             ps_twoturn_release: [0; 2],
             #[cfg(feature = "ps-rng")]
             ps_charge_volatile: [0; 2],
+            #[cfg(feature = "ps-rng")]
+            ps_charge_after: [0; 2],
             #[cfg(feature = "ps-rng")]
             ps_recharge_changed: [0; 2],
             #[cfg(feature = "ps-rng")]
@@ -3279,8 +3286,21 @@ impl Battle {
 
     #[cfg(feature = "ps-rng")]
     fn ps_add_charge_volatile(&mut self, side: SideRef, i: usize) {
-        if self.ps_charge_volatiles(side, i) < 3 {
+        let n = self.ps_charge_volatiles(side, i);
+        if n < 3 {
             self.ps_charge_volatile[side as usize] += 1 << (2 * i);
+        }
+        if n == 0 && !self.side(side).team.get(i).is_some_and(|m| m.charging_turns > 0) && self.ps_twoturn_release[side as usize] & (1 << i) == 0 {
+            self.ps_note_charge_after(side, i);
+        }
+    }
+
+    #[cfg(feature = "ps-rng")]
+    fn ps_note_charge_after(&mut self, side: SideRef, i: usize) {
+        if i < 8 {
+            let had = self.side(side).team.get(i).map_or(0, |m| m.volatiles.len.min(15)) as u32;
+            let after = &mut self.ps_charge_after[side as usize];
+            *after = *after & !(15 << (4 * i)) | had << (4 * i);
         }
     }
 
@@ -7132,7 +7152,21 @@ impl Battle {
                     let vols = m.volatiles;
                     // mustrecharge stands where it was added (sim/pokemon.ts addVolatile).
                     let recharge_at = if m.must_recharge { m.recharge_after.min(vols.len) } else { u8::MAX };
+                    // The duration-1 volatiles of Focus Punch, Counter ..., from the turn's start (sim/battle.ts
+                    // beforeTurnMove): Champions' Encore can leave one beside Counter's.
+                    let charges = self.ps_charge_volatiles(side, ti);
+                    // twoturnmove (duration 2; data/conditions.ts twoturnmove), with the two-turn move's
+                    // own volatile; released, it goes only at this residual.
+                    let released = ti < 8 && self.ps_twoturn_release[side as usize] & (1 << ti) != 0;
+                    let twoturn = (m.charging_turns > 0) as u16 + (m.semi_invuln != 0) as u16 + released as u16;
+                    let charges = charges + twoturn;
+                    let charge_at = if charges != 0 && ti < 8 { ((self.ps_charge_after[side as usize] >> (4 * ti) & 15) as u8).min(vols.len) } else { u8::MAX };
                     for (i, v) in vols.items[..vols.len as usize].iter().enumerate() {
+                        if i == charge_at as usize {
+                            for _ in 0..charges {
+                                push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
+                            }
+                        }
                         if i == recharge_at as usize {
                             push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                         }
@@ -7173,25 +7207,16 @@ impl Battle {
                         };
                         push(&mut h, (order, 0, spe, if order == 28 { 1 } else { 2 }), fam, pos, ends);
                     }
-                    // twoturnmove / mustrecharge / lockedmove (duration 2).
-                    if m.charging_turns > 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
-                    if m.semi_invuln != 0 { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
+                    // mustrecharge / lockedmove (duration 2).
                     if recharge_at == vols.len { push(&mut h, (NONE, 0, spe, 2), 0, pos, false); }
                     if m.lockin_turns > 0 && !m.volatiles.has(V::Uproar) && !m.volatiles.has(V::Rollout) {
                         push(&mut h, (NONE, 0, spe, 2), rf::LOCK, pos, false);
                     }
-                    // The released two-turn move's `twoturnmove` volatile
-                    // (duration 2) only expires at this residual
-                    // (data/conditions.js:305; the move's own volatile is
-                    // what onTryMove removed).
-                    if ti < 8 && self.ps_twoturn_release[side as usize] & (1 << ti) != 0 {
-                        push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
-                    }
                     if m.micle_next_move { push(&mut h, (NONE, 0, spe, 2), 0, pos, m.micle_turns <= 1); }
-                    // The duration-1 volatiles: Champions' Encore can leave a Focus Punch's
-                    // or a Mirror Coat's beside Counter's.
-                    for _ in 0..self.ps_charge_volatiles(side, ti) {
-                        push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
+                    if charge_at == vols.len {
+                        for _ in 0..charges {
+                            push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
+                        }
                     }
                 }
                 // A suppressed ability's handler is sorted too, and skipped only when its
@@ -9751,6 +9776,13 @@ impl Battle {
             {
                 self.ps_twoturn_release = [0; 2];
                 self.ps_charge_volatile = [0; 2];
+                // `twoturnmove` stays while its mon charges.
+                for side in [SideRef::P1, SideRef::P2] {
+                    let keep = self.side(side).team.iter().enumerate().take(8)
+                        .filter(|(_, m)| m.charging_turns > 0)
+                        .fold(0u32, |k, (i, _)| k | 15 << (4 * i));
+                    self.ps_charge_after[side as usize] &= keep;
+                }
                 self.ps_recharge_changed = [0; 2];
             }
             let hp_before = self.active_hp_snapshot();
@@ -11351,10 +11383,11 @@ impl Battle {
         // A Chilly Reception / Counter volatile leaves with its mon, dragged back in
         // the same turn or not (sim/pokemon.ts clearVolatile).
         #[cfg(feature = "ps-rng")]
-        if self.ps_charge_volatile[side as usize] != 0 {
+        if self.ps_charge_volatile[side as usize] != 0 || self.ps_charge_after[side as usize] != 0 {
             let i = self.side(side).active.get(actor_slot as usize).copied().unwrap_or(255);
             if i < 8 {
                 self.ps_charge_volatile[side as usize] &= !(3 << (2 * i));
+                self.ps_charge_after[side as usize] &= !(15 << (4 * i));
             }
         }
         let champions = self.champions;
@@ -24059,6 +24092,8 @@ impl Battle {
                         a.charging_turns = 1;
                         a.charging_move_slot = move_slot;
                     }
+                    #[cfg(feature = "ps-rng")]
+                    self.ps_note_charge_after(actor_side, self.side(actor_side).active[actor_slot as usize] as usize);
                     // addVolatile('twoturnmove'), then its onStart's addVolatile of the
                     // move's own volatile: each sorts TryAddVolatile (data/conditions.ts).
                     #[cfg(feature = "ps-rng")]
@@ -24124,6 +24159,8 @@ impl Battle {
                     a.charging_move_slot = move_slot;
                     a.semi_invuln = semi_code;
                 }
+                #[cfg(feature = "ps-rng")]
+                self.ps_note_charge_after(actor_side, self.side(actor_side).active[actor_slot as usize] as usize);
                 #[cfg(feature = "ps-rng")]
                 self.ps_called_charge_slot(actor_side, actor_slot, move_id, attacker, m, target);
                 self.p_attr("[still]");
