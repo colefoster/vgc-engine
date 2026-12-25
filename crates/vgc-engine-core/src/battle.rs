@@ -5147,7 +5147,7 @@ impl Battle {
                     // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
                     self.attract_update();
                     self.run_pending_drags(order.get(idx).copied());
-self.trigger_emergency_exits();
+                    self.trigger_emergency_exits(order.get(idx).map(|a| (a.side, a.actor_slot)));
                     // runAction's Update comes before a switch request
                     // (sim/battle.ts:2861, :2900).
                     #[cfg(feature = "ps-rng")]
@@ -5194,12 +5194,15 @@ self.trigger_emergency_exits();
                 // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
                 self.attract_update();
                 self.run_pending_drags(order.get(idx).copied());
-                self.trigger_emergency_exits();
+                self.trigger_emergency_exits(order.get(idx).map(|a| (a.side, a.actor_slot)));
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_post_action_update();
                 }
-                if self.decision_phases { self.apply_self_switches(p1, p2); }
+                if self.decision_phases {
+                    self.next_goes_first = self.next_action_prioritized(&order, idx);
+                    self.apply_self_switches(p1, p2);
+                }
                 self.after_move_action(&mut order, idx);
                 self.run_pending_disguise_bust();
                 idx += 1;
@@ -7970,10 +7973,11 @@ self.trigger_emergency_exits();
         // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
         self.attract_update();
         self.run_pending_drags(order.get(idx).copied());
-        self.trigger_emergency_exits();
+        self.trigger_emergency_exits(order.get(idx).map(|a| (a.side, a.actor_slot)));
         self.ps_post_action_update();
         // An Eject Button or a pivot switches before the next action.
         if self.decision_phases {
+            self.next_goes_first = self.next_action_prioritized(order, idx);
             self.apply_self_switches(p1, p2);
         }
         self.after_move_action(order, idx);
@@ -24629,6 +24633,7 @@ self.trigger_emergency_exits();
             }
         }
 
+        let hp_before_recoil = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
         let mut user_recoiled = self.sub_recoil_done > 0;
         let recoil_dealt = any_damage_dealt.saturating_sub(self.sub_recoil_done);
         if m.recoil_num > 0 && recoil_dealt > 0 {
@@ -24733,6 +24738,9 @@ self.trigger_emergency_exits();
             // struggleRecoil: directDamage's `[from] recoil` (sim/battle.ts:2247-2248).
             self.p_direct_damage(actor_side, actor_slot, "|[from] recoil");
             user_recoiled = true;
+        }
+        if user_recoiled {
+            self.user_emergency_exit(actor_side, actor_slot, hp_before_recoil, move_id, false);
         }
 
         // A Substitute's onTryPrimaryHit applies its recoil inside the hit
@@ -24933,6 +24941,7 @@ self.trigger_emergency_exits();
                 self.ps_damage_event((actor_side, actor_slot));
             }
             if !skip_recoil {
+                let hp_before = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     let recoil = (a.stats.hp / 10).max(1);
                     a.current_hp = a.current_hp.saturating_sub(recoil);
@@ -24941,6 +24950,7 @@ self.trigger_emergency_exits();
                     }
                 }
                 self.p_damage(actor_side, actor_slot, "|[from] item: Life Orb");
+                self.user_emergency_exit(actor_side, actor_slot, hp_before, move_id, true);
             }
         }
 
@@ -26955,22 +26965,49 @@ self.trigger_emergency_exits();
     /// data/mods/champions/scripts.ts:583); the whole-action HP check covers
     /// each. The player picks the replacement, like Eject Button.
     #[inline]
-    fn trigger_emergency_exits(&mut self) {
-        self.trigger_emergency_exits_inner();
+    fn trigger_emergency_exits(&mut self, actor: Option<(SideRef, u8)>) {
+        self.trigger_emergency_exits_inner(actor);
         if let Some(l) = self.protocol.log_mut() {
             l.ee_announced = 0;
         }
     }
 
+    /// The user's Emergency Exit answers its own recoil and Life Orb where they strike:
+    /// ahead of the Update that eats a Berry and, with the other side out, of the win
+    /// (sim/battle-actions.ts applyRecoilDamage, useMoveInner).
+    /// <https://bulbapedia.bulbagarden.net/wiki/Emergency_Exit_(Ability)>
     #[inline]
-    fn trigger_emergency_exits_inner(&mut self) {
+    fn user_emergency_exit(&mut self, side: SideRef, slot: u8, hp_before: u16, move_id: u16, late: bool) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|a| {
+            let half = a.stats.hp / 2;
+            a.effective_ability_id() == data::ability_id::EMERGENCYEXIT && a.is_alive() && hp_before > half && a.current_hp <= half && !a.pending_self_switch()
+        }) && !self.force_switch_flags[side as usize][(slot as usize).min(1)]
+            && self.first_bench_index(side).is_some()
+            && !matches!(move_id, data::move_id::UTURN | data::move_id::VOLTSWITCH | data::move_id::FLIPTURN)
+        {
+            self.user_exit_set |= 1 << (side as u8 * 2 + slot.min(1)) | (late as u8) << 4;
+            self.p_emergency_exit_here(side, slot);
+        }
+    }
+
+    #[inline]
+    fn trigger_emergency_exits_inner(&mut self, actor: Option<(SideRef, u8)>) {
         let set = std::mem::take(&mut self.user_exit_set);
         let Some((snap, damaging)) = self.hp_before_action.take() else { return };
         if !damaging {
             return;
         }
-        for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
+        // The user's comes first when the hits or recoil set it off, last after its Life
+        // Orb. A spread move's targets go its ally first (sim/pokemon.ts getMoveTargets).
+        let (us, usl) = actor.unwrap_or((SideRef::P1, 255));
+        let user_last = set == 0 || set & 0x10 != 0;
+        let passes = if user_last { [(us, false), (us.opposing(), false), (us, true)] } else { [(us, true), (us, false), (us.opposing(), false)] };
+        for (side, users) in passes {
+            let si = side as usize;
             for slot in 0..self.format().active_count() {
+                if ((side, slot as u8) == (us, usl)) != users {
+                    continue;
+                }
                 let (team_idx, before) = snap[si][slot];
                 let fires = self.side(side).active[slot] == team_idx
                     && self.side(side).active_mon(slot).is_some_and(|m| {

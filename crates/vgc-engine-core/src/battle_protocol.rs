@@ -1351,6 +1351,17 @@ impl Battle {
         pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
     }
 
+    /// The user's Emergency Exit where its recoil or Life Orb strikes.
+    #[inline(never)]
+    pub(crate) fn p_emergency_exit_here(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot);
+        let Some(l) = self.protocol.log_mut() else { return };
+        if l.ee_announced & bit == 0 {
+            l.ee_announced |= bit;
+            pmon!(self, "-activate", side, slot, "|ability: Emergency Exit");
+        }
+    }
+
     /// The user's own Emergency Exit inside spreadMoveHit, after the hit's
     /// DamagingHit and ahead of its Update (data/mods/champions/scripts.ts:419).
     pub(crate) fn p_emergency_exit_user(&mut self, side: SideRef, slot: u8) {
@@ -1388,7 +1399,9 @@ impl Battle {
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
         let breaks_mold = self.move_breaks_mold(actor_side, actor_slot);
         self.p_tag_step(crate::protocol::step::EMERGENCY_EXIT);
-        for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
+        // getMoveTargets lists the user's ally ahead of its foes.
+        for side in [actor_side, actor_side.opposing()] {
+            let si = side as usize;
             for slot in 0..self.format().active_count().min(2) {
                 if side == actor_side && slot as u8 == actor_slot {
                     continue;
