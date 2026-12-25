@@ -26531,6 +26531,13 @@ impl Battle {
                     now.mons[si][sl].boosts = before.mons[si][sl].boosts;
                     now.boost_changes = before.boost_changes;
                 }
+                // Nor is the Speed Blunder Policy gives for the miss (sim/battle-actions.ts hitStepAccuracy).
+                let (si, sl) = (side as usize, (slot as usize).min(1));
+                if before.mons[si][sl].item == data::item_id::BLUNDERPOLICY && now.mons[si][sl].item == u16::MAX {
+                    now.mons[si][sl].item = before.mons[si][sl].item;
+                    now.boost_changes -= u32::from(now.mons[si][sl].boosts != before.mons[si][sl].boosts && now.boost_changes != before.boost_changes);
+                    now.mons[si][sl].boosts = before.mons[si][sl].boosts;
+                }
                 // The user's ifHit faint isn't Memento's effect: blocked or bounced drops
                 // fail it (sim/battle-actions.ts spreadMoveHit, data/moves.ts memento).
                 if m.slug == "memento" {
