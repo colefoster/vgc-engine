@@ -25513,6 +25513,9 @@ impl Battle {
             self.update_hp_berries();
         }
 
+        // onMoveFail's recoil (Steel Beam into Protect) has no hit loop behind it: the user's Berry waits
+        // for the action's Update, after AfterMove (data/moves.ts steelbeam, sim/battle.ts runAction).
+        let failed_recoil = max_hp_recoil && !connected && matches!(move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN);
         // A Neutralizing Gas the loop's faintMessages ended gives the abilities back ahead of the
         // loop's Update, AfterMoveSecondary and Life Orb (sim/battle-actions.ts hitStepMoveHitLoop).
         for k in 0..self.after_secondary_pending.len() {
@@ -25532,7 +25535,7 @@ impl Battle {
         // a user the recoil left at half HP eats its Berry here.
         // Magician's AfterMoveSecondarySelf below reads the item this Update left.
         let user_update_due = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
-            (user_recoiled && !crate::item::update_idle(a)) || (move_hit && a.is_alive() && crate::item::hp_berry_due(a))
+            (user_recoiled && !(failed_recoil && a.is_alive()) && !crate::item::update_idle(a)) || (move_hit && a.is_alive() && crate::item::hp_berry_due(a))
         });
         if user_update_due {
             self.hit_loop_end_once(&mut loop_ended);
