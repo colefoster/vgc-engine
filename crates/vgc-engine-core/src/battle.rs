@@ -3528,7 +3528,35 @@ impl Battle {
             && self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS)
         {
             self.gas_ended |= bit;
+            // The loop's faintMessages: between the hit's Update and the closing one.
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_hold(Some((crate::ps_rng::phase::LOOP_UPDATE, 7)));
+            }
             self.gas_end_on_faint(side, slot);
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_hold(None);
+            }
+        }
+    }
+
+    /// `ps-rng` only: [`Self::last_gas_end`] for every holder the move's hit loop took down, its
+    /// user too, ahead of the closing Update (sim/battle-actions.ts hitStepMoveHitLoop).
+    #[cfg(feature = "ps-rng")]
+    fn ps_loop_gas_ends(&mut self) {
+        let gas = |m: &Pokemon| m.current_hp == 0 && current_ability(m) == data::ability_id::NEUTRALIZINGGAS;
+        if !(self.p1.any_active(gas) || self.p2.any_active(gas)) {
+            return;
+        }
+        let mut seats = [0usize, 1, 2, 3];
+        seats.sort_by_key(|&s| self.down_key[s].wrapping_sub(1));
+        for seat in seats {
+            let (side, slot) = (if seat < 2 { SideRef::P1 } else { SideRef::P2 }, seat & 1);
+            let bit = 1u8 << seat;
+            if self.ps_hit_dead & self.ps_action_live & bit != 0 && slot < self.format().active_count() && self.side(side).active_mon(slot).is_some_and(gas) {
+                self.last_gas_end(side, slot as u8);
+            }
         }
     }
 
@@ -6394,11 +6422,17 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n_active {
                 let alive = self.side(side).active_mon(slot).is_some_and(|m| m.is_alive())
-                    || self.ps_entry_ko & (1 << (side as usize * 2 + slot.min(1))) != 0;
+                    || (self.ps_entry_ko | self.gas_faints) & (1 << (side as usize * 2 + slot.min(1))) != 0;
                 if !(alive || include_fainted && self.side(side).active_mon(slot).is_some()) {
                     continue;
                 }
-                if let Some(k) = self.ps_speed(side, slot) {
+                // One whose gas is ending isn't `fainted` yet, and has the Speed it sorted on.
+                let cached = if self.gas_faints & (1 << (side as usize * 2 + slot.min(1))) != 0 {
+                    self.ps_speed_cache[side as usize].get(self.side(side).active[slot] as usize).copied()
+                } else {
+                    None
+                };
+                if let Some(k) = cached.or_else(|| self.ps_speed(side, slot)) {
                     keys[n] = k;
                     n += 1;
                 }
@@ -7870,6 +7904,7 @@ impl Battle {
         }
         self.ps_apply_disguise_speed_due();
         self.ps_hit_loop_faint_ends();
+        self.ps_loop_gas_ends();
         self.ps_loop_end_update(action.side, action.actor_slot);
         if let Some((side, slot)) = self.ps_relic_speed.take() {
             self.ps_reset_speed(side, slot as usize);
@@ -8906,6 +8941,7 @@ impl Battle {
         self.finalize_move_resolution(order, idx, pending_kind);
         if self.ps_loop_hits > 0 && !windowed {
             self.ps_hit_loop_faint_ends();
+            self.ps_loop_gas_ends();
             self.ps_active_ties(false, "shuffle");
         }
         self.after_move_event();
@@ -18931,6 +18967,7 @@ impl Battle {
             if !windowed {
                 self.ps_apply_disguise_speed_due();
                 self.ps_hit_loop_faint_ends();
+                self.ps_loop_gas_ends();
                 self.ps_loop_end_update(side, slot);
             }
             self.ps_loop_hits = 0;
