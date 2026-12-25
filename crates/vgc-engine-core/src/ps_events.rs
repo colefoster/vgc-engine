@@ -416,7 +416,22 @@ impl Battle {
             return;
         }
         self.ps_event_ties(PsEvent::Immunity, target, None);
-        self.ps_event_ties(PsEvent::TryAddVolatile, target, Some(source));
+        if !self.rng.is_ps() {
+            return;
+        }
+        let order = self.ps_event_order(PsEvent::TryAddVolatile, target, Some(source), "shuffle");
+        if self.plog() {
+            let aroma = order.iter().find(|h| {
+                h.kind == PsHandlerKind::Ability
+                    && matches!(h.prefix, PsPrefix::Ally)
+                    && !self.suppressed(h.side, h.slot)
+                    && self.side(h.side).active_mon(h.slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::AROMAVEIL)
+            });
+            let first = aroma.map_or(255, |h| h.slot);
+            if let Some(l) = self.protocol.log_mut() {
+                l.aroma_first = first;
+            }
+        }
     }
 
     /// [`Battle::ps_try_add_volatile_ties`] on an rng the caller has moved

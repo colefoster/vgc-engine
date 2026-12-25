@@ -27818,12 +27818,14 @@ impl Battle {
         if !self.plog() {
             return;
         }
+        // Two equally fast ones: the first in the event's drawn order.
+        let drawn = self.protocol.log_mut().map_or(255, |l| std::mem::replace(&mut l.aroma_first, 255));
         // The fastest holder's onAllyTryAddVolatile runs first (sim/battle.ts speedSort).
         let holder = (0..self.format().active_count() as u8).filter(|&s| {
             self.side(ts).active_mon(s as usize)
                 .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::AROMAVEIL)
                 && !self.suppressed(ts, s)
-        }).max_by_key(|&s| self.p_res_speed(ts, s));
+        }).max_by_key(|&s| (self.p_res_speed(ts, s), s == drawn));
         if let Some(h) = holder {
             let of = self.p_ident(ts, h);
             pmon!(self, "-block", ts, tslot, "|ability: Aroma Veil|[of] {of}");

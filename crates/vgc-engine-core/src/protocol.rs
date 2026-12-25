@@ -347,6 +347,8 @@ pub struct ProtocolLog {
     pub(crate) boost_fx: BoostFx,
     /// The next status infliction's effect.
     pub(crate) status_fx: StatusFx,
+    /// The slot whose Aroma Veil came first in the last TryAddVolatile sort; 255 none.
+    pub(crate) aroma_first: u8,
     /// The move being executed (PS `activeMove`), `u16::MAX` between actions.
     pub(crate) active_move: u16,
     /// A `|move|` line not yet written: the BeforeMove-style checks the
@@ -675,6 +677,7 @@ impl ProtocolLog {
             struggle_announced: false,
             boost_fx: BoostFx::Move,
             status_fx: StatusFx::Plain,
+            aroma_first: 255,
             active_move: u16::MAX,
             pending_move: None,
             window: None,
