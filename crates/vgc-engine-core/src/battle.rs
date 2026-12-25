@@ -5046,6 +5046,9 @@ self.trigger_emergency_exits();
     /// isn't serialized.
     #[inline]
     fn clear_move_scratch(&mut self) {
+        if let Some(l) = self.protocol.log_mut() {
+            l.status_loop = false;
+        }
         self.grass_before_protean = None;
         self.curse_called_at_self = false;
         self.user_up_after_loop = false;
@@ -30125,6 +30128,10 @@ self.trigger_emergency_exits();
             }
         }
         if present & (1u64 << V::Attract as u8) != 0 {
+            // The Update of a hit loop whose user's own faint ended the battle.
+            if self.protocol.log_mut().is_some_and(|l| l.ended && std::mem::take(&mut l.status_loop)) {
+                return self.attract_update_past_end();
+            }
             self.attract_update_cold(false);
         }
         if present & (1u64 << V::SyrupBomb as u8) != 0 {
@@ -35566,6 +35573,10 @@ self.trigger_emergency_exits();
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = 0;
                     a.fainted = true;
+                }
+                // The loop's closing Update follows a win that faint gave.
+                if let Some(l) = self.protocol.log_mut() {
+                    l.status_loop = true;
                 }
                 // The hit loop's faintMessages prints the user's `faint` before
                 // AfterMove, so ahead of the target's White Herb
