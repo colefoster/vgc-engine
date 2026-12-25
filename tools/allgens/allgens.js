@@ -12,7 +12,7 @@ const { checkDist, DIST_SHA, PIN, PS_DIR } = require('./lib/ps.js');
 const { DOCS, ROWS, REPO, SETS, loadRow } = require('./lib/rows.js');
 const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
-const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
+const { build, DEX, engineCommit, ENGINES, UNRAID } = require('./lib/build.js');
 const { finalsOf, unfit } = require('./lib/finals.js');
 const { check: checkListed, GAMES, prove } = require('./lib/listed.js');
 const ledger = require('./lib/ledger.js');
@@ -31,7 +31,7 @@ const HELP = `node tools/allgens/allgens.js <command>
   build [--src DIR] [--where mac|unraid]     build the engine of a checkout into .cache/allgens/engine/<commit>-<os>
   engines                                    the engines built so far
   pool [ROWS]                                build the legal pools and print their sizes
-  batch ROWS --count N [--space dev|final] [--part uniform|mechanics] [--engine DIR] [--where mac|unraid] [--jobs N]
+  batch ROWS --count N [--space dev|final] [--part uniform|mechanics] [--engine NAME] [--where mac|unraid] [--jobs N]
         [--from N]                           take fresh seeds in the ledger, N games for each part, play and score them. After
                                              a final that did not pass, another first needs one of its missed games to
                                              match: this replays them, on the Mac, on the same engine commit
@@ -42,7 +42,7 @@ const HELP = `node tools/allgens/allgens.js <command>
   dismiss BATCH --why TEXT --approved-by NAME
                                              a bad development batch on an abandoned branch no longer counts against a row
   tests [--src DIR] [--serial]               run CI's test and Python jobs for a commit on unraid and record the result
-  probe ROWS --count N [--from N] [--part P] [--want LIST] [--plain] [--engine DIR] [--where mac|unraid]
+  probe ROWS --count N [--from N] [--part P] [--want LIST] [--plain] [--engine NAME] [--where mac|unraid]
         [--jobs N]                           games for finding bugs, never a score and not in the ledger. --want leans on
                                              mechanics: move:surf,ability:drizzle,item:sitrusberry or any handler name;
                                              --plain leaves out shiny Pokemon and cosmetic formes
@@ -62,7 +62,8 @@ const HELP = `node tools/allgens/allgens.js <command>
   inputs FILE --engine DIR                   compare saved games: input logs as ps-fuzz.cjs writes them (no ledger)
   coverage BATCH [--all] [--publish]         what the batch exercised and never did; --publish writes the names to
                                              docs/accuracy/never/<row>.json, as scoring a batch does
-  clean [--to MB] [--all]                    shrink .cache/allgens (batch and probe keep it under 300 MB by themselves)
+  clean [--to MB] [--all [--unread]]         shrink .cache/allgens (batch and probe keep it under 300 MB by themselves). Misses of
+                                             a development batch stay until two days after someone read it, unless --unread is given
   scoreboard                                 rewrite docs/accuracy/ALL-GENS.md from the ledger
   scenarios mine [SETS] [--only TARGETS | --scripted | --twins] [--budget N] [--jobs N] [--where mac|unraid]
                                              find and record scenarios for every move, ability and handler
@@ -107,23 +108,38 @@ const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'u
 // The self-check tries finals on a throwaway ledger while the tool is being changed.
 const toolDirty = () => !(process.env.ALLGENS_LEDGER && process.env.ALLGENS_ANY_TOOL) && git(REPO, 'status', '--porcelain', '--', 'tools/allgens') !== '';
 
-/** An engine by folder or name, or the newest. The programs of `seeds --build` are kept beside them and are not engines. */
-function findEngine(dir, where, { seeds = false } = {}) {
+const named = engine => engine.commit + (engine.dirty ? '-dirty' : '');
+/** For the line of a result. */
+const on = engine => ` on engine ${named(engine).replace(/^(.{12})[0-9a-f]*/, '$1')}`;
+
+/**
+ * An engine by folder or name, else the build of exactly the engine commit of this checkout. Never another one: numbers
+ * for an engine that nobody named get reported for the wrong commit. The programs of `seeds --build` are kept beside the
+ * engines and are not engines. Prints the commit, unless `quiet`.
+ */
+function findEngine(name, where, { seeds = false, quiet = false } = {}) {
 	const suffix = where === 'unraid' ? '-linux' : `-${process.platform}`;
-	if (dir && fs.existsSync(dir)) dir = path.resolve(dir);
-	if (!dir) {
-		const all = fs.existsSync(ENGINES) ? fs.readdirSync(ENGINES).filter(d => d.endsWith(suffix) && /-seeds-/.test(d) === seeds) : [];
-		const newest = all.map(d => path.join(ENGINES, d)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-		if (!newest) throw new Error(`no ${seeds ? 'generator program' : 'engine'} for ${suffix.slice(1)}; run ${seeds ? 'seeds --build' : 'build'} first`);
-		dir = newest;
-	} else if (!fs.existsSync(dir)) {
-		dir = path.join(ENGINES, dir);
+	const has = d => fs.existsSync(path.join(d, 'engine.json'));
+	const stop = why => {
+		const all = (fs.existsSync(ENGINES) ? fs.readdirSync(ENGINES) : []).filter(d => d.endsWith(suffix) && /-seeds-/.test(d) === seeds && has(path.join(ENGINES, d))).sort();
+		throw new Error(`${why}. ${all.length ? `There ${all.length === 1 ? 'is' : 'are'} ${all.join(', ')}` : `There is no ${seeds ? 'generator program' : 'engine'} for ${suffix.slice(1)}`}; name one with --engine, or \`${seeds ? 'seeds --build' : 'build'}\` it`);
+	};
+	let dir;
+	if (name) {
+		dir = [path.resolve(name), path.join(ENGINES, name)].find(has);
+		if (!dir) stop(`no engine ${name}`);
+	} else {
+		const { commit, dirty } = engineCommit(REPO);
+		if (dirty) stop('no --engine, and this checkout has changes to the engine that are not committed');
+		dir = path.join(ENGINES, `${commit.slice(0, 12)}${seeds ? '-seeds' : ''}${suffix}`);
+		if (!has(dir)) stop(`no --engine, and no build of this checkout's engine commit ${commit.slice(0, 12)}`);
 	}
 	const info = readJson(path.join(dir, 'engine.json'));
 	if ((!!info.seeds || /-seeds-/.test(path.basename(dir))) !== seeds) throw new Error(`${dir} is ${seeds ? 'an engine, not a program of `seeds --build`' : 'a program of `seeds --build`, not an engine'}`);
 	if (!info.from) throw new Error(`${dir} was built in a shared target folder, so its commit is not certain; build it again`);
 	const sha = createHash('sha256').update(fs.readFileSync(path.join(dir, 'vgc'))).digest('hex');
 	if (sha !== info.sha256) throw new Error(`${dir}/vgc is not the binary its engine.json describes`);
+	if (!quiet) console.log(`engine ${named(info)} (${path.basename(dir)})`);
 	return { dir, ...info };
 }
 
@@ -247,22 +263,23 @@ const commands = {
 			if (problems.length) throw new Error(`${row} can't have ${problems.join(', ')}`);
 		}
 		const ids = rows.map(row => `${row}-probe-${part}-${from}`);
+		const engine = inside ? null : findEngine(flag('engine'), where);
 		if (inside || where === 'mac') {
-			const vgc = inside || path.join(findEngine(flag('engine'), 'mac').dir, 'vgc');
+			const vgc = inside || path.join(engine.dir, 'vgc');
 			heavy(rows.length * count > 2000);
 			for (const [i, row] of rows.entries()) await runScored({ row, prefix: `${row}|probe|${part}|`, from, count, command: [vgc, 'sim'], dir: batchDir(ids[i]), jobs, options });
 		} else {
 			// What an earlier probe left must not be taken for this one's result.
 			for (const id of ids) fs.rmSync(batchDir(id), { recursive: true, force: true });
 			onUnraid({
-				rows, engine: findEngine(flag('engine'), where), jobs, get: ids.map(id => `.cache/allgens/batches/${id}`),
+				rows, engine, jobs, get: ids.map(id => `.cache/allgens/batches/${id}`),
 				args: ['probe', rows.join(','), '--count', String(count), '--from', String(from), '--part', part, ...(plain ? ['--plain'] : []), ...(want ? ['--want', want] : [])],
 			});
 		}
 		if (inside) return;
 		for (const id of ids) {
 			const s = readJson(path.join(batchDir(id), 'summary.json'));
-			console.log(`${id}: ${s.identical}/${s.games} identical (a probe, not a score)${withoutCoverage(s)}${s.toolErrors ? `, ${s.toolErrors} TOOL ERRORS` : ''}`);
+			console.log(`${id}: ${s.identical}/${s.games} identical${on(engine)} (a probe, not a score)${withoutCoverage(s)}${s.toolErrors ? `, ${s.toolErrors} TOOL ERRORS` : ''}`);
 		}
 		prune();
 	},
@@ -375,7 +392,10 @@ const commands = {
 	},
 
 	clean() {
-		if (has('all')) fs.rmSync(CACHE, { recursive: true, force: true });
+		const [all, too] = [has('all'), has('unread')];
+		const [misses, finals] = all ? [too ? [] : unread(), uncopied()] : [[], []];
+		if (misses.length || finals.length) throw new Error(`nothing deleted: ${held().why}. ${misses.length ? '--unread deletes unread misses too. ' : ''}${finals.length ? 'Copy the folders of the finals first' : ''}`.trim());
+		if (all) fs.rmSync(CACHE, { recursive: true, force: true });
 		else prune(+flag('to', 0) * 1e6);
 		console.log(`.cache/allgens is ${(size(CACHE) / 1e6).toFixed(0)} MB`);
 	},
@@ -419,7 +439,7 @@ const commands = {
 			const kept = path.join(path.dirname(ledger.file()), 'generator', path.basename(engine.dir), `${t.id}.json`);
 			fs.mkdirSync(path.dirname(kept), { recursive: true });
 			fs.copyFileSync(file, kept);
-			console.log(`${t.row} ${t.part}: the generator differs in ${r.differ.length} of ${r.games} games (${r.writes} inputs${r.untold ? `, ${r.untold} of them not comparable` : ''})${r.differ.length ? `; ${r.differ.filter(d => d.stays).length} still differ at the end, ${r.differ.filter(d => d.last).length} of them only after the last input` : ''}`);
+			console.log(`${t.row} ${t.part}: the generator differs in ${r.differ.length} of ${r.games} games${on(engine)} (${r.writes} inputs${r.untold ? `, ${r.untold} of them not comparable` : ''})${r.differ.length ? `; ${r.differ.filter(d => d.stays).length} still differ at the end, ${r.differ.filter(d => d.last).length} of them only after the last input` : ''}`);
 			for (const d of r.differ.slice(0, 20)) console.log(`  game ${d.n}: first after input ${d.write} of ${d.of}, at ${d.inputs} inputs${d.stays ? ', to the end' : ''}${d.ahead ? `, by ${Math.abs(d.ahead)} draws too ${d.ahead > 0 ? 'many' : 'few'}` : ''}, ${d.text}${d.engine ? `: ${d.engine}` : ''}`);
 		}
 	},
@@ -659,7 +679,7 @@ async function fixedMiss(row, part, engine, where) {
 	const build = commit => {
 		const name = `${commit.slice(0, 12)}-${process.platform}`;
 		if (!fs.existsSync(path.join(ENGINES, name, 'engine.json'))) throw new Error(`${last.batch} missed games that are replayed here first, and there is no build of ${commit.slice(0, 12)} for this machine: \`build\` it (${name})`);
-		return findEngine(name, 'mac');
+		return findEngine(name, 'mac', { quiet: true });
 	};
 	const here = where === 'mac' ? engine : build(engine.commit);
 	const before = build(last.engine);
@@ -707,21 +727,60 @@ const size = f => {
 	return !s ? 0 : s.isDirectory() ? fs.readdirSync(f).reduce((n, x) => n + size(path.join(f, x)), 0) : s.size;
 };
 
-/** Deletes what can be made again, cheapest loss first, until the cache fits: saved misses, old batches, old engines, builds. */
+/**
+ * Folders of development batches with saved misses that nobody has read, by the ledger. A look at one game marks a batch
+ * read, so the others stay for two days after it. Nobody needs those of a voided one.
+ */
+function unread() {
+	return ledger.batches().filter(b => b.space === 'dev' && !b.void && !(Date.parse(b.read) < Date.now() - 2 * 86_400_000)).map(b => batchDir(b.batch))
+		.filter(d => fs.existsSync(path.join(d, 'misses')) && fs.readdirSync(path.join(d, 'misses')).length);
+}
+
+/** Folders with a final's sealed results that have no copy in finals-results, next to the ledger. */
+function uncopied() {
+	const batches = path.join(CACHE, 'batches');
+	const same = (a, b) => fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
+	return (fs.existsSync(batches) ? fs.readdirSync(batches) : []).filter(d => {
+		const f = path.join(batches, d, 'results.sealed');
+		return fs.existsSync(f) && !same(f, path.join(path.dirname(ledger.file()), 'finals-results', d, 'results.sealed'));
+	}).map(d => path.join(batches, d));
+}
+
+/** What prune never deletes: { dirs, why }, the reasons as text. */
+function held() {
+	const [misses, finals] = [unread(), uncopied()];
+	const names = l => l.map(d => path.basename(d)).join(', ');
+	return {
+		dirs: [...new Set([...misses, ...finals])],
+		why: [
+			...(misses.length ? [`misses that nobody has read, or first read in the last two days (\`triage BATCH\` shows them): ${names(misses)}`] : []),
+			...(finals.length ? [`finals whose folder has no copy in ${path.join(path.dirname(ledger.file()), 'finals-results')}: ${names(finals)}`] : []),
+		].join('; '),
+	};
+}
+
+/**
+ * Deletes what can be made again, cheapest loss first, until the cache fits: saved misses, old batches, old engines, builds.
+ * What `held` names stays and does not count against the limit, so that a pile of it does not push out newer work.
+ */
 function prune(limit = LIMIT * 0.9) {
-	const oldest = (dir, keep) => (fs.existsSync(dir) ? fs.readdirSync(dir).map(x => path.join(dir, x)) : [])
-		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, keep ? -keep : undefined);
+	const { dirs, why } = held();
+	const oldest = (dir, newest) => (fs.existsSync(dir) ? fs.readdirSync(dir).map(x => path.join(dir, x)) : [])
+		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, newest ? -newest : undefined);
 	const batches = path.join(CACHE, 'batches');
 	const victims = () => [
 		...oldest(batches, limit ? 6 : 0).map(d => path.join(d, 'misses')), ...oldest(batches, limit ? 6 : 0),
 		...oldest(ENGINES, 4), ...oldest(batches, 0),
 	];
-	let total = size(CACHE);
+	const stays = dirs.reduce((n, d) => n + size(d), 0);
+	let total = size(CACHE) - stays;
 	for (const f of total > limit ? victims() : []) {
 		if (total <= limit) break;
+		if (dirs.some(d => f === d || f === path.join(d, 'misses'))) continue;
 		total -= size(f);
 		fs.rmSync(f, { recursive: true, force: true });
 	}
+	if (dirs.length && total + stays > limit) console.error(`${limit ? `the cache has ${((total + stays) / 1e6).toFixed(0)} MB, more than its ${(limit / 1e6).toFixed(0)}, because it keeps` : 'kept:'} ${why}`);
 }
 
 function print(r) {
@@ -836,7 +895,7 @@ function score(b) {
 	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors, unrepeated });
 	writeNever(b, kinds);
 	recordLines(b.row, b.batch);
-	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}${withoutCoverage(s)}`);
+	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%)${on({ commit: b.engine })}, ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}${withoutCoverage(s)}`);
 }
 
 const withoutCoverage = ({ coverageErrors: n }) => (n ? `; ${n} games came out differently with the recorder on, and only lack coverage` : '');

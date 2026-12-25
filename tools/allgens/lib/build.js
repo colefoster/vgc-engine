@@ -29,13 +29,13 @@ function engineCommit(src) {
 	const top = git(src, 'rev-parse', '--show-toplevel').trim();
 	const head = git(top, 'rev-parse', 'HEAD').trim();
 	const last = git(top, 'log', '-1', '--format=%H', 'HEAD', '--', ...INPUTS).trim();
-	return { top, commit: last && !git(top, 'diff', '--name-only', last, head, '--', ...INPUTS) ? last : head };
+	const dirty = git(top, 'status', '--porcelain', '--', ...INPUTS) !== '';
+	return { top, dirty, commit: last && !git(top, 'diff', '--name-only', last, head, '--', ...INPUTS) ? last : head };
 }
 
 /** Copies what is to be built into an empty folder: the commit, or for uncommitted changes the files as they are now. */
 function exportSource(src, to) {
-	const { top, commit } = engineCommit(src);
-	const dirty = git(top, 'status', '--porcelain', '--', ...INPUTS) !== '';
+	const { top, commit, dirty } = engineCommit(src);
 	fs.rmSync(to, { recursive: true, force: true });
 	fs.mkdirSync(to, { recursive: true });
 	if (!dirty) {
@@ -79,7 +79,8 @@ function build({ src, where = 'mac', seeds = false, pkg = seeds ? 'allgens-seeds
 			if (r.status !== 0) throw new Error(`${path.basename(command)} ended with ${r.signal || `exit ${r.status}`}`);
 		};
 		if (where === 'unraid') {
-			const name = `ag-oracle-build-${id}-${process.pid.toString(36)}`;
+			// unraid-run takes 41 characters, and a build of uncommitted files has a longer id.
+			const name = `ag-oracle-build-${id.replace(/^(.{8}).{4}-dirty-/, '$1-')}-${process.pid.toString(36)}`;
 			binary = path.join(source, 'built');
 			run(UNRAID, [name, source, '--cargo', '--cpus', '4', '--memory', '4', '--minutes', '60', '--wait', '60',
 				'--mount', `${UNRAID_DEX}:/dex`, '--env', 'VGC_DEX_DIR=/dex/package/data', '--get', 'built', '--get', 'dex-hashes', '--', 'sh', '-c',

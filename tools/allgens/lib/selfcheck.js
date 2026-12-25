@@ -229,14 +229,89 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 			engine(name, info);
 			fs.renameSync(path.join(dir, `engine-${name}`), path.join(engines, `${name}-${process.platform}`));
 		}
-		const later = new Date(Date.now() + 60_000);
-		fs.utimesSync(path.join(engines, `a-seeds-${process.platform}`), later, later);
 		const probe = (...more) => spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'probe', 'gen1singles', '--part', 'mechanics', '--count', '2', '--jobs', '1', ...more], { env, encoding: 'utf8' });
-		const newest = probe();
-		if (newest.status) return `without --engine: ${newest.stderr.slice(-300)}`;
+		const found = probe('--engine', `a-${process.platform}`);
+		if (found.status) return `by name: ${found.stderr.slice(-300)}`;
 		const named = probe('--engine', `a-seeds-${process.platform}`);
 		if (!named.status || !named.stderr.includes('not an engine')) return `named: ${named.status} ${named.stderr.slice(-300)}`;
 		return unfit({ engine: { seeds: true, dex: DEX }, dex: DEX }) ? null : 'a final could be played on it';
+	}),
+	'an engine is taken by name or by the exact commit of the checkout, never another one': () => throwaway(({ env, dir }) => {
+		// A small checkout of its own, with this tool in it, so that the engine code there can be changed and committed.
+		const [repo, engines] = [path.join(dir, 'repo'), path.join(dir, 'cache/engine')];
+		const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=x', '-c', 'user.email=x', ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+		fs.mkdirSync(path.join(repo, 'crates'), { recursive: true });
+		fs.mkdirSync(path.join(repo, 'docs/accuracy'), { recursive: true });
+		fs.cpSync(path.join(__dirname, '..'), path.join(repo, 'tools/allgens'), { recursive: true });
+		git('init', '-q');
+		const commit = text => {
+			fs.writeFileSync(path.join(repo, 'crates/x.rs'), text);
+			git('add', 'crates', 'tools');
+			git('commit', '-qm', text);
+			return git('rev-parse', 'HEAD');
+		};
+		const put = (sha, seeds = false) => {
+			const at = path.join(engines, `${sha.slice(0, 12)}${seeds ? '-seeds' : ''}-${process.platform}`);
+			fs.mkdirSync(at, { recursive: true });
+			fs.writeFileSync(path.join(at, 'vgc'), `#!/bin/sh\nexec '${PS[0]}' '${PS[1]}'\n`, { mode: 0o755 });
+			fs.writeFileSync(path.join(at, 'engine.json'), JSON.stringify({ ...(seeds ? { seeds: true } : {}), commit: sha, dirty: false, dex: DEX, from: 'git archive', sha256: createHash('sha256').update(fs.readFileSync(path.join(at, 'vgc'))).digest('hex') }));
+			return path.basename(at);
+		};
+		const go = (...args) => {
+			const r = spawnSync(process.execPath, [path.join(repo, 'tools/allgens/allgens.js'), ...args], { env: { ...env, PS_DIR }, encoding: 'utf8' });
+			return { ok: r.status === 0, out: r.stdout, err: r.stderr, first: r.stdout.split('\n')[0] };
+		};
+		const small = ['--count', '2', '--jobs', '1'];
+		const all = {
+			probe: ['probe', 'gen1singles', '--part', 'mechanics', ...small], batch: ['batch', 'gen1singles', '--part', 'mechanics', ...small],
+			final: ['batch', 'gen1singles', '--space', 'final', '--part', 'mechanics', '--count', '40', '--jobs', '1'], gate: ['scenarios', 'gate', 'clauses', '--jobs', '2'], seeds: ['seeds', 'gen1singles', ...small],
+		};
+		const old = commit('one');
+		const other = put(old);
+		const otherSeeds = put(old, true);
+		const now = commit('two');
+		for (const [name, args] of Object.entries(all)) {
+			const r = go(...args);
+			if (r.ok || !r.err.includes(now.slice(0, 12)) || !r.err.includes(name === 'seeds' ? otherSeeds : other)) return `${name} without a build of the commit: ${r.ok ? 'it played' : r.err.slice(-300)}`;
+			const wrong = go(...args, '--engine', 'nosuch');
+			if (wrong.ok || !wrong.err.includes('no engine nosuch')) return `${name} with a wrong name: ${wrong.err.slice(-300)}`;
+		}
+		if (fs.existsSync(env.ALLGENS_LEDGER)) return 'a batch was opened';
+		put(now);
+		for (const [args, sha] of [[all.probe, now], [all.batch, now], [all.gate, now], [[...all.batch, '--engine', other], old]]) {
+			const r = go(...args);
+			if (!r.first.startsWith(`engine ${sha}`)) return `${args[0]}: its first line is ${r.first} ${r.err.slice(-300)}`;
+			if (!r.out.split('\n').some(l => /identical|%\)| pass /.test(l) && l.includes(`on engine ${sha.slice(0, 12)}`))) return `${args[0]}: a result without the engine: ${r.out.slice(-300)}`;
+		}
+		fs.writeFileSync(path.join(repo, 'crates/x.rs'), 'three');
+		const dirty = go(...all.probe);
+		return !dirty.ok && /not committed/.test(dirty.err) ? null : `uncommitted changes: ${dirty.err.slice(-300)}`;
+	}),
+	'a Linux build of uncommitted files has a name that unraid-run takes, and a failed build fails': () => throwaway(({ env, dir }) => {
+		const [repo, fake] = [path.join(dir, 'repo'), path.join(dir, 'unraid-run')];
+		const git = (...a) => execFileSync('git', ['-C', repo, '-c', 'user.name=x', '-c', 'user.email=x', ...a], { stdio: 'ignore' });
+		fs.mkdirSync(path.join(repo, 'crates'), { recursive: true });
+		git('init', '-q');
+		fs.writeFileSync(path.join(repo, 'crates/x.rs'), 'one');
+		git('add', '.');
+		git('commit', '-qm', 'one');
+		fs.writeFileSync(path.join(repo, 'crates/x.rs'), 'two');
+		const go = exit => {
+			// The rule is NAME in unraid-run. A build that works gives back a binary and the hashes of the dex files.
+			fs.writeFileSync(fake, `#!${process.execPath}
+const [name, src] = process.argv.slice(2);
+if (name === '--clean') process.exit(0);
+if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(name)) { console.error('bad name ' + name); process.exit(2); }
+if (${exit}) process.exit(${exit});
+require('fs').writeFileSync(src + '/built', 'x');
+require('fs').writeFileSync(src + '/dex-hashes', 'a b\\n'.repeat(20));
+`, { mode: 0o755 });
+			return spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'build', '--src', repo, '--where', 'unraid'], { env: { ...env, ALLGENS_UNRAID: fake }, encoding: 'utf8' });
+		};
+		const broke = go(101);
+		if (broke.status === 0 || fs.existsSync(path.join(dir, 'cache/engine'))) return `a failed build: exit ${broke.status}`;
+		const good = go(0);
+		return good.status || !/-dirty-[0-9a-f]{8}-linux/.test(good.stdout) ? `exit ${good.status}: ${good.stderr.slice(-300)}` : null;
 	}),
 	'the generator check goes on after a game that hangs or ends the program': async () => {
 		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-seeds-'));
@@ -321,6 +396,47 @@ process.exit(${exit});
 		if (good.handlersFail.length || good.handlersPass !== good.handlers) return 'a clean run shows a failure';
 		return bad.handlersFail.join() === extra && bad.handlersPass === good.handlers - 1 && bad.pass.length === good.pass.length ? null : `${bad.handlersFail.join()} ${bad.handlersPass}/${bad.handlers}`;
 	},
+	'pruning never takes the misses of a development batch nobody has read': () => throwaway(({ env, dir, open }) => {
+		const at = (id, ...more) => path.join(dir, 'cache/batches', id, ...more);
+		const batch = (row, space, missed = true) => {
+			const b = open({ row, part: 'uniform', space, batch: `${row}-${space}-uniform-0`, engine: 'e'.repeat(40) });
+			fs.mkdirSync(at(b.batch, 'misses'), { recursive: true });
+			fs.writeFileSync(at(b.batch, 'summary.json'), '{}');
+			fs.writeFileSync(at(b.batch, 'results.jsonl'), '');
+			if (missed) fs.writeFileSync(at(b.batch, 'misses', '1.json.gz'), 'x'.repeat(1000));
+			return b.batch;
+		};
+		const [fresh, half, seen, none, final] = [batch('gen1singles', 'dev'), batch('gen5singles', 'dev'), batch('gen2singles', 'dev'), batch('gen3singles', 'dev', false), batch('gen4singles', 'final')];
+		const [voided, sealed, copied] = [batch('gen6singles', 'dev'), batch('gen7singles', 'final'), batch('gen8singles', 'final')];
+		for (const id of [sealed, copied]) fs.writeFileSync(at(id, 'results.sealed'), id);
+		const kept = id => path.join(dir, 'finals-results', id);
+		fs.mkdirSync(kept(copied), { recursive: true });
+		fs.copyFileSync(at(copied, 'results.sealed'), path.join(kept(copied), 'results.sealed'));
+		fs.appendFileSync(env.ALLGENS_LEDGER, `${JSON.stringify({ event: 'void', batch: voided, why: 'x', at: new Date().toISOString() })}\n`);
+		const go = (...args) => spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), ...args], { env, encoding: 'utf8' });
+		const reads = [[seen, 3], [half, 1]].map(([batch, days]) => `${JSON.stringify({ event: 'read', batch, at: new Date(Date.now() - days * 86_400_000).toISOString() })}\n`);
+		fs.appendFileSync(env.ALLGENS_LEDGER, reads.join(''));
+		const cut = go('clean', '--to', '0');
+		if (cut.status) return cut.stderr.slice(-300);
+		if (!fs.existsSync(at(fresh, 'misses', '1.json.gz')) || !fs.existsSync(at(fresh, 'summary.json'))) return 'the unread one is gone';
+		if (!fs.existsSync(at(half, 'misses', '1.json.gz'))) return 'the one somebody is reading is gone';
+		if (!fs.existsSync(at(sealed, 'results.sealed'))) return 'a final without a copy is gone';
+		if (/more than its/.test(cut.stderr) || !cut.stderr.includes(sealed) || !cut.stderr.includes(fresh)) return `it does not say what it kept: ${cut.stderr}`;
+		for (const id of [seen, none, final, voided, copied]) if (fs.existsSync(at(id))) return `${id} is still there`;
+		const all = go('clean', '--all');
+		if (!all.status || !fs.existsSync(at(fresh, 'misses', '1.json.gz'))) return '--all took the unread one';
+		const early = go('clean', '--all', '--unread');
+		if (!early.status || !fs.existsSync(at(sealed, 'results.sealed'))) return '--all --unread took a final without a copy';
+		fs.cpSync(at(sealed), kept(sealed), { recursive: true });
+		// What is kept does not count: 2 MB of it, and a newer batch that fits the limit by itself.
+		fs.writeFileSync(at(fresh, 'misses', '2.json.gz'), 'x'.repeat(2e6));
+		const newer = batch('gen9singles', 'dev', false);
+		const roomy = go('clean', '--to', '1');
+		if (!fs.existsSync(at(newer)) || !fs.existsSync(at(fresh, 'misses', '2.json.gz'))) return 'kept misses pushed out a newer batch';
+		if (!/2 MB, more than its 1, because it keeps misses/.test(roomy.stderr)) return `no warning: ${roomy.stderr}`;
+		const gone = go('clean', '--all', '--unread');
+		return gone.status || fs.existsSync(at(fresh)) ? `--all --unread left it: ${gone.stderr.slice(-300)}` : null;
+	}),
 	'the recorder does not make a berry count as eaten': () => {
 		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
 		const code = `const { BattleStream, Teams } = require(${JSON.stringify(path.join(__dirname, 'ps.js'))});

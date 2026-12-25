@@ -21,10 +21,12 @@ $A probe gen9singles --count 500 --want ability:trace,move:surf   # games that l
 $A probe gen7singles --count 500 && $A handlers gen7singles-probe-mechanics-0   # Showdown code that never ran
 $A scenarios gate gen9                     # run the recorded scenarios
 $A scenario gen9singles ability:trace      # one scenario next to Showdown
-$A clean                                   # shrink .cache/allgens; --all empties it
+$A clean                                   # shrink .cache/allgens; unread misses stay, and those first read in the last two days.
+                                           # --all empties it, and needs --unread when such misses are waiting
 ```
 
-`batch` picks the newest engine for the machine unless `--engine` names one. `--where unraid` plays in a container.
+Without `--engine`, everything that plays on an engine takes the build of this checkout's own engine commit, and stops when
+there is none or when `crates/` has uncommitted changes. It never takes another one, and prints the commit it plays. `--where unraid` plays in a container.
 
 `probe` is for finding bugs. It writes nothing to the ledger, so its games never become a score, and it is the only
 command that takes `--want` (six team slots in ten hold a wanted mechanic, and its moves are picked nine times in ten)
