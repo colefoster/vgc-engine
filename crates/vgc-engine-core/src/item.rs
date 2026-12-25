@@ -573,6 +573,9 @@ fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, o
 #[inline(never)]
 fn berry_focus_energy(battle: &mut Battle, side: SideRef, slot: u8) {
     use crate::pokemon::VolatileKind as V;
+    if !battle.side(side).active_mon(slot as usize).is_some_and(|m| m.volatiles.has(V::FocusEnergy)) {
+        battle.ps_try_add_volatile_ties((side, slot), (side, slot));
+    }
     let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
     if !m.is_alive() || m.volatiles.has(V::FocusEnergy) || m.volatiles.has(V::DragonCheer) {
         return;
@@ -1250,6 +1253,9 @@ pub(crate) fn eat_effect(
     }
     // Micle Berry — set the next-move accuracy latch.
     if berry_id == data::item_id::MICLEBERRY {
+        if battle.side(side).active_mon(slot as usize).is_some_and(|m| !m.micle_next_move) {
+            battle.ps_add_volatile_ties_with(rng, (side, slot), (side, slot), false);
+        }
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.micle_next_move = true;
             m.micle_turns = 2;
