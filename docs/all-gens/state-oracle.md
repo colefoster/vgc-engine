@@ -1,6 +1,6 @@
 # Oracle: state and how to go on
 
-Updated 2026-12-24 21:34. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
+Updated 2026-12-24 22:15. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/seeds.jsonl`, is always right about scores; this note may be older.
 
 ## First finals, Gens 1-8
 
@@ -10,7 +10,7 @@ Updated 2026-12-24 21:34. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/s
 
 | Row | Uniform | Mechanics |
 |---|---|---|
-| gen8doubles, gen8singles, gen4singles, gen4doubles, gen7singles, gen3doubles, gen5singles | 20,000 of 20,000 | 20,000 of 20,000 |
+| gen8doubles, gen8singles, gen4singles, gen4doubles, gen7singles, gen3doubles, gen5singles, gen2singles | 20,000 of 20,000 | 20,000 of 20,000 |
 | gen7doubles | 20,000 of 20,000 | 19,999 of 20,000 |
 | gen6doubles | 20,000 of 20,000 | 19,998 of 20,000 |
 | gen6singles, gen5doubles, gen2singles | open | open |
@@ -57,7 +57,14 @@ export PS_DIR=/Users/cole/Dev/vgc-engine-worktrees/ps-pin
 node tools/allgens/allgens.js repeat gen8singles-final-uniform-0 gen8doubles-final-uniform-0 --where unraid --jobs 4
 ```
 
+## National Dex finals: being prepared, not opened
+
+- Engine `3fe8aaac`, checked out detached in `/Users/cole/Dev/vgc-engine-worktrees/allgens-natdex-run`. Builds for both machines are in `allgens-oracle/.cache/allgens/engine/3fe8aaac768d-{darwin,linux}`.
+- Scenario gate on it: 1,814 of 1,814, recorded in `053b2290`.
+- `tests` with Python on unraid: log `/private/tmp/claude-501/s/546680153381/scratchpad/orc_ndu.log`; the result goes to the ledger. Again: `node tools/allgens/allgens.js tests --src /Users/cole/Dev/vgc-engine-worktrees/allgens-natdex-run --serial`.
+- The tools come from allgens/oracle once its commits after `7f21fd28` are reviewed. Then wait for the coordinator's go: one container per row, both parts, 3 GB and 4 CPUs, champnd and champnddraft.
+- Both rows keep Embody Aspect and Teraform Zero as missing until Cole has decided.
+
 ## After that
 
-1. National Dex finals on `3fe8aaac` (allgens/natdex): own detached worktree, Linux build, `tests` with Python and the scenario gate first, then the coordinator's go.
-2. `lines` for the Champions rows that have none, and `rare` for Gen 9 and Champions.
+1. `lines` for the Champions rows that have none, and `rare` for Gen 9 and Champions.
