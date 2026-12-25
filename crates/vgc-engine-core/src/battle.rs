@@ -21125,6 +21125,51 @@ impl Battle {
         }
     }
 
+    /// bugbite and pluck's onHit: the user eats the target's Berry (data/moves.ts bugbite). Its Eat may draw
+    /// (Starf Berry), ahead of the secondaries (sim/battle-actions.ts spreadMoveHit).
+    fn steal_eat_berry(&mut self, ctx: &PerTargetContext) {
+        let user_alive = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive());
+        let berry = self.side(ctx.tside).active_mon(ctx.tslot as usize).and_then(|t| {
+            (t.item_id != u16::MAX && data::ITEMS[t.item_id as usize].is_berry).then_some(t.item_id)
+        });
+        let berry = berry.filter(|_| user_alive && !self.sticky_hold_blocks(ctx.tside, ctx.tslot));
+        if let (true, Some(berry)) = (user_alive, berry) {
+            if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
+                t.item_id = u16::MAX;
+                t.sync_item();
+                if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
+                if berry == data::item_id::LEPPABERRY {
+                    t.stale |= crate::endless::EXTERNAL;
+                }
+            }
+            // bugbite / pluck onHit: `-enditem|[from] stealeat`, then the
+            // berry's Eat on the user (data/moves.ts bugbite), who can now use Belch.
+            if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
+                a.ate_berry |= crate::item::berry_has_on_eat(berry);
+            }
+            if self.plog() {
+                self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
+                let of = self.p_ident(ctx.actor_side, ctx.actor_slot);
+                let mv = crate::battle_protocol::move_name(ctx.move_id);
+                self.p_item_line("-enditem", ctx.tside, ctx.tslot, berry, &format!("|[from] stealeat|[move] {mv}|[of] {of}"));
+            }
+            // singleEvent('Eat') is skipped for an eater ignoring items (Magic
+            // Room, Embargo, Klutz); EatItem still runs (sim/battle.ts
+            // singleEvent, sim/pokemon.ts ignoringItem).
+            if !self.ignores_items(ctx.actor_side, ctx.actor_slot) {
+                let mut rng = self.lend_rng();
+                crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
+                self.restore_rng(rng);
+            }
+            if crate::item::berry_has_on_eat(berry) || self.ignores_items(ctx.actor_side, ctx.actor_slot) {
+                crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
+                crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
+            }
+        }
+    }
+
     /// Move-specific post-damage side effects that don't fit the generic
     /// secondary / on-hit-reaction dispatch — currently Knock Off's
     /// item removal and Smack Down / Thousand Arrows' grounding
@@ -21242,48 +21287,6 @@ impl Battle {
             self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
             let cat = if ctx.move_def.category == 0 { "Physical" } else { "Special" };
             self.p_push(format!("|-hint|{cat} Shell Side Arm"));
-        }
-        if matches!(ctx.move_id, data::move_id::BUGBITE | data::move_id::PLUCK) {
-            let user_alive = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.is_alive());
-            let berry = self.side(ctx.tside).active_mon(ctx.tslot as usize).and_then(|t| {
-                (t.item_id != u16::MAX && data::ITEMS[t.item_id as usize].is_berry).then_some(t.item_id)
-            });
-            let berry = berry.filter(|_| user_alive && !self.sticky_hold_blocks(ctx.tside, ctx.tslot));
-            if let (true, Some(berry)) = (user_alive, berry) {
-                if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
-                    t.item_id = u16::MAX;
-                    t.sync_item();
-                    if t.is_alive() && t.effective_ability_id() == data::ability_id::UNBURDEN {
-                        t.unburden_active = true;
-                    }
-                    if berry == data::item_id::LEPPABERRY {
-                        t.stale |= crate::endless::EXTERNAL;
-                    }
-                }
-                // bugbite / pluck onHit: `-enditem|[from] stealeat`, then the
-                // berry's Eat on the user (data/moves.ts bugbite), who can now use Belch.
-                if let Some(a) = self.side_mut(ctx.actor_side).active_mon_mut(ctx.actor_slot as usize) {
-                    a.ate_berry |= crate::item::berry_has_on_eat(berry);
-                }
-                if self.plog() {
-                    self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
-                    let of = self.p_ident(ctx.actor_side, ctx.actor_slot);
-                    let mv = crate::battle_protocol::move_name(ctx.move_id);
-                    self.p_item_line("-enditem", ctx.tside, ctx.tslot, berry, &format!("|[from] stealeat|[move] {mv}|[of] {of}"));
-                }
-                // singleEvent('Eat') is skipped for an eater ignoring items (Magic
-                // Room, Embargo, Klutz); EatItem still runs (sim/battle.ts
-                // singleEvent, sim/pokemon.ts ignoringItem).
-                if !self.ignores_items(ctx.actor_side, ctx.actor_slot) {
-                    let mut rng = self.lend_rng();
-                    crate::item::cud_chew_reeat(self, ctx.actor_side, ctx.actor_slot, berry, &mut rng);
-                    self.restore_rng(rng);
-                }
-                if crate::item::berry_has_on_eat(berry) || self.ignores_items(ctx.actor_side, ctx.actor_slot) {
-                    crate::item::ripen_on_eat_item(self, ctx.actor_side, ctx.actor_slot, berry);
-                    crate::item::on_cheek_pouch(self, ctx.actor_side, ctx.actor_slot, berry, None);
-                }
-            }
         }
         // Incinerate — PS data/moves.ts incinerate onHit: destroys the target's Berry
         // or Gem (takeItem, so Sticky Hold keeps it).
@@ -22129,6 +22132,10 @@ impl Battle {
         // Fling's onHit, whose Berry may draw, runs before the secondaries (sim/battle-actions.ts spreadMoveHit).
         if ctx.move_id == data::move_id::FLING && !hit_sub {
             self.fling_on_hit(ctx);
+        }
+        // So does Bug Bite's.
+        if matches!(ctx.move_id, data::move_id::BUGBITE | data::move_id::PLUCK) && !hit_sub {
+            self.steal_eat_berry(ctx);
         }
         #[cfg(feature = "ps-rng")]
         if !hit_sub && self.rng.is_ps() && current_ability(&ctx.attacker) == data::ability_id::PARENTALBOND {
