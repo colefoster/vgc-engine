@@ -19152,7 +19152,25 @@ impl Battle {
     /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Rider_(Ability)>
     #[inline(never)]
     fn tailwind_started(&mut self, side: SideRef) {
-        let (order, k) = self.actives_by_speed();
+        #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+        let (mut order, k) = self.actives_by_speed();
+        // runEvent('SideConditionStart') shuffles two partners at one Speed, a suppressed one too (sim/battle.ts runEvent).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && self.format().active_count() > 1 {
+            let speed = |b: &Self, sl: usize| {
+                b.side(side)
+                    .active_mon(sl)
+                    .filter(|m| m.is_alive() && matches!(current_ability(m), data::ability_id::WINDPOWER | data::ability_id::WINDRIDER))
+                    .and_then(|_| b.ps_speed(side, sl))
+            };
+            if speed(self, 0).is_some_and(|s| speed(self, 1) == Some(s)) {
+                let mut first = self.rng.ps_random_range("shuffle", 0, 2) as u8;
+                for e in order[..k].iter_mut().filter(|e| e.0 == side) {
+                    e.1 = first;
+                    first ^= 1;
+                }
+            }
+        }
         for &(s, sl) in &order[..k] {
             let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| s == side && m.is_alive()) else { continue };
             match m.effective_ability_id() {
