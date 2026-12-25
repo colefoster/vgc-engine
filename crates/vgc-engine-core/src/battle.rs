@@ -9511,7 +9511,8 @@ self.trigger_emergency_exits();
                 let Some(m) = self.side(side).active_mon(actor_slot as usize) else { continue };
                 // An Eject Pack a switch-in's Intimidate set off takes the mon out first,
                 // and its queued actions with it (sim/battle-actions.ts switchIn, cancelAction).
-                if m.is_alive() && m.pending_switch_is_forced() {
+                // So does a Dondozo that came in beside its Tatsugiri (data/abilities.ts commander).
+                if m.is_alive() && (m.pending_switch_is_forced() || m.commanding) {
                     continue;
                 }
                 // An Ogerpon whose Tera Type isn't a mask's type only gets a hint
