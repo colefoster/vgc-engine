@@ -14525,6 +14525,11 @@ impl Battle {
         if targets.is_empty() {
             // `[notarget]` + `-fail` (sim/battle-actions.ts:510-513), ahead of Round's onTry.
             self.round_on_try = false;
+            // A Dancer copies it at the target it named: with no foe up, the first foe slot.
+            if m.is_dance {
+                let named = ps_pick.or(target).unwrap_or(Target { side: actor_side.opposing(), slot: 0 });
+                self.dance_target = enc_target(Some(named));
+            }
             self.p_attr("[notarget]");
             pmon!(self, "-fail", actor_side, actor_slot);
             // useMoveInner faints the user before it looks for targets.
