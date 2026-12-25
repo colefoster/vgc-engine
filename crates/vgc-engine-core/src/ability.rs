@@ -3058,6 +3058,7 @@ pub(crate) fn on_damaging_hit_parts(
                     battle.p_damage(attacker_side, attacker_slot, &format!("|[from] ability: Gulp Missile|[of] {of}"));
                 }
             }
+            battle.ps_note_hit_ko(attacker_side, attacker_slot);
             let source = battle.side(attacker_side).active_mon(attacker_slot as usize);
             let source_ok = source.is_some_and(|a| a.status == crate::pokemon::Status::None);
             if source.is_some_and(|a| a.is_alive()) {
