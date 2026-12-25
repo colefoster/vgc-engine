@@ -7754,7 +7754,8 @@ impl Battle {
             for slot in 0..n_active {
                 // A holder the same spread hit KO'd still counts: getSpreadDamage runs for
                 // every target before any damage lands (scripts.ts spreadMoveHit).
-                let live = self.ps_action_live & (1 << (side as usize * 2 + slot)) != 0;
+                // Not an Explosion's user, at 0 HP before any damage (sim/side.ts allies).
+                let live = self.ps_action_live & (1 << (side as usize * 2 + slot)) != 0 && (side, slot) != (atk_side, atk_slot as usize);
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || live) else { continue };
                 if current_ability(m) == A::FRIENDGUARD {
                     // At 0 HP and not yet fainted it keeps its cached Speed.
