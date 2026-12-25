@@ -745,14 +745,17 @@ impl Battle {
         // ahead of it on a tie: a volatile's subOrder (sim/battle.ts resolvePriority;
         // data/moves.ts destinybond; data/abilities.ts receiver).
         // Soul-Heart's onAnyFaint has priority 1 (data/abilities.ts soulheart).
-        let heart = self.protocol.log().and_then(|l| match l.window.as_deref() {
+        let first = self.protocol.log().and_then(|l| match l.window.as_deref() {
             Some(w) => w.entries.get(mark.1).and_then(|(_, e)| match e {
                 crate::protocol::WinEntry::Line(x) => Some(x.as_str()),
                 _ => None,
             }),
             None => l.lines.get(mark.0).map(String::as_str),
-        }).is_some_and(|x| x.starts_with("|-ability|") && x.contains("|Soul-Heart|"));
-        let bond = if !heart && self.faint_event_speed(side, slot) >= self.faint_event_speed(side, 1 - slot.min(1)) {
+        });
+        let heart = first.is_some_and(|x| x.starts_with("|-ability|") && x.contains("|Soul-Heart|"));
+        // The ability's End comes after the whole Faint event.
+        let gas = first.is_some_and(|x| x.starts_with("|-end|") && x.ends_with("|ability: Neutralizing Gas"));
+        let bond = if gas || !heart && self.faint_event_speed(side, slot) >= self.faint_event_speed(side, 1 - slot.min(1)) {
             format!("|-activate|{who}|move: Destiny Bond")
         } else {
             String::new()
