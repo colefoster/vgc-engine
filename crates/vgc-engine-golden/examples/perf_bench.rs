@@ -153,6 +153,19 @@ fn fits(a: Choice, b: Choice) -> bool {
     }
 }
 
+/// `PS_RNG=1` (with `--features vgc-engine-core/ps-rng`) runs every battle on
+/// Showdown's PRNG instead of SplitMix, for the ps-rng perf comparison in
+/// docs/accuracy/ps-rng.md.
+fn new_battle(format: Format, seed: u64, a: &[Pokemon], b: &[Pokemon]) -> Battle {
+    let cfg = BattleConfig { format, seed };
+    #[cfg(feature = "ps-rng")]
+    if std::env::var("PS_RNG").is_ok() {
+        let s = format!("sodium,{:032x}", seed as u128);
+        return Battle::with_rng(cfg, Rng::ps(&s).unwrap(), a.to_vec(), b.to_vec());
+    }
+    Battle::new(cfg, a.to_vec(), b.to_vec())
+}
+
 /// Replays the timed run's games and counts what `Battle::check_choices_strict` refuses.
 fn audit_pairs(args: &Args, team_a: &[Pokemon], team_b: &[Pokemon]) {
     let active = args.format.active_count();
@@ -161,7 +174,7 @@ fn audit_pairs(args: &Args, team_a: &[Pokemon], team_b: &[Pokemon]) {
     let mut reasons = std::collections::BTreeMap::<String, u64>::new();
     for b in 0..args.battles {
         let seed = args.seed.wrapping_add((b as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let mut battle = Battle::new(BattleConfig { format: args.format, seed }, team_a.to_vec(), team_b.to_vec());
+        let mut battle = new_battle(args.format, seed, team_a, team_b);
         let mut picker = Rng::new(seed ^ 0xA5A5_A5A5_5A5A_5A5A);
         let mut bad_game = false;
         for _ in 0..args.max_turns {
@@ -236,19 +249,7 @@ fn main() {
     let t0 = Instant::now();
     for b in 0..args.battles {
         let seed = args.seed.wrapping_add((b as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let cfg = BattleConfig { format: args.format, seed };
-        // `PS_RNG=1` (with `--features vgc-engine-core/ps-rng`) runs every
-        // battle on Showdown's PRNG instead of SplitMix, for the ps-rng perf
-        // comparison in docs/accuracy/ps-rng.md.
-        #[cfg(feature = "ps-rng")]
-        let mut battle = if std::env::var("PS_RNG").is_ok() {
-            let s = format!("sodium,{:032x}", seed as u128);
-            Battle::with_rng(cfg, Rng::ps(&s).unwrap(), team_a.clone(), team_b.clone())
-        } else {
-            Battle::new(cfg, team_a.clone(), team_b.clone())
-        };
-        #[cfg(not(feature = "ps-rng"))]
-        let mut battle = Battle::new(cfg, team_a.clone(), team_b.clone());
+        let mut battle = new_battle(args.format, seed, &team_a, &team_b);
         let mut picker = Rng::new(seed ^ 0xA5A5_A5A5_5A5A_5A5A);
 
         let mut turn = 0u32;
