@@ -9554,7 +9554,11 @@ impl Battle {
     /// ordering — so the recomputed Speed governs this turn.
     fn apply_megas(&mut self, megas: ([(SideRef, u8); 4], usize)) {
         for &(side, actor_slot) in &megas.0[..megas.1] {
-            if self.replaced_mid_turn[side as usize][(actor_slot as usize).min(1)] {
+            // (A Tatsugiri that has just swum into a Dondozo has no action left: commander's
+            // queue.cancelAction, data/abilities.ts.)
+            if self.replaced_mid_turn[side as usize][(actor_slot as usize).min(1)]
+                || self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.commanding)
+            {
                 continue;
             }
             self.try_mega_evolve(side, actor_slot);
