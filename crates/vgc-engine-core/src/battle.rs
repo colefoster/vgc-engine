@@ -619,6 +619,13 @@ pub struct Battle {
     /// whose End already ran.
     #[serde(default)]
     pub(crate) gas_ended: u8,
+    /// Bit `side * 2 + slot`: the fainted mon there went through [`Battle::faint_forme_cleanup_cold`]
+    /// this turn. A bit too few only runs it again, to no effect.
+    #[serde(skip)]
+    faints_cleaned: u8,
+    /// No fainted mon on the bench is Terastallized any more ([`Battle::bench_tera_due`]).
+    #[serde(skip)]
+    bench_teras_ended: bool,
     /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry, status Orb
     /// or Sticky Barb in this residual, whose handler list was made before.
     #[serde(skip)]
@@ -1596,6 +1603,8 @@ impl Battle {
             white_herb_move_defer: false,
             eject_pack_due: 0,
             gas_ended: 0,
+            faints_cleaned: 0,
+            bench_teras_ended: false,
             item_fresh: 0,
             #[cfg(feature = "ps-rng")]
             ps_update_drawn: false,
@@ -3297,15 +3306,34 @@ impl Battle {
         // only a fainted or commanding active, a possible Receiver, or a side
         // that Terastallized (a benched mon's Tera ends too) gives it work.
         let due = |m: &Pokemon| m.fainted | m.commanding;
-        let tera = |s: &Side| s.conditions.tera_used && s.team.iter().any(|m| m.fainted & m.terastallized);
         if self.receiver_possible != Some(false)
-            || tera(&self.p1)
-            || tera(&self.p2)
-            || self.p1.any_active(due)
-            || self.p2.any_active(due)
+            || (self.p1.any_active(due) || self.p2.any_active(due)) && self.faint_cleanup_left()
+            || !self.bench_teras_ended && self.bench_tera_due()
         {
             self.faint_forme_cleanup_cold();
         }
+    }
+
+    /// Whether a fainted active mon hasn't been through [`Battle::faint_forme_cleanup_cold`] this turn, or
+    /// something else there still has work: a commanding mon, the batch of faints it counted.
+    #[inline(never)]
+    fn faint_cleanup_left(&self) -> bool {
+        self.faint_batch != 0
+            || [SideRef::P1, SideRef::P2].iter().any(|&s| {
+                (0..self.format().active_count()).any(|slot| {
+                    self.side(s).active_mon(slot).is_some_and(|m| m.commanding || m.fainted && self.faints_cleaned & (1 << (s as usize * 2 + slot.min(1))) == 0)
+                })
+            })
+    }
+
+    /// A fainted mon on the bench is still Terastallized. Only a switch brings one there, so
+    /// the teams are looked through once a turn and after each switch.
+    #[cold]
+    #[inline(never)]
+    fn bench_tera_due(&mut self) -> bool {
+        self.bench_teras_ended = true;
+        let tera = |s: &Side| s.conditions.tera_used && s.team.iter().any(|m| m.fainted & m.terastallized);
+        tera(&self.p1) || tera(&self.p2)
     }
 
     #[inline(never)]
@@ -3363,6 +3391,7 @@ impl Battle {
                             self.gas_end_on_faint(side, slot);
                         }
                     }
+                    self.faints_cleaned |= bit;
                     self.shields_down_leave_field(side, slot);
                     self.hunger_switch_leave_field(side, slot, true);
                     self.gulp_missile_leave_field(side, slot);
@@ -5027,6 +5056,7 @@ impl Battle {
                 StepProgress::Done(r) => {
                     // An order nobody read: not part of a save.
                     self.ps_trace_order = ([0; 4], 0);
+                    (self.faints_cleaned, self.bench_teras_ended) = (0, false);
                     self.ps_attract_order = ([0; 4], 0);
                     self.p_step_sync(r);
                     return r;
@@ -5076,6 +5106,7 @@ impl Battle {
         );
         match phase {
             StepPhase::Start { p1, p2 } => {
+                (self.faints_cleaned, self.bench_teras_ended) = (0, false);
                 if self.ended.is_none() {
                     // turnLoop's `|` / `|t:|` (sim/battle.ts:2939-2940).
                     self.p_turn_loop_start();
@@ -10580,6 +10611,8 @@ impl Battle {
         let seat = side as usize * 2 + (actor_slot as usize).min(1);
         self.eject_pack_due &= !(1 << seat);
         self.gas_ended &= !(1 << seat);
+        self.bench_teras_ended = false;
+        self.faints_cleaned &= !(1 << seat);
         self.down_key[seat] = 0;
         // One its entry hazards took never announced: the mark isn't its replacement's.
         if let Some(l) = self.protocol.log_mut() {
@@ -26936,6 +26969,7 @@ impl Battle {
     /// (min 1, PS `sethp`). A mon still sitting in an active slot returns
     /// to the field there (PS queues an instaswitch).
     fn revive_party_member(&mut self, side: SideRef, pick: Option<u8>) {
+        self.faints_cleaned = 0;
         let s = self.side(side);
         let fainted = |i: u8| s.team.get(i as usize).is_some_and(|m| m.fainted);
         let Some(idx) = pick
@@ -26985,6 +27019,7 @@ impl Battle {
     #[inline(never)]
     fn run_waiting_revives(&mut self) {
         let waiting = std::mem::take(&mut self.revive_waiting);
+        self.faints_cleaned = 0;
         for side in [SideRef::P1, SideRef::P2] {
             self.side_mut(side).conditions.revive_waits = false;
             for slot in 0..2u8 {
@@ -33148,6 +33183,7 @@ impl Battle {
                 // swapPosition's `|swap|` (sim/battle.ts:1595).
                 pmon!(self, "swap", actor_side, actor_slot, "|{partner_slot}|[from] move: Ally Switch");
                 self.side_mut(actor_side).active.swap(actor_slot as usize, partner_slot);
+                self.faints_cleaned = 0;
                 self.ps_damaged_by.swap(actor_side as usize * 2, actor_side as usize * 2 + 1);
                 // swapPosition also swaps the two in `side.pokemon`
                 // (sim/battle.ts:1585-1593): the request's team order, and
