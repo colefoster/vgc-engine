@@ -19477,6 +19477,21 @@ impl Battle {
                         && self.side(bs).active_mon(bsl as usize).is_some_and(|d| d.is_grounded() && d.semi_invuln == 0))
                 });
             if blocked && !bounced {
+                // TryHit comes first: Lightning Rod, Good as Gold, Soundproof answer a Prankster move too
+                // (sim/battle-actions.ts trySpreadMoveHit).
+                if m.target != 6 {
+                    let ts = target.filter(|t| t.side == opp).map(|t| t.slot)
+                        .or_else(|| (0..n).find(|&s| self.side(opp).active_mon(s as usize).is_some_and(|d| d.is_alive())));
+                    if let Some(ts) = ts {
+                        let terrain_first = matches!(self.terrain, crate::terrain::Terrain::Psychic)
+                            && boosted(self)
+                            && self.side(opp).active_mon(ts as usize).is_some_and(|d| d.is_grounded() && d.semi_invuln == 0);
+                        if !terrain_first && self.status_try_hit_ability(actor_side, actor_slot, move_id, m, opp, ts) {
+                            self.status_try_hit_absorbed = true;
+                            return;
+                        }
+                    }
+                }
                 // hitStepTryImmunity's Prankster check (sim/battle-actions.ts:676-683).
                 if self.plog() {
                     let opp2 = actor_side.opposing();
