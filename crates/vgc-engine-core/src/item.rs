@@ -1574,6 +1574,8 @@ pub(crate) fn enigma_berry(
         return;
     }
     battle.p_tag(crate::protocol::step::EFFECTS, side, slot);
+    // Behind Anger Point in the same Hit event: an ability's subOrder (sim/battle.ts resolvePriority).
+    battle.p_sub(9);
     battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
     if let Some(t) = battle.side_mut(side).active_mon_mut(slot as usize) {
         t.consume_item();
