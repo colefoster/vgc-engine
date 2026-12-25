@@ -31252,12 +31252,25 @@ impl Battle {
     #[cold]
     #[inline(never)]
     pub(crate) fn attract_update_past_end(&mut self) {
+        use crate::pokemon::VolatileKind as V;
         let n = self.format().active_count() as u8;
-        if !self.eot_any_active_has_volatile(n, crate::pokemon::VolatileKind::Attract) {
+        if !self.eot_any_active_has_volatile(n, V::Attract) && !self.eot_any_active_has_volatile(n, V::SyrupBomb) {
             return;
         }
         let (order, k) = self.update_event_order();
         for &(side, slot) in &order[..k] {
+            // syrupbomb's onUpdate (data/moves.ts syrupbomb condition).
+            if let Some(v) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.volatiles.get(V::SyrupBomb).copied()) {
+                if !self.attract_source_on_field(((v.payload >> 16) & 1) as u8, v.payload as u8) {
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                        m.volatiles.remove(V::SyrupBomb);
+                    }
+                    let id = self.p_ident(side, slot);
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.push_past_end(format!("|-end|{id}|Syrup Bomb|[silent]"));
+                    }
+                }
+            }
             let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
             if self.attract_source_on_field(src_side, src_idx) {
                 continue;
