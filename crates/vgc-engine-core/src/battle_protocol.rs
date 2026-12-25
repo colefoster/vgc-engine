@@ -926,7 +926,21 @@ impl Battle {
                         l.gas_end_printed |= ended;
                     }
                 }
+                // A Receiver's lines wait in the window already, under the Faint event:
+                // the ability ends after them (sim/battle.ts faintMessages).
+                let of = format!("|[of] {id}");
+                let after = self.protocol.log().and_then(|l| l.window.as_deref()).and_then(|w| {
+                    w.entries.iter().rev().find(|(_, e)| {
+                        matches!(e, crate::protocol::WinEntry::Line(x) if x.starts_with("|-ability|") && x.ends_with(&of)
+                            && (x.contains("|[from] ability: Receiver|") || x.contains("|[from] ability: Power of Alchemy|")))
+                    }).map(|&(k, _)| (k, w.hit))
+                });
+                let saved = self.p_key_save();
+                if after.is_some() {
+                    self.p_key_restore(after);
+                }
                 self.p_ability_end_lines(side, slot as u8, true);
+                self.p_key_restore(saved);
             }
             // A formeRegression forme returns to the set species, shown on the
             // now inactive mon unless it wore an Illusion (sim/battle.ts
