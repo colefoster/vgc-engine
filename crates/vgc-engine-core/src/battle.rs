@@ -541,7 +541,7 @@ pub struct Battle {
     /// after (data/abilities.ts emergencyexit). Bit `side * 2 + slot`.
     #[serde(skip)]
     pub(crate) user_exit_set: u8,
-    /// This move's selfDrops ran ahead of its faintMessages.
+    /// This move's selfDrops ran in its hit, or ahead of its faintMessages.
     #[serde(skip)]
     pub(crate) self_drops_done: bool,
     /// `trace_updates` follows and samples for this Update.
@@ -17474,7 +17474,7 @@ impl Battle {
                 // when `!move.multihit` (sim/battle-actions.ts:1329), and
                 // runs inside each hit's moveHit, so the next hit sees the
                 // drop. The last hit's drop is the post-move one below.
-                if hit_idx + 1 < ctx.hits && (ctx.any_damage_dealt > dealt_before || self.zero_hit_this_move) {
+                if hit_idx + 1 < ctx.hits && !std::mem::take(&mut self.self_drops_done) && (ctx.any_damage_dealt > dealt_before || self.zero_hit_this_move) {
                     if let Some(drops) = self_stat_drops(ctx.move_id, self.champions, self.stellar_user(ctx.actor_side, ctx.actor_slot)) {
                         #[cfg(feature = "ps-rng")]
                         if self.rng.is_ps() {
@@ -17587,12 +17587,12 @@ impl Battle {
             self.side(s).active_mon(sl as usize).is_some_and(|d| d.current_hp == 0)
                 && self.bust_downed & (1 << (s as u8 * 2 + sl.min(1))) == 0
         }).count() as u8;
-        self.self_drops_done = false;
         if kos > 0 {
             let saved = self.p_key_save();
             // The hit's selfDrops come before its faintMessages: Moxie raises the Attack
             // Superpower has just lowered (sim/battle-actions.ts spreadMoveHit).
-            if (any_damage_dealt > 0 || self.zero_hit_this_move)
+            if !self.self_drops_done
+                && (any_damage_dealt > 0 || self.zero_hit_this_move)
                 && crate::item::in_mask(&SELF_DROP_MOVES, move_id)
                 && self_stat_drops(move_id, self.champions, self.stellar_user(actor_side, actor_slot)).is_some()
             {
@@ -21133,6 +21133,15 @@ impl Battle {
         // onStart / onRestart; data/mods/champions/scripts.ts spreadMoveHit).
         if matches!(ctx.move_id, data::move_id::OUTRAGE | data::move_id::PETALDANCE | data::move_id::THRASH | data::move_id::RAGINGFURY) {
             self.locked_move_self_drop(ctx.actor_side, ctx.actor_slot, ctx.move_id);
+        }
+        // `self: { boosts }` too: Gooey, Rough Skin and the like meet the lowered user. Make It
+        // Rain's waits for its second target's damage.
+        if ctx.move_id != data::move_id::MAKEITRAIN && crate::item::in_mask(&SELF_DROP_MOVES, ctx.move_id) {
+            let saved = self.p_key_save();
+            self.p_tag_step(crate::protocol::step::SELF_DROP);
+            self.self_drops_step(ctx.actor_side, ctx.actor_slot, ctx.move_id, &ctx.attacker);
+            self.p_key_restore(saved);
+            self.self_drops_done = true;
         }
         // `self: { volatileStatus: 'mustrecharge' }`, added by the first hit's selfDrops
         // (sim/battle-actions.ts selfDrops). The state is set once the move is over.
