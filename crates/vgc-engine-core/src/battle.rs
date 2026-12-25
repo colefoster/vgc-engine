@@ -3678,6 +3678,11 @@ impl Battle {
                     self.ps_hit_loop_faint_ends();
                     self.ps_action_live = saved;
                     self.ps_suppressor_copy_down |= bit << 4;
+                    // Its WeatherChange starts Protosynthesis at once (data/abilities.ts airlock, protosynthesis).
+                    let key = self.p_res_faint_event_key();
+                    self.sync_weather_terrain_cache();
+                    self.refresh_paradox_boosters();
+                    self.p_res_restore_key(key);
                 }
             }
         }
