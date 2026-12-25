@@ -7812,7 +7812,7 @@ impl Battle {
         if let Some(d) = self.side(def_side).active_mon(def_slot as usize) {
             let spe = self.ps_speed(def_side, def_slot as usize).unwrap_or(0);
             match current_ability(d) {
-                A::FILTER | A::FLUFFY | A::ICESCALES | A::MULTISCALE | A::PRISMARMOR | A::PUNKROCK
+                A::AURAGUARD | A::FILTER | A::FLUFFY | A::ICESCALES | A::MULTISCALE | A::PRISMARMOR | A::PUNKROCK
                 | A::SHADOWSHIELD | A::SOLIDROCK => push(&mut h, (0, spe, 7)),
                 A::RIPEN => push(&mut h, (-1, spe, 7)),
                 _ => {}
