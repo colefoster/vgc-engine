@@ -20,6 +20,8 @@ From the reviews:
 - A suppressed Opportunist loses the boosts it had collected; its copy skips TryBoost under its own Mist.
 - Clear Amulet against a Coaching, Decorate or Howl that Contrary turns into a drop.
 - Teraform Zero and the AfterTera sort; White Herb as Neutralizing Gas leaves; Mirror Herb after a crash faint.
+- Magic Guard returning as the gas ends; two mons down in one tick under gas; the order of speed-tied restarts after a Future Sight KO.
+- White Herb between a turn's switches; choices refused later in a game that already went wrong.
 - Stale names left in comments: `battle.rs` near `white_herb_move_defer`, `item.rs` near the White Herb.
 
 From games:
