@@ -892,6 +892,11 @@ pub struct Battle {
     /// An aborted Electric move's Charge ends once the pending self-hit lands.
     #[serde(default)]
     pub(crate) charge_end_after_yield: bool,
+    /// MoveAborted's listeners on a user that hit itself in confusion, until that hit's
+    /// roll: they tie (sim/battle-actions.ts runMove).
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    ps_abort_listeners: u8,
     /// A Round reached its onTry this action (data/moves.ts round).
     #[serde(skip)]
     pub(crate) round_on_try: bool,
@@ -1657,6 +1662,8 @@ impl Battle {
             after_move_user: None,
             ps_status_sub_null: false,
             charge_end_after_yield: false,
+            #[cfg(feature = "ps-rng")]
+            ps_abort_listeners: 0,
             last_hit_crit: false,
             status_hit_failed: false,
             round_on_try: false,
@@ -5332,6 +5339,14 @@ self.trigger_emergency_exits();
                     // only resolved after the next action (sim/battle.ts runAction,
                     // data/abilities.ts disguise onUpdate).
                     self.pending_disguise_bust = Some((actor_side, actor_slot));
+                }
+                // MoveAborted's sort (`ps_abort_listeners`).
+                #[cfg(feature = "ps-rng")]
+                {
+                    let n = std::mem::take(&mut self.ps_abort_listeners) as u32;
+                    for i in 0..n.saturating_sub(1) {
+                        let _ = self.rng.ps_random_range("shuffle", i, n);
+                    }
                 }
                 if std::mem::take(&mut self.charge_end_after_yield) {
                     self.end_charge(actor_side, actor_slot);
@@ -12900,12 +12915,16 @@ self.trigger_emergency_exits();
             // The event's sort: Destiny Bond, Charge and a two-turn move all listen,
             // with the same Speed and subOrder (data/moves.ts, data/conditions.ts).
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps() && self.pending_yield.is_none() {
+            if self.rng.is_ps() {
                 let listeners = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| {
                     a.volatiles.has(crate::pokemon::VolatileKind::DestinyBond) as u32
                         + a.volatiles.has(crate::pokemon::VolatileKind::Charge) as u32
                         + (a.charging_turns > 0) as u32
                 });
+                // The confusion self-hit's own roll comes first (apply_pending_yield).
+                let later = self.pending_yield.is_some();
+                self.ps_abort_listeners = if later { listeners as u8 } else { 0 };
+                let listeners = if later { 0 } else { listeners };
                 for i in 0..listeners.saturating_sub(1) {
                     let _ = self.rng.ps_random_range("shuffle", i, listeners);
                 }
