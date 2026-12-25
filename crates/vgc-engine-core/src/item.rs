@@ -2287,6 +2287,20 @@ pub(crate) fn try_consume_red_card(
     true
 }
 
+/// The Start of an item its holder was just given (sim/pokemon.ts setItem): Air Balloon
+/// announces itself; White Herb, a terrain seed, Room Service and Booster Energy are used
+/// at once if they can be (data/items.ts airballoon, whiteherb, electricseed,
+/// roomservice, boosterenergy onStart).
+pub(crate) fn item_start(battle: &mut Battle, side: SideRef, slot: u8) {
+    match battle.side(side).active_mon(slot as usize).map_or(u16::MAX, |m| m.item_id) {
+        data::item_id::AIRBALLOON => battle.p_air_balloon(side, slot),
+        data::item_id::WHITEHERB => white_herb_on_start(battle, side, slot),
+        data::item_id::ROOMSERVICE => try_consume_room_service(battle, side, slot),
+        data::item_id::BOOSTERENERGY => crate::ability::try_activate_booster_energy(battle, side, slot),
+        _ => try_consume_terrain_seed(battle, side, slot),
+    }
+}
+
 #[inline]
 /// data/items.ts whiteherb onStart from setItem: at once, not after the move.
 pub(crate) fn white_herb_on_start(battle: &mut Battle, side: SideRef, slot: u8) {
