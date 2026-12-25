@@ -3800,6 +3800,18 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             m.unburden_active = true;
         }
     }
+    // AfterUseItem sorts the holder's Unburden with its partner's Symbiosis
+    // (sim/pokemon.ts useItem, data/abilities.ts unburden, symbiosis).
+    #[cfg(feature = "ps-rng")]
+    if battle.format().active_count() > 1 && battle.rng.is_ps() {
+        let has = |s: u8, a: u16| battle.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive() && current_ability(m) == a);
+        if has(slot, data::ability_id::UNBURDEN)
+            && has(slot ^ 1, data::ability_id::SYMBIOSIS)
+            && battle.handler_speed(side, 0) == battle.handler_speed(side, 1)
+        {
+            let _ = battle.rng.ps_random_range("shuffle", 0, 2);
+        }
+    }
     // AfterUseItem sorts the Symbiosis of both partners by Speed.
     let both = battle.format().active_count() > 1
         && (0..2).all(|s| battle.side(side).active_mon(s).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SYMBIOSIS));
