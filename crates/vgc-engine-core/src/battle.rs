@@ -26460,6 +26460,9 @@ impl Battle {
             let Some((s, sl, ..)) = self.after_secondary_pending[k] else { continue };
             if (s, sl) != (actor_side, actor_slot)
                 && self.side(s).active_mon(sl as usize).is_some_and(|d| d.fainted && current_ability(d) == data::ability_id::NEUTRALIZINGGAS)
+                // An exploding user is down first, though not marked yet; with a gas of its own this one's End waits.
+                && !(matches!(move_id, data::move_id::EXPLOSION | data::move_id::SELFDESTRUCT | data::move_id::MISTYEXPLOSION)
+                    && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| current_ability(a) == data::ability_id::NEUTRALIZINGGAS))
             {
                 self.hit_loop_end_once(&mut loop_ended);
                 self.p_set_hit(255);
