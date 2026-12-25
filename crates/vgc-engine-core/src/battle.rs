@@ -16599,6 +16599,7 @@ self.trigger_emergency_exits();
             // The hit's selfDrops come before its faintMessages: Moxie raises the Attack
             // Superpower has just lowered (sim/battle-actions.ts spreadMoveHit).
             if (any_damage_dealt > 0 || self.zero_hit_this_move)
+                && crate::item::in_mask(&SELF_DROP_MOVES, move_id)
                 && self_stat_drops(m.slug, self.champions, self.stellar_user(actor_side, actor_slot)).is_some()
             {
                 self.p_tag_step(crate::protocol::step::SELF_DROP);
@@ -24070,7 +24071,7 @@ self.trigger_emergency_exits();
                 self.p_key_restore(saved);
             }
         }
-        if !std::mem::take(&mut self.self_drops_done) && move_hit {
+        if !std::mem::take(&mut self.self_drops_done) && move_hit && crate::item::in_mask(&SELF_DROP_MOVES, move_id) {
             self.self_drops_step(actor_side, actor_slot, m, _attacker);
         }
 
@@ -38160,6 +38161,27 @@ pub(crate) fn move_category_override(user: &Pokemon, move_id: u16) -> bool {
     };
     boosted(user.stats.atk, user.boosts[0]) > boosted(user.stats.spa, user.boosts[2])
 }
+
+/// The moves [`self_stat_drops`] has a row for (`self_drop_moves_match_the_table` keeps them in step).
+const SELF_DROP_MOVES: [u64; 16] = crate::item::id_mask([
+    data::move_id::TERABLAST,
+    data::move_id::MAKEITRAIN,
+    data::move_id::DRAGONASCENT,
+    data::move_id::CLOSECOMBAT,
+    data::move_id::HEADLONGRUSH,
+    data::move_id::ARMORCANNON,
+    data::move_id::DRACOMETEOR,
+    data::move_id::OVERHEAT,
+    data::move_id::LEAFSTORM,
+    data::move_id::PSYCHOBOOST,
+    data::move_id::FLEURCANNON,
+    data::move_id::HYPERSPACEFURY,
+    data::move_id::SPINOUT,
+    data::move_id::SUPERPOWER,
+    data::move_id::VCREATE,
+    data::move_id::HAMMERARM,
+    data::move_id::ICEHAMMER,
+]);
 
 fn self_stat_drops(slug: &str, champions: bool, stellar: bool) -> Option<&'static [(u8, i8)]> {
     Some(match slug {
