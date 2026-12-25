@@ -3866,7 +3866,9 @@ impl Battle {
                         grass && self.side(source_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
                     });
                     let mist = self.side(source_side).conditions.mist_turns > 0;
-                    if source_alive && (veil.is_some() || mist) {
+                    // Contrary's ChangeBoost made it a rise before TryBoost.
+                    let rises = self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::CONTRARY);
+                    if source_alive && !rises && (veil.is_some() || mist) {
                         if self.plog() {
                             pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
                             match veil {
