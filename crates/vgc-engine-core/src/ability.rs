@@ -3508,7 +3508,12 @@ pub(crate) fn on_damaging_hit_parts(
             std::mem::swap(battle.rng_mut(), rng);
             #[cfg(feature = "ps-rng")]
             battle.ps_weather_suppressor_end_in_hit(attacker_id);
-            on_start(battle, target_side, target_slot);
+            // A holder the hit took to 0 HP has not fainted yet: Mimicry still retypes it.
+            if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.current_hp == 0) {
+                start_at_zero_hp(battle, target_side, target_slot);
+            } else {
+                on_start(battle, target_side, target_slot);
+            }
             on_start(battle, attacker_side, attacker_slot);
             std::mem::swap(battle.rng_mut(), rng);
             // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
