@@ -27,6 +27,14 @@ The finals of Gens 1-8 run from the detached worktree `allgens-freeze-run`. Chan
 3. The merge into main (below).
 4. Clean-up: `target` in both worktrees, and the worktree `allgens-freeze-run` when the finals are over.
 
+## Follow-ups from the review of `allgens/calc-hp` (d9f1cc59), for the next version
+
+- `battle.rs:25657`: `force_switch_auto` takes the mon that the partner's queued switch names. Skip queued targets.
+- `calc.rs:1223`: Knock Off's later uses keep the removed item.
+- `choice_check.rs:122`: default mode accepts `[pass, switch x]` with a living partner, and a replacement plus a free switch of the
+  living partner. Showdown refuses both.
+- `tools/perf/ci_guard.sh:34`: use `--legal-pairs` once base and head both have it.
+
 ## Good to know
 
 - `allgens.js build`, big probes and batches take the Mac's heavy lock themselves. Putting `lockf` in front of them deadlocks.

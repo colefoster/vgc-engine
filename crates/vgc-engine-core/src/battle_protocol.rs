@@ -677,7 +677,7 @@ impl Battle {
         if m.current_hp != 0 || self.p_faint_logged(side, idx) {
             return;
         }
-        let ability = m.effective_ability_id();
+        let ability = self.unbroken_ability(side, slot);
         let fires = match ability {
             A::IMMUNITY | A::PASTELVEIL => matches!(m.status, Status::Poison | Status::Toxic),
             A::INSOMNIA | A::VITALSPIRIT => m.status == Status::Sleep,
@@ -1396,7 +1396,6 @@ impl Battle {
         // (sim/battle-actions.ts spreadMoveHit, data/mods/champions/abilities.ts).
         let drags = matches!(move_id, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW)
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive());
-        let breaks_mold = self.move_breaks_mold(actor_side, actor_slot);
         self.p_tag_step(crate::protocol::step::EMERGENCY_EXIT);
         // getMoveTargets lists the user's ally ahead of its foes.
         for side in [actor_side, actor_side.opposing()] {
@@ -1416,7 +1415,7 @@ impl Battle {
                             && !m.pending_self_switch()
                     })
                     && !self.force_switch_flags[si][slot]
-                    && !(drags && self.has_eligible_bench(side) && self.can_be_dragged_out(side, slot as u8, breaks_mold))
+                    && !(drags && self.has_eligible_bench(side) && self.can_be_dragged_out(side, slot as u8))
                     && self.first_bench_index(side).is_some();
                 if fires {
                     self.p_emergency_exit(side, slot as u8);
@@ -1663,26 +1662,19 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_cure_team_lines_cold(&mut self, side: SideRef, user_slot: u8, heal_bell: bool) {
-        let user_idx = self.side(side).active.get(user_slot as usize).copied().unwrap_or(255);
         let order = self.side(side).ps_order;
         let n = self.side(side).team.len().min(6);
-        let n_active = self.format().active_count();
         for &i in order.iter().take(n) {
             let Some(mon) = self.side(side).team.get(i as usize) else { continue };
             if !mon.is_alive() {
                 continue;
             }
             // hasAbility is false off the field (sim/pokemon.ts ignoringAbility).
-            let on_field = self.side(side).active.iter().take(n_active).any(|&a| a == i);
-            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::SOUNDPROOF {
-                let id = self.p_ident_idx(side, i);
-                self.p_push(format!("|-immune|{id}|[from] ability: Soundproof"));
-                continue;
-            }
-            // healbell onHit's Good as Gold check (data/moves.ts healbell).
-            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::GOODASGOLD {
-                let id = self.p_ident_idx(side, i);
-                self.p_push(format!("|-immune|{id}|[from] ability: Good as Gold"));
+            if let Some(ability) = self.team_cure_block(side, user_slot, i, heal_bell) {
+                if ability != u16::MAX {
+                    let id = self.p_ident_idx(side, i);
+                    self.p_push(format!("|-immune|{id}|[from] ability: {}", ability_name(ability)));
+                }
                 continue;
             }
             let st = status_id(mon.status);
@@ -1712,7 +1704,7 @@ impl Battle {
         };
         if grass {
             pmon!(self, "-immune", side, slot);
-        } else if m.effective_ability_id() == data::ability_id::OVERCOAT {
+        } else if self.unbroken_ability(side, slot) == data::ability_id::OVERCOAT {
             pmon!(self, "-immune", side, slot, "|[from] ability: Overcoat");
         } else if m.item_id == data::item_id::SAFETYGOGGLES {
             pmon!(self, "-activate", side, slot, "|item: Safety Goggles|{move_name}");
@@ -1772,11 +1764,9 @@ impl Battle {
             return;
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        // A Mold Breaker user's move ignores the breakable vetoes (all but
-        // Comatose and Shields Down; sim/battle.ts suppressingAbility).
-        // The breakable vetoes below don't run for a Mold Breaker's move, unless
-        // the target holds an Ability Shield.
-        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl)) && !crate::ability::has_ability_shield(m);
+        // The active move may ignore the breakable vetoes (all but Comatose and
+        // Shields Down; sim/battle.ts suppressingAbility).
+        let mold = self.suppressed(side, slot);
         let ab = m.effective_ability_id();
         use data::ability_id as a;
         let blocks = !mold && match status {
@@ -1815,7 +1805,7 @@ impl Battle {
             rec.iter()
                 .filter(|&&x| x >> 4 == 1)
                 .map(|&x| x & 0xF)
-                .find(|&h| b.side(side).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability))
+                .find(|&h| b.side(side).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability) && !b.suppressed(side, h))
         };
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
@@ -1828,12 +1818,12 @@ impl Battle {
         // (try_set_status_from_src): a slower Sweet Veil never sees the event.
         if status == Status::Sleep
             && self.any_uproar()
-            && (mold || self.uproar_ahead_of_sweet_veil(side))
-            && !self.own_block_ahead_of_uproar(side, slot, mold)
+            && self.uproar_ahead_of_sweet_veil(side)
+            && !self.own_block_ahead_of_uproar(side, slot)
         {
             return;
         }
-        if let Some((veil, name)) = veil.filter(|_| !mold) {
+        if let Some((veil, name)) = veil {
             let holder = veil_holder(self, veil).or_else(|| self.fastest_ally_holder(side, veil));
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
                 if !own_first(self, h) {
@@ -1845,10 +1835,11 @@ impl Battle {
         }
         // flowerveil onAllySetStatus: a move's own status prints it, a secondary's doesn't
         // (data/abilities.ts flowerveil).
-        if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) && grass {
+        if user.is_some() && grass {
             let holder = veil_holder(self, data::ability_id::FLOWERVEIL).or_else(|| {
                 (0..self.format().active_count() as u8).find(|&sl| {
                     self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                        && !self.suppressed(side, sl)
                 })
             });
             if let Some(h) = holder {
@@ -1874,8 +1865,7 @@ impl Battle {
     fn p_status_field_veto(&mut self, side: SideRef, slot: u8, status: crate::pokemon::Status, user: Option<(SideRef, u8)>) -> bool {
         use crate::pokemon::Status;
         let Some(m) = self.side(side).active_mon(slot as usize) else { return false };
-        let breaks = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
-        if m.is_grounded_against(breaks) && m.semi_invuln == 0 {
+        if m.is_grounded_against(self.suppressed(side, slot)) && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
                 return true;
@@ -2069,8 +2059,12 @@ impl Battle {
         // The auras' and Ruin abilities' onStart return under
         // suppressingAbility: a Mold Breaker phazer's drag (data/abilities.ts
         // fairyaura; sim/battle.ts suppressingAbility).
-        let suppressed = matches!(ability, a::FAIRYAURA | a::DARKAURA | a::BEADSOFRUIN | a::SWORDOFRUIN | a::TABLETSOFRUIN | a::VESSELOFRUIN)
-            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_broken(self.drag_breaks_mold));
+        // Aura Break's only does as a switch-in (singleEvent: it is breakable).
+        let suppressed = match ability {
+            a::FAIRYAURA | a::DARKAURA | a::BEADSOFRUIN | a::SWORDOFRUIN | a::TABLETSOFRUIN | a::VESSELOFRUIN => self.suppressed(side, slot),
+            a::AURABREAK => self.start_suppressed(side, slot),
+            _ => false,
+        };
         if announce && !suppressed {
             pmon!(self, "-ability", side, slot, "|{}", ability_name(ability));
         }
@@ -2177,11 +2171,11 @@ impl Battle {
             return;
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        let ab = m.effective_ability_id();
+        let ab = self.unbroken_ability(side, slot);
         let amulet = m.effective_item_id() == data::item_id::CLEARAMULET;
         let mut blocked = [false; 8];
         for (b, &st) in blocked.iter_mut().zip(stats) {
-            *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
+            *b = crate::ability::blocks_move_stat_drop(m, self.suppressed(side, slot), st);
         }
         if !blocked.contains(&true) {
         } else if amulet {

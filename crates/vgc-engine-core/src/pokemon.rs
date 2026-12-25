@@ -1289,8 +1289,8 @@ pub struct Pokemon {
     /// Endless Battle Clause's staleness, as the bits of `endless.rs`.
     #[serde(default)]
     pub(crate) stale: u8,
-    /// The move this mon is making has `ignoreAbility` (Moongeist Beam, Photon Geyser, Sunsteel Strike): it hits as a
-    /// Mold Breaker's would ([`Pokemon::breaks_mold`]). Cleared once the move is over.
+    /// The move this mon is making has `ignoreAbility`, whatever gave it ([`Pokemon::breaks_mold`]): kept from the
+    /// move's start, though the mon lose its Mold Breaker. Set and cleared with `Battle::mold_user`.
     #[serde(default)]
     pub ignore_ability_move: bool,
     /// Ripen's `abilityState.berryWeaken` (data/abilities.ts ripen onEatItem):
@@ -2172,8 +2172,9 @@ impl Pokemon {
         !self.terastallized && !matches!(self.species().num, 493 | 773)
     }
 
-    /// `move.ignoreAbility` of the move this mon is making, but for Mycelium Might's status moves: Mold Breaker,
-    /// Teravolt, Turboblaze (data/abilities.ts onModifyMove), or the move's own (data/moves.ts moongeistbeam).
+    /// `move.ignoreAbility` of the move this mon is making, for the hit's own maths on a copy of the mon; anything
+    /// that has the battle asks `Battle::suppressed`. A mon with no move under way (a damage calculation) goes by its
+    /// ability: Mold Breaker, Teravolt, Turboblaze (data/abilities.ts onModifyMove).
     #[inline(always)]
     pub(crate) fn breaks_mold(&self) -> bool {
         self.ignore_ability_move
