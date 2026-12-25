@@ -212,13 +212,40 @@ def test_older_generations(battle_format, caplog):
     assert not [r for r in caplog.records if r.levelname in ("ERROR", "CRITICAL")]
 
 
-def test_open_team_sheets_in_an_older_generation():
+def test_open_team_sheets_in_an_older_generation(caplog):
     """There are none, so a player that asks for them plays without."""
     needs_ps_rng()
+    caplog.set_level(25)  # poke-env logs refused choices below WARNING
     a, b = (player(RandomPlayer, "gen8vgc2021", team=OLD["gen8vgc2021"], accept_open_team_sheet=True) for _ in range(2))
     connect(a, b, seed=3)
     battle(a, b)
     assert a.n_finished_battles == 3
+    assert not [r for r in caplog.records if r.levelno >= 25]  # one order for each request: a second would be refused
+
+
+@pytest.mark.parametrize("battle_format", ["gen1ou", "gen4doublesou", "gen8vgc2021"])
+def test_older_generations_end_early_and_train(battle_format):
+    needs_ps_rng()
+
+    class Quits(Player):
+        def choose_move(self, battle):
+            return ForfeitBattleOrder()
+
+    a, b = (player(cls, battle_format, team=OLD[battle_format]) for cls in (Quits, RandomPlayer))
+    connect(a, b, seed=3)
+    battle(a, b, 2)
+    assert (a.n_lost_battles, b.n_won_battles) == (2, 2)
+
+    base = SinglesEnv if battle_format == "gen1ou" else DoublesEnv
+    e, rng = env(base, battle_format, team=OLD[battle_format]), np.random.default_rng(0)
+    connect(e, seed=1)
+    obs, _ = e.reset()
+    for _ in range(1000):
+        obs, reward, _, _, _ = e.step({a: sample(e.action_spaces[a], obs[a]["action_mask"], rng) for a in e.agents})
+        if not e.agents:
+            break
+    assert not e.agents and sorted(reward.values()) == [-1, 1]
+    e.close()
 
 
 def test_a_team_of_another_generation_is_refused():
