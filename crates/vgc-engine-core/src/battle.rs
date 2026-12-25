@@ -4478,7 +4478,7 @@ impl Battle {
     fn start_closing_update(&mut self, _side: SideRef, _slot: u8) {
         self.closing_update = true;
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() && self.ps_inline_hit_updates && self.ps_loop_hits > 0 && !self.ps_loop_end_drawn && self.starf_held() {
+        if self.rng.is_ps() && self.ps_inline_hit_updates && self.ps_loop_hits > 0 && !self.ps_loop_end_drawn && self.drawing_berry_held() {
             self.ps_loop_end_update(_side, _slot);
             self.ps_loop_end_drawn = true;
         }
@@ -9251,8 +9251,8 @@ impl Battle {
             }
             // Starf Berry's pick comes after the Update's own tie draws.
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps() && self.starf_held() && !(self.p1.is_defeated() || self.p2.is_defeated())
-                && self.p1.any_active(crate::item::starf_due) | self.p2.any_active(crate::item::starf_due)
+            if self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated())
+                && self.p1.any_active(crate::item::drawing_berry_due) | self.p2.any_active(crate::item::drawing_berry_due)
             {
                 self.ps_active_ties(false, "shuffle");
                 self.ps_action_update_drawn = true;
@@ -9392,11 +9392,11 @@ impl Battle {
         }
     }
 
-    /// An active mon holds a Starf Berry, whose onEat draws (data/items.ts starfberry).
+    /// An active mon holds a Berry whose onEat draws (`item::DRAWING_BERRIES`).
     #[cfg(feature = "ps-rng")]
     #[inline(always)]
-    fn starf_held(&self) -> bool {
-        let held = |m: &Pokemon| m.item_id == data::item_id::STARFBERRY;
+    fn drawing_berry_held(&self) -> bool {
+        let held = |m: &Pokemon| crate::item::in_mask(&crate::item::DRAWING_BERRIES, m.item_id);
         self.p1.any_active(held) || self.p2.any_active(held)
     }
 
@@ -9531,7 +9531,7 @@ impl Battle {
             // Starf Berry's pick comes after that Update's own tie draws.
             #[cfg(feature = "ps-rng")]
             {
-                starf = self.rng.is_ps() && self.starf_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
+                starf = self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
                 if starf {
                     // The berries' Update is still ahead: these sorts are its own.
                     self.in_residual = false;
@@ -10455,7 +10455,7 @@ impl Battle {
                 self.ability_switch_in(side, actor_slot);
                 // Starf Berry's pick comes after the Update's own tie draws.
                 #[cfg(feature = "ps-rng")]
-                let starf = self.rng.is_ps() && self.side(side).active_mon(actor_slot as usize).is_some_and(crate::item::starf_due);
+                let starf = self.rng.is_ps() && self.side(side).active_mon(actor_slot as usize).is_some_and(crate::item::drawing_berry_due);
                 #[cfg(feature = "ps-rng")]
                 if starf {
                     self.ps_active_ties(false, "shuffle");
@@ -19841,7 +19841,7 @@ impl Battle {
             if self.ps_inline_hit_updates {
                 self.ps_hit_update();
                 // Substitute's cost: the first Update eats, before the loop's closing one draws.
-                if self.starf_held() {
+                if self.drawing_berry_held() {
                     self.update_hp_berries();
                 }
             }
