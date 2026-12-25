@@ -97,5 +97,10 @@ For several environments in processes of their own (Stable-Baselines3's `Subproc
 - **No timer.** Nobody loses for being slow.
 - **Some mistakes raise `ValueError`** where a server would leave you waiting: a missing team, an unknown Pokémon, two players with different formats. Build new players after one.
 - **Other mistakes still wait forever, as on a server.** Look at the log: poke-env only logs an exception in your `choose_move`, or a misspelled move or Tera type in a team. An opponent you didn't pass to `connect` never answers either.
+- **`default` in doubles.** When a player sends `/choose default` for a move that needs a target, Showdown and vgc-engine can pick different targets from the same seed. poke-env does this after many refused choices, so such a battle is still a fair one but not the same one.
 
-[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. [`benchmarks/poke_env_speed.py`](../benchmarks/poke_env_speed.py) measures both on your machine. Expect less than the engine's own speed: poke-env's reading of the messages and your player's thinking stay the same. If you need more, use the [`Battle` class](python.md#play-a-battle) directly.
+[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. Of 920 battles in six formats, 888 were the same from start to end (24 December 2026). Of the other 32, 24 followed a `default`, six had a different move name in one Zacian set's request, and two showed small engine differences.
+
+## Speed
+
+You gain most when battles run one at a time, as they do in an environment. With many battles at once a server nearly keeps up, because it plays them in a process of its own while yours reads the messages. [`poke_env_speed.py`](../benchmarks/poke_env_speed.py) measures both on your machine and shows where the time goes. If poke-env itself becomes the slow part, use the [`Battle` class](python.md#play-a-battle) directly.
