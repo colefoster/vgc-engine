@@ -29,6 +29,10 @@ From the reviews:
 - Two tied Figy or Starf holders in a spread move's hit loop or in sand's Update; tied Unnerve holders after gas.
 - Prankster powder into a Dark type; Commander and Quark Drive together.
 
+- From the review of b04e2946: a second gas holder fainting in the same batch prints an extra `-end`; a flung Berry's
+  flipped boost against Clear Amulet with Contrary; Parental Bond's KO on the first hit has no `-hitcount|1` (not Champions);
+  a primal weather's `-weather|none` after all the faints; the Figy line before Attract's end when a residual Red Card drags.
+
 From games:
 
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
