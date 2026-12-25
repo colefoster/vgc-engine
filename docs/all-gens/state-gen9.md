@@ -2,7 +2,8 @@
 
 Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
-- **Candidate**: none. `1b3c9476` failed champdou mechanics (6 of 10,000, limit 3) and gen9doubles mechanics (7 of 20,000, limit 5). The next one comes from `allgens/gen9-next` with `allgens/gen9-mine-c` merged: fixes for those games and for the probe games of champdou played on `1b3c9476`.
+- **Frozen**: `7c8d7914`, for every row but champdou, which missed 6 of 20,000 mechanics games (limit 5).
+- **Next version**: `allgens/gen9-next`, to be merged with `allgens/gen9-mine-c`. It must regress none of the twelve rows (paired games against `7c8d7914`); then champdou plays its deciding batch and its final on it.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
@@ -49,7 +50,7 @@ From games:
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
 - A Pickup holder at 0 HP after Perish Song.
-- From the deciding batch of champdou uniform on `7c8d7914`: Moody's draw after a burn faints the partner as the weather ends (77323); a Transform-like silent `typechange` line on the wrong slot after Reflect Type with two mons of one nickname (78417); Instruct on a mon that swapped places by Ally Switch (86786); a Red Card's drag still printed after the win (87792). Causes not looked up yet.
+- From the deciding batches on `7c8d7914`, with the Core PM: a tied Moody or Update sort (77323, 72949, 80650, regmb 35255); a gas that ends as its holder faints (106987, 107294 of gen9doubles).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
