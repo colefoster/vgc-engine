@@ -1212,13 +1212,29 @@ fn shape_result(
     // Multi-hit KO (2HKO/3HKO/…) via convolution: the first use costs the HP
     // lost (Sash, Sturdy, Disguise and Ice Face help once), the next ones the
     // full rolls, against the busted forme (Eiscue-Noice has its own Defense).
-    let later = if shielded {
-        let mut busted = def.clone();
-        if def.species_id == data::species_id::EISCUE {
-            busted.change_forme(data::species_id::EISCUENOICE, true);
+    // So do Multiscale, Shadow Shield, Tera Shell (full HP) and an eaten Berry.
+    let full_hp_ability = def.current_hp == defender_max_hp
+        && defender_max_hp > 1
+        && matches!(
+            def.effective_ability_id(),
+            data::ability_id::MULTISCALE | data::ability_id::SHADOWSHIELD | data::ability_id::TERASHELL
+        );
+    let ate = after.ate_berry && !def.ate_berry;
+    let later = if shielded || full_hp_ability || ate {
+        let mut next = def.clone();
+        if shielded {
+            if def.species_id == data::species_id::EISCUE {
+                next.change_forme(data::species_id::EISCUENOICE, true);
+            }
+            next.disguise_busted = true;
         }
-        busted.disguise_busted = true;
-        damage_only_detail(&DamageQuery { defender: busted, ..q }, &field.mods()).rolls
+        if full_hp_ability {
+            next.current_hp -= 1;
+        }
+        if ate {
+            next.consume_item();
+        }
+        damage_only_detail(&DamageQuery { defender: next, ..q }, &field.mods()).rolls
     } else {
         rolls
     };
@@ -1617,7 +1633,7 @@ mod tests {
 
     /// How often `n` uses of the move KO, over every roll of each use, in
     /// real turns: (KOs in exactly 1, 2, 3 uses) of 16^n.
-    fn ko_uses(atk: &str, def: &str, mv: &str, terrain: Terrain) -> [f64; 5] {
+    fn ko_uses(atk: &str, def: &str, mv: &str, terrain: Terrain) -> [f64; 8] {
         let slug = resolve_move(mv).unwrap();
         let a = QuickMon::parse(atk).unwrap().to_pokemon(&slug).unwrap();
         let d = QuickMon::parse(def).unwrap().to_pokemon("splash").unwrap();
@@ -1630,7 +1646,7 @@ mod tests {
         let mv = [crate::Choice::Move { actor_slot: 0, move_slot: 0, target: Some(crate::Target { side: crate::SideRef::P2, slot: 0 }) }];
         // Battles that leave the same HP go on as one.
         let mut live = vec![(start, 1.0)];
-        let mut kos = [0.0; 5];
+        let mut kos = [0.0; 8];
         for n in &mut kos {
             let mut next: Vec<(crate::battle::Battle, f64)> = Vec::new();
             for (b, p) in &live {
@@ -1673,6 +1689,14 @@ mod tests {
             (water, "Mimikyu / Disguise / 252 HP / 252 Def", "Surging Strikes"),
             (water, "Eiscue / Ice Face / 252 HP / 252 Def / 50%", "Surging Strikes"),
             ("Garchomp", "Breloom @ Focus Sash / Technician", "Poison Jab"),
+            // Multiscale and a resist Berry help against the first hit only. (Misty Terrain
+            // leaves Dragonite open to Poison Jab's poison.)
+            ("Garchomp", "Dragonite / Multiscale", "Aerial Ace"),
+            ("Haxorus / Mold Breaker", "Dragonite / Multiscale", "Aerial Ace"),
+            ("Garchomp / 252 Atk", "Dragonite / Multiscale", "Dual Wingbeat"),
+            ("Garchomp", "Dragonite / Multiscale / 80%", "Aerial Ace"),
+            ("Garchomp", "Lunala / Shadow Shield", "Night Slash"),
+            ("Garchomp", "Tyranitar @ Chople Berry / Sand Stream", "Brick Break"),
             // Mold Breaker and the moves that ignore abilities go through the shield.
             ("Excadrill / Mold Breaker / 252 Atk", "Eiscue / Ice Face / 252 HP / 252 Def", "Iron Head"),
             ("Haxorus / Mold Breaker", "Eiscue / Ice Face / 252 HP / 252 Def", "Earthquake"),
