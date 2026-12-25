@@ -27,7 +27,7 @@ From the reviews:
 - Stale names left in comments: `battle.rs` near `white_herb_move_defer`, `item.rs` near the White Herb.
 
 - Two tied Figy or Starf holders in a spread move's hit loop or in sand's Update; tied Unnerve holders after gas.
-- A flung Starf Berry and the flinch roll; Prankster powder into a Dark type; Commander and Quark Drive together.
+- Prankster powder into a Dark type; Commander and Quark Drive together.
 
 From games:
 
