@@ -3129,10 +3129,11 @@ impl Battle {
         self.down_key[seat] = epoch | class;
     }
 
-    /// No faint waits at a decision, so nothing of this is serialized.
+    /// No faint waits and no move runs at a decision, so nothing of this is serialized.
     fn clear_faint_order(&mut self) {
         (self.down_key, self.down_epoch, self.acting) = ([0; 4], 0, 0);
         self.status_did = false;
+        (self.encore_swapped, self.dancer_last) = (u16::MAX, u16::MAX);
     }
 
     /// The active mons at 0 HP whose End hasn't run, one bit each (`side * 2 + slot`).

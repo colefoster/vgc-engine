@@ -2,7 +2,9 @@
 //! decision point (see `vgc_engine_conformance::save_load`). The fixture is a
 //! sample of `tools/protocol/ps-fuzz.cjs` games chosen so that each field this
 //! test made serialize is live at a decision point in at least one of them
-//! (game 40 also has a Cloud Nine holder fainting with weather up);
+//! (game 40 also has a Cloud Nine holder fainting with weather up). The named games
+//! ask for a switch in the middle of a turn, with a copied dance's lock, a swapped
+//! Encore, the faint order or a move sent without a target behind them;
 //! `save_load_gate` runs the same check over any number of input logs.
 #![cfg(feature = "ps-rng")]
 
