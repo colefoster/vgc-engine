@@ -18390,11 +18390,13 @@ self.trigger_emergency_exits();
             // Magic Bounce's TryHit comes before hitStepTryImmunity: a Mega
             // Sableye sends the move back (data/abilities.ts magicbounce), unless
             // Psychic Terrain's TryHit (priority 4) stopped it first.
+            let boosted = |b: &Self| b.side(actor_side).active_mon(actor_slot as usize)
+                .is_some_and(|u| crate::order::running_move_priority(b, u, move_id, m.priority as i32, m.category) > 0);
             let bounced = blocked
                 && m.is_reflectable
                 && self.find_magic_bounce_target(actor_side, m, target).is_some_and(|(bs, bsl)| {
                     !(matches!(self.terrain, crate::terrain::Terrain::Psychic)
-                        && m.priority as i32 + 1 > 0
+                        && boosted(self)
                         && self.side(bs).active_mon(bsl as usize).is_some_and(|d| d.is_grounded() && d.semi_invuln == 0))
                 });
             if blocked && !bounced {
@@ -18409,7 +18411,7 @@ self.trigger_emergency_exits();
                         // Prankster-boosted move has priority) blocks a
                         // grounded target first, then Protect's (priority 3).
                         let terrain_block = matches!(self.terrain, crate::terrain::Terrain::Psychic)
-                            && m.priority as i32 + 1 > 0
+                            && boosted(self)
                             && self.side(opp2).active_mon(ts as usize).is_some_and(|d| d.is_grounded() && d.semi_invuln == 0);
                         if terrain_block {
                             pmon!(self, "-activate", opp2, ts, "|move: Psychic Terrain");
