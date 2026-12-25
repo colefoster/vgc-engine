@@ -649,7 +649,8 @@ fn hp_berries_on_update(
     }
     // berserk onTryEatItem: no healing berry until the move's AfterMoveSecondary
     // has checked Berserk (data/abilities.ts berserk).
-    if battle.berserk_unchecked & (1 << (side as u8 * 2 + slot)) != 0
+    if (battle.berserk_unchecked & (1 << (side as u8 * 2 + slot)) != 0
+        || battle.side(side).active_mon(slot as usize).is_some_and(|m| m.gluttony_off))
         && matches!(
             item_id,
             data::item_id::SITRUSBERRY

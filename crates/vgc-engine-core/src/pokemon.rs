@@ -1281,7 +1281,9 @@ pub struct Pokemon {
     #[serde(default)]
     pub gem_lit: bool,
     /// `abilityState.gluttony` false: a Neutralizing Gas that ended put Gluttony back, and it waits for the
-    /// next damage (data/abilities.ts neutralizinggas onEnd, gluttony onDamage).
+    /// next damage (data/abilities.ts neutralizinggas onEnd, gluttony onDamage). On a Berserk or Anger Shell
+    /// holder: `checkedBerserk` false after it hit itself in confusion, so it eats no healing Berry until the
+    /// next damage or AfterMoveSecondary (data/abilities.ts berserk, angershell).
     #[serde(default)]
     pub gluttony_off: bool,
     /// `showCure` (data/abilities.ts naturalcure): 0 undefined, 1 its cures are known, 2 this one isn't told.

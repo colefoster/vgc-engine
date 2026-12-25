@@ -3299,6 +3299,7 @@ impl Battle {
             // cudchew keeps its berry in abilityState (data/abilities.ts cudchew).
             m.cud_chew_berry = u16::MAX;
             m.cud_chew_counter = 0;
+            m.gluttony_off = false;
         }
     }
 
@@ -5999,7 +6000,9 @@ impl Battle {
                             m.fainted = true;
                         }
                         m.hurt_this_turn = m.current_hp > 0;
-                        m.gluttony_off = false;
+                        // berserk onDamage: 'confused' counts as a Move, and no AfterMoveSecondary
+                        // follows to end the check (data/abilities.ts berserk, angershell).
+                        m.gluttony_off = matches!(m.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
                     }
                 }
                 // battle.damage's 'confused' case (sim/battle.ts:2150). The Focus Band roll
@@ -14650,6 +14653,13 @@ impl Battle {
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
             self.status_did = r == crate::pokemon::MoveResult::Succeeded;
+            // berserk onAfterMoveSecondary: a status move that took effect ends the wait too.
+            let berserk_target = if m.target == 1 { Some((actor_side, actor_slot)) } else { target.map(|t| (t.side, t.slot)) };
+            if let Some((ts, tsl)) = berserk_target.filter(|_| self.status_did && matches!(m.target, 0 | 1 | 2 | 3 | 4 | 10)) {
+                if let Some(t) = self.side_mut(ts).active_mon_mut(tsl as usize).filter(|t| t.gluttony_off) {
+                    t.gluttony_off = !matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
+                }
+            }
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
             self.status_quick_guarded = false;
