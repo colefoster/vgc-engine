@@ -6799,7 +6799,7 @@ impl Battle {
             };
             // No Retreat's trap is PS's `trapped` volatile, added by noretreat's
             // onStart (data/moves.ts noretreat); the engine keeps only NoRetreat.
-            if held || (k == V::Trapped && m.volatiles.has(V::NoRetreat)) {
+            if held || (k == V::Trapped && m.no_retreat_traps()) {
                 h[n] = (spe, 2);
                 n += 1;
             }
@@ -11587,7 +11587,12 @@ impl Battle {
                         | V::Telekinesis | V::GastroAcid | V::FocusEnergy | V::LaserFocus | V::Charge
                         | V::Tarshot | V::DragonCheer | V::Stall | V::Flinch | V::HelpingHand | V::NoRetreat | V::Electrify)
                     {
-                        incoming.volatiles.add(*v);
+                        let mut v = *v;
+                        // Its `trapped` has noCopy (data/conditions.ts trapped).
+                        if v.kind == V::NoRetreat {
+                            v.payload = 1;
+                        }
+                        incoming.volatiles.add(v);
                     }
                 }
                 incoming.sync_move_locks();
@@ -28066,7 +28071,7 @@ impl Battle {
         // partiallytrapped onTrapPokemon traps only while its source is active
         // (data/conditions.ts:248-251).
         if mon.volatiles.get(crate::pokemon::VolatileKind::PartialTrap).is_some_and(|v| self.partial_trap_source_active(v.payload))
-            || mon.volatiles.has(crate::pokemon::VolatileKind::NoRetreat)
+            || mon.no_retreat_traps()
             || mon.volatiles.has(crate::pokemon::VolatileKind::Ingrain)
         {
             return true;
@@ -32222,7 +32227,7 @@ impl Battle {
     fn trap_held(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| {
             t.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| self.trap_source_active(v.payload))
-                || t.volatiles.has(crate::pokemon::VolatileKind::NoRetreat)
+                || t.no_retreat_traps()
         })
     }
 
@@ -37534,10 +37539,7 @@ impl Battle {
                     // a mon already trapped. Then Champions keeps the volatile
                     // silently, and elsewhere the volatile doesn't stick
                     // (data/moves.ts, data/mods/champions/moves.ts noretreat).
-                    let already_trapped = self
-                        .side(actor_side)
-                        .active_mon(actor_slot as usize)
-                        .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Trapped));
+                    let already_trapped = self.trap_held(actor_side, actor_slot);
                     // addVolatile('noretreat') after the boosts, then its onStart's
                     // addVolatile('trapped'), which a trapped mon or a Ghost
                     // (runStatusImmunity's type check) never sorts (sim/pokemon.ts
@@ -37557,7 +37559,8 @@ impl Battle {
                             let _ = a.volatiles.add(crate::pokemon::Volatile {
                                 kind: crate::pokemon::VolatileKind::NoRetreat,
                                 turns_remaining: 0,
-                                payload: 0,
+                                // The trap stays the other mon's, and leaves with it.
+                                payload: already_trapped as u32,
                             });
                         }
                     }
