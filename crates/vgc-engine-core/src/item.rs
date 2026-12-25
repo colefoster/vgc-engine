@@ -121,32 +121,47 @@ pub fn try_consume_type_resist_berry(
     true
 }
 
-/// The items [`type_resist_berry_fires`] knows.
-const RESIST_BERRIES: [u64; 16] = id_mask([
-    data::item_id::OCCABERRY,
-    data::item_id::PASSHOBERRY,
-    data::item_id::WACANBERRY,
-    data::item_id::RINDOBERRY,
-    data::item_id::YACHEBERRY,
-    data::item_id::CHOPLEBERRY,
-    data::item_id::KEBIABERRY,
-    data::item_id::SHUCABERRY,
-    data::item_id::COBABERRY,
-    data::item_id::PAYAPABERRY,
-    data::item_id::TANGABERRY,
-    data::item_id::CHARTIBERRY,
-    data::item_id::KASIBBERRY,
-    data::item_id::HABANBERRY,
-    data::item_id::COLBURBERRY,
-    data::item_id::BABIRIBERRY,
-    data::item_id::ROSELIBERRY,
-    data::item_id::CHILANBERRY,
-]);
+/// The type-resist Berries and the type each halves.
+const RESIST_BERRY_TYPES: [(u16, u8); 18] = [
+    (data::item_id::OCCABERRY, 1), // Fire
+    (data::item_id::PASSHOBERRY, 2), // Water
+    (data::item_id::WACANBERRY, 3), // Electric
+    (data::item_id::RINDOBERRY, 4), // Grass
+    (data::item_id::YACHEBERRY, 5), // Ice
+    (data::item_id::CHOPLEBERRY, 6), // Fighting
+    (data::item_id::KEBIABERRY, 7), // Poison
+    (data::item_id::SHUCABERRY, 8), // Ground
+    (data::item_id::COBABERRY, 9), // Flying
+    (data::item_id::PAYAPABERRY, 10), // Psychic
+    (data::item_id::TANGABERRY, 11), // Bug
+    (data::item_id::CHARTIBERRY, 12), // Rock
+    (data::item_id::KASIBBERRY, 13), // Ghost
+    (data::item_id::HABANBERRY, 14), // Dragon
+    (data::item_id::COLBURBERRY, 15), // Dark
+    (data::item_id::BABIRIBERRY, 16), // Steel
+    (data::item_id::ROSELIBERRY, 17), // Fairy
+    (data::item_id::CHILANBERRY, 0), // Normal
+];
+
+const RESIST_BERRIES: [u64; 16] = {
+    let mut ids = [0; 18];
+    let mut k = 0;
+    while k < ids.len() {
+        ids[k] = RESIST_BERRY_TYPES[k].0;
+        k += 1;
+    }
+    id_mask(ids)
+};
+
+#[inline]
+pub(crate) fn is_resist_berry(item_id: u16) -> bool {
+    in_mask(&RESIST_BERRIES, item_id)
+}
 
 /// The cheap test ahead of [`type_resist_berry_fires`].
 #[inline]
 pub(crate) fn holds_resist_berry(battle: &Battle, side: SideRef, slot: u8) -> bool {
-    battle.side(side).active_mon(slot as usize).is_some_and(|m| in_mask(&RESIST_BERRIES, m.effective_item_id()))
+    battle.side(side).active_mon(slot as usize).is_some_and(|m| is_resist_berry(m.effective_item_id()))
 }
 
 /// Whether the defender's type-resist berry fires on this hit (see
@@ -196,34 +211,10 @@ pub fn type_resist_berry_fires(
     // 4=Grass, 5=Ice, 6=Fighting, 7=Poison, 8=Ground, 9=Flying, 10=Psychic,
     // 11=Bug, 12=Rock, 13=Ghost, 14=Dragon, 15=Dark, 16=Steel, 17=Fairy.
     // Table covers every gen-9 type-resist berry. Chilan halves any
-    // Normal hit regardless of effectiveness (the `requires_se = false`
-    // entry); every other berry requires the hit to be super-effective.
+    // Normal hit regardless of effectiveness (`requires_se`); every other berry requires the hit to be super-effective.
     // Type codes match `vgc-engine-data` TYPE_NAMES.
-    let table = [
-        (data::item_id::OCCABERRY,    1u8,  true),  // Fire
-        (data::item_id::PASSHOBERRY,  2u8,  true),  // Water
-        (data::item_id::WACANBERRY,   3u8,  true),  // Electric
-        (data::item_id::RINDOBERRY,   4u8,  true),  // Grass
-        (data::item_id::YACHEBERRY,   5u8,  true),  // Ice
-        (data::item_id::CHOPLEBERRY,  6u8,  true),  // Fighting
-        (data::item_id::KEBIABERRY,   7u8,  true),  // Poison
-        (data::item_id::SHUCABERRY,   8u8,  true),  // Ground
-        (data::item_id::COBABERRY,    9u8,  true),  // Flying
-        (data::item_id::PAYAPABERRY,  10u8, true),  // Psychic
-        (data::item_id::TANGABERRY,   11u8, true),  // Bug
-        (data::item_id::CHARTIBERRY,  12u8, true),  // Rock
-        (data::item_id::KASIBBERRY,   13u8, true),  // Ghost
-        (data::item_id::HABANBERRY,   14u8, true),  // Dragon
-        (data::item_id::COLBURBERRY,  15u8, true),  // Dark
-        (data::item_id::BABIRIBERRY,  16u8, true),  // Steel
-        (data::item_id::ROSELIBERRY,  17u8, true),  // Fairy
-        (data::item_id::CHILANBERRY,  0u8,  false), // Normal — fires regardless of SE
-    ];
-    let entry = table.iter().find(|(id, _, _)| *id == item_id);
-    let (_, type_code, requires_se) = match entry {
-        Some(e) => *e,
-        None => return false,
-    };
+    let Some(&(_, type_code)) = RESIST_BERRY_TYPES.iter().find(|r| r.0 == item_id) else { return false };
+    let requires_se = item_id != data::item_id::CHILANBERRY;
     if move_type != type_code {
         return false;
     }
@@ -1039,17 +1030,11 @@ pub(crate) fn on_eat_item_event(battle: &mut Battle, side: SideRef, slot: u8, be
 /// trigger, Fling, Bug Bite). Ripen's onSourceModifyDamage halves the next
 /// damage calc against the holder and clears it.
 pub(crate) fn ripen_on_eat_item(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
-    use data::item_id as I;
     let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
     if m.effective_ability_id() != data::ability_id::RIPEN {
         return;
     }
-    m.ripen_weaken = matches!(
-        berry_id,
-        I::BABIRIBERRY | I::CHARTIBERRY | I::CHILANBERRY | I::CHOPLEBERRY | I::COBABERRY | I::COLBURBERRY
-            | I::HABANBERRY | I::KASIBBERRY | I::KEBIABERRY | I::OCCABERRY | I::PASSHOBERRY | I::PAYAPABERRY
-            | I::RINDOBERRY | I::ROSELIBERRY | I::SHUCABERRY | I::TANGABERRY | I::WACANBERRY | I::YACHEBERRY
-    );
+    m.ripen_weaken = is_resist_berry(berry_id);
 }
 
 /// data/abilities.ts cheekpouch onEatItem: heals a third; `[of]` an outside source.

@@ -109,14 +109,17 @@
     }
 
     #[test]
-    fn make_it_rain_self_drop_follows_the_format() {
-        // Champions: -2 SpA (PS data/mods/champions/moves.ts makeitrain
-        // `self.boosts.spa: -2`); standard gen 9: -1 (data/moves.ts makeitrain).
-        // self_drop_moves_match_the_table: the id test skips no move with a row.
+    fn self_drop_moves_match_the_table() {
         for (id, m) in data::MOVES.iter().enumerate() {
             let row = [(false, true), (true, true)].iter().any(|&(c, s)| self_stat_drops(m.slug, c, s).is_some());
             assert_eq!(row, crate::item::in_mask(&SELF_DROP_MOVES, id as u16), "{}", m.slug);
         }
+    }
+
+    #[test]
+    fn make_it_rain_self_drop_follows_the_format() {
+        // Champions: -2 SpA (PS data/mods/champions/moves.ts makeitrain
+        // `self.boosts.spa: -2`); standard gen 9: -1 (data/moves.ts makeitrain).
         assert_eq!(self_stat_drops("makeitrain", true, false), Some(&[(2u8, -2i8)][..]));
         assert_eq!(self_stat_drops("makeitrain", false, false), Some(&[(2u8, -1i8)][..]));
         assert_eq!(self_stat_drops("fleurcannon", false, false), Some(&[(2u8, -2i8)][..]));

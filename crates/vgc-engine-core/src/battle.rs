@@ -6587,13 +6587,7 @@ self.trigger_emergency_exits();
                 A::RIPEN => push(&mut h, (-1, spe, 7)),
                 _ => {}
             }
-            if matches!(
-                d.item_id,
-                I::BABIRIBERRY | I::CHARTIBERRY | I::CHILANBERRY | I::CHOPLEBERRY | I::COBABERRY
-                    | I::COLBURBERRY | I::HABANBERRY | I::KASIBBERRY | I::KEBIABERRY | I::OCCABERRY
-                    | I::PASSHOBERRY | I::PAYAPABERRY | I::RINDOBERRY | I::ROSELIBERRY | I::SHUCABERRY
-                    | I::TANGABERRY | I::WACANBERRY | I::YACHEBERRY
-            ) {
+            if crate::item::is_resist_berry(d.item_id) {
                 push(&mut h, (0, spe, 8));
             }
             if d.volatiles.has(crate::pokemon::VolatileKind::GlaiveRush) {
@@ -31394,8 +31388,7 @@ self.trigger_emergency_exits();
         })
     }
 
-    /// Whether some active slot that [`Battle::actives_by_speed`] lists is
-    /// not [`crate::item::update_idle`].
+    /// The active slots that are not [`crate::item::update_idle`], one bit each: `side * 2 + slot`.
     #[inline(always)]
     fn update_pending_mask(&self) -> u8 {
         let n = self.format().active_count().min(2);
