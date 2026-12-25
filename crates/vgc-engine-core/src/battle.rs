@@ -13134,7 +13134,7 @@ impl Battle {
     /// `resolve_move_with_pending` for the PS rules).
     fn roll_multihit_count(&mut self, attacker: &Pokemon, m: &data::MoveDef) -> u32 {
         let skill_link = attacker.effective_ability_id() == data::ability_id::SKILLLINK;
-        let loaded_dice = attacker.item_id == data::item_id::LOADEDDICE;
+        let loaded_dice = attacker.effective_item_id() == data::item_id::LOADEDDICE;
         let mut hits = if m.multihit_min == m.multihit_max {
             // Fixed multihit (Double Hit = 2, Population Bomb = 10).
             m.multihit_max as u32
