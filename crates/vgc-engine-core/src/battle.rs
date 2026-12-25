@@ -20353,6 +20353,15 @@ impl Battle {
         {
             return false;
         }
+        // The loop's own four sorts, in another order than hitStepAccuracy's
+        // (data/mods/champions/scripts.ts, sim/battle-actions.ts hitStepMoveHitLoop).
+        #[cfg(feature = "ps-rng")]
+        {
+            let (user, target) = ((ctx.actor_side, ctx.actor_slot), (ctx.tside, ctx.tslot));
+            self.ps_accuracy_boost_ties(user, target, &ctx.move_def);
+            self.ps_accuracy_ties(user.0, user.1, target.0, target.1);
+            self.ps_accuracy_event_ties(user.0, user.1, target.0, target.1, ctx.move_id);
+        }
         let m = &ctx.move_def;
         let acc_comp = crate::accuracy::effective_accuracy_at(
             self, &ctx.attacker, &ctx.defender, m, ctx.move_id,
