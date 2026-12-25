@@ -32792,7 +32792,7 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) as u8 {
                 order[k] = (side, slot);
-                spe[k] = self.p_res_speed(side, slot) as u32;
+                spe[k] = self.p_res_start_speed(side, slot) as u32;
                 k += 1;
             }
         }
