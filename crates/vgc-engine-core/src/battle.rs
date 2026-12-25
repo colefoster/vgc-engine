@@ -29249,9 +29249,18 @@ impl Battle {
                         && d.effective_ability_id() == data::ability_id::DISGUISE
                         && matches!(d.species_id, data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM)
                 });
+            // A source off the field is passed as an empty slot: the holder's handlers still
+            // run, and nothing lands on it (sim/battle-actions.ts spreadMoveHit).
+            let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x as usize == src_idx)
+                .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
+                .map_or(255u8, |sl| sl as u8);
             if disguised {
                 pmon!(self, "-activate", tside, tslot, "|ability: Disguise");
                 self.p_damage(tside, tslot, "");
+                // 0 damage runs DamagingHit too (sim/battle-actions.ts spreadMoveHit).
+                self.multihit_now = true;
+                self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, 0, 0, 0);
+                self.multihit_now = false;
                 self.disguise_bust_at(tside, tslot);
                 return;
             }
@@ -29300,11 +29309,6 @@ impl Battle {
                 self.apply_boosts(tside, tslot, &[(0, 12)], tside, tslot);
             }
             // The hit runs DamagingHit like any other: Innards Out, Air Balloon, Weak Armor.
-            // A source off the field is passed as an empty slot: the holder's handlers still
-            // run, and nothing lands on it (sim/battle-actions.ts spreadMoveHit).
-            let src_slot = self.side(src_side).active.iter().take(self.format().active_count()).position(|&x| x as usize == src_idx)
-                .filter(|&sl| self.side(src_side).active_mon(sl).is_some_and(|a| a.is_alive()))
-                .map_or(255u8, |sl| sl as u8);
             // Berserk waits for the AfterMoveSecondary below.
             self.multihit_now = true;
             self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, capped, capped, lost);
