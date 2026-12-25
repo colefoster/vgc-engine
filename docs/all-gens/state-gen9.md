@@ -1,72 +1,39 @@
 # State: Gen 9 and Champions rows
 
-Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-24, 20:05 EST.
+Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
-- **Tip**: the commit that holds this file. Engine code is `3ca9c851`: sixteen speed commits on top of the recorded games (`362b1948`).
-- **Review**: not started for anything after `3885a96f`. Speed is now within the limit.
+- **Candidate**: engine code `661e9bbd`. It holds allgens/boosts `91bce021`, allgens/speed `284b85f7` and main `90cc1a11`.
+- **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
+- **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
-## Speed
+## For the merge note
 
-Limit: +3% instructions per step against `f0101f1b` (CI fails at +5%). `perf_bench` on the Mac, retired instructions
-(`/usr/bin/time -l`, 6,000 battles less 500, best of two), not valgrind.
+- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle).
+- Saves have new keys, `hit_by`, `wish_swapped` and `recharge_after` among them. JSON saves from before load; bincode saves don't carry over.
+- An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
 
-| Commit | Instructions per step | Against main |
-|---|---|---|
-| `f0101f1b` main | 38,251 | - |
-| `362b1948` before the speed work | 41,074 | +7.4% |
-| `90ad15c1` | 39,701 | +3.8% |
-| `3ca9c851` | 39,011 | **+2.0%** |
+## Known differences, for the next version
 
-Each speed commit gives the same `step_digest --battles 1500` as the one before. `step()` allocations: 0 on
-`3ca9c851`. All 2,272 recorded games pass on `3ca9c851`; they were not run on each speed commit in between.
+From the reviews:
 
-## Misses in the last batch
+- Emergency Exit at recoil with Eject Button and Pickpocket; Pastel Veil's cure on switching in.
+- A suppressed Opportunist loses the boosts it had collected; its copy skips TryBoost under its own Mist.
+- Clear Amulet against a Coaching, Decorate or Howl that Contrary turns into a drop.
+- Teraform Zero and the AfterTera sort; White Herb as Neutralizing Gas leaves; Mirror Herb after a crash faint.
+- Stale names left in comments: `battle.rs` near `white_herb_move_defer`, `item.rs` near the White Herb.
 
-2,000 uniform and 2,000 mechanics games per row, development seeds, on the Mac. 6 misses in 52,000.
+From games:
 
-| Row | Uniform | Mechanics |
-|---|---|---|
-| gen9doubles (from 18400) | 1 | 1 |
-| regmb (15400) | 1 | 0 |
-| regmd (20400) | 0 | 1 |
-| champdraft (20400) | 2 | 0 |
-| gen9singles (16400), champdou (17400), regmc, champ4v4draft, champ4v4uu (15400), champou, champuu, bssmc, bssmd (20400) | 0 | 0 |
+- Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
+- A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
+- Round or a Pledge called by one that ignores abilities should ignore them too.
+- A Mimikyu its own confusion hit just downed is still the next move's target until that move's faint line.
+- A Pickup holder at 0 HP after Perish Song.
+- Milk Drink beside a swallowed Tatsugiri; a second dancer after a win; a Dancer's target after Armor Tail.
+- Anger Shell before the Berry on a Future Sight hit; Yawn's end in Champions' Trick Room.
+- Encore on a dancer whose recharge was used up, and Instruct on it.
+- Ability Shield with Magic Room or Corrosive Gas; `|showteam|` of Zacian and Zamazenta with rusted items.
+- Ally hits and Substitute hits don't count for a changed type becoming known (`hit_by`).
+- Hidden Power's name in gen9customgame; a Tera type written in lower case.
 
-At this size no row is shown to pass: that takes 20,000 games per part on unused seeds.
-
-## Open misses
-
-Their input logs are in [gen9-open-games.jsonl](gen9-open-games.jsonl). Causes are not worked out yet.
-
-| Batch | Game | First difference |
-|---|---|---|
-| gen9doubles-dev-uniform-18400 | 19946 | Engine prints Anger Shell's boost after an endured hit that confused; Showdown does not at that point |
-| gen9doubles-dev-mechanics-18400 | 20020 | Encored Baby-Doll Eyes: engine blocks it by Psychic Terrain, Showdown lowers Attack |
-| regmb-dev-uniform-15400 | 16702 | Dragon Darts after a foe's Ally Switch: Showdown names the user as target, engine `null` and `[notarget]` |
-| regmd-dev-mechanics-20400 | 20828 | Hypnosis into Protect: engine adds `[miss]` |
-| champdraft-dev-uniform-20400 | 20491 | Sucker Punch damage: 0 against 3 HP left |
-| champdraft-dev-uniform-20400 | 21074 | See the game |
-
-## For anyone bisecting
-
-`28068cb0` up to, not including, `421e0c61` does not build without the `ps-rng` feature. Build those with `--features ps-rng`.
-
-## Checked on `3ca9c851`
-
-Recorded games 2,272 of 2,272. Core library tests with and without `ps-rng`. `save_load` tests. Residual audit clean. Reload gate: no
-game plays differently after a reload; it counts two games as failed that Showdown and the engine both refuse at the start
-(one Pokemon in a doubles team), so there is nothing to reload.
-
-## Not run on the current tip
-
-- Solver tests, position test, Python wheel tests, `allgens.js tests`: not run since `3885a96f` or earlier.
-- valgrind's instruction count: needs Linux; unraid is taken by the Gens 1-8 finals.
-
-## Next
-
-1. The six open misses, each fix with its game in the same commit.
-2. A game, or the reason none can exist, for `df1aef10`, `ee202b87`, `f7abebdb`, `21626a66` and `3120899a`.
-3. The checks not run yet. The review can start now that speed is within the limit.
-5. 20,000 games per part for every row.
-
-From now on every commit is built both with and without `ps-rng`.
+The saved games that still differ are in [gen9-open-games.jsonl](gen9-open-games.jsonl).

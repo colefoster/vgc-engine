@@ -53,3 +53,43 @@ Each cell is games that differ, uniform/mechanics, of the games played in each p
 | champdou | 5/8 of 5000* | 8/10 of 5000* | - | 3/1 of 2000 | 0/0 of 2000 |
 | champ4v4draft | 5/5 of 5000* | 3/2 of 5000* | - | - | 0/0 of 2000 |
 | champ4v4uu | 1/5 of 5000* | 0/2 of 5000* | - | - | 0/0 of 2000 |
+
+## Rounds 13 to 16
+
+Games that differ, uniform / mechanics. The 5,000-game batches of round 14 ran on `fd57a72c`, those of round 16 on
+`3d5d8d7f`.
+
+| Row | Round 14 `fd57a72c` | Round 16 `3d5d8d7f` |
+|---|---|---|
+| gen9singles | 1 of 5,000 / 1 of 5,000 | 1 of 5,000 / 1 of 5,000 |
+| regmb | 3 of 5,000 / 1 of 5,000 | 0 of 5,000 / 0 of 5,000 |
+| regmc | 1 of 5,000 / 1 of 5,000 | 1 of 5,000 / 0 of 5,000 |
+| regmd | 4 of 5,000 / 1 of 5,000 | 2 of 5,000 / 0 of 5,000 |
+| bssmc | 0 of 5,000 / 1 of 5,000 | - / - |
+| bssmd | 0 of 5,000 / 0 of 5,000 | - / - |
+| champou | 1 of 5,000 / 0 of 5,000 | - / - |
+| champuu | 0 of 5,000 / 2 of 5,000 | - / - |
+| champdraft | 2 of 5,000 / 0 of 5,000 | - / - |
+| champdou | 6 of 5,000 / 4 of 5,000 | 2 of 5,000 / 3 of 5,000 |
+| champ4v4draft | 2 of 5,000 / 4 of 5,000 | - / - |
+| champ4v4uu | 2 of 5,000 / 0 of 5,000 | - / - |
+
+gen9doubles and champdou played longer batches:
+
+| Batch | Engine | Differ |
+|---|---|---|
+| gen9doubles-dev-uniform-25400 | `fd57a72c` | 8 of 5,000 |
+| gen9doubles-dev-mechanics-25400 | `fd57a72c` | 5 of 5,000 |
+| gen9doubles-dev-uniform-30400 | `fd57a72c` | 17 of 20,000 |
+| gen9doubles-dev-uniform-50400 | `fd57a72c` | 7 of 20,000 |
+| gen9doubles-dev-uniform-70400 | `fd57a72c` | 16 of 20,000 |
+| gen9doubles-dev-uniform-90400 | `76874820` | 6 of 20,000 |
+| gen9doubles-dev-uniform-110400 | `76874820` | 10 of 20,000 |
+| gen9doubles-dev-mechanics-30400 | `76874820` | 4 of 10,000 |
+| champdou-dev-uniform-24400 | `76874820` | 5 of 10,000 |
+| champdou-dev-mechanics-24400 | `76874820` | 7 of 10,000 |
+| gen9doubles-dev-uniform-130400 | `3d5d8d7f` | 1 of 20,000 |
+
+No crash, refusal or timeout in any of them. The two gen9doubles batches from 90400 and 110400, and champdou's from 24400,
+were first reported as `7b675b67`; the engine's build had failed and the tool fell back to `76874820`, so the scores are
+that engine's.
