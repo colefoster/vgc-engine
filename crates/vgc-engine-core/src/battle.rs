@@ -9016,6 +9016,7 @@ impl Battle {
         self.pledge_chain = [[0; 2]; 2];
         self.chain_ignores = 0;
         for (side_ref, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
+            let mut passed = [false; 2];
             for c in choices {
                 let s = side_ref as usize;
                 // A mon mid two-turn move queues its locked move
@@ -9052,14 +9053,14 @@ impl Battle {
                         // not its queued action: the slot still queues the
                         // move (PS queue.willMove, data/moves.ts suckerpunch
                         // onTry).
-                        if queue.entries[s][slot].kind == ActionKind::None {
+                        if queue.entries[s][slot].kind == ActionKind::None && !passed[slot] {
                             queue.entries[s][slot] = ActionQueueEntry {
                                 kind: ActionKind::Switch,
                                 move_id: u16::MAX,
                             };
                         }
                     }
-                    Choice::Pass { .. } => {}
+                    Choice::Pass { actor_slot } => passed[(actor_slot as usize).min(1)] = passes_turn(choices),
                 }
             }
         }
@@ -10310,7 +10311,11 @@ impl Battle {
                             n += 1;
                         }
                     }
-                    Choice::Pass { .. } => {}
+                    Choice::Pass { actor_slot } => {
+                        if (actor_slot as usize) < 2 && passes_turn(choices) {
+                            moved_slot[actor_slot as usize] = true;
+                        }
+                    }
                 }
             }
         }
@@ -12306,6 +12311,8 @@ impl Battle {
                         if (actor_slot as usize) < 2 && moved_slot[actor_slot as usize] && n_deferred < deferred.len() {
                             deferred[n_deferred] = (actor_slot, PASSED);
                             n_deferred += 1;
+                        } else if (actor_slot as usize) < 2 && passes_turn(choices) {
+                            moved_slot[actor_slot as usize] = true;
                         }
                     }
                 }
@@ -39292,6 +39299,12 @@ impl TargetBuf {
         b.push(t);
         b
     }
+}
+
+/// Whether a `pass` among `choices` is a slot's action for the turn, beside a partner's move:
+/// a commanding Tatsugiri's (sim/side.ts choosePass). A Switch behind it answers a later request.
+fn passes_turn(choices: &[Choice]) -> bool {
+    choices.iter().take(2).any(|c| matches!(c, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. }))
 }
 
 /// The targets after `t` in `order`.
