@@ -3129,6 +3129,10 @@ impl Battle {
             0 => 1 + self.down_key.iter().filter(|&&k| k & !15 == epoch).count() as u16,
             a if a as usize == seat + 1 => 10,
             a if (a - 1) / 2 == side as u8 => 1,
+            // Dragon Darts goes to its second target after the first, whichever slot that is.
+            _ if self.last_move_any == data::move_id::DRAGONDARTS => {
+                2 + self.down_key.iter().filter(|&&k| k & !15 == epoch && (2..10).contains(&(k & 15))).count() as u16
+            }
             _ => 2 + slot as u16,
         });
         self.down_key[seat] = epoch | class;
