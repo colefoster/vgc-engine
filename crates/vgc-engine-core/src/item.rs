@@ -2095,14 +2095,16 @@ pub(crate) fn room_service_event(battle: &mut Battle) {
 /// already consumed its accuracy roll.
 /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Blunder_Policy>.
 pub fn try_consume_blunder_policy(battle: &mut Battle, side: SideRef, slot: u8) {
-    let item_id = match battle.side(side).active_mon(slot as usize) {
-        Some(m) if m.is_alive() => m.effective_item_id(),
-        _ => return,
-    };
-    if item_id != data::item_id::BLUNDERPOLICY {
+    let item_id = data::item_id::BLUNDERPOLICY;
+    let Some(m) = battle.side(side).active_mon(slot as usize).filter(|m| m.is_alive()) else { return };
+    // Fling's thrower still holds the item it threw until the next Update, which then finds
+    // the empty item (data/moves.ts fling onPrepareHit, condition onUpdate).
+    let flung = battle.fling_pending == Some((side, slot, item_id)) && m.item_id == u16::MAX;
+    if flung {
+        battle.fling_pending = Some((side, slot, u16::MAX));
+    } else if m.effective_item_id() != item_id {
         return;
-    }
-    if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+    } else if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         m.consume_item();
     }
     // +2 Speed self-boost (stat index 4).

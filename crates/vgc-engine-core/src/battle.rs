@@ -18790,6 +18790,10 @@ impl Battle {
                 // The item went first (a seed the hit's terrain used): getItem()
                 // is the empty item (data/moves.ts fling condition onUpdate).
                 pmon!(self, "-enditem", side, slot, "||[from] move: Fling");
+                // `lastItem` is that empty item too: nothing to Recycle.
+                if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    a.consumed_item = u16::MAX;
+                }
             } else {
                 self.p_item_line("-enditem", side, slot, item, "|[from] move: Fling");
             }
@@ -29928,6 +29932,10 @@ impl Battle {
                 self.rng.set_decision(RngDecision::Accuracy);
                 if acc.is_some_and(|acc| self.rng.percent_1_100_t(acc as u8) as u32 > acc) {
                     self.p_future_miss(src_side, src_idx as u8, tside, tslot);
+                    // useItem needs a holder on the field (sim/battle-actions.ts hitStepAccuracy).
+                    if src_active {
+                        crate::item::try_consume_blunder_policy(self, src_side, src_slot);
+                    }
                     return;
                 }
                 self.rng.set_decision(RngDecision::Crit);
