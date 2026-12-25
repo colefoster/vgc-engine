@@ -9745,10 +9745,19 @@ self.trigger_emergency_exits();
         1 << (side as u32 * 8 + (self.side(side).active[(slot as usize).min(1)] as u32 & 7))
     }
 
+    /// `team_index`, or the first mon on the bench when that one stands in the
+    /// partner's slot (a pick made for a partner that didn't leave).
+    fn benched_pick(&self, side: SideRef, slot: u8, team_index: u8) -> Option<u8> {
+        let s = self.side(side);
+        let fielded = self.format().active_count() == 2 && s.active[1 - (slot as usize).min(1)] == team_index;
+        if fielded { s.switch_candidates(slot as usize).next() } else { Some(team_index) }
+    }
+
     /// Execute the physical swap for one (side, actor_slot, team_index).
     /// Returns true if the swap actually fired. Shared by the pre-turn
     /// switch path and the post-move self-switch sweep.
     fn do_switch(&mut self, side: SideRef, actor_slot: u8, team_index: u8) -> bool {
+        let Some(team_index) = self.benched_pick(side, actor_slot, team_index) else { return false };
         // attackedBy belongs to the mon that leaves. One that hit it, left and came back
         // the same turn still counts: endTurn drops a source, not its switch
         // (sim/battle.ts endTurn).
@@ -11011,6 +11020,7 @@ self.trigger_emergency_exits();
                     }
                     continue;
                 }
+                let Some(team_index) = self.benched_pick(side, slot, team_index) else { continue };
                 self.copy_volatiles_next_switch = copies;
                 self.shed_tail_next_switch = sheds_tail;
                 // A self-switch move's flag names the move: the switch

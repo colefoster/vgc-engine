@@ -403,3 +403,36 @@ fn shed_shell_escapes_fairy_lock() {
     assert!(!can_switch(&b, SideRef::P1, 0));
     assert!(can_switch(&b, SideRef::P2, 0));
 }
+
+/// Slot 0 pivots and takes its partner, slot 1 takes the bench, as `joint_actions`
+/// lists it. When slot 0 goes first its partner is still out, so it takes the bench
+/// and slot 1 gets the mon that left: never one mon in both slots.
+#[test]
+fn a_pick_still_on_the_field_becomes_the_first_one_on_the_bench() {
+    let sw = |actor_slot, team_index| Choice::Switch { actor_slot, team_index };
+    for phases in [true, false] {
+        for foe in ["protect", "splash"] {
+            for picks in [[1u8, 2], [2, 0]] {
+                let p1 = TeamBuilder::from_json(r#"[
+                    {"species":"jolteon","level":50,"moves":["uturn"]},
+                    {"species":"slowbro","level":50,"moves":["uturn"]},
+                    {"species":"clefable","level":50,"moves":["splash"]}
+                ]"#).unwrap();
+                let p2 = TeamBuilder::from_json(&format!(r#"[
+                    {{"species":"snorlax","level":50,"moves":["{foe}"]}},
+                    {{"species":"blissey","level":50,"moves":["splash"]}}
+                ]"#)).unwrap();
+                let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1, p2);
+                b.decision_phases = phases;
+                let aim = |actor_slot, slot| Choice::Move { actor_slot, move_slot: 0, target: Some(Target { side: SideRef::P2, slot }) };
+                let foes = [Choice::Move { actor_slot: 0, move_slot: 0, target: None }, Choice::Move { actor_slot: 1, move_slot: 0, target: None }];
+                b.step(&[aim(0, 0), aim(1, 1), sw(0, picks[0]), sw(1, picks[1])], &foes);
+                let out = [b.p1.active[0], b.p1.active[1]];
+                assert_ne!(out[0], out[1], "{foe}, picks {picks:?}, phases {phases}");
+                // Protect stops Jolteon: Slowbro's pick of it falls to Clefable.
+                let want = if foe == "protect" { [0, 2] } else { [2, 0] };
+                assert_eq!(out, want, "{foe}, picks {picks:?}, phases {phases}");
+            }
+        }
+    }
+}
