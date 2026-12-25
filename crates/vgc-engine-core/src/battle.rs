@@ -6870,6 +6870,9 @@ impl Battle {
             self.ps_hit_update();
             self.ps_loop_end_update(side, slot);
         }
+        // useMove gives its user the copy's result, over that of a move it made earlier (sim/battle-actions.ts useMove).
+        let result = self.status_move_result(side, slot, m, target, before, false);
+        self.set_move_result(side, slot, result);
         // The copy's own AfterMoveSecondarySelf (data/items.ts throatspray).
         if m.is_sound
             && self.side(side).active_mon(slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::THROATSPRAY)
