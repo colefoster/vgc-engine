@@ -37637,9 +37637,16 @@ impl Battle {
                 // at exactly 1/2 HP must eat its Sitrus — the engine left it
                 // unhealed). mem::replace swaps self.rng across the &mut self
                 // borrow exactly like the in-combat hit path (Starf draws RNG).
-                let mut rng = self.lend_rng();
-                crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
-                self.restore_rng(rng);
+                // One whose Berry draws eats in the loop's Update, after its sort.
+                #[cfg(feature = "ps-rng")]
+                let waits = self.rng.is_ps() && self.ps_inline_hit_updates && self.drawing_berry_held();
+                #[cfg(not(feature = "ps-rng"))]
+                let waits = false;
+                if !waits {
+                    let mut rng = self.lend_rng();
+                    crate::item::on_after_damage(self, actor_side, actor_slot, &mut rng);
+                    self.restore_rng(rng);
+                }
             }
             data::move_id::PAINSPLIT => {
                 // PS data/moves.ts:painsplit onHit: averages user + target
