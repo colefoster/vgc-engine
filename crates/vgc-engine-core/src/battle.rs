@@ -1424,7 +1424,7 @@ pub struct Battle {
     /// of a move it is charging or has just released: 4 bits per team index.
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
-    ps_charge_after: [u32; 2],
+    pub(crate) ps_charge_after: [u32; 2],
     /// `ps-rng` only: active slots (bit per slot, per side) whose queued
     /// 'recharge' action Champions Encore replaced this turn
     /// (data/mods/champions/moves.ts encore, queue.changeAction). `mustrecharge`

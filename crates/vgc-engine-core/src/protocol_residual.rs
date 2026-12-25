@@ -222,7 +222,30 @@ impl Battle {
                 }
                 if !skip {
                     let vols = m.volatiles;
-                    for v in &vols.items[..vols.len as usize] {
+                    // The volatiles without an order stand where they were added, as in `ps_residual_ties`:
+                    // the sort swaps them out of the way, which moves the others.
+                    let recharge_at = if m.must_recharge { m.recharge_after.min(vols.len) } else { u8::MAX };
+                    #[allow(unused_mut)]
+                    let (mut charges, mut charge_at) = ((m.charging_turns > 0) as u16 + (m.semi_invuln != 0) as u16, vols.len);
+                    #[cfg(feature = "ps-rng")]
+                    if (idx as usize) < 8 {
+                        // A released two-turn move's `twoturnmove` and the duration-1 ones too: no line, same sort.
+                        charges += (self.ps_twoturn_release[side as usize] >> idx & 1) as u16 + self.ps_charge_volatiles(side, idx as usize);
+                        charge_at = ((self.ps_charge_after[side as usize] >> (4 * idx) & 15) as u8).min(vols.len);
+                    }
+                    for i in 0..=vols.len {
+                        if i == charge_at {
+                            for _ in 0..charges {
+                                push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
+                            }
+                        }
+                        if i == recharge_at {
+                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
+                        }
+                        if i == vols.len {
+                            break;
+                        }
+                        let v = &vols.items[i as usize];
                         let (order, ends) = match v.kind {
                             V::Stall if v.payload & 0xFF == 0 => continue,
                             V::Taunt => (15, m.taunt_turns() == 1),
@@ -274,24 +297,8 @@ impl Battle {
                     // lockedmove's duration runs out at this residual when the
                     // user did not move again (`Battle::locked_move_residual`):
                     // that handler ends, with no faintMessages after it.
-                    for (on, ends) in [
-                        (m.charging_turns > 0, false),
-                        (m.semi_invuln != 0, false),
-                        (m.must_recharge, false),
-                        (m.lockin_turns > 0 && !uproar && !m.volatiles.has(V::Rollout), m.lockin_turns == 1),
-                    ] {
-                        if on {
-                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), ends, false);
-                        }
-                    }
-                }
-                // A released two-turn move's `twoturnmove` and the duration-1
-                // volatiles (ps_residual_ties): no line, same sort.
-                #[cfg(feature = "ps-rng")]
-                if !skip && (idx as usize) < 8 {
-                    let released = (self.ps_twoturn_release[side as usize] >> idx & 1) as u16;
-                    for _ in 0..released + self.ps_charge_volatiles(side, idx as usize) {
-                        push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
+                    if m.lockin_turns > 0 && !uproar && !m.volatiles.has(V::Rollout) {
+                        push(&mut e, (NONE, 0, spe, 2), mon(255, 2), m.lockin_turns == 1, false);
                     }
                 }
                 // The ability, a suppressed one too, then the item (sim/battle.ts:1117-1130).
