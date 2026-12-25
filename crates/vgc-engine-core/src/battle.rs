@@ -32442,14 +32442,8 @@ impl Battle {
                     }
                     // Room Service — PS `onAnyPseudoWeatherChange`: every
                     // holder out on the field consumes its Room Service for
-                    // -1 Spe the instant Trick Room is set. Dispatch to all
-                    // active slots on both sides.
-                    let n = self.format().active_count() as u8;
-                    for side in [SideRef::P1, SideRef::P2] {
-                        for s in 0..n {
-                            crate::item::try_consume_room_service(self, side, s);
-                        }
-                    }
+                    // -1 Spe the instant Trick Room is set.
+                    crate::item::room_service_event(self);
                 }
             }
             data::move_id::GRAVITY => {
