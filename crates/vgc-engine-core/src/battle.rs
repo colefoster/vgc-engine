@@ -14607,6 +14607,7 @@ impl Battle {
         {
             self.p_move_cancel();
             pmon!(self, "cant", actor_side, actor_slot, "|nopp|{}", crate::battle_protocol::move_name(move_id));
+            self.round_on_try = false;
             self.after_move_user = None;
             return;
         }
@@ -14664,6 +14665,8 @@ impl Battle {
         {
             self.p_move_cancel();
             pmon!(self, "cant", actor_side, actor_slot, "|nopp|{}", crate::battle_protocol::move_name(move_id));
+            // Its onTry never ran (data/moves.ts round).
+            self.round_on_try = false;
             self.after_move_user = None;
             return;
         }
