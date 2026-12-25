@@ -15651,13 +15651,10 @@ self.trigger_emergency_exits();
                         self.ps_hit_update();
                     }
                 }
-                // AfterMoveSecondary runs for a mon it healed: Color Change, Red Card
-                // (sim/battle-actions.ts spreadMoveHit drops the target onHit gave NOT_FAIL).
-                if self.side(tside).active_mon(tslot as usize).is_some_and(|a| a.current_hp != before)
-                    && !crate::damage::attacker_has_sheer_force(&attacker) {
-                    crate::ability::color_change(self, tside, tslot, actor_side, actor_slot, move_id);
-                    let _ = crate::item::try_consume_red_card(self, tside, tslot, actor_side, actor_slot);
-                }
+                // AfterMoveSecondary runs for a mon it healed only (sim/battle-actions.ts
+                // spreadMoveHit drops the target onHit gave NOT_FAIL), Magician for both.
+                let healed = self.side(tside).active_mon(tslot as usize).is_some_and(|a| a.current_hp != before);
+                self.after_secondary_without_damage(tside, tslot, healed);
                 continue;
             }
             // Fling's Flower Sweet has 0 power: getDamage returns undefined, so the hit
@@ -15674,6 +15671,11 @@ self.trigger_emergency_exits();
                 self.zero_hit_this_move = true;
                 move_hit = true;
                 landed |= 1 << (tside as u8 * 2 + tslot);
+                self.after_secondary_without_damage(tside, tslot, true);
+                // The thrower's Stench still rolls (sim/battle-actions.ts secondaries).
+                let mut rng = self.lend_rng();
+                apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
+                self.restore_rng(rng);
                 self.flush_fling_item();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
@@ -15708,6 +15710,12 @@ self.trigger_emergency_exits();
                         t.lost_focus = true;
                     }
                     self.p_heal(tside, tslot, "");
+                    // King's Rock, Razor Fang or Stench rolls on a mon it healed, and its
+                    // AfterMoveSecondary runs (sim/battle-actions.ts spreadMoveHit).
+                    let mut rng = self.lend_rng();
+                    apply_flinch_item_secondary(self, tside, tslot, actor_side, actor_slot, m.slug, &mut rng);
+                    self.restore_rng(rng);
+                    self.after_secondary_without_damage(tside, tslot, true);
                     self.zero_hit_this_move = true;
                     move_hit = true;
                     landed |= 1 << (tside as u8 * 2 + tslot);
@@ -20989,7 +20997,7 @@ self.trigger_emergency_exits();
         actor_side: SideRef,
         actor_slot: u8,
         hit_sub: bool,
-        _effective_dmg: u16,
+        effective_dmg: u16,
         move_id: u16,
         eject_only: bool,
     ) {
@@ -21044,7 +21052,9 @@ self.trigger_emergency_exits();
                 return;
             }
             if matches!(item_before, data::item_id::KEEBERRY | data::item_id::MARANGABERRY) {
-                if !eject_only {
+                // A healing Present leaves a Kee Berry uneaten (data/items.ts keeberry).
+                let gift = move_id == data::move_id::PRESENT && effective_dmg == 0 && item_before == data::item_id::KEEBERRY;
+                if !eject_only && !gift {
                     crate::item::kee_or_maranga_berry(self, tside, tslot, actor_side, actor_slot, move_id, item_before);
                 }
                 return;
@@ -21114,6 +21124,16 @@ self.trigger_emergency_exits();
             if (p.0, p.1) == (ctx.tside, ctx.tslot) {
                 p.2 = false;
             }
+        }
+    }
+
+    /// A hit that dealt no damage (a healing Present or Pollen Puff, a flung Flower
+    /// Sweet) still gets its target's AfterMoveSecondary, with the other targets'.
+    /// Not `handlers`: it only counts as a hit target.
+    #[inline(never)]
+    fn after_secondary_without_damage(&mut self, tside: SideRef, tslot: u8, handlers: bool) {
+        if let Some(p) = self.after_secondary_pending.iter_mut().find(|p| p.is_none()) {
+            *p = Some((tside, tslot, !handlers, 0, 0));
         }
     }
 
