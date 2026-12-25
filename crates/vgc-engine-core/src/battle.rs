@@ -31998,13 +31998,11 @@ impl Battle {
                         let bit = 1u8 << (tside as usize * 2 + tslot.min(1));
                         // The End of its Cloud Nine or Neutralizing Gas comes in faintMessages, ahead of the
                         // closing Update (sim/battle-actions.ts hitStepMoveHitLoop).
+                        // Its Faint event first: a Soul-Heart the gas held back doesn't hear it.
                         self.ps_action_live = bit;
-                        self.ps_hit_loop_faint_ends();
+                        self.res_faint_events();
                         self.ps_suppressor_copy_down |= bit << 4;
                         self.ps_action_live = live & !bit;
-                        if self.res_gas_down() {
-                            self.res_gas_end();
-                        }
                     }
                     self.ps_trace_order = self.ps_field_change_ties(true);
                     self.ps_action_live = saved;
