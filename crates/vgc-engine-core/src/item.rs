@@ -2381,6 +2381,12 @@ pub(crate) fn item_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::item_id::BOOSTERENERGY => crate::ability::try_activate_booster_energy(battle, side, slot),
         // Neutralizing Gas lets go of its holder (sim/pokemon.ts ignoringAbility).
         data::item_id::ABILITYSHIELD => crate::ability::recompute_neutralizing_gas(battle),
+        // Its volatile is back if Magic Room had ended it (data/items.ts metronome onStart).
+        data::item_id::METRONOME => {
+            if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.metronome_move == crate::pokemon::METRONOME_GONE) {
+                m.metronome_move = u16::MAX;
+            }
+        }
         _ => try_consume_terrain_seed(battle, side, slot),
     }
 }
