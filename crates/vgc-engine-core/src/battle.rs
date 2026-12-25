@@ -24722,6 +24722,8 @@ impl Battle {
                 true
             } else {
                 attacker.disabled_move_slot() == move_slot
+                    // A locked Rollout that Copycat called isn't the disabled Copycat.
+                    && attacker.disabled_move_id() == move_id
                     && (!borrowed_other || (attacker.disable_turns() > 0 && attacker.moves[3] == move_id && attacker.lockin_turns > 0))
             };
         if disabled {
