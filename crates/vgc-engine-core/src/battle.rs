@@ -20669,7 +20669,12 @@ impl Battle {
                 ctx.defender.type_override = d.type_override;
                 ctx.defender.added_type = d.added_type;
                 ctx.defender.disguise_busted = true;
-                ctx.per_hit_inv.inputs.defender_stats = d.stats;
+                let mut stats = d.stats;
+                // Wonder Room swaps the new forme's defenses too (sim/pokemon.ts calculateStat).
+                if self.wonder_room_turns > 0 {
+                    core::mem::swap(&mut stats.def, &mut stats.spd);
+                }
+                ctx.per_hit_inv.inputs.defender_stats = stats;
             }
         }
     }
