@@ -6530,7 +6530,8 @@ impl Battle {
     #[inline(never)]
     fn ps_sure_status_accuracy(&mut self, us: SideRef, usl: u8, m: &data::MoveDef, target: Option<Target>) {
         if m.target == 7 {
-            // `allies`: the user, then a partner still in the list after TryHit.
+            // Howl's `allies`: the user, then a partner still in the list after TryHit.
+            // (Life Dew and its kin draw theirs with the heal.)
             self.ps_accuracy_ties(us, usl, us, usl);
             self.ps_accuracy_event_ties(us, usl, us, usl, u16::MAX);
             let ally = usl ^ 1;
@@ -33965,7 +33966,7 @@ impl Battle {
             }
         }
         #[cfg(feature = "ps-rng")]
-        if m.accuracy == 255 && self.rng.is_ps() && matches!(m.target, 0 | 2 | 3 | 4 | 7 | 10)
+        if m.accuracy == 255 && self.rng.is_ps() && (matches!(m.target, 0 | 2 | 3 | 4 | 10) || move_id == data::move_id::HOWL)
             && move_id != data::move_id::CURSE
             && !(matches!(move_id, data::move_id::MEANLOOK | data::move_id::BLOCK) && target.is_some_and(|t| self.trap_immune(t.side, t.slot)))
         {
