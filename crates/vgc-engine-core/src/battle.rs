@@ -21820,7 +21820,7 @@ self.trigger_emergency_exits();
             let attacker_breaks_mold = attacker.breaks_mold() || ((m.category == 2
                 || (self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2))
                 && attacker.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
-            if let (Some(want), false) = (want_ability, attacker_breaks_mold) {
+            if let Some(want) = want_ability {
                 let orig = targets[0];
                 let n = self.format().active_count() as u8;
                 let mut best: Option<(SideRef, u8)> = None;
@@ -21838,7 +21838,8 @@ self.trigger_emergency_exits();
                         let Some(p) = self.side(side).active_mon(slot as usize) else {
                             continue;
                         };
-                        if !p.is_alive() || p.effective_ability_id() != want {
+                        // An Ability Shield keeps it from a Mold Breaker (sim/battle.ts suppressingAbility).
+                        if !p.is_alive() || p.effective_ability_id() != want || p.ability_broken(attacker_breaks_mold) {
                             continue;
                         }
                         let spe = crate::order::effective_speed(p, tailwind, self.effective_weather(), self.terrain);
