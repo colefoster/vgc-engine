@@ -17820,6 +17820,8 @@ impl Battle {
                 pmon!(self, "-enditem", actor_side, actor_slot, "|Normal Gem|[from] gem|[move] {}", move_name);
             }
             self.p_key_restore(saved);
+            // Sweet Veil and Aroma Veil answer its TryAddVolatile (sim/pokemon.ts addVolatile).
+            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
             // addVolatile('gem'), duration 1 (data/conditions.ts gem,
             // data/items.ts normalgem): in the residual's sort.
             #[cfg(feature = "ps-rng")]
