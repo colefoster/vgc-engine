@@ -21336,6 +21336,7 @@ impl Battle {
         // or Gem (takeItem, so Sticky Hold keeps it).
         if ctx.move_id == data::move_id::INCINERATE && !self.champions {
             let item = self.side(ctx.tside).active_mon(ctx.tslot as usize).map_or(u16::MAX, |t| t.item_id);
+            self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
             if item != u16::MAX
                 && (data::ITEMS[item as usize].is_berry || item == data::item_id::NORMALGEM)
                 && !self.sticky_hold_blocks(ctx.tside, ctx.tslot)
