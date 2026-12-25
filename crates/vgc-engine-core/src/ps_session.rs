@@ -534,6 +534,8 @@ impl PsSession {
     /// Find the stop `b` reached past its first `k0` stops and expose up
     /// to it; commit `b` once the turn is through.
     fn settle(&mut self, b: Battle, k0: usize, r: Option<StepResult>) {
+        #[cfg(debug_assertions)]
+        b.assert_slots();
         let stops: Vec<SyncPoint> = b.protocol_log().map(|l| l.sync_points()[k0.min(l.sync_points().len())..].to_vec()).unwrap_or_default();
         let mids: Vec<&SyncPoint> = stops.iter().filter(|s| matches!(s.kind, SyncKind::MidTurn(_))).collect();
         if r.is_some() && mids.len() > self.mid_answered {

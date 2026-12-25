@@ -9745,6 +9745,21 @@ self.trigger_emergency_exits();
         1 << (side as u32 * 8 + (self.side(side).active[(slot as usize).min(1)] as u32 & 7))
     }
 
+    /// No mon stands in two slots, and `status_dot` is what a fresh scan gives.
+    #[cfg(debug_assertions)]
+    pub(crate) fn assert_slots(&self) {
+        let n = self.format().active_count() as u8;
+        for side in [SideRef::P1, SideRef::P2] {
+            let s = self.side(side);
+            assert!(n < 2 || s.active[0] != s.active[1] || s.active[0] == 255, "{side:?} has one mon in both slots");
+            for slot in 0..n {
+                let bit = self.residual_index.status_dot & (1 << ResidualIndex::abs_slot(side, slot)) != 0;
+                let dot = s.active_mon(slot as usize).is_some_and(|m| status_is_dot(m.status));
+                assert_eq!(bit, dot, "ResidualIndex.status_dot drift, {side:?} slot {slot}");
+            }
+        }
+    }
+
     /// `team_index`, or the first mon on the bench when that one stands in the
     /// partner's slot (a pick made for a partner that didn't leave).
     fn benched_pick(&self, side: SideRef, slot: u8, team_index: u8) -> Option<u8> {
