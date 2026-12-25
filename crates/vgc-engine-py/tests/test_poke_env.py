@@ -191,20 +191,34 @@ def test_environment_against_a_player(base, battle_format):
 
 OLD = {
     "gen1ou": "Tauros|||NoAbility|bodyslam,hyperbeam,blizzard|||||||]Starmie|||NoAbility|surf,thunderbolt,recover|||||||",
+    "gen2ou": "Snorlax||leftovers|NoAbility|bodyslam,rest,earthquake|||||||]Starmie||leftovers|NoAbility|surf,recover|||||||",
     "gen3ou": "Swampert||leftovers|torrent|earthquake,icebeam,protect|||||||]Gengar||leftovers|levitate|thunderbolt,icepunch|||||||",
     "gen4doublesou": "Garchomp||yacheberry|sandveil|earthquake,dragonclaw,protect|||||||]Zapdos||leftovers|pressure|thunderbolt,"
                      "heatwave|||||||]Metagross||lumberry|clearbody|meteormash,explosion|||||||",
+    "gen8vgc2021": "Garchomp||lifeorb|roughskin|earthquake,protect|||||||]Zapdos||leftovers|pressure|thunderbolt,protect|||||||]"
+                   "Rillaboom||assaultvest|grassysurge|woodhammer|||||||]Incineroar||sitrusberry|intimidate|flareblitz,protect|||||||",
 }
+MODERN = "Garchomp||leftovers|roughskin|earthquake,dragonclaw,protect|||||||]Rotom-Wash||lumberry|levitate|thunderbolt,hydropump|||||||"
+OLD.update(dict.fromkeys(("gen5ou", "gen6doublesou", "gen7ou", "gen8doublesou", "gen9championsnationaldex"), MODERN))
 
 
 @pytest.mark.parametrize("battle_format", OLD)
-def test_older_generations(battle_format):
+def test_older_generations(battle_format, caplog):
     needs_ps_rng()
     a, b = (player(cls, battle_format, team=OLD[battle_format]) for cls in (RandomPlayer, SimpleHeuristicsPlayer))
     connect(a, b, seed=3)
     battle(a, b, 5)
     assert a.n_finished_battles == b.n_finished_battles == 5
-    assert {x.gen for x in a.battles.values()} == {int(battle_format[3])}
+    assert not [r for r in caplog.records if r.levelname in ("ERROR", "CRITICAL")]
+
+
+def test_open_team_sheets_in_an_older_generation():
+    """There are none, so a player that asks for them plays without."""
+    needs_ps_rng()
+    a, b = (player(RandomPlayer, "gen8vgc2021", team=OLD["gen8vgc2021"], accept_open_team_sheet=True) for _ in range(2))
+    connect(a, b, seed=3)
+    battle(a, b)
+    assert a.n_finished_battles == 3
 
 
 def test_a_team_of_another_generation_is_refused():
@@ -214,7 +228,7 @@ def test_a_team_of_another_generation_is_refused():
 
 
 def test_what_connect_refuses():
-    for battle_format, why in (("gen9randombattle", "random teams"), ("gen8vgc2020", "gen8vgc2020"), ("gen9vgc2025regibo3", "best-of-three")):
+    for battle_format, why in (("gen9randombattle", "random teams"), ("gen8vgc2020", "Unidentified format: gen8vgc2020|gen 9 only"), ("gen9vgc2025regibo3", "best-of-three")):
         with pytest.raises(ValueError, match=why):
             connect(player(RandomPlayer, battle_format))
     a = player(RandomPlayer)

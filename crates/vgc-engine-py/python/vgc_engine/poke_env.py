@@ -228,7 +228,10 @@ class _Room:
         self.sheets[socket.id] = accept
         self.tell(f"{socket.name} {'has agreed to' if accept else 'rejected'} open team sheets.")
         if len(self.sheets) == 2 and all(self.sheets.values()):
-            self.stream.write(">show-openteamsheets")
+            try:
+                self.stream.write(">show-openteamsheets")
+            except ValueError:  # older generations have none; the players wait for the sheets or for this line
+                self.tell(f"{socket.name} rejected open team sheets.")
 
     def leave(self, socket):
         if socket in self.present:
