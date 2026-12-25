@@ -710,7 +710,7 @@ impl Battle {
         };
         let (a, b) = (line(first), line(other));
         let Some(l) = self.protocol.log() else { return false };
-        if l.faint_rest.contains(&(other.0 as u8, self.side(other.0).active.get(other.1 as usize).copied().unwrap_or(255))) {
+        if self.p_faint_to_print(other.0, other.1) {
             return true;
         }
         // Newest first: the window's lines, then the printed ones, back to the turn's start.
@@ -852,6 +852,12 @@ impl Battle {
             }
         }
         self.p_faint_print(check_win);
+    }
+
+    /// The mon waits behind the one faintMessages is printing now.
+    pub(crate) fn p_faint_to_print(&self, side: SideRef, slot: u8) -> bool {
+        let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
+        self.protocol.log().is_some_and(|l| l.faint_rest.contains(&(side as u8, idx)))
     }
 
     /// Print the queued `|faint|` lines in queue-key order, then (with

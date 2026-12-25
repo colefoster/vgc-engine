@@ -651,8 +651,20 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
         neutralizing_gas_end_inner(battle, side, slot, false);
         return;
     }
+    // A count from before the gas came ends with the faint as ever.
+    let mut counting = 0u8;
+    for (s, sl) in [(SideRef::P1, 0), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
+        if battle.side(s).active_mon(sl as usize).is_some_and(|m| match current_ability(m) {
+            data::ability_id::SLOWSTART => m.slow_start_active_turns > 0,
+            data::ability_id::SUPREMEOVERLORD => m.supreme_overlord_fallen != 0 && m.supreme_overlord_fallen != u8::MAX,
+            _ => false,
+        }) || battle.p_faint_to_print(s, sl)
+        {
+            counting |= 1 << (s as u8 * 2 + sl);
+        }
+    }
     let mark = battle.p_faint_event_mark();
-    let queued = neutralizing_gas_end_inner(battle, side, slot, true);
+    let queued = neutralizing_gas_end_inner(battle, side, slot, true) & !counting;
     battle.p_faint_event_place(mark, side, slot);
     // What started on a mon behind the holder in the faint queue ends behind its own `|faint|`.
     for (s, sl) in [(SideRef::P1, 0), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
