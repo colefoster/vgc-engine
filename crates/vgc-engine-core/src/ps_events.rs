@@ -420,6 +420,19 @@ impl Battle {
         std::mem::swap(&mut self.rng, rng);
     }
 
+    /// The same for a volatile the target may be immune to by its ability's onImmunity,
+    /// which ends addVolatile before TryAddVolatile.
+    #[track_caller]
+    pub(crate) fn ps_add_volatile_ties_with(&mut self, rng: &mut crate::rng::Rng, target: (SideRef, u8), source: (SideRef, u8), immune: bool) {
+        std::mem::swap(&mut self.rng, rng);
+        if immune {
+            self.ps_immunity_ties(target);
+        } else {
+            self.ps_try_add_volatile_ties(target, source);
+        }
+        std::mem::swap(&mut self.rng, rng);
+    }
+
     /// A move hit's spreadDamage: runEvent('Damage', target, source) sorts
     /// before Sturdy, Endure and the Focus items act (sim/battle.ts
     /// spreadDamage). Traced as `damage_sort`, so a spread move's window

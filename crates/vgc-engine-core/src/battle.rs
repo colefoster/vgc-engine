@@ -1569,6 +1569,7 @@ impl Battle {
     pub(crate) fn ps_immunity_ties(&mut self, _target: (SideRef, u8)) {}
     pub(crate) fn ps_try_add_volatile_ties(&mut self, _target: (SideRef, u8), _source: (SideRef, u8)) {}
     pub(crate) fn ps_try_add_volatile_ties_with(&mut self, _rng: &mut Rng, _target: (SideRef, u8), _source: (SideRef, u8)) {}
+    pub(crate) fn ps_add_volatile_ties_with(&mut self, _rng: &mut Rng, _target: (SideRef, u8), _source: (SideRef, u8), _immune: bool) {}
 }
 
 impl Battle {
@@ -32998,6 +32999,14 @@ impl Battle {
             // both silent for an item's effect (data/abilities.ts oblivious, aromaveil).
             let immune = self.side_has_aroma_veil(src_side)
                 || self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| s.effective_ability_id() == data::ability_id::OBLIVIOUS);
+            if let Some(s) = self.side(src_side).active_mon(src_slot as usize).filter(|s| !s.is_attracted()) {
+                // Oblivious ends addVolatile before its second sort.
+                if s.effective_ability_id() == data::ability_id::OBLIVIOUS {
+                    self.ps_immunity_ties((src_side, src_slot));
+                } else {
+                    self.ps_try_add_volatile_ties((src_side, src_slot), (holder_side, holder_slot));
+                }
+            }
             if let Some(s) = self.side_mut(src_side).active_mon_mut(src_slot as usize).filter(|_| !immune) {
                 if s.is_alive() && !s.is_attracted() {
                     s.set_attract(holder_side as u8, holder_idx);

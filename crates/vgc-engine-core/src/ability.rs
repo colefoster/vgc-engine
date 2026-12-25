@@ -3259,6 +3259,13 @@ pub(crate) fn on_damaging_hit_parts(
                 (Some(data::Gender::Male), Some(data::Gender::Female))
                     | (Some(data::Gender::Female), Some(data::Gender::Male))
             );
+            // addVolatile's sorts, ahead of the condition's own gender check; an attracted
+            // mon has none, and Oblivious (onImmunity) stops it before TryAddVolatile
+            // (sim/pokemon.ts addVolatile, data/moves.ts attract).
+            if let Some(a) = battle.side(attacker_side).active_mon(attacker_slot as usize).filter(|a| !a.is_attracted()) {
+                let oblivious = a.effective_ability_id() == data::ability_id::OBLIVIOUS;
+                battle.ps_add_volatile_ties_with(rng, (attacker_side, attacker_slot), (target_side, target_slot), oblivious);
+            }
             // Oblivious on the attacker blocks infatuation (PS onTryHit
             // -immune); a no-op if already attracted (PS volatileStatus add).
             let attacker_immune = battle
@@ -3279,7 +3286,9 @@ pub(crate) fn on_damaging_hit_parts(
                 // holder. `apply_infatuation` folds in the Destiny Knot mirror
                 // (a Destiny-Knot-holding attacker reflects back onto the
                 // Cute Charm mon).
+                std::mem::swap(&mut battle.rng, rng);
                 battle.apply_infatuation(attacker_side, attacker_slot, target_side, target_slot, true);
+                std::mem::swap(&mut battle.rng, rng);
             }
         }
     }
@@ -3312,16 +3321,22 @@ pub(crate) fn on_damaging_hit_parts(
         // Cursed Body (an ability, not a move) is blocked too, unless the
         // active move ignores the veil's ability. The 30% RNG draw still fires for PsGen5 PRNG alignment.
         let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side);
+        let destiny_bond_downed = battle.destiny_bond_downed & (1 << (attacker_side as u8 * 2 + attacker_slot.min(1))) != 0;
         if attacker_eligible
             && move_id != data::move_id::STRUGGLE
             // data/abilities.ts cursedbody: !move.flags['futuremove'].
             && !matches!(move_id, data::move_id::FUTURESIGHT | data::move_id::DOOMDESIRE)
             && proc_chance(battle, rng, (target_side, target_slot), ability_id, 3, 10)
+            // addVolatile sorts before Aroma Veil stops it (sim/pokemon.ts addVolatile).
+            && {
+                battle.ps_add_volatile_ties_with(rng, (attacker_side, attacker_slot), (target_side, target_slot), false);
+                true
+            }
             && !aroma_veil_protects
             // addVolatile does nothing for a source at 0 HP, after the roll
             // (sim/pokemon.ts addVolatile): Misty Explosion, a Rocky Helmet KO.
             && (battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive())
-                || battle.destiny_bond_downed & (1 << (attacker_side as u8 * 2 + attacker_slot.min(1))) != 0)
+                || destiny_bond_downed)
         {
             // The disabled slot is the attacker's move-array index that
             // holds its `lastMove` (sim/battle-actions.ts runMove moveUsed): the
