@@ -1130,7 +1130,8 @@ impl PyBattle {
 
     /// The mid-turn picks PS would request after `choice` (a `legal_choices`
     /// tuple): `switch` tuples to append after it in `step_move` under
-    /// `decision_phases`. Revival Blessing offers each fainted party member;
+    /// `decision_phases`. Revival Blessing offers each fainted party member,
+    /// and a `pass` that revives nobody when no living mon is on the bench;
     /// U-turn, Volt Switch, Parting Shot, Baton Pass etc. the living bench;
     /// any other choice nothing.
     fn mid_turn_picks(&self, side: u8, choice: LegalChoice) -> PyResult<Vec<LegalChoice>> {

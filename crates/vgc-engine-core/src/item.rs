@@ -1136,6 +1136,7 @@ pub(crate) fn eat_effect(
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.status = St::None;
             }
+            battle.sync_status_dot_bit(side, slot);
         }
         if berry_id == data::item_id::LUMBERRY {
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
@@ -2008,6 +2009,36 @@ pub fn try_consume_room_service(battle: &mut Battle, side: SideRef, slot: u8) {
     maybe_on_item_consumed(battle, side, slot, item_id);
 }
 
+/// runEvent('PseudoWeatherChange'): the holders in order of the Speed they had before
+/// this move, a tie shuffled (sim/battle.ts speedSort).
+pub(crate) fn room_service_event(battle: &mut Battle) {
+    let mut hs = [(0i64, SideRef::P1, 0u8); 4];
+    let mut n = 0;
+    for side in [SideRef::P1, SideRef::P2] {
+        for slot in 0..battle.format().active_count().min(2) as u8 {
+            if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.item_id == data::item_id::ROOMSERVICE) {
+                hs[n] = (battle.handler_speed(side, slot), side, slot);
+                n += 1;
+            }
+        }
+    }
+    hs[..n].sort_by_key(|h| std::cmp::Reverse(h.0));
+    #[cfg(feature = "ps-rng")]
+    let hs = if battle.rng.is_ps() && n > 1 {
+        let perm = battle.ps_shuffle_ties(&hs.map(|h| h.0)[..n], "shuffle");
+        let mut out = hs;
+        for (o, &p) in out[..n].iter_mut().zip(&perm) {
+            *o = hs[p as usize];
+        }
+        out
+    } else {
+        hs
+    };
+    for &(_, side, slot) in &hs[..n] {
+        try_consume_room_service(battle, side, slot);
+    }
+}
+
 /// Blunder Policy — PS `sim/battle-actions.ts:740`:
 ///   if (!move.ohko && pokemon.hasItem('blunderpolicy') && pokemon.useItem()) {
 ///     this.battle.boost({ spe: 2 }, pokemon);
@@ -2286,6 +2317,22 @@ pub(crate) fn try_consume_red_card(
     }
     battle.force_switch_flags[attacker_side as usize][(attacker_slot as usize).min(1)] = true;
     true
+}
+
+/// The Start of an item its holder was just given (sim/pokemon.ts setItem): Air Balloon
+/// announces itself; White Herb, a terrain seed, Room Service and Booster Energy are used
+/// at once if they can be (data/items.ts airballoon, whiteherb, electricseed,
+/// roomservice, boosterenergy onStart).
+pub(crate) fn item_start(battle: &mut Battle, side: SideRef, slot: u8) {
+    match battle.side(side).active_mon(slot as usize).map_or(u16::MAX, |m| m.item_id) {
+        data::item_id::AIRBALLOON => battle.p_air_balloon(side, slot),
+        data::item_id::WHITEHERB => white_herb_on_start(battle, side, slot),
+        data::item_id::ROOMSERVICE => try_consume_room_service(battle, side, slot),
+        data::item_id::BOOSTERENERGY => crate::ability::try_activate_booster_energy(battle, side, slot),
+        // Neutralizing Gas lets go of its holder (sim/pokemon.ts ignoringAbility).
+        data::item_id::ABILITYSHIELD => crate::ability::recompute_neutralizing_gas(battle),
+        _ => try_consume_terrain_seed(battle, side, slot),
+    }
 }
 
 #[inline]

@@ -58,3 +58,37 @@ Conflicts, all outside the engine:
 
 `scenarios.json` merges without a conflict, but its records name the engines of the branches: run all sets again on the merged engine.
 Without Gen 9, engine source and data after the merge are exactly those of `allgens/natdex`.
+
+## `allgens/misses`, written 2026-12-25
+
+On main at 4a7daf81. Last engine commit `ad09eebf` (test games and a test included; the last change of engine source is `962782fc`).
+The finals stay as they are: this is for the next engine version, and moves the engine commit of every row of the event core.
+
+| Commit | What |
+|---|---|
+| `8cdc045f` | Magic Room, Embargo and Klutz do not stop the Red Orb and the Blue Orb. Gens 6-7 and Champions NatDex Draft |
+| `6ae87943` | Choices are refused as Showdown refuses them |
+| `855529a4`, `962782fc` | Gens 1-2: even IVs in the end record and the packed team |
+| `e43fe875` | A team given as a list is logged packed |
+| `1bb87a86` | Recharge is no Status move, and has its name when Dancer took the turn. Gen 7 and National Dex |
+| `124a34b6` | Two teams in one choice are refused, and the battle goes on |
+
+Checked:
+
+- On `ad09eebf`: all 15,174 recorded scenarios of Gens 1-8 and National Dex, the event-core tests, builds with and without `ps-rng`.
+- On `1960316d`, which has the engine source of `1bb87a86`: the commands of `allgens.js tests`, all passed. Not in the ledger. The two
+  engine changes after it have not had them.
+- `step_digest` the same as on `3fe8aaac`, on `4dc98f68`; only the event core has changed since.
+- Probes that lean on odd mechanics: Gen 6 doubles 30,000 of 30,000 and Gen 7 doubles 29,999 of 30,000; the miss is `1bb87a86`.
+
+The three misses of the finals of Gens 1-8 stay sealed. Whether these fixes are their causes is not known.
+
+Known differences, not fixed:
+
+- "default, team" and "team, team" in doubles: Showdown takes both teams and then has Pokemon twice. Refused here.
+- Letters that JavaScript's `toLowerCase` turns into ASCII ("İ"): `to_id` of `vgc-engine-core` drops them. Only the words of a refusal.
+- Nicknames are cut at 20 characters, not 20 UTF-16 units (`ps_teams.rs`). `gen4vgc2010` puts its `|poke|` lines in a `|split|` block.
+- `parse_int` in `side.rs` should be `js_parse_int` of `vgc-engine-core`, made public and with hex.
+- The Gen 9 core lets Dancer's Pokemon use Hyper Beam again on that recharge turn: with the Gen 9 PM.
+
+`tools/event-core/fuzz-choices.cjs` puts bad choices between those of recorded games and compares every answer.

@@ -433,7 +433,7 @@ pub(crate) fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, sl
             ),
             None => return,
         };
-    if !is_alive || already_active || item_id != data::item_id::BOOSTERENERGY {
+    if !is_alive || item_id != data::item_id::BOOSTERENERGY {
         return;
     }
     let trigger_active = match ability_id {
@@ -450,13 +450,18 @@ pub(crate) fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, sl
         None => return,
     };
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-        m.boosted_stat = new_idx;
-        m.booster_locked = true;
+        // A second one is used up for nothing: the volatile is there.
+        if !already_active {
+            m.boosted_stat = new_idx;
+            m.booster_locked = true;
+        }
         m.consume_item(); // useItem() — consumed (Recycle-recoverable).
     }
     pmon!(battle, "-enditem", side, slot, "|Booster Energy");
     on_item_consumed(battle, side, slot);
-    battle.p_paradox_start(side, slot, ability_id, new_idx, true);
+    if !already_active {
+        battle.p_paradox_start(side, slot, ability_id, new_idx, true);
+    }
 }
 
 /// Abilities PS flags `notrace` (data/abilities.ts, `flags: { notrace: 1 }`;
@@ -2139,6 +2144,8 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             };
             battle.ps_damage_event_with(rng, (foe, fs));
             if magic_guard {
+                // magicguard onDamage names the ability it stops (data/abilities.ts).
+                pmon!(battle, "-activate", side, slot, "|ability: Bad Dreams");
                 continue;
             }
             if let Some(m) = battle.side_mut(foe).active_mon_mut(fs as usize) {
@@ -2199,10 +2206,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
             // (data/items.ts airballoon / whiteherb onStart).
             battle.p_item_line("-item", side, slot, item, "|[from] ability: Pickup");
             note_fresh_item(battle, side, slot, item);
-            crate::item::white_herb_on_start(battle, side, slot);
-            battle.p_air_balloon(side, slot);
-            // A terrain seed in its terrain is used at once (data/items.ts mistyseed onStart).
-            crate::item::try_consume_terrain_seed(battle, side, slot);
+            crate::item::item_start(battle, side, slot);
         }
     }
 
@@ -2519,7 +2523,7 @@ pub(crate) fn magician_steal(
                 }
                 // setItem's Start comes before the line: a terrain seed in its
                 // terrain is used at once (data/items.ts grassyseed et al. onStart).
-                crate::item::try_consume_terrain_seed(battle, attacker_side, attacker_slot);
+                crate::item::item_start(battle, attacker_side, attacker_slot);
                 crate::item::white_herb_after_move_now(battle, attacker_side, attacker_slot);
                 // magician onAfterMoveSecondarySelf's line (data/abilities.ts).
                 if battle.plog() {
@@ -3920,8 +3924,7 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // setItem runs the item's Start before Symbiosis prints its own line:
             // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
             // airballoon onStart; data/abilities.ts symbiosis).
-            battle.p_air_balloon(side, slot);
-            crate::item::try_consume_terrain_seed(battle, side, slot);
+            crate::item::item_start(battle, side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);
                 pmon!(battle, "-activate", side, partner_slot, "|ability: Symbiosis|{}|[of] {of}", data::ITEMS[partner_item as usize].name);

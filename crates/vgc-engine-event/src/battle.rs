@@ -341,6 +341,10 @@ impl Battle {
     pub fn name(&self, e: Eff) -> &'static str {
         if e.kind() == Kind::Named { e.slug() } else { self.dex.eff(e).name }
     }
+    /// The name of a move that is used or fails: Recharge is no move, and Showdown shows its id.
+    pub fn move_name(&self, id: u16) -> &'static str {
+        if id == crate::ids::mv::NONE { "recharge" } else { self.name(Eff::mv(id)) }
+    }
 
     /// Ends the battle with an error: something this core does not have. Name it as `kind:effect.callback` where one
     /// fits. The first reason stays.

@@ -476,8 +476,12 @@ impl Battle {
     pub fn ignoring_item(&self, p: P) -> bool {
         self.ignores_item(p, false)
     }
-    /// `ignoringItem(isFling)`. Klutz stops Fling from gen 5 on, whatever the item.
+    /// `ignoringItem(isFling)`. Nothing stops a Red Orb or a Blue Orb.
     pub fn ignores_item(&self, p: P, fling: bool) -> bool {
+        self.item_stopped(p, fling) && !self.dex.items[self.p(p).item as usize].primal
+    }
+    /// Klutz stops Fling from gen 5 on, whatever the item.
+    fn item_stopped(&self, p: P, fling: bool) -> bool {
         let k = self.p(p);
         if self.gen_ >= 5 && !k.is_active {
             return true;
@@ -1228,7 +1232,8 @@ impl Battle {
                     self.retarget_last_move(t.v[t.n - 1]);
                 }
             }
-            Tg::AllAdjacent | Tg::AllAdjacentFoes => {
+            // Me First can use Recharge, which has no target type and hits one.
+            Tg::AllAdjacent | Tg::AllAdjacentFoes if self.m(m).id != mv::NONE => {
                 if tg == Tg::AllAdjacent {
                     self.allies(self.p(p).side, false).into_iter().filter(|&a| self.is_adjacent(p, a)).for_each(|x| t.push(x));
                 }

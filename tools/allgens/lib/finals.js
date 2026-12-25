@@ -58,6 +58,7 @@ const finalsOf = (all, row, part) => all.filter(b => b.space === 'final' && b.ro
 
 /** null, or why no final can be played on this engine with this tool. Opening one and finishing one both ask. */
 function unfit({ engine, dex, toolDirty }) {
+	if (engine.seeds) return 'that is the program of `seeds --build`, not an engine';
 	if (engine.dirty) return 'a final score needs an engine built from a clean commit';
 	if (engine.dex !== dex) return `the engine was built from other dex data (${engine.dex}, not ${dex})`;
 	return toolDirty ? 'a final score needs tools/allgens committed' : null;

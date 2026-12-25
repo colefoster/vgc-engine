@@ -11,6 +11,7 @@ const { build, COMMANDS, DEX } = require('./build.js');
 const { readResults, runFinal, runGames } = require('./batch.js');
 const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
+const { draftOf, fileOf, load, store } = require('./gate.js');
 const { file } = require('./ledger.js');
 const missedGames = require('./missed.js');
 const { gameOptions, playGame } = require('./play.js');
@@ -18,15 +19,15 @@ const { CACHE, loadPool } = require('./pool.js');
 const { seal } = require('./seal.js');
 const { SETS, loadRow } = require('./rows.js');
 const { realChanges } = require('./rust.js');
-const { mayOpen, NEED, state, verdict } = require('./finals.js');
+const { mayOpen, NEED, state, unfit, verdict } = require('./finals.js');
 const { live, shut } = require('./blind.js');
 const { addLines, blind, countAt } = require('./lines.js');
 const { check: proveListed, GAMES, stamp } = require('./listed.js');
 const { test: standIn } = require('./twin.js');
 const { DIST_SHA, PIN, PS_DIR } = require('./ps.js');
-const { table } = require('./scenarios.js');
+const { drafted, table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
-const { checkSeeds } = require('./seeds.js');
+const { checkSeeds, reader } = require('./seeds.js');
 const { prepare } = require('./team.js');
 const { watchPasses } = require('./unrepeated.js');
 const { toolVersion } = require('./version.js');
@@ -220,6 +221,105 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 		} finally {
 			fs.rmSync(dir, { recursive: true, force: true });
 		}
+	},
+	'the generator program is never taken for an engine': () => throwaway(({ env, dir, engine }) => {
+		const engines = path.join(dir, 'cache/engine');
+		fs.mkdirSync(engines);
+		for (const [name, info] of [['a', {}], ['a-seeds', { seeds: true }]]) {
+			engine(name, info);
+			fs.renameSync(path.join(dir, `engine-${name}`), path.join(engines, `${name}-${process.platform}`));
+		}
+		const later = new Date(Date.now() + 60_000);
+		fs.utimesSync(path.join(engines, `a-seeds-${process.platform}`), later, later);
+		const probe = (...more) => spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'probe', 'gen1singles', '--part', 'mechanics', '--count', '2', '--jobs', '1', ...more], { env, encoding: 'utf8' });
+		const newest = probe();
+		if (newest.status) return `without --engine: ${newest.stderr.slice(-300)}`;
+		const named = probe('--engine', `a-seeds-${process.platform}`);
+		if (!named.status || !named.stderr.includes('not an engine')) return `named: ${named.status} ${named.stderr.slice(-300)}`;
+		return unfit({ engine: { seeds: true, dex: DEX }, dex: DEX }) ? null : 'a final could be played on it';
+	}),
+	'the generator check goes on after a game that hangs or ends the program': async () => {
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-seeds-'));
+		try {
+			const file = path.join(dir, 'x');
+			fs.writeFileSync(file, `#!${process.execPath}
+let n = 0;
+require('readline').createInterface({ input: process.stdin }).on('line', l => {
+	if (l === 'die') process.exit(3);
+	if (l && l !== 'hang') n++;
+	if (!l) { console.log(Array(n).fill('ok').join('\\n')); n = 0; }
+	if (l === 'hang') while (true);
+});
+`, { mode: 0o755 });
+			const r = reader(file, 1500);
+			const said = [];
+			for (const g of [['a', 'b'], ['a', 'hang'], ['a'], ['a', 'die'], ['a', 'b']]) said.push((await r.read(g)).join());
+			r.end();
+			const want = ['ok,ok', '!no answer in 1.5 s,!no answer in 1.5 s', 'ok', '!it ended with exit 3,!it ended with exit 3', 'ok,ok'];
+			return said.join(';') === want.join(';') ? null : said.join(';');
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	},
+	'scenarios that plain Showdown does not repeat never get into a set': async () => {
+		const set = 'clauses';
+		const before = fs.readFileSync(fileOf(set));
+		const fails = async (make, options) => {
+			try {
+				await drafted([set], 4, make, options);
+			} catch (e) {
+				return e.message;
+			}
+			return null;
+		};
+		const wrong = await fails(() => {
+			const { header, scenarios } = load(set);
+			scenarios[0].h = `${scenarios[0].h[0] === '0' ? '1' : '0'}${scenarios[0].h.slice(1)}`;
+			store(set, header, scenarios);
+		});
+		fs.rmSync(path.join(CACHE, 'rejected', path.basename(fileOf(set))), { force: true });
+		const none = await fails(() => {}, { all: true });
+		const right = await fails(() => {
+			const { header, scenarios } = load(set);
+			store(set, header, scenarios);
+		}, { all: true });
+		if (!wrong || !wrong.includes('1 of')) return `a wrong scenario: ${wrong}`;
+		if (!none || !none.includes('nothing was recorded')) return `no draft: ${none}`;
+		if (right) return `the same set again: ${right}`;
+		if (fs.existsSync(draftOf(set))) return 'a draft was left behind';
+		return fs.readFileSync(fileOf(set)).equals(before) ? null : 'the set changed';
+	},
+	'an unraid mine that broke off changes no set': async () => {
+		const set = 'clauses';
+		const before = fs.readFileSync(fileOf(set));
+		const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'allgens-'));
+		try {
+			const mine = (exit, brings) => {
+				const fake = path.join(dir, 'unraid-run');
+				fs.writeFileSync(fake, `#!${process.execPath}
+const [name, stage, ...rest] = process.argv.slice(2);
+if (name === '--clean') process.exit(0);
+if (${brings}) for (const [i, a] of rest.entries()) if (a === '--get') require('fs').copyFileSync(${JSON.stringify(fileOf(set))}, stage + '/' + rest[i + 1]);
+process.exit(${exit});
+`, { mode: 0o755 });
+				const r = spawnSync(process.execPath, [path.join(__dirname, '../allgens.js'), 'scenarios', 'mine', set, '--where', 'unraid', '--jobs', '4'], { env: { ...process.env, ALLGENS_UNRAID: fake }, encoding: 'utf8' });
+				return { status: r.status, said: `${r.stdout}${r.stderr}`, same: fs.readFileSync(fileOf(set)).equals(before) && !fs.existsSync(draftOf(set)) };
+			};
+			const [cut, empty, good] = [mine(3, true), mine(0, false), mine(0, true)];
+			if (!cut.status || !cut.said.includes('are not taken') || !cut.same) return `exit 3: ${cut.status} ${cut.said.slice(-300)}`;
+			if (!empty.status || !empty.said.includes('nothing was recorded') || !empty.same) return `nothing back: ${empty.status} ${empty.said.slice(-300)}`;
+			return good.status || !good.same ? `a good one: ${good.status} ${good.said.slice(-300)}` : null;
+		} finally {
+			fs.rmSync(dir, { recursive: true, force: true });
+		}
+	},
+	'the scoreboard and SCENARIOS.md show a failing scenario that no row needs': () => {
+		const file = load('gen9');
+		const extra = file.scenarios.find(s => s.t.startsWith('line:') && s.r === 'gen9singles').t;
+		const run = failing => table('gen9singles', { file, status: { gen9: { engine: 'e'.repeat(40), file: file.sha, ran: file.scenarios.length, failing } } });
+		const [bad, good] = [run(extra), run('')];
+		if (good.handlersFail.length || good.handlersPass !== good.handlers) return 'a clean run shows a failure';
+		return bad.handlersFail.join() === extra && bad.handlersPass === good.handlers - 1 && bad.pass.length === good.pass.length ? null : `${bad.handlersFail.join()} ${bad.handlersPass}/${bad.handlers}`;
 	},
 	'the recorder does not make a berry count as eaten': () => {
 		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.

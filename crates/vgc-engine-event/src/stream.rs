@@ -223,8 +223,15 @@ impl BattleStream {
             Some(Json::Arr(a)) if !a.is_empty() => a.clone(),
             _ => return Err("vgc-engine can't generate random teams; give the player a team".into()),
         };
+        let old = self.dex.is_some_and(|(d, _)| d.gen_ <= 2);
         for s in &mut sets {
             ps_teams::normalize_set(s)?;
+            // DVs are even IVs, in the set itself, which the records show, whatever its keys are.
+            if let Some(Json::Obj(ivs)) = s.get_mut("ivs").filter(|_| old) {
+                for (_, iv) in ivs {
+                    *iv = Json::Num((iv.as_f64().unwrap_or(0.0) as i32 & 30) as f64);
+                }
+            }
         }
         let text = |key: &str| match o.get(key).filter(|v| v.truthy()) {
             Some(Json::Str(s)) => s.clone(),
@@ -235,7 +242,12 @@ impl BattleStream {
         if name.is_empty() {
             name = format!("Player {}", k + 1);
         }
-        self.input.push(format!(">player {slot} {}", o.stringify()));
+        // A team given as a list is logged packed, as the battle has it by then.
+        let mut logged = o.clone();
+        if matches!(o.get("team"), Some(Json::Arr(_))) {
+            logged.set("team", Json::Str(ps_teams::pack(&sets)));
+        }
+        self.input.push(format!(">player {slot} {}", logged.stringify()));
         self.early.push(format!("|player|{slot}|{name}|{}|{}", text("avatar"), text("rating")));
         self.players[k] = Some(Player { name, avatar: text("avatar"), sets });
         if self.players.iter().all(Option::is_some) {

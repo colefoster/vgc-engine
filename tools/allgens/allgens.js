@@ -107,18 +107,20 @@ const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'u
 // The self-check tries finals on a throwaway ledger while the tool is being changed.
 const toolDirty = () => !(process.env.ALLGENS_LEDGER && process.env.ALLGENS_ANY_TOOL) && git(REPO, 'status', '--porcelain', '--', 'tools/allgens') !== '';
 
-function findEngine(dir, where) {
+/** An engine by folder or name, or the newest. The programs of `seeds --build` are kept beside them and are not engines. */
+function findEngine(dir, where, { seeds = false } = {}) {
 	const suffix = where === 'unraid' ? '-linux' : `-${process.platform}`;
 	if (dir && fs.existsSync(dir)) dir = path.resolve(dir);
 	if (!dir) {
-		const all = fs.existsSync(ENGINES) ? fs.readdirSync(ENGINES).filter(d => d.endsWith(suffix)) : [];
+		const all = fs.existsSync(ENGINES) ? fs.readdirSync(ENGINES).filter(d => d.endsWith(suffix) && /-seeds-/.test(d) === seeds) : [];
 		const newest = all.map(d => path.join(ENGINES, d)).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-		if (!newest) throw new Error(`no engine for ${suffix.slice(1)}; run build first`);
+		if (!newest) throw new Error(`no ${seeds ? 'generator program' : 'engine'} for ${suffix.slice(1)}; run ${seeds ? 'seeds --build' : 'build'} first`);
 		dir = newest;
 	} else if (!fs.existsSync(dir)) {
 		dir = path.join(ENGINES, dir);
 	}
 	const info = readJson(path.join(dir, 'engine.json'));
+	if ((!!info.seeds || /-seeds-/.test(path.basename(dir))) !== seeds) throw new Error(`${dir} is ${seeds ? 'an engine, not a program of `seeds --build`' : 'a program of `seeds --build`, not an engine'}`);
 	if (!info.from) throw new Error(`${dir} was built in a shared target folder, so its commit is not certain; build it again`);
 	const sha = createHash('sha256').update(fs.readFileSync(path.join(dir, 'vgc'))).digest('hex');
 	if (sha !== info.sha256) throw new Error(`${dir}/vgc is not the binary its engine.json describes`);
@@ -359,18 +361,17 @@ const commands = {
 			}
 		}
 		if (inside) return;
-		const { addRare, checkRecorded, setOf } = require('./lib/scenarios.js');
+		const { addRare, drafted, setOf } = require('./lib/scenarios.js');
 		const { writes } = require('./lib/gate.js');
 		const { replay } = require('./lib/replays.js');
-		for (const row of rows) {
-			const added = addRare(row, readJson(path.join(dir(row), 'found.json')).found);
+		const news = await drafted([...new Set(rows.map(setOf))], jobs, () => rows.map(row => [row, addRare(row, readJson(path.join(dir(row), 'found.json')).found)]));
+		for (const [row, added] of news) {
 			const id = `${row}-lines-rare-${Date.now().toString(36)}`;
 			await replay([{ dir: batchDir(id), games: added.map(s => writes({ formats: { [row]: loadRow(row).format } }, s)) }], Math.min(jobs, 4));
 			recordLines(row, id);
 			require('./lib/blind.js').write(row);
 			console.log(`${row}: ${added.length} scenarios added`);
 		}
-		for (const set of new Set(rows.map(setOf))) await checkRecorded(set, jobs);
 	},
 
 	clean() {
@@ -396,9 +397,8 @@ const commands = {
 		}
 		const [count, from, jobs] = [+flag('count', 1000), +flag('from', 0), +flag('jobs', where === 'unraid' ? 4 : 6)];
 		const rows = rowList(argv[1]);
-		const todo = rows.flatMap(row => ledger.PARTS.map(part => ({ row, part, id: `${row}-seeds-${part}` })));
-		const engine = inside ? null : findEngine(flag('engine'), where);
-		if (engine && !/-seeds-/.test(path.basename(engine.dir))) throw new Error('--engine has to be a build of `seeds --build`');
+		const todo = rows.flatMap(row => ledger.PARTS.map(part => ({ row, part, id: `${row}-seeds-${part}-${from}-${count}` })));
+		const engine = inside ? null : findEngine(flag('engine'), where, { seeds: true });
 		if (!inside) for (const t of todo) fs.rmSync(batchDir(t.id), { recursive: true, force: true });
 		if (where === 'unraid' && !inside) {
 			onUnraid({ rows, engine, jobs, get: todo.map(t => `.cache/allgens/batches/${t.id}`), args: ['seeds', rows.join(','), '--count', String(count), '--from', String(from)] });
@@ -415,6 +415,10 @@ const commands = {
 			const file = path.join(batchDir(t.id), 'seeds.json');
 			if (!fs.existsSync(file)) throw new Error(`${t.id} did not come back`);
 			const r = readJson(file);
+			// The full list stays beside the ledger, by engine: the cache is emptied now and then.
+			const kept = path.join(path.dirname(ledger.file()), 'generator', path.basename(engine.dir), `${t.id}.json`);
+			fs.mkdirSync(path.dirname(kept), { recursive: true });
+			fs.copyFileSync(file, kept);
 			console.log(`${t.row} ${t.part}: the generator differs in ${r.differ.length} of ${r.games} games (${r.writes} inputs${r.untold ? `, ${r.untold} of them not comparable` : ''})${r.differ.length ? `; ${r.differ.filter(d => d.stays).length} still differ at the end, ${r.differ.filter(d => d.last).length} of them only after the last input` : ''}`);
 			for (const d of r.differ.slice(0, 20)) console.log(`  game ${d.n}: first after input ${d.write} of ${d.of}, at ${d.inputs} inputs${d.stays ? ', to the end' : ''}${d.ahead ? `, by ${Math.abs(d.ahead)} draws too ${d.ahead > 0 ? 'many' : 'few'}` : ''}, ${d.text}${d.engine ? `: ${d.engine}` : ''}`);
 		}
@@ -540,8 +544,8 @@ const commands = {
 	},
 
 	async scenarios() {
-		const { checkRecorded, mine, report, script, twins } = require('./lib/scenarios.js');
-		const { fileOf, recorded } = require('./lib/gate.js');
+		const { drafted, mine, report, script, twins } = require('./lib/scenarios.js');
+		const { draftOf, recorded } = require('./lib/gate.js');
 		const what = argv[1];
 		const jobs = +flag('jobs', 6);
 		if (what === 'mine') {
@@ -550,27 +554,30 @@ const commands = {
 			const unknown = sets.find(s => !SETS[s]);
 			if (unknown) throw new Error(`no scenario set ${unknown}; sets: ${Object.keys(SETS).join(', ')}`);
 			if (has('scripted')) {
-				sets.forEach(script);
-				for (const set of sets) await checkRecorded(set, jobs);
+				await drafted(sets, jobs, () => sets.forEach(script));
 				return;
 			}
 			if (has('twins')) {
 				heavy(true);
-				for (const set of sets) await twins(set, { jobs });
-				for (const set of sets) await checkRecorded(set, jobs);
+				for (const set of sets) await drafted([set], jobs, () => twins(set, { jobs }));
 				return;
 			}
 			if (where === 'unraid' && !inside) {
-				onUnraid({
-					rows: sets.flatMap(s => SETS[s].mine), engine: null, jobs, args: ['scenarios', 'mine', sets.join(','), '--budget', String(budget), ...(only ? ['--only', only] : [])],
-					get: sets.map(s => path.relative(REPO, fileOf(s))),
-				});
-				for (const set of sets) await checkRecorded(set, jobs);
+				const mined = () => {
+					const status = onUnraid({
+						rows: sets.flatMap(s => SETS[s].mine), engine: null, jobs, args: ['scenarios', 'mine', sets.join(','), '--budget', String(budget), ...(only ? ['--only', only] : [])],
+						get: sets.map(s => path.relative(REPO, draftOf(s))),
+					});
+					// What a run that broke off had written so far is not a set.
+					if (status) throw new Error(`the mining on unraid ended with exit ${status}, so its scenarios are not taken`);
+				};
+				await drafted(sets, jobs, mined, { all: true });
 				return;
 			}
 			heavy(!inside && !only);
-			for (const set of sets) await mine(set, { budget, jobs, ...(only ? { only: only.split(',') } : {}) });
-			if (!inside) for (const set of sets) await checkRecorded(set, jobs);
+			const record = set => mine(set, { budget, jobs, ...(only ? { only: only.split(',') } : {}) });
+			if (inside) process.env.ALLGENS_DRAFT = '1'; // they go back as drafts
+			for (const set of sets) await (inside ? record(set) : drafted([set], jobs, () => record(set), { all: true }));
 		} else if (what === 'gate') {
 			const engine = findEngine(flag('engine'), 'mac');
 			const match = flag('match');
@@ -894,6 +901,7 @@ function onUnraid({ rows, engine, jobs, args, get, give = [] }) {
 		}
 		if (back === get.length) run(UNRAID, ['--clean', name, '--apply']);
 		else console.error(`${back} of ${get.length} results came back from ${name} (exit ${status}); its folder on unraid is still there`);
+		return status;
 	} finally {
 		fs.rmSync(stage, { recursive: true, force: true });
 	}

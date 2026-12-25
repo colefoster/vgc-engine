@@ -25,18 +25,21 @@ const STATUS = process.env.ALLGENS_LEDGER ? path.join(path.dirname(path.resolve(
 
 const EXT = '.jsonl.br';
 const fileOf = set => path.join(DIR, `${set}${EXT}`);
+// While scenarios are being recorded, this process and those it starts read and write a draft beside the set.
+const draftOf = set => `${fileOf(set)}.draft`;
+const drafting = () => process.env.ALLGENS_DRAFT === '1';
 /** { header, scenarios, sha } of a set's file; sha is of its text. */
 function load(set) {
-	const text = zlib.brotliDecompressSync(fs.readFileSync(fileOf(set))).toString();
+	const text = zlib.brotliDecompressSync(fs.readFileSync(drafting() && fs.existsSync(draftOf(set)) ? draftOf(set) : fileOf(set))).toString();
 	const [header, ...scenarios] = text.split('\n').filter(Boolean).map(JSON.parse);
 	return { header, scenarios, sha: createHash('sha256').update(text).digest('hex').slice(0, 12) };
 }
 function store(set, header, scenarios) {
 	const text = Buffer.from(`${[header, ...scenarios].map(l => JSON.stringify(l)).join('\n')}\n`);
 	fs.mkdirSync(DIR, { recursive: true });
-	fs.writeFileSync(fileOf(set), zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: text.length } }));
+	fs.writeFileSync(drafting() ? draftOf(set) : fileOf(set), zlib.brotliCompressSync(text, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_LGWIN]: 24, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: text.length } }));
 }
-const recorded = () => (fs.existsSync(DIR) ? fs.readdirSync(DIR).filter(f => f.endsWith(EXT)).map(f => f.replace(EXT, '')).sort() : []);
+const recorded = () => (fs.existsSync(DIR) ? [...new Set(fs.readdirSync(DIR).map(f => (drafting() ? f.replace(/\.draft$/, '') : f)).filter(f => f.endsWith(EXT)).map(f => f.replace(EXT, '')))].sort() : []);
 const status = () => {
 	const file = [STATUS, RESULTS].find(f => fs.existsSync(f));
 	return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -138,7 +141,7 @@ async function main() {
 	}
 }
 
-module.exports = { check, DIR, fileOf, gate, load, recorded, result, store, writes };
+module.exports = { check, DIR, draftOf, fileOf, gate, load, recorded, result, store, writes };
 
 if (require.main === module) {
 	main().catch(e => {

@@ -262,7 +262,8 @@ impl Battle {
         if !external {
             if self.locked_move(p).is_none() {
                 if self.deduct_pp(p, base_id, 1) == 0 && id != mv::STRUGGLE {
-                    add!(self, "|cant|{}|nopp|{}", self.nm(p), self.name(Eff::mv(id)));
+                    // Recharge comes here when Dancer took the turn that was due.
+                    add!(self, "|cant|{}|nopp|{}", self.nm(p), self.move_name(id));
                     self.clear_active_move(true);
                     self.pm(p).move_this_turn_result = Tri::F;
                     return;
@@ -455,7 +456,7 @@ impl Battle {
                 e if e == Eff::mv(mv::PURSUIT) => "|[from] Pursuit".into(),
                 e => format!("|[from] {}", self.fullname(e)),
             };
-            let name = if id == mv::HIDDENPOWER { "Hidden Power" } else { self.name(Eff::mv(id)) };
+            let name = if id == mv::HIDDENPOWER { "Hidden Power" } else { self.move_name(id) };
             // `isZ === true`: a status move with Z-Power.
             let line = if power == Power::Z && !self.md(id).is(mp::IS_Z) {
                 format!("|move|{}|Z-{name}|{}|[anim]{name}{from}", self.nm(p), self.nm(target))

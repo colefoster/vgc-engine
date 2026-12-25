@@ -14,39 +14,41 @@ Each needs a final: 20,000 games on seeds nobody has used or read, with at most 
 - a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"
 - the full test suite, with the Python wheel's
 
+**Other scenarios** are the extra ones, for effect handlers and for rare lines of Showdown's code, that pass on the engine named under Scenarios. A row does not need them to pass, so look here too when it says "yes"; `SCENARIOS.md` has the names of those that fail.
+
 A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.
 
-| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Passes | Date | What is missing |
-|---|---:|---:|---|---|---|---:|---|---|---|
-| Gen 1 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 164/164 `8a333eb6` | **yes** | 2026-12-25 |  |
-| Gen 2 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 250/250 `8a333eb6` | **yes** | 2026-12-25 |  |
-| Gen 3 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `8a333eb6`, 4 of them listed | **yes** | 2026-12-25 |  |
-| Gen 4 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `8a333eb6`, 8 of them listed | **yes** | 2026-12-25 |  |
-| Gen 5 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `8a333eb6`, 5 of them listed | **yes** | 2026-12-25 |  |
-| Gen 6 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 7 of them listed | **yes** | 2026-12-25 |  |
-| Gen 7 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 5 of them listed | **yes** | 2026-12-25 |  |
-| Gen 8 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 7 of them listed | **yes** | 2026-12-25 |  |
-| Gen 9 singles | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/957 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/957 |
-| Gen 3 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `8a333eb6`, 3 of them listed | **yes** | 2026-12-25 |  |
-| Gen 4 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `8a333eb6`, 4 of them listed | **yes** | 2026-12-25 |  |
-| Gen 5 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `8a333eb6`, 3 of them listed | **yes** | 2026-12-25 |  |
-| Gen 6 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 3 of them listed | **yes** | 2026-12-25 |  |
-| Gen 7 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 3 of them listed | **yes** | 2026-12-25 |  |
-| Gen 8 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 4 of them listed | **yes** | 2026-12-25 |  |
-| Gen 9 doubles | 99.95% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 0/957 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/957 |
-| Champions Reg M-B VGC | 99.95% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/695 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/695 |
-| Champions Reg M-C VGC | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/725 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/725 |
-| Champions Reg M-D VGC | 100.00% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
-| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/725 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/725 |
-| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
-| Champions OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/724 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/724 |
-| Champions UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/664 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/664 |
-| Champions Draft | 99.90% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/739 (not run), 0 of them listed | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/739 |
-| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `3fe8aaac`, 11 of them listed | no | 2026-12-25 | scenarios 1098/1102 |
-| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `3fe8aaac`, 9 of them listed | no | 2026-12-25 | scenarios 1132/1137 |
-| Champions Doubles OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/736 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/736 |
-| Champions 4v4 Doubles Draft | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/748 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/748 |
-| Champions 4v4 Doubles UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 0/668 (not run) | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 0/668 |
+| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Other scenarios | Passes | Date | What is missing |
+|---|---:|---:|---|---|---|---:|---:|---|---|---|
+| Gen 1 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 164/164 `8a333eb6` | 14/14 | **yes** | 2026-12-25 |  |
+| Gen 2 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 250/250 `8a333eb6` | 93/93 | **yes** | 2026-12-25 |  |
+| Gen 3 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `8a333eb6`, 4 of them listed | 158/158 | **yes** | 2026-12-25 |  |
+| Gen 4 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `8a333eb6`, 8 of them listed | 270/270 | **yes** | 2026-12-25 |  |
+| Gen 5 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `8a333eb6`, 5 of them listed | 349/349 | **yes** | 2026-12-25 |  |
+| Gen 6 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 7 of them listed | 418/418 | **yes** | 2026-12-25 |  |
+| Gen 7 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 5 of them listed | 489/489 | **yes** | 2026-12-25 |  |
+| Gen 8 singles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 7 of them listed | 390/390 | **yes** | 2026-12-25 |  |
+| Gen 9 singles | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 956/957 `3fe8aaac`, 11 of them listed | 464/469, **5 fail** | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 956/957 |
+| Gen 3 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 429/429 `8a333eb6`, 3 of them listed | 144/144 | **yes** | 2026-12-25 |  |
+| Gen 4 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 589/589 `8a333eb6`, 4 of them listed | 249/249 | **yes** | 2026-12-25 |  |
+| Gen 5 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 722/722 `8a333eb6`, 3 of them listed | 301/301 | **yes** | 2026-12-25 |  |
+| Gen 6 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 808/808 `8a333eb6`, 3 of them listed | 381/381 | **yes** | 2026-12-25 |  |
+| Gen 7 doubles | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `8a333eb6` | 941/941 `8a333eb6`, 3 of them listed | 477/477 | **yes** | 2026-12-25 |  |
+| Gen 8 doubles | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `8a333eb6` | 938/938 `8a333eb6`, 4 of them listed | 359/359 | **yes** | 2026-12-25 |  |
+| Gen 9 doubles | 99.95% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 956/957 `3fe8aaac`, 2 of them listed | 427/434, **7 fail** | no | 2026-12-25 | no uniform final; no mechanics final; scenarios 956/957 |
+| Champions Reg M-B VGC | 99.95% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 695/695 `3fe8aaac` | 317/318, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-C VGC | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 725/725 `3fe8aaac` | 372/372 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-D VGC | 100.00% dev | 99.95% dev | 2000 | `fffbaec2` | `c4cee449` | 748/748 `3fe8aaac` | 371/372, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-C BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 725/725 `3fe8aaac`, 8 of them listed | 390/390 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Reg M-D BSS | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 748/748 `3fe8aaac`, 9 of them listed | 407/407 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 724/724 `3fe8aaac`, 9 of them listed | 376/376 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 664/664 `3fe8aaac`, 7 of them listed | 378/378 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Draft | 99.90% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 739/739 `3fe8aaac`, 9 of them listed | 391/392, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `3fe8aaac`, 11 of them listed | 675/675 | no | 2026-12-25 | scenarios 1098/1102 |
+| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `3fe8aaac`, 9 of them listed | 675/675 | no | 2026-12-25 | scenarios 1132/1137 |
+| Champions Doubles OU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 736/736 `3fe8aaac` | 357/357 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles Draft | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 748/748 `3fe8aaac` | 381/382, **1 fail** | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions 4v4 Doubles UU | 100.00% dev | 100.00% dev | 2000 | `fffbaec2` | `c4cee449` | 668/668 `3fe8aaac` | 312/312 | no | 2026-12-25 | no uniform final; no mechanics final |
 
 ## Finals
 

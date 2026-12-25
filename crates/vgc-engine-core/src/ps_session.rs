@@ -503,7 +503,13 @@ impl PsSession {
             SyncKind::MidTurn(_) => {
                 for k in 0..2 {
                     if let Some(Answer::Choices(c)) = &answers[k] {
-                        self.mid[k].extend(c.iter().copied().filter(|c| matches!(c, Choice::Switch { .. })));
+                        // A `pass` answers a Revival Blessing; elsewhere it fills a slot.
+                        let reviving = &self.reqs[k].reviving;
+                        self.mid[k].extend(c.iter().copied().filter(|c| match c {
+                            Choice::Switch { .. } => true,
+                            Choice::Pass { actor_slot } => reviving.get(*actor_slot as usize) == Some(&true),
+                            _ => false,
+                        }));
                     }
                 }
                 self.mid_answered += 1;
@@ -528,6 +534,8 @@ impl PsSession {
     /// Find the stop `b` reached past its first `k0` stops and expose up
     /// to it; commit `b` once the turn is through.
     fn settle(&mut self, b: Battle, k0: usize, r: Option<StepResult>) {
+        #[cfg(debug_assertions)]
+        b.assert_slots();
         let stops: Vec<SyncPoint> = b.protocol_log().map(|l| l.sync_points()[k0.min(l.sync_points().len())..].to_vec()).unwrap_or_default();
         let mids: Vec<&SyncPoint> = stops.iter().filter(|s| matches!(s.kind, SyncKind::MidTurn(_))).collect();
         if r.is_some() && mids.len() > self.mid_answered {
