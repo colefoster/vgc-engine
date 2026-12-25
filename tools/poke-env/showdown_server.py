@@ -1,7 +1,6 @@
 """Start and stop a local Pokémon Showdown server for the scripts beside this file and benchmarks/poke_env_speed.py."""
 
 import contextlib
-import os
 import socket
 import subprocess
 import tempfile
@@ -20,7 +19,7 @@ def showdown_server(checkout):
         port = s.getsockname()[1]
     with tempfile.TemporaryFile("w+") as log:
         server = subprocess.Popen(["node", str(checkout / "pokemon-showdown"), "start", str(port), "--no-security", "--skip-build"],
-                                  stdout=log, stderr=log, cwd=checkout, start_new_session=os.name != "nt")
+                                  stdout=log, stderr=log, cwd=checkout)
         try:
             for _ in range(300):
                 with contextlib.suppress(OSError), socket.create_connection(("127.0.0.1", port), 1):

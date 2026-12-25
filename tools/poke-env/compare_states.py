@@ -220,7 +220,8 @@ async def compare(args, address):
                     found = {"game": game, "seed": seed, "player": who, "turn": a[-1][1], "at": "end", "path": "number of decisions",
                              "showdown": len(a), "vgc_engine": len(b), "teams": pair, "input_log": log}
         if found:
-            found["default_sent"] = any(w == "default" and t <= found["turn"] for states in expected + got for w, t, _ in states)
+            found["default_sent"] = any(t <= found["turn"] and (w == "default" or w == "order" and "default" in x)
+                                        for states in expected + got for w, t, x in states)
             differences.append(found)
             print(f"game {game}, turn {found['turn']}, {found['player']}, {found['at']}: {found['path']}"
                   f"{', after a `default`' if found['default_sent'] else ''}\n"

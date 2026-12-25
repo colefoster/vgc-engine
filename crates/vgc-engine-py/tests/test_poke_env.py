@@ -205,10 +205,17 @@ def test_mistakes_that_would_leave_a_player_waiting():
         connect(player(RandomPlayer, team="Notamon|||||||||||"))
     with pytest.raises(ValueError, match="environment has no team"):
         connect(env(SinglesEnv, "gen9ou", team=None))
-    a, b, c = player(RandomPlayer), player(RandomPlayer, team=None), player(RandomPlayer, "gen9customgame")
-    connect(a, b, c)
+    a, b = player(RandomPlayer), player(RandomPlayer, team=None)
+    connect(a, b)
     with pytest.raises(ValueError, match="has no team"):
         battle(a, b, 1)
+    a, b = player(RandomPlayer), player(RandomPlayer)
+    connect(a, b)
+    b._team = type("Builder", (), {"yield_team": lambda self: "Notamon|||||||||||"})()
+    with pytest.raises(ValueError, match="Notamon|notamon"):
+        battle(a, b, 1)
     assert not a.ps_client.websocket.server.rooms
+    a, c = player(RandomPlayer), player(RandomPlayer, "gen9customgame")
+    connect(a, c)
     with pytest.raises(ValueError, match="plays gen9customgame, not gen9ou"):
         battle(a, c, 1)
