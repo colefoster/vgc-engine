@@ -720,10 +720,14 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
     }
     // The abilities it gave back cure at the Update after the faints.
     if !battle.p1.is_defeated() && !battle.p2.is_defeated() {
+        // In a hit loop that Update also follows the user's recoil.
+        let saved = battle.p_key_save();
+        battle.p_sub_behind_recoil();
         let (order, k) = battle.update_event_order();
         for &(s, sl) in &order[..k] {
             crate::item::on_update_cures(battle, s, sl);
         }
+        battle.p_key_restore(saved);
     }
 }
 
