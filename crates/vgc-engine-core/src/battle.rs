@@ -17144,6 +17144,15 @@ impl Battle {
                 } else {
                     None
                 };
+            // basePowerCallback reads both Speeds ahead of the crit, getStat's events and all
+            // (data/moves.ts gyroball, electroball; sim/battle-actions.ts getDamage).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && matches!(move_id, data::move_id::GYROBALL | data::move_id::ELECTROBALL) {
+                let (user, target) = ((actor_side, actor_slot), (tside, tslot));
+                for (s, sl) in if move_id == data::move_id::GYROBALL { [target, user] } else { [user, target] } {
+                    self.ps_get_stat_ties(s, sl, crate::ps_events::PsEvent::ModifySpe);
+                }
+            }
             // PS getDamage (sim/battle-actions.js:1395-1401) rolls the crit
             // whenever `willCrit` is undefined and only then lets
             // `runEvent('CriticalHit')` (Shell / Battle Armor) veto it, so
