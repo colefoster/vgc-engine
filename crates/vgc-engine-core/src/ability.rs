@@ -1921,11 +1921,15 @@ pub fn on_switch_out(battle: &mut Battle, side: SideRef, slot: u8) {
         // onSwitchOut's line (data/mods/champions/abilities.ts naturalcure).
         if battle.plog() {
             let st = battle.side(side).active_mon(slot as usize).map_or(crate::pokemon::Status::None, |m| m.status);
-            if st != crate::pokemon::Status::None {
+            let told = battle.side(side).active_mon(slot as usize).is_some_and(|m| m.show_cure != 2);
+            if st != crate::pokemon::Status::None && told {
                 pmon!(battle, "-curestatus", side, slot, "|{}|[from] ability: Natural Cure|[silent]", crate::battle_protocol::status_id(st));
             }
         }
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+            if m.status != crate::pokemon::Status::None {
+                m.show_cure = if m.show_cure == 2 { 0 } else { 1 };
+            }
             m.status = crate::pokemon::Status::None;
         }
         // PR-EOT3: status cleared on the leaving mon. The subsequent

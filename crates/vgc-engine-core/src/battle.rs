@@ -10398,6 +10398,9 @@ impl Battle {
                 SideRef::P1 => p2_choices,
                 SideRef::P2 => p1_choices,
             };
+            if n > 1 && !self.champions {
+                self.natural_cure_check_show(side, actor_slot, &acts[i + 1..n]);
+            }
             // Pursuit interception — an opposing Pursuit user hits this
             // voluntary switcher BEFORE it leaves, at 2× BP.
             self.try_pursuit_interception(side, actor_slot, opp_choices);
@@ -17824,6 +17827,40 @@ impl Battle {
             }
         }
 
+    }
+
+    /// naturalcure onCheckShow (data/abilities.ts), asked by the switch action of a statused mon
+    /// (sim/battle.ts runAction): with two such mons leaving, of which only one has it, the log
+    /// says how many were cured and not who.
+    #[cold]
+    #[inline(never)]
+    fn natural_cure_check_show(&mut self, side: SideRef, slot: u8, later: &[(u16, SideRef, u8, u8)]) {
+        let id = data::ability_id::NATURALCURE;
+        if !self.side(side).active_mon(slot as usize).is_some_and(|m| m.status != Status::None && m.show_cure == 0) {
+            return;
+        }
+        let (mut cured, mut others) = (0u8, 0u8);
+        for sl in 0..self.format().active_count().min(2) as u8 {
+            let Some(m) = self.side(side).active_mon(sl as usize) else { continue };
+            let known = &data::SPECIES[m.species_id as usize].legal_abilities;
+            if (m.is_alive() && m.status == Status::None) || m.show_cure == 1
+                || !known.contains(&id) || known[1] == u16::MAX && known[2] == u16::MAX
+                || sl != slot && !later.iter().any(|&(_, s, l, _)| (s, l) == (side, sl))
+            {
+                continue;
+            }
+            if m.effective_ability_id() == id { cured |= 1 << sl } else { others += 1 }
+        }
+        if cured != 0 && others != 0 && self.plog() {
+            let id = self.p_side_ident(side);
+            let (name, n) = (&id[4..], cured.count_ones());
+            self.p_push(format!("|-message|({n} of {name}'s pokemon {} cured by Natural Cure.)", if n == 1 { "was" } else { "were" }));
+        }
+        for sl in (0..2u8).filter(|sl| cured >> sl & 1 != 0) {
+            if let Some(m) = self.side_mut(side).active_mon_mut(sl as usize) {
+                m.show_cure = if others != 0 { 2 } else { 1 };
+            }
+        }
     }
 
     /// normalgem onSourceTryPrimaryHit (data/items.ts): the Gem goes at the first hit of

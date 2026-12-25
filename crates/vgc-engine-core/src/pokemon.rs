@@ -1280,6 +1280,10 @@ pub struct Pokemon {
     /// The gem volatile (data/conditions.ts gem): every hit of the user's this turn has the boost.
     #[serde(default)]
     pub gem_lit: bool,
+    /// `showCure` (data/abilities.ts naturalcure): 0 undefined, 1 its cures are known, 2 this one isn't told.
+    /// Shapes the log only.
+    #[serde(default)]
+    pub show_cure: u8,
     /// PS `pokemon.ateBerry` (sim/pokemon.ts eatItem), for Belch. Survives switching.
     #[serde(default)]
     pub ate_berry: bool,
@@ -1541,6 +1545,7 @@ impl Pokemon {
             supreme_overlord_fallen: u8::MAX,
             used_item_this_turn: false,
             gem_lit: false,
+            show_cure: 0,
             ate_berry: false,
             ssa_contact: false,
             pledge_type: 0,
