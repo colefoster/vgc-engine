@@ -25158,10 +25158,9 @@ self.trigger_emergency_exits();
             pmon!(self, "-immune", side, slot, "|[from] ability: Shields Down");
             return true;
         }
-        let mold = self.move_breaks_mold(src_side, src_slot);
         let Some(t) = self.side(side).active_mon(slot as usize) else { return false };
-        let ab = t.effective_ability_id();
-        let grounded = t.is_grounded_against(mold && (side, slot) != (src_side, src_slot));
+        let ab = self.unbroken_ability(side, slot);
+        let grounded = t.is_grounded_against(self.suppressed(side, slot));
         let grass = {
             let (types, n) = t.effective_types();
             types[..n as usize].iter().any(|&x| crate::battle_protocol::type_name(x) == "Grass") || t.added_type == 4
@@ -25177,7 +25176,7 @@ self.trigger_emergency_exits();
             let order = self.ps_event_order(PsEvent::TryAddVolatile, (side, slot), Some((src_side, src_slot)), "shuffle");
             for h in order.iter() {
                 match (h.kind, h.prefix) {
-                    (K::Ability, P::On) if !mold => {
+                    (K::Ability, P::On) => {
                         let name = match ab {
                             a::INSOMNIA => "Insomnia",
                             a::VITALSPIRIT => "Vital Spirit",
@@ -25188,10 +25187,10 @@ self.trigger_emergency_exits();
                         pmon!(self, "-immune", side, slot, "|[from] ability: {name}");
                         return true;
                     }
-                    (K::Ability, P::Ally) if !mold => {
-                        let name = match self.side(h.side).active_mon(h.slot as usize).map(|m| m.effective_ability_id()) {
-                            Some(a::SWEETVEIL) => "Sweet Veil",
-                            Some(a::FLOWERVEIL) if grass => "Flower Veil",
+                    (K::Ability, P::Ally) => {
+                        let name = match self.unbroken_ability(h.side, h.slot) {
+                            a::SWEETVEIL => "Sweet Veil",
+                            a::FLOWERVEIL if grass => "Flower Veil",
                             _ => continue,
                         };
                         if self.plog() {
@@ -25213,39 +25212,39 @@ self.trigger_emergency_exits();
             }
             return false;
         }
-        if !mold {
-            let self_block = match ab {
-                a::INSOMNIA => Some("Insomnia"),
-                a::VITALSPIRIT => Some("Vital Spirit"),
-                a::PURIFYINGSALT => Some("Purifying Salt"),
-                a::LEAFGUARD if sun => Some("Leaf Guard"),
-                _ => None,
+        let self_block = match ab {
+            a::INSOMNIA => Some("Insomnia"),
+            a::VITALSPIRIT => Some("Vital Spirit"),
+            a::PURIFYINGSALT => Some("Purifying Salt"),
+            a::LEAFGUARD if sun => Some("Leaf Guard"),
+            _ => None,
+        };
+        if let Some(name) = self_block {
+            pmon!(self, "-immune", side, slot, "|[from] ability: {name}");
+            return true;
+        }
+        // The faster veil holder's onAllyTryAddVolatile runs first.
+        let mut veil: Option<(i64, u8, &str)> = None;
+        for s in 0..self.format().active_count() as u8 {
+            if !self.side(side).active_mon(s as usize).is_some_and(|h| h.is_alive()) {
+                continue;
+            }
+            let name = match self.unbroken_ability(side, s) {
+                a::SWEETVEIL => "Sweet Veil",
+                a::FLOWERVEIL if grass => "Flower Veil",
+                _ => continue,
             };
-            if let Some(name) = self_block {
-                pmon!(self, "-immune", side, slot, "|[from] ability: {name}");
-                return true;
+            let spe = self.handler_speed(side, s);
+            if veil.is_none_or(|(b, _, _)| spe > b) {
+                veil = Some((spe, s, name));
             }
-            // The faster veil holder's onAllyTryAddVolatile runs first.
-            let mut veil: Option<(i64, u8, &str)> = None;
-            for s in 0..self.format().active_count() as u8 {
-                let Some(h) = self.side(side).active_mon(s as usize).filter(|h| h.is_alive()) else { continue };
-                let name = match h.effective_ability_id() {
-                    a::SWEETVEIL => "Sweet Veil",
-                    a::FLOWERVEIL if grass => "Flower Veil",
-                    _ => continue,
-                };
-                let spe = self.handler_speed(side, s);
-                if veil.is_none_or(|(b, _, _)| spe > b) {
-                    veil = Some((spe, s, name));
-                }
+        }
+        if let Some((_, s, name)) = veil {
+            if self.plog() {
+                let of = self.p_ident(side, s);
+                pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
             }
-            if let Some((_, s, name)) = veil {
-                if self.plog() {
-                    let of = self.p_ident(side, s);
-                    pmon!(self, "-block", side, slot, "|ability: {name}|[of] {of}");
-                }
-                return true;
-            }
+            return true;
         }
         if grounded && matches!(self.terrain, crate::terrain::Terrain::Electric) {
             pmon!(self, "-activate", side, slot, "|move: Electric Terrain");
@@ -25857,14 +25856,9 @@ self.trigger_emergency_exits();
         if !t.is_alive() {
             return SpreadHit::Null;
         }
-        let breaks = self.side(us).active_mon(uslot as usize)
-            .is_some_and(|a| matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze"));
-        // These are all status moves: a Mycelium Might user's goes through too, and
-        // Own Tempo's onUpdate then ends it (data/abilities.ts myceliummight, owntempo).
-        let breaks = breaks || self.side(us).active_mon(uslot as usize)
-            .is_some_and(|a| a.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
-        let tempo = t.effective_ability_id() == data::ability_id::OWNTEMPO && !breaks;
-        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(breaks && (ts, tslot) != (us, uslot)) && t.semi_invuln == 0;
+        // Own Tempo's onUpdate ends a confusion that gets past it (data/abilities.ts owntempo).
+        let tempo = self.unbroken_ability(ts, tslot) == data::ability_id::OWNTEMPO;
+        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(self.suppressed(ts, tslot)) && t.semi_invuln == 0;
         let guarded = self.safeguard_stops((ts, tslot), (us, uslot));
         if t.volatiles.has(V::Confusion) {
             return SpreadHit::False;
@@ -25897,8 +25891,8 @@ self.trigger_emergency_exits();
     pub(crate) fn confuse_from_berry(&mut self, side: SideRef, slot: u8) {
         use crate::pokemon::VolatileKind as V;
         let Some(t) = self.side(side).active_mon(slot as usize).filter(|t| t.is_alive()) else { return };
-        let vetoed = t.effective_ability_id() == data::ability_id::OWNTEMPO
-            || (matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0);
+        let vetoed = self.unbroken_ability(side, slot) == data::ability_id::OWNTEMPO
+            || (matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(self.suppressed(side, slot)) && t.semi_invuln == 0);
         if t.volatiles.has(V::Confusion) {
             return;
         }
@@ -25929,9 +25923,9 @@ self.trigger_emergency_exits();
     fn confuse_from_ability(&mut self, ts: SideRef, tslot: u8, us: SideRef, uslot: u8, ability: u16) {
         use crate::pokemon::VolatileKind as V;
         let Some(t) = self.side(ts).active_mon(tslot as usize).filter(|t| t.is_alive()) else { return };
-        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded() && t.semi_invuln == 0;
+        let misty = matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(self.suppressed(ts, tslot)) && t.semi_invuln == 0;
         let guarded = self.side(ts).conditions.safeguard_turns > 0 && (ts, tslot) != (us, uslot);
-        if t.volatiles.has(V::Confusion) || t.effective_ability_id() == data::ability_id::OWNTEMPO || misty || guarded {
+        if t.volatiles.has(V::Confusion) || self.unbroken_ability(ts, tslot) == data::ability_id::OWNTEMPO || misty || guarded {
             return;
         }
         if self.plog() {
@@ -26325,6 +26319,7 @@ self.trigger_emergency_exits();
         let holder = (0..self.format().active_count() as u8).filter(|&s| {
             self.side(ts).active_mon(s as usize)
                 .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::AROMAVEIL)
+                && !self.suppressed(ts, s)
         }).max_by_key(|&s| self.p_res_speed(ts, s));
         if let Some(h) = holder {
             let of = self.p_ident(ts, h);
@@ -27848,8 +27843,7 @@ self.trigger_emergency_exits();
             // A faster holder's Sweet Veil (onAllySetStatus) stops the event first
             // (data/abilities.ts sweetveil).
             // So does the target's own Insomnia or Shields Down (data/abilities.ts insomnia).
-            let mold = source_slot != u8::MAX && self.move_breaks_mold(source_side, source_slot);
-            if any && !self.own_block_ahead_of_uproar(side, slot, mold) && (mold || self.uproar_ahead_of_sweet_veil(side)) {
+            if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_sweet_veil(side) {
                 let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
@@ -27891,12 +27885,8 @@ self.trigger_emergency_exits();
                 .side(source_side)
                 .active_mon(source_slot as usize)
                 .is_some_and(|s| s.effective_ability_id() == data::ability_id::CORROSION);
-        // A Mold Breaker source's move ignores the breakable status vetoes
-        // (suppressingAbility: not on its own user, nor through Ability Shield).
-        let source_breaks_mold = source_slot != u8::MAX
-            && (source_side, source_slot) != (side, slot)
-            && self.move_breaks_mold(source_side, source_slot)
-            && !self.side(side).active_mon(slot as usize).is_some_and(crate::ability::has_ability_shield);
+        // The active move may ignore the target's breakable vetoes, whatever set the status.
+        let broken = self.suppressed(side, slot);
         let (immune, terrain_blocks, ability_blocks) = match self.side(side).active_mon(slot as usize) {
             Some(m) if m.is_alive() => {
                 if !matches!(m.status, Status::None) {
@@ -27909,11 +27899,11 @@ self.trigger_emergency_exits();
                 // drowsy→sleep conversion is caught here too).
                 let terrain_blocks = (matches!(self.terrain, crate::terrain::Terrain::Electric)
                     && matches!(status, Status::Sleep)
-                    && m.is_grounded_against(source_breaks_mold)
+                    && m.is_grounded_against(broken)
                     && m.semi_invuln == 0)
                     || (matches!(self.terrain, crate::terrain::Terrain::Misty)
                         && !matches!(status, Status::None)
-                        && m.is_grounded_against(source_breaks_mold)
+                        && m.is_grounded_against(broken)
                         && m.semi_invuln == 0);
                 // Water Bubble — PS `data/abilities.ts:waterbubble`
                 // `onSetStatus(status, target, source, effect)`:
@@ -27975,7 +27965,7 @@ self.trigger_emergency_exits();
                     Status::Sleep => ab == data::ability_id::VITALSPIRIT || ab == data::ability_id::INSOMNIA,
                     Status::None => false,
                 };
-                let ability_status_block = (breakable_block && !source_breaks_mold)
+                let ability_status_block = (breakable_block && !broken)
                     || shields_down_blocks
                     || ab == data::ability_id::COMATOSE;
                 // runStatusImmunity reads the live typing (sim/pokemon.ts
@@ -28001,6 +27991,7 @@ self.trigger_emergency_exits();
                     self.side(side)
                         .active_mon(s)
                         .is_some_and(|m| m.is_alive() && m.effective_ability_id() == id)
+                        && !self.suppressed(side, s as u8)
                 })
             };
             // Flower Veil guards Grass types against anyone else's status
@@ -28010,14 +28001,8 @@ self.trigger_emergency_exits();
                     let (types, n) = m.effective_types();
                     types[..n as usize].contains(&4) || m.added_type == 4
                 })
-                && !self.move_breaks_mold(source_side, source_slot)
                 && holder(data::ability_id::FLOWERVEIL);
-            // suppressingAbility goes by the active move, so an ability's status on a Mold
-            // Breaker attacker (Effect Spore) passes its partner's veil (sim/battle.ts).
-            let mold_user = matches!(fx, crate::protocol::StatusFx::Ability(..))
-                && self.after_move_user.is_some_and(|(us, usl, _)| (us, usl) == (side, slot) && self.move_breaks_mold(us, usl))
-                && self.side(side).active_mon(slot as usize ^ 1).is_some_and(|m| m.effective_ability_id() == veil_id && !crate::ability::has_ability_shield(m));
-            (veil_id != u16::MAX && holder(veil_id) && !source_breaks_mold && !mold_user) || flower_veil
+            (veil_id != u16::MAX && holder(veil_id)) || flower_veil
         };
         // Harsh sunlight prevents freeze. PS `data/conditions.ts` sunnyday /
         // desolateland `onImmunity(type) { if (type === 'frz') return false; }`
@@ -31508,14 +31493,12 @@ self.trigger_emergency_exits();
     /// Teravolt / Turboblaze bypasses it — callers whose volatile is
     /// applied by an opposing move pass `source_breaks_mold`.
     /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Aroma_Veil_(Ability)>.
-    pub(crate) fn side_has_aroma_veil(&self, side: SideRef, source_breaks_mold: bool) -> bool {
-        if source_breaks_mold {
-            return false;
-        }
+    pub(crate) fn side_has_aroma_veil(&self, side: SideRef) -> bool {
         (0..self.format().active_count()).any(|s| {
             self.side(side)
                 .active_mon(s)
                 .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::AROMAVEIL)
+                && !self.suppressed(side, s as u8)
         })
     }
 
@@ -31561,7 +31544,7 @@ self.trigger_emergency_exits();
             let mut mirrored = false;
             // addVolatile: Oblivious' onImmunity, then Aroma Veil's onAllyTryAddVolatile,
             // both silent for an item's effect (data/abilities.ts oblivious, aromaveil).
-            let immune = self.side_has_aroma_veil(src_side, false)
+            let immune = self.side_has_aroma_veil(src_side)
                 || self.side(src_side).active_mon(src_slot as usize).is_some_and(|s| s.effective_ability_id() == data::ability_id::OBLIVIOUS);
             if let Some(s) = self.side_mut(src_side).active_mon_mut(src_slot as usize).filter(|_| !immune) {
                 if s.is_alive() && !s.is_attracted() {
@@ -31678,7 +31661,7 @@ self.trigger_emergency_exits();
     pub(crate) fn fastest_ally_holder(&self, side: SideRef, ability: u16) -> Option<u8> {
         let mut best: Option<(i64, u8)> = None;
         for sl in 0..self.format().active_count() as u8 {
-            if self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability) {
+            if self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability) && !self.suppressed(side, sl) {
                 let spe = self.handler_speed(side, sl);
                 if best.is_none_or(|(b, _)| spe > b) {
                     best = Some((spe, sl));
@@ -31697,16 +31680,14 @@ self.trigger_emergency_exits();
     }
 
     /// Whether the mon's own ability answers a sleep before any Uproar: its holder is
-    /// faster (sim/battle.ts comparePriority). `mold`: the breakable ones don't count.
-    pub(crate) fn own_block_ahead_of_uproar(&self, side: SideRef, slot: u8, mold: bool) -> bool {
+    /// faster (sim/battle.ts comparePriority).
+    pub(crate) fn own_block_ahead_of_uproar(&self, side: SideRef, slot: u8) -> bool {
         use data::ability_id as a;
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
-            let ab = m.effective_ability_id();
-            ab == a::COMATOSE
-                || Self::shields_down_shielded(m)
-                || !mold
-                    && (matches!(ab, a::INSOMNIA | a::VITALSPIRIT | a::PURIFYINGSALT)
-                        || ab == a::LEAFGUARD && self.effective_weather_for(side, slot) == crate::weather::Weather::Sun)
+            let ab = self.unbroken_ability(side, slot);
+            Self::shields_down_shielded(m)
+                || matches!(ab, a::COMATOSE | a::INSOMNIA | a::VITALSPIRIT | a::PURIFYINGSALT)
+                || ab == a::LEAFGUARD && self.effective_weather_for(side, slot) == crate::weather::Weather::Sun
         }) {
             return false;
         }
@@ -31727,7 +31708,7 @@ self.trigger_emergency_exits();
     pub(crate) fn uproar_ahead_of_sweet_veil(&self, side: SideRef) -> bool {
         let n = self.format().active_count() as u8;
         let veil = (0..n)
-            .filter(|&sl| self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL))
+            .filter(|&sl| self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL) && !self.suppressed(side, sl))
             .map(|sl| self.handler_speed(side, sl))
             .max();
         let Some(veil) = veil else { return true };
@@ -33442,19 +33423,12 @@ self.trigger_emergency_exits();
                 // Mold-Breaker user bypasses it. addVolatile runs TryAddVolatile
                 // after the has-it check and before the condition's onStart,
                 // which is what fails on a bad last move (sim/pokemon.ts).
-                let encore_src_breaks_mold = self
-                    .side(actor_side)
-                    .active_mon(actor_slot as usize)
-                    .is_some_and(|a| matches!(
-                        a.effective_ability_slug(),
-                        "moldbreaker" | "teravolt" | "turboblaze"
-                    ));
                 #[cfg(feature = "ps-rng")]
                 if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && t.encore_turns() == 0) {
                     self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
                 }
                 if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && t.encore_turns() == 0)
-                    && self.side_has_aroma_veil(ts, encore_src_breaks_mold)
+                    && self.side_has_aroma_veil(ts)
                 {
                     self.p_aroma_veil_block(ts, tslot);
                     return;
@@ -33541,16 +33515,9 @@ self.trigger_emergency_exits();
                 }
                 // Aroma Veil — holder/partner immunity (PS abilities.ts:234
                 // `onAllyTryAddVolatile`); breakable by a Mold-Breaker user.
-                let taunt_src_breaks_mold = self
-                    .side(actor_side)
-                    .active_mon(actor_slot as usize)
-                    .is_some_and(|a| matches!(
-                        a.effective_ability_slug(),
-                        "moldbreaker" | "teravolt" | "turboblaze"
-                    ));
                 #[cfg(feature = "ps-rng")]
                 self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
-                if self.side_has_aroma_veil(ts, taunt_src_breaks_mold) {
+                if self.side_has_aroma_veil(ts) {
                     self.p_aroma_veil_block(ts, tslot);
                     return;
                 }
@@ -34664,10 +34631,8 @@ self.trigger_emergency_exits();
                 if self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.volatiles.has(crate::pokemon::VolatileKind::Torment)) {
                     return;
                 }
-                let breaks = self.side(actor_side).active_mon(actor_slot as usize)
-                    .is_some_and(|a| matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze"));
                 self.ps_try_add_volatile_ties((ts, tslot), (actor_side, actor_slot));
-                if self.side_has_aroma_veil(ts, breaks) {
+                if self.side_has_aroma_veil(ts) {
                     self.p_aroma_veil_block(ts, tslot);
                     return;
                 }
@@ -35394,10 +35359,6 @@ self.trigger_emergency_exits();
                     } else {
                         real.map_or(crate::pokemon::DISABLE_NO_SLOT, |(i, _)| i as u8)
                     };
-                    let attacker_breaks_mold = self
-                        .side(actor_side)
-                        .active_mon(actor_slot as usize)
-                        .is_some_and(|a| a.breaks_mold());
                     // addVolatile's TryAddVolatile: Aroma Veil's `-block`, once onTryHit
                     // has passed (data/abilities.ts aromaveil, sim/pokemon.ts).
                     // Its Immunity and TryAddVolatile sorts come first.
@@ -35405,7 +35366,7 @@ self.trigger_emergency_exits();
                         self.ps_try_add_volatile_ties((opp, slot), (actor_side, actor_slot));
                     }
                     if last_slot != 255 && self.side(opp).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.disabled_move_slot() == 255)
-                        && self.side_has_aroma_veil(opp, attacker_breaks_mold)
+                        && self.side_has_aroma_veil(opp)
                     {
                         self.p_aroma_veil_block(opp, slot);
                         return;
@@ -35416,7 +35377,7 @@ self.trigger_emergency_exits();
                             t.is_alive()
                                 && t.disabled_move_slot() == 255
                         })
-                        && !self.side_has_aroma_veil(opp, attacker_breaks_mold);
+                        && !self.side_has_aroma_veil(opp);
                     if appliable {
                         // duration 5; onStart takes one off while the target
                         // still has its move queued (queue.willMove).
@@ -36053,8 +36014,7 @@ self.trigger_emergency_exits();
                 if !tgt_alive {
                     return;
                 }
-                let breaks = self.side(actor_side).active_mon(actor_slot as usize)
-                    .is_some_and(|a| matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze"));
+                let breaks = self.suppressed(opp, target_slot);
                 // data/moves.ts attract onTryImmunity: hitStepTryImmunity prints `-immune`.
                 if !matches!(
                     (src_gender, tgt_gender),
@@ -36072,13 +36032,6 @@ self.trigger_emergency_exits();
                 // Aroma Veil — holder/partner immunity to Attract
                 // (PS abilities.ts:234 `onAllyTryAddVolatile`). Breakable:
                 // a Mold-Breaker Attract user bypasses it.
-                let attract_src_breaks_mold = self
-                    .side(actor_side)
-                    .active_mon(actor_slot as usize)
-                    .is_some_and(|a| matches!(
-                        a.effective_ability_slug(),
-                        "moldbreaker" | "teravolt" | "turboblaze"
-                    ));
                 // Accuracy, then the volatile's own Aroma Veil check.
                 if !self.rolled_accuracy_passed(m) {
                     return;
@@ -36090,7 +36043,7 @@ self.trigger_emergency_exits();
                 }
                 // ...then its Immunity and TryAddVolatile sorts, Aroma Veil's among them.
                 self.ps_try_add_volatile_ties((opp, target_slot), (actor_side, actor_slot));
-                if self.side_has_aroma_veil(opp, attract_src_breaks_mold) {
+                if self.side_has_aroma_veil(opp) {
                     self.p_aroma_veil_block(opp, target_slot);
                     return;
                 }
@@ -36609,11 +36562,6 @@ self.trigger_emergency_exits();
                 let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
                 #[cfg(feature = "ps-rng")]
                 let veil = veil.map(|h| self.ps_sweet_veil_tie(actor_side, h));
-                let veil = veil.filter(|&h| {
-                    h == actor_slot
-                        || !self.move_breaks_mold(actor_side, actor_slot)
-                        || self.side(actor_side).active_mon(h as usize).is_some_and(crate::ability::has_ability_shield)
-                });
                 // The user's own quiet handler stops the event first when it is faster
                 // than the veil's holder and any Uproar (sim/battle.ts speedSort).
                 let own_quiet = shielded || ability == "purifyingsalt"
@@ -39333,7 +39281,7 @@ fn apply_move_secondary(
             // `onTryAddVolatile` vetoes that run BEFORE `confusion.onStart`.
             // Own Tempo is breakable: a Mold Breaker hit confuses, and Own
             // Tempo's onUpdate then ends it (data/abilities.ts owntempo).
-            let breaks = battle.move_breaks_mold(attacker_side, attacker_slot);
+            let breaks = battle.suppressed(target_side, target_slot);
             let blocked = battle
                 .side(target_side)
                 .active_mon(target_slot as usize)
@@ -39598,11 +39546,8 @@ fn apply_move_secondary(
             battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
         }
         // Aroma Veil's onAllyTryAddVolatile returns null (data/abilities.ts aromaveil).
-        let breaks_mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
-            matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze")
-        });
         if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.is_alive() && t.heal_block_turns() == 0)
-            && battle.side_has_aroma_veil(target_side, breaks_mold)
+            && battle.side_has_aroma_veil(target_side)
         {
             battle.p_aroma_veil_block(target_side, target_slot);
             return;

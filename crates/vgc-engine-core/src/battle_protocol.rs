@@ -1759,11 +1759,9 @@ impl Battle {
             return;
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        // A Mold Breaker user's move ignores the breakable vetoes (all but
-        // Comatose and Shields Down; sim/battle.ts suppressingAbility).
-        // The breakable vetoes below don't run for a Mold Breaker's move, unless
-        // the target holds an Ability Shield.
-        let mold = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl)) && !crate::ability::has_ability_shield(m);
+        // The active move may ignore the breakable vetoes (all but Comatose and
+        // Shields Down; sim/battle.ts suppressingAbility).
+        let mold = self.suppressed(side, slot);
         let ab = m.effective_ability_id();
         use data::ability_id as a;
         let blocks = !mold && match status {
@@ -1802,7 +1800,7 @@ impl Battle {
             rec.iter()
                 .filter(|&&x| x >> 4 == 1)
                 .map(|&x| x & 0xF)
-                .find(|&h| b.side(side).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability))
+                .find(|&h| b.side(side).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == ability) && !b.suppressed(side, h))
         };
         // sweetveil / pastelveil onAllySetStatus: `-block`, naming the holder
         // (data/abilities.ts).
@@ -1815,12 +1813,12 @@ impl Battle {
         // (try_set_status_from_src): a slower Sweet Veil never sees the event.
         if status == Status::Sleep
             && self.any_uproar()
-            && (mold || self.uproar_ahead_of_sweet_veil(side))
-            && !self.own_block_ahead_of_uproar(side, slot, mold)
+            && self.uproar_ahead_of_sweet_veil(side)
+            && !self.own_block_ahead_of_uproar(side, slot)
         {
             return;
         }
-        if let Some((veil, name)) = veil.filter(|_| !mold) {
+        if let Some((veil, name)) = veil {
             let holder = veil_holder(self, veil).or_else(|| self.fastest_ally_holder(side, veil));
             if let Some(h) = holder.filter(|&h| !(h == slot && veil == data::ability_id::PASTELVEIL)) {
                 if !own_first(self, h) {
@@ -1832,10 +1830,11 @@ impl Battle {
         }
         // flowerveil onAllySetStatus: a move's own status prints it, a secondary's doesn't
         // (data/abilities.ts flowerveil).
-        if user.is_some_and(|(us, usl)| !self.move_breaks_mold(us, usl)) && grass {
+        if user.is_some() && grass {
             let holder = veil_holder(self, data::ability_id::FLOWERVEIL).or_else(|| {
                 (0..self.format().active_count() as u8).find(|&sl| {
                     self.side(side).active_mon(sl as usize).is_some_and(|h| h.is_alive() && h.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                        && !self.suppressed(side, sl)
                 })
             });
             if let Some(h) = holder {
@@ -1861,8 +1860,7 @@ impl Battle {
     fn p_status_field_veto(&mut self, side: SideRef, slot: u8, status: crate::pokemon::Status, user: Option<(SideRef, u8)>) -> bool {
         use crate::pokemon::Status;
         let Some(m) = self.side(side).active_mon(slot as usize) else { return false };
-        let breaks = user.is_some_and(|(us, usl)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl));
-        if m.is_grounded_against(breaks) && m.semi_invuln == 0 {
+        if m.is_grounded_against(self.suppressed(side, slot)) && m.semi_invuln == 0 {
             if matches!(self.terrain, crate::terrain::Terrain::Misty) {
                 pmon!(self, "-activate", side, slot, "|move: Misty Terrain");
                 return true;

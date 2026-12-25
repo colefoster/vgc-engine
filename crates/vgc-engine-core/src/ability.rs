@@ -3295,7 +3295,7 @@ pub(crate) fn on_damaging_hit_parts(
             // `attract` volatile from any source, so a Cute Charm-induced
             // infatuation is blocked too. The source is the holder's ability,
             // not a move, so Mold Breaker is irrelevant (pass `false`).
-            let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side, false);
+            let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side);
             if opposite && !attacker_immune && !aroma_veil_protects {
                 // Holder = the infatuated attacker; source = the Cute Charm
                 // holder. `apply_infatuation` folds in the Destiny Knot mirror
@@ -3334,7 +3334,7 @@ pub(crate) fn on_damaging_hit_parts(
         // Cursed Body (an ability, not a move) is blocked too; Mold Breaker
         // is irrelevant here (the disable source is the *defender's*
         // ability). The 30% RNG draw still fires for PsGen5 PRNG alignment.
-        let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side, false);
+        let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side);
         if attacker_eligible
             && move_id != data::move_id::STRUGGLE
             // data/abilities.ts cursedbody: !move.flags['futuremove'].
