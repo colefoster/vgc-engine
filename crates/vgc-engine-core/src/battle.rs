@@ -4774,7 +4774,7 @@ impl Battle {
     }
 
     /// The Speed a handler of the mon in `slot` sorts by, None for a mon without handlers. A move's user its own
-    /// recoil knocked out still has them: it is not `fainted` until runAction.
+    /// recoil knocked out still has its volatiles' own (`is_user`): it is not `fainted` until runAction.
     fn boost_handler_speed(&self, side: SideRef, slot: u8, is_user: bool) -> Option<i64> {
         if self.side(side).active_mon(slot as usize)?.is_alive() {
             return Some(self.handler_speed(side, slot));
@@ -4834,7 +4834,8 @@ impl Battle {
         let near = user.map_or(SideRef::P1, |u| u.0);
         for side in [near, near.opposing()] {
             for slot in 0..self.format().active_count().min(2) as u8 {
-                let Some(speed) = self.boost_handler_speed(side, slot, user == Some((side, slot))) else { continue };
+                // These are onAny handlers, and allies() and foes() leave out a mon at 0 HP, the user too (sim/side.ts).
+                let Some(speed) = self.boost_handler_speed(side, slot, false) else { continue };
                 let Some(m) = self.side(side).active_mon(slot as usize) else { continue };
                 // A suppressed ability's handler is sorted too, and skipped only when its turn comes
                 // (sim/battle.ts findPokemonEventHandlers, singleEvent).
