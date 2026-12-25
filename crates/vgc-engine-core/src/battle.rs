@@ -32673,6 +32673,11 @@ self.trigger_emergency_exits();
                 };
                 self.rng.set_move_context(self.turn + 1, sref(actor_side) + actor_slot, move_id, ctx_target);
                 self.rng.set_decision(RngDecision::Range);
+                // `sample` draws for a single stat too.
+                #[cfg(feature = "ps-rng")]
+                if n == 1 && self.rng.is_ps() {
+                    let _ = self.rng.ps_random_range("sample", 0, 1);
+                }
                 let pick = self.rng.range(n as u32) as usize;
                 let delta: &[(u8, i8)] = &[(stats[pick], 2)];
                 self.apply_boosts(tside, tslot, delta, actor_side, actor_slot);
