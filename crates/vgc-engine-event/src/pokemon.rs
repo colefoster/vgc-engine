@@ -1232,7 +1232,8 @@ impl Battle {
                     self.retarget_last_move(t.v[t.n - 1]);
                 }
             }
-            Tg::AllAdjacent | Tg::AllAdjacentFoes => {
+            // Me First can use Recharge, which has no target type and hits one.
+            Tg::AllAdjacent | Tg::AllAdjacentFoes if self.m(m).id != mv::NONE => {
                 if tg == Tg::AllAdjacent {
                     self.allies(self.p(p).side, false).into_iter().filter(|&a| self.is_adjacent(p, a)).for_each(|x| t.push(x));
                 }

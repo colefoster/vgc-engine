@@ -58,4 +58,10 @@ game(7, false, 'a choice-locked Dancer dances on the turn it recharges', ...trac
 game(7, false, 'a choice-locked Dancer dances on the turn it recharges, in Champions National Dex', ...traced);
 Object.assign(cases.at(-1), { format: rows.find(r => r.id === 'champnd').format, name: cases.at(-1).name.replace(/^gen7 /, 'champnd ') });
 
+// Me First takes the queued recharge. It has no target type, so it hits one foe (sim/pokemon.ts:812, the default case).
+for (const foe of ['1', '2']) game(7, true, `Me First at ${foe} on the recharge of a Dancer`,
+	[mon('Oricorio', 'Dancer', ['Hyper Beam', 'Rest']), mon('Blissey', 'Natural Cure', ['Soft-Boiled', 'Hyper Beam'])],
+	[mon('Mew', 'Synchronize', ['Swords Dance', 'Rest'], { fast: true }), mon('Persian', 'Limber', ['Me First', 'Rest'])],
+	[['move 1 1, move 1', 'move 2, move 2'], ['move 1, move 1', `move 1, move 1 ${foe}`], ['move 2, move 1', 'move 2, move 2']], foe === '1' ? ['|recharge|'] : ['Me First']);
+
 module.exports = cases;

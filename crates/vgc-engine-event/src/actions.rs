@@ -456,7 +456,7 @@ impl Battle {
                 e if e == Eff::mv(mv::PURSUIT) => "|[from] Pursuit".into(),
                 e => format!("|[from] {}", self.fullname(e)),
             };
-            let name = if id == mv::HIDDENPOWER { "Hidden Power" } else { self.name(Eff::mv(id)) };
+            let name = if id == mv::HIDDENPOWER { "Hidden Power" } else { self.move_name(id) };
             // `isZ === true`: a status move with Z-Power.
             let line = if power == Power::Z && !self.md(id).is(mp::IS_Z) {
                 format!("|move|{}|Z-{name}|{}|[anim]{name}{from}", self.nm(p), self.nm(target))
