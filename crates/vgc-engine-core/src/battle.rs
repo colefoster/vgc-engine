@@ -10718,19 +10718,20 @@ impl Battle {
         });
         self.defer_white_herb = true;
         self.defer_commander = true;
-        if self.plog() {
-            let mut order = [(SideRef::P1, 0u8); 4];
-            for (o, &(_, s, sl)) in order.iter_mut().zip(&entered[..n]) {
-                *o = (s, sl);
-            }
-            self.p_pre_announce(&order[..n]);
-        }
         let mut by_prio = [(SideRef::P1, 0u8); 4];
         for (o, &(_, s, sl)) in by_prio.iter_mut().zip(&entered[..n]) {
             *o = (s, sl);
         }
         let mut shields_due = true;
+        let mut announced = false;
         for i in 0..n {
+            // Unnerve and As One (priority 1) announce behind Neutralizing Gas and Tera Shift (2).
+            let first = |b: &Self, (s, sl): (SideRef, u8)| shifted & (1 << (s as u8 * 2 + sl.min(1))) != 0
+                || b.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 1);
+            if !announced && !first(self, by_prio[i]) {
+                announced = true;
+                self.p_pre_announce(&by_prio[i..n]);
+            }
             self.shields_down_before(&mut shields_due, &by_prio[..n], i);
             // The batch's priority-0 SwitchIn handlers run in Speed order: a faster
             // replacement's Air Balloon (its own ability at -1 / -2, or already run
