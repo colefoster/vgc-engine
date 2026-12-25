@@ -3963,7 +3963,9 @@ impl Battle {
         // (flowerveil onAllyTryBoost; mist onTryBoost).
         // A stat at -6 has no drop left to delete (sim/battle.ts boost, getCappedBoost).
         let floored = |b: &Self, idx: u8| b.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.boosts[idx as usize] <= -6);
-        if (mist_blocks || veil_blocks) && self.plog() && fx != crate::protocol::BoostFx::MoveSecondary && deltas.iter().any(|&(i, d)| d < 0 && !floored(self, i)) {
+        // Mist has no Speed, so Mirror Armor's onTryBoost has sent the drop back by then (sim/battle.ts resolvePriority).
+        let armored = self.unbroken_ability(target_side, target_slot) == data::ability_id::MIRRORARMOR;
+        if ((mist_blocks && !armored) || veil_blocks) && self.plog() && fx != crate::protocol::BoostFx::MoveSecondary && deltas.iter().any(|&(i, d)| d < 0 && !floored(self, i)) {
             if veil_blocks {
                 let holder = (0..self.format().active_count() as u8).find(|&s| {
                     self.side(target_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
@@ -3977,7 +3979,7 @@ impl Battle {
                 pmon!(self, "-activate", target_side, target_slot, "|move: Mist");
             }
         }
-        let mist_blocks = mist_blocks || veil_blocks;
+        let mist_blocks = (mist_blocks && !armored) || veil_blocks;
         // When Mist is up, strip the negative deltas and keep only the
         // positives in a fixed-size stack buffer (≤ 7 stat indices — no
         // heap allocation in step()). If nothing positive remains, the
@@ -4013,7 +4015,6 @@ impl Battle {
                 .side(source_side)
                 .active_mon(source_slot as usize)
                 .is_some_and(|m| m.is_alive());
-            let source_before = self.side(source_side).active_mon(source_slot as usize).map(|m| m.boosts);
             let holder_before = self.side(target_side).active_mon(target_slot as usize).map(|m| m.boosts);
             for &(idx, delta) in deltas {
                 if delta < 0 {
@@ -4078,6 +4079,7 @@ impl Battle {
                             }
                             continue;
                         }
+                        let source_before = self.side(source_side).active_mon(source_slot as usize).map(|m| m.boosts);
                         let mut moved = None;
                         if let Some(s) =
                             self.side_mut(source_side).active_mon_mut(source_slot as usize)
@@ -4099,6 +4101,19 @@ impl Battle {
                             let stat = crate::battle_protocol::BOOST_NAMES[idx as usize];
                             let tag = if delta > 0 { "-boost" } else { "-unboost" };
                             pmon!(self, tag, source_side, source_slot, "|{stat}|{by}");
+                        }
+                        // Each stat's bounce is a boost() of its own, with the source's reactions behind it:
+                        // Defiant and Competitive (they skip an ally's drop), Eject Pack, White Herb, and the
+                        // foes' Mirror Herb and Opportunist when Contrary made it a rise.
+                        if let (Some(before), Some(by)) = (source_before, moved) {
+                            if delta > 0 {
+                                self.mirror_to_opportunist(source_side, source_slot, &[(idx, by)]);
+                            } else if by > 0 {
+                                if source_side != target_side {
+                                    self.after_foe_drop(source_side, source_slot, before);
+                                }
+                                self.note_eject_pack(source_side, source_slot);
+                            }
                         }
                     }
                 } else if delta > 0 {
@@ -4130,27 +4145,6 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             self.ps_after_boost_ties((target_side, target_slot));
             self.mirror_to_opportunist(target_side, target_slot, deltas);
-            // The bounce is a full boost on the source (`this.boost(boosts,
-            // source, target, null, true)`), so its foe-drop reactions run:
-            // Defiant / Competitive (they skip an ally's drop), Eject Pack,
-            // White Herb.
-            if let Some(before) = source_before.filter(|_| source_alive) {
-                if source_side != target_side {
-                    self.after_foe_drop(source_side, source_slot, before);
-                }
-                // A Contrary source rises: its foes' Mirror Herb and Opportunist hear it.
-                if let Some(now) = self.side(source_side).active_mon(source_slot as usize).map(|m| m.boosts) {
-                    let mut rises = [(0u8, 0i8); 7];
-                    let n = deltas.len().min(7);
-                    for (r, &(i, _)) in rises.iter_mut().zip(deltas) {
-                        *r = (i, now[i as usize] - before[i as usize]);
-                    }
-                    self.mirror_to_opportunist(source_side, source_slot, &rises[..n]);
-                }
-                if self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTPACK && (0..7).any(|i| m.boosts[i] < before[i])) {
-                    self.note_eject_pack(source_side, source_slot);
-                }
-            }
             return;
         }
         let boosts_before = self.side(target_side).active_mon(target_slot as usize).map(|m| m.boosts);
