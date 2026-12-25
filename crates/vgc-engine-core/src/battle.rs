@@ -11157,11 +11157,14 @@ self.trigger_emergency_exits();
     }
 
     /// Utility Umbrella's onEnd: WeatherChange on the mon that just lost it, or
-    /// switches out with it, in sun or rain (data/items.ts utilityumbrella).
+    /// switches out with it, in sun or rain (data/items.ts utilityumbrella). A lost
+    /// Ability Shield leaves its mon to Neutralizing Gas (sim/pokemon.ts ignoringAbility).
     #[inline(always)]
     pub(crate) fn umbrella_end(&mut self, side: SideRef, slot: u8, item: u16) {
         if item == data::item_id::UTILITYUMBRELLA {
             self.umbrella_weather_change(side, slot);
+        } else if item == data::item_id::ABILITYSHIELD {
+            crate::ability::recompute_neutralizing_gas(self);
         }
     }
 
@@ -26590,6 +26593,9 @@ self.trigger_emergency_exits();
                 m.unburden_active = true;
             }
             m.gain_item(a_item);
+        }
+        if a_item == data::item_id::ABILITYSHIELD || b_item == data::item_id::ABILITYSHIELD {
+            crate::ability::recompute_neutralizing_gas(self);
         }
         true
     }

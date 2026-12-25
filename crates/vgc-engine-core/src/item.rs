@@ -2297,6 +2297,8 @@ pub(crate) fn item_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::item_id::WHITEHERB => white_herb_on_start(battle, side, slot),
         data::item_id::ROOMSERVICE => try_consume_room_service(battle, side, slot),
         data::item_id::BOOSTERENERGY => crate::ability::try_activate_booster_energy(battle, side, slot),
+        // Neutralizing Gas lets go of its holder (sim/pokemon.ts ignoringAbility).
+        data::item_id::ABILITYSHIELD => crate::ability::recompute_neutralizing_gas(battle),
         _ => try_consume_terrain_seed(battle, side, slot),
     }
 }
