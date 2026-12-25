@@ -20241,11 +20241,8 @@ self.trigger_emergency_exits();
             self.berserk_unchecked |= 1 << (ctx.tside as u8 * 2 + ctx.tslot);
         }
         let mut busted = false;
-        let update_idle = self.fling_pending.is_none()
-            && !disguised
-            && [SideRef::P1, SideRef::P2].iter().all(|&s| {
-                (0..self.format().active_count() as u8).all(|sl| self.side(s).active_mon(sl as usize).map_or(true, crate::item::update_idle))
-            });
+        let watched = if self.fling_pending.is_some() || disguised { u8::MAX } else { self.update_pending_mask() };
+        let update_idle = watched == 0;
         // The fling volatile's onUpdate ties with Attract's in the holder's
         // runEvent('Update') (data/moves.ts fling, attract).
         #[cfg(feature = "ps-rng")]
@@ -20259,8 +20256,14 @@ self.trigger_emergency_exits();
             // and Life Orb. Fling's volatile drops the item in the user's turn
             // (data/moves.ts fling condition onUpdate), Disguise busts in the
             // holder's (data/abilities.ts disguise onUpdate).
+            // One holder alone has nobody to sort against; a log ranks its lines by the order.
             #[allow(unused_mut)]
-            let (mut order, mut k) = self.update_event_order();
+            let (mut order, mut k) = if watched.is_power_of_two() && !self.plog() && !self.rng.is_ps() {
+                let i = watched.trailing_zeros() as u8;
+                ([(if i < 2 { SideRef::P1 } else { SideRef::P2 }, i & 1); 4], 1)
+            } else {
+                self.update_event_order()
+            };
             // eachEvent sorts before any handler, equal Speeds by its shuffle
             // (sim/battle.ts eachEvent). A windowed move draws its sort later.
             #[cfg(feature = "ps-rng")]
