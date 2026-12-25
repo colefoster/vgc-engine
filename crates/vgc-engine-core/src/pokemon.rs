@@ -2085,8 +2085,11 @@ impl Pokemon {
             self.stats.spd = stats.spd;
             self.stats.spe = stats.spe;
         }
-        self.species_id = new_species_id;
-        self.sync_can_mega_evolve();
+        // The stone table is read by species: the same one gives the same answer.
+        if self.species_id != new_species_id {
+            self.species_id = new_species_id;
+            self.sync_can_mega_evolve();
+        }
     }
 
     /// The level its stats are computed at (see `stats_at_50`).
