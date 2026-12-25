@@ -13553,9 +13553,7 @@ impl Battle {
         // foes' Dazzling / Queenly Majesty / Armor Tail onFoeTryMove tie on
         // their holders' Speed (sim/battle-actions.ts useMoveInner).
         #[cfg(feature = "ps-rng")]
-        if !no_ally {
-            self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
-        }
+        let handlers = (!no_ally && self.rng.is_ps()).then(|| self.ps_event_order(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None, "shuffle"));
         // Priority-block abilities — Dazzling / Queenly Majesty / Armor Tail.
         // PS `data/abilities.ts` dazzling(854)/queenlymajesty(3706)/
         // armortail(215) share one `onFoeTryMove(target, source, move)`:
@@ -13592,6 +13590,11 @@ impl Battle {
         if let Some(hs) = self.priority_block_holder(actor_side, actor_slot, &attacker, move_id, m, target) {
             // TryMove comes before round's onTry (data/moves.ts round).
             self.round_on_try = false;
+            // Of two as fast, the one the sort put first answers.
+            #[cfg(feature = "ps-rng")]
+            let hs = handlers
+                .and_then(|h| h.iter().filter(|x| x.side != actor_side && self.blocks_priority(x.side, x.slot)).map(|x| x.slot).next())
+                .unwrap_or(hs);
             // dazzling onFoeTryMove: `[still]`, then the holder's `cant`.
             if self.plog() {
                 let opp = actor_side.opposing();
@@ -23466,12 +23469,14 @@ impl Battle {
         // Two holders: runEvent reaches the faster one's handler first, and it ends
         // the event (sim/battle.ts runEvent, speedSort).
         (0..n)
-            .filter(|&slot| {
-                self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
-                    mon.is_alive() && matches!(self.unbroken_ability(opp, slot), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
-                })
-            })
+            .filter(|&slot| self.blocks_priority(opp, slot))
             .min_by_key(|&slot| std::cmp::Reverse(self.p_res_speed(opp, slot)))
+    }
+
+    /// Whether the mon there has a working Dazzling, Queenly Majesty or Armor Tail.
+    fn blocks_priority(&self, side: SideRef, slot: u8) -> bool {
+        self.side(side).active_mon(slot as usize).is_some_and(|mon| mon.is_alive())
+            && matches!(self.unbroken_ability(side, slot), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
     }
 
     #[allow(clippy::too_many_arguments)]
