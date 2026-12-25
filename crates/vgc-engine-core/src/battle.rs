@@ -13777,6 +13777,10 @@ impl Battle {
         if move_id == data::move_id::BLIZZARD && self.effective_weather() == crate::weather::Weather::Snow {
             m_owned.accuracy = 255;
         }
+        // deductPP fails before useMove (sim/battle-actions.ts runMove): no onPrepareHit.
+        let out_of_pp = !called && move_id != data::move_id::STRUGGLE && attacker.pp.get(move_slot as usize).copied() == Some(0)
+            && !(attacker.lockin_turns > 0 && attacker.lockin_move_slot == move_slot)
+            && !(attacker.charging_turns > 0 && attacker.charging_move_slot == move_slot);
         if move_id == data::move_id::SHELLSIDEARM {
             // onModifyMove gets the target runMove's getTarget settled on: a fainted
             // pick's replacement, not the slot the choice named (data/moves.ts
@@ -13802,7 +13806,7 @@ impl Battle {
             let aimed_at = self
                 .final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
                 .filter(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive()));
-            if self.plog() && aimed_at.is_some_and(|(s, _)| s != actor_side) {
+            if self.plog() && !out_of_pp && aimed_at.is_some_and(|(s, _)| s != actor_side) {
                 let cat = if m_owned.category == 0 { "Physical" } else { "Special" };
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
@@ -13816,7 +13820,7 @@ impl Battle {
         }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
-        if self.plog() && move_id == data::move_id::TERABLAST && attacker.terastallized
+        if self.plog() && !out_of_pp && move_id == data::move_id::TERABLAST && attacker.terastallized
             && (self.hits_somebody(actor_side, actor_slot, target)
                 // Its partner is gone, and Follow Me draws the move all the same.
                 || self.final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
@@ -13826,7 +13830,7 @@ impl Battle {
         }
         // ivycudgel onPrepareHit: a non-Grass Ivy Cudgel names its type
         // (data/moves.ts ivycudgel).
-        if self.plog() && move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
+        if self.plog() && !out_of_pp && move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
             let t = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
             if t != 4 {
                 self.p_attr(&format!("[anim] Ivy Cudgel {}", crate::battle_protocol::type_name(t)));
