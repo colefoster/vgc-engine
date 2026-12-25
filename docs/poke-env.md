@@ -92,8 +92,10 @@ For several environments in processes of their own (Stable-Baselines3's `Subproc
 ## What differs from a server
 
 - **Formats.** Gen 9 and Champions, singles and doubles, with teams you bring. poke-env's default, `gen9randombattle`, needs Showdown's team generator, so `connect` refuses it. Best-of-three series and other generations are refused too.
-- **Teams aren't checked.** A server turns an illegal team away; here it plays.
+- **Teams aren't checked for legality.** A server turns an illegal team away; here it plays, and a misspelled move may be dropped.
 - **Only connected players.** There is no ladder of other people. `ladder()` pairs the players you connected.
-- **Mistakes raise an error.** A missing team or an unknown opponent raises `ValueError` from `battle_against`. On a server you would wait.
+- **No timer.** Nobody loses for being slow.
+- **Some mistakes raise `ValueError`** where a server would leave you waiting: a missing team, an unknown Pokémon, two players with different formats. Build new players after one.
+- **Other mistakes still wait forever, as on a server.** Examples are an opponent you didn't pass to `connect`, and an exception in your `choose_move`, which poke-env only logs.
 
-[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. [`benchmarks/poke_env.py`](../benchmarks/poke_env.py) measures both on your machine. Expect less than the engine's own speed: poke-env's reading of the messages and your player's thinking stay the same. If you need more, use the [`Battle` class](python.md#play-a-battle) directly.
+[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. [`benchmarks/poke_env_speed.py`](../benchmarks/poke_env_speed.py) measures both on your machine. Expect less than the engine's own speed: poke-env's reading of the messages and your player's thinking stay the same. If you need more, use the [`Battle` class](python.md#play-a-battle) directly.

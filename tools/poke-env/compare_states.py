@@ -9,7 +9,7 @@ battle log, so the checkout's config/config.js needs `exports.logchallenges = tr
 same teams, play it through vgc_engine.poke_env.
 
 At every decision and at the end of the battle, everything reachable from the poke-env `Battle` object is compared:
-each Pokémon, move, boost, effect, field, request and event, for both players. Left out: battle tags, avatars, loggers,
+each Pokémon, move, boost, effect, field and request, for both players. At the end, every message too. Left out: battle tags, avatars, loggers,
 the clock, who joined or left, and `|debug|` lines, which only custom games on Showdown have.
 
 A player's choice depends on its battle and on Python's `random`, which is set to the same state before each choice on
@@ -34,7 +34,8 @@ from showdown_server import showdown_server
 from vgc_engine import poke_env as bridge
 
 PLAYERS = {"random": RandomPlayer, "power": MaxBasePowerPlayer, "heuristics": SimpleHeuristicsPlayer}
-LEFT_OUT = {"logger", "_logger", "_battle_tag", "_data", "_replay_data", "_anybody_inactive", "_reconnected", "_timestamp", "rqid"}
+LEFT_OUT = {"logger", "_logger", "_battle_tag", "_data", "_replay_data",
+            "_anybody_inactive", "_reconnected", "_timestamp", "rqid"}
 EVENTS_LEFT_OUT = {"t:", "j", "l", "J", "L", "debug", "inactive", "inactiveoff", "title", "init", "deinit", "raw"}
 
 
@@ -65,8 +66,10 @@ def is_noise(event):
     return isinstance(event, list) and len(event) > 1 and event[1] in EVENTS_LEFT_OUT
 
 
-def state(battle):
+def state(battle, ended=False):
     out = plain(battle)
+    if ended:  # every message poke-env read; each contains the ones before, so once is enough
+        out["messages"] = plain(battle._replay_data)
 
     def avatars(x):
         if isinstance(x, dict):
@@ -137,7 +140,7 @@ def recorded(cls):
             return order
 
         def _battle_finished_callback(self, battle):
-            self.states.append(("end", battle.turn, state(battle)))
+            self.states.append(("end", battle.turn, state(battle, ended=True)))
             super()._battle_finished_callback(battle)
 
     return Recorded

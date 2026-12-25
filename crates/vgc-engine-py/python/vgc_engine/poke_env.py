@@ -73,6 +73,7 @@ class _Server:
     def __init__(self, seed=None):
         self.random = random.Random(seed)
         self.sockets = {}
+        self.formats = {}
         self.challenges = {}  # (from, to): (format, team)
         self.searches = {}  # format: (socket, team)
         self.rooms = {}
@@ -82,9 +83,11 @@ class _Server:
         for player in players:
             while not hasattr(player, "ps_client") and not hasattr(player, "agent1") and hasattr(player, "env"):
                 player = player.env  # SingleAgentWrapper, Gymnasium's wrappers
-            for agent in (player.agent1, player.agent2) if hasattr(player, "agent1") else (player,):
-                _check_format(agent.format)
+            is_env = hasattr(player, "agent1")
+            for agent in (player.agent1, player.agent2) if is_env else (player,):
+                _check(agent, is_env)
                 clients.append(agent.ps_client)
+                self.formats[_to_id(agent.username)] = agent.format
         for client in clients:
             if hasattr(client, "_listening_coroutine"):
                 raise ValueError(f"{client.username} is connecting to a server: build it with start_listening=False")
@@ -116,6 +119,8 @@ class _Server:
         elif command == "/challenge":
             name, _, battle_format = rest.partition(",")
             other, battle_format = self.find(name), battle_format.strip()
+            if self.formats[other.id] != battle_format:  # poke-env would ignore the challenge, and both would wait
+                raise ValueError(f"{other.name} plays {self.formats[other.id]}, not {battle_format}")
             self.challenges[socket.id, other.id] = battle_format, socket.team
             pm = f"|pm| {socket.name}| {other.name}|/challenge {battle_format}|{battle_format}|||"
             socket.deliver(pm)
@@ -152,8 +157,8 @@ class _Server:
             if not team:
                 raise ValueError(f"{socket.name} has no team, and vgc-engine doesn't generate any: pass team=...")
         room = _Room(self, f"battle-{battle_format}-{next(_numbers)}", players)
-        self.rooms[room.tag] = room
         room.start(battle_format, self.next_seed())
+        self.rooms[room.tag] = room
 
 
 class _Room:
@@ -233,9 +238,19 @@ class _Room:
             self.server.rooms.pop(self.tag, None)
 
 
-def _check_format(battle_format):
+def _check(agent, is_env):
+    """Refuse now what would otherwise leave a player waiting."""
+    battle_format = agent.format
     if "bo3" in battle_format:
         raise ValueError(f"{battle_format}: best-of-three series need a server; play the single-game format")
     if "random" in battle_format:
         raise ValueError(f"{battle_format}: vgc-engine doesn't generate random teams; pick a format you bring a team to")
-    BattleStream().write(">start " + json.dumps({"formatid": battle_format}))
+    stream = BattleStream()
+    stream.write(">start " + json.dumps({"formatid": battle_format}))
+    builder = getattr(agent, "_team", None)
+    if is_env and builder is None:
+        raise ValueError("the environment has no team, and vgc-engine doesn't generate any: pass team=...")
+    team = getattr(builder, "packed_team", None)  # a fixed team; other builders may give a new one each time
+    if team:
+        for side in ("p1", "p2"):
+            stream.write(f">player {side} {json.dumps({'name': side, 'team': team})}")

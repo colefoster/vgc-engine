@@ -136,7 +136,7 @@ def env(base, battle_format, **kw):
         def calc_reward(self, battle):
             return self.reward_computing_helper(battle, victory_value=1)
 
-    return Env(battle_format=battle_format, team=TEAM, start_listening=False, choose_on_teampreview=False, strict=False, log_level=50, **kw)
+    return Env(battle_format=battle_format, team=kw.pop("team", TEAM), start_listening=False, choose_on_teampreview=False, strict=False, log_level=50)
 
 
 def sample(space, mask, rng):
@@ -200,9 +200,15 @@ def test_connect_refuses_a_player_with_a_server():
         connect(a)
 
 
-@pytest.mark.parametrize("team, why", [(None, "has no team"), ("Notamon|||||||||||", "Notamon|notamon")])
-def test_a_missing_or_unknown_team_is_an_error(team, why):
-    a, b = player(RandomPlayer), player(RandomPlayer, team=team)
-    connect(a, b)
-    with pytest.raises(ValueError, match=why):
+def test_mistakes_that_would_leave_a_player_waiting():
+    with pytest.raises(ValueError, match="Notamon|notamon"):
+        connect(player(RandomPlayer, team="Notamon|||||||||||"))
+    with pytest.raises(ValueError, match="environment has no team"):
+        connect(env(SinglesEnv, "gen9ou", team=None))
+    a, b, c = player(RandomPlayer), player(RandomPlayer, team=None), player(RandomPlayer, "gen9customgame")
+    connect(a, b, c)
+    with pytest.raises(ValueError, match="has no team"):
         battle(a, b, 1)
+    assert not a.ps_client.websocket.server.rooms
+    with pytest.raises(ValueError, match="plays gen9customgame, not gen9ou"):
+        battle(a, c, 1)

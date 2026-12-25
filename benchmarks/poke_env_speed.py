@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Battles per minute of poke-env's own players: on a local Showdown server, and on vgc-engine without one.
 
-    python benchmarks/poke_env.py --showdown ../pokemon-showdown [--battles 200] [--repeat 5] [--concurrent 1,10] [--json out.json]
+    python benchmarks/poke_env_speed.py --showdown ../pokemon-showdown [--battles 200] [--repeat 5] [--concurrent 1,10] [--json out.json]
 
 Both sides run the same two players, format and teams, one Python process, and take turns: server, engine, server, ...
 Dice and choices are random, so the battles are not the same ones; turns per second is given too. A server uses other
@@ -117,12 +117,13 @@ def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--showdown", type=Path, help="a built Pokémon Showdown checkout")
     p.add_argument("--format", default=FORMAT)
-    p.add_argument("--team", type=lambda f: Path(f).read_text(encoding="utf-8"), default=TEAM, help="a file with a team, for another --format")
+    p.add_argument("--team", type=Path, help="a file with a team, for another --format")
     p.add_argument("--battles", type=int, default=200)
     p.add_argument("--repeat", type=int, default=5)
     p.add_argument("--concurrent", default="1,10", help="values of max_concurrent_battles to try")
     p.add_argument("--json", type=Path)
     args = p.parse_args()
+    args.team = args.team.read_text(encoding="utf-8") if args.team else TEAM
     load = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
     rows, parts = [], {}
     with showdown_server(args.showdown) if args.showdown else contextlib.nullcontext() as address:

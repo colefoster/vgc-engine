@@ -1,4 +1,4 @@
-"""Start and stop a local Pokémon Showdown server for the scripts beside this file and benchmarks/poke_env.py."""
+"""Start and stop a local Pokémon Showdown server for the scripts beside this file and benchmarks/poke_env_speed.py."""
 
 import contextlib
 import os
