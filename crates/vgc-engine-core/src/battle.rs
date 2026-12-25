@@ -615,6 +615,13 @@ pub struct Battle {
     /// or switch-in, a Mega Evolution, the residual (data/items.ts ejectpack).
     #[serde(skip)]
     eject_pack_due: u8,
+    /// The boosts being applied come after the hit loop's Update, though the engine applies them in the hit.
+    #[serde(skip)]
+    pub(crate) rises_late: bool,
+    /// Those rises and the side that got them, until the move's AfterMove: a foe collects what a Berry of that
+    /// Update raised first (data/abilities.ts angershell onAfterMoveSecondary, data/items.ts mirrorherb).
+    #[serde(skip)]
+    late_rises: Option<(SideRef, [(u8, i8); 5])>,
     /// Bit `side * 2 + slot`: a downed Neutralizing Gas holder still in the slot
     /// whose End already ran.
     #[serde(default)]
@@ -1603,6 +1610,8 @@ impl Battle {
             spin_cleared: false,
             white_herb_move_defer: false,
             eject_pack_due: 0,
+            rises_late: false,
+            late_rises: None,
             gas_ended: 0,
             item_fresh: 0,
             #[cfg(feature = "ps-rng")]
@@ -4208,6 +4217,15 @@ impl Battle {
         if !deltas.iter().any(|&(_, d)| d > 0) {
             return;
         }
+        if self.rises_late {
+            self.collect_late_rises();
+            let mut late = [(0u8, 0i8); 5];
+            for (l, &d) in late.iter_mut().zip(deltas) {
+                *l = d;
+            }
+            self.late_rises = Some((boosted_side, late));
+            return;
+        }
         // Reacts to a FOE's boost: the holder is on `boosted_side.opposing()`.
         let opp = boosted_side.opposing();
         for slot in 0..self.format().active_count() {
@@ -4225,6 +4243,14 @@ impl Battle {
                     }
                 }
             }
+        }
+    }
+
+    fn collect_late_rises(&mut self) {
+        if let Some((side, rises)) = self.late_rises.take() {
+            let late = std::mem::take(&mut self.rises_late);
+            self.mirror_to_opportunist(side, 0, &rises);
+            self.rises_late = late;
         }
     }
 
@@ -8897,7 +8923,10 @@ impl Battle {
                 self.ps_active_ties(false, "shuffle");
                 self.ps_action_update_drawn = true;
             }
-            self.update_hp_berries();
+            // No Update of the action's follows a win (sim/battle.ts runAction).
+            if self.status_hit_loop_ran() || !(self.p1.is_defeated() || self.p2.is_defeated()) {
+                self.update_hp_berries();
+            }
         }
         self.mold_user = mold_user;
         self.multi_targeted_defenders = 0;
@@ -19634,8 +19663,11 @@ impl Battle {
         // window they come after every target's secondaries, not with the
         // spreadDamage rolls (data/mods/champions/scripts.ts hitStepMoveHitLoop).
         #[cfg(feature = "ps-rng")]
-        if let Some(p) = self.rng.ps_mut() {
-            p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+        {
+            let rank = self.ps_update_rank(tside, tslot);
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_ranked(crate::ps_rng::phase::LOOP_UPDATE, rank);
+            }
         }
         self.ps_damage_event((tside, tslot));
         if self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.current_hp > 0 && d.effective_item_id() == data::item_id::FOCUSBAND) {
@@ -26136,8 +26168,11 @@ impl Battle {
         }
         // The hit loop's Update, after every target of a spread move.
         #[cfg(feature = "ps-rng")]
-        if let Some(p) = self.rng.ps_mut() {
-            p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+        {
+            let rank = self.ps_update_rank(side, slot);
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_ranked(crate::ps_rng::phase::LOOP_UPDATE, rank);
+            }
         }
         #[cfg(feature = "ps-rng")]
         self.ps_try_add_volatile_ties((side, slot), (side, slot));
@@ -31077,6 +31112,18 @@ impl Battle {
         (order, k)
     }
 
+    /// The place of (`side`, `slot`) in eachEvent('Update')'s order, by the cached Speed. The hit draws target by
+    /// target, the hit loop's Update by Speed (sim/battle.ts eachEvent). Reads no generator: it may be lent out.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_update_rank(&self, side: SideRef, slot: u8) -> u8 {
+        let own = (self.ps_speed(side, slot as usize).unwrap_or(0), std::cmp::Reverse(side as u8 * 2 + slot));
+        [SideRef::P1, SideRef::P2]
+            .into_iter()
+            .flat_map(|s| (0..self.format().active_count().min(2)).map(move |sl| (s, sl)))
+            .filter(|&(s, sl)| self.ps_speed(s, sl).is_some_and(|v| (v, std::cmp::Reverse(s as u8 * 2 + sl as u8)) > own))
+            .count() as u8
+    }
+
     /// `down_is_gone`: the Update follows a faintMessages whose `|faint|` lines the
     /// residual window has not printed yet, so a source at 0 HP is already off the field.
     #[cold]
@@ -31170,6 +31217,17 @@ impl Battle {
             && self.run_move_target.is_some_and(|t| down(t.side, t.slot))
     }
 
+    /// The move under way is a status move that got through hitStepMoveHitLoop, which ends with an
+    /// eachEvent('Update') (sim/battle-actions.ts:1066).
+    fn status_hit_loop_ran(&self) -> bool {
+        let id = self.last_move_any;
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && self.ps_loop_hits == 0 {
+            return false;
+        }
+        id != u16::MAX && self.moves()[id as usize].category == 2
+    }
+
     /// The end of runMove: singleEvent and runEvent('AfterMove'), inside the move and so ahead of a Dancer's copy,
     /// the closing faintMessages and the action's Update (sim/battle-actions.ts:368 runMove).
     fn after_move_event(&mut self) {
@@ -31177,6 +31235,7 @@ impl Battle {
         if self.pending_yield.is_some() {
             return;
         }
+        self.collect_late_rises();
         let user = self.after_move_user.take();
         let unheard = self.after_move_unheard(user);
         self.white_herb_move_defer = false;
@@ -31196,6 +31255,11 @@ impl Battle {
             }
         }
         if self.boost_event_heard() {
+            // The hit loop's Update comes first. An attack ran it with its last hit; a status move's waits
+            // for the action's here, unless a handler of this event would see the difference.
+            if self.status_hit_loop_ran() {
+                self.update_hp_berries();
+            }
             #[cfg(feature = "ps-rng")]
             let ties = self.ps_move_used;
             #[cfg(not(feature = "ps-rng"))]

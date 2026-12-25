@@ -809,7 +809,7 @@ fn hp_berries_on_update(
             // The hit loop's Update, after every target of a spread move.
             #[cfg(feature = "ps-rng")]
             if let Some(p) = rng.ps_mut() {
-                p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
+                p.window_force_ranked(crate::ps_rng::phase::LOOP_UPDATE, battle.ps_update_rank(side, slot));
             }
             let chosen = cands[sample_index(rng, n)];
             #[cfg(feature = "ps-rng")]

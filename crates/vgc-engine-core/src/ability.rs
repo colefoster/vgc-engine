@@ -3036,6 +3036,7 @@ pub(crate) fn on_damaging_hit_parts(
                     battle.p_set_hit(255);
                     battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
                     // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
+                    battle.rises_late = true;
                     battle.apply_boosts_lent(
                     rng,
                     true,
@@ -3045,6 +3046,7 @@ pub(crate) fn on_damaging_hit_parts(
                         target_side,
                         target_slot,
                     );
+                    battle.rises_late = false;
                     battle.p_key_restore(saved);
                 }
             }
