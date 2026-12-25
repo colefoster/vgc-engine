@@ -1241,6 +1241,11 @@ pub struct Battle {
     /// within one move's resolution.
     #[serde(skip)]
     pub(crate) encore_queued_loc: Option<u8>,
+    /// `ps-rng` only: Relic Song changed this mon's forme; its new Speed counts from the
+    /// end of the hit loop on.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    ps_relic_speed: Option<(SideRef, u8)>,
     /// `ps-rng` only: the foe slot resolveAction picked this turn for a
     /// targetless `scripted` move (Counter, Mirror Coat, Metal Burst), PS's
     /// `targetLoc` for its later getTarget calls; 255 = none.
@@ -1719,6 +1724,8 @@ impl Battle {
             encore_queued_loc: None,
             #[cfg(feature = "ps-rng")]
             ps_scripted_pick: [[255; 2]; 2],
+            #[cfg(feature = "ps-rng")]
+            ps_relic_speed: None,
             #[cfg(feature = "ps-rng")]
             ps_drawn_aim: [[255; 2]; 2],
             #[cfg(feature = "ps-rng")]
@@ -6838,6 +6845,9 @@ self.trigger_emergency_exits();
         self.ps_apply_disguise_speed_due();
         self.ps_hit_loop_faint_ends();
         self.ps_loop_end_update(action.side, action.actor_slot);
+        if let Some((side, slot)) = self.ps_relic_speed.take() {
+            self.ps_reset_speed(side, slot as usize);
+        }
     }
 
     /// `ps-rng` only: Disguise's onUpdate busted a mon inside a windowed
@@ -16862,9 +16872,10 @@ self.trigger_emergency_exits();
             _ => return,
         };
         self.set_forme(side, slot, to, true);
+        // The hit loop's last Update, drawn after this, still sorts on the old Speed.
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() {
-            self.ps_reset_speed(side, slot as usize);
+        {
+            self.ps_relic_speed = Some((side, slot));
         }
         pmon!(self, "-formechange", side, slot, "|{}|[msg]", data::SPECIES[to as usize].name);
     }
