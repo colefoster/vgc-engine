@@ -27216,7 +27216,10 @@ impl Battle {
                 let t = target.expect("checked");
                 let now = self.status_effect_snapshot();
                 let (ts, tsl) = (t.side as usize, (t.slot as usize).min(1));
-                now.mons[ts][tsl].status != before.mons[ts][tsl].status
+                let (now, before) = (now.mons[ts][tsl], before.mons[ts][tsl]);
+                // A Berry that cured it at once doesn't undo it (data/items.ts lumberry onAfterSetStatus).
+                now.status != before.status
+                    || now.item != before.item && matches!(before.item, data::item_id::LUMBERRY | data::item_id::PECHABERRY)
             }
             // onHit's failed heal returns NOT_FAIL (data/moves.ts healpulse, morningsun).
             "healpulse" | "floralhealing" | "morningsun" | "moonlight" | "synthesis" | "shoreup" => true,
