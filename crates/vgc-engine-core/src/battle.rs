@@ -22146,6 +22146,10 @@ impl Battle {
             self.moves()[e.4 as usize].drain_num > 0
                 || self.side(e.0).active_mon(e.1 as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::WANDERINGSPIRIT)
         });
+        // And Seed Sower's terrain: a mon the hit took to 0 HP can't use its Grassy Seed (sim/pokemon.ts useItem).
+        let sower = self.dh_deferred.iter().flatten().any(|e| {
+            self.side(e.0).active_mon(e.1 as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::SEEDSOWER)
+        });
         for s in [SideRef::P1, SideRef::P2] {
             for sl in 0..self.format().active_count().min(2) as u8 {
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl)) == 0 {
@@ -22160,7 +22164,7 @@ impl Battle {
                 }
                 // A foe's Unnerve still on the field: Jaboca and Rowap Berry wait to see
                 // whether the hit takes it to 0 HP first.
-                if drains || m.effective_item_id() == data::item_id::ROCKYHELMET || crate::ability::unnerves(m.effective_ability_id()) {
+                if drains || sower && m.effective_item_id() == data::item_id::GRASSYSEED || m.effective_item_id() == data::item_id::ROCKYHELMET || crate::ability::unnerves(m.effective_ability_id()) {
                     min = 2;
                 }
             }
