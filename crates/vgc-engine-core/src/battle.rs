@@ -21330,7 +21330,12 @@ self.trigger_emergency_exits();
         };
         // Both lines name the thief's `[of]` before the swap's state changes.
         let lines = self.plog().then(|| {
-            let of = self.p_ident(source_side, source_slot);
+            // The hit loop's faintMessages have already taken a downed thief off the field.
+            let team = self.side(source_side).active[source_slot as usize];
+            let of = match self.side(source_side).active_mon(source_slot as usize) {
+                Some(s) if !s.is_alive() => format!("p{}: {}", source_side as u8 + 1, self.p_name(source_side, team)),
+                _ => self.p_ident(source_side, source_slot),
+            };
             let name = crate::battle_protocol::item_name(item);
             (of, name)
         });
@@ -21358,7 +21363,7 @@ self.trigger_emergency_exits();
         crate::item::try_consume_terrain_seed(self, tside, tslot);
         self.p_air_balloon(tside, tslot);
         if let Some((of, name)) = lines {
-            pmon!(self, "-enditem", source_side, source_slot, "|{name}|[silent]|[from] ability: Pickpocket|[of] {of}");
+            self.p_push(format!("|-enditem|{of}|{name}|[silent]|[from] ability: Pickpocket|[of] {of}"));
             pmon!(self, "-item", tside, tslot, "|{name}|[from] ability: Pickpocket|[of] {of}");
         }
     }
