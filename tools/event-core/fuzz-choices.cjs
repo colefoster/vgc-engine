@@ -24,7 +24,14 @@ function draws(seed) {
 	return n => createHash('sha256').update(`${seed}|${k++}`).digest().readUInt32LE(0) % n;
 }
 const pick = (rnd, list) => list[rnd(list.length)];
+/** What no client sends: pieces of choices, signs, big numbers and letters of several bytes, in any order. */
+function junk(rnd) {
+	const pieces = ['move', 'switch', 'team', 'pass', 'default', 'auto', 'shift', 'undo', 'testfight', 'mega', 'zmove', 'max', 'terastallize', ' ', ' ', ' ', '  ', '\t', '-', '+', '0', '1', '2', '6', '7', '99', '4294967297',
+		'0x2', '1e3', '1.5', '[', ']', '[]', '"', '\\', '|', '>', 'é', 'ß', 'İ', '😀', '\u00a0', '\u2028', '𝟙', '٣', 'NaN', 'undefined', '__proto__', 'constructor', 'recharge', 'struggle', 'fight'];
+	return Array.from({ length: 1 + rnd(7) }, () => pick(rnd, pieces)).join(rnd(2) ? '' : ' ');
+}
 function part(rnd, side) {
+	if (!rnd(6)) return junk(rnd);
 	const mon = side.pokemon.length ? pick(rnd, side.pokemon) : null;
 	const move = mon ? pick(rnd, mon.moveSlots).move : 'Tackle';
 	const n = () => pick(rnd, ['0', '1', '2', '3', '4', '5', '6', '7', '-1', '-2', '+1', '+2', '+3', '2x', 'x', '9']);
@@ -80,7 +87,7 @@ function play(writes, rnd) {
 }
 (async () => {
 	const games = [];
-	for (const set of ['gen1', 'gen2', ...[3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}`, `gen${g}-doubles`])]) {
+	for (const set of ['gen1', 'gen2', ...[3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}`, `gen${g}-doubles`]), 'champions-natdex']) {
 		const { header, scenarios } = load(set);
 		for (const x of scenarios) if (!only.length || only.includes(x.r)) games.push([`${x.r} ${x.t}`, writesOf(header, x)]);
 	}
