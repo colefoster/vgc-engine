@@ -512,7 +512,7 @@ pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
 /// A Starf Berry the next Update may eat, by its holder's HP alone.
 #[cfg(feature = "ps-rng")]
 pub(crate) fn starf_due(m: &crate::pokemon::Pokemon) -> bool {
-    m.item_id == data::item_id::STARFBERRY && m.is_alive() && hp_berry_due(m)
+    m.item_id == data::item_id::STARFBERRY && m.is_alive() && in_a_pinch(m)
 }
 
 /// An HP berry its holder would eat at the next Update, by its HP alone.
