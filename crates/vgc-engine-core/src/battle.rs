@@ -15680,6 +15680,14 @@ impl Battle {
             } else {
                 targets.iter().take(ti).fold(0u8, |m, &(s, sl)| m | 1 << (s as u8 * 2 + sl.min(1)))
             };
+            // Accuracy and damage are worked out for every target before any loses HP: an earlier
+            // one's Victory Star or Flower Gift still counts (sim/battle-actions.ts trySpreadMoveHit).
+            if self.spread_hit_before != 0 && !self.rng.is_ps() {
+                self.spread_downed = targets.iter().take(ti).fold(0u8, |m, &(s, sl)| {
+                    let down = self.side(s).active_mon(sl as usize).is_some_and(|t| t.current_hp == 0);
+                    m | (down as u8) << (s as u8 * 2 + sl.min(1))
+                });
+            }
             if darts_phase[ti] == 2 {
                 if !darts_pass[ti - 2] {
                     continue;
@@ -18140,6 +18148,9 @@ impl Battle {
             drag_target = ctx.drag_target;
         }
         self.spread_hit_before = 0;
+        if !self.rng.is_ps() {
+            self.spread_downed = 0;
+        }
         let unhit_due = std::mem::take(&mut self.unhit_due);
         if self.innards_late != [0; 4] {
             for (i, dealt) in std::mem::take(&mut self.innards_late).into_iter().enumerate().filter(|x| x.1 > 0) {
