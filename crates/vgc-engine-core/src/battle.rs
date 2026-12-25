@@ -2622,6 +2622,11 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             let early = std::mem::replace(&mut self.ps_weather_change_order, ([0; 4], 0));
+            // Cloud Nine's own event waits for its refresh (`ps_suppressor_change`).
+            if early.1 & 0x80 != 0 && self.ps_field_seen.is_some_and(|(w, _)| w == self.weather) {
+                self.ps_weather_change_order = early;
+            }
+            let early = (early.0, early.1 & 0x7f);
             if let Some((w, t)) = self.ps_field_seen {
                 if t == self.terrain && early.1 != 0 {
                     // `ps_ice_spinner_ties` has drawn it.
@@ -7167,6 +7172,16 @@ impl Battle {
         }
     }
 
+    /// [`Self::ps_weather_suppressor_ties`] whose event Forecast and the others answer next,
+    /// in the order drawn (`refresh_weather_formes`).
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_suppressor_change(&mut self, ability: u16) {
+        if self.rng.is_ps() && matches!(ability, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+            let (order, n) = self.ps_field_change_ties(false);
+            self.ps_weather_change_order = (order, n | 0x80);
+        }
+    }
+
     /// cureStatus / clearStatus end a sleeper's Nightmare silently, after the
     /// `-curestatus` line (sim/pokemon.ts cureStatus, clearStatus).
     pub(crate) fn nightmare_end_on_cure(&mut self, side: SideRef, slot: u8) {
@@ -10920,7 +10935,7 @@ impl Battle {
             // ...then setAbility runs the old ability's End
             // (data/mods/champions/scripts.ts formeChange -> sim/pokemon.ts
             // setAbility): a Cloud Nine Altaria's eachEvent('WeatherChange').
-            self.ps_weather_suppressor_ties(old_ability);
+            self.ps_suppressor_change(old_ability);
         }
         // Overwrite the base ability so it survives switching out and back;
         // clear any transient override (e.g. a prior Skill Swap) so the mega
@@ -11808,7 +11823,7 @@ impl Battle {
                 // singleEvent skips ignoringAbility for End (sim/battle.ts singleEvent).
                 #[cfg(feature = "ps-rng")]
                 if let Some(ab) = self.side(side).active_mon(actor_slot as usize).filter(|m| m.is_alive()).map(current_ability) {
-                    self.ps_weather_suppressor_ties(ab);
+                    self.ps_suppressor_change(ab);
                 }
                 // cloudnine onEnd's WeatherChange, with its abilityState.ending set
                 // (data/abilities.ts cloudnine, sim/field.ts suppressingWeather).
@@ -12430,6 +12445,7 @@ impl Battle {
         // (sim/battle.ts eachEvent; Trick Room reverses it).
         // Under ps-rng the field sync's WeatherChange sort, ties shuffled.
         let (rec, n) = std::mem::replace(&mut self.ps_weather_change_order, ([0; 4], 0));
+        let n = n & 0x7f;
         let answers = |m: &Pokemon| {
             m.species_id == data::species_id::EISCUENOICE
                 || m.ability_id == data::ability_id::PROTOSYNTHESIS
