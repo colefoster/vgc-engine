@@ -13259,7 +13259,9 @@ impl Battle {
         }
         #[cfg(feature = "ps-rng")]
         {
-            self.ps_move_used = true;
+            // A Focus Punch that lost its focus ends in beforeMoveCallback: no AfterMove
+            // (data/moves.ts focuspunch, sim/battle-actions.ts runMove).
+            self.ps_move_used = !(move_id == data::move_id::FOCUSPUNCH && attacker.lost_focus && attacker.counter_armed & 4 != 0);
         }
         // beakblast onAfterMove removes the charge (data/moves.ts:1143); only
         // the user's own move runs in between, so drop it now. An aborted
