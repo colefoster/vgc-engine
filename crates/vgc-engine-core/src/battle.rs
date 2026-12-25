@@ -15313,12 +15313,12 @@ self.trigger_emergency_exits();
                 continue;
             }
 
-            // hitStepTryImmunity: a move called by a Prankster-boosted status move inherits
-            // pranksterBoosted (sim/battle-actions.ts:478-479, :674-684).
+            // hitStepTryImmunity: a move called by a Prankster-boosted status move, or that
+            // Encore swapped in for one, inherits pranksterBoosted (sim/battle-actions.ts:478-479, :674-684).
             if damaging
-                && self.called_from != u16::MAX
+                && (self.called_from != u16::MAX || self.encore_swapped != u16::MAX)
                 && tside != actor_side
-                && attacker.effective_ability_id() == data::ability_id::PRANKSTER
+                && self.prankster_boosted(&attacker, m.category)
                 && {
                     let (t, n) = defender.effective_types();
                     t[..n as usize].contains(&15)
@@ -17059,6 +17059,8 @@ self.trigger_emergency_exits();
             pmon!(self, "-activate", ds, dsl, "|ability: Dancer");
             let (ts, tsl) = if first_target.0 != ds && side == ds { first_target } else { (side, slot) };
             let outer = std::mem::replace(&mut self.dancing, true);
+            // externalMove skips OverrideAction, and the first dance's own swap isn't the copy's.
+            self.encore_swapped = u16::MAX;
             // The copy's own hit loop (none if BeforeMove stops it); the
             // first dance's closing Updates already ran.
             #[cfg(feature = "ps-rng")]
@@ -18301,7 +18303,7 @@ self.trigger_emergency_exits();
             }
         }
         // Prankster + Dark-type immunity (gen 7+). PS data/abilities.ts:prankster.
-        let prankster_boosted = attacker.effective_ability_id() == data::ability_id::PRANKSTER;
+        let prankster_boosted = self.prankster_boosted(attacker, m.category);
         // A non-Ghost's Curse goes to its user (data/moves.ts curse nonGhostTarget).
         let opposing_targeting = is_targeting_move(m.target) && !self.curse_on_self(move_id, attacker);
         if prankster_boosted && opposing_targeting {
@@ -25014,6 +25016,14 @@ self.trigger_emergency_exits();
             })
     }
 
+    /// `move.pranksterBoosted`: set on the status move that was queued, and passed to the move
+    /// an Encore swaps in or that one calls (sim/battle-actions.ts runMove, useMoveInner).
+    fn prankster_boosted(&self, attacker: &Pokemon, category: u8) -> bool {
+        let from = if self.encore_swapped != u16::MAX { self.encore_swapped } else { self.called_from };
+        let category = if from != u16::MAX { self.moves()[from as usize].category } else { category };
+        category == 2 && attacker.effective_ability_id() == data::ability_id::PRANKSTER
+    }
+
     /// PS getTarget (sim/battle.ts): an adjacentAlly / any / normal move whose
     /// chosen location is the user's own has no target. Choices never name it;
     /// Ally Switch moving the user into the slot its move was aimed at does.
@@ -25682,7 +25692,7 @@ self.trigger_emergency_exits();
                 a.effective_ability_id() == data::ability_id::NOGUARD,
                 a.boosts[5] as i32,
                 matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze" | "myceliummight"),
-                a.effective_ability_id() == data::ability_id::PRANKSTER,
+                self.prankster_boosted(a, m.category),
             )
         });
         // psychicterrain onTryHit (data/moves.ts): a Prankster Cotton Spore.
