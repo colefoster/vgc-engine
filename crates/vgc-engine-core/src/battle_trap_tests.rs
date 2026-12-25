@@ -87,6 +87,27 @@ fn a_commanded_dondozo_cannot_switch_even_with_shed_shell() {
 }
 
 #[test]
+fn a_tatsugiri_that_faints_in_the_mouth_is_replaced() {
+    // PS faintMessages: clearVolatile ends `commanding` (sim/battle.ts), so the
+    // slot gets a switch request while its Dondozo stays in.
+    let p1 = r#"[{"species":"dondozo","level":50,"ability":"unaware","moves":["splash"]},
+        {"species":"tatsugiri","level":50,"ability":"commander","moves":["splash"]},
+        {"species":"blissey","level":50,"ability":"naturalcure","moves":["splash"]}]"#;
+    for phases in [false, true] {
+        let mut b = logged(Format::Doubles, p1, VICTIM, 1);
+        b.decision_phases = phases;
+        assert!(b.p1.team[1].commanding);
+        b.p1.team[1].current_hp = 1;
+        b.p1.team[1].status = Status::Burn;
+        b.sync_status_dot_bit(SideRef::P1, 1);
+        b.step(&[mv(0, 0, None)], &[mv(0, 0, None), mv(1, 0, None)]);
+        assert!(!b.p1.team[1].is_alive() && b.p1.team[0].is_alive());
+        assert_eq!(b.legal_choices(SideRef::P1, 1), [Choice::Switch { actor_slot: 1, team_index: 2 }], "phases {phases}");
+        assert!(b.p1.team[0].commanded, "Dondozo keeps its volatile");
+    }
+}
+
+#[test]
 fn mean_look_fails_on_a_ghost() {
     // Since Showdown 75b873fd9 Mean Look's onTryImmunity runs
     // runTrappingImmunity: a Ghost target is immune in hitStepTryImmunity,

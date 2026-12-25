@@ -2958,8 +2958,9 @@ impl Battle {
         if self.format().active_count() == 2 {
             for side in [SideRef::P1, SideRef::P2] {
                 for slot in 0..2usize {
-                    let release = self.side(side).active_mon(slot).is_some_and(|t| t.commanding)
-                        && !self.side(side).active_mon(1 - slot).is_some_and(|d| d.is_alive());
+                    // Its own faint ends it too (sim/battle.ts faintMessages, clearVolatile).
+                    let release = self.side(side).active_mon(slot).is_some_and(|t| t.commanding
+                        && (t.fainted || !self.side(side).active_mon(1 - slot).is_some_and(|d| d.is_alive())));
                     if release {
                         if let Some(t) = self.side_mut(side).active_mon_mut(slot) {
                             t.commanding = false;
