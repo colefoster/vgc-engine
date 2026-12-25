@@ -29168,6 +29168,9 @@ impl Battle {
         crate::item::on_switch_in(self, side, slot);
         self.defer_white_herb = defer;
         self.white_herb_any_switch_in();
+        // One the hazards felled: runAction's faintMessages follows the drags.
+        #[cfg(feature = "ps-rng")]
+        self.ps_newcomer_faint_end(side, slot);
         true
     }
 
