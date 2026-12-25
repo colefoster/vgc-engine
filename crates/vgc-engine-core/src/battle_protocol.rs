@@ -580,6 +580,9 @@ impl Battle {
     pub(crate) fn note_hurt(&mut self, side: SideRef, slot: u8) {
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.hurt_this_turn = m.current_hp > 0;
+            if m.current_hp == 0 {
+                self.note_down_as(side, slot, None);
+            }
         }
     }
 
@@ -625,6 +628,9 @@ impl Battle {
     /// Queue the mon in `slot` for `|faint|` if it is down and not queued.
     #[inline(always)]
     pub(crate) fn p_queue_faint_if_down(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp == 0) {
+            self.note_down_as(side, slot, None);
+        }
         if self.plog() {
             self.p_queue_faint_if_down_cold(side, slot);
         }
@@ -698,45 +704,15 @@ impl Battle {
         self.p_res_speed(side, slot)
     }
 
-    /// Whether `other`'s `|faint|` printed after `first`'s: it was still in the faint
-    /// queue, not `fainted`, when `first`'s End ran (sim/battle.ts faintMessages).
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn p_faints_after(&self, first: (SideRef, u8), other: (SideRef, u8)) -> bool {
-        let line = |(side, slot): (SideRef, u8)| {
-            let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
-            let tag = slot_tag(side, slot);
-            format!("|faint|{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx))
-        };
-        let (a, b) = (line(first), line(other));
-        let Some(l) = self.protocol.log() else { return false };
-        if self.p_faint_to_print(other.0, other.1) {
-            return true;
-        }
-        // Newest first: the window's lines, then the printed ones, back to the turn's start.
-        let win = l.window.as_deref().into_iter().flat_map(|w| {
-            w.entries.iter().rev().filter_map(|(_, e)| match e {
-                crate::protocol::WinEntry::Line(x) => Some(x.as_str()),
-                _ => None,
-            })
-        });
-        for x in win.chain(l.lines.iter().rev().map(String::as_str)) {
-            if x == b {
-                return true;
-            }
-            if x == a || x.starts_with("|turn|") {
-                return false;
-            }
-        }
-        false
-    }
-
     /// faintMessages runs `runEvent('Faint')` right after each `|faint|` line
     /// (sim/battle.ts:2555); the engine runs it once the batch of faints has
     /// printed. Move the lines written since `mark` up behind the mon's line.
     #[cold]
     #[inline(never)]
     pub(crate) fn p_faint_event_place(&mut self, mark: (usize, usize), side: SideRef, slot: u8) {
+        if self.protocol.log().is_none() {
+            return;
+        }
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
         let tag = slot_tag(side, slot);
         let who = format!("{}: {}", std::str::from_utf8(&tag).unwrap_or("p1a"), self.p_name(side, idx));
@@ -919,6 +895,9 @@ impl Battle {
                     if let Some(l) = self.protocol.log_mut() {
                         l.faint_rest = queue[at + 1..].to_vec();
                     }
+                    // For the lines only: without a log these don't run here, and the
+                    // battle must be the same.
+                    let mut before = self.clone();
                     self.last_gas_end(side, slot as u8);
                     if let Some(l) = self.protocol.log_mut() {
                         l.faint_rest.clear();
@@ -930,6 +909,13 @@ impl Battle {
                     }) {
                         self.sync_weather_terrain_cache();
                         self.refresh_weather_formes(false);
+                    }
+                    let ended = self.gas_ended & !before.gas_ended;
+                    std::mem::swap(&mut before.protocol, &mut self.protocol);
+                    before.ally_targets = self.ally_targets;
+                    *self = before;
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.gas_end_printed |= ended;
                     }
                 }
                 self.p_ability_end_lines(side, slot as u8, true);
@@ -1264,6 +1250,8 @@ impl Battle {
     pub(crate) fn p_loop_end(&mut self) {
         if self.plog() {
             self.p_loop_end_cold();
+        } else {
+            self.flush_fling_item();
         }
     }
 

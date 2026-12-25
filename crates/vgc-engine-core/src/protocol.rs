@@ -375,6 +375,8 @@ pub struct ProtocolLog {
     pub(crate) faint_chain: Vec<((u8, u8), (u8, u8), String)>,
     /// The mons whose `|faint|` is still to print in the running faintMessages.
     pub(crate) faint_rest: Vec<(u8, u8)>,
+    /// Neutralizing Gases whose End printed with the last faint, ahead of the sweep that runs it.
+    pub(crate) gas_end_printed: u8,
     /// Magic Room's setter, named again at its end.
     pub(crate) magic_room_source: String,
     /// That source as (side, team index), when this log saw the move.
@@ -673,6 +675,7 @@ impl ProtocolLog {
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),
             faint_rest: Vec::new(),
+            gas_end_printed: 0,
             magic_room_source: String::new(),
             magic_room_holder: None,
             status_ctx: None,

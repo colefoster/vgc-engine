@@ -709,7 +709,7 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
             let queued = |m: &crate::pokemon::Pokemon| {
                 faint && !m.is_alive() && current_ability(m) == data::ability_id::NEUTRALIZINGGAS
                     && m.transform_base.is_none() && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
-                    && battle.p_faints_after((side, slot), (s, sl))
+                    && battle.faints_after((side, slot), (s, sl))
             };
             if (s, sl) != (side, slot) && battle.side(s).active_mon(sl as usize).is_some_and(|m| neutralizing_gas_holder(m) || queued(m)) {
                 return 0;
@@ -735,7 +735,7 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
             for sl in 0..n {
                 if (s, sl) != (side, slot)
                     && battle.side(s).active_mon(sl as usize).is_some_and(|m| !m.is_alive())
-                    && battle.p_faints_after((side, slot), (s, sl))
+                    && battle.faints_after((side, slot), (s, sl))
                 {
                     queued |= bit(s, sl);
                 }

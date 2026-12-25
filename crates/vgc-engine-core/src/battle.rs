@@ -623,7 +623,7 @@ pub struct Battle {
     /// Bit `side * 2 + slot`: a downed Neutralizing Gas holder still in the slot
     /// whose End already ran.
     #[serde(default)]
-    gas_ended: u8,
+    pub(crate) gas_ended: u8,
     /// Bit `side * 2 + slot`: Harvest or Pickup gave the mon its Micle Berry, status Orb
     /// or Sticky Barb in this residual, whose handler list was made before.
     #[serde(skip)]
@@ -748,6 +748,19 @@ pub struct Battle {
     /// (`moveDidSomething`, sim/battle-actions.ts runMove).
     #[serde(skip)]
     status_did: bool,
+    /// Showdown's faint queue: when each active mon went down this turn, by `side * 2 + slot`;
+    /// 0 = not this turn. See [`Battle::note_down_as`]. Nothing here outlives a decision.
+    #[serde(skip)]
+    down_key: [u16; 4],
+    /// Raised by every action, copied dance and residual, for `down_key`.
+    #[serde(skip)]
+    down_epoch: u8,
+    /// Whose action runs, `side * 2 + slot + 1`; 0 = none.
+    #[serde(skip)]
+    acting: u8,
+    /// The mons the running [`Battle::faint_forme_cleanup`] handles, one bit each.
+    #[serde(skip)]
+    faint_batch: u8,
     /// The mons behind a fainting Neutralizing Gas in the faint queue, one bit each (`side * 2 + slot`).
     #[serde(skip)]
     pub(crate) faints_to_come: u8,
@@ -1597,6 +1610,10 @@ impl Battle {
             dance_lock: [0; 4],
             status_did: false,
             faints_to_come: 0,
+            down_key: [0; 4],
+            down_epoch: 0,
+            acting: 0,
+            faint_batch: 0,
             called_result: None,
             pending_disguise_bust: None,
             last_success_move: u16::MAX,
@@ -3062,6 +3079,73 @@ impl Battle {
         }
     }
 
+    /// A new action (or the residual, 0) for [`Self::note_down_as`].
+    #[inline(always)]
+    fn down_actor(&mut self, actor: u8) {
+        self.acting = actor;
+        self.down_epoch = self.down_epoch.wrapping_add(1).max(1);
+    }
+
+    /// Note a mon that just went to 0 HP, in the faint queue's order (sim/battle.ts faint,
+    /// sim/battle-actions.ts spreadMoveHit): a move's targets come before its user, whom the
+    /// engine may take down between two of them, and the user's ally before the foes. The
+    /// residual goes by time. `class` puts it elsewhere: 0 for a user that faints first, 15 for
+    /// one Destiny Bond takes.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn note_down_as(&mut self, side: SideRef, slot: u8, class: Option<u16>) {
+        let seat = side as usize * 2 + (slot as usize).min(1);
+        if self.down_key[seat] != 0 {
+            return;
+        }
+        let epoch = (self.down_epoch as u16) << 4;
+        let class = class.unwrap_or_else(|| match self.acting {
+            0 => 1 + self.down_key.iter().filter(|&&k| k & !15 == epoch).count() as u16,
+            a if a as usize == seat + 1 => 10,
+            a if (a - 1) / 2 == side as u8 => 1,
+            _ => 2 + slot as u16,
+        });
+        self.down_key[seat] = epoch | class;
+    }
+
+    /// The active mons at 0 HP whose End hasn't run, one bit each (`side * 2 + slot`).
+    fn faints_due(&self) -> u8 {
+        let mut due = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                if self.side(side).active_mon(slot).is_some_and(|m| !m.is_alive()) {
+                    due |= 1 << (side as usize * 2 + slot);
+                }
+            }
+        }
+        due & !self.gas_ended
+    }
+
+    /// Whether `other` is behind `first` in the faint queue: not `fainted` yet when `first`'s
+    /// End runs (sim/battle.ts faintMessages). The same with and without a log.
+    pub(crate) fn faints_after(&self, first: (SideRef, u8), other: (SideRef, u8)) -> bool {
+        let seat = |(s, sl): (SideRef, u8)| s as usize * 2 + (sl as usize).min(1);
+        let batch = if self.faint_batch != 0 { self.faint_batch } else { self.faints_due() };
+        // One that went down unnoted joins at the end, in slot order.
+        let key = |x| (self.down_key[seat(x)].wrapping_sub(1), seat(x));
+        batch & (1 << seat(other)) != 0 && key(other) > key(first)
+    }
+
+    /// Neutralizing Gas's End on its holder's faint. The lines may be out already (`p_faint_print`).
+    fn gas_end_on_faint(&mut self, side: SideRef, slot: u8) {
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        let printed = self.protocol.log_mut().is_some_and(|l| {
+            let was = l.gas_end_printed & bit != 0;
+            l.gas_end_printed &= !bit;
+            was
+        });
+        let log = if printed { std::mem::take(&mut self.protocol) } else { Default::default() };
+        crate::ability::neutralizing_gas_end(self, side, slot, true);
+        if printed {
+            self.protocol = log;
+        }
+    }
+
     /// Neutralizing Gas's onEnd for a holder whose faint ends the battle: before
     /// checkWin (sim/battle.ts faintMessages, data/abilities.ts neutralizinggas).
     #[cold]
@@ -3072,7 +3156,7 @@ impl Battle {
             && self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS)
         {
             self.gas_ended |= bit;
-            crate::ability::neutralizing_gas_end(self, side, slot, true);
+            self.gas_end_on_faint(side, slot);
         }
     }
 
@@ -3210,6 +3294,7 @@ impl Battle {
         if self.receiver_possible != Some(false) {
             self.faint_events();
         }
+        self.faint_batch = self.faints_due();
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
@@ -3223,7 +3308,7 @@ impl Battle {
                     if self.gas_ended & bit == 0 {
                         self.gas_ended |= bit;
                         if self.side(side).active_mon(slot as usize).is_some_and(|m| current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
-                            crate::ability::neutralizing_gas_end(self, side, slot, true);
+                            self.gas_end_on_faint(side, slot);
                         }
                     }
                     self.shields_down_leave_field(side, slot);
@@ -3313,6 +3398,7 @@ impl Battle {
                 self.side_mut(side).team[i].terastallized = false;
             }
         }
+        self.faint_batch = 0;
     }
 
     /// faintMessages' formeRegression (sim/battle.ts) for a Mega forme
@@ -8004,6 +8090,7 @@ self.trigger_emergency_exits();
         let ps = false;
         self.quick_frac = Some([[false; 2]; 2]);
         self.dance_lock = [0; 4];
+        (self.down_key, self.down_epoch, self.acting) = ([0; 4], 1, 0);
         self.grass_before_protean = None;
         self.mycelium_slow = 0;
         for side in [SideRef::P1, SideRef::P2] {
@@ -8530,6 +8617,7 @@ self.trigger_emergency_exits();
         pending_kind[s][slot] = 0;
         let last_move = self.last_move_any;
         self.status_did = false;
+        self.down_actor(s as u8 * 2 + slot as u8 + 1);
         // ko_split/segment collapse soundness: the per-hit hp_bucket
         // partition is computed against ONE HP snapshot, so it is only
         // joint-invariant when this defender is hit by a SINGLE move this
@@ -8837,6 +8925,7 @@ self.trigger_emergency_exits();
             // The residual action opens with `|` (sim/battle.ts:2812).
             plog!(self, "|");
             self.in_residual = true;
+            self.down_actor(0);
             self.item_fresh = 0;
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
@@ -10292,6 +10381,7 @@ self.trigger_emergency_exits();
         let seat = side as usize * 2 + (actor_slot as usize).min(1);
         self.eject_pack_due &= !(1 << seat);
         self.gas_ended &= !(1 << seat);
+        self.down_key[seat] = 0;
         // One its entry hazards took never announced: the mark isn't its replacement's.
         if let Some(l) = self.protocol.log_mut() {
             l.balloon_announced &= !(1 << seat);
@@ -11493,8 +11583,8 @@ self.trigger_emergency_exits();
                 None
             };
             if let Some(h) = held {
-                // (A log being kept asks even while that second pick isn't known yet.)
-                asked_again |= self.plog() || (0..n_deferred).any(|i| !consumed[i] && deferred[i].0 == h);
+                // (A battle asked decision by decision asks before that second pick is known.)
+                asked_again |= self.decision_phases || (0..n_deferred).any(|i| !consumed[i] && deferred[i].0 == h);
             }
             let held = held.filter(|_| asked_again);
             // runPursuitActivation's Update runs for both before the request, and so before
@@ -14660,10 +14750,8 @@ self.trigger_emergency_exits();
                 }
                 // The OHKO hit's `-damage`, then (after the loop's faints)
                 // `-ohko` (data/mods/champions/scripts.ts:570).
-                if self.plog() {
-                    self.p_tag(crate::protocol::step::DAMAGE, tside, tslot);
-                    self.p_damage(tside, tslot, "");
-                }
+                self.p_tag(crate::protocol::step::DAMAGE, tside, tslot);
+                self.p_damage(tside, tslot, "");
                 // illusion onDamagingHit (data/abilities.ts).
                 self.p_illusion_hit(tside, tslot);
                 // Printed at the hit loop's end (p_loop_end), after its faints.
@@ -17093,6 +17181,7 @@ self.trigger_emergency_exits();
             pmon!(self, "-activate", ds, dsl, "|ability: Dancer");
             let (ts, tsl) = if first_target.0 != ds && side == ds { first_target } else { (side, slot) };
             let outer = std::mem::replace(&mut self.dancing, true);
+            self.down_actor(ds as u8 * 2 + dsl.min(1) + 1);
             // externalMove skips OverrideAction, and the first dance's own swap isn't the copy's.
             self.encore_swapped = u16::MAX;
             // A copy BeforeMove stops clears the active move: battle.lastMove stays the one before
@@ -19945,7 +20034,7 @@ self.trigger_emergency_exits();
         if hit_sub {
             self.move_sub_absorbed = self.move_sub_absorbed.saturating_add(sub_absorbed);
         }
-        if disguised && self.plog() {
+        if disguised {
             // disguise onDamage returns 0: the `-damage` still prints.
             self.p_shield_forme_line(ctx.tside, ctx.tslot);
             self.p_damage(ctx.tside, ctx.tslot, "");
@@ -20484,6 +20573,7 @@ self.trigger_emergency_exits();
             a.current_hp = 0;
             a.fainted = true;
         }
+        self.note_down_as(side, slot, Some(0));
         let idx = self.side(side).active[slot as usize];
         if let Some(l) = self.protocol.log_mut() {
             if !l.faint_queue.contains(&(side as u8, idx)) {
@@ -21173,6 +21263,8 @@ self.trigger_emergency_exits();
             self.p_damage(side, slot, "|[from] Recoil");
         } else if self.plog() {
             self.p_damage(side, slot, &format!("|[from] {}", m.slug));
+        } else {
+            self.note_fx_damage(side, slot);
         }
     }
 
@@ -21292,6 +21384,8 @@ self.trigger_emergency_exits();
                 if self.plog() {
                     let of = self.p_ident(tside, tslot);
                     self.p_ooze_damage(actor_side, actor_slot, ooze_dmg, hp_before_drain, &format!("|[from] ability: Liquid Ooze|[of] {of}"));
+                } else {
+                    self.note_fx_damage(actor_side, actor_slot);
                 }
             } else if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 // Heal Block on the drainer vetoes only the heal — the
@@ -22823,6 +22917,7 @@ self.trigger_emergency_exits();
             a.current_hp = 0;
             a.fainted = true;
         }
+        self.note_down_as(side, slot, Some(0));
         self.p_queue_faint_if_down(side, slot);
         self.ps_note_hit_ko(side, slot);
     }
@@ -27945,6 +28040,8 @@ self.trigger_emergency_exits();
         // It faints in the hit loop's faintMessages, so the loop's closing
         // Update no longer sorts it (data/mods/champions/scripts.ts:550, :573).
         self.ps_note_hit_ko(attacker_side, attacker_slot);
+        self.note_down_as(target_side, target_slot, None);
+        self.note_down_as(attacker_side, attacker_slot, Some(15));
         // destinybond onFaint: the attacker faints after the holder's
         // `|faint|` (data/moves.ts destinybond condition).
         if self.plog() {
@@ -28703,7 +28800,6 @@ self.trigger_emergency_exits();
         // handlers up to the next faintMessages still run, and the log drops what
         // follows that one (`p_res_close`).
         if self.eot_decided() {
-            if !self.plog() { break 'res; }
             self.res_run_out = true;
         }
         // The terrain's handler (onFieldResidualOrder 27) ends it by duration
@@ -29511,18 +29607,23 @@ self.trigger_emergency_exits();
                 }
                 let chop = m.volatiles.has(V::ThroatChop);
                 let left = v.payload.saturating_sub(1);
+                if !m.is_alive() {
+                    // Only a log knows of a pending faint, so nothing but the line changes. With the
+                    // count over there is no onEnd line: removeVolatile does nothing at 0 HP
+                    // (sim/pokemon.ts).
+                    if left != 0 && !chop {
+                        self.p_res(28, 1, Some((side, slot)));
+                        pmon!(self, "-start", side, slot, "|Uproar|[upkeep]");
+                    }
+                    return;
+                }
                 if left == 0 || chop {
                     m.volatiles.remove(V::Uproar);
-                    let down = !m.is_alive();
                     m.lockin_turns = 0;
                     m.lockin_move_slot = 255;
                     m.release_borrowed_slot();
-                    // removeVolatile does nothing on a mon at 0 HP (sim/pokemon.ts):
-                    // no onEnd line.
-                    if !down {
-                        self.p_res(28, 1, Some((side, slot)));
-                        pmon!(self, "-end", side, slot, "|Uproar");
-                    }
+                    self.p_res(28, 1, Some((side, slot)));
+                    pmon!(self, "-end", side, slot, "|Uproar");
                 } else {
                     let _ = m.volatiles.add(crate::pokemon::Volatile { payload: left, ..v });
                     self.p_res(28, 1, Some((side, slot)));
@@ -30932,9 +31033,9 @@ self.trigger_emergency_exits();
             if self.plog() {
                 let left = self.side(side).active_mon(slot as usize).map_or(0, |m| m.perish_turns());
                 pmon!(self, "-start", side, slot, "|perish{}", if fainted { 0 } else { left });
-                // onEnd's target.faint() queues it under this handler.
-                self.p_queue_faint_if_down(side, slot);
             }
+            // onEnd's target.faint() queues it under this handler.
+            self.p_queue_faint_if_down(side, slot);
             // A count that ended only queues the faint (sim/battle.ts:515-521,
             // `continue`). The next holder's onResidual is followed by
             // faintMessages, and a battle that ends there leaves the slower

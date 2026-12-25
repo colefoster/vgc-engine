@@ -1,0 +1,89 @@
+//! A battle that keeps a protocol log and one that doesn't are the same battle: the whole
+//! serialized state is compared after every step of random games, half of them with abilities
+//! whose starts and ends depend on the order mons faint in.
+
+use serde_json::Value;
+use vgc_engine_core::{
+    battle::{Battle, BattleConfig, StepResult},
+    data::ability_id as A,
+    protocol::{ProtocolOptions, ProtocolView},
+    Choice, Format, Rng, SideRef,
+};
+use vgc_engine_golden::fuzz::{self, LearnsetCache};
+
+const FAINT_ABILITIES: [u16; 12] = [
+    A::NEUTRALIZINGGAS, A::NEUTRALIZINGGAS, A::NEUTRALIZINGGAS, A::INTIMIDATE, A::SUPREMEOVERLORD, A::SLOWSTART,
+    A::SOULHEART, A::RECEIVER, A::INTREPIDSWORD, A::CLOUDNINE, A::TRACE, A::DROUGHT,
+];
+
+/// 400 games, or as many as `LOG_GAMES` says.
+fn count() -> u64 {
+    std::env::var("LOG_GAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(400)
+}
+
+/// Where two states differ.
+fn paths(x: &Value, y: &Value, at: String, out: &mut Vec<String>) {
+    match (x, y) {
+        (Value::Object(a), Value::Object(b)) => a.iter().for_each(|(k, v)| paths(v, b.get(k).unwrap_or(&Value::Null), format!("{at}.{k}"), out)),
+        (Value::Array(a), Value::Array(b)) if a.len() == b.len() => a.iter().zip(b).enumerate().for_each(|(i, (v, w))| paths(v, w, format!("{at}[{i}]"), out)),
+        _ if x != y => out.push(format!("{at} {x} with a log {y}")),
+        _ => {}
+    }
+}
+
+fn games(n: u64, seed_of: impl Fn(u64) -> Rng) {
+    let mut cache = LearnsetCache::new();
+    let mut differ = Vec::new();
+    for i in 0..n {
+        let seed = 77_000 + i;
+        let format = if i % 4 == 3 { Format::Singles } else { Format::Doubles };
+        let champions = i % 5 == 4;
+        let id = if champions { "gen9championsvgc2026regmd" } else { "gen9doublescustomgame" };
+        let (_, mut a) = fuzz::random_team(seed * 2, champions, &mut cache);
+        let (_, mut b) = fuzz::random_team(seed * 2 + 1, champions, &mut cache);
+        let mut picker = Rng::new(seed ^ 0xA5A5);
+        if i % 2 == 0 {
+            for m in a.iter_mut().chain(b.iter_mut()) {
+                m.ability_id = FAINT_ABILITIES[picker.range(12) as usize];
+                m.sync_ability();
+            }
+        }
+        let cfg = BattleConfig { format, seed };
+        let mut plain = Battle::with_rng(cfg.clone(), seed_of(seed), a.clone(), b.clone());
+        plain.set_format_id(id);
+        let opts = ProtocolOptions { timestamp: Some(0), ..ProtocolOptions::default() };
+        let mut logged = Battle::with_protocol(cfg, seed_of(seed), a, b, &opts, id, None);
+        let active = format.active_count();
+        let (mut p1, mut p2): (Vec<Choice>, Vec<Choice>) = (Vec::new(), Vec::new());
+        for step in 0..1000 {
+            let (x, y) = (serde_json::to_value(&plain).unwrap(), serde_json::to_value(&logged).unwrap());
+            if x != y {
+                let mut at = Vec::new();
+                paths(&x, &y, String::new(), &mut at);
+                let log = logged.protocol_view(ProtocolView::Omniscient).unwrap_or_default();
+                let turn = log.iter().rposition(|l| l.starts_with("|move|")).map_or(0, |k| k.saturating_sub(12));
+                differ.push(format!("game {i} before step {step}: {}\n    {}", at.join(", "), log[turn..].join("\n    ")));
+                break;
+            }
+            if plain.winner().is_some() {
+                break;
+            }
+            fuzz::pick_side_choices(&plain, SideRef::P1, active, &mut picker, &mut p1);
+            fuzz::pick_side_choices(&plain, SideRef::P2, active, &mut picker, &mut p2);
+            let (r, l) = (plain.step(&p1, &p2), logged.step(&p1, &p2));
+            assert_eq!(matches!(r, StepResult::Continue), matches!(l, StepResult::Continue), "game {i} step {step}");
+        }
+    }
+    assert!(differ.is_empty(), "{} of {n} games differ:\n{}", differ.len(), differ.join("\n"));
+}
+
+#[test]
+fn a_log_changes_nothing() {
+    games(count(), Rng::new);
+}
+
+#[cfg(feature = "ps-rng")]
+#[test]
+fn a_log_changes_nothing_under_showdowns_dice() {
+    games(count(), |s| Rng::ps_gen5([s as u16, 2, 3, 4]));
+}
