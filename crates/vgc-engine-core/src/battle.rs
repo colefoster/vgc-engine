@@ -3242,6 +3242,11 @@ impl Battle {
                 if let Some(l) = self.protocol.log_mut() {
                     l.past_end = past_end;
                 }
+                // Its ability's End comes before the next one's Faint event: with the gas gone a
+                // Power of Alchemy copies the partner behind it (sim/battle.ts faintMessages).
+                if self.faints_to_come != 0 {
+                    self.last_gas_end(side, slot as u8);
+                }
                 self.faints_to_come = 0;
             }
         }
