@@ -40,7 +40,10 @@ def slot_code(choice):
 
 
 def joint_code(joint):
-    """Slot 0's code * 40 + slot 1's. A third or fourth entry is who comes in after a U-turn: not part of the code."""
+    """Slot 0's code * 40 + slot 1's. 
+
+    A third or fourth entry is who comes in after a U-turn. It isn't part of the code, so the first legal one comes in.
+    """
     return slot_code(joint[0]) * PER_SLOT + slot_code(joint[1])
 
 

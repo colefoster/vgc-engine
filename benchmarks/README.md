@@ -3,19 +3,23 @@
 `compare.py` measures it on your machine. This page states no numbers, because they depend on the machine and the teams.
 
 ```sh
+git clone https://github.com/colefoster/vgc-engine
 git clone https://github.com/smogon/pokemon-showdown
+git -C pokemon-showdown checkout fffbaec21d70695badea6bdf6b6c2d2747c56954
 npm --prefix pokemon-showdown install
 node pokemon-showdown/build
-python benchmarks/compare.py --showdown pokemon-showdown --rust
+python vgc-engine/benchmarks/compare.py --showdown pokemon-showdown
 ```
 
-You need `vgc_engine` installed, Node 22 or newer for Showdown, and Rust for `--rust`. Close other programs first. The script warns when the machine is busy.
+You need [`vgc_engine` installed](../docs/python.md#install) and Node 22 or newer. Close other programs first. The script warns when the machine is busy.
+
+The commit is the Showdown version this engine follows. A newer Showdown may play some battles differently.
 
 ## What it does
 
 1. It plays 200 random Champions doubles games between two fixed teams and keeps each game's input: seed, teams and every choice.
 2. Both engines replay that input on one thread, five times. Showdown first gets an untimed pass, so that its code is compiled.
-3. It compares every line and request both engines printed, apart from the clock. The games are the same battles only if all of them match, and the script says how many do. If some differ, check out the Showdown commit that the README's Status section names.
+3. It compares every line and request both engines printed, apart from the clock. If any game differs, the script says so, gives no ratio and fails.
 
 ## What the rows mean
 
@@ -25,11 +29,10 @@ You need `vgc_engine` installed, Node 22 or newer for Showdown, and Rust for `--
 | Showdown, `BattleStream` | The same work, so compare these two |
 | Showdown, `Battle` object | Showdown as a library, its messages thrown away. It still writes its log |
 | vgc-engine, `step_move` from Python | Random battles with the same teams, no log and no requests: what search and self-play use |
-| vgc-engine, `step` from Rust | The same kind of battle from Rust, with two other teams and standard Gen 9 rules |
 
-The last two rows do less work and play other battles. They tell you what your program could reach, not how much faster the engine is at the same job.
+The last row does less work and plays other battles, so don't divide Showdown's time by it. The Rust core alone is faster still; `cargo run --release -p vgc-engine-golden --example perf_bench` times it.
 
-All rows are the Gen 9 and Champions core.
+All vgc-engine rows are the Gen 9 and Champions core.
 
 ## Engines it leaves out
 

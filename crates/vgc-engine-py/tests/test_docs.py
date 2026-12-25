@@ -18,6 +18,7 @@ import vgc_engine
 
 ROOT = Path(__file__).resolve().parents[3]
 PAGES = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md", "benchmarks/README.md", "examples/README.md"]
+WITH_PYTHON = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md"]
 EXAMPLES = sorted(p.name for p in (ROOT / "examples").glob("*.py") if p.name != "teams.py")
 
 
@@ -27,10 +28,12 @@ def blocks(page, language):
     return [(text.count("\n", 0, m.start(1)) + 1, m[1]) for m in re.finditer(rf"^```{language}\n(.*?)^```$", text, re.M | re.S)]
 
 
-@pytest.mark.parametrize("page", PAGES)
+@pytest.mark.parametrize("page", WITH_PYTHON)
 def test_python_blocks_run(page):
     names = {"__name__": "docs"}
-    for line, code in blocks(page, "python"):
+    found = blocks(page, "python")
+    assert found
+    for line, code in found:
         exec(compile("\n" * (line - 1) + code, str(ROOT / page), "exec"), names)
 
 
@@ -69,7 +72,44 @@ def test_reference_names_everything_public():
     names = {n for n in dir(vgc_engine) if not n.startswith("_") and n != "vgc_engine"}
     for cls in (vgc_engine.Battle, vgc_engine.BattleStream, vgc_engine.PlayerStreams, vgc_engine.PlayerStream):
         names |= {n for n in vars(cls) if not n.startswith("_")}
-    assert sorted(n for n in names if not re.search(rf"\b{n}\b", reference)) == []
+    code = set(re.findall(r"\w+", " ".join(re.findall(r"`([^`\n]+)`", reference))))
+    assert sorted(names - code) == []
+
+
+def test_benchmark_names_the_showdown_commit_the_engine_follows():
+    pin = re.search(r"checkout ([0-9a-f]{40})\n", (ROOT / "benchmarks/README.md").read_text(encoding="utf-8"))[1]
+    assert pin in (ROOT / "README.md").read_text(encoding="utf-8")
+
+
+def test_benchmark_plays_possible_turns():
+    """Its random picks also pass step_move's strict check."""
+    import random
+    import runpy
+
+    compare = runpy.run_path(str(ROOT / "benchmarks/compare.py"))
+    for seed in range(30):
+        choose = random.Random(seed).choice
+        battle = vgc_engine.Battle.from_teams(compare["SUN"], compare["SAND"], format=compare["FORMAT"], seed=seed)
+        for _ in range(8):
+            for side in (0, 1):
+                picks = compare["pick"](battle, side, choose)
+                targets = [c[2] for c in picks if c[0] == "switch"]
+                assert len(targets) == len(set(targets))
+            if battle.step_move(compare["pick"](battle, 0, choose), compare["pick"](battle, 1, choose)) != "continue":
+                break
+            assert all(len({battle.active_species(s, 0), battle.active_species(s, 1)}) == 2 for s in (0, 1))
+
+
+def test_example_teams_are_legal():
+    """All but their size: they are the four you bring, of six."""
+    import json
+    import runpy
+
+    teams = runpy.run_path(str(ROOT / "examples/teams.py"))
+    for team in (teams["SUN"], teams["SAND"]):
+        text = "\n\n".join(f"{m['species']} @ {m['item']}\nAbility: {m['ability']}\n{m['nature']} Nature\n"
+                           + "\n".join("- " + move for move in m["moves"]) for m in json.loads(team))
+        assert [p for p in vgc_engine.parse_and_verify(text, format="regmd") if "allows 6" not in p] == []
 
 
 @pytest.mark.parametrize("name", EXAMPLES)

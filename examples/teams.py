@@ -16,7 +16,7 @@ SUN = json.dumps([
     _set("Charizard", "Blaze", "Charizardite Y", "Timid", ["Heat Wave", "Solar Beam", "Air Slash", "Protect"], spa=252, spe=252),
     _set("Whimsicott", "Prankster", "Focus Sash", "Timid", ["Tailwind", "Moonblast", "Encore", "Protect"], spa=252, spe=252),
     _set("Garchomp", "Rough Skin", "Life Orb", "Jolly", ["Earthquake", "Dragon Claw", "Rock Slide", "Protect"], atk=252, spe=252),
-    _set("Incineroar", "Intimidate", "Sitrus Berry", "Careful", ["Fake Out", "Flare Blitz", "Parting Shot", "Knock Off"], hp=252, spd=252),
+    _set("Incineroar", "Intimidate", "Sitrus Berry", "Careful", ["Fake Out", "Flare Blitz", "Parting Shot", "Darkest Lariat"], hp=252, spd=252),
 ])
 SAND = json.dumps([
     _set("Tyranitar", "Sand Stream", "Leftovers", "Adamant", ["Rock Slide", "Crunch", "Low Kick", "Protect"], hp=252, atk=252),

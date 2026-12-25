@@ -89,3 +89,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Pokémon and all Pokémon names are trademarks and © of Nintendo, Creatures Inc.,
 GAME FREAK inc. and The Pokémon Company. This project is unofficial and is not
 affiliated with or endorsed by them.
+
+-------------------------------------------------------------------------------
+Usage statistics
+crates/vgc-engine-replay compiles in trimmed usage statistics from Smogon
+(https://www.smogon.com/stats/, no licence stated) and shares of revealed moves
+and items from Bring Four (https://bringfour.com), both in data/smogon-stats.
+They are aggregate numbers. See ATTRIBUTION.md.

@@ -2,5 +2,3 @@
 [env]
 # The @pkmn/dex tables that crates/vgc-engine-data/build.rs reads (data/dex/README.md).
 VGC_DEX_DIR = { value = "data/dex", relative = true }
-# The pinned PyO3 knows Python up to 3.13. Newer ones work through the stable ABI.
-PYO3_USE_ABI3_FORWARD_COMPATIBILITY = "1"

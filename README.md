@@ -9,6 +9,8 @@ A fast Pokémon battle simulator for bots, search and reinforcement learning, wr
 You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). Nothing is on PyPI yet, so this builds from source, which takes a minute or two.
 
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
 ```
 
@@ -31,7 +33,7 @@ while result == "continue":
 print(result, "after", battle.turn, "turns")
 ```
 
-Then measure it against Pokémon Showdown on your machine with [`benchmarks/compare.py`](benchmarks/README.md).
+To measure it against Pokémon Showdown on your machine, see [`benchmarks/`](benchmarks/README.md).
 
 ## What you can do with it
 

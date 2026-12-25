@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --no-index --find-links dist vgc-engine
-          python -m pip install pytest numpy
+          python -m pip install pytest
           python -c "import vgc_engine; print(vgc_engine.__file__, vgc_engine.__version__, vgc_engine.__commit__)"
           python -m pytest -q crates/vgc-engine-py/tests/test_docs.py crates/vgc-engine-py/tests/test_stubs.py crates/vgc-engine-py/tests/test_version.py
 

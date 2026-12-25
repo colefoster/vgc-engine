@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare vgc-engine's speed with Pokémon Showdown's on the same battles. Method and limits: benchmarks/README.md.
 
-    python benchmarks/compare.py --showdown ../pokemon-showdown [--rust] [--games 200] [--repeat 5] [--json out.json]
+    python benchmarks/compare.py --showdown ../pokemon-showdown [--games 200] [--repeat 5] [--json out.json]
 
 The games are played once, untimed, with random choices, and their input is kept. Then each engine replays the same
 input on one thread. A checksum of every line each side prints shows whether the battles really were the same.
@@ -119,6 +119,15 @@ def time_replays(games):
     return time.perf_counter() - start
 
 
+def pick(battle, side, choose):
+    """A random action for each slot. The second slot can't switch to the Pokémon the first one calls in."""
+    first = choose(battle.legal_choices(side, 0))
+    second = battle.legal_choices(side, 1)
+    if first[0] == "switch":
+        second = [c for c in second if c[0] != "switch" or c[2] != first[2]]
+    return [first, choose(second or [("pass", 1, 0, -1, -1)])]
+
+
 def time_own_api(seeds):
     """Random battles through Battle.step_move, with no log: (seconds, turns). The engine sends replacements in."""
     turns = 0
@@ -128,18 +137,9 @@ def time_own_api(seeds):
         battle = vgc_engine.Battle.from_teams(SUN, SAND, format=FORMAT, seed=seed)
         result = "continue"
         while result == "continue":
-            result = battle.step_move([choose(battle.legal_choices(0, 0)), choose(battle.legal_choices(0, 1))],
-                                      [choose(battle.legal_choices(1, 0)), choose(battle.legal_choices(1, 1))])
+            result = battle.step_move(pick(battle, 0, choose), pick(battle, 1, choose))
         turns += battle.turn
     return time.perf_counter() - start, turns
-
-
-def rust_core(battles):
-    """One run of perf_bench, the Rust benchmark: (seconds, turns). It plays two teams of its own at random, no log."""
-    out = subprocess.run(["cargo", "run", "--release", "-q", "-p", "vgc-engine-golden", "--example", "perf_bench", "--",
-                          "--battles", str(battles), "--json"], cwd=ROOT, stdout=subprocess.PIPE, check=True, text=True).stdout
-    r = json.loads(out.split("VGCBENCH_JSON ", 1)[1])
-    return r["elapsed_s"], r["total_steps"]
 
 
 def showdown(path, games, repeat):
@@ -154,7 +154,6 @@ def showdown(path, games, repeat):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--showdown", type=Path, help="a built Pokémon Showdown checkout; without it only vgc-engine is timed")
-    p.add_argument("--rust", action="store_true", help="also build and time the Rust core on its own (needs cargo)")
     p.add_argument("--games", type=int, default=200)
     p.add_argument("--repeat", type=int, default=5, help="timed passes over the games; the median counts")
     p.add_argument("--json", type=Path, help="also write the result here")
@@ -180,9 +179,6 @@ def main():
         row("Showdown, Battle object", ps["battle_seconds"], turns)
     own = [time_own_api(range(args.games)) for _ in range(args.repeat)]
     row("vgc-engine, step_move from Python *", [s for s, _ in own], own[0][1])
-    if args.rust:
-        rust = [rust_core(10 * args.games) for _ in range(args.repeat)]
-        row("vgc-engine, step from Rust *", [s for s, _ in rust], rust[0][1])
 
     result = {
         "vgc_engine": vgc_engine.__version__, "commit": vgc_engine.__commit__, "showdown_commit": commit,
@@ -195,16 +191,17 @@ def main():
     for r in rows:
         print(f"{r['name']:38}{r['us_per_turn']:12.1f}{r['fastest']:10.1f}{r['slowest']:10.1f}")
     if args.showdown:
-        ratio = rows[1]["us_per_turn"] / rows[0]["us_per_turn"]
-        print(f"\nSame battles, same output, BattleStream against BattleStream: {ratio:.0f} times Showdown's speed.")
-        print(f"{identical} of {args.games} games printed the same lines on both engines.")
-        if identical != args.games:
-            print("The engines disagree on the rest: is the checkout at the Showdown commit README.md names?")
+        print(f"\n{identical} of {args.games} games printed the same lines on both engines.")
+        if identical == args.games:
+            ratio = rows[1]["us_per_turn"] / rows[0]["us_per_turn"]
+            print(f"BattleStream against BattleStream: {ratio:.1f} times Showdown's speed.")
     print("* Random battles of its own, with no log and no requests: less work than the rows above.")
     if hasattr(os, "getloadavg") and os.getloadavg()[0] > 2:
         print(f"Load average {os.getloadavg()[0]:.1f}: other programs were running, so do not quote these times.")
     if args.json:
         args.json.write_text(json.dumps(result, indent=1) + "\n")
+    if args.showdown and identical != args.games:
+        sys.exit("The battles differ, so the times don't compare. Is Showdown at the commit benchmarks/README.md names?")
 
 
 if __name__ == "__main__":

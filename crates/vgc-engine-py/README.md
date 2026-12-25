@@ -25,4 +25,4 @@ print(result, battle.turn)
 
 Version 0.x: the API may change between minor versions.
 
-MIT or Apache-2.0. Contains data from Pokémon Showdown and `@pkmn/dex` (MIT); see `NOTICE`. Pokémon is a trademark of Nintendo, Creatures and GAME FREAK. This is an independent project.
+MIT or Apache-2.0. Contains data from Pokémon Showdown and `@pkmn/dex` (MIT), and usage statistics from Smogon and Bring Four; see `NOTICE`. Pokémon is a trademark of Nintendo, Creatures and GAME FREAK. This is an independent project.

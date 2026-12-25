@@ -22,6 +22,8 @@ Every Python block on this page runs in order in [`test_docs.py`](../crates/vgc-
 You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). The build takes a minute or two.
 
 ```sh
+python3 -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
 ```
 
@@ -79,7 +81,7 @@ battle.step_move(joint[0], [("move", 0, 0, -1, -1), ("move", 1, 0, 0, 1)])
 ```
 
 - `joint_actions` leaves out pairs that can't go together, such as two switches to one Pokémon. For a U-turn it lists one action for each Pokémon that could come in.
-- `step_move` raises `ValueError`, and changes nothing, when a list can't be a turn. It doesn't check that a move is legal. `strict=True` does.
+- `step_move` raises `ValueError`, and changes nothing, for a list that makes no sense, such as two actions for one slot. It doesn't check that the actions are legal, alone or together. `strict=True` does.
 - `battle.ally_targets = True` also offers your own partner as a target of ordinary moves.
 
 ## Teams
@@ -93,9 +95,10 @@ battle.step_move(joint[0], [("move", 0, 0, -1, -1), ("move", 1, 0, 0, 1)])
 | `ability`, `item` | none |
 | `nature` | Serious |
 | `level` | 50 |
-| `evs`, `ivs` | 0 and 31 for each of `hp atk def spa spd spe` |
+| `evs` | 0 for each of `hp atk def spa spd spe` |
+| `ivs` | 31 for each. **If you give any, give all six:** the rest become 0 |
 | `teratype` | the first type |
-| `gender` | `"M"`, `"F"` or `"N"`; as the species has it, or random |
+| `gender` | as the species has it. Where it can be either, `"M"`, or random with `ps_seed`. Give `"M"`, `"F"` or `"N"` to choose |
 | `happiness` | 255 |
 
 Three things to know:
@@ -117,7 +120,7 @@ print(problems)   # one text for each problem; [] for a legal team
 | `gen9vgc2025regi`, `gen9ou`, `gen9doublescustomgame` and other `gen9...` ids | Standard Gen 9, with Terastallization |
 | `doubles`, `singles` | Champions rules. Prefer an id |
 
-`vgc_engine.unimplemented_moves(format)` lists moves that do nothing in custom games of a format. How closely each format follows Pokémon Showdown is measured in [the accuracy table](accuracy/ALL-GENS.md).
+`vgc_engine.unimplemented_moves(format)` lists moves that do nothing in custom games of a format. How closely each format follows Pokémon Showdown is measured in [the accuracy table](accuracy/ALL-GENS.md). It differs a lot between formats, so look yours up.
 
 ## Copy, save and set up positions
 
@@ -129,6 +132,8 @@ text = battle.to_json()           # the whole state, readable; Battle.from_json(
 ```
 
 For search, give every rollout its own seed. Two plain clones that play the same choices reach the same result.
+
+A copy of a [Showdown session](#play-as-showdown-does) is a plain battle: `request` and `choose` don't work on it.
 
 `position_from_board` builds a battle from a description:
 
@@ -155,7 +160,7 @@ print(mon["species"], mon["hp"], mon["max_hp"], mon["boosts"]["atk"], mon["moves
 position.active_species(1, 0), position.active_hp(1, 0)
 ```
 
-`observe()` shows everything, the opponent's hidden sets included. For what one player would see, use a Showdown session and `observe("p1")`. The keys are listed in `help(vgc_engine.Battle.observe)`.
+`observe()` shows both sides, the opponent's moves, item and exact HP included. For Pokémon on the bench it gives only species, HP and status, and it never gives EVs, natures or an unused Tera type; `to_json()` has those. For what one player would see, use a Showdown session and `observe("p1")`. The keys are listed in `help(vgc_engine.Battle.observe)`.
 
 With `protocol="ps"`, `from_teams` keeps Showdown's battle log for `protocol_log(view)`.
 
@@ -192,17 +197,17 @@ More in [protocol.md](protocol.md).
 ## Damage
 
 ```python
-r = vgc_engine.calc("Garchomp @ Life Orb / Jolly / 252 Atk", "Incineroar / 252 HP / 80%", "Earthquake", spread=True)
+r = vgc_engine.calc("Garchomp @ Life Orb / Jolly / 252 Atk", "Incineroar / 252 HP", "Earthquake", spread=True)
 r["min"], r["max"], r["defender_max_hp"], r["rolls"]   # 16 rolls
 r["multi_hit"]["label"]                                # such as "guaranteed 2HKO"
 r["crit"]["max"]
 ```
 
-A set is `Species @ Item / Nature / 252 Atk / 80%`; only the species is required, and the last part is its current HP. Without `format`, Champions move data applies.
+A set is `Species @ Item / Nature / 252 Atk`; only the species is required. The defender is at full HP. Without `format`, Champions move data applies.
 
 ## Solve an endgame
 
-The solvers find the best mixed strategy for both sides when both choose at once. They enumerate chance instead of sampling it.
+The solvers find the best mixed strategy for both sides when both choose at once. They go through the outcomes of chance instead of sampling them.
 
 ```python
 solved = vgc_engine.solve_endgame_anytime(position, time_budget_ms=500)
@@ -220,18 +225,18 @@ solved["depth_completed"], solved["truncated"]
 | `solve_endgame` | One turn ahead, with your own Python value function |
 | `solve_safe_ko` | An action that takes a knockout without losing a Pokémon |
 
-An answer is exact only when `provenance` is `"exact"` or `"terminal"`. `help()` on each function lists its result.
+`provenance` is `"exact"` or `"terminal"` when the search reached the end of the game on every line. Even then the value is close, not exact to the last digit: damage rolls and HP are grouped to keep the tree small. `solve_endgame_exact(..., exact_hp=True)` groups less and takes longer. `help()` on each function lists its result.
 
 ## Make it fast
 
-- `step_move`, `clone` and `legal_choices` are cheap. `joint_actions` and `observe` build large Python objects and can take longer than the turn itself. For random rollouts, pick from `legal_choices` for each slot.
+- `step_move`, `clone` and `legal_choices` are cheap. `joint_actions` and `observe` build large Python objects and can take longer than the turn itself. For fast random rollouts, pick from `legal_choices` for each slot, and keep both slots from switching to the same Pokémon, as `time_own_api` in [`compare.py`](../benchmarks/compare.py) does.
 - Leave `protocol` and `ps_session` off unless you need the log.
 - `step_move` holds the global interpreter lock: run battles in processes, as [`parallel_battles.py`](../examples/parallel_battles.py) does. Most solvers release it, so they also run in threads.
-- [`benchmarks/`](../benchmarks) measures all this on your machine, next to Pokémon Showdown.
+- [`benchmarks/`](../benchmarks/README.md) times the engine next to Pokémon Showdown on your machine.
 
 ## Reference
 
-`side` is `0` or `1` in the first group and also `"p1"` or `"p2"` elsewhere. Editors show the full types from the bundled stubs, and `help()` the long descriptions.
+`side` is `0` or `1` in `legal_choices`, `mid_turn_picks`, `step_switch`, `active_hp` and `active_species`, and `"p1"` or `"p2"` in the functions. The session methods (`request`, `choose`, `observe`, `player_stream`, `player_chunks`) take both. Editors show the full types from the bundled stubs, and `help()` the long descriptions.
 
 ### Battle
 

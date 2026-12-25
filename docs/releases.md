@@ -7,7 +7,7 @@ cd crates/vgc-engine-py
 CARGO_BUILD_JOBS=4 maturin build --release --features ps-rng -i PYTHON -o ../../dist
 ```
 
-With `--features`, maturin ignores the feature list in `pyproject.toml`, so this gives a wheel for that one Python version, as before. Without it you get what a release has: `ps-rng` on, and from Python 3.11 one `cp311-abi3` wheel for 3.11 and every later version.
+This needs maturin 1.13.2 or newer; versions 1.9.6 to 1.12.0 can't read `pyproject.toml`'s feature list at all. With `--features` maturin ignores that list, so the command gives a wheel for that one Python version, as before. Without it you get what a release has: `ps-rng` on, and from Python 3.11 one `cp311-abi3` wheel for 3.11 and every later version.
 
 | Version | Commit | Features | Wheels | Installed into |
 |---|---|---|---|---|
@@ -54,7 +54,7 @@ Before installing a wheel into an environment mimikyu is using, check whether a 
 
 ## Linux x86_64 build host
 
-Built natively on Linux (Ubuntu 24.04) from a `git archive` of the commit (set `VGC_SOURCE_COMMIT` to its hash, which an archive can't tell `build.rs`), with a user-local rustup and `maturin` in a dedicated build venv. `VGC_DEX_DIR` must point at the `@pkmn/dex` JSON dump there, because `build.rs` falls back to `$HOME/Dev/localdex/data`. The source tree keeps a `REF` file with the commit; wheels go to a separate dist directory. The target environment has no pip, so install with `uv pip install --python <env>/bin/python <wheel>`.
+Built natively on Linux (Ubuntu 24.04) from a `git archive` of the commit (set `VGC_SOURCE_COMMIT` to its hash, which an archive can't tell `build.rs`), with a user-local rustup and `maturin` in a dedicated build venv. `VGC_DEX_DIR` must point at the `@pkmn/dex` JSON dump there, unless the build runs inside the source tree, where `.cargo/config.toml` points it at `data/dex`. The source tree keeps a `REF` file with the commit; wheels go to a separate dist directory. The target environment has no pip, so install with `uv pip install --python <env>/bin/python <wheel>`.
 
 | Version | Commit | Wheel | Installed into |
 |---|---|---|---|

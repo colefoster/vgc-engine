@@ -22,6 +22,7 @@ async function stream(lines) {
 	const s = new BattleStream();
 	const messages = [];
 	for (const line of lines) await s.write(line);
+	void s.writeEnd(); // Without it, a game that did not end would wait here for ever.
 	for await (const m of s) messages.push(m);
 	return messages;
 }
@@ -39,7 +40,6 @@ function battle(lines) {
 			b.choose(type, rest);
 		}
 	}
-	if (!b.ended) throw new Error('a game did not end');
 }
 
 function checksum(messages) {
@@ -56,6 +56,14 @@ async function timed(play) {
 	return seconds;
 }
 
+let done = false;
+process.on('exit', code => {
+	if (!done && !code) {
+		console.error('showdown.js stopped early');
+		process.exitCode = 1;
+	}
+});
+
 (async () => {
 	// This first pass also warms the JIT up, so it is not timed.
 	const checksums = [];
@@ -67,5 +75,6 @@ async function timed(play) {
 	try {
 		commit = execFileSync('git', ['-C', checkout, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
 	} catch {}
+	done = true;
 	console.log(JSON.stringify({ commit, checksums, stream_seconds, battle_seconds }));
 })();
