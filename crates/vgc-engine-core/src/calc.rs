@@ -1183,7 +1183,13 @@ fn shape_result(
     };
     let detail = damage_only_detail(&q, &field.mods());
     let rolls = detail.rolls;
-    let survived_by = if detail.capped != detail.rolls {
+    // 1-hit KO from the rolls vs the defender's CURRENT hp (full by
+    // default; `current_hp` respects a pre-damaged defender if set).
+    let ko_chance = ko_from_rolls(&detail.capped, def.current_hp);
+    // Sash and Sturdy need full HP, and a multi-hit move goes on to KO
+    // (data/items.ts focussash, data/abilities.ts sturdy).
+    let held_on = ko_chance == KoChance::None && def.current_hp == defender_max_hp;
+    let survived_by = if held_on && detail.capped != detail.rolls {
         if def.effective_ability_id() == data::ability_id::STURDY {
             Some(SurvivalEffect::Sturdy)
         } else if def.item_id == data::item_id::FOCUSSASH {
@@ -1200,12 +1206,9 @@ fn shape_result(
     let min_pct = (min as f32 / denom) * 100.0;
     let max_pct = (max as f32 / denom) * 100.0;
 
-    // 1-hit KO from the rolls vs the defender's CURRENT hp (full by
-    // default; `current_hp` respects a pre-damaged defender if set).
-    let ko_chance = ko_from_rolls(&detail.capped, def.current_hp);
     // Multi-hit KO (2HKO/3HKO/…) via convolution — pure arithmetic on the
     // same rolls, no extra engine calls.
-    let mut multi_hit = multi_hit_ko(&rolls, def.current_hp);
+    let mut multi_hit = multi_hit_ko(if held_on { &rolls } else { &detail.capped }, def.current_hp);
     if survived_by.is_some() && multi_hit.hits == 1 {
         // Sash / Sturdy only save a full-HP defender: the next hit KOs.
         multi_hit = MultiHitKo { hits: 2, chance: 1.0 };
@@ -1568,6 +1571,33 @@ mod tests {
                 "{hp}"
             );
         }
+    }
+
+    #[test]
+    fn sash_and_sturdy_do_not_survive_a_multi_hit_move() {
+        // The first hit leaves 1 HP and the second KOs. @smogon/calc 0.11.0:
+        // Dual Wingbeat into a Focus Sash Breloom is a guaranteed OHKO.
+        let run = |a: &str, d: &str, m: &str| {
+            calc(&QuickMon::parse(a).unwrap(), &QuickMon::parse(d).unwrap(), m, Field::none()).unwrap()
+        };
+        for r in [
+            run("Dragonite / Inner Focus / 252 Atk", "Breloom @ Focus Sash / Technician", "Dual Wingbeat"),
+            run("Urshifu-Rapid-Strike / Unseen Fist / 252 Atk", "Geodude / Sturdy", "Surging Strikes"),
+        ] {
+            assert_eq!(r.ko_chance, KoChance::Guaranteed);
+            assert_eq!(r.survived_by, None);
+            assert_eq!((r.multi_hit.hits, r.multi_hit.chance), (1, 1.0));
+        }
+        // Below full HP neither works; a single hit KOs.
+        for (def, mv) in [("Breloom @ Focus Sash / Technician / 80%", "Poison Jab"), ("Aggron / Sturdy / 80%", "Earthquake")] {
+            let r = run("Garchomp / 252 Atk", def, mv);
+            assert_eq!((r.ko_chance, r.survived_by, r.multi_hit.hits), (KoChance::Guaranteed, None, 1), "{def}");
+        }
+        // False Swipe leaves 1 HP by itself: a hurt holder's Sash did nothing.
+        let std = Field::none().format("gen9vgc2025regh").unwrap();
+        let hurt = QuickMon::parse("Incineroar @ Focus Sash / 252 HP / 3%").unwrap();
+        let r = calc(&QuickMon::parse("Garchomp / 252 Atk").unwrap(), &hurt, "False Swipe", std).unwrap();
+        assert_eq!((r.ko_chance, r.survived_by), (KoChance::None, None));
     }
 
     #[test]
