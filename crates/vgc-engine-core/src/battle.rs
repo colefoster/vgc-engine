@@ -7052,6 +7052,23 @@ impl Battle {
         let n_active = self.format().active_count().min(2);
         for hs in [SideRef::P1, SideRef::P2] {
             for hslot in 0..n_active {
+                // Its Faint event finds illusion's onFaint and the partner's onAllyFaint
+                // (data/abilities.ts illusion, receiver, powerofalchemy).
+                if n_active == 2 && self.ps_action_live & (1 << (hs as usize * 2 + hslot)) != 0 {
+                    let of = |sl: usize| self.side(hs).active_mon(sl).map_or((u16::MAX, 0, i64::MIN), |m| {
+                        let spe = self.ps_speed_cache[hs as usize].get(self.side(hs).active[sl] as usize).copied();
+                        (current_ability(m), m.current_hp, spe.unwrap_or(m.stats.spe as i64))
+                    });
+                    let (gone, ally) = (of(hslot), of(hslot ^ 1));
+                    if gone.0 == data::ability_id::ILLUSION
+                        && gone.1 == 0
+                        && matches!(ally.0, data::ability_id::RECEIVER | data::ability_id::POWEROFALCHEMY)
+                        && ally.1 > 0
+                        && gone.2 == ally.2
+                    {
+                        let _ = self.rng.ps_random_range("shuffle", 0, 2);
+                    }
+                }
                 let bit = |side: SideRef, slot: usize| 1u8 << (side as usize * 2 + slot);
                 let holder_ko = self.side(hs).active_mon(hslot).is_some_and(|m| {
                     m.current_hp == 0
