@@ -7692,6 +7692,38 @@ impl Battle {
         }
     }
 
+    /// `ps-rng` only: whether a move on the user itself gets to hitStepAccuracy, whose
+    /// runEvent('ModifyAccuracy') sorts for it too: not one its onTry or onTryHit stops
+    /// (data/moves.ts). [`draws_accuracy_late`]'s do once they have worked.
+    #[cfg(feature = "ps-rng")]
+    fn self_move_reaches_accuracy(&self, side: SideRef, slot: u8, move_id: u16) -> bool {
+        use crate::pokemon::VolatileKind as V;
+        use data::move_id as M;
+        let Some(a) = self.side(side).active_mon(slot as usize) else { return false };
+        let ability = a.effective_ability_id();
+        match move_id {
+            _ if draws_accuracy_late(move_id) => false,
+            M::SUBSTITUTE => a.substitute_hp() == 0 && a.current_hp > (a.stats.hp / 4).max(1),
+            M::HEALINGWISH | M::LUNARDANCE => self.has_eligible_bench(side),
+            M::SHEDTAIL => self.has_eligible_bench(side) && !a.commanded && a.substitute_hp() == 0 && a.current_hp > a.stats.hp.div_ceil(2),
+            M::TELEPORT => self.can_self_switch(side, slot),
+            M::MAGNETRISE => !a.volatiles.has(V::SmackdownGrounded) && !a.volatiles.has(V::Ingrain) && self.gravity_turns == 0,
+            M::NORETREAT => !a.volatiles.has(V::NoRetreat),
+            M::SWALLOW => a.volatiles.has(V::Stockpile),
+            M::STOCKPILE => a.volatiles.get(V::Stockpile).is_none_or(|v| v.payload & 3 < 3),
+            M::STUFFCHEEKS => a.item_id != u16::MAX && data::ITEMS[a.item_id as usize].is_berry,
+            M::SLEEPTALK => a.status == Status::Sleep || ability == data::ability_id::COMATOSE,
+            M::REST => {
+                a.status != Status::Sleep
+                    && a.current_hp < a.stats.hp
+                    && !matches!(ability, data::ability_id::COMATOSE | data::ability_id::INSOMNIA | data::ability_id::VITALSPIRIT)
+            }
+            M::REVIVALBLESSING => self.side(side).team.iter().any(|m| m.fainted),
+            M::FOLLOWME | M::RAGEPOWDER => self.format().active_count() > 1,
+            _ => true,
+        }
+    }
+
     /// `ps-rng` only: hitStepAccuracy's `runEvent('Accuracy')` handler sort
     /// (sim/battle-actions.js:627), run per target unless the move is
     /// Toxic from a Poison type or a self-targeting status move (:624).
@@ -20367,6 +20399,14 @@ impl Battle {
         // (data/mods/champions/scripts.js:442, :456).
         #[cfg(not(feature = "ps-rng"))]
         let _ = before;
+        #[cfg(feature = "ps-rng")]
+        if ps_loop
+            && m.target == 1
+            && draws_accuracy_late(move_id)
+            && self.status_move_result(actor_side, actor_slot, m, target, before, false) == crate::pokemon::MoveResult::Succeeded
+        {
+            self.ps_accuracy_ties(actor_side, actor_slot, actor_side, actor_slot);
+        }
         #[cfg(feature = "ps-rng")]
         if ps_loop
             && self.ps_status_move_landed(actor_side, actor_slot, m, target)
@@ -34198,6 +34238,10 @@ impl Battle {
         {
             self.ps_sure_status_accuracy(actor_side, actor_slot, m, target);
         }
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && (self_curse || m.target == 1 && self.self_move_reaches_accuracy(actor_side, actor_slot, move_id)) {
+            self.ps_accuracy_ties(actor_side, actor_slot, actor_side, actor_slot);
+        }
         match move_id {
             data::move_id::PROTECT | data::move_id::DETECT | data::move_id::SPIKYSHIELD
             | data::move_id::BANEFULBUNKER | data::move_id::KINGSSHIELD
@@ -41884,6 +41928,18 @@ fn prankster_immunity_is_known(slug: &str, target: Option<&crate::pokemon::Pokem
     // `target.illusion ||`: an Illusion holder always gets the hint
     // (sim/battle-actions.ts hitStepTryImmunity).
     target.is_some_and(|t| t.illusion == 255 && is_type_immune_to_status(t.effective_types(), status))
+}
+
+/// The moves on the user itself whose own draws come ahead of hitStepAccuracy: the StallMove
+/// roll of onPrepareHit, the boost of onTryHit (data/moves.ts protect, allyswitch, clangoroussoul).
+#[cfg(feature = "ps-rng")]
+fn draws_accuracy_late(move_id: u16) -> bool {
+    use data::move_id as M;
+    matches!(
+        move_id,
+        M::PROTECT | M::DETECT | M::SPIKYSHIELD | M::BANEFULBUNKER | M::KINGSSHIELD | M::OBSTRUCT | M::BURNINGBULWARK
+            | M::SILKTRAP | M::MAXGUARD | M::ENDURE | M::ALLYSWITCH | M::DESTINYBOND | M::FILLETAWAY | M::CLANGOROUSSOUL
+    )
 }
 
 fn is_type_immune_to_status((types, n): ([u8; 2], u8), status: Status) -> bool {
