@@ -1840,6 +1840,7 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
                     && battle.stat_drop_blocked(opp, s, 6);
                 if vetoed {
                     battle.p_drop_blocked(opp, s, &[6]);
+                    battle.ps_boost_vetoed(opp, s);
                 } else if drop {
                     battle.p_boost_fx(crate::protocol::BoostFx::AbilitySecondary(ability_id));
                     // A plain `this.boost` from an opposing source: Clear

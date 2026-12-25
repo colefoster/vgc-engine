@@ -12420,6 +12420,7 @@ impl Battle {
             // line (data/abilities.ts clearbody, data/items.ts clearamulet).
             pmon!(self, "-activate", side, slot, "|move: Sticky Web");
             self.p_drop_blocked(side, slot, &[4]);
+            self.ps_boost_vetoed(side, slot);
             return;
         }
         // stickyweb drops the stat as a fresh `getActiveMove('stickyweb')`, which no Infiltrator
@@ -27669,6 +27670,17 @@ impl Battle {
         if self.suppressed(side, slot) && crate::ability::is_breakable(ability) { u16::MAX } else { ability }
     }
 
+    /// boost() whose every drop an ability or item vetoes: TryBoost and AfterBoost sort all
+    /// the same (sim/battle.ts boost).
+    #[inline(always)]
+    pub(crate) fn ps_boost_vetoed(&mut self, _side: SideRef, _slot: u8) {
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && !crate::ability::foes_all_down(self, _side) {
+            self.ps_try_boost_ties((_side, _slot));
+            self.ps_after_boost((_side, _slot));
+        }
+    }
+
     /// TryBoost deletes a drop of `stat` that another mon would give this one (Clear Body and kin, Clear Amulet).
     pub(crate) fn stat_drop_blocked(&self, side: SideRef, slot: u8, stat: u8) -> bool {
         self.side(side).active_mon(slot as usize)
@@ -29236,6 +29248,8 @@ impl Battle {
                     self.apply_boosts(atk_side, atk_slot, &buf[..k], def_side, def_slot);
                     // Defiant and Competitive ignore a partner's (`target.isAlly(source)`).
                     self.after_drop(atk_side, atk_slot, before, atk_side != def_side);
+                } else {
+                    self.ps_boost_vetoed(atk_side, atk_slot);
                 }
             }
             _ => {}
@@ -34782,6 +34796,7 @@ impl Battle {
                         && self.stat_drop_blocked(ts, tslot, 6);
                     if drop_blocked {
                         self.p_drop_blocked(ts, tslot, &[6]);
+                        self.ps_boost_vetoed(ts, tslot);
                     } else if !sub_blocks {
                         let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                         self.apply_boosts(ts, tslot, &[(6, -1)], actor_side, actor_slot);
@@ -35860,6 +35875,7 @@ impl Battle {
                 let blocked = self.stat_drop_blocked(ts, tslot, 4);
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
+                    self.ps_boost_vetoed(ts, tslot);
                 } else {
                     self.apply_boosts(ts, tslot, &[(4, -1)], actor_side, actor_slot);
                 }
@@ -36230,6 +36246,7 @@ impl Battle {
                 let blocked = self.stat_drop_blocked(ts, tslot, 4);
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
+                    self.ps_boost_vetoed(ts, tslot);
                 } else {
                     // Champions -2, standard -1 (data/moves.ts toxicthread).
                     let stages = if self.champions { -2 } else { -1 };
@@ -37802,6 +37819,8 @@ impl Battle {
                         // `target.isAlly(source)`), as for Charm.
                         self.after_drop(opp, slot, before, opp != actor_side);
                         dropped_any = moved;
+                    } else {
+                        self.ps_boost_vetoed(opp, slot);
                     }
                     dropped_any |= mirror_armor;
                 }
@@ -38139,6 +38158,7 @@ impl Battle {
                 let mut blocked = blocked;
                 if blocked {
                     self.p_drop_blocked(opp, ts, &[0]);
+                    self.ps_boost_vetoed(opp, ts);
                 } else {
                     // Opposing drop — source is the Strength Sap user.
                     let before = self.side(opp).active_mon(ts as usize).map_or([0; 7], |t| t.boosts);
@@ -39080,6 +39100,8 @@ impl Battle {
                                 res[i] = SpreadHit::True;
                             }
                             self.after_drop(ts, tslot, before, ts != actor_side);
+                        } else {
+                            self.ps_boost_vetoed(ts, tslot);
                         }
                     }
                     let _ = any_moved;
@@ -41057,6 +41079,8 @@ fn apply_move_secondary(
                 // An ally's spread secondary (Bulldoze, Icy Wind) does not
                 // trigger Defiant / Competitive.
                 battle.after_drop(target_side, target_slot, before, attacker_side != target_side);
+            } else {
+                battle.with_rng_installed(rng, |b| b.ps_boost_vetoed(target_side, target_slot));
             }
         }
     }
@@ -41132,6 +41156,8 @@ fn apply_move_secondary(
                 battle.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);
                 battle.apply_boosts_lent(rng, false, target_side, target_slot, &[(1, -1)], attacker_side, attacker_slot);
                 battle.after_drop(target_side, target_slot, before, attacker_side != target_side);
+            } else {
+                battle.with_rng_installed(rng, |b| b.ps_boost_vetoed(target_side, target_slot));
             }
         }
         // Secondary 2: 30% flinch. PS rolls unconditionally; Inner Focus then
