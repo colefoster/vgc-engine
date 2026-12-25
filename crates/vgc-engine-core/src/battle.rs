@@ -5231,7 +5231,7 @@ impl Battle {
                     }
                     if self.decision_phases {
                     self.next_goes_first = self.next_action_prioritized(&order, idx);
-                    self.apply_self_switches(p1, p2);
+                    self.apply_self_switches(p1, p2, Some((&mut order, idx)));
                 }
                     if ran {
                         self.after_move_action(&mut order, idx);
@@ -5279,7 +5279,7 @@ impl Battle {
                 }
                 if self.decision_phases {
                     self.next_goes_first = self.next_action_prioritized(&order, idx);
-                    self.apply_self_switches(p1, p2);
+                    self.apply_self_switches(p1, p2, Some((&mut order, idx)));
                 }
                 self.after_move_action(&mut order, idx);
                 self.run_pending_disguise_bust();
@@ -8085,7 +8085,7 @@ impl Battle {
         // An Eject Button or a pivot switches before the next action.
         if self.decision_phases {
             self.next_goes_first = self.next_action_prioritized(order, idx);
-            self.apply_self_switches(p1, p2);
+            self.apply_self_switches(p1, p2, Some((&mut *order, idx)));
         }
         self.after_move_action(order, idx);
         self.run_pending_disguise_bust();
@@ -9124,7 +9124,7 @@ impl Battle {
         if self.decision_phases && (self.p1.any_active(passed) || self.p2.any_active(passed)) {
             self.drop_passed_revives(true);
         }
-        self.apply_self_switches(p1_choices, p2_choices);
+        self.apply_self_switches(p1_choices, p2_choices, None);
         self.tera_shifted = 0;
         #[allow(unused_mut)]
         let mut starf = false;
@@ -10119,7 +10119,7 @@ impl Battle {
                     || self.p1.any_active(ejected)
                     || self.p2.any_active(ejected)
                 {
-                    self.apply_self_switches(p1_choices, p2_choices);
+                    self.apply_self_switches(p1_choices, p2_choices, None);
                 }
             }
         }
@@ -11773,7 +11773,7 @@ impl Battle {
         self.unnerve_unstarted = 0;
     }
 
-    fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
+    fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice], queue: Option<(&mut ActionOrder, usize)>) {
         self.clear_move_scratch();
         if self.faints_due() == 0 {
             self.clear_faint_order();
@@ -11796,7 +11796,7 @@ impl Battle {
             self.sync_weather_terrain_cache();
             return;
         }
-        self.run_self_switches(p1_choices, p2_choices, goes_first);
+        self.run_self_switches(p1_choices, p2_choices, goes_first, queue);
     }
 
     /// prioritizeAction gives a Round or After You's target order 3 (sim/battle-queue.ts), so
@@ -11813,7 +11813,7 @@ impl Battle {
     }
 
     #[inline(never)]
-    fn run_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice], goes_first: bool) {
+    fn run_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice], goes_first: bool, mut queue: Option<(&mut ActionOrder, usize)>) {
         #[cfg(feature = "ps-rng")]
         let mut ps_committed = false;
         // Both sides switching: the switch actions sort by Speed (sim/battle-queue.ts
@@ -12060,7 +12060,7 @@ impl Battle {
                             m.set_pending_revive_passed();
                         }
                     } else if revives {
-                        self.revive_party_member(side, None);
+                        self.revive_party_member(side, None, queue.as_mut().map(|q| (&mut *q.0, q.1)));
                     }
                     continue;
                 };
@@ -12094,7 +12094,7 @@ impl Battle {
                 if revives {
                     #[cfg(feature = "ps-rng")]
                     let benched = !self.side(side).active[..self.format().active_count()].contains(&team_index);
-                    self.revive_party_member(side, Some(team_index));
+                    self.revive_party_member(side, Some(team_index), queue.as_mut().map(|q| (&mut *q.0, q.1)));
                     // The revivalblessing action ends with eachEvent('Update')
                     // unless it queued an instaswitch for an active slot
                     // (sim/battle.js:2291-2308, :2346-2357).
@@ -12287,7 +12287,7 @@ impl Battle {
             let ejected = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
             if self.switch_in_emergency_exit(&ins[..n_ins]) || asked_again || self.p1.any_active(ejected) || self.p2.any_active(ejected) {
                 self.next_goes_first = goes_first;
-                self.apply_self_switches(p1_choices, p2_choices);
+                self.apply_self_switches(p1_choices, p2_choices, None);
             }
         }
     }
@@ -27061,7 +27061,8 @@ impl Battle {
     /// a fainted mon, comes back with no status at trunc(maxhp / 2) HP
     /// (min 1, PS `sethp`). A mon still sitting in an active slot returns
     /// to the field there (PS queues an instaswitch).
-    fn revive_party_member(&mut self, side: SideRef, pick: Option<u8>) {
+    #[cfg_attr(not(feature = "ps-rng"), allow(unused_variables))]
+    fn revive_party_member(&mut self, side: SideRef, pick: Option<u8>, queue: Option<(&mut ActionOrder, usize)>) {
         let s = self.side(side);
         let fainted = |i: u8| s.team.get(i as usize).is_some_and(|m| m.fainted);
         let Some(idx) = pick
@@ -27092,14 +27093,51 @@ impl Battle {
             l.fainted_logged &= !(1u16 << (side as u16 * 8 + idx as u16));
         }
         if let Some(sl) = active_slot {
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                // The revivalblessing action ends with an Update that has the mon back in its slot,
+                // and a re-sort: its instaswitch is still at the back of the queue. Then switchIn's
+                // Update for the mon that leaves (itself).
+                self.ps_active_ties(false, "shuffle");
+                if let Some((order, idx)) = queue {
+                    // speedSort swaps the instaswitch with the queue's first action, which so
+                    // ends up behind the others (sim/battle.ts speedSort).
+                    let gone = |b: &Self, a: &ScheduledAction| {
+                        let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
+                        b.replaced_mid_turn[si][sl] || b.pursuit_consumed[si][sl] || (a.side, a.actor_slot) == (side, sl as u8)
+                    };
+                    let rest = &mut order.as_mut_slice()[idx + 1..];
+                    let mut first = None;
+                    for i in 0..rest.len() {
+                        if !gone(self, &rest[i]) {
+                            if let Some(f) = first {
+                                rest.swap(f, i);
+                            }
+                            first = Some(i);
+                        }
+                    }
+                    self.ps_after_move_action(order, idx);
+                }
+                self.ps_active_ties(false, "shuffle");
+            }
             // The instaswitch: `|switch|`, hazards, switch-in effects (sim/battle.ts:2781-2797,
             // sim/battle-actions.ts switchIn).
             self.do_switch(side, sl as u8, idx);
             // Its faint cancelled the slot's queued action (sim/battle.ts
             // faintMessages, queue.cancelAction).
             self.replaced_mid_turn[side as usize][sl.min(1)] = true;
+            // Its Update, then its runSwitch's sort.
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_active_ties(false, "shuffle");
+                self.ps_active_ties(true, "shuffle");
+            }
             self.ability_switch_in(side, sl as u8);
             crate::item::on_switch_in(self, side, sl as u8);
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() {
+                self.ps_active_ties(false, "shuffle");
+            }
         }
     }
 
