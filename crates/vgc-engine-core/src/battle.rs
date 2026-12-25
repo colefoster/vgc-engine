@@ -628,11 +628,10 @@ pub struct Battle {
     /// or Sticky Barb in this residual, whose handler list was made before.
     #[serde(skip)]
     pub(crate) item_fresh: u8,
-    /// `ps-rng` only: 1 while a hit's Update pass runs, 2 once an onEat roll in it
-    /// had to draw the Update's own sort first (`ps_update_sort_first`).
+    /// `ps-rng` only: the hit's Update has drawn its own sort already.
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
-    ps_update_first: u8,
+    ps_update_drawn: bool,
     /// Bit `side * 2 + slot`: a Berserk holder a single-hit move has just
     /// damaged. Its `checkedBerserk` is false until the move's
     /// AfterMoveSecondary, and its onTryEatItem keeps the healing berries
@@ -1553,7 +1552,7 @@ impl Battle {
             gas_ended: 0,
             item_fresh: 0,
             #[cfg(feature = "ps-rng")]
-            ps_update_first: 0,
+            ps_update_drawn: false,
             berserk_unchecked: 0,
             #[cfg(feature = "ps-rng")]
             ps_disguise_speed_due: 0,
@@ -5755,19 +5754,6 @@ self.trigger_emergency_exits();
         }
         self.ps_update_volatile_ties_with(true);
         (order, n)
-    }
-
-    /// eachEvent('Update') sorts the actives before any onUpdate: a berry whose
-    /// onEat rolls (Starf Berry, a disliked Figy Berry) comes after that draw
-    /// (sim/battle.ts eachEvent). A windowed move orders the two by phase instead.
-    #[cfg(feature = "ps-rng")]
-    #[cold]
-    #[inline(never)]
-    pub(crate) fn ps_update_sort_first(&mut self) {
-        if self.ps_update_first == 1 && self.rng.is_ps() && self.ps_inline_hit_updates {
-            self.ps_update_first = 2;
-            self.ps_hit_update();
-        }
     }
 
     /// A contact punisher (onDamagingHit) took the user to 0 HP inside the hit,
@@ -20292,7 +20278,7 @@ self.trigger_emergency_exits();
             // (sim/battle.ts eachEvent). A windowed move draws its sort later.
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() && self.ps_inline_hit_updates {
-                self.ps_update_first = 2;
+                self.ps_update_drawn = true;
                 (order, k) = self.ps_hit_update();
             }
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
@@ -20382,7 +20368,7 @@ self.trigger_emergency_exits();
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_loop_hits = self.ps_loop_hits.max(hit_idx as u8 + 1);
-            if std::mem::take(&mut self.ps_update_first) != 2 && self.ps_inline_hit_updates {
+            if !std::mem::take(&mut self.ps_update_drawn) && self.ps_inline_hit_updates {
                 self.ps_hit_update();
             }
             if fling_tie {
@@ -25588,8 +25574,6 @@ self.trigger_emergency_exits();
         if t.volatiles.has(V::Confusion) {
             return;
         }
-        #[cfg(feature = "ps-rng")]
-        self.ps_update_sort_first();
         // The hit loop's Update, after every target of a spread move.
         #[cfg(feature = "ps-rng")]
         if let Some(p) = self.rng.ps_mut() {

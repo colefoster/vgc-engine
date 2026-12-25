@@ -779,8 +779,6 @@ fn hp_berries_on_update(
         }
         battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
         if n > 0 {
-            #[cfg(feature = "ps-rng")]
-            battle.with_rng_installed(rng, |b| b.ps_update_sort_first());
             // The hit loop's Update, after every target of a spread move.
             #[cfg(feature = "ps-rng")]
             if let Some(p) = rng.ps_mut() {
