@@ -2,14 +2,16 @@
 
 Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
-- **Candidate**: engine code `661e9bbd`. It holds allgens/boosts `91bce021`, allgens/speed `284b85f7` and main `90cc1a11`.
+- **Candidate**: engine code `531da8f5`. It holds allgens/boosts `91bce021`, allgens/speed `284b85f7`, allgens/noalloc-trial `3dabfec6` and main `90cc1a11`. `661e9bbd` before it failed its gen9doubles batches.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
 ## For the merge note
 
 - These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle).
-- Saves have new keys, `hit_by`, `wish_swapped` and `recharge_after` among them. JSON saves from before load; bincode saves don't carry over.
+- Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after` and `chain_ignores` among them. JSON saves from before load; bincode saves don't carry over.
+- `af523c7a` also changed the re-sort after Revival Blessing, through the renamed `asl`; its message doesn't say so.
+- `step()` without a log no longer allocates (`step_allocations` in vgc-engine-golden).
 - An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
 
 ## Known differences, for the next version
@@ -28,7 +30,6 @@ From games:
 
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
-- Round or a Pledge called by one that ignores abilities should ignore them too.
 - A Mimikyu its own confusion hit just downed is still the next move's target until that move's faint line.
 - A Pickup holder at 0 HP after Perish Song.
 - Milk Drink beside a swallowed Tatsugiri; a second dancer after a win; a Dancer's target after Armor Tail.

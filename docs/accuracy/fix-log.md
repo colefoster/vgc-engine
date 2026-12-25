@@ -3298,3 +3298,7 @@ See [gen9-rounds.md](gen9-rounds.md) for the rounds. Each commit names its Showd
 One difference from Showdown is on purpose: a team with a move or a Tera type the engine doesn't know is refused, with an
 error that names the word (`unknown move: notamove`). Showdown keeps such a move in the set and does nothing with it.
 Names Showdown finds through data/aliases.ts are read the same way here ("Vice Grip", "eq", "ttar").
+
+A Showdown bug the engine matches: once an Ally Switch has run a waiting Healing Wish or Lunar Dance (its onSwap), that
+wish no longer heals a mon that switches in. runEvent writes its target into the slot condition's state, and fieldEvent
+then looks for that state among the target's volatiles (`wish_swapped` in `battle.rs`).
