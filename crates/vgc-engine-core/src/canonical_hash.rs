@@ -1421,7 +1421,7 @@ mod tests {
         // Only Showdown's draws and what they are drawn for.
         "wonder_room_ran", "ps_status_sub_null", "ps_field_seen", "ps_loop_hits", "ps_lock_lent", "ps_scripted_pick", "ps_original_idx",
         "ps_fainted_transform_moves", "ps_suppressor_copy_down", "ps_speed_cache", "ps_status_missed", "ps_action_live",
-        "ps_hit_dead", "ps_update_gone", "ps_twoturn_release", "ps_charge_volatile", "ps_recharge_changed", "ps_status_fnt",
+        "ps_hit_dead", "ps_update_gone", "ps_twoturn_release", "ps_charge_volatile", "ps_charge_after", "ps_recharge_changed", "ps_status_fnt",
         "ps_move_used", "ps_commit_moves", "ps_commit_megas", "ps_commit_teras", "ps_drawn_aim",
     ];
     const NOT_KEYED_CONDITIONS: &[&str] = &[

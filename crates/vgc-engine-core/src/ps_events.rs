@@ -33,6 +33,7 @@ pub(crate) enum PsEvent {
     Immunity,
     TryMove,
     SetStatus,
+    AfterSetStatus,
     BeforeMove,
     AfterBoost,
     TryBoost,
@@ -119,21 +120,58 @@ impl Battle {
     /// whose tied runs shuffle with PS draws under `ps-rng` (none otherwise).
     #[track_caller]
     pub(crate) fn ps_event_order(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>, op: &'static str) -> PsHandlers {
+        self.ps_event_order_with(ev, target, source, op, false)
+    }
+
+    /// The draws of an event in hitStepAccuracy or getDamage. A spread move runs those for
+    /// every target before any of them loses HP, so a holder it has already taken to 0 HP
+    /// here still has its handler (sim/battle-actions.ts trySpreadMoveHit, spreadMoveHit).
+    #[track_caller]
+    fn ps_hit_step_ties(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>, op: &'static str) {
+        if self.rng.is_ps() {
+            let _ = self.ps_event_order_with(ev, target, source, op, true);
+        }
+    }
+
+    /// A mon's Speed for a hit step's sort: one the spread move has already felled here
+    /// keeps the cached one, a Transform's too.
+    pub(crate) fn ps_hit_step_speed(&self, side: SideRef, slot: usize) -> i64 {
+        let cached = || {
+            let i = *self.side(side).active.get(slot)? as usize;
+            self.ps_speed_cache[side as usize].get(i).copied()
+        };
+        self.downed_by_spread(side, slot as u8).then(cached).flatten().or_else(|| self.ps_speed(side, slot)).unwrap_or(0)
+    }
+
+    #[track_caller]
+    fn ps_event_order_with(&mut self, ev: PsEvent, target: (SideRef, u8), source: Option<(SideRef, u8)>, op: &'static str, hit_step: bool) -> PsHandlers {
         let mut h = PsHandlers { list: [NO_HANDLER; CAP], n: 0 };
         let (ts, tslot) = (target.0, target.1 as usize);
         let n_active = self.format().active_count().min(2);
-        self.ps_mon_handlers(ev, PsPrefix::On, ts, tslot, &mut h);
-        // alliesAndSelf / foes: the living actives (sim/side.ts allies).
+        self.ps_mon_handlers(ev, PsPrefix::On, ts, tslot, &mut h, hit_step);
+        // alliesAndSelf / foes: the living actives (sim/side.ts allies). A secondary comes after
+        // every target's damage: one the spread move still has to fell here is down by then
+        // (sim/battle-actions.ts spreadMoveHit).
+        // An absorber's own rise in the TryHit step comes before all damage.
+        let try_hit = self.spread_downed & crate::battle::SPREAD_TRY_HIT != 0;
+        let hit_step = hit_step || try_hit;
+        let after_damage = !try_hit
+            && matches!(ev, PsEvent::SetStatus | PsEvent::AfterSetStatus | PsEvent::TryAddVolatile | PsEvent::TryBoost | PsEvent::AfterBoost);
         for (side, pre) in [(ts, PsPrefix::Ally), (ts.opposing(), PsPrefix::Foe)] {
             for slot in 0..n_active {
-                if self.side(side).active_mon(slot).is_some_and(|m| m.current_hp > 0) {
-                    self.ps_mon_handlers(ev, pre, side, slot, &mut h);
-                    self.ps_mon_handlers(ev, PsPrefix::Any, side, slot, &mut h);
+                let felled = self.downed_by_spread(side, slot as u8);
+                if felled && after_damage {
+                    continue;
+                }
+                let downed = hit_step && felled;
+                if self.side(side).active_mon(slot).is_some_and(|m| m.current_hp > 0 || downed) {
+                    self.ps_mon_handlers(ev, pre, side, slot, &mut h, hit_step);
+                    self.ps_mon_handlers(ev, PsPrefix::Any, side, slot, &mut h, hit_step);
                 }
             }
         }
         if let Some((ss, sslot)) = source {
-            self.ps_mon_handlers(ev, PsPrefix::Source, ss, sslot as usize, &mut h);
+            self.ps_mon_handlers(ev, PsPrefix::Source, ss, sslot as usize, &mut h, hit_step);
         }
         let field = |key: Key, kind: PsHandlerKind| PsHandler { key, kind, prefix: PsPrefix::On, side: ts, slot: 0 };
         // Side conditions on the target's side: no holder Speed, subOrder 4
@@ -218,9 +256,9 @@ impl Battle {
 
     /// findPokemonEventHandlers(mon, `on<pre><ev>`): status (subOrder 0),
     /// volatiles (2), ability (7), item (8), on the holder's cached Speed.
-    fn ps_mon_handlers(&self, ev: PsEvent, pre: PsPrefix, side: SideRef, slot: usize, h: &mut PsHandlers) {
+    fn ps_mon_handlers(&self, ev: PsEvent, pre: PsPrefix, side: SideRef, slot: usize, h: &mut PsHandlers, hit_step: bool) {
         let Some(m) = self.side(side).active_mon(slot) else { return };
-        let spe = self.ps_speed(side, slot).unwrap_or(0);
+        let spe = if hit_step { self.ps_hit_step_speed(side, slot) } else { self.ps_speed(side, slot).unwrap_or(0) };
         let mut push = |key: Key, kind: PsHandlerKind| h.push(PsHandler { key, kind, prefix: pre, side, slot: slot as u8 });
         use crate::pokemon::VolatileKind as V;
         use PsEvent as E;
@@ -275,7 +313,7 @@ impl Battle {
                 // powder (-1) and the Metronome item's volatile (-2) never tie.
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // uproar's onAnySetStatus is a prefixed handler (below).
-                E::SetStatus => [(false, 0), (false, 0), (false, 0)],
+                E::SetStatus | E::AfterSetStatus => [(false, 0), (false, 0), (false, 0)],
                 E::BeforeMove | E::AfterBoost | E::TryBoost => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
@@ -329,14 +367,14 @@ impl Battle {
         if m.accuracy == 255 {
             return;
         }
-        self.ps_event_ties_as(PsEvent::ModifyBoost, user, None, "acc_sort");
+        self.ps_hit_step_ties(PsEvent::ModifyBoost, user, None, "acc_sort");
         use data::ability_id as A;
         let ignore_evasion = matches!(m.slug, "chipaway" | "darkestlariat" | "nihillight" | "sacredsword")
             || self.side(user.0).active_mon(user.1 as usize).is_some_and(|u| {
                 matches!(u.effective_ability_id(), A::KEENEYE | A::ILLUMINATE | A::MINDSEYE)
             });
         if !ignore_evasion {
-            self.ps_event_ties_as(PsEvent::ModifyBoost, target, None, "acc_sort");
+            self.ps_hit_step_ties(PsEvent::ModifyBoost, target, None, "acc_sort");
         }
     }
 
@@ -382,7 +420,22 @@ impl Battle {
             return;
         }
         self.ps_event_ties(PsEvent::Immunity, target, None);
-        self.ps_event_ties(PsEvent::TryAddVolatile, target, Some(source));
+        if !self.rng.is_ps() {
+            return;
+        }
+        let order = self.ps_event_order(PsEvent::TryAddVolatile, target, Some(source), "shuffle");
+        if self.plog() {
+            let aroma = order.iter().find(|h| {
+                h.kind == PsHandlerKind::Ability
+                    && matches!(h.prefix, PsPrefix::Ally)
+                    && !self.suppressed(h.side, h.slot)
+                    && self.side(h.side).active_mon(h.slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::AROMAVEIL)
+            });
+            let first = aroma.map_or(255, |h| h.slot);
+            if let Some(l) = self.protocol.log_mut() {
+                l.aroma_first = first;
+            }
+        }
     }
 
     /// [`Battle::ps_try_add_volatile_ties`] on an rng the caller has moved
@@ -391,6 +444,19 @@ impl Battle {
     pub(crate) fn ps_try_add_volatile_ties_with(&mut self, rng: &mut crate::rng::Rng, target: (SideRef, u8), source: (SideRef, u8)) {
         std::mem::swap(&mut self.rng, rng);
         self.ps_try_add_volatile_ties(target, source);
+        std::mem::swap(&mut self.rng, rng);
+    }
+
+    /// The same for a volatile the target may be immune to by its ability's onImmunity,
+    /// which ends addVolatile before TryAddVolatile.
+    #[track_caller]
+    pub(crate) fn ps_add_volatile_ties_with(&mut self, rng: &mut crate::rng::Rng, target: (SideRef, u8), source: (SideRef, u8), immune: bool) {
+        std::mem::swap(&mut self.rng, rng);
+        if immune {
+            self.ps_immunity_ties(target);
+        } else {
+            self.ps_try_add_volatile_ties(target, source);
+        }
         std::mem::swap(&mut self.rng, rng);
     }
 
@@ -497,10 +563,32 @@ impl Battle {
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || pending) else { continue };
                 let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32
                     + gone[side as usize * 2 + slot] as u32;
+                // Its Berry's onUpdate asks to eat at every Update.
+                let hungry = m.current_hp > 0 && crate::item::berry_asks_at_update(m);
                 for i in 0..n.saturating_sub(1) {
                     let _ = self.rng.ps_random_range("shuffle", i, n);
                 }
+                if hungry {
+                    self.ps_try_eat_ties(side);
+                }
             }
+        }
+    }
+
+    /// eatItem's runEvent('TryEatItem') for a mon on `side`: two foes' Unnerve or As One
+    /// (onFoeTryEatItem) at one Speed shuffle (sim/pokemon.ts eatItem, data/abilities.ts
+    /// unnerve).
+    #[track_caller]
+    pub(crate) fn ps_try_eat_ties(&mut self, side: SideRef) {
+        let foe = side.opposing();
+        let speed = |b: &Self, slot: usize| {
+            b.side(foe)
+                .active_mon(slot)
+                .filter(|m| m.current_hp > 0 && crate::ability::unnerves(crate::ability::current_ability(m)))
+                .and_then(|_| b.ps_speed(foe, slot))
+        };
+        if self.format().active_count() > 1 && speed(self, 0).is_some_and(|s| speed(self, 1) == Some(s)) {
+            let _ = self.rng.ps_random_range("shuffle", 0, 2);
         }
     }
 
@@ -518,7 +606,7 @@ impl Battle {
     /// getDamage's runEvent('BasePower') after the crit roll (target the
     /// user, source the target; sim/battle-actions.ts getDamage).
     pub(crate) fn ps_base_power_ties(&mut self, user: (SideRef, u8), target: (SideRef, u8)) {
-        self.ps_event_ties(PsEvent::BasePower, user, Some(target));
+        self.ps_hit_step_ties(PsEvent::BasePower, user, Some(target), "shuffle");
     }
 
     /// getDamage's events after BasePower (sim/battle-actions.ts getDamage):
@@ -527,12 +615,12 @@ impl Battle {
     /// Modify<Def|SpD> (source the user). `stats` is
     /// [`ps_damage_stat_events`].
     pub(crate) fn ps_damage_stat_ties(&mut self, user: (SideRef, u8), target: (SideRef, u8), stats: (bool, bool)) {
-        self.ps_event_ties(PsEvent::ModifyBoost, user, None);
-        self.ps_event_ties(PsEvent::ModifyBoost, target, None);
+        self.ps_hit_step_ties(PsEvent::ModifyBoost, user, None, "shuffle");
+        self.ps_hit_step_ties(PsEvent::ModifyBoost, target, None, "shuffle");
         let atk = if stats.0 { PsEvent::ModifyAtk } else { PsEvent::ModifySpA };
         let def = if stats.1 { PsEvent::ModifyDef } else { PsEvent::ModifySpD };
-        self.ps_event_ties(atk, user, Some(target));
-        self.ps_event_ties(def, target, Some(user));
+        self.ps_hit_step_ties(atk, user, Some(target), "shuffle");
+        self.ps_hit_step_ties(def, target, Some(user), "shuffle");
     }
 }
 
@@ -599,6 +687,14 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::SetStatus, P::Ally) => match id {
             X::FLOWERVEIL | X::PASTELVEIL | X::SWEETVEIL => 0,
+            _ => return None,
+        },
+        (E::AfterSetStatus, P::On) => match id {
+            X::SYNCHRONIZE => 0,
+            _ => return None,
+        },
+        (E::AfterSetStatus, P::Any) => match id {
+            X::POISONPUPPETEER => 0,
             _ => return None,
         },
         (E::BeforeMove, P::On) => match id {

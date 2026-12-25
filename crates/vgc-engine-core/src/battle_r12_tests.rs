@@ -140,3 +140,27 @@ fn the_tt_key_tells_a_recent_faint_apart_where_retaliate_can_run() {
         assert_eq!(a.canonical_hash_reference() != b.canonical_hash_reference(), differ);
     }
 }
+
+#[test]
+fn a_flower_gift_partner_the_same_spread_move_fells_still_counts() {
+    // sim/battle-actions.ts spreadMoveHit: every target's damage comes before any HP loss.
+    let taken = |cherrim_hp: Option<u16>| {
+        let mut b = doubles(
+            r#"[{"species":"cherrimsunshine","level":50,"ability":"flowergift","moves":["splash"]},
+                {"species":"blissey","level":50,"ability":"naturalcure","moves":["splash"]}]"#,
+            r#"[{"species":"gardevoir","level":50,"ability":"trace","moves":["dazzlinggleam"]},
+                {"species":"snorlax","level":50,"ability":"thickfat","moves":["splash"]}]"#,
+            3,
+        );
+        b.weather = crate::weather::Weather::Sun;
+        b.weather_turns = 5;
+        if let Some(hp) = cherrim_hp {
+            b.p1.team[0].current_hp = hp;
+        }
+        b.step(&[mv(0, 0, None), mv(1, 0, None)], &[mv(0, 0, None), mv(1, 0, None)]);
+        assert_eq!(b.p1.team[0].is_alive(), cherrim_hp.is_none());
+        b.p1.team[1].stats.hp - b.p1.team[1].current_hp
+    };
+    assert!(taken(None) > 0);
+    assert_eq!(taken(Some(1)), taken(None));
+}

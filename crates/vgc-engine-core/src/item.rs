@@ -535,6 +535,29 @@ pub(crate) fn drawing_berry_due(m: &crate::pokemon::Pokemon) -> bool {
     in_mask(&DRAWING_BERRIES, m.item_id) && m.is_alive() && in_a_pinch(m)
 }
 
+/// The holder's Berry calls eatItem at this Update: an HP Berry in range, a cure with
+/// something to cure, a Leppa Berry with a move out of PP (data/items.ts onUpdate).
+#[cfg(feature = "ps-rng")]
+pub(crate) fn berry_asks_at_update(m: &crate::pokemon::Pokemon) -> bool {
+    use crate::pokemon::Status;
+    use data::item_id as I;
+    let confused = m.volatiles.has(crate::pokemon::VolatileKind::Confusion);
+    match m.effective_item_id() {
+        I::SITRUSBERRY | I::ORANBERRY => m.current_hp * 2 <= m.stats.hp,
+        I::CHERIBERRY => m.status == Status::Paralysis,
+        I::CHESTOBERRY => m.status == Status::Sleep,
+        I::PECHABERRY => matches!(m.status, Status::Poison | Status::Toxic),
+        I::RAWSTBERRY => m.status == Status::Burn,
+        I::ASPEARBERRY => m.status == Status::Freeze,
+        I::LUMBERRY => m.status != Status::None || confused,
+        I::PERSIMBERRY => confused,
+        I::LEPPABERRY => m.moves.iter().zip(&m.pp).any(|(&id, &pp)| id != u16::MAX && pp == 0),
+        // Micle Berry asks in the residual.
+        I::MICLEBERRY => false,
+        id => in_mask(&HP_BERRIES, id) && in_a_pinch(m),
+    }
+}
+
 /// An HP berry its holder would eat at the next Update, by its HP alone.
 #[inline]
 pub(crate) fn hp_berry_due(m: &crate::pokemon::Pokemon) -> bool {
@@ -573,6 +596,9 @@ fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, o
 #[inline(never)]
 fn berry_focus_energy(battle: &mut Battle, side: SideRef, slot: u8) {
     use crate::pokemon::VolatileKind as V;
+    if !battle.side(side).active_mon(slot as usize).is_some_and(|m| m.volatiles.has(V::FocusEnergy)) {
+        battle.ps_try_add_volatile_ties((side, slot), (side, slot));
+    }
     let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) else { return };
     if !m.is_alive() || m.volatiles.has(V::FocusEnergy) || m.volatiles.has(V::DragonCheer) {
         return;
@@ -1251,6 +1277,9 @@ pub(crate) fn eat_effect(
     }
     // Micle Berry — set the next-move accuracy latch.
     if berry_id == data::item_id::MICLEBERRY {
+        if battle.side(side).active_mon(slot as usize).is_some_and(|m| !m.micle_next_move) {
+            battle.ps_add_volatile_ties_with(rng, (side, slot), (side, slot), false);
+        }
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
             m.micle_next_move = true;
             m.micle_turns = 2;
@@ -1897,6 +1926,10 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Room Service — PS `onStart`: consume for -1 Spe if Trick Room is
     // already active when the holder switches in.
     try_consume_room_service(battle, side, slot);
+    // Its onStart adds a volatile, which sorts (data/items.ts metronome).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_item_id() == data::item_id::METRONOME) {
+        battle.ps_try_add_volatile_ties((side, slot), (side, slot));
+    }
     if std::mem::take(&mut battle.herbs_wait) {
         battle.white_herb_any_switch_in();
     }
@@ -2381,8 +2414,10 @@ pub(crate) fn item_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::item_id::BOOSTERENERGY => crate::ability::try_activate_booster_energy(battle, side, slot),
         // Neutralizing Gas lets go of its holder (sim/pokemon.ts ignoringAbility).
         data::item_id::ABILITYSHIELD => crate::ability::recompute_neutralizing_gas(battle),
-        // Its volatile is back if Magic Room had ended it (data/items.ts metronome onStart).
+        // Its volatile is back if Magic Room had ended it, and adding one sorts (data/items.ts
+        // metronome onStart, sim/pokemon.ts addVolatile).
         data::item_id::METRONOME => {
+            battle.ps_try_add_volatile_ties((side, slot), (side, slot));
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.metronome_move == crate::pokemon::METRONOME_GONE) {
                 m.metronome_move = u16::MAX;
             }
