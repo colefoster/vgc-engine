@@ -19378,7 +19378,8 @@ impl Battle {
             // (!targets[i].isAlly(pokemon), sim/battle-actions.ts hitStepTryImmunity).
             let aimed_at_ally = target.is_some_and(|t| t.side == actor_side);
             let blocked = match chosen {
-                _ if aimed_at_ally => false,
+                // Teeter Dance still has the partner to hit, and `spread_status_gate` asks each target.
+                _ if aimed_at_ally || m.target == 5 => false,
                 // hitStepInvulnerabilityEvent comes first: the dodge prints `-miss`.
                 Some(d) => is_dark(d) && d.semi_invuln == 0,
                 None => {
