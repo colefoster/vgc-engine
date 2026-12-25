@@ -33235,8 +33235,9 @@ self.trigger_emergency_exits();
                 let perish_type = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
                 for s in [SideRef::P1, SideRef::P2] {
                     for slot in 0..n {
-                        // perishsong onHitField: Invulnerability's `-miss` first.
-                        if self.side(s).active_mon(slot as usize).is_some_and(|mon| mon.is_alive() && mon.semi_invuln != 0) {
+                        // perishsong onHitField: Invulnerability's `-miss` first, for a Tatsugiri
+                        // in the mouth too (data/conditions.ts commanding).
+                        if self.side(s).active_mon(slot as usize).is_some_and(|mon| mon.is_alive() && (mon.semi_invuln != 0 || mon.commanding)) {
                             if self.plog() {
                                 let id = self.p_ident(s, slot);
                                 pmon!(self, "-miss", actor_side, actor_slot, "|{id}");
@@ -34279,7 +34280,7 @@ self.trigger_emergency_exits();
                     }
                     let Some(t) = self.side(s2).active_mon(sl as usize) else { continue };
                     if !t.is_alive() { continue; }
-                    if t.semi_invuln != 0 {
+                    if t.semi_invuln != 0 || t.commanding {
                         if self.plog() {
                             let id = self.p_ident(s2, sl);
                             pmon!(self, "-miss", actor_side, actor_slot, "|{id}");
