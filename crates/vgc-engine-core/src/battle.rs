@@ -3132,8 +3132,13 @@ impl Battle {
         let user_first = n > 1
             && self.moves().get(self.last_move_any as usize).is_some_and(|m| matches!(m.target, 5 | 6))
             && matches!(self.after_move_user, Some((SideRef::P2, ..)));
-        for side in if user_first { [SideRef::P2, SideRef::P1] } else { [SideRef::P1, SideRef::P2] } {
-            for slot in 0..n {
+        let first = if user_first { 2 } else { 0 };
+        let mut seats = [first, first + 1, 2 - first, 3 - first];
+        // As noted when they went down (`note_down_as`); stable, so the rest keep that order.
+        seats.sort_by_key(|&s| self.down_key[s].wrapping_sub(1));
+        for seat in seats {
+            let (side, slot) = (if seat < 2 { SideRef::P1 } else { SideRef::P2 }, (seat & 1) as usize);
+            if slot < n {
                 let idx = self.side(side).active[slot];
                 let Some(bit) = 1u8.checked_shl(idx as u32) else { continue };
                 let down = self.side(side).active_mon(slot).is_some_and(|m| !m.is_alive());
