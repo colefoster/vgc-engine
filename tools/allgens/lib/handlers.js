@@ -19,7 +19,8 @@ const originals = new WeakMap(); // wrapper -> the function Showdown wrote
 
 const isHandler = (v, key) => typeof v === 'function' && key !== 'constructor' && key !== 'init';
 // An event answered with a constant instead of a function: Battle Armor's `onCriticalHit: false`, Stall's priority.
-const isConstant = (v, key) => /^on[A-Z]/.test(key) && ['boolean', 'number'].includes(typeof v) && (key === 'onFractionalPriority' || !/(Order|Priority)$/.test(key));
+// Not a berry's `onEat: false`: Showdown asks `if (item.onEat)`, and a wrapper in its place would say yes.
+const isConstant = (v, key) => /^on[A-Z]/.test(key) && key !== 'onEat' && ['boolean', 'number'].includes(typeof v) && (key === 'onFractionalPriority' || !/(Order|Priority)$/.test(key));
 const isPlain = v => v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype;
 
 // `onEat() {}` and the like: there to be found, with nothing in it that could have an effect.

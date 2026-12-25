@@ -177,6 +177,18 @@ const MACHINERY = {
 		fs.writeFileSync(env.ALLGENS_LEDGER, text.replace(/"pool":"\w+"/, '"pool":"x"'));
 		return /was opened with pool x/.test(again()) ? null : 'it was played with another pool';
 	}),
+	'the recorder does not make a berry count as eaten': () => {
+		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
+		const code = `const { BattleStream, Teams } = require(${JSON.stringify(path.join(__dirname, 'ps.js'))});
+			if (process.argv[1]) new (require(${JSON.stringify(path.join(__dirname, 'handlers.js'))}).Recorder)(require(${JSON.stringify(path.join(__dirname, 'rows.js'))}).loadRow('gen8singles'));
+			const mon = (species, item, moves) => Teams.pack([{ name: species, species, ability: 'No Ability', item, moves, nature: 'Serious', evs: { hp: 252 }, ivs: {}, level: 100 }]);
+			const stream = new BattleStream({ keepAlive: true });
+			stream.push = () => {};
+			for (const w of ['>start {"formatid":"gen8customgame","seed":"1,2,3,4"}', '>player p1 ' + JSON.stringify({ name: 'a', team: mon('Croagunk', 'Belue Berry', ['fling']) }), '>player p2 ' + JSON.stringify({ name: 'b', team: mon('Snorlax', '', ['belch', 'splash']) }), '>p1 team 1', '>p2 team 1', '>p1 move 1', '>p2 move 2']) stream.write(w);
+			console.log(stream.battle.turn, stream.battle.log.some(l => l.includes('Belue Berry')), stream.battle.sides[1].activeRequest.active[0].moves[0].disabled);`;
+		const [plain, recorded] = ['', '1'].map(x => execFileSync(process.execPath, ['-e', code, x], { encoding: 'utf8' }).trim());
+		return plain === '2 true true' && recorded === plain ? null : `plain: ${plain}, recorded: ${recorded}`;
+	},
 	'a stand-in shows an effect, however the move or ability has it': () => {
 		// In code, in a condition of its own, and in plain data.
 		const same = ['move:wish', 'move:trickroom', 'move:gravity', 'move:raindance', 'move:recover', 'move:uturn', 'move:stealthrock', 'ability:intimidate', 'ability:healer'].filter(x => !standIn('gen8singles', x, { count: 100, enough: 1 }).differ);
