@@ -17,6 +17,25 @@ fn no<T>(message: impl Into<String>) -> Result<T, Refused> {
     Err(Refused { message: message.into(), update: false })
 }
 
+/// What Showdown says when a call fails without words: `choosePass` once every slot has chosen. `choose` adds the choice.
+const UNKNOWN: &str = "Unknown error for choice";
+/// JavaScript's `parseInt`; `None` is NaN.
+fn parse_int(s: &str) -> Option<i64> {
+    let s = s.trim_start();
+    let (minus, s) = match s.strip_prefix('-') {
+        Some(s) => (true, s),
+        None => (false, s.strip_prefix('+').unwrap_or(s)),
+    };
+    let (radix, s) = match s.strip_prefix("0x").or(s.strip_prefix("0X")) {
+        Some(s) => (16, s),
+        None => (10, s),
+    };
+    let mut digits = s.chars().map_while(|c| c.to_digit(radix)).peekable();
+    digits.peek()?;
+    let n = digits.fold(0i64, |n, d| n.saturating_mul(radix as i64).saturating_add(d as i64));
+    Some(if minus { -n } else { n })
+}
+
 /// `testfight`, in place of a move's index.
 const TESTFIGHT: usize = usize::MAX;
 
@@ -87,7 +106,7 @@ impl Battle {
     pub fn choose_pass(&mut self, s: u8) -> Result<(), Refused> {
         let i = self.sides[s as usize].choice.n as usize;
         if i >= self.per_half as usize {
-            return Ok(());
+            return no(UNKNOWN);
         }
         let p = self.sides[s as usize].active[i];
         match self.sides[s as usize].req {
@@ -161,12 +180,15 @@ impl Battle {
         }
         // A locked move's request entry has no target type, nor has gen 2-4's Mimic; Showdown takes `normal` for it when the move was named.
         let tg = match (max, zmove) {
+            // Generations without Max Moves have no data for them.
+            (mv::MAXGUARD, _) => Some(Tg::Self_),
+            (id, _) if id != 0 && id != mv::STRUGGLE => Some(Tg::AdjacentFoe),
             (0, 0) => m.tg.filter(|_| !r.locked).or(named.then_some(Tg::Normal)),
             (0, id) | (id, _) => Some(self.md(id).tg),
         };
         let choosable = tg.is_some_and(Tg::choosable);
         let mut loc = loc;
-        if auto {
+        if auto || test {
             loc = 0;
         } else if choosable {
             if loc == 0 && self.per_half >= 2 {
@@ -175,10 +197,9 @@ impl Battle {
             if !tg.is_some_and(|t| self.valid_target_loc(loc, p, t)) {
                 return no(format!("Can't move: Invalid target for {}", name));
             }
-        } else if loc != 0 && !test {
+        } else if loc != 0 {
             return no(format!("Can't move: You can't choose a target for {}", name));
         }
-        let loc = if test { 0 } else { loc };
         let original = Some((if test { u16::MAX } else { m.id }, loc, extra));
         let mut a = Action { mv: m.id, target_loc: loc, ..Action::new(Ch::Move, p) };
         let mut lock = self.locked_move(p);
@@ -396,6 +417,17 @@ impl Battle {
         }
         self.choose_switch(s, slot)
     }
+    /// `chooseShift`: only triples can.
+    fn choose_shift(&mut self, s: u8) -> Result<(), Refused> {
+        let i = self.choice_index(s);
+        no(if i >= self.per_half as usize {
+            format!("Can't shift: You do not have a Pokémon in slot {}", i + 1)
+        } else if self.sides[s as usize].req != Req::Move {
+            "Can't shift: You can only shift during a move phase".into()
+        } else {
+            "Can't shift: You can only shift to the center in triples".into()
+        })
+    }
     fn picked(&self, s: u8) -> usize {
         let n = self.sides[s as usize].n_pokemon as usize;
         if self.format.picked > 0 { n.min(self.format.picked as usize) } else { n }
@@ -405,28 +437,45 @@ impl Battle {
         if self.sides[s as usize].req != Req::TeamPreview {
             return no("Can't choose for Team Preview: You're not in a Team Preview phase");
         }
-        let (n, size) = (self.sides[s as usize].n_pokemon as usize, self.picked(s));
-        let mut l: Vec<usize> = if data.contains(',') {
-            data.split(',').map(|x| x.trim().parse().unwrap_or(0)).collect()
+        let (n, size) = (self.sides[s as usize].n_pokemon as i64, self.picked(s));
+        let bracketed = data.starts_with('[') && data.ends_with(']');
+        let data = if bracketed { data.get(1..data.len() - 1).unwrap_or("").trim() } else { data };
+        // `None` is NaN.
+        let mut l: Vec<Option<i64>> = if data.is_empty() {
+            (1..=n).map(Some).collect()
+        } else if bracketed || data.contains(',') {
+            data.split(',').map(parse_int).collect()
         } else {
-            data.chars().map(|c| c.to_digit(10).unwrap_or(0) as usize).collect()
+            data.encode_utf16().map(|c| char::from_u32(c as u32).and_then(|c| c.to_digit(10)).map(|d| d as i64)).collect()
         };
-        l.truncate(size);
-        for i in 1..=size {
-            if l.len() < size && !l.contains(&i) {
-                l.push(i);
+        if !bracketed {
+            l.truncate(size);
+        }
+        for i in 1..=size as i64 {
+            if l.len() < size && !l.contains(&Some(i)) {
+                l.push(Some(i));
             }
         }
-        for (i, &x) in l.iter().enumerate() {
-            if x == 0 || x > n {
-                return no(format!("Can't choose for Team Preview: You do not have a Pokémon in slot {x}"));
-            }
-            if l[..i].contains(&x) {
-                return no(format!("Can't choose for Team Preview: The Pokémon in slot {x} can only switch in once"));
-            }
+        if l.len() != size {
+            return no(format!("Can't choose for Team Preview: You must choose exactly {size} Pokémon"));
         }
         for (i, &x) in l.iter().enumerate() {
-            let p = self.sides[s as usize].order[x - 1];
+            match x {
+                None => return no("Can't choose for Team Preview: You do not have a Pokémon in slot NaN"),
+                Some(x) if x < 1 || x > n => return no(format!("Can't choose for Team Preview: You do not have a Pokémon in slot {x}")),
+                Some(x) if l[..i].contains(&Some(x)) => {
+                    return no(format!("Can't choose for Team Preview: The Pokémon in slot {x} can only switch in once"));
+                }
+                _ => {}
+            }
+        }
+        // "default, team": Showdown takes both, and then has Pokemon twice.
+        if self.sides[s as usize].choice.n > 0 {
+            self.stop("not ported: two teams in one choice");
+            return Ok(());
+        }
+        for (i, x) in l.into_iter().flatten().enumerate() {
+            let p = self.sides[s as usize].order[x as usize - 1];
             self.push_choice(s, Action { target_loc: i as i8, priority: -(i as f32), ..Action::new(Ch::Team, p) }, None);
         }
         Ok(())
@@ -456,26 +505,49 @@ impl Battle {
             return no("Can't undo: A trapping/disabling effect would cause undo to leak information");
         }
         self.clear_choice(s);
-        if let Some(data) = input.strip_prefix("team ") {
-            return self.choose_team(s, data);
-        }
-        let n = input.split(',').count();
+        let parts: Vec<&str> = if input.starts_with("team ") { vec![input] } else { input.split(',').collect() };
+        let n = parts.len();
         if n > self.per_half as usize {
             let kind = if self.per_half == 1 { "singles" } else { "doubles" };
             return no(format!("Can't make choices: You sent choices for {n} Pokémon, but this is a {kind} game!"));
         }
-        for part in input.split(',') {
+        // A word nobody knows is refused, and then the rest is read all the same.
+        let mut refused = false;
+        for part in parts {
             let (kind, data) = part.trim().split_once(' ').unwrap_or((part.trim(), ""));
             let data = data.trim();
-            match kind {
-                "move" => self.choose_move_text(s, data)?,
-                "switch" if data.is_empty() => self.auto_switch(s)?,
-                "switch" => self.choose_switch_text(s, data)?,
-                "pass" | "skip" if data.is_empty() => self.choose_pass(s)?,
-                "pass" | "skip" => return no(format!("Unrecognized data after \"pass\": {data}")),
-                "auto" | "default" => self.auto_choose(s)?,
-                _ => return no(format!("Unrecognized choice: {}", part.trim())),
+            let r = match kind {
+                "move" => self.choose_move_text(s, data),
+                "testfight" => self.choose_move_text(s, kind),
+                "switch" if data.is_empty() => self.auto_switch(s),
+                "switch" => self.choose_switch_text(s, data),
+                "shift" if data.is_empty() => self.choose_shift(s),
+                "shift" => no(format!("Unrecognized data after \"shift\": {data}")),
+                "team" => self.choose_team(s, data),
+                "pass" | "skip" if data.is_empty() => self.choose_pass(s),
+                "pass" | "skip" => no(format!("Unrecognized data after \"pass\": {data}")),
+                "auto" | "default" => self.auto_choose(s),
+                _ => {
+                    let message = format!("Unrecognized choice: {part}");
+                    let Some(l) = self.log.as_mut() else { return no(message) };
+                    l.side_lines.push((s, format!("|error|[Invalid choice] {message}")));
+                    refused = true;
+                    Ok(())
+                }
+            };
+            match r {
+                Err(e) if e.message == UNKNOWN => {
+                    return no(if refused {
+                        String::new()
+                    } else {
+                        format!("{UNKNOWN}: {input}. If you're not using a custom client, please report this as a bug.")
+                    });
+                }
+                r => r?,
             }
+        }
+        if refused {
+            return no("");
         }
         if !self.choice_done(s) {
             return no(format!("Incomplete choice: {input} - missing other pokemon"));
@@ -561,9 +633,8 @@ impl Battle {
     }
     fn choose_switch_text(&mut self, s: u8, data: &str) -> Result<(), Refused> {
         self.switch_index(s)?;
-        let digits: String = data.chars().take_while(char::is_ascii_digit).collect();
-        if let Some(n) = digits.parse::<usize>().ok().filter(|&n| n > 0) {
-            return self.choose_switch(s, n - 1);
+        if let Some(n) = parse_int(data).filter(|&n| n > 0) {
+            return self.choose_switch(s, n as usize - 1);
         }
         let id = vgc_engine_core::ps_teams::to_id(data);
         let slot = self.party(s).into_iter().position(|p| {
