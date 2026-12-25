@@ -16,6 +16,9 @@ Updated 2026-12-25 00:35. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/s
 - **Listed names:** 229 runs, 689,442 games against a stand-in, none different (`docs/accuracy/stand-ins.json`). A change to `lib/twin.js`, a file it requires, `paths`, `isConstant`, `isEmpty` or `isHandler`, the row or the entry takes names off the scoreboard until `node tools/allgens/allgens.js listed --jobs 5` ran again. It takes bot-check and the lock itself; with other jobs on the Mac it needed an hour.
 - **Coverage passes that did not repeat:** 4 games in 640,000, all by one fault of the handler recorder, which made a flung berry count as eaten. Fixed in `cf80b624`. It never touched a score. Probes and development batches are now scored without the recorder too, and recorded scenarios are replayed without it.
 - **Random generator:** `seeds ROWS --engine DIR` compares the generator's state after every input, on games of its own. `seeds --build` makes the program for it, from `tools/allgens/seeds`; nothing under `crates/` changes. The older core (Gen 9 and most Champions rows) cannot tell its state at team preview and at a switch request within a turn, because it plays the turn again from its start. Those inputs are counted, not compared.
+  Result on `3fe8aaac`, 1,000 games a row and part:
+  - Event core (Gens 1-8 and both National Dex rows): 32,000 games, no difference after any input.
+  - Older core (13 rows): 334 of 26,000 games differ. In 322 it is only for a while, as far as looked at because it makes the draws for `DisableMove` ties before the next turn instead of at the end of the turn (`battle.rs`, `ps_disable_move_ties`). In 12 it lasts to the end; 9 of those also differ in the log. The other 3 have an identical log and one draw too many in the last turn, after the knockout that wins: champ4v4draft mechanics 899, champou uniform 370, regmc mechanics 491. Show one with `seeds ROW --from N --count 1`.
 
 ## Next
 

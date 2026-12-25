@@ -214,7 +214,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', l => {
 			};
 			const [same, late, refuses] = [await fake('same'), await fake('late'), await fake('refuses')];
 			if (same.differ.length) return `Showdown differs from itself: ${JSON.stringify(same.differ[0])}`;
-			if (late.differ.length !== 4 || !late.differ.every(d => d.last)) return `a late draw: ${JSON.stringify(late.differ)}`;
+			if (late.differ.length !== 4 || !late.differ.every(d => d.last && d.ahead === 1)) return `a late draw: ${JSON.stringify(late.differ)}`;
 			if (refuses.differ.length !== 4 || !refuses.differ.every(d => d.write === 5)) return `a refusal: ${JSON.stringify(refuses.differ)}`;
 			return null;
 		} finally {

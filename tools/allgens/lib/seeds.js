@@ -3,10 +3,11 @@
 // its own: it opens no batch, changes no score, and its games have keys that nothing else uses.
 'use strict';
 const { fork, spawn } = require('child_process');
+const path = require('path');
 const readline = require('readline');
 const { gameOptions, playGame } = require('./play.js');
 const { loadPool } = require('./pool.js');
-const { BattleStream } = require('./ps.js');
+const { BattleStream, DIST } = require('./ps.js');
 const { loadRow } = require('./rows.js');
 const { prepare } = require('./team.js');
 
@@ -41,8 +42,24 @@ function reader(command) {
 	};
 }
 
+/** How many draws the engine is ahead of Showdown, or behind if negative; null when neither state leads to the other. */
+function drawsAhead(showdown, engine) {
+	const { PRNG } = require(path.join(DIST, 'prng.js'));
+	const steps = (from, to) => {
+		const p = new PRNG(from);
+		for (let n = 1; n <= 200; n++) {
+			p.random();
+			if (p.getSeed() === to) return n;
+		}
+		return null;
+	};
+	const ahead = steps(showdown, engine);
+	const behind = ahead === null ? steps(engine, showdown) : null;
+	return ahead ?? (behind && -behind);
+}
+
 /**
- * The first write after which the generators differ: null, or { write, last, text, engine, inputs, stays }. `inputs` counts
+ * The first write after which the generators differ: null, or { write, last, text, engine, ahead, inputs, stays }. `inputs` counts
  * the writes after which they differ, and `stays` says that they still do after the last one. When they do not, the engine
  * made the same draws at another moment.
  */
@@ -50,7 +67,7 @@ function firstDifference(writes, showdown, engine) {
 	// The engine makes its battle when both players are there, Showdown at once.
 	const other = writes.map((_, i) => engine[i][0] === '!' || engine[i] !== '~' && (engine[i] === '-' ? i >= 2 : engine[i] !== showdown[i]));
 	const at = other.indexOf(true);
-	return at < 0 ? null : { inputs: other.filter(Boolean).length, stays: other[other.length - 1], write: at, last: at === writes.length - 1, text: writes[at].slice(0, 80), engine: engine[at][0] === '!' ? engine[at].slice(0, 200) : undefined };
+	return at < 0 ? null : { inputs: other.filter(Boolean).length, stays: other[other.length - 1], write: at, last: at === writes.length - 1, ahead: /^[!-]/.test(engine[at]) ? undefined : drawsAhead(showdown[at], engine[at]), text: writes[at].slice(0, 80), engine: engine[at][0] === '!' ? engine[at].slice(0, 200) : undefined };
 }
 
 /** Checks games of a row and part, `untold` being the inputs after which the engine cannot tell: { row, part, games, writes, untold, differ: [{ n, ...firstDifference }] }. */
