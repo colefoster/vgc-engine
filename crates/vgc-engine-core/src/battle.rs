@@ -11032,7 +11032,10 @@ impl Battle {
                 // The leaving mon's ability End: Neutralizing Gas lifts, a strong
                 // weather it is the source of ends or passes on.
                 if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.is_alive() && current_ability(m) == data::ability_id::NEUTRALIZINGGAS) {
+                    // A White Herb waits for the newcomer's SwitchIn (data/items.ts whiteherb onAnySwitchIn).
+                    let defer = std::mem::replace(&mut self.defer_white_herb, true);
                     crate::ability::neutralizing_gas_end(self, side, actor_slot, false);
+                    self.defer_white_herb = defer;
                 }
                 self.primal_weather_end(side, actor_slot);
                 // switchIn runs the leaving mon's ability End
