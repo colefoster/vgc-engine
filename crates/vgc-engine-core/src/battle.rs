@@ -22739,8 +22739,10 @@ self.trigger_emergency_exits();
 
     /// A Curse whose onModifyMove aims it at its user: a non-Ghost's (data/moves.ts curse).
     fn curse_on_self(&self, move_id: u16, attacker: &Pokemon) -> bool {
-        let (types, n) = attacker.effective_types();
-        move_id == data::move_id::CURSE && !(types[..n as usize].contains(&13) || attacker.added_type == 13)
+        move_id == data::move_id::CURSE && {
+            let (types, n) = attacker.effective_types();
+            !(types[..n as usize].contains(&13) || attacker.added_type == 13)
+        }
     }
 
     /// The foe a single-target move will actually hit: PS runMove's getTarget
