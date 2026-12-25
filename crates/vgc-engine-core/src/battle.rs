@@ -7076,15 +7076,28 @@ impl Battle {
             })
         };
         let up_before = up(self);
+        // The dry runs play on the real teams' buffers, put back from this copy after each:
+        // cloning a `Side` with its team would allocate.
+        debug_assert!(self.p1.team.len() <= 6 && self.p2.team.len() <= 6);
+        let kept = [&self.p1, &self.p2].map(|s| -> [Option<Pokemon>; 6] { std::array::from_fn(|i| s.team.get(i).cloned()) });
         for _ in 0..4 {
+            let teams = (std::mem::take(&mut self.p1.team), std::mem::take(&mut self.p2.team));
             let mut dry = self.clone();
-            let Some(p) = dry.rng.ps_mut() else { break };
-            p.window_begin(map.as_ref());
+            (dry.p1.team, dry.p2.team) = teams;
+            if let Some(p) = dry.rng.ps_mut() {
+                p.window_begin(map.as_ref());
+            }
             dry.resolve_move_with_pending(action, pending_kind, will_act);
             if updates {
                 dry.ps_hit_loop_updates(action, true);
             }
             let was_downed = std::mem::replace(&mut self.spread_downed, if spread { up_before & !up(&dry) } else { 0 });
+            (self.p1.team, self.p2.team) = (std::mem::take(&mut dry.p1.team), std::mem::take(&mut dry.p2.team));
+            for (side, kept) in [&mut self.p1, &mut self.p2].into_iter().zip(&kept) {
+                for (m, k) in side.team.iter_mut().zip(kept.iter().flatten()) {
+                    m.clone_from(k);
+                }
+            }
             let Some((tags, n)) = dry.rng.ps_mut().and_then(|p| p.window_tags()) else { break };
             if n > WINDOW_CAP {
                 map = None;
