@@ -36408,6 +36408,12 @@ impl Battle {
                     let (types, n) = a.effective_types();
                     types[..n as usize].contains(&7) // Poison (data TYPE_NAMES order)
                 });
+                // ModifyAccuracy and the stages still sort; only the Accuracy event is skipped.
+                #[cfg(feature = "ps-rng")]
+                if let Some((us, usl, ts, tsl)) = self.status_acc_pair.filter(|_| poison_user) {
+                    self.ps_accuracy_ties(us, usl, ts, tsl);
+                    self.ps_accuracy_boost_ties((us, usl), (ts, tsl), m);
+                }
                 if !poison_user && !self.rolled_accuracy_passed(m) { return; }
                 if let Some((ts, tslot)) = opp_target {
                     self.apply_status_to_target(ts, tslot, Status::Toxic, actor_side, actor_slot);
