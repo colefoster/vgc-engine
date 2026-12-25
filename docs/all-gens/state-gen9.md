@@ -49,6 +49,7 @@ From games:
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
 - A Pickup holder at 0 HP after Perish Song.
+- From the deciding batch of champdou uniform on `7c8d7914`: Moody's draw after a burn faints the partner as the weather ends (77323); a Transform-like silent `typechange` line on the wrong slot after Reflect Type with two mons of one nickname (78417); Instruct on a mon that swapped places by Ally Switch (86786); a Red Card's drag still printed after the win (87792). Causes not looked up yet.
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
