@@ -21,7 +21,7 @@
 
 use crate::pokemon::{nature_by_slug, Status};
 use crate::team::{build_member, slugify, TeamMember};
-use crate::damage_api::{damage_only_detail, CalcMods};
+use crate::damage_api::{damage_only_detail, damage_only_first_use, CalcMods};
 use crate::{DamageQuery, Pokemon, StatSpread};
 use crate::{Terrain, Weather};
 
@@ -1181,15 +1181,16 @@ fn shape_result(
         is_spread: field.spread,
         champions: field.champions,
     };
-    let detail = damage_only_detail(&q, &field.mods());
+    let (detail, after) = damage_only_first_use(&q, &field.mods());
     let rolls = detail.rolls;
     // 1-hit KO from the rolls vs the defender's CURRENT hp (full by
     // default; `current_hp` respects a pre-damaged defender if set).
     let ko_chance = ko_from_rolls(&detail.capped, def.current_hp);
     // Sash and Sturdy need full HP, and a multi-hit move goes on to KO
     // (data/items.ts focussash, data/abilities.ts sturdy).
-    // Disguise and Ice Face take the hit before either.
-    let shielded = def.intact_shield_forme(crate::data::MOVES[move_id as usize].category);
+    // Disguise and Ice Face take the hit before either, unless the attacker
+    // ignores abilities.
+    let shielded = after.disguise_busted && !def.disguise_busted;
     let held_on = ko_chance == KoChance::None && def.current_hp == defender_max_hp && !shielded;
     let survived_by = if held_on && detail.capped != detail.rolls {
         if def.effective_ability_id() == data::ability_id::STURDY {
@@ -1210,12 +1211,14 @@ fn shape_result(
 
     // Multi-hit KO (2HKO/3HKO/…) via convolution: the first use costs the HP
     // lost (Sash, Sturdy, Disguise and Ice Face help once), the next ones the
-    // full rolls. Eiscue-Noice has its own Defense, so it needs its own rolls.
-    let later = if shielded && def.species_id == data::species_id::EISCUE {
-        let mut noice = def.clone();
-        noice.change_forme(data::species_id::EISCUENOICE, true);
-        noice.disguise_busted = true;
-        damage_only_detail(&DamageQuery { defender: noice, ..q }, &field.mods()).rolls
+    // full rolls, against the busted forme (Eiscue-Noice has its own Defense).
+    let later = if shielded {
+        let mut busted = def.clone();
+        if def.species_id == data::species_id::EISCUE {
+            busted.change_forme(data::species_id::EISCUENOICE, true);
+        }
+        busted.disguise_busted = true;
+        damage_only_detail(&DamageQuery { defender: busted, ..q }, &field.mods()).rolls
     } else {
         rolls
     };
@@ -1614,7 +1617,7 @@ mod tests {
 
     /// How often `n` uses of the move KO, over every roll of each use, in
     /// real turns: (KOs in exactly 1, 2, 3 uses) of 16^n.
-    fn ko_uses(atk: &str, def: &str, mv: &str, terrain: Terrain) -> [u32; 3] {
+    fn ko_uses(atk: &str, def: &str, mv: &str, terrain: Terrain) -> [f64; 5] {
         let slug = resolve_move(mv).unwrap();
         let a = QuickMon::parse(atk).unwrap().to_pokemon(&slug).unwrap();
         let d = QuickMon::parse(def).unwrap().to_pokemon("splash").unwrap();
@@ -1625,16 +1628,24 @@ mod tests {
         start.set_force_crit(Some(false));
         start.set_force_accuracy_hit(Some(true));
         let mv = [crate::Choice::Move { actor_slot: 0, move_slot: 0, target: Some(crate::Target { side: crate::SideRef::P2, slot: 0 }) }];
-        let mut live = vec![start];
-        let mut kos = [0; 3];
+        // Battles that leave the same HP go on as one.
+        let mut live = vec![(start, 1.0)];
+        let mut kos = [0.0; 5];
         for n in &mut kos {
-            let mut next = Vec::new();
-            for b in &live {
+            let mut next: Vec<(crate::battle::Battle, f64)> = Vec::new();
+            for (b, p) in &live {
                 for k in 0..16 {
                     let mut b = b.clone();
                     b.set_force_damage_roll(Some(k));
                     b.step(&mv, &[crate::Choice::Pass { actor_slot: 0 }]);
-                    if b.p2.team[0].is_alive() { next.push(b) } else { *n += 1 }
+                    let (hp, p) = (b.p2.team[0].current_hp, p / 16.0);
+                    if hp == 0 {
+                        *n += p;
+                    } else if let Some(same) = next.iter_mut().find(|(o, _)| o.p2.team[0].current_hp == hp) {
+                        same.1 += p;
+                    } else {
+                        next.push((b, p));
+                    }
                 }
             }
             live = next;
@@ -1662,6 +1673,12 @@ mod tests {
             (water, "Mimikyu / Disguise / 252 HP / 252 Def", "Surging Strikes"),
             (water, "Eiscue / Ice Face / 252 HP / 252 Def / 50%", "Surging Strikes"),
             ("Garchomp", "Breloom @ Focus Sash / Technician", "Poison Jab"),
+            // Mold Breaker and the moves that ignore abilities go through the shield.
+            ("Excadrill / Mold Breaker / 252 Atk", "Eiscue / Ice Face / 252 HP / 252 Def", "Iron Head"),
+            ("Haxorus / Mold Breaker", "Eiscue / Ice Face / 252 HP / 252 Def", "Earthquake"),
+            ("Haxorus / Mold Breaker", "Mimikyu / Disguise / 252 HP / 252 Def", "Earthquake"),
+            ("Lunala / Shadow Shield", "Mimikyu @ Focus Sash / Disguise", "Moongeist Beam"),
+            ("Necrozma-Dusk-Mane / Prism Armor", "Mimikyu / Disguise / 252 HP / 252 Def", "Sunsteel Strike"),
         ] {
             // Misty Terrain keeps Poison Jab from poisoning.
             let field = Field::terrain(Terrain::Misty);
@@ -1672,9 +1689,9 @@ mod tests {
                 KoChance::Guaranteed => 16,
                 KoChance::Chance { pct } => (pct as u32 * 16 + 50) / 100,
             };
-            assert_eq!(one, kos[0], "{mv} into {def}: {:?}, battles {kos:?}", r.ko_chance);
-            let first = kos.iter().position(|&n| n > 0).unwrap();
-            let odds = kos[first] as f32 / 16f32.powi(first as i32 + 1);
+            assert_eq!(one, (kos[0] * 16.0).round() as u32, "{mv} into {def}: {:?}, battles {kos:?}", r.ko_chance);
+            let first = kos.iter().position(|&n| n > 0.0).unwrap();
+            let odds = kos[first] as f32;
             assert_eq!(r.multi_hit.hits as usize, first + 1, "{mv} into {def}: {}, battles {kos:?}", r.multi_hit.label());
             assert!((r.multi_hit.chance - odds).abs() < 0.001, "{mv} into {def}: {}, battles {kos:?}", r.multi_hit.label());
         }
@@ -1686,6 +1703,16 @@ mod tests {
             Field::none(),
         );
         assert_eq!(r.unwrap().survived_by, None);
+        // Moongeist Beam ignores Disguise, so there the Sash is.
+        let r = calc(
+            &QuickMon::parse("Lunala / Shadow Shield / 252 SpA").unwrap(),
+            &QuickMon::parse("Mimikyu @ Focus Sash / Disguise").unwrap(),
+            "Moongeist Beam",
+            Field::none(),
+        )
+        .unwrap();
+        assert!(r.max > r.defender_max_hp);
+        assert_eq!(r.survived_by, Some(SurvivalEffect::FocusSash));
         // 252/252 Mimikyu at 50% never lives through Surging Strikes, whatever its EVs.
         let hurt = QuickMon::parse("Mimikyu / Disguise / 252 HP / 50%").unwrap();
         let s = min_evs_to_survive(&QuickMon::parse(water).unwrap(), &hurt, "Surging Strikes", DefStat::Def, Field::none(), 16);

@@ -128,19 +128,27 @@ pub struct DamageRolls {
 
 /// [`damage_only_with`], also returning the survival-capped rolls.
 pub fn damage_only_detail(q: &DamageQuery, mods: &CalcMods) -> DamageRolls {
+    damage_only_first_use(q, mods).0
+}
+
+/// [`damage_only_detail`], and the defender as the lowest roll leaves it.
+pub(crate) fn damage_only_first_use(q: &DamageQuery, mods: &CalcMods) -> (DamageRolls, Pokemon) {
     let mut out = DamageRolls { rolls: [0; 16], capped: [0; 16] };
-    for k in 0..=15u8 {
-        let (raw, capped) = single_roll(q, mods, k);
+    let (raw, capped, after) = single_roll(q, mods, 0);
+    (out.rolls[0], out.capped[0]) = (raw, capped);
+    for k in 1..=15u8 {
+        let (raw, capped, _) = single_roll(q, mods, k);
         out.rolls[k as usize] = raw;
         out.capped[k as usize] = capped;
     }
-    out
+    (out, after)
 }
 
 /// Run the synthetic battle once with the damage roll forced to `k`
 /// and the crit flag forced per `q.is_crit`. Returns the raw defender
-/// HP delta (pre-EOT), or 0 if the move failed to deal any damage.
-fn single_roll(q: &DamageQuery, mods: &CalcMods, k: u8) -> (u16, u16) {
+/// HP delta (pre-EOT), or 0 if the move failed to deal any damage, and the
+/// defender after it.
+fn single_roll(q: &DamageQuery, mods: &CalcMods, k: u8) -> (u16, u16, Pokemon) {
     // Fresh 1-mon "team" on each side. Attacker slot 0 = the requested
     // move; defender slot 0 = Splash so the p2 action is a no-op. We
     // set pp = 5 (a nominal, positive value — any > 0 keeps the move
@@ -226,7 +234,7 @@ fn single_roll(q: &DamageQuery, mods: &CalcMods, k: u8) -> (u16, u16) {
     // short of a KO that happened.
     let capped = if battle.captured_ko { capped.max(hp_before as u32) } else { capped };
     let clip = |v: u32| v.min(u16::MAX as u32) as u16;
-    (clip(raw), clip(capped))
+    (clip(raw), clip(capped), battle.p2.team.swap_remove(0))
 }
 
 fn splash_move_id() -> u16 {
