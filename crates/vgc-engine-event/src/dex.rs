@@ -140,6 +140,8 @@ pub enum Cat {
     Status,
     Physical,
     Special,
+    /// Recharge is no move, and so of no category.
+    None,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -864,6 +866,7 @@ fn build(v: &Value) -> Dex {
     let mut moves = table(&v["moves"], &mv::NAMES, |id, x| l.mv(x, id));
     // Recharge and bare damage have no target type. Nothing tells `undefined` from this one in the target functions.
     moves[mv::NONE as usize].tg = Tg::AllAdjacentFoes;
+    moves[mv::NONE as usize].cat = Cat::None;
     let rules = table(&v["rules"], &ru::NAMES, |id, x| l.eff(x, &format!("rule:{id}"), Et::Rule, &[]));
     let abil = index(&ab::NAMES);
     let species = table(&v["species"], &sp::NAMES, |id, x| {

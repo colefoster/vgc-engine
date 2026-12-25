@@ -66,7 +66,10 @@ fn turns_do_not_allocate() {
                         "start" => start = Json::parse(rest).unwrap(),
                         "player" => {
                             let o = Json::parse(rest.split_once(' ').unwrap().1).unwrap();
-                            let mut t = ps_teams::unpack(o.str_of("team")).expect("a team");
+                            let mut t = match o.get("team") {
+                                Some(Json::Arr(list)) => list.clone(),
+                                _ => ps_teams::unpack(o.str_of("team")).expect("a team"),
+                            };
                             t.iter_mut().for_each(|s| ps_teams::normalize_set(s).expect("a set"));
                             teams.push(t);
                             if teams.len() == 2 {
