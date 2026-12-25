@@ -1697,10 +1697,15 @@ pub(crate) fn enigma_berry(
             .is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id
                 // (Not the Heal Block this very hit's Psychic Noise put up: a secondary.)
                 && !battle.enigma_status_before.map_or(t.is_heal_blocked(), |b| b.1))
-        || !can_eat_berry(battle, side, item_id)
-        || battle.awaits_berserk_check(side, slot, attacker_side, attacker_slot, move_id)
         || !hit_is_super_effective(battle, side, slot, attacker_side, attacker_slot, move_id)
     {
+        return;
+    }
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps() {
+        battle.ps_try_eat_ties(side, slot);
+    }
+    if !can_eat_berry(battle, side, item_id) || battle.awaits_berserk_check(side, slot, attacker_side, attacker_slot, move_id) {
         return;
     }
     battle.p_tag(crate::protocol::step::EFFECTS, side, slot);
