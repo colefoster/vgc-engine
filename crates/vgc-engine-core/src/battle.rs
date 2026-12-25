@@ -7221,6 +7221,10 @@ impl Battle {
             if d.volatiles.has(crate::pokemon::VolatileKind::Minimize) {
                 push(&mut h, (0, spe, 2));
             }
+            // The dig, dive and fly volatiles have one each (data/moves.ts dig, dive, fly).
+            if matches!(d.semi_invuln, 1..=3) {
+                push(&mut h, (0, spe, 2));
+            }
         }
         for side in [SideRef::P1, SideRef::P2] {
             let c = self.side(side).conditions;
