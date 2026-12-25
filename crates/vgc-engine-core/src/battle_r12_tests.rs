@@ -152,7 +152,7 @@ fn a_flower_gift_partner_the_same_spread_move_fells_still_counts() {
                 {"species":"snorlax","level":50,"ability":"thickfat","moves":["splash"]}]"#,
             3,
         );
-        b.weather = crate::weather::Weather::Sun;
+        b.set_weather(crate::weather::Weather::Sun);
         b.weather_turns = 5;
         if let Some(hp) = cherrim_hp {
             b.p1.team[0].current_hp = hp;
