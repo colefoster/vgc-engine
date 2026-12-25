@@ -3035,7 +3035,7 @@ pub(crate) fn on_damaging_hit_parts(
                 let dmg = t.last_damage_taken as u32;
                 let pre = post + dmg;
                 let half = max / 2;
-                if pre > half && post <= half && dmg > 0 {
+                if pre > half && post <= half && dmg > 0 && !foes_down_after_loop(battle, target_side) {
                     battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
                     // onAfterMoveSecondary: after Poison Touch and the other DamagingHit lines.
                     let saved = battle.p_key_save();
@@ -3783,8 +3783,18 @@ pub(crate) fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
         && !(battle.user_up_after_loop && battle.after_move_user.is_some_and(|u| u.0 != side))
 }
 
+/// The same for AfterMoveSecondary's boosts, which the engine applies in the holder's own hit: a spread move's later
+/// targets are down by then.
+fn foes_down_after_loop(battle: &Battle, side: SideRef) -> bool {
+    let foe = battle.side(side.opposing());
+    foes_all_down(battle, side)
+        || foe.team.iter().enumerate().all(|(i, m)| {
+            !m.is_alive() || (0..2u8).any(|s| foe.active.get(s as usize).is_some_and(|&a| a as usize == i) && battle.downed_by_spread(side.opposing(), s))
+        })
+}
+
 fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
-    if foes_all_down(battle, target_side) {
+    if foes_down_after_loop(battle, target_side) {
         return;
     }
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
