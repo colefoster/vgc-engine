@@ -33495,6 +33495,11 @@ impl Battle {
             if !fainted && self.eot_decided() {
                 return 0;
             }
+            // ...with the Faint event of those queued before it: Soul-Heart's boost comes
+            // while its holder's own count still runs (sim/battle.ts faintMessages).
+            if !fainted && queued != 0 {
+                self.res_faint_events();
+            }
             queued = if fainted { queued | 1 << (side as u8 * 2 + slot.min(1)) } else { 0 };
         }
         queued
