@@ -28145,10 +28145,18 @@ impl Battle {
             // that before the event (sim/pokemon.ts trySetStatus).
             let any = self.side(side).active_mon(slot as usize).is_some_and(|m| matches!(m.status, Status::None))
                 && (0..n).any(|sl| holder(self, SideRef::P1, sl) || holder(self, SideRef::P2, sl));
-            // A faster holder's Sweet Veil (onAllySetStatus) stops the event first
-            // (data/abilities.ts sweetveil).
+            // A faster holder's Sweet Veil (onAllySetStatus) stops the event first, and so
+            // does Flower Veil for a Grass type another mon puts to sleep
+            // (data/abilities.ts sweetveil, flowerveil).
             // So does the target's own Insomnia or Shields Down (data/abilities.ts insomnia).
-            if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_sweet_veil(side) {
+            let flower = any
+                && source_slot != u8::MAX
+                && (source_side, source_slot) != (side, slot)
+                && self.side(side).active_mon(slot as usize).is_some_and(|m| {
+                    let (t, n) = m.effective_types();
+                    t[..n as usize].contains(&4) || m.added_type == 4
+                });
+            if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
                 let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
@@ -32059,10 +32067,13 @@ impl Battle {
     /// their holder's Speed, and on a tie a condition's comes before an
     /// ability's (sim/battle.ts comparePriority, resolvePriority subOrder).
     /// True without a Sweet Veil holder.
-    pub(crate) fn uproar_ahead_of_sweet_veil(&self, side: SideRef) -> bool {
+    pub(crate) fn uproar_ahead_of_veil(&self, side: SideRef, flower: bool) -> bool {
         let n = self.format().active_count() as u8;
         let veil = (0..n)
-            .filter(|&sl| self.side(side).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL) && !self.suppressed(side, sl))
+            .filter(|&sl| self.side(side).active_mon(sl as usize).is_some_and(|m| {
+                let ab = m.effective_ability_id();
+                m.is_alive() && (ab == data::ability_id::SWEETVEIL || flower && ab == data::ability_id::FLOWERVEIL)
+            }) && !self.suppressed(side, sl))
             .map(|sl| self.handler_speed(side, sl))
             .max();
         let Some(veil) = veil else { return true };
@@ -36916,8 +36927,8 @@ impl Battle {
                 {
                     return;
                 }
-                // The faster holder's handler stops the event (uproar_ahead_of_sweet_veil).
-                if let Some(h) = veil.filter(|_| !(any_uproar && self.uproar_ahead_of_sweet_veil(actor_side))) {
+                // The faster holder's handler stops the event (uproar_ahead_of_veil).
+                if let Some(h) = veil.filter(|_| !(any_uproar && self.uproar_ahead_of_veil(actor_side, false))) {
                     if self.plog() {
                         let of = self.p_ident(actor_side, h);
                         pmon!(self, "-block", actor_side, actor_slot, "|ability: Sweet Veil|[of] {of}");

@@ -1818,7 +1818,7 @@ impl Battle {
         // (try_set_status_from_src): a slower Sweet Veil never sees the event.
         if status == Status::Sleep
             && self.any_uproar()
-            && self.uproar_ahead_of_sweet_veil(side)
+            && self.uproar_ahead_of_veil(side, grass && user.is_some_and(|u| u != (side, slot)))
             && !self.own_block_ahead_of_uproar(side, slot)
         {
             return;
