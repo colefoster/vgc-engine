@@ -15549,7 +15549,7 @@ impl Battle {
                     if d.current_hp == 0 {
                         d.fainted = true;
                     }
-                    d.lost_focus |= capped > 0;
+                    d.lost_focus = true;
                     // spreadDamage's hurtThisTurn, an ally's hit included (data/moves.ts
                     // assurance; focuspunch condition onHit).
                     if capped > 0 {
@@ -22400,7 +22400,8 @@ impl Battle {
                 t.current_hp = 1; // AUDIT-OK: damage_only's synthetic battle
                 calc_ko = true;
             }
-            t.lost_focus |= app.effective_dmg > 0;
+            // The Hit event runs for a hit of 0 as well: False Swipe into 1 HP (data/moves.ts focuspunch onHit).
+            t.lost_focus = true;
             t.hit_by |= 1 << (app.attacker_side as u16 * 6 + (attacker_idx as u16).min(5));
             // Berserk and Anger Shell read the last hit, an ally's or one Endure held to 0
             // included (sim/pokemon.ts getLastAttackedBy, data/abilities.ts angershell).
