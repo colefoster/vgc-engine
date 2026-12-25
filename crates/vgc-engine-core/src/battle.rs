@@ -759,6 +759,10 @@ pub struct Battle {
     /// Whose action runs, `side * 2 + slot + 1`; 0 = none.
     #[serde(skip)]
     acting: u8,
+    /// Slots whose action this turn is the locked 'recharge', by bit `side * 2 + slot`. A dance
+    /// Dancer copied may have used the recharge up before the action comes.
+    #[serde(default)]
+    recharge_queued: u8,
     /// The mons the running [`Battle::faint_forme_cleanup`] handles, one bit each.
     #[serde(skip)]
     faint_batch: u8,
@@ -1625,6 +1629,7 @@ impl Battle {
             down_key: [0; 4],
             down_epoch: 0,
             acting: 0,
+            recharge_queued: 0,
             faint_batch: 0,
             called_result: None,
             pending_disguise_bust: None,
@@ -5217,6 +5222,7 @@ self.trigger_emergency_exits();
                 self.clear_move_scratch();
                 self.clear_faint_order();
                 self.dance_lock = [0; 4];
+                self.recharge_queued = 0;
                 #[cfg(feature = "ps-rng")]
                 {
                     self.ps_drawn_aim = [[255; 2]; 2];
@@ -7561,7 +7567,9 @@ self.trigger_emergency_exits();
         // (data/conditions.ts mustrecharge onLockMove), not in the dex: its
         // undefined target never validates (sim/battle.ts validTargetLoc), so
         // getTarget always falls to getRandomTarget -> randomFoe.
-        if user.must_recharge && self.ps_recharge_changed[side as usize] & (1 << slot) == 0 {
+        // Dancer's copy has a target of its own; the action stays 'recharge' once it ran.
+        let recharge = user.must_recharge || self.recharge_queued & (1 << (side as u8 * 2 + slot.min(1))) != 0;
+        if recharge && !self.dancing && self.ps_recharge_changed[side as usize] & (1 << slot) == 0 {
             let foe = side.opposing();
             let n = (0..n_active).filter(|&s| self.listed_target(foe, s as u8)).count();
             if n > 0 && n_active > 1 {
@@ -7972,6 +7980,39 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// runMove for a queued 'recharge' that a dance Dancer copied has used up: BeforeMove runs, then
+    /// there is no lock and no PP to deduct, `cant|nopp|recharge` (sim/battle-actions.ts:338-345).
+    /// Recharge is no move, so it has no category: Taunt lets it by (data/moves.ts taunt).
+    #[cold]
+    #[inline(never)]
+    fn run_spent_recharge(&mut self, side: SideRef, slot: u8, attacker: &Pokemon) {
+        if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+            a.move_actions = a.move_actions.saturating_add(1);
+            a.move_this_turn_result = crate::pokemon::MoveResult::Failed;
+        }
+        // getTarget: no target type, so a random foe (sim/battle.ts getTarget).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() && self.format().active_count() > 1 {
+            let n = (0..self.format().active_count()).filter(|&s| self.listed_target(side.opposing(), s as u8)).count();
+            if n > 0 {
+                let _ = self.rng.ps_random_range("get_target", 0, n as u32);
+            }
+        }
+        let m = data::MoveDef { name: "recharge", slug: "recharge", ..self.moves()[data::move_id::HYPERBEAM as usize] };
+        #[cfg(feature = "ps-rng")]
+        self.ps_event_ties(crate::ps_events::PsEvent::BeforeMove, (side, slot), None);
+        // 253: no move slot (Disable / a Choice lock compare slots).
+        if matches!(self.check_pre_move_status(side, slot, data::move_id::HYPERBEAM, 253, &m, attacker, None), PreMoveOutcome::Abort) {
+            if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                a.volatiles.remove(crate::pokemon::VolatileKind::DestinyBond);
+            }
+            return;
+        }
+        self.p_move_cancel();
+        pmon!(self, "cant", side, slot, "|nopp|recharge");
+        self.after_move_user = None;
+    }
+
     /// `ps-rng` only: runMove for a move the mon doesn't hold (Instruct's
     /// re-run of a called move, or the queued action of a called move's lock
     /// that ended): activeMoveActions, getTarget, the BeforeMove checks, then
@@ -8145,6 +8186,15 @@ self.trigger_emergency_exits();
         self.quick_frac = Some([[false; 2]; 2]);
         self.dance_lock = [0; 4];
         (self.down_key, self.down_epoch, self.acting) = ([0; 4], 1, 0);
+        self.recharge_queued = 0;
+        for (side, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
+            for c in choices {
+                let slot = c.actor_slot();
+                if !matches!(c, Choice::Switch { .. } | Choice::Pass { .. }) && self.side(side).active_mon(slot as usize).is_some_and(|m| m.must_recharge) {
+                    self.recharge_queued |= 1 << (side as u8 * 2 + slot.min(1));
+                }
+            }
+        }
         self.grass_before_protean = None;
         self.mycelium_slow = 0;
         for side in [SideRef::P1, SideRef::P2] {
@@ -12621,6 +12671,15 @@ self.trigger_emergency_exits();
         // glaiverush).
         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
             a.volatiles.remove(crate::pokemon::VolatileKind::GlaiveRush);
+        }
+        let seat = 1u8 << (actor_side as u8 * 2 + actor_slot.min(1));
+        if !called && self.recharge_queued & seat != 0 {
+            self.recharge_queued &= !seat;
+            // Standard Encore still swaps the action for its move (data/moves.ts encore).
+            if !attacker.must_recharge && (self.champions || attacker.encore_turns() == 0) {
+                self.run_spent_recharge(actor_side, actor_slot, &attacker);
+                return;
+            }
         }
         if attacker.must_recharge {
             // runMove's getTarget for the 'recharge' action (sim/battle-actions.ts:209)
@@ -24102,6 +24161,12 @@ self.trigger_emergency_exits();
                 && move_id != data::move_id::STRUGGLE
                 && matches!(a.effective_item_id(), data::item_id::CHOICEBAND | data::item_id::CHOICESPECS | data::item_id::CHOICESCARF)
             {
+                if m.slug == "recharge" {
+                    self.p_move_cancel();
+                    pmon!(self, "move", actor_side, actor_slot, "|recharge||[still]");
+                    pmon!(self, "-fail", actor_side, actor_slot);
+                    return PreMoveOutcome::Abort;
+                }
                 if dancing {
                     // choicelock's addMove names no target and no source effect.
                     let called = std::mem::replace(&mut self.called_from, u16::MAX);
@@ -27051,6 +27116,7 @@ self.trigger_emergency_exits();
             q[si][sl] = quick;
         }
         self.turn_keys.frac[si][sl] = crate::order::fractional_key(self, ts, tslot, mid, quick);
+        self.recharge_queued &= !(1 << (ts as u8 * 2 + tslot.min(1)));
         #[cfg(feature = "ps-rng")]
         if self.side(ts).active_mon(tslot as usize).is_some_and(|m| m.must_recharge) {
             self.ps_recharge_changed[ts as usize] |= 1 << tslot;
