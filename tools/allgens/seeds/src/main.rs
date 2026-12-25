@@ -1,11 +1,12 @@
 //! Games on stdin: one write a line, an empty line after each game. For every write one line on stdout: the generator's
-//! state as Showdown's `getSeed()` gives it, `-` before the battle has begun, or `!` and an error, which ends that game.
+//! state as Showdown's `getSeed()` gives it, `-` before the battle has begun, `~` where the core cannot tell, or `!` and an
+//! error, which ends that game.
 
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use vgc_engine_core::ps_json::Json;
 use vgc_engine_core::ps_stream::{self, StreamOptions};
-use vgc_engine_core::Rng;
+use vgc_engine_core::{Rng, SyncKind};
 use vgc_engine_event::{dex::Dex, stream};
 
 enum Core {
@@ -40,8 +41,11 @@ impl Core {
             Core::Engine(s) => {
                 s.write(line)?;
                 s.drain();
-                s.session().map(|x| match x.battle().rng() {
-                    Rng::Ps(p) => Ok(p.seed_string()),
+                // At team preview and at a switch request within a turn this core shows the state before the turn, which it
+                // plays again from its start once the answer is there.
+                s.session().map(|x| match (x.battle().rng(), x.stop_kind()) {
+                    (_, SyncKind::TeamPreview | SyncKind::MidTurn(_)) if !x.is_ended() => Ok("~".to_string()),
+                    (Rng::Ps(p), _) => Ok(p.seed_string()),
                     _ => Err("not Showdown's generator"),
                 })
             }

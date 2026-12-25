@@ -48,14 +48,14 @@ function reader(command) {
  */
 function firstDifference(writes, showdown, engine) {
 	// The engine makes its battle when both players are there, Showdown at once.
-	const other = writes.map((_, i) => engine[i][0] === '!' || (engine[i] === '-' ? i >= 2 : engine[i] !== showdown[i]));
+	const other = writes.map((_, i) => engine[i][0] === '!' || engine[i] !== '~' && (engine[i] === '-' ? i >= 2 : engine[i] !== showdown[i]));
 	const at = other.indexOf(true);
 	return at < 0 ? null : { inputs: other.filter(Boolean).length, stays: other[other.length - 1], write: at, last: at === writes.length - 1, text: writes[at].slice(0, 80), engine: engine[at][0] === '!' ? engine[at].slice(0, 200) : undefined };
 }
 
-/** Checks games of a row and part: { row, part, games, writes, differ: [{ n, ...firstDifference }] }. */
+/** Checks games of a row and part, `untold` being the inputs after which the engine cannot tell: { row, part, games, writes, untold, differ: [{ n, ...firstDifference }] }. */
 function checkSeeds({ row, part, from, count, command, jobs }) {
-	const total = { row, part, from, games: 0, writes: 0, differ: [] };
+	const total = { row, part, from, games: 0, writes: 0, untold: 0, differ: [] };
 	let next = from;
 	return new Promise((resolve, reject) => {
 		let live = jobs;
@@ -64,6 +64,7 @@ function checkSeeds({ row, part, from, count, command, jobs }) {
 			w.on('message', m => {
 				total.games += m.games;
 				total.writes += m.writes;
+				total.untold += m.untold;
 				total.differ.push(...m.differ);
 				const games = [];
 				while (games.length < 10 && next < from + count) games.push(next++);
@@ -95,7 +96,7 @@ if (require.main === module) {
 	let part;
 	let engine;
 	process.on('message', async m => {
-		const said = { games: 0, writes: 0, differ: [] };
+		const said = { games: 0, writes: 0, untold: 0, differ: [] };
 		if (m.row) {
 			row = loadRow(m.row);
 			pool = prepare(row, loadPool(row));
@@ -104,9 +105,11 @@ if (require.main === module) {
 		}
 		for (const n of m.games || []) {
 			const { writes } = playGame(row, pool, key(row.id, part, n), gameOptions(row, pool, { part }));
-			const d = firstDifference(writes, showdownSeeds(writes), await engine.read(writes));
+			const told = await engine.read(writes);
+			const d = firstDifference(writes, showdownSeeds(writes), told);
 			said.games++;
 			said.writes += writes.length;
+			said.untold += told.filter(s => s === '~').length;
 			if (d) said.differ.push({ n, ...d, of: writes.length });
 		}
 		process.send(said);
