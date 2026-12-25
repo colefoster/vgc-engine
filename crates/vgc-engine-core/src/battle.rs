@@ -31807,7 +31807,16 @@ impl Battle {
                     // The loop's faintMessages took the target; a user its Life Orb
                     // took down is not `fainted` until the handler is through.
                     if probe(self).0 == 0 {
-                        self.ps_action_live &= !(1 << (tside as usize * 2 + tslot.min(1)));
+                        let bit = 1u8 << (tside as usize * 2 + tslot.min(1));
+                        // The End of its Cloud Nine or Neutralizing Gas comes in faintMessages, ahead of the
+                        // closing Update (sim/battle-actions.ts hitStepMoveHitLoop).
+                        self.ps_action_live = bit;
+                        self.ps_hit_loop_faint_ends();
+                        self.ps_suppressor_copy_down |= bit << 4;
+                        self.ps_action_live = live & !bit;
+                        if self.res_gas_down() {
+                            self.res_gas_end();
+                        }
                     }
                     let _ = self.ps_field_change_ties(true);
                     self.ps_action_live = saved;
