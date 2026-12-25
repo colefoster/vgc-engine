@@ -3932,6 +3932,8 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
             // setItem runs the item's Start before Symbiosis prints its own line:
             // Air Balloon announces itself (sim/pokemon.ts setItem; data/items.ts
             // airballoon onStart; data/abilities.ts symbiosis).
+            // A White Herb, a terrain seed, Room Service and Booster Energy are used at once.
+            battle.gift_due |= 1 << (side as u8 * 2 + slot.min(1));
             crate::item::item_start(battle, side, slot);
             if battle.plog() {
                 let of = battle.p_ident(side, slot);

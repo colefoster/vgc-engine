@@ -8958,6 +8958,7 @@ impl Battle {
             return;
         }
         self.white_herb_move_defer = true;
+        self.gift_due = 0;
         self.destiny_bond_downed = 0;
         self.bust_downed = 0;
         self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
@@ -10760,6 +10761,7 @@ impl Battle {
             let saved_couple = self.multi_targeted_defenders;
             self.multi_targeted_defenders = 0b1111;
             self.white_herb_move_defer = true;
+            self.gift_due = 0;
             self.resolve_move_with_pending(action, &[[0u8; 2]; 2], false);
             self.after_move_event();
             // pursuit beforeSwitchOut's runMove, then clearActiveMove (sim/battle-actions.ts switchIn).
@@ -17649,6 +17651,27 @@ impl Battle {
         }
     }
 
+    fn hold_item(&mut self, side: SideRef, slot: u8, item: u16) {
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.item_id = item;
+            m.sync_item();
+        }
+    }
+
+    /// The Start and the line of the item Trick gave, or the line of the one it took (data/moves.ts trick).
+    fn item_tricked(&mut self, side: SideRef, slot: u8, got: u16, lost: u16, name: &str) {
+        if got != u16::MAX {
+            crate::item::item_start(self, side, slot);
+        }
+        if self.plog() {
+            if got != u16::MAX {
+                self.p_item_line("-item", side, slot, got, &format!("|[from] move: {name}"));
+            } else {
+                self.p_item_line("-enditem", side, slot, lost, &format!("|[silent]|[from] move: {name}"));
+            }
+        }
+    }
+
     /// battle.lastMove (sim/battle.ts:384): the move whose useMove ran, even if its Try
     /// or TryMove then failed. A move stopped in BeforeMove never gets here.
     fn note_last_move(&mut self, move_id: u16) {
@@ -17765,6 +17788,7 @@ impl Battle {
             self.dancer_last = self.side(ds).active_mon(dsl as usize).map_or(u16::MAX, |d| d.last_move_id);
             let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
             self.white_herb_move_defer = true;
+            self.gift_due = 0;
             #[cfg(feature = "ps-rng")]
             {
                 self.ps_move_used = false;
@@ -31422,7 +31446,12 @@ impl Battle {
             // The hit loop's Update comes first. An attack ran it with its last hit; a status move's waits
             // for the action's here, unless a handler of this event would see the difference.
             if self.status_hit_loop_ran() {
+                self.gift_due = 0;
                 self.update_hp_berries();
+                // The loop's closing Update sees what Symbiosis gave in the hit's.
+                if std::mem::take(&mut self.gift_due) != 0 {
+                    self.update_hp_berries();
+                }
             }
             #[cfg(feature = "ps-rng")]
             let ties = self.ps_move_used;
@@ -34099,30 +34128,24 @@ impl Battle {
                     && self.side(ts).active_mon(tslot as usize).map_or(u16::MAX, |t| t.item_id) == my_item
                     && (my_item != u16::MAX || your_item != u16::MAX);
                 self.status_hit_failed = !swapped;
-                if self.plog() && swapped {
+                if swapped {
                     let name = m.name;
-                    let of = self.p_ident(ts, tslot);
-                    pmon!(self, "-activate", actor_side, actor_slot, "|move: Trick|[of] {of}");
-                    // setItem runs the item's onStart ahead of the `-item` line:
-                    // White Herb goes at once (data/moves.ts trick, data/items.ts
-                    // whiteherb onStart).
-                    if my_item != u16::MAX {
-                        crate::item::item_start(self, ts, tslot);
-                        self.p_item_line("-item", ts, tslot, my_item, &format!("|[from] move: {name}"));
-                    } else {
-                        self.p_item_line("-enditem", ts, tslot, your_item, &format!("|[silent]|[from] move: {name}"));
+                    if self.plog() {
+                        let of = self.p_ident(ts, tslot);
+                        pmon!(self, "-activate", actor_side, actor_slot, "|move: Trick|[of] {of}");
                     }
-                    if your_item != u16::MAX {
-                        crate::item::item_start(self, actor_side, actor_slot);
-                        self.p_item_line("-item", actor_side, actor_slot, your_item, &format!("|[from] move: {name}"));
-                    } else {
-                        self.p_item_line("-enditem", actor_side, actor_slot, my_item, &format!("|[silent]|[from] move: {name}"));
+                    // setItem runs the item's onStart ahead of the `-item` line, the target's before the user
+                    // has its own: a White Herb or a terrain seed is used at once, and a partner's Symbiosis has
+                    // nothing to give yet (data/moves.ts trick, data/items.ts whiteherb onStart).
+                    let partner = ts == actor_side && your_item != u16::MAX;
+                    if partner {
+                        self.hold_item(actor_side, actor_slot, u16::MAX);
                     }
-                } else if swapped {
-                    // setItem's Start: a White Herb, or a terrain seed in its terrain, is
-                    // used at once.
-                    crate::item::item_start(self, ts, tslot);
-                    crate::item::item_start(self, actor_side, actor_slot);
+                    self.item_tricked(ts, tslot, my_item, your_item, name);
+                    if partner {
+                        self.hold_item(actor_side, actor_slot, your_item);
+                    }
+                    self.item_tricked(actor_side, actor_slot, your_item, my_item, name);
                 }
             }
             data::move_id::SPEEDSWAP
