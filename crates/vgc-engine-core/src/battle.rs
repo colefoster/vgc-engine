@@ -14607,7 +14607,9 @@ impl Battle {
         }
         // A foe-targeting move with every foe down has no target either.
         let foes_down = !self.curse_on_self(move_id, &attacker) && {
-            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive()) || self.bust_lies(s, sl as u8);
+            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive())
+                // (With every foe down getRandomTarget names the first slot.)
+                || self.bust_lies(s, sl as u8) && target.map_or(sl == 0, |t| (t.side, t.slot) == (s, sl as u8) || sl == 0);
             let n = self.format().active_count();
             let foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
             let ally_up = n > 1 && up(actor_side, (actor_slot ^ 1) as usize);
@@ -14690,6 +14692,17 @@ impl Battle {
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
             };
+            // One at 0 HP: the accuracy roll, then a hit loop that stops at once (`bust_lying`).
+            if let Some(t) = target.filter(|t| self.bust_lying != 0 && matches!(m.target, 0 | 4 | 10) && self.bust_lies(t.side, t.slot)) {
+                if let Some(d) = self.side(t.side).active_mon(t.slot as usize).cloned() {
+                    let _ = self.roll_accuracy(
+                        &attacker, &d, m, move_id, actor_side, actor_slot, t.side, t.slot,
+                        attacker.effective_ability_id(), attacker.effective_item_id(), false, false, pending_kind, false,
+                    );
+                }
+                self.set_move_result(actor_side, actor_slot, crate::pokemon::MoveResult::Failed);
+                return;
+            }
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
             self.status_quick_guarded = false;
@@ -14812,7 +14825,7 @@ impl Battle {
         // A fainted ally kept as the target: only a redirect (Follow Me ...)
         // gives the move a target; otherwise it fails (getMoveTargets,
         // sim/pokemon.ts:822-840).
-        let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.listed_target(s, sl);
+        let target_alive = |b: &Self, (s, sl): (SideRef, u8)| b.listed_target(s, sl) || b.bust_lies(s, sl);
         // With every foe down getRandomTarget still names the first foe slot, so the
         // user's own partner can draw the move in: Storm Drain, Lightning Rod
         // (data/mods/champions/scripts.ts getRandomTarget, sim/battle.ts).
@@ -24342,7 +24355,7 @@ impl Battle {
                 // it; a fainted ally left as the target fails the move
                 // (sim/pokemon.ts:822-840).
                 let r = self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target);
-                let alive = |(s, sl): (SideRef, u8)| self.side(s).active_mon(sl as usize).is_some_and(|a| a.is_alive());
+                let alive = |(s, sl): (SideRef, u8)| self.side(s).active_mon(sl as usize).is_some_and(|a| a.is_alive()) || self.bust_lies(s, sl);
                 return match r {
                     Some(x) if alive(x) => Some(Some(Target { side: x.0, slot: x.1 })),
                     _ => None,
@@ -24417,7 +24430,7 @@ impl Battle {
         // Lightning Rod or Storm Drain draws the move in (sim/battle.ts getRandomTarget).
         if targets.is_empty() && self.format().active_count() > 1 && matches!(m.target, 0 | 10 | 13) {
             let t = self.resolve_targets(actor_side, actor_slot, move_id, attacker, m, TargetBuf::single((actor_side.opposing(), 0)));
-            return (t.len() == 1 && self.listed_target(t[0].0, t[0].1)).then(|| t[0]);
+            return (t.len() == 1 && (self.listed_target(t[0].0, t[0].1) || self.bust_lies(t[0].0, t[0].1))).then(|| t[0]);
         }
         let targets = self.resolve_targets(actor_side, actor_slot, move_id, attacker, m, targets);
         (targets.len() == 1).then(|| targets[0])
@@ -27350,10 +27363,10 @@ impl Battle {
     /// Elsewhere a commanding Tatsugiri is listed and then missed.
     pub(crate) fn listed_target(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && !(self.champions && t.commanding))
-            || self.bust_lies(side, slot)
     }
 
-    /// Whether `bust_lying` has the mon in this slot.
+    /// Whether `bust_lying` has the mon in this slot. A move aimed at it keeps it as its target; spread
+    /// moves and random picks, which ask for HP, pass it over (sim/pokemon.ts foes, alliesAndSelf).
     #[inline]
     fn bust_lies(&self, side: SideRef, slot: u8) -> bool {
         self.bust_lying != 0 && self.bust_lying & (1 << (side as u8 * 2 + slot.min(1))) != 0
@@ -39964,7 +39977,6 @@ fn enumerate_targets(
             .side(side)
             .active_mon(slot as usize)
             .is_some_and(|m| m.is_alive() && !m.commanding)
-            || battle.bust_lies(side, slot)
     };
     let on_field = |side: SideRef, slot: u8| -> bool { battle.listed_target(side, slot) };
     match m.target {
@@ -39975,7 +39987,7 @@ fn enumerate_targets(
         // through the same single-target path.
         0 | 4 | 10 | 13 | 14 => {
             if let Some(t) = chosen {
-                if alive(t.side, t.slot) {
+                if alive(t.side, t.slot) || battle.bust_lies(t.side, t.slot) {
                     return TargetBuf::single((t.side, t.slot));
                 }
                 // getTarget keeps a chosen commanding foe too: the hit step
