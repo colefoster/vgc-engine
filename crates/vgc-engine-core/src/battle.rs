@@ -26770,7 +26770,8 @@ impl Battle {
         // one from the fastest target it hit.
         if n_hit_targets > 0
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
-                a.is_alive() && a.item_id == u16::MAX && a.effective_ability_id() == data::ability_id::MAGICIAN
+                // (Not in the turn it lit a Gem.)
+                a.is_alive() && a.item_id == u16::MAX && !a.gem_lit && a.effective_ability_id() == data::ability_id::MAGICIAN
             })
         {
             // speedSort(hitTargets) on each Pokemon's cached `speed`, a tie
