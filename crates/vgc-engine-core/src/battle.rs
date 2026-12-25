@@ -12179,6 +12179,14 @@ impl Battle {
             self.ps_update_ties_for_trace();
             self.ps_update_volatile_ties();
         }
+        // An entering gas already stops the others' abilities (sim/pokemon.ts ignoringAbility).
+        let gas = |b: &Self, s: SideRef| (0..2u8).any(|sl| {
+            unstarted & 1 << (s as u8 * 2 + sl) != 0
+                && b.side(s).active_mon(sl as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS)
+        });
+        if gas(self, SideRef::P1) || gas(self, SideRef::P2) {
+            crate::ability::recompute_neutralizing_gas(self);
+        }
         self.attract_update();
         self.ps_trace_order = ([0; 4], 0);
         self.ps_attract_order = ([0; 4], 0);
