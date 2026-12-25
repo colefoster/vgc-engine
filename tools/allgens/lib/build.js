@@ -117,7 +117,7 @@ const COMMANDS = [...SUITE, ...PYTHONS.map(wheel)];
 const complete = record => !!record && record.ok && COMMANDS.every(c => (record.results || []).some(r => r.command === c && r.status === 0 && r.passed > 0 && r.failed === 0));
 
 /** Runs the full test suite of a checkout's commit on unraid: { commit, results: [{ command, status, passed, failed, ignored }] }. */
-async function testSuite(src) {
+async function testSuite(src, { serial } = {}) {
 	const work = path.join(CACHE, 'build', `tests-${process.pid}`);
 	try {
 		const { commit, dirty } = exportSource(src, work);
@@ -135,7 +135,9 @@ async function testSuite(src) {
 					resolve();
 				});
 		});
-		const parts = await Promise.allSettled([part(`ag-oracle-tests-${id}`, SUITE.filter(c => c !== SOLVER), 4, 4), part(`ag-oracle-solver-${id}`, [SOLVER], 2, 2)]);
+		const rest = part(`ag-oracle-tests-${id}`, SUITE.filter(c => c !== SOLVER), 4, 4);
+		if (serial) await rest; // when unraid has room for one container
+		const parts = await Promise.allSettled([rest, part(`ag-oracle-solver-${id}`, [SOLVER], 2, 2)]);
 		const broke = parts.find(p => p.status === 'rejected');
 		if (broke) throw broke.reason;
 		const results = SUITE.map((command, i) => {

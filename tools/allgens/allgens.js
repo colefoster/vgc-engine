@@ -40,7 +40,7 @@ const HELP = `node tools/allgens/allgens.js <command>
                                              after a final whose only misses don't come back: allow another
   dismiss BATCH --why TEXT --approved-by NAME
                                              a bad development batch on an abandoned branch no longer counts against a row
-  tests [--src DIR]                          run CI's test and Python jobs for a commit on unraid and record the result
+  tests [--src DIR] [--serial]               run CI's test and Python jobs for a commit on unraid and record the result
   probe ROWS --count N [--from N] [--part P] [--want LIST] [--plain] [--engine DIR] [--where mac|unraid]
         [--jobs N]                           games for finding bugs, never a score and not in the ledger. --want leans on
                                              mechanics: move:surf,ability:drizzle,item:sitrusberry or any handler name;
@@ -252,7 +252,7 @@ const commands = {
 	reopen: () => ledger.reopen(argv[1], { why: flag('why'), by: flag('approved-by') }),
 	dismiss: () => ledger.dismiss(argv[1], { why: flag('why'), by: flag('approved-by') }),
 	async tests() {
-		const { commit, results } = await require('./lib/build.js').testSuite(path.resolve(flag('src', REPO)));
+		const { commit, results } = await require('./lib/build.js').testSuite(path.resolve(flag('src', REPO)), { serial: has('serial') });
 		const ok = results.every(r => r.status === 0);
 		ledger.tested({ engine: commit, ok, results });
 		for (const r of results) console.log(`${r.status ? 'FAIL' : 'ok  '}  ${r.command}: ${r.passed} passed, ${r.failed} failed, ${r.ignored} ignored`);
