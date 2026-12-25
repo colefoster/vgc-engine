@@ -211,6 +211,9 @@ pub(crate) enum BoostFx {
     /// A move secondary / self effect (`isSecondary` / `isSelf`): a zero
     /// change prints nothing.
     MoveSecondary,
+    /// A move's `isSelf` boost of its target (Strength Sap): a zero change prints
+    /// nothing, and Flower Veil and Mist still show their block.
+    MoveSelf,
     /// `[from] item: X`.
     Item(u16),
     /// `-ability|X|boost` first (unless `isSecondary`), then the lines.

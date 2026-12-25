@@ -1112,7 +1112,7 @@ impl Battle {
                     BoostFx::Ability(_) => false,
                     BoostFx::AbilitySecondary(_) | BoostFx::AbilitySelf(_) => true,
                     BoostFx::Move | BoostFx::Item(_) => true,
-                    BoostFx::MoveSecondary | BoostFx::Silent => false,
+                    BoostFx::MoveSecondary | BoostFx::MoveSelf | BoostFx::Silent => false,
                 };
                 if show {
                     pmon!(self, msg, side, slot, "|{stat}|0");
