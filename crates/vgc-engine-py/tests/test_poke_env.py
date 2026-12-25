@@ -237,7 +237,8 @@ def test_older_generations_end_early_and_train(battle_format):
     assert (a.n_lost_battles, b.n_won_battles) == (2, 2)
 
     base = SinglesEnv if battle_format == "gen1ou" else DoublesEnv
-    e, rng = env(base, battle_format, team=OLD[battle_format]), np.random.default_rng(0)
+    team = OLD[battle_format].replace("explosion", "protect")  # Explosion can end a battle in a tie
+    e, rng = env(base, battle_format, team=team), np.random.default_rng(0)
     connect(e, seed=1)
     obs, _ = e.reset()
     for _ in range(1000):
