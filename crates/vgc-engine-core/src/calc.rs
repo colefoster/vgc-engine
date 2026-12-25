@@ -1188,7 +1188,9 @@ fn shape_result(
     let ko_chance = ko_from_rolls(&detail.capped, def.current_hp);
     // Sash and Sturdy need full HP, and a multi-hit move goes on to KO
     // (data/items.ts focussash, data/abilities.ts sturdy).
-    let held_on = ko_chance == KoChance::None && def.current_hp == defender_max_hp;
+    // Disguise and Ice Face take the hit before either.
+    let shielded = def.intact_shield_forme(crate::data::MOVES[move_id as usize].category);
+    let held_on = ko_chance == KoChance::None && def.current_hp == defender_max_hp && !shielded;
     let survived_by = if held_on && detail.capped != detail.rolls {
         if def.effective_ability_id() == data::ability_id::STURDY {
             Some(SurvivalEffect::Sturdy)
@@ -1206,13 +1208,18 @@ fn shape_result(
     let min_pct = (min as f32 / denom) * 100.0;
     let max_pct = (max as f32 / denom) * 100.0;
 
-    // Multi-hit KO (2HKO/3HKO/…) via convolution — pure arithmetic on the
-    // same rolls, no extra engine calls.
-    let mut multi_hit = multi_hit_ko(if held_on { &rolls } else { &detail.capped }, def.current_hp);
-    if survived_by.is_some() && multi_hit.hits == 1 {
-        // Sash / Sturdy only save a full-HP defender: the next hit KOs.
-        multi_hit = MultiHitKo { hits: 2, chance: 1.0 };
-    }
+    // Multi-hit KO (2HKO/3HKO/…) via convolution: the first use costs the HP
+    // lost (Sash, Sturdy, Disguise and Ice Face help once), the next ones the
+    // full rolls. Eiscue-Noice has its own Defense, so it needs its own rolls.
+    let later = if shielded && def.species_id == data::species_id::EISCUE {
+        let mut noice = def.clone();
+        noice.change_forme(data::species_id::EISCUENOICE, true);
+        noice.disguise_busted = true;
+        damage_only_detail(&DamageQuery { defender: noice, ..q }, &field.mods()).rolls
+    } else {
+        rolls
+    };
+    let multi_hit = uses_to_ko(&detail.capped, &later, def.current_hp);
 
     DamageResult {
         rolls,
@@ -1278,6 +1285,11 @@ impl MultiHitKo {
 /// Zero-damage moves (max roll 0) never KO → `{0, 0.0}`. A pre-fainted
 /// defender (`remaining_hp == 0`) is a `{1, 1.0}` guaranteed OHKO.
 pub fn multi_hit_ko(rolls: &[u16; 16], remaining_hp: u16) -> MultiHitKo {
+    uses_to_ko(rolls, rolls, remaining_hp)
+}
+
+/// [`multi_hit_ko`] where the first use deals `first` and each later one `rolls`.
+fn uses_to_ko(first: &[u16; 16], rolls: &[u16; 16], remaining_hp: u16) -> MultiHitKo {
     if remaining_hp == 0 {
         return MultiHitKo { hits: 1, chance: 1.0 };
     }
@@ -1306,7 +1318,7 @@ pub fn multi_hit_ko(rolls: &[u16; 16], remaining_hp: u16) -> MultiHitKo {
             if p == 0.0 {
                 continue;
             }
-            for &r in rolls.iter() {
+            for &r in if n == 1 { first } else { rolls } {
                 let sum = d as u32 + r as u32;
                 if sum >= hp {
                     ko_prob += p * each;
