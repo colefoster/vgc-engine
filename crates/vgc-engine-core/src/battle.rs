@@ -27036,7 +27036,7 @@ impl Battle {
             data::move_id::LEECHSEED => types.contains(&4) || (!t.terastallized && t.added_type == 4),
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
             // The move's own onTryHit runs ahead of TryPrimaryHit (sim/battle-actions.ts
-            // spreadMoveHit; data/moves.ts simplebeam, gastroacid).
+            // spreadMoveHit; data/moves.ts simplebeam, gastroacid, worryseed).
             data::move_id::SIMPLEBEAM => {
                 let ab = current_ability(t);
                 ps_cantsuppress(ab) || matches!(ab, data::ability_id::SIMPLE | data::ability_id::TRUANT)
@@ -33494,6 +33494,9 @@ impl Battle {
                     && !(m.is_powder && self.target_is_powder_immune(ts, tslot))
                     && !self.status_gate_has_own_immunity(move_id, ts, tslot)
                     && !entrain_fails
+                    // lockon onTryHit, the same way: the user still has its last one.
+                    && !(move_id == data::move_id::LOCKON
+                        && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::LockOn)))
                 {
                     // onTryPrimaryHit: getDamage is undefined for a status move, so
                     // `-fail`, `[still]` and null (data/moves.ts substitute).
