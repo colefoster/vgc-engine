@@ -85,13 +85,34 @@ function play(writes, rnd) {
 	}
 	return { out, answers };
 }
+/** `b` is `a` without `n` or fewer of the letters in `letters`. */
+function without(a, b, letters, n) {
+	let i = 0;
+	for (const c of a) {
+		if (c === b[i]) i++;
+		else if (!letters.includes(c) || --n < 0) return false;
+	}
+	return i === b.length;
+}
+const LAST_WORD = /(doesn't have a move matching )(\w*)$/;
+/** Differences that stay (docs/all-gens/state-core.md), by name: they are counted, and are no failure. The rest of the answer must be the same. */
+const KNOWN = [
+	// JavaScript lowercases U+0130 to i and U+212A to k; the engine's to_id drops them. Nothing but the refusal's text comes of it.
+	{ name: 'a letter that becomes ASCII in lower case', goesOn: true, is: (write, a, b) => {
+		const [x, y] = [LAST_WORD.exec(a), LAST_WORD.exec(b)];
+		const n = (write.match(/[\u0130\u212a]/g) || []).length;
+		return n > 0 && x && y && a.slice(0, x.index) === b.slice(0, y.index) && x[2] !== y[2] && without(x[2], y[2], 'ik', n);
+	} },
+	// Showdown takes both teams, and its battle then has Pokemon twice.
+	{ name: 'two teams in one choice', is: (write, a, b) => /,/.test(write) && /team/.test(write) && !a.includes('|error|') && b === `sideupdate\n${write.slice(1, 3)}\n|error|[Invalid choice] Can't choose for Team Preview: You already chose a team` },
+];
 (async () => {
 	const games = [];
 	for (const set of ['gen1', 'gen2', ...[3, 4, 5, 6, 7, 8].flatMap(g => [`gen${g}`, `gen${g}-doubles`]), 'champions-natdex']) {
 		const { header, scenarios } = load(set);
 		for (const x of scenarios) if (!only.length || only.includes(x.r)) games.push([`${x.r} ${x.t}`, writesOf(header, x)]);
 	}
-	const kinds = new Map();
+	const [kinds, known] = [new Map(), new Map()];
 	let [same, writes] = [0, 0];
 	const jobs = Array.from({ length: count }, (_, i) => from + i);
 	const work = async () => {
@@ -101,7 +122,16 @@ function play(writes, rnd) {
 			const { out, answers } = play(w, rnd);
 			writes += out.length;
 			const { segments, failure } = await runEngine(out, engine);
-			const at = answers.findIndex((a, i) => a !== text(segments[i] || []));
+			let ended = false;
+			const at = answers.findIndex((a, i) => {
+				const b = text(segments[i] || []);
+				if (ended || a === b) return false;
+				const k = KNOWN.find(d => d.is(out[i], a, b));
+				if (!k) return true;
+				known.set(k.name, (known.get(k.name) || 0) + 1);
+				ended = !k.goesOn;
+				return false;
+			});
 			if (at < 0) { same++; continue; }
 			const [a, b] = [answers[at].split('\n'), text(segments[at] || []).split('\n')];
 			let k = 0;
@@ -118,6 +148,7 @@ function play(writes, rnd) {
 	if (arg('--keep')) {
 		fs.writeFileSync(arg('--keep'), [...kinds.values()].map(({ keep: k }) => `# ${k.name} ${k.writes.length}/${k.writes.length}\n${k.writes.map((w, i) => `${fnv(k.answers[i].replace(/\n+$/, ''))} ${JSON.stringify(w)}\n`).join('')}`).join(''));
 	}
-	console.log(`${same} of ${count} games the same, ${writes} writes`);
+	for (const [name, n] of known) console.log(`known difference, ${n}x: ${name}`);
+	console.log(`${same} of ${count} games the same${known.size ? ' but for the known differences' : ''}, ${writes} writes`);
 	process.exit(same === count ? 0 : 1);
 })();
