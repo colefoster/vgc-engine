@@ -33473,6 +33473,12 @@ impl Battle {
         for &(side, slot) in &order[..n] {
             let had = self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::PerishSong));
             if !had {
+                // Another handler took it first, so it is `fainted`: its ability's handler
+                // no longer runs (sim/battle.ts fieldEvent).
+                #[cfg(feature = "ps-rng")]
+                {
+                    self.ps_res_downed &= !(1 << (side as u8 * 2 + slot.min(1)));
+                }
                 continue;
             }
             // The handler's key (and the earlier handlers' faints) first.
