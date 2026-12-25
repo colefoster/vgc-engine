@@ -12013,6 +12013,19 @@ impl Battle {
                 }
                 let hp_in = self.side(side).team.get(team_index as usize).map_or(0, |m| m.current_hp);
                 let switched = self.do_switch(side, slot, team_index);
+                // One still waiting for its runSwitch loses it (cancelAction,
+                // sim/battle-actions.ts switchIn): the newcomer queues its own.
+                if switched && waited != 0 {
+                    if let Some(i) = entered[..n_entered].iter().position(|&e| e == (side, slot)) {
+                        entered.copy_within(i + 1..n_entered, i);
+                        n_entered -= 1;
+                        #[cfg(feature = "ps-rng")]
+                        if i < n_run_switch {
+                            run_switch_spe.copy_within(i + 1..n_run_switch, i);
+                            n_run_switch -= 1;
+                        }
+                    }
+                }
                 if switched && n_ins < ins.len() {
                     ins[n_ins] = (side, slot, hp_in);
                     n_ins += 1;
