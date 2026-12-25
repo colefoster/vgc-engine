@@ -16692,7 +16692,7 @@ self.trigger_emergency_exits();
             move_hit = true;
             landed |= 1 << (tside as u8 * 2 + tslot);
             let mut hits_done = 0u8;
-            self.multihit_now = ctx.hits > 1 || m.multihit_min > 0;
+            self.multihit_now = ctx.hits > 1 || m.multihit_min > 0 || move_id == data::move_id::BEATUP;
             for hit_idx in 0..ctx.hits {
                 // data/mods/champions/scripts.ts hitStepMoveHitLoop: a user put to
                 // sleep mid-move stops (Effect Spore).
@@ -17180,6 +17180,7 @@ self.trigger_emergency_exits();
     pub(crate) fn awaits_berserk_check(&self, side: SideRef, slot: u8, us: SideRef, usl: u8, move_id: u16) -> bool {
         let m = &self.moves()[move_id as usize];
         m.multihit_min == 0
+            && move_id != data::move_id::BEATUP
             && self.side(side).active_mon(slot as usize).is_some_and(|t| {
                 matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL)
             })
@@ -20540,6 +20541,7 @@ self.trigger_emergency_exits();
             && effective_dmg > 0
             && ctx.hits == 1
             && m.multihit_min == 0
+            && ctx.move_id != data::move_id::BEATUP
             && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.is_alive() && matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL))
             && (self.champions || !sheer_force_stripped(self, ctx.actor_side, ctx.actor_slot, m.slug))
         {
