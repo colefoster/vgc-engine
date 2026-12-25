@@ -9,7 +9,7 @@ Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
 ## For the merge note
 
-- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle).
+- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle). After `7c8d7914`: `f2b04083` (18 of 1,500, the kept `???` half) and `c431b3cb` (3).
 - Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after`, `chain_ignores`, `gem_lit`, `gluttony_off` and `show_cure` among them. JSON saves from before load; bincode saves don't carry over.
 - Solver results could be wrong before. The key by which the solver merges positions left out fields that change play, so
   two different positions could be treated as one. For the release notes:
