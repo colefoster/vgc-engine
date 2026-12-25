@@ -3207,12 +3207,49 @@ impl Battle {
         }
     }
 
+    /// Whether a residual handler just took a Neutralizing Gas holder to 0 HP.
+    #[inline(always)]
+    fn res_gas_down(&self) -> bool {
+        [SideRef::P1, SideRef::P2].into_iter().any(|s| {
+            (0..self.format().active_count()).any(|sl| {
+                self.side(s).active_mon(sl).is_some_and(|m| {
+                    m.current_hp == 0
+                        && current_ability(m) == data::ability_id::NEUTRALIZINGGAS
+                        && self.gas_ended & (1 << (s as u8 * 2 + sl.min(1) as u8)) == 0
+                })
+            })
+        })
+    }
+
+    /// The gas ends with that handler's faintMessages, so the abilities it held back
+    /// run their own handlers later in the same residual (sim/battle.ts fieldEvent,
+    /// data/abilities.ts neutralizinggas onEnd).
+    #[cold]
+    #[inline(never)]
+    fn res_gas_end(&mut self) {
+        if self.eot_decided() {
+            return;
+        }
+        let key = self.p_res_faint_event_key();
+        for s in [SideRef::P1, SideRef::P2] {
+            for sl in 0..self.format().active_count() as u8 {
+                if self.side(s).active_mon(sl as usize).is_some_and(|m| m.current_hp == 0) {
+                    self.last_gas_end(s, sl);
+                }
+            }
+        }
+        self.p_res_restore_key(key);
+    }
+
     /// A residual handler's resolveFaints (sim/battle.ts fieldEvent): the
     /// Faint event of each mon it took to 0 HP runs before the next handler,
     /// so a Receiver's new Intimidate still reaches a foe that a later handler
     /// of the same residual knocks out.
     #[inline(always)]
     fn res_faint_events(&mut self) {
+        if self.res_gas_down() {
+            self.res_gas_end();
+        }
         if self.receiver_possible == Some(false) || self.eot_decided() {
             return;
         }
