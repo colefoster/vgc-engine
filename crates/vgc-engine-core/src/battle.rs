@@ -30333,6 +30333,8 @@ impl Battle {
             if let Some(d) = self.side_mut(tside).active_mon_mut(tslot as usize) {
                 d.times_attacked = d.times_attacked.saturating_add(1);
             }
+            // spreadDamage's runEvent('Damage') sorts, as for any hit (sim/battle.ts spreadDamage).
+            self.ps_damage_event((tside, tslot));
             // disguise onDamage takes any Move effect (data/abilities.ts disguise): the 0 still
             // prints and the bust waits for the Update.
             let disguised = self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
