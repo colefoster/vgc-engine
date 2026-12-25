@@ -14,7 +14,7 @@
 //! [`Battle::force_damage_roll`] / [`Battle::force_crit`] hooks bypass
 //! the damage-roll and crit RNG draws, and we drive
 //! [`Battle::step_one`] manually — pausing at [`StepPhase::Epilogue`]
-//! so `defender.max_hp − defender.current_hp` is the pure move damage
+//! so the HP the defender lost since the start is the pure move damage
 //! before any EOT residual runs. This keeps every existing damage-
 //! pipeline multiplier (Life Orb / Expert Belt / Friend Guard /
 //! Thick Fat / Water Bubble / Knock Off / type-resist berries / Stellar
@@ -102,7 +102,7 @@ pub struct CalcMods {
 /// `k` in `0..=15`. Each run drives [`Battle::step_one`] until the
 /// cursor reaches [`StepPhase::Epilogue`] — the point where the move
 /// has fully resolved but no EOT residual has run — and reads
-/// `defender.stats.hp − defender.current_hp` as the pure move damage.
+/// the HP the defender lost since the start as the pure move damage.
 ///
 /// This is the "Option 2" API: it replaces the ~200-trial back-solve
 /// path in `calc_oracle.rs` with a deterministic 16-run enumeration.
@@ -183,7 +183,7 @@ fn single_roll(q: &DamageQuery, mods: &CalcMods, k: u8) -> (u16, u16) {
     battle.captured_move_damage = Some(0);
     battle.captured_uncapped_damage = Some(0);
 
-    let defender_max_hp = battle.p2.team[0].stats.hp;
+    let hp_before = battle.p2.team[0].current_hp;
     let p1_choices = [Choice::Move {
         actor_slot: 0,
         move_slot: 0,
@@ -219,7 +219,7 @@ fn single_roll(q: &DamageQuery, mods: &CalcMods, k: u8) -> (u16, u16) {
     // for some reason no `apply_damage_step` ran (e.g. move failed on
     // an immunity — accumulator stays 0, HP delta stays 0).
     let captured = battle.captured_move_damage.unwrap_or(0);
-    let hp_delta = defender_max_hp.saturating_sub(battle.p2.team[0].current_hp) as u32;
+    let hp_delta = hp_before.saturating_sub(battle.p2.team[0].current_hp) as u32;
     let capped = captured.max(hp_delta);
     let raw = battle.captured_uncapped_damage.unwrap_or(0).max(capped);
     let clip = |v: u32| v.min(u16::MAX as u32) as u16;

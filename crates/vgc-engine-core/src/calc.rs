@@ -1527,6 +1527,35 @@ mod tests {
     }
 
     #[test]
+    fn missing_defender_hp_is_not_part_of_the_rolls() {
+        // Rolls and KO text from @smogon/calc 0.11.0 (gen 9, level 50, curHP =
+        // ceil(max * pct / 100)). Dragon Claw reads no HP, so only the KO
+        // verdict may move (sim/battle-actions.ts getDamage).
+        let atk = QuickMon::parse("Garchomp / 4 Atk").unwrap();
+        let rolls = [63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72, 72, 73, 73, 75];
+        let run = |def: &str| calc(&atk, &QuickMon::parse(def).unwrap(), "Dragon Claw", Field::none()).unwrap();
+        for (hp, hits, chance) in [("100%", 3, 0.778), ("80%", 3, 1.0), ("60%", 2, 1.0), ("30%", 1, 1.0)] {
+            let r = run(&format!("Incineroar / 252 HP / {hp}"));
+            assert_eq!(r.rolls, rolls, "{hp}");
+            assert_eq!(r.multi_hit.hits, hits, "{hp}: {}", r.multi_hit.label());
+            assert!((r.multi_hit.chance - chance).abs() < 0.001, "{hp}: {}", r.multi_hit.label());
+            assert_eq!(r.ko_chance == KoChance::Guaranteed, hits == 1, "{hp}");
+        }
+        // Multiscale halves only at full HP (data/abilities.ts multiscale).
+        assert_eq!(run("Dragonite / Multiscale").rolls, [60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72]);
+        assert_eq!(
+            run("Dragonite / Multiscale / 50%").rolls,
+            [120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140, 140, 144]
+        );
+        // 40% is 81 HP, which a 75 max roll leaves standing; the EV search
+        // finds the first HP EVs whose 40% is above 75.
+        let def = QuickMon::parse("Incineroar / 252 HP / 40%").unwrap();
+        assert!(survives(&atk, &def, "Dragon Claw", Field::none()).unwrap());
+        let evs = min_evs_to_survive(&atk, &def, "Dragon Claw", DefStat::Hp, Field::none(), 16).unwrap().evs;
+        assert_eq!(evs, Some(140));
+    }
+
+    #[test]
     fn defender_does_not_act_before_the_hit() {
         // PS getDamage runs no defender action. A faster Protean defender
         // used to Splash first and turn Normal, so Psychic hit a Dark type.
