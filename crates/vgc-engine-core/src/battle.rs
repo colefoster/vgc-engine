@@ -6582,7 +6582,7 @@ impl Battle {
     #[cfg(feature = "ps-rng")]
     fn weather_handlers_draw(&self) -> bool {
         // Focus Band rolls on any damage; the Immunity and Damage sorts need a tie.
-        self.cached_weather == crate::weather::Weather::Sand || {
+        self.cached_weather == crate::weather::Weather::Sand || matches!(self.cached_weather, crate::weather::Weather::Sun | crate::weather::Weather::Rain) && {
             let band = |m: &Pokemon| m.effective_item_id() == data::item_id::FOCUSBAND;
             self.p1.any_active(band) || self.p2.any_active(band)
         }
@@ -6592,10 +6592,13 @@ impl Battle {
     #[cfg(feature = "ps-rng")]
     fn ps_weather_update(&mut self, live: u8) {
         let down = live & !self.live_mask();
-        let was = std::mem::replace(&mut self.gas_faints, down);
-        self.ps_active_ties(false, "shuffle");
-        self.gas_faints = was;
+        let was = self.ps_entry_ko;
+        self.ps_entry_ko |= down;
+        let (order, k) = self.ps_update_sort();
+        self.ps_entry_ko = was;
         self.ps_update_volatile_ties();
+        self.p_res_update(1);
+        self.hp_berries_in(&order[..k]);
     }
 
     /// `ps-rng` only: the weather's `eachEvent('Weather')` speed sort, as
@@ -9943,9 +9946,13 @@ impl Battle {
     fn action_update_berries(&mut self) {
         #[cfg(feature = "ps-rng")]
         {
+            // A confusion self-hit is still to come, and that Update behind it.
+            if self.rng.is_ps() && self.pending_yield.is_some() {
+                return;
+            }
             let due = crate::item::drawing_berry_due;
             if self.rng.is_ps() && !self.ps_action_update_drawn && !(self.p1.is_defeated() || self.p2.is_defeated())
-                && (self.p1.any_active(due) || self.p2.any_active(due))
+                && (self.p1.any_active(due) || self.p2.any_active(due) || self.update_pending_mask().count_ones() > 1)
             {
                 let (order, k) = self.ps_update_sort();
                 self.ps_action_update_drawn = true;
@@ -10142,7 +10149,8 @@ impl Battle {
             // Starf Berry's pick comes after that Update's own tie draws.
             #[cfg(feature = "ps-rng")]
             {
-                starf = !dragging && self.rng.is_ps() && self.drawing_berry_held() && !(self.p1.is_defeated() || self.p2.is_defeated());
+                starf = !dragging && self.rng.is_ps() && (self.drawing_berry_held() || self.update_pending_mask().count_ones() > 1)
+                    && !(self.p1.is_defeated() || self.p2.is_defeated());
                 if starf {
                     // The berries' Update is still ahead: these sorts are its own.
                     self.in_residual = false;
@@ -31516,10 +31524,6 @@ impl Battle {
             // eachEvent('Weather')'s closing Update.
             self.p_res_update(1);
             self.update_hp_berries();
-        }
-        #[cfg(feature = "ps-rng")]
-        if weather_update {
-            self.ps_weather_update(live);
         }
         // Rain Dish (data/abilities.ts:3759) and Ice Body (:1955) onWeather:
         // heal(baseMaxhp / 16) in rain / snow, in the same eachEvent('Weather').
