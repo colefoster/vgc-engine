@@ -28261,7 +28261,7 @@ self.trigger_emergency_exits();
                     chain = crate::damage::chain_modify(chain, 3, 2);
                 }
                 // Protosynthesis' or Quark Drive's Sp. Def (data/conditions.ts protosynthesis onModifySpD).
-                if d.boosted_stat == 3 {
+                if d.boosted_stat == 3 && !d.ability_suppressed {
                     chain = crate::damage::chain_modify(chain, 5325, 4096);
                 }
                 (berry, if chain == 4096 { 0 } else { chain as u32 })
@@ -28286,7 +28286,7 @@ self.trigger_emergency_exits();
         // (data/conditions.ts quarkdrive, data/abilities.ts hadronengine onModifySpA).
         let atk_mod = {
             let mut chain = if atk_mod == 0 { 4096 } else { atk_mod as u64 };
-            if src_mon.boosted_stat == 2 {
+            if src_mon.boosted_stat == 2 && !src_mon.ability_suppressed {
                 chain = crate::damage::chain_modify(chain, 5325, 4096);
             }
             if src_mon.effective_ability_id() == data::ability_id::HADRONENGINE && matches!(active_terrain, crate::terrain::Terrain::Electric) {
