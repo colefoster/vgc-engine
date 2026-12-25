@@ -6,6 +6,7 @@ const path = require('path');
 const { load, recorded, result, store } = require('./gate.js');
 const { listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
+const { unshown } = require('./unshown.js');
 const { PIN } = require('./ps.js');
 const { DOCS, ROWS, SETS, loadRow } = require('./rows.js');
 
@@ -123,7 +124,7 @@ function table(rowId, given = {}) {
 		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
 		proven: own(3), workedOnly: own(2), idle: own(1), listed: excused,
 		listedPass: excused.filter(passing).length,
-		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length, unshown: header.unshown,
+		alone: header.alone || [], handlers: extra.length, handlersPass: extra.filter(s => passing(s.t)).length,
 	};
 }
 
@@ -171,7 +172,7 @@ function report() {
 			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | | not recorded |`);
 			continue;
 		}
-		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | ${t.unshown.length} | \`${t.from}\` |`);
+		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | ${unshown(t.from).length} | \`${t.from}\` |`);
 		const say = (name, list, max = 1000) => { if (list.length) details.push(`- ${name} (${list.length}): ${list.slice(0, max).map(x => x.replace(/^(move|ability):/, '')).join(', ')}${list.length > max ? `, and ${list.length - max} more` : ''}`); };
 		const failing = t.shown.filter(x => !t.pass.includes(x));
 		details.push('', `### ${r.label}`, '');
@@ -183,7 +184,7 @@ function report() {
 		say('No effect seen', t.idle);
 		say('Listed', t.listed);
 		say('Code that mentions allies or a spread move, never seen touching one', t.alone);
-		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, t.unshown);
+		if (!told.has(t.from)) say(`Handlers never shown in \`${t.from}\``, unshown(t.from));
 		told.add(t.from);
 	}
 	fs.mkdirSync(DOCS, { recursive: true });
