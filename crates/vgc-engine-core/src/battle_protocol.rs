@@ -916,7 +916,6 @@ impl Battle {
                     }
                     let ended = self.gas_ended & !before.gas_ended;
                     std::mem::swap(&mut before.protocol, &mut self.protocol);
-                    before.ally_targets = self.ally_targets;
                     *self = before;
                     if let Some(l) = self.protocol.log_mut() {
                         l.gas_end_printed |= ended;

@@ -17469,7 +17469,8 @@ impl Battle {
             if self.last_move_any == u16::MAX {
                 self.last_move_any = last_move;
             } else if let Some(d) = self.side_mut(ds).active_mon_mut(dsl as usize).filter(|d| d.locked_move_slot() == 255) {
-                // (Once a borrowed slot holds its own move again.) Its ModifyMove put a choicelock on: a move it chose earlier fails now. The next
+                // Its ModifyMove put a choicelock on: a move it chose earlier fails now. (Read
+                // after `release_borrowed_slot`, which gives slot 3 its own move back.) The next
                 // DisableMove ends a lock on a dance it doesn't have, like Struggle's
                 // (data/items.ts choiceband, data/conditions.ts choicelock).
                 let own = d.moves.iter().position(|&id| id == move_id).map_or(crate::choice::STRUGGLE_MOVE_SLOT, |i| i as u8);
