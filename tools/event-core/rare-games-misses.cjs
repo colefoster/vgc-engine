@@ -37,4 +37,18 @@ for (const g of [4, 5, 6, 7, 8]) {
 	}
 }
 
+// Recharge is no move: it has no category for Taunt or Prankster, and Dancer can take the turn that was due (sim/battle-actions.ts:340).
+for (const g of [7, 8]) for (const d of [false, true]) {
+	const dancer = mon('Oricorio', 'Dancer', ['Hyper Beam', 'Rest', 'Swords Dance']);
+	const foe = mon('Mew', 'Synchronize', ['Swords Dance', 'Taunt', 'Rest'], { fast: true });
+	const both = (a, b, c, e) => (d ? [`${a}${/1$/.test(a) ? ' 1' : ''}, move 1`, `${b}, ${e || 'move 1'}`] : [a, b]);
+	const nopp = '|nopp|recharge';
+	const p2 = d ? [foe, mon('Blissey', 'Natural Cure', ['Soft-Boiled', 'Taunt'])] : [foe];
+	const p1 = d ? [dancer, wall()] : [dancer];
+	game(g, d, 'Dancer dances on the turn it recharges', p1, p2, [both('move 1', 'move 3'), both('move 1', 'move 1').map((x, i) => (i ? x : x.replace('move 1 1', 'move 1'))), both('move 2', 'move 3')], [nopp]);
+	game(g, d, 'a taunted Dancer dances on the turn it recharges', p1, p2, [both('move 1', d ? 'move 2 1' : 'move 2'), both('move 1', 'move 1').map((x, i) => (i ? x : x.replace('move 1 1', 'move 1'))), both('move 1', 'move 3')], [nopp, 'move: Taunt']);
+}
+for (const g of [5, 6, 7, 8]) game(g, false, 'Prankster does not hurry a recharge', [mon('Sableye', 'Prankster', ['Hyper Beam', 'Rest'])], [mon('Mew', 'Synchronize', ['Tackle', 'Rest'], { fast: true })],
+	[['move 1', 'move 2'], ['move 1', 'move 1'], ['move 2', 'move 1']], ['|recharge']);
+
 module.exports = cases;
