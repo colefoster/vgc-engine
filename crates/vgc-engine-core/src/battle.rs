@@ -17691,7 +17691,7 @@ self.trigger_emergency_exits();
             #[cfg(feature = "ps-rng")]
             {
                 self.ps_fling_update_tie = self.side(side).active_mon(slot as usize)
-                    .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract));
+                    .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract) || a.volatiles.has(crate::pokemon::VolatileKind::SyrupBomb));
             }
             self.umbrella_end(side, slot, item);
             if item == u16::MAX {
@@ -20550,12 +20550,12 @@ self.trigger_emergency_exits();
         let mut busted = false;
         let watched = if self.fling_pending.is_some() || disguised { u8::MAX } else { self.update_pending_mask() };
         let update_idle = watched == 0;
-        // The fling volatile's onUpdate ties with Attract's in the holder's
-        // runEvent('Update') (data/moves.ts fling, attract).
+        // The fling volatile's onUpdate ties with Attract's and Syrup Bomb's in the
+        // holder's runEvent('Update') (data/moves.ts fling, attract, syrupbomb).
         #[cfg(feature = "ps-rng")]
         let fling_tie = self.fling_pending.is_some()
             && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize)
-                .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract));
+                .is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::Attract) || a.volatiles.has(crate::pokemon::VolatileKind::SyrupBomb));
         if !hit_sub && !update_idle {
             // eachEvent('Update') over the actives in speed order: the
             // target, and the attacker when this hit cost it HP (Rocky
