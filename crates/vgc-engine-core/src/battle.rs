@@ -3057,6 +3057,22 @@ impl Battle {
         }
     }
 
+    /// cloudnine onEnd (data/abilities.ts): WeatherChange with the holder's `ending` set.
+    #[cold]
+    #[inline(never)]
+    fn suppressor_ends(&mut self, side: SideRef, slot: u8) {
+        let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
+        let saved = std::mem::replace(&mut m.ability_suppressed, true);
+        m.sync_ability();
+        self.sync_weather_terrain_cache();
+        self.refresh_weather_formes(false);
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.ability_suppressed = saved;
+            m.sync_ability();
+        }
+        self.sync_weather_terrain_cache();
+    }
+
     /// The hit loop's resolveFaints runs a fainted Cloud Nine or Air Lock holder's End:
     /// its eachEvent('WeatherChange') reaches Forecast and Protosynthesis ahead of
     /// `-hitcount` (sim/battle.ts resolveFaints, data/abilities.ts cloudnine, forecast).
@@ -11070,18 +11086,7 @@ impl Battle {
                 if self.side(side).active_mon(actor_slot as usize)
                     .is_some_and(|m| m.is_alive() && matches!(current_ability(m), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK))
                 {
-                    let saved = self.side(side).active_mon(actor_slot as usize).map_or(false, |m| m.ability_suppressed);
-                    if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
-                        m.ability_suppressed = true;
-                        m.sync_ability();
-                    }
-                    self.sync_weather_terrain_cache();
-                    self.refresh_weather_formes(false);
-                    if let Some(m) = self.side_mut(side).active_mon_mut(actor_slot as usize) {
-                        m.ability_suppressed = saved;
-                        m.sync_ability();
-                    }
-                    self.sync_weather_terrain_cache();
+                    self.suppressor_ends(side, actor_slot);
                 }
                 self.shields_down_leave_field(side, actor_slot);
                 self.hunger_switch_leave_field(side, actor_slot, false);
@@ -35925,6 +35930,23 @@ impl Battle {
                             .active_mon(tslot as usize)
                             .map(|t| if t.ability_override != u16::MAX { t.ability_override } else { t.ability_id })
                             .unwrap_or(u16::MAX);
+                        // battle.skillSwap's `-activate` (sim/battle.ts:1325-1332).
+                        if self.plog() {
+                            let of = self.p_ident(ts, tslot);
+                            if ts == actor_side {
+                                pmon!(self, "-activate", actor_side, actor_slot, "|Skill Swap|||[of] {of}");
+                                self.p_push("|-hint|Skill Swap does not announce the abilities of the Pokémon when used between allies.".to_string());
+                            } else {
+                                pmon!(self, "-activate", actor_side, actor_slot, "|Skill Swap|{}|{}|[of] {of}", crate::battle_protocol::ability_name(target_eff_id), crate::battle_protocol::ability_name(source_eff_id));
+                            }
+                        }
+                        // The Ends run first: a Cloud Nine's lets the weather through until its new
+                        // holder's Start (sim/battle.ts skillSwap, data/abilities.ts cloudnine onEnd).
+                        for (s, sl, ab) in [(actor_side, actor_slot, source_eff_id), (ts, tslot, target_eff_id)] {
+                            if self.weather != crate::weather::Weather::None && matches!(ab, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
+                                self.suppressor_ends(s, sl);
+                            }
+                        }
                         if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                             s.ability_override = target_eff_id;
                             s.sync_ability();
@@ -35940,16 +35962,6 @@ impl Battle {
                         self.stamp_ability_order(ts, tslot);
                         self.skill_swap_staleness((actor_side, actor_slot), (ts, tslot));
                         self.status_effect_done = true;
-                        // battle.skillSwap's `-activate` (sim/battle.ts:1325-1332).
-                        if self.plog() {
-                            let of = self.p_ident(ts, tslot);
-                            if ts == actor_side {
-                                pmon!(self, "-activate", actor_side, actor_slot, "|Skill Swap|||[of] {of}");
-                                self.p_push("|-hint|Skill Swap does not announce the abilities of the Pokémon when used between allies.".to_string());
-                            } else {
-                                pmon!(self, "-activate", actor_side, actor_slot, "|Skill Swap|{}|{}|[of] {of}", crate::battle_protocol::ability_name(target_eff_id), crate::battle_protocol::ability_name(source_eff_id));
-                            }
-                        }
                         // PS `Battle.skillSwap` runs each gained ability's
                         // `onStart`, TARGET first, then source
                         // (sim/battle.ts:1342-1343), so when both gain a
