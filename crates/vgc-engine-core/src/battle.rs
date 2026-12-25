@@ -28477,6 +28477,20 @@ impl Battle {
             }
         }
         self.end_active_move();
+        // That Update goes by Speed: a faster mon's Attract, its source dragged out, ends ahead of
+        // a slower one's Berry (data/moves.ts attract onUpdate, sim/battle.ts eachEvent).
+        let attracted = |m: &Pokemon| m.volatiles.has(crate::pokemon::VolatileKind::Attract);
+        if self.p1.any_active(attracted) || self.p2.any_active(attracted) {
+            let pending = self.update_pending_mask();
+            let (order, k) = self.update_event_order();
+            let berry = order[..k].iter().position(|&(s, sl)| pending & (1 << (s as u8 * 2 + sl.min(1))) != 0);
+            let heart = order[..k].iter().position(|&(s, sl)| {
+                self.side(s).active_mon(sl as usize).and_then(|m| m.attract_source()).is_some_and(|(ss, i)| !self.attract_source_on_field(ss, i))
+            });
+            if heart.is_some() && heart < berry {
+                self.attract_update();
+            }
+        }
         // The action's Update comes after the drags (sim/battle.ts runAction): a
         // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
         self.action_update_berries();
