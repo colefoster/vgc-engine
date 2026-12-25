@@ -2080,6 +2080,11 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                 if minus_n > 0 {
                     let _ = rng.ability_random(battle.turn() + 1, holder_ref((side, slot)), a, minus_n);
                 }
+            } else if a == data::ability_id::SLOWSTART && m.slow_start_active_turns == 1 && !m.switched_in_this_turn() {
+                if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                    m.slow_start_active_turns = 0;
+                }
+                pmon!(battle, "-end", side, slot, "|Slow Start");
             }
             return;
         }
