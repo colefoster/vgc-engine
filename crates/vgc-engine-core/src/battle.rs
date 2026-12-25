@@ -4224,6 +4224,8 @@ impl Battle {
         // weather and terrain setters ...), after the old one's End.
         self.p_swap_end_lines(user_side, user_slot, old_ab);
         if ab != old_ab {
+            // A Neutralizing Gas that held the old ability back may not reach this one (As One).
+            crate::ability::recompute_neutralizing_gas(self);
             crate::ability::on_start(self, user_side, user_slot);
         }
         true
