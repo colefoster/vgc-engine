@@ -33,6 +33,7 @@ pub enum TeamLoadError {
     UnknownAbility(String),
     UnknownItem(String),
     UnknownNature(String),
+    UnknownTeraType(String),
     Empty,
     TooMany(usize),
 }
@@ -46,6 +47,7 @@ impl std::fmt::Display for TeamLoadError {
             TeamLoadError::UnknownAbility(s) => write!(f, "unknown ability: {s}"),
             TeamLoadError::UnknownItem(s) => write!(f, "unknown item: {s}"),
             TeamLoadError::UnknownNature(s) => write!(f, "unknown nature: {s}"),
+            TeamLoadError::UnknownTeraType(s) => write!(f, "unknown Tera type: {s}"),
             TeamLoadError::Empty => write!(f, "team is empty"),
             TeamLoadError::TooMany(n) => write!(f, "team has {n} members (max 6)"),
         }
@@ -251,7 +253,7 @@ pub fn build_member(m: &TeamMember) -> Result<Pokemon, TeamLoadError> {
     // in our 18-type chart — represented as 255 for now and consumers
     // gate on the sentinel until the Stellar PR lands.
     let tera_type = match m.teratype.as_deref() {
-        None => species.types[0],
+        None | Some("") => species.types[0],
         Some(s) => {
             let lower = s.to_ascii_lowercase();
             if lower == "stellar" {
@@ -261,7 +263,7 @@ pub fn build_member(m: &TeamMember) -> Result<Pokemon, TeamLoadError> {
                     .iter()
                     .position(|n| n.eq_ignore_ascii_case(&lower))
                     .map(|i| i as u8)
-                    .unwrap_or(species.types[0])
+                    .ok_or_else(|| TeamLoadError::UnknownTeraType(s.to_string()))?
             }
         }
     };

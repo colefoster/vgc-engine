@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Dumps the dex names PS's `Teams.unpack` resolves packed names to
 // (sim/teams.ts unpackName: `Dex.<table>.get(name).name`), plus each
-// species' base species and ability slots ('0', '1', 'H', 'S').
+// species' base species and ability slots ('0', '1', 'H', 'S'), and the
+// aliases `get` follows.
 // Output: crates/vgc-engine-core/src/ps_names.json.
 //
 // usage: PS_DIST=<pokemon-showdown>/dist/sim node tools/protocol/ps-names.js [out.json]
@@ -28,12 +29,22 @@ for (const s of Dex.species.all()) {
 	}
 }
 const names = table => sorted(Object.fromEntries(table.all().map(x => [x.id, x.name])));
+// An alias counts for a table when it leads to a name of it (sim/dex-*.ts get).
+const { Aliases } = require(path.join(PS, '../data/aliases.js'));
+const aliases = table => sorted(Object.fromEntries(Object.keys(Aliases).filter(a => {
+	const x = table.get(a);
+	return x.exists && x.id !== a;
+}).map(a => [a, table.get(a).name])));
 const out = {
 	species: sorted(species),
 	items: names(Dex.items),
 	abilities: names(Dex.abilities),
 	moves: sorted(Object.fromEntries(Dex.moves.all().map(m => [m.id, [m.name, m.type]]))),
 	natures: names(Dex.natures),
+	speciesAliases: aliases(Dex.species),
+	itemsAliases: aliases(Dex.items),
+	abilitiesAliases: aliases(Dex.abilities),
+	movesAliases: aliases(Dex.moves),
 };
 fs.writeFileSync(OUT, JSON.stringify(out) + '\n');
 console.error(`${Object.keys(species).length} species, ${Object.keys(out.moves).length} moves -> ${OUT}`);
