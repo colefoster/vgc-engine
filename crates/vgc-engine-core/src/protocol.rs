@@ -69,6 +69,9 @@ pub struct Look {
     pub shiny: bool,
     /// A cosmetic forme: the species the engine plays it as and the name PS shows (`Flabébé-Orange`).
     pub cosmetic: Option<(u16, String)>,
+    /// The moves, by bit, that were Behemoth Blade or Bash in the set itself, not an Iron Head
+    /// renamed when the battle starts.
+    pub behemoth: u8,
 }
 
 /// Construction-time settings for a logged battle.

@@ -551,7 +551,17 @@ pub fn champions_stat_points(m: &mut TeamMember) {
 pub fn look(set: &Json) -> crate::protocol::Look {
     let species = Some(set.str_of("species")).filter(|s| !s.is_empty()).unwrap_or_else(|| set.str_of("name"));
     let id = to_id(species);
+    let behemoth = match set.get("moves") {
+        Some(Json::Arr(m)) => m
+            .iter()
+            .take(4)
+            .enumerate()
+            .filter(|(_, x)| matches!(to_id(&js_string(Some(x))).as_str(), "behemothblade" | "behemothbash"))
+            .fold(0, |b, (i, _)| b | 1 << i),
+        _ => 0,
+    };
     crate::protocol::Look {
+        behemoth,
         shiny: set.get("shiny").is_some_and(Json::truthy),
         cosmetic: crate::data::cosmetic_base(&id).and_then(|base| Some((base, dex_name(Table::Species, &id)?))),
     }

@@ -3110,13 +3110,15 @@ impl Battle {
         let mut details = Vec::new();
         if matches!(kind, SyncKind::TeamPreview) {
             for side in [SideRef::P1, SideRef::P2] {
+                let brought: Vec<u8> = self.protocol.log().map_or(Vec::new(), |l| l.looks[side as usize].iter().map(|k| k.behemoth).collect());
                 for (i, m) in self.side_mut(side).team.iter_mut().enumerate() {
+                    let own = brought.get(i).copied().unwrap_or(0);
                     let set = m.set_species_id;
                     if m.species_id != set && matches!(set, data::species_id::ZACIAN | data::species_id::ZAMAZENTA) {
                         crowned.push((side, i, m.clone()));
                         details.push((side, i, set));
                         m.change_forme(set, true);
-                        if let Some(k) = m.moves.iter().position(|&x| matches!(x, data::move_id::BEHEMOTHBLADE | data::move_id::BEHEMOTHBASH)) {
+                        if let Some(k) = (0..4).find(|&k| own & 1 << k == 0 && matches!(m.moves[k], data::move_id::BEHEMOTHBLADE | data::move_id::BEHEMOTHBASH)) {
                             m.moves[k] = data::move_id::IRONHEAD;
                             m.pp[k] = crate::team::boosted_max_pp(data::move_id::IRONHEAD);
                         }
