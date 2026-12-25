@@ -663,6 +663,17 @@ pub(crate) fn state_priority(battle: &Battle, side: SideRef, actor_slot: u8, mov
     effective_move_priority(battle, m, mid, base, category)
 }
 
+/// `move.priority` of the move being used: one an Encore swapped in keeps the queued
+/// move's (sim/battle-actions.ts runMove), and any other has its own.
+#[inline]
+pub(crate) fn running_move_priority(battle: &Battle, m: &Pokemon, mid: u16, base: i32, category: u8) -> i32 {
+    if battle.encore_swapped != u16::MAX {
+        let queued = &battle.moves()[battle.encore_swapped as usize];
+        return move_priority(battle, m, battle.encore_swapped, queued.priority as i32, queued.category);
+    }
+    effective_move_priority(battle, m, mid, base, category)
+}
+
 /// A move's integer priority after the `ModifyPriority` handlers, the value
 /// PS writes back to `action.move.priority` (sim/battle.ts:2643-2649) and
 /// that Quick Guard / Dazzling read as `move.priority`. Fractional bumps
@@ -677,6 +688,12 @@ pub(crate) fn effective_move_priority(battle: &Battle, m: &Pokemon, mid: u16, ba
     } else {
         (mid, base, category)
     };
+    move_priority(battle, m, mid, base, category)
+}
+
+/// `base` after ModifyPriority.
+#[inline]
+fn move_priority(battle: &Battle, m: &Pokemon, mid: u16, base: i32, category: u8) -> i32 {
     let mut pri = base;
     // A fainted mon keeps its queued action, but it is no longer active and
     // runEvent('ModifyPriority') collects no handlers for it (sim/battle.ts

@@ -719,6 +719,10 @@ pub struct Battle {
     /// Copycat): the calling move. It skips runMove's BeforeMove and PP.
     #[serde(skip, default = "no_move")]
     pub(crate) called_from: u16,
+    /// The queued move an Encore swapped for the running one, whose priority it keeps
+    /// (sim/battle-actions.ts runMove `baseMove.priority = priority`), or `u16::MAX`.
+    #[serde(skip, default = "no_move")]
+    pub(crate) encore_swapped: u16,
     /// While a called move runs in the borrowed slot 3: the caller's own move
     /// and PP there.
     #[serde(skip, default = "no_borrowed3")]
@@ -1570,6 +1574,7 @@ impl Battle {
             status_pending_kind: [[0; 2]; 2],
             status_sub_blocks: false,
             called_from: u16::MAX,
+            encore_swapped: u16::MAX,
             called_saved3: (u16::MAX, 0),
             double_shock_hit: false,
             ps_fling_update_tie: false,
@@ -5664,7 +5669,7 @@ self.trigger_emergency_exits();
     #[inline(never)]
     fn bounced_priority_blocked(&mut self, m: &data::MoveDef, move_id: u16, holder: (SideRef, u8), user: (SideRef, u8)) -> bool {
         let Some(u) = self.side(user.0).active_mon(user.1 as usize) else { return false };
-        if holder.0 == user.0 || crate::order::effective_move_priority(self, u, move_id, m.priority as i32, m.category) <= 0 {
+        if holder.0 == user.0 || crate::order::running_move_priority(self, u, move_id, m.priority as i32, m.category) <= 0 {
             return false;
         }
         let by = if m.blocked_by_protect && self.side(user.0).conditions.quick_guard_this_turn {
@@ -12366,6 +12371,13 @@ self.trigger_emergency_exits();
         let called = self.called_from != u16::MAX;
         let (queued_slot, queued_target) = (move_slot, target);
         let (move_slot, target, encored) = if called { (move_slot, target, false) } else { self.encore_override(actor_side, actor_slot, move_slot, target) };
+        if !called {
+            self.encore_swapped = if encored {
+                self.side(actor_side).active_mon(actor_slot as usize).and_then(|m| m.moves.get(queued_slot as usize).copied()).unwrap_or(u16::MAX)
+            } else {
+                u16::MAX
+            };
+        }
         // Under Showdown's PRNG only: there getTarget re-picks for a location
         // that doesn't validate (`ps_get_target_draw`).
         #[cfg(feature = "ps-rng")]
@@ -14308,10 +14320,10 @@ self.trigger_emergency_exits();
             let side_guard_first = m.blocked_by_protect
                 && tside != actor_side
                 && ((self.side(tside).conditions.quick_guard_this_turn
-                    && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0)
+                    && crate::order::running_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0)
                     || (self.side(tside).conditions.wide_guard_this_turn && matches!(m.target, 5 | 6 | 11)));
             if !side_guard_first
-                && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
+                && crate::order::running_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
                 && matches!(self.terrain, crate::terrain::Terrain::Psychic)
                 && tside != actor_side
                 // (No Guard reaches one mid Phantom Force; the terrain doesn't cover it.)
@@ -14332,6 +14344,7 @@ self.trigger_emergency_exits();
                 && tside != actor_side
                 && defender.semi_invuln == 0
                 && self.plog()
+                && crate::order::running_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
             {
                 self.p_tag_tryhit(0, tside, tslot);
                 self.p_push("|-hint|Psychic Terrain doesn't affect airborne Pokémon.".to_string());
@@ -14757,7 +14770,7 @@ self.trigger_emergency_exits();
             // counts.
             if protect_flag
                 && self.side(tside).conditions.quick_guard_this_turn
-                && crate::order::effective_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
+                && crate::order::running_move_priority(self, &attacker, move_id, m.priority as i32, m.category) > 0
             {
                 if !pierces {
                     self.p_tag_tryhit(0, tside, tslot);
@@ -18244,7 +18257,7 @@ self.trigger_emergency_exits();
         // condition it sorts ahead of Psychic Terrain's TryHit, and TryHit
         // precedes hitStepTryImmunity's Prankster check on a Dark target.
         if m.blocked_by_protect
-            && crate::order::effective_move_priority(self, attacker, move_id, m.priority as i32, m.category) > 0
+            && crate::order::running_move_priority(self, attacker, move_id, m.priority as i32, m.category) > 0
         {
             let opp = actor_side.opposing();
             let qg_target: Option<(SideRef, u8)> = if m.target == 6 {
@@ -18372,7 +18385,7 @@ self.trigger_emergency_exits();
             }
         }
         // Psychic Terrain — PS data/moves.ts:psychicterrain onTryHit.
-        let eff_priority = crate::order::effective_move_priority(self, attacker, move_id, m.priority as i32, m.category);
+        let eff_priority = crate::order::running_move_priority(self, attacker, move_id, m.priority as i32, m.category);
         if eff_priority > 0
             && matches!(self.terrain, crate::terrain::Terrain::Psychic)
             && is_targeting_move(m.target)
@@ -22785,7 +22798,7 @@ self.trigger_emergency_exits();
     /// (sim/battle-actions.ts useMoveInner), so the `cant` wins over a `-fail`.
     fn priority_block_holder(&self, actor_side: SideRef, attacker: &Pokemon, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> Option<u8> {
         // Effective priority — the same value the order sort used.
-        let eff_priority = crate::order::effective_move_priority(self, attacker, move_id, m.priority as i32, m.category);
+        let eff_priority = crate::order::running_move_priority(self, attacker, move_id, m.priority as i32, m.category);
         if eff_priority <= 0 {
             return None;
         }
@@ -25662,7 +25675,7 @@ self.trigger_emergency_exits();
         });
         // psychicterrain onTryHit (data/moves.ts): a Prankster Cotton Spore.
         let terrain_stops = self.terrain == crate::terrain::Terrain::Psychic
-            && self.side(us).active_mon(usl as usize).is_some_and(|a| crate::order::effective_move_priority(self, a, move_id, m.priority as i32, m.category) > 0);
+            && self.side(us).active_mon(usl as usize).is_some_and(|a| crate::order::running_move_priority(self, a, move_id, m.priority as i32, m.category) > 0);
         let outer_spread = std::mem::replace(&mut self.status_spread_rolls, tgts.len() > 1);
         for (i, &(ts, tsl)) in tgts.iter().enumerate() {
             let Some(t) = self.side(ts).active_mon(tsl as usize) else { hit[i] = false; continue };
