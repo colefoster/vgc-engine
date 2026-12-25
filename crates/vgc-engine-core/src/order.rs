@@ -642,7 +642,13 @@ pub(crate) fn state_priority(battle: &Battle, side: SideRef, actor_slot: u8, mov
     let mid = if move_slot == crate::choice::STRUGGLE_MOVE_SLOT {
         data::move_id::STRUGGLE
     } else {
-        m.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX)
+        // A fainted mon's Transform is gone, its queued action still the copied move
+        // (sim/battle.ts getActionSpeed `action.move`).
+        #[cfg(feature = "ps-rng")]
+        let copied = Some(battle.ps_fainted_transform_moves[side as usize][(actor_slot as usize).min(1)]).filter(|c| !m.is_alive() && c[0] != u16::MAX);
+        #[cfg(not(feature = "ps-rng"))]
+        let copied: Option<[u16; 4]> = None;
+        copied.unwrap_or(m.moves).get(move_slot as usize).copied().unwrap_or(u16::MAX)
     };
     let (base, category) = if mid == u16::MAX {
         (0i32, 2u8)
