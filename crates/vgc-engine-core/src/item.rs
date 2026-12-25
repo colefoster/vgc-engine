@@ -1410,6 +1410,10 @@ pub fn on_attacker_contact_hit(
                 t.item_id = u16::MAX;
                 t.sync_item();
                 t.sync_can_mega_evolve();
+                // takeItem's TakeItem event (data/abilities.ts unburden).
+                if t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
             }
             if let Some(a) = battle
                 .side_mut(attacker_side)

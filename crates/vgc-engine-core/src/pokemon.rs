@@ -2006,7 +2006,6 @@ impl Pokemon {
         }
     }
 
-    /// Slot 3 goes back to its real move once a called move's lock has ended.
     /// The mon's own four moves, without the one a called lock lent to slot 3.
     pub(crate) fn own_moves(&self) -> [u16; 4] {
         let mut m = self.moves;
@@ -2016,6 +2015,17 @@ impl Pokemon {
         m
     }
 
+    /// twoturnmove ends without its release (data/moves.ts gravity, smackdown): a move that called it is
+    /// back in its slot, too.
+    #[cold]
+    pub(crate) fn end_charge_turn(&mut self) {
+        self.semi_invuln = 0;
+        self.charging_turns = 0;
+        self.charging_move_slot = 255;
+        self.release_borrowed_slot();
+    }
+
+    /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX
             && !(self.lockin_turns > 0 && self.lockin_move_slot == 3)

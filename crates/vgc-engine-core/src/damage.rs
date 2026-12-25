@@ -2537,6 +2537,8 @@ pub(crate) fn calculate_damage_with_bp(
         (data::ability_id::DRAGONSMAW, 14) | (data::ability_id::ROCKYPAYLOAD, 12) | (data::ability_id::STEELWORKER, 16) => {
             a_chain = chain_modify(a_chain, 3, 2)
         }
+        // waterbubble onModifyAtk / onModifySpA, on the type ModifyType gave the move (Tera Blast).
+        (data::ability_id::WATERBUBBLE, 2) => a_chain = chain_modify(a_chain, 2, 1),
         _ => {}
     }
 

@@ -1867,8 +1867,11 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
     refresh_paradox_booster(battle, side, slot);
     // Booster Energy fires AFTER the natural trigger check, mirroring PS's
     // `onSwitchInPriority: -2` ordering. If Sun/E-Terrain already activated
-    // the volatile above, the item is preserved.
-    try_activate_booster_energy(battle, side, slot);
+    // the volatile above, the item is preserved. The ability's own Start alone
+    // (Neutralizing Gas ended, Skill Swap) leaves it to the item's next Update.
+    if battle.in_switch_in_start {
+        try_activate_booster_energy(battle, side, slot);
+    }
     // Commander (Tatsugiri): re-evaluate the pairing on this side whenever
     // either half enters. PS routes this through `onAnySwitchIn` /`onStart`
     // → `onUpdate`; we check the whole side so the trigger is independent of
@@ -2878,27 +2881,6 @@ pub(crate) fn on_damaging_hit_parts(
     // Substitute-absorbed hits don't reach the holder (caller gates on
     // `!hit_sub`). Status moves can't crit. Primeape / Mankey / Tauros.
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Point_(Ability)>.
-    // Berserk — PS `data/abilities.ts:berserk`:
-    //   onDamage(damage, target, source, effect) {
-    //     if (effect.effectType !== 'Move') return;
-    //     if (!damage || !target.hp) return;
-    //     if (target.hp <= target.maxhp / 2 && target.hp + damage > target.maxhp / 2) {
-    //       this.boost({spa: 1}, target, target);
-    //     }
-    //   }
-    // +1 SpA when a damaging move drops the holder THROUGH 50% (started
-    // above ½ HP, ends at ≤½). One-shot per crossing — if already below
-    // 50%, doesn't re-fire. KO hits don't trigger (`!target.hp` gate).
-    // PS `last_damage_taken` is the damage just applied, so pre-HP =
-    // current + last_damage_taken. Drampa / Kommo-o signature.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Berserk_(Ability)>.
-    // onAfterMoveSecondary: skipped for a move Sheer Force boosted (sim/battle-actions.ts:922),
-    // but not in Champions' copy of the loop (data/mods/champions/scripts.ts:575).
-    let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
-        && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
-    if ability_id == data::ability_id::BERSERK && target_alive && !sheer_force && !battle.multihit_now {
-        berserk_after_move_secondary(battle, target_side, target_slot);
-    }
     // Justified — PS `data/abilities.ts:justified`:
     //   onDamagingHit(damage, target, source, move) {
     //     if (move.type === 'Dark') this.boost({atk: 1});
@@ -3023,59 +3005,6 @@ pub(crate) fn on_damaging_hit_parts(
             battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
             // Rattled self-boost (+1 Spe) on incoming Bug/Ghost/Dark.
             battle.apply_boosts_lent(rng, true, target_side, target_slot, &[(4, 1)], target_side, target_slot);
-        }
-    }
-    // Anger Shell — PS `data/abilities.ts:angershell`:
-    //   onDamage(damage, target, source, effect) {
-    //     if (effect.effectType !== 'Move') return;
-    //     if (!damage || !target.hp) return;
-    //     if (target.hp <= target.maxhp / 2 && target.hp + damage > target.maxhp / 2) {
-    //       this.boost({atk: 1, spa: 1, spe: 1, def: -1, spd: -1}, target, target);
-    //     }
-    //   }
-    // Same crossed-50% detection as Berserk. Sheer-Force gating: if the
-    // attacker's move had its secondary stripped, the PS handler doesn't
-    // fire (sheerforce sets `move.hasSheerForce` which the damage event
-    // suppresses). Tatsugiri signature.
-    // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>.
-    if ability_id == data::ability_id::ANGERSHELL && target_alive && !sheer_force && !battle.multihit_now && !foes_all_down(battle, target_side) {
-        let sheer_force_strip = battle
-            .side(attacker_side)
-            .active_mon(attacker_slot as usize)
-            .is_some_and(crate::damage::attacker_has_sheer_force)
-            && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize]);
-        if !sheer_force_strip {
-            if let Some(t) = battle.side(target_side).active_mon(target_slot as usize) {
-                let max = t.stats.hp as u32;
-                let post = t.current_hp as u32;
-                let dmg = t.last_damage_taken as u32;
-                let pre = post + dmg;
-                let half = max / 2;
-                if pre > half && post <= half && dmg > 0 && !foes_down_after_loop(battle, target_side) {
-                    battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
-                    // onAfterMoveSecondary: after Poison Touch and the other DamagingHit lines.
-                    let saved = battle.p_key_save();
-                    battle.p_set_hit(255);
-                    battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
-                    if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTBUTTON) {
-                        // ejectbutton onAfterMoveSecondaryPriority 2 (data/items.ts).
-                        battle.p_sub(15);
-                    }
-                    // Anger Shell self-boost: +1 Atk/SpA/Spe, -1 Def/SpD.
-                    battle.rises_at = crate::battle::RISES_LATE;
-                    battle.apply_boosts_lent(
-                    rng,
-                    true,
-                        target_side,
-                        target_slot,
-                        &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)],
-                        target_side,
-                        target_slot,
-                    );
-                    battle.rises_at = 0;
-                    battle.p_key_restore(saved);
-                }
-            }
         }
     }
     // Gulp Missile — PS a5df8274 data/abilities.ts:1746-1757 onDamagingHit:
@@ -3672,10 +3601,6 @@ pub(crate) fn on_damaging_hit_parts(
             }
             on_start(battle, attacker_side, attacker_slot);
             std::mem::swap(battle.rng_mut(), rng);
-            // The holder has the attacker's Berserk by the move's AfterMoveSecondary.
-            if attacker_id == data::ability_id::BERSERK && target_alive && !sheer_force {
-                berserk_after_move_secondary(battle, target_side, target_slot);
-            }
         }
     }
 
@@ -3753,17 +3678,16 @@ pub(crate) fn on_damaging_hit_parts(
 
 }
 
-/// berserk onAfterMoveSecondary (data/abilities.ts): +1 SpA when the move took
-/// the holder from above half its HP to half or less.
-/// [`berserk_after_move_secondary`] for a multi-hit move: once after the
-/// hits, on `move.totalDamage`.
-pub(crate) fn berserk_after_multihit(battle: &mut Battle, ts: SideRef, tsl: u8, move_id: u16, a_side: SideRef, a_slot: u8, total: u16) {
+/// Berserk's and Anger Shell's onAfterMoveSecondary (data/abilities.ts): once, after the hit loop, on the hit's damage or a
+/// multi-hit move's `move.totalDamage`. Not for a move Sheer Force boosted (sim/battle-actions.ts afterMoveSecondaryEvent),
+/// except in Champions' copy of the loop (data/mods/champions/scripts.ts hitStepMoveHitLoop).
+/// <https://bulbapedia.bulbagarden.net/wiki/Berserk_(Ability)>, <https://bulbapedia.bulbagarden.net/wiki/Anger_Shell_(Ability)>
+pub(crate) fn half_hp_after_secondary(battle: &mut Battle, ts: SideRef, tsl: u8, move_id: u16, a_side: SideRef, a_slot: u8, total: u16) {
     let sheer_force = !battle.champions && crate::damage::move_is_sheer_force_boosted(&data::MOVES[move_id as usize])
         && battle.side(a_side).active_mon(a_slot as usize).is_some_and(crate::damage::attacker_has_sheer_force);
     if sheer_force {
         return;
     }
-    // Anger Shell waits for the last hit and reads the total too (data/abilities.ts angershell).
     future_hit_after_move_secondary(battle, ts, tsl, total);
 }
 
@@ -3778,16 +3702,13 @@ pub(crate) fn future_hit_after_move_secondary(battle: &mut Battle, ts: SideRef, 
             let half = t.stats.hp / 2;
             if dmg > 0 && t.current_hp <= half && t.current_hp + dmg > half && !foes_all_down(battle, ts) {
                 battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::ANGERSHELL));
+                battle.rises_at = crate::battle::RISES_LATE;
                 battle.apply_boosts(ts, tsl, &[(0, 1), (2, 1), (4, 1), (1, -1), (3, -1)], ts, tsl);
+                battle.rises_at = 0;
             }
         }
         _ => {}
     }
-}
-
-fn berserk_after_move_secondary(battle: &mut Battle, target_side: SideRef, target_slot: u8) {
-    let dmg = battle.side(target_side).active_mon(target_slot as usize).map_or(0, |t| t.last_damage_taken as u32);
-    berserk_check(battle, target_side, target_slot, dmg);
 }
 
 /// `!target.side.foePokemonLeft()` at a move's AfterMoveSecondary: the hit
@@ -3802,18 +3723,8 @@ pub(crate) fn foes_all_down(battle: &Battle, side: SideRef) -> bool {
         && !(battle.user_up_after_loop && battle.after_move_user.is_some_and(|u| u.0 != side))
 }
 
-/// The same for AfterMoveSecondary's boosts, which the engine applies in the holder's own hit: a spread move's later
-/// targets are down by then.
-fn foes_down_after_loop(battle: &Battle, side: SideRef) -> bool {
-    let foe = battle.side(side.opposing());
-    foes_all_down(battle, side)
-        || foe.team.iter().enumerate().all(|(i, m)| {
-            !m.is_alive() || (0..2u8).any(|s| foe.active.get(s as usize).is_some_and(|&a| a as usize == i) && battle.downed_by_spread(side.opposing(), s))
-        })
-}
-
 fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg: u32) {
-    if foes_down_after_loop(battle, target_side) {
+    if foes_all_down(battle, target_side) {
         return;
     }
     let Some(t) = battle.side(target_side).active_mon(target_slot as usize) else { return };
@@ -3824,19 +3735,10 @@ fn berserk_check(battle: &mut Battle, target_side: SideRef, target_slot: u8, dmg
     // Crossed the half line: pre > half AND post <= half.
     if pre > half && post <= half && dmg > 0 {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::BERSERK));
-        // berserk onAfterMoveSecondary: after the hit loop's Update.
-        let saved = battle.p_key_save();
-        battle.p_set_hit(255);
-        battle.p_tag(crate::protocol::step::AFTER_SECONDARY, target_side, target_slot);
-        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.item_id == data::item_id::EJECTBUTTON) {
-            // ejectbutton onAfterMoveSecondaryPriority 2 (data/items.ts).
-            battle.p_sub(15);
-        }
         // Berserk self-boost (+1 SpA) on crossing 50%.
         battle.rises_at = crate::battle::RISES_LATE;
         battle.apply_boosts(target_side, target_slot, &[(2, 1)], target_side, target_slot);
         battle.rises_at = 0;
-        battle.p_key_restore(saved);
     }
 }
 
