@@ -10877,9 +10877,12 @@ impl Battle {
                 use crate::pokemon::VolatileKind as V;
                 let out = &s.team[outgoing_idx];
                 let (boosts, crit, suppressed, vols) = (out.boosts, out.crit_stage_volatile, out.ability_suppressed, out.volatiles);
+                // The micleberry volatile (data/items.ts micleberry condition) has no noCopy.
+                let micle = (out.micle_next_move, out.micle_turns);
                 let incoming = &mut s.team[team_index as usize];
                 incoming.boosts = boosts;
                 incoming.crit_stage_volatile = crit;
+                (incoming.micle_next_move, incoming.micle_turns) = micle;
                 incoming.ability_suppressed = suppressed;
                 incoming.sync_ability();
                 if vols.get(V::PowerTrick).is_some_and(|v| v.payload != 2) {
