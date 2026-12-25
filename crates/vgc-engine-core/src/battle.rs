@@ -17509,7 +17509,8 @@ impl Battle {
     /// slot 4 lent its slot to the called move: its PP is the saved one, put back
     /// when the call ends.
     fn spend_caller_pp(&mut self, side: SideRef, slot: u8, extra: u8) {
-        if extra == 0 {
+        // A Dancer's copy has the ability as its source: Pressure takes nothing.
+        if extra == 0 || self.dancing {
             return;
         }
         let caller = self.called_from;
