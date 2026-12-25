@@ -38070,6 +38070,12 @@ impl Battle {
                         self.sync_status_dot_bit(actor_side, slot);
                     }
                 }
+                // A Substitute's onTryPrimaryHit gives null, no failure: the hit loop runs both its
+                // Updates (sim/battle-actions.ts hitStepMoveHitLoop).
+                #[cfg(feature = "ps-rng")]
+                if subbed.is_some() {
+                    self.ps_status_sub_null = true;
+                }
                 // Jungle Healing and Lunar Blessing heal and cure in onHit: a target
                 // that needed neither fails, and all of them failing fails the move
                 // (data/moves.ts junglehealing; sim/battle-actions.ts runMoveEffects).
