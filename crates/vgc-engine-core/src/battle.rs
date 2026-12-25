@@ -19291,6 +19291,11 @@ impl Battle {
     #[inline(never)]
     fn apply_crash_damage(&mut self, actor_side: SideRef, actor_slot: u8) {
         self.ps_damage_event((actor_side, actor_slot));
+        // onMoveFail: no hit loop ran, so a user it downs faints after AfterMove's Mirror Herb
+        // (sim/battle-actions.ts useMoveInner, sim/battle.ts runAction).
+        if let Some(l) = self.protocol.log_mut() {
+            l.loop_ended = true;
+        }
         let user = self.side(actor_side).active_mon(actor_slot as usize);
         let skip = user.is_some_and(crate::ability::has_magic_guard);
         if !skip {
