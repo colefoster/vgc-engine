@@ -294,6 +294,8 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("item_suppressed", &p.item_suppressed)?;
         s.serialize_field("slow_start_active_turns", &p.slow_start_active_turns)?;
         s.serialize_field("truant_loafing", &p.truant_loafing)?;
+        s.serialize_field("trace_stopped", &p.trace_stopped)?;
+        s.serialize_field("embodied", &p.embodied)?;
         s.serialize_field("times_attacked", &p.times_attacked)?;
         s.serialize_field("type_override", &p.type_override)?;
         s.serialize_field("protean_used", &p.protean_used)?;
@@ -1121,7 +1123,7 @@ mod tests {
         "last_move_any", "last_move_before", "fling_pending", "healing_wish", "effect_order", "status_hit_failed",
         "last_hit_crit", "ps_status_sub_null", "charge_end_after_yield", "round_chain", "pledge_chain",
         "turn_keys", "boost_changes", "wonder_room_ran", "mega_keeps_stall", "mega_late_stall",
-        "queued_move_slot", "curse_self_queued", "pursuit_intercepting", "pursuit_consumed", "replaced_mid_turn",
+        "queued_move_slot", "curse_self_queued", "curse_called_at_self", "pursuit_intercepting", "pursuit_consumed", "replaced_mid_turn",
         "hp_before_action", "force_switch_flags", "mid_turn_picks_used", "copy_volatiles_next_switch",
         "shed_tail_next_switch", "ally_switch_pending", "ability_restamped", "track_orig", "rng",
         "residual_index", "ps_field_seen", "ps_loop_hits", "ps_lock_lent", "ps_scripted_pick", "ps_original_idx",
