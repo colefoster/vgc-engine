@@ -3053,7 +3053,16 @@ impl Battle {
         }
         self.p_loop_end();
         if self.receiver_possible != Some(false) {
+            // Soul-Heart's ties are shuffled between the hit's Update and the closing one.
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_ranked(crate::ps_rng::phase::LOOP_UPDATE, 7);
+            }
             self.faint_events();
+            #[cfg(feature = "ps-rng")]
+            if let Some(p) = self.rng.ps_mut() {
+                p.window_force_phase(None);
+            }
         }
     }
 
