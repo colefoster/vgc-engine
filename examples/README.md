@@ -8,6 +8,7 @@ Small programs to copy from. [Install `vgc_engine`](../docs/python.md#install) f
 | [`from_position.py`](from_position.py) | A position you describe: every action tried 50 times, then the solver's answer |
 | [`parallel_battles.py`](parallel_battles.py) | Thousands of battles on every core |
 | [`rl_env.py`](rl_env.py) | A Gymnasium environment with an action mask (`pip install gymnasium`) |
+| [`poke_env_battles.py`](poke_env_battles.py) | poke-env's players without a Showdown server (`pip install poke-env`). [Guide](../docs/poke-env.md) |
 | [`damage.py`](damage.py) | One damage calculation, and a table of them |
 
 [`teams.py`](teams.py) holds the two teams they share.

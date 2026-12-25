@@ -1,0 +1,99 @@
+# Use it with poke-env
+
+[poke-env](https://github.com/hsahovic/poke-env) players need a Pokémon Showdown server to battle on. With `vgc_engine.poke_env` they battle each other in your Python process instead: no Node, no server, no websocket. Your players, `battle_against`, `cross_evaluate` and the Gymnasium environments stay as they are.
+
+You need Python 3.10 or newer, [`vgc_engine`](python.md#install) and poke-env 0.13 or newer (tested up to 0.17.0):
+
+```sh
+pip install poke-env
+```
+
+## Two players
+
+Two changes: `start_listening=False` on each player, and one call to `connect`.
+
+```python
+import asyncio
+from poke_env.player import RandomPlayer, SimpleHeuristicsPlayer
+from vgc_engine.poke_env import connect
+
+TEAM = """
+Garchomp @ Life Orb
+Ability: Rough Skin
+Tera Type: Ground
+EVs: 252 Atk / 4 SpD / 252 Spe
+Jolly Nature
+- Earthquake
+- Dragon Claw
+- Swords Dance
+
+Rillaboom @ Assault Vest
+Ability: Grassy Surge
+Tera Type: Grass
+EVs: 252 HP / 252 Atk / 4 SpD
+Adamant Nature
+- Wood Hammer
+- U-turn
+- Knock Off
+"""
+
+p1 = RandomPlayer(battle_format="gen9ou", team=TEAM, start_listening=False)
+p2 = SimpleHeuristicsPlayer(battle_format="gen9ou", team=TEAM, start_listening=False)
+connect(p1, p2, seed=7)
+
+asyncio.run(p1.battle_against(p2, n_battles=20))
+print(p2.n_won_battles, "of", p2.n_finished_battles)
+```
+
+- Connect everyone who should meet in one call: `connect(p1, p2, p3)`.
+- `seed` fixes the dice of every battle. poke-env's players choose with Python's `random`, so call `random.seed` too if a run must repeat, and leave `max_concurrent_battles` at 1.
+- Doubles work the same way: give a doubles format, such as `gen9vgc2025regi`.
+- In Champions formats, a team's EVs are Stat Points (0 to 32), as on Showdown.
+
+[`poke_env_battles.py`](../examples/poke_env_battles.py) is a whole program.
+
+## Training environments
+
+Pass the environment to `connect`, or the `SingleAgentWrapper` around it. Each environment gets a call of its own.
+
+```python
+import numpy as np
+from gymnasium.spaces import Box
+from poke_env.environment import SingleAgentWrapper, SinglesEnv
+
+class MyEnv(SinglesEnv):
+    def __init__(self, **options):
+        super().__init__(**options)
+        self.observation_spaces = {agent: Box(0, 1, shape=(2,), dtype=np.float32) for agent in self.possible_agents}
+
+    def embed_battle(self, battle):
+        mine, theirs = battle.active_pokemon, battle.opponent_active_pokemon
+        return np.array([mine.current_hp_fraction if mine else 0, theirs.current_hp_fraction if theirs else 0], dtype=np.float32)
+
+    def calc_reward(self, battle):
+        return self.reward_computing_helper(battle, victory_value=1.0)
+
+env = MyEnv(battle_format="gen9ou", team=TEAM, start_listening=False, choose_on_teampreview=False)
+opponent = SimpleHeuristicsPlayer(battle_format="gen9ou", start_listening=False)
+env = SingleAgentWrapper(env, opponent)
+connect(env, seed=7)
+
+obs, info = env.reset()
+done = False
+while not done:
+    action = np.random.choice(np.flatnonzero(obs["action_mask"]))
+    obs, reward, terminated, truncated, info = env.step(action)
+    done = terminated or truncated
+env.close()
+```
+
+For several environments in processes of their own (Stable-Baselines3's `SubprocVecEnv`), call `connect` inside the function that builds each one.
+
+## What differs from a server
+
+- **Formats.** Gen 9 and Champions, singles and doubles, with teams you bring. poke-env's default, `gen9randombattle`, needs Showdown's team generator, so `connect` refuses it. Best-of-three series and other generations are refused too.
+- **Teams aren't checked.** A server turns an illegal team away; here it plays.
+- **Only connected players.** There is no ladder of other people. `ladder()` pairs the players you connected.
+- **Mistakes raise an error.** A missing team or an unknown opponent raises `ValueError` from `battle_against`. On a server you would wait.
+
+[`compare_states.py`](../tools/poke-env/compare_states.py) plays the same battles on a local Showdown and here, and compares poke-env's whole `Battle` object at every decision. [`benchmarks/poke_env.py`](../benchmarks/poke_env.py) measures both on your machine. Expect less than the engine's own speed: poke-env's reading of the messages and your player's thinking stay the same. If you need more, use the [`Battle` class](python.md#play-a-battle) directly.

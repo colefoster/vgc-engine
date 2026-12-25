@@ -34,6 +34,15 @@ The last row does less work and plays other battles, so don't divide Showdown's 
 
 All vgc-engine rows are the Gen 9 and Champions core.
 
+## poke-env players
+
+`poke_env.py` measures another thing: battles per minute of [poke-env](https://github.com/hsahovic/poke-env)'s own players on a local Showdown server and [without one](../docs/poke-env.md), and where that time goes.
+
+```sh
+pip install poke-env
+python vgc-engine/benchmarks/poke_env.py --showdown pokemon-showdown
+```
+
 ## Engines it leaves out
 
 | Engine | Why it isn't timed here |

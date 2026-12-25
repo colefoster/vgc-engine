@@ -23,6 +23,7 @@ import enum
 import json
 import logging
 import random
+import re
 import sys
 from pathlib import Path
 
@@ -105,9 +106,23 @@ def recorded(cls):
     """The player, unchanged but for notes on what it saw."""
 
     class Recorded(cls):
+        def __init__(self, *args, **kw):
+            super().__init__(*args, **kw)
+            self.choose_default_move = self.note_default
+
+        def note_default(self):
+            self.states.append(("default", self.states[-1][1], None))
+            return cls.choose_default_move()
+
         def note(self, battle, what):
             self.states.append((what, battle.turn, state(battle)))
             random.seed(f"{self.game} {self.username} {len(self.states)}")
+
+        async def _handle_battle_request(self, battle, maybe_default_order=False):
+            # After a refused choice poke-env sends "default" once in 1000 times, by `random` too.
+            self.refused += maybe_default_order
+            random.seed(f"{self.game} {self.username} {len(self.states)} default")
+            await super()._handle_battle_request(battle, maybe_default_order)
 
         def choose_move(self, battle):
             self.note(battle, "move")
@@ -132,7 +147,7 @@ async def play(pair, teams, game):
     for player, team in zip(pair, teams):
         player.reset_battles()
         player.update_team(team)
-        player.states, player.game = [], game
+        player.states, player.game, player.refused = [], game, 0
     await asyncio.wait_for(pair[0].battle_against(pair[1], n_battles=1), 60)
     return [p.states for p in pair], next(iter(pair[0].battles.values()))
 
@@ -140,13 +155,21 @@ async def play(pair, teams, game):
 async def server_log(checkout, tag):
     """The input log of a finished battle."""
     for _ in range(200):
-        for file in (checkout / "logs").glob(f"*/*/*/{tag}.log.json"):
+        for file in (checkout / "logs").glob(f"*/*/*/{tag.partition('-')[2]}.log.json"):
             try:
                 return json.loads(file.read_text(encoding="utf-8"))["inputLog"]
             except ValueError:  # half written
                 pass
         await asyncio.sleep(0.02)
     raise SystemExit(f"no log of {tag}. Set `exports.logchallenges = true` in the checkout's config/config.js")
+
+
+def spelling(team):
+    """A packed team without what two spellings of the same one differ in: names or ids, and no nature or Serious."""
+    sets = [[re.sub(r"[^a-z0-9,-]", "", field.lower()) for field in mon.split("|")] for mon in team.split("]")]
+    for mon in sets:
+        mon[5] = mon[5] or "serious"
+    return sets
 
 
 def new_pair(names, classes, battle_format, **kw):
@@ -163,10 +186,12 @@ async def compare(args, address):
     server = bridge._Server()
     server.connect(here)
     teams = [t for t in args.teams.read_text(encoding="utf-8").splitlines() if t]
-    decisions = turns = same = teams_changed = 0
+    decisions = turns = same = refused = 0
+    teams_changed = []
     differences = []
     for game in range(args.first, args.first + args.battles):
-        pair = teams[2 * game % len(teams)], teams[(2 * game + 1) % len(teams)]
+        n = 2 * game
+        pair = teams[n % len(teams)], teams[(n + 1 + 2 * (n // len(teams))) % len(teams)]
         expected, battle = await play(there, pair, game)
         log = await server_log(args.showdown, battle.battle_tag)
         seed = json.loads(log[1 if log[0].startswith(">version") else 0].split(" ", 1)[1])["seed"]
@@ -175,7 +200,10 @@ async def compare(args, address):
         turns += battle.turn
         decisions += sum(what in ("move", "preview") for states in expected for what, _, _ in states)
         sent = [json.loads(line.split(" ", 2)[2]).get("team") for line in log if line.startswith(">player ")]
-        teams_changed += [p.next_team for p in there] != sent
+        refused += sum(p.refused for p in there)
+        for p, t in zip(there, sent):
+            if spelling(p.next_team) != spelling(t):
+                teams_changed.append({"game": game, "sent": p.next_team, "played": t})
         found = None
         for who, a, b in zip(names, expected, got):
             for (what, turn, x), (what2, _, y) in zip(a, b):
@@ -189,16 +217,18 @@ async def compare(args, address):
                     found = {"game": game, "seed": seed, "player": who, "turn": a[-1][1], "at": "end", "path": "number of decisions",
                              "showdown": len(a), "vgc_engine": len(b), "teams": pair, "input_log": log}
         if found:
+            found["default_sent"] = any(w == "default" and t <= found["turn"] for states in expected + got for w, t, _ in states)
             differences.append(found)
-            print(f"game {game}, turn {found['turn']}, {found['player']}, {found['at']}: {found['path']}\n"
+            print(f"game {game}, turn {found['turn']}, {found['player']}, {found['at']}: {found['path']}"
+                  f"{', after a `default`' if found['default_sent'] else ''}\n"
                   f"    Showdown    {str(found['showdown'])[:300]}\n    vgc-engine  {str(found['vgc_engine'])[:300]}", flush=True)
         else:
             same += 1
     print(f"{args.format}, {args.players}{', open team sheets' if args.open_team_sheets else ''}: "
-          f"{same} of {args.battles} battles the same, {turns} turns, {decisions} decisions. "
-          f"The server's team check changed a team in {teams_changed} battles.")
+          f"{same} of {args.battles} battles the same, {turns} turns, {decisions} decisions "
+          f"({refused} after a refused choice). The server's team check changed {len(teams_changed)} teams.")
     return {"format": args.format, "players": args.players, "open_team_sheets": args.open_team_sheets, "battles": args.battles,
-            "same": same, "turns": turns, "decisions": decisions, "teams_changed": teams_changed, "differences": differences}
+            "same": same, "turns": turns, "decisions": decisions, "refused": refused, "teams_changed": teams_changed, "differences": differences}
 
 
 def main():

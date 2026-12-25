@@ -79,10 +79,10 @@ jobs:
           maturin build --release -m crates/vgc-engine-py/Cargo.toml ${{ matrix.features }} -i python -o dist
           python -m pip install --no-index --find-links dist vgc-engine
 
-      # The environment example is skipped without it.
-      - name: Install Gymnasium
+      # Their examples and tests are skipped without them.
+      - name: Install poke-env, and Gymnasium with it
         if: matrix.python-version != '3.9'
-        run: python -m pip install gymnasium
+        run: python -m pip install poke-env
 
       - name: pytest
         run: python -m pytest crates/vgc-engine-py/tests -q

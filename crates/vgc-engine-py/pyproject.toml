@@ -30,7 +30,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-poke-env = ["poke-env>=0.10; python_version >= '3.10'"]
+poke-env = ["poke-env>=0.13; python_version >= '3.10'"]
 
 [project.urls]
 Homepage = "https://vgc-engine.colefoster.ca"

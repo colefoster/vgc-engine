@@ -19,6 +19,7 @@ print(result, battle.turn)
 - Start from a position you describe or from a Showdown replay.
 - Solve endgames for both sides' best mixed strategy inside a time limit.
 - Use Showdown's own requests, choice strings, log and random numbers.
+- Run [poke-env](https://github.com/colefoster/vgc-engine/blob/main/docs/poke-env.md) players without a Showdown server.
 - Look up damage rolls and knockout chances.
 
 [Guide and reference](https://github.com/colefoster/vgc-engine/blob/main/docs/python.md) · [Examples](https://github.com/colefoster/vgc-engine/blob/main/examples/README.md) · [How accurate it is](https://github.com/colefoster/vgc-engine/blob/main/docs/accuracy/ALL-GENS.md) · [Speed test](https://github.com/colefoster/vgc-engine/blob/main/benchmarks/README.md)

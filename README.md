@@ -2,7 +2,7 @@
 
 A fast Pokémon battle simulator for bots, search and reinforcement learning, written in Rust with Python bindings. It plays Gen 9 and Pokémon Champions, singles and doubles, follows Pokémon Showdown, and needs no server.
 
-[Python guide](docs/python.md) · [Examples](examples/README.md) · [Speed test](benchmarks/README.md) · [Accuracy](docs/accuracy/ALL-GENS.md) · [Website](https://vgc-engine.colefoster.ca)
+[Python guide](docs/python.md) · [With poke-env](docs/poke-env.md) · [Examples](examples/README.md) · [Speed test](benchmarks/README.md) · [Accuracy](docs/accuracy/ALL-GENS.md) · [Website](https://vgc-engine.colefoster.ca)
 
 ## Quickstart
 
@@ -41,6 +41,7 @@ To measure it against Pokémon Showdown on your machine, see [`benchmarks/`](ben
 - Play many battles for training. [`parallel_battles.py`](examples/parallel_battles.py) uses every core, and [`rl_env.py`](examples/rl_env.py) is a Gymnasium environment with an action mask.
 - Solve endgames: both sides' best mixed strategy inside a time limit, for one position or over several guesses of the opponent's hidden sets.
 - Stand in for a local Showdown: the same requests, choice strings, log and random numbers. It can also rebuild positions from real replays.
+- Run your [poke-env](https://github.com/hsahovic/poke-env) players and training environments without a server, by [changing two lines](docs/poke-env.md).
 - Look up damage rolls and knockout chances, from Python or the `vgc` command.
 
 It is not a bot, has no trained model, and doesn't generate random-battle teams.

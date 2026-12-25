@@ -192,7 +192,7 @@ for message in stream.read_all():
     kind = message.split("\n", 1)[0]           # "update", "sideupdate" or "end"
 ```
 
-More in [protocol.md](protocol.md).
+More in [protocol.md](protocol.md). To run poke-env's players on it, see [poke-env.md](poke-env.md).
 
 ## Damage
 

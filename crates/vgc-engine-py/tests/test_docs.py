@@ -17,8 +17,9 @@ import pytest
 import vgc_engine
 
 ROOT = Path(__file__).resolve().parents[3]
-PAGES = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md", "benchmarks/README.md", "examples/README.md"]
-WITH_PYTHON = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md"]
+PAGES = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md", "benchmarks/README.md", "examples/README.md",
+         "docs/poke-env.md"]
+WITH_PYTHON = ["README.md", "docs/python.md", "crates/vgc-engine-py/README.md", "docs/poke-env.md"]
 EXAMPLES = sorted(p.name for p in (ROOT / "examples").glob("*.py") if p.name != "teams.py")
 
 
@@ -30,6 +31,8 @@ def blocks(page, language):
 
 @pytest.mark.parametrize("page", WITH_PYTHON)
 def test_python_blocks_run(page):
+    if page == "docs/poke-env.md":
+        pytest.importorskip("poke_env")
     names = {"__name__": "docs"}
     found = blocks(page, "python")
     assert found
@@ -123,7 +126,9 @@ def test_example_teams_are_legal():
 def test_example_runs(name):
     if name == "rl_env.py":
         pytest.importorskip("gymnasium")
-    args = {"parallel_battles.py": ["100"]}.get(name, [])
+    if name == "poke_env_battles.py":
+        pytest.importorskip("poke_env")
+    args = {"parallel_battles.py": ["100"], "poke_env_battles.py": ["10"]}.get(name, [])
     env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PYTHONIOENCODING="utf-8")
     run = subprocess.run([sys.executable, str(ROOT / "examples" / name), *args], capture_output=True, text=True,
                          encoding="utf-8", env=env, timeout=120)

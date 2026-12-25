@@ -8,6 +8,7 @@ on:
     paths:
       - README.md
       - docs/python.md
+      - docs/poke-env.md
       - examples/**
       - product-page/**
       - benchmarks/**
@@ -20,6 +21,7 @@ on:
     paths:
       - README.md
       - docs/python.md
+      - docs/poke-env.md
       - examples/**
       - product-page/**
       - benchmarks/**
@@ -63,5 +65,5 @@ jobs:
       - name: Tests of every page and example
         shell: bash
         run: |
-          python -m pip install pytest numpy gymnasium "./crates/vgc-engine-py"
-          python -m pytest -q crates/vgc-engine-py/tests/test_docs.py crates/vgc-engine-py/tests/test_stubs.py
+          python -m pip install pytest numpy "./crates/vgc-engine-py[poke-env]"
+          python -m pytest -q crates/vgc-engine-py/tests/test_docs.py crates/vgc-engine-py/tests/test_stubs.py crates/vgc-engine-py/tests/test_poke_env.py
