@@ -8723,7 +8723,28 @@ self.trigger_emergency_exits();
         // Nothing to run when every active is idle: skip the speed sort. The
         // loop below only mutates state through a non-idle holder, so an
         // all-idle field is a no-op either way.
-        if !self.any_active_update_pending() {
+        let pending = self.update_pending_mask();
+        if pending == 0 {
+            return;
+        }
+        if pending.is_power_of_two() {
+            let i = pending.trailing_zeros() as u8;
+            let one = (if i < 2 { SideRef::P1 } else { SideRef::P2 }, i & 1);
+            let mut rng = self.lend_rng();
+            crate::item::on_after_damage(self, one.0, one.1, &mut rng);
+            self.restore_rng(rng);
+            // Its handler gave another mon something to do: those slower follow.
+            let left = self.update_pending_mask() & !pending;
+            if left != 0 {
+                let (order, k) = self.update_event_order();
+                for &(side, slot) in order[..k].iter().skip_while(|&&o| o != one).skip(1) {
+                    if left & (1 << (side as u8 * 2 + slot)) != 0 {
+                        let mut rng = self.lend_rng();
+                        crate::item::on_after_damage(self, side, slot, &mut rng);
+                        self.restore_rng(rng);
+                    }
+                }
+            }
             return;
         }
         // eachEvent('Update') runs the actives in speed order (sim/battle.ts eachEvent).
@@ -31235,11 +31256,17 @@ self.trigger_emergency_exits();
     /// Whether some active slot that [`Battle::actives_by_speed`] lists is
     /// not [`crate::item::update_idle`].
     #[inline(always)]
-    fn any_active_update_pending(&self) -> bool {
+    fn update_pending_mask(&self) -> u8 {
         let n = self.format().active_count().min(2);
-        [SideRef::P1, SideRef::P2]
-            .into_iter()
-            .any(|side| (0..n).any(|slot| self.side(side).active_mon(slot).is_some_and(|m| !crate::item::update_idle(m))))
+        let mut mask = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                if self.side(side).active_mon(slot).is_some_and(|m| !crate::item::update_idle(m)) {
+                    mask |= 1 << (side as usize * 2 + slot);
+                }
+            }
+        }
+        mask
     }
 
     /// The active slots in PS `speedSort` order by action speed (Trick
