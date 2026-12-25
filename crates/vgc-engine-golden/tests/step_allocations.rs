@@ -68,7 +68,7 @@ const MOVES: [u16; 14] = [
     M::DEFOG, M::HOWL, M::SHELLSIDEARM, M::TERABLAST, M::IVYCUDGEL, M::LIFEDEW, M::FISSURE, M::SUBSTITUTE, M::THUNDERWAVE, M::GROWL,
     M::EARTHQUAKE, M::PSYCHICTERRAIN, M::REFLECT, M::SPIKES,
 ];
-const ABILITIES: [u16; 7] = [A::MIMICRY, A::PRANKSTER, A::PICKPOCKET, A::GOODASGOLD, A::STORMDRAIN, A::OPPORTUNIST, A::MAGICBOUNCE];
+const ABILITIES: [u16; 8] = [A::ARMORTAIL, A::MIMICRY, A::PRANKSTER, A::PICKPOCKET, A::GOODASGOLD, A::STORMDRAIN, A::OPPORTUNIST, A::MAGICBOUNCE];
 
 fn games(seed_of: impl Fn(u64) -> Rng) {
     let n: u64 = std::env::var("ALLOC_GAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(600);
@@ -86,7 +86,7 @@ fn games(seed_of: impl Fn(u64) -> Rng) {
                 m.moves[0] = MOVES[picker.range(14) as usize];
                 m.moves[1] = MOVES[picker.range(14) as usize];
                 if picker.range(2) == 0 {
-                    m.ability_id = ABILITIES[picker.range(7) as usize];
+                    m.ability_id = ABILITIES[picker.range(8) as usize];
                     m.sync_ability();
                 }
             }

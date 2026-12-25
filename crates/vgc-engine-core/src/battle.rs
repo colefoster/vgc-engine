@@ -6298,10 +6298,12 @@ impl Battle {
             .filter(|&s| self.blocks_priority(user.0, s))
             .min_by_key(|&s| std::cmp::Reverse(self.handler_speed(user.0, s)));
         if let Some(b) = blocker {
-            self.p_attr("[still]");
-            let ab = self.side(user.0).active_mon(b as usize).map_or(0, |mon| mon.effective_ability_id());
-            let of = self.p_ident(holder.0, holder.1);
-            pmon!(self, "cant", user.0, b, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
+            if self.plog() {
+                self.p_attr("[still]");
+                let ab = self.side(user.0).active_mon(b as usize).map_or(0, |mon| mon.effective_ability_id());
+                let of = self.p_ident(holder.0, holder.1);
+                pmon!(self, "cant", user.0, b, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
+            }
             self.ps_status_failed();
             return true;
         }
