@@ -4,7 +4,8 @@ const { execFile, fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
-const { gate, load, recorded, result, store } = require('./gate.js');
+const { draftOf, fileOf, gate, load, recorded, result, store } = require('./gate.js');
+const { CACHE } = require('./pool.js');
 const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
 const { unshown } = require('./unshown.js');
@@ -175,14 +176,40 @@ async function twins(set, { budget = 1500, jobs = 6 } = {}) {
 }
 
 /**
- * Mining plays with the handler recorder on, which wraps Showdown's code. So what a set has recorded is played on an
- * untouched Showdown, and a scenario that comes out differently there is an error.
+ * Mining plays with the handler recorder on, which wraps Showdown's code. So `make` records into drafts, and a draft only
+ * becomes the set when every scenario in it comes out the same on an untouched Showdown. A rejected one goes to the cache.
+ * `all`: every set has to have a draft, or nothing was recorded.
  */
-async function checkRecorded(set, jobs) {
-	const { ran, failing } = await gate(load(set), [process.execPath, path.join(__dirname, 'ps-stdio.js')], jobs);
-	const names = Object.keys(failing);
-	if (names.length || !ran) throw new Error(`${set}: ${names.length} of ${ran} scenarios are not what Showdown does by itself: ${names.slice(0, 20).join(', ')}`);
-	console.log(`${set}: all ${ran} scenarios are the same on Showdown without the recorder`);
+async function drafted(sets, jobs, make, { all = false } = {}) {
+	const drop = () => sets.forEach(set => fs.rmSync(draftOf(set), { force: true }));
+	const wrong = [];
+	drop();
+	process.env.ALLGENS_DRAFT = '1';
+	try {
+		const made = await make();
+		for (const set of sets) {
+			if (!fs.existsSync(draftOf(set))) {
+				if (all) wrong.push(`${set}: nothing was recorded`);
+				continue;
+			}
+			const { ran, failing } = await gate(load(set), [process.execPath, path.join(__dirname, 'ps-stdio.js')], jobs);
+			const names = Object.keys(failing);
+			if (names.length || !ran) {
+				const kept = path.join(CACHE, 'rejected', path.basename(fileOf(set)));
+				fs.mkdirSync(path.dirname(kept), { recursive: true });
+				fs.renameSync(draftOf(set), kept);
+				wrong.push(`${set}: ${names.length} of ${ran} scenarios are not what Showdown does by itself: ${names.slice(0, 20).join(', ')}; the set is as it was, the new one is ${kept}`);
+				continue;
+			}
+			fs.renameSync(draftOf(set), fileOf(set));
+			console.log(`${set}: all ${ran} scenarios are the same on Showdown without the recorder`);
+		}
+		if (wrong.length) throw new Error(wrong.join('\n'));
+		return made;
+	} finally {
+		delete process.env.ALLGENS_DRAFT;
+		drop();
+	}
 }
 
 /** Records the hand-written scenarios of a set into its file, in place of what it has for the same targets. */
@@ -249,4 +276,4 @@ function report() {
 	console.log(REPORT);
 }
 
-module.exports = { addRare, checkRecorded, mine, report, script, setOf, table, twins };
+module.exports = { addRare, drafted, mine, report, script, setOf, table, twins };

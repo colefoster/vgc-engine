@@ -9,6 +9,7 @@ Updated 2026-12-25 00:35. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/s
 - **Gen 9 and Champions:** no final yet. The coordinator names the engine commit when it is frozen. It should be a commit that has the reviewed tools too, so main once both are merged. 13 rows: gen9singles, gen9doubles and 11 Champions rows. The scoreboard has 29 rows in all.
   - `bash /Users/cole/Dev/vgc-engine/.git/allgens/gen9-prepare.sh COMMIT` makes the detached worktree `allgens-gen9-run` and both builds, then runs `tests`, the scenario gate with `--update`, the generator check on the same 1,000 games a row and part, and a development batch. It opens no final. It stops at a failure and goes on from there when started again. Commit `docs/accuracy` on allgens/oracle afterwards.
   - On the coordinator's go: `gen9-finals.sh COMMIT` in the same folder, three rows at a time. How to start it is in its head. Logs, marks and the STOP file are in `gen9-finals/`.
+  - After the finals, copy `docs/accuracy/never/` of the 13 rows from `allgens-gen9-run` to allgens/oracle and commit it. `gen9-finals.sh` says so when it ends.
 - Finals are only played on the coordinator's go, from a worktree of their own that nobody touches. An example of a driver is `/Users/cole/Dev/vgc-engine/.git/allgens/natdex-finals.sh ROW`. If one dies, `finish` the open batch from the same worktree; it plays the same games again and opens nothing new.
 
 `toolVersion` has to stay `a2153132afbb`, or passed finals stop counting. It covers batch, compare, engine, play, pool, ps, rng, rows, seal, team and worker `.js`.
@@ -16,7 +17,7 @@ Updated 2026-12-25 00:35. The ledger, `/Users/cole/Dev/vgc-engine/.git/allgens/s
 ## Checks beside the scores
 
 - **Listed names:** 229 runs, 689,442 games against a stand-in, none different (`docs/accuracy/stand-ins.json`). A change to `lib/twin.js`, a file it requires, `paths`, `isConstant`, `isEmpty` or `isHandler`, the row or the entry takes names off the scoreboard until `node tools/allgens/allgens.js listed --jobs 5` ran again. It takes bot-check and the lock itself; with other jobs on the Mac it needed an hour.
-- **Coverage passes that did not repeat:** 4 games in 640,000, all by one fault of the handler recorder, which made a flung berry count as eaten. Fixed in `cf80b624`. It never touched a score. Probes and development batches are now scored without the recorder too, and recorded scenarios are replayed without it.
+- **Coverage passes that did not repeat:** 6 games in 640,000, all by one fault of the handler recorder, which made a flung berry count as eaten. Fixed in `cf80b624`. It never touched a score. Probes and development batches are now scored without the recorder too, and recorded scenarios are replayed without it.
 - **Random generator:** `seeds ROWS --engine DIR` compares the generator's state after every input, on games of its own. `seeds --build` makes the program for it, from `tools/allgens/seeds`; nothing under `crates/` changes. The older core (Gen 9 and most Champions rows) cannot tell its state at team preview and at a switch request within a turn, because it plays the turn again from its start. Those inputs are counted, not compared.
   Result on `3fe8aaac`, 1,000 games a row and part:
   - Event core (Gens 1-8 and both National Dex rows): 32,000 games, no difference after any input.

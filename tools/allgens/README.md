@@ -56,7 +56,7 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 
 ### Finals
 
-`lib/finals.js` has the rules. They are for the Oracle PM (`batch ROWS --space final --count 20000`).
+`lib/finals.js` has the rules. They are for the Oracle PM (`batch ROWS --space final --count 20000 --engine DIR`).
 
 - There is one final for each row, part and engine commit. It can't be voided, and the scoreboard lists every one ever
   opened with its attempt number.
