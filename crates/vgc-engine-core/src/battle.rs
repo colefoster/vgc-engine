@@ -511,6 +511,10 @@ pub struct Battle {
     /// A called Curse whose user was no Ghost at useMove: aimed at the user, even if
     /// Protean makes it a Ghost before the hit (data/moves.ts curse onModifyMove).
     curse_called_at_self: bool,
+    /// Slots (`1 << side * 2 + slot`) a spread move's dry run took to 0 HP: Showdown deals
+    /// every target's damage before any secondary (sim/battle-actions.ts spreadMoveHit).
+    #[serde(skip)]
+    spread_downed: u8,
     /// Slots (`1 << side * 2 + slot`) whose Mycelium Might gave this turn's action its
     /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
     /// Serialized: a mid-turn switch request comes before the actions it still orders.
@@ -1507,6 +1511,7 @@ impl Battle {
             queued_switch_ins: [0; 2],
             grass_before_protean: None,
             curse_called_at_self: false,
+            spread_downed: 0,
             user_up_after_loop: false,
             enigma_status_before: None,
             between_turns: false,
@@ -2968,6 +2973,12 @@ impl Battle {
         false
     }
 
+    /// The spread move being resolved leaves this mon at 0 HP.
+    #[inline]
+    pub(crate) fn downed_by_spread(&self, side: SideRef, slot: u8) -> bool {
+        self.spread_downed & (1 << (side as u8 * 2 + slot.min(1))) != 0
+    }
+
     #[inline]
     fn res_downed_any(&self) -> bool {
         #[cfg(feature = "ps-rng")]
@@ -3724,7 +3735,7 @@ impl Battle {
             && (0..self.format().active_count()).any(|s| {
                 self.side(target_side).active_mon(s).is_some_and(|m| {
                     m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL
-                })
+                }) && !(fx == crate::protocol::BoostFx::MoveSecondary && self.downed_by_spread(target_side, s as u8))
             })
             && !self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
                 m.breaks_mold()
@@ -6718,6 +6729,13 @@ self.trigger_emergency_exits();
         }
         let trace = self.rng.ps_mut().and_then(|p| p.take_trace_raw());
         let mut map: Option<[u8; WINDOW_CAP]> = None;
+        let up = |b: &Self| {
+            (0..4u8).fold(0u8, |x, i| {
+                let sd = if i < 2 { SideRef::P1 } else { SideRef::P2 };
+                x | (b.side(sd).active_mon(i as usize & 1).is_some_and(|m| m.current_hp > 0) as u8) << i
+            })
+        };
+        let up_before = up(self);
         for _ in 0..4 {
             let mut dry = self.clone();
             let Some(p) = dry.rng.ps_mut() else { break };
@@ -6726,6 +6744,7 @@ self.trigger_emergency_exits();
             if updates {
                 dry.ps_hit_loop_updates(action, true);
             }
+            let was_downed = std::mem::replace(&mut self.spread_downed, if spread { up_before & !up(&dry) } else { 0 });
             let Some((tags, n)) = dry.rng.ps_mut().and_then(|p| p.window_tags()) else { break };
             if n > WINDOW_CAP {
                 map = None;
@@ -6743,7 +6762,7 @@ self.trigger_emergency_exits();
             for (pos, &i) in order[..n].iter().enumerate() {
                 next[i as usize] = pos as u8;
             }
-            if map == Some(next) {
+            if map == Some(next) && was_downed == self.spread_downed {
                 break;
             }
             map = Some(next);
@@ -6753,6 +6772,7 @@ self.trigger_emergency_exits();
             p.window_begin(map.as_ref());
         }
         self.resolve_move_with_pending(action, pending_kind, will_act);
+        self.spread_downed = 0;
         if updates {
             self.ps_hit_loop_updates(action, true);
         }
