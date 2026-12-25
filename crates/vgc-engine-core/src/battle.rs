@@ -25296,6 +25296,7 @@ self.trigger_emergency_exits();
             let m = &mut self.side_mut(side).team[idx as usize];
             m.fainted = true;
             m.current_hp = 0;
+            self.sync_status_dot_bit(side, sl as u8);
             self.revive_waiting |= 1 << (side as u8 * 2 + sl.min(1) as u8);
             self.side_mut(side).conditions.revive_waits = true;
             return;

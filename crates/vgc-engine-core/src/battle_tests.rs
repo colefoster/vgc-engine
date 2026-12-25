@@ -24790,6 +24790,31 @@
     }
 
     #[test]
+    fn a_revived_mon_that_waits_for_its_slot_has_no_status_bit() {
+        // The poison is cured at the revive, before the residual; debug builds check
+        // status_dot against the statuses there.
+        let p1 = TeamBuilder::from_json(r#"[
+            {"species":"pawmot","level":50,"moves":["revivalblessing"]},
+            {"species":"electrode","level":50,"moves":["explosion"]}
+        ]"#).unwrap();
+        let p2 = TeamBuilder::from_json(r#"[
+            {"species":"regieleki","level":50,"moves":["splash"]},
+            {"species":"ninjask","level":50,"moves":["splash"]}
+        ]"#).unwrap();
+        for phases in [false, true] {
+            let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1.clone(), p2.clone());
+            b.decision_phases = phases;
+            b.p1.team[1].status = Status::Poison;
+            b.sync_status_dot_bit(SideRef::P1, 1);
+            b.p1.team[1].current_hp = 0;
+            b.p1.team[1].fainted = true;
+            let mv = |actor_slot| Choice::Move { actor_slot, move_slot: 0, target: None };
+            b.step(&[mv(0), Choice::Pass { actor_slot: 1 }], &[mv(0), mv(1)]);
+            assert!(b.p1.team[1].is_alive() && b.p1.team[1].status == Status::None, "phases {phases}");
+        }
+    }
+
+    #[test]
     fn revival_blessing_revives_the_picked_fainted_mon_at_half_hp() {
         // PS data/moves.ts:15110 revivalblessing: fails with no fainted
         // party member; otherwise the player picks a fainted mon
