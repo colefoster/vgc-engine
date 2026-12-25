@@ -23059,7 +23059,7 @@ impl Battle {
         defender: &Pokemon,
         move_id: u16,
         fixed_damage: Option<u16>,
-        inputs: crate::damage::DamageInputs,
+        mut inputs: crate::damage::DamageInputs,
         bp_override: Option<u32>,
         ko_split_hp: Option<u16>,
     ) -> (u16, Option<DamageContext>) {
@@ -23076,6 +23076,15 @@ impl Battle {
         let attacker = if move_id == data::move_id::BODYPRESS && self.wonder_room_turns > 0 {
             let mut a = attacker.clone();
             a.boosts.swap(1, 3);
+            // Unaware clears the Atk, Def and SpA stages, not this SpD one: put it into the stat,
+            // where the calc's Unaware doesn't look (data/abilities.ts unaware).
+            if defender.effective_ability_id() == data::ability_id::UNAWARE && !(inputs.crit && a.boosts[1] < 0) {
+                let b = a.boosts[1] as i32;
+                let (n, d) = if b >= 0 { (2 + b, 2) } else { (2, 2 - b) };
+                let def = &mut inputs.attacker_stats.def;
+                *def = (*def as i32 * n / d) as u16;
+                a.boosts[1] = 0;
+            }
             wr_body_press = a;
             &wr_body_press
         } else {
