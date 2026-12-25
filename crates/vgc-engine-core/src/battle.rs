@@ -24202,9 +24202,15 @@ self.trigger_emergency_exits();
         if m.recoil_num > 0 && recoil_dealt > 0 {
             self.hit_loop_end_once(&mut loop_ended);
             self.p_tag_step(crate::protocol::step::RECOIL);
-            self.ps_damage_event((actor_side, actor_slot));
+            // A user Rocky Helmet already took down gets no Damage event, so no Focus Band
+            // roll (sim/battle.ts spreadDamage `!target.hp`).
+            let down = self.side(actor_side).active_mon(actor_slot as usize).is_none_or(|a| a.current_hp == 0);
+            if !down {
+                self.ps_damage_event((actor_side, actor_slot));
+            }
             let attacker_post = self.side(actor_side).active_mon(actor_slot as usize);
-            let skip_recoil = attacker_post.is_some_and(crate::ability::has_magic_guard)
+            let skip_recoil = down
+                || attacker_post.is_some_and(crate::ability::has_magic_guard)
                 || attacker_post.is_some_and(crate::ability::has_rock_head);
             if !skip_recoil {
                 user_recoiled = true;
