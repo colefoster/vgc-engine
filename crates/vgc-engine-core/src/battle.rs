@@ -4491,6 +4491,14 @@ impl Battle {
         }
     }
 
+    /// Two partners stand, neither behind a Substitute, and one has Symbiosis.
+    #[cold]
+    #[inline(never)]
+    fn symbiosis_pair(&self, side: SideRef) -> bool {
+        let mons = [0, 1].map(|i| self.side(side).active_mon(i).filter(|m| m.is_alive() && m.substitute_hp() == 0));
+        mons.iter().all(|m| m.is_some()) && mons.iter().flatten().any(|m| m.effective_ability_id() == data::ability_id::SYMBIOSIS)
+    }
+
     /// The hit loop's closing Update for the mons whose used-up item Symbiosis replaced in the hit's own Update.
     #[cold]
     #[inline(never)]
@@ -21510,6 +21518,12 @@ impl Battle {
                 // (data/mods/champions/scripts.ts spreadMoveHit): a target still
                 // to be hit eats and cures in its own hit's pass, after its damage.
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
+                    continue;
+                }
+                // With a partner still to be hit, Symbiosis makes the Berries' order matter: they wait for its pass,
+                // or for the closing Update if the move does not reach it (sim/battle-actions.ts hitStepMoveHitLoop).
+                if self.spread_unhit & (1 << (s as u8 * 2 + (sl.min(1) ^ 1))) != 0 && self.symbiosis_pair(s) {
+                    self.gift_due |= 1 << (s as u8 * 2 + sl.min(1));
                     continue;
                 }
                 // An Illusion ends in DamagingHit, which a target still to be hit holds back here:
