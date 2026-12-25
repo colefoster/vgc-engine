@@ -29,6 +29,9 @@ classifiers = [
     "Typing :: Typed",
 ]
 
+[project.optional-dependencies]
+poke-env = ["poke-env>=0.10; python_version >= '3.10'"]
+
 [project.urls]
 Homepage = "https://vgc-engine.colefoster.ca"
 Repository = "https://github.com/colefoster/vgc-engine"
@@ -37,6 +40,7 @@ Issues = "https://github.com/colefoster/vgc-engine/issues"
 
 [tool.maturin]
 module-name = "vgc_engine"
+python-source = "python"
 manifest-path = "Cargo.toml"
 # These apply only when `--features` is not given on the command line.
 features = [

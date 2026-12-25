@@ -74,7 +74,7 @@ def test_links_exist(page):
 def test_reference_names_everything_public():
     text = (ROOT / "docs/python.md").read_text(encoding="utf-8")
     reference = text[text.index("## Reference"):] + text[text.index("## Solve an endgame"):text.index("## Make it fast")]
-    names = {n for n in dir(vgc_engine) if not n.startswith("_") and n != "vgc_engine"}
+    names = {n for n in dir(vgc_engine) if not n.startswith("_") and n not in ("vgc_engine", "poke_env")}
     for cls in (vgc_engine.Battle, vgc_engine.BattleStream, vgc_engine.PlayerStreams, vgc_engine.PlayerStream):
         names |= {n for n in vars(cls) if not n.startswith("_")}
     code = set(re.findall(r"\w+", " ".join(re.findall(r"`([^`\n]+)`", reference))))

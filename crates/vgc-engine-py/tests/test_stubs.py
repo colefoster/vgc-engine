@@ -1,11 +1,11 @@
-"""vgc_engine.pyi says what the compiled module has: the same names, arguments and defaults."""
+"""vgc_engine/__init__.pyi says what the compiled module has: the same names, arguments and defaults."""
 
 import ast
 from pathlib import Path
 
 import vgc_engine
 
-STUB = ast.parse((Path(__file__).resolve().parents[1] / "vgc_engine.pyi").read_text(encoding="utf-8"))
+STUB = ast.parse((Path(__file__).resolve().parents[1] / "python/vgc_engine/__init__.pyi").read_text(encoding="utf-8"))
 
 
 def signature(f):
@@ -35,7 +35,7 @@ def same(stub, text, where):
 def test_module_names_and_signatures():
     functions = {n.name: n for n in STUB.body if isinstance(n, ast.FunctionDef)}
     classes = {n.name: n for n in STUB.body if isinstance(n, ast.ClassDef) and not n.name.startswith("_")}
-    public = {n for n in dir(vgc_engine) if not n.startswith("_") and n != "vgc_engine"}
+    public = {n for n in dir(vgc_engine) if not n.startswith("_") and n not in ("vgc_engine", "poke_env")}
     assert public == set(functions) | set(classes)
     for name, f in functions.items():
         same(f, getattr(vgc_engine, name).__text_signature__, name)
