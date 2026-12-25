@@ -20,6 +20,7 @@ const missed = require('./lib/missed.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
 const { seal, unseal } = require('./lib/seal.js');
+const { withoutRecorder } = require('./lib/plain.js');
 const { watchPasses } = require('./lib/unrepeated.js');
 const { toolVersion } = require('./lib/version.js');
 const { gameOptions } = require('./lib/play.js');
@@ -150,6 +151,11 @@ function heavy(needed) {
 	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
 }
 
+/** Plays games with the handler recorder on, and their misses again without it. */
+async function runRecorded(game) {
+	return withoutRecorder(game, await runGames(game));
+}
+
 /** A batch's games can only be played again with what they were drawn and played with. */
 function sameGames(b) {
 	for (const [k, now] of [['showdown', PIN], ['dist', DIST_SHA], ['version', toolVersion()], ['pool', loadPool(loadRow(b.row)).sha]]) {
@@ -233,7 +239,7 @@ const commands = {
 		if (inside || where === 'mac') {
 			const vgc = inside || path.join(findEngine(flag('engine'), 'mac').dir, 'vgc');
 			heavy(rows.length * count > 2000);
-			for (const [i, row] of rows.entries()) await runGames({ row, prefix: `${row}|probe|${part}|`, from, count, command: [vgc, 'sim'], dir: batchDir(ids[i]), jobs, options });
+			for (const [i, row] of rows.entries()) await runRecorded({ row, prefix: `${row}|probe|${part}|`, from, count, command: [vgc, 'sim'], dir: batchDir(ids[i]), jobs, options });
 		} else {
 			onUnraid({
 				rows, engine: findEngine(flag('engine'), where), jobs, get: ids.map(id => `.cache/allgens/batches/${id}`),
@@ -243,7 +249,7 @@ const commands = {
 		if (inside) return;
 		for (const id of ids) {
 			const s = readJson(path.join(batchDir(id), 'summary.json'));
-			console.log(`${id}: ${s.identical}/${s.games} identical (a probe, not a score)${s.toolErrors ? `, ${s.toolErrors} TOOL ERRORS` : ''}`);
+			console.log(`${id}: ${s.identical}/${s.games} identical (a probe, not a score)${byRecorder(s)}${s.toolErrors ? `, ${s.toolErrors} TOOL ERRORS` : ''}`);
 		}
 		prune();
 	},
@@ -680,7 +686,7 @@ async function runBatch(b, vgc, jobs) {
 	const game = { row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: { part: b.part } };
 	const seen = watchPasses(game.dir);
 	try {
-		const s = await (b.space === 'final' ? runFinal({ ...game, onWorker: seen.watch }, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true, lines: true } }));
+		const s = await (b.space === 'final' ? runFinal({ ...game, onWorker: seen.watch }, b.salt) : runRecorded({ ...game, options: { ...game.options, handlers: true, lines: true } }));
 		if (b.space === 'final') seen.write(b.salt);
 		if (b.space === 'final') await playAgain(b, vgc).catch(e => console.error(`${b.batch}: its timeouts could not be played again: ${e.message}`));
 		if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
@@ -766,16 +772,18 @@ function score(b) {
 	const s = readJson(path.join(batchDir(b.batch), 'summary.json'));
 	const { kinds, mechanics } = summarize(b.row, readJson(path.join(batchDir(b.batch), 'coverage.json')));
 	const coverage = Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, [c.exercised, c.legal]]));
-	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors } = s;
+	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors, recorder } = s;
 	// A final batch's causes stay out of the ledger: reading them would make it a development batch.
 	const other = path.join(batchDir(b.batch), 'unrepeated.json');
 	const unrepeated = fs.existsSync(other) ? readJson(other).slice(0, 100) : undefined;
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
-	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors, unrepeated });
+	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors, unrepeated, recorder });
 	writeNever(b, kinds);
 	recordLines(b.row, b.batch);
-	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
+	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}${byRecorder(s)}`);
 }
+
+const byRecorder = ({ recorder: r }) => (r ? `; THE RECORDER CHANGED ${r.games} games: ${r.identical} of them match without it and count as identical` : '');
 
 /** Adds what a batch ran of Showdown's lines to the row's counts, which every worktree shares. */
 function recordLines(row, id) {

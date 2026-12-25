@@ -13,6 +13,7 @@ const { compare } = require('./compare.js');
 const { runEngine } = require('./engine.js');
 const { file } = require('./ledger.js');
 const missedGames = require('./missed.js');
+const { withoutRecorder } = require('./plain.js');
 const { gameOptions, playGame } = require('./play.js');
 const { CACHE, loadPool } = require('./pool.js');
 const { seal } = require('./seal.js');
@@ -176,6 +177,19 @@ const MACHINERY = {
 		const text = fs.readFileSync(env.ALLGENS_LEDGER, 'utf8');
 		fs.writeFileSync(env.ALLGENS_LEDGER, text.replace(/"pool":"\w+"/, '"pool":"x"'));
 		return /was opened with pool x/.test(again()) ? null : 'it was played with another pool';
+	}),
+	'a miss is only one when the game is the same without the recorder': row => scratch(async dir => {
+		const game = { row, prefix: `${row}|selfcheck|`, from: 0, count: 4, command: PS, dir, jobs: 2, quiet: true, options: { part: 'mechanics', handlers: true } };
+		const summary = await runGames(game);
+		if (summary.identical !== 4) return 'Showdown does not match itself';
+		// Game 1 was changed by the recorder and matches without it; game 2 is a miss like any other; game 3 is the tool's.
+		const as = { 1: { sha: 'x', bucket: 'log: a' }, 2: { bucket: 'log: b' }, 3: { sha: undefined, toolError: 'x' } };
+		const recs = readResults(dir).map(r => (as[r.n] ? { ...r, identical: false, ...as[r.n] } : r));
+		fs.writeFileSync(path.join(dir, 'results.jsonl'), recs.map(r => JSON.stringify(r)).join('\n'));
+		for (const n of [1, 2]) fs.writeFileSync(path.join(dir, 'misses', `${n}.json.gz`), '');
+		const s = await withoutRecorder(game, { ...summary, identical: 1, toolErrors: 1, buckets: { 'log: a': 1, 'log: b': 1, 'the tool failed': 1 } });
+		const said = JSON.stringify([s.identical, s.toolErrors, s.recorder, s.buckets, readResults(dir).filter(r => r.identical === false).map(r => r.n).sort(), fs.readdirSync(path.join(dir, 'misses'))]);
+		return said === '[2,1,{"games":1,"identical":1},{"log: b":1,"the tool failed":1},[2,3],["2.json.gz"]]' ? null : said;
 	}),
 	'the recorder does not make a berry count as eaten': () => {
 		// Flung at a Pokemon with Belch, a berry without an effect leaves Belch disabled.
