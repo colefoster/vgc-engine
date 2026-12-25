@@ -34909,7 +34909,7 @@ impl Battle {
                     }
                     let Some(t) = self.side(s2).active_mon(sl as usize) else { continue };
                     if !t.is_alive() { continue; }
-                    if t.semi_invuln != 0 || t.commanding {
+                    if self.dodges_unless_sure(actor_side, actor_slot, s2, sl) {
                         if self.plog() {
                             let id = self.p_ident(s2, sl);
                             pmon!(self, "-miss", actor_side, actor_slot, "|{id}");
