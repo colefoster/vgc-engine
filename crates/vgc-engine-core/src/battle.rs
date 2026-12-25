@@ -37993,6 +37993,10 @@ impl Battle {
                                 let _ = a.volatiles.add(v);
                             }
                         }
+                        // Each goes through addVolatile and its TryAddVolatile (sim/pokemon.ts addVolatile).
+                        for _ in crit_vols.iter().flatten() {
+                            self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                        }
                         if had_laser {
                             pmon!(self, "-end", actor_side, actor_slot, "|move: Laser Focus|[silent]");
                         }

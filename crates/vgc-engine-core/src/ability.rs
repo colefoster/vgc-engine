@@ -1485,6 +1485,9 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
                     let _ = m.volatiles.add(v);
                 }
             }
+            for _ in crit_vols.iter().flatten() {
+                battle.ps_try_add_volatile_ties((side, slot), (side, slot));
+            }
             if had_laser {
                 pmon!(battle, "-end", side, slot, "|move: Laser Focus|[silent]");
             }
