@@ -4694,7 +4694,7 @@ impl Battle {
                     1
                 }
             }
-            data::move_id::POLLENPUFF if mon.heal_block_turns() > 0 => 4,
+            data::move_id::POLLENPUFF if mon.heal_block_turns() > 0 && !mon.fainted => 4,
             data::move_id::TERASTARSTORM if mon.species_id == data::species_id::TERAPAGOSSTELLAR => 6,
             _ => self.moves()[move_id as usize].target,
         }
