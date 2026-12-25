@@ -13850,7 +13850,8 @@ self.trigger_emergency_exits();
         // i.e. floor((v * 5325 + 2047) / 4096). Apply that exact form
         // here so paradox-boosted damage matches PS bit-for-bit.
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protosynthesis_(Ability)>.
-        if (attacker.boosted_stat == 0 && physical_move) || (attacker.boosted_stat == 2 && special_move) {
+        // (Not while the ability is suppressed: data/conditions.ts protosynthesis, pokemon.ignoringAbility().)
+        if ((attacker.boosted_stat == 0 && physical_move) || (attacker.boosted_stat == 2 && special_move)) && !attacker.ability_suppressed {
             atk_chain = crate::damage::chain_modify(atk_chain, 5325, 4096);
         }
         // Plus / Minus (data/abilities.ts plus, minus onModifySpA): x1.5 with
@@ -15807,7 +15808,7 @@ self.trigger_emergency_exits();
             }
             // Paradox booster on defender: 1=def boosts def vs physical,
             // 3=spd boosts spd vs special. ×1.3.
-            if (defender.boosted_stat == 1 && reads_def) || (defender.boosted_stat == 3 && !reads_def) {
+            if ((defender.boosted_stat == 1 && reads_def) || (defender.boosted_stat == 3 && !reads_def)) && !defender.ability_suppressed {
                 def_chain = crate::damage::chain_modify(def_chain, 5325, 4096);
             }
             let def_conds = self.side(tside).conditions;

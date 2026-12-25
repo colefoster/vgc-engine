@@ -344,7 +344,7 @@ pub fn effective_speed(
     }
     // Paradox booster on Spe (index 4): ×1.5 to speed. PS chainModify(1.5)
     // for protosynthesisspe / quarkdrivespe volatile flavors.
-    if mon.boosted_stat == 4 {
+    if mon.boosted_stat == 4 && !mon.ability_suppressed {
         chain(6144);
     }
     if speed_ability {
