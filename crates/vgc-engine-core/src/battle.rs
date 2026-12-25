@@ -3354,15 +3354,16 @@ impl Battle {
     /// of the same residual knocks out.
     #[inline(always)]
     fn res_faint_events(&mut self) {
+        if self.receiver_possible != Some(false) && !self.eot_decided() {
+            let key = self.p_res_faint_event_key();
+            self.faint_events();
+            self.p_res_restore_key(key);
+        }
+        // The ability ends after its holder's Faint event, which finds the others still
+        // suppressed (sim/battle.ts faintMessages).
         if self.res_gas_down() {
             self.res_gas_end();
         }
-        if self.receiver_possible == Some(false) || self.eot_decided() {
-            return;
-        }
-        let key = self.p_res_faint_event_key();
-        self.faint_events();
-        self.p_res_restore_key(key);
     }
 
     /// Receiver / Power of Alchemy — PS data/abilities.ts:3787 receiver,
@@ -27452,8 +27453,8 @@ impl Battle {
                     // speedSort swaps the instaswitch with the queue's first action, which so
                     // ends up behind the others (sim/battle.ts speedSort).
                     let gone = |b: &Self, a: &ScheduledAction| {
-                        let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
-                        b.replaced_mid_turn[si][sl] || b.pursuit_consumed[si][sl] || (a.side, a.actor_slot) == (side, sl as u8)
+                        let (si, asl) = (a.side as usize, (a.actor_slot as usize).min(1));
+                        b.replaced_mid_turn[si][asl] || b.pursuit_consumed[si][asl] || (a.side, a.actor_slot) == (side, sl as u8)
                     };
                     let rest = &mut order.as_mut_slice()[idx + 1..];
                     let mut first = None;
