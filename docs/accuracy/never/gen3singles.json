@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen3singles-dev-uniform-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Twineedle, Hyper Fang, Sketch",
+  "abilities": "Plus, Minus",
+  "items": "Lucky Punch, Belue Berry, Bluk Berry, Grepa Berry, Kelpsy Berry, Nomel Berry, Pinap Berry, Tamato Berry, Dragon Scale, Friend Ball, Luxury Ball, Master Ball, Net Ball, Premier Ball, Thunder Stone, Timer Ball",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen3singles-dev-mechanics-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Lovely Kiss, Sketch, Poison Tail",
+  "abilities": "Illuminate",
+  "items": "Belue Berry, Durin Berry, Mail, Pinap Berry, Spelon Berry, Wepear Berry, Old Amber, Helix Fossil, Root Fossil, Great Ball, Leaf Stone, Luxury Ball, Master Ball, Moon Stone, Net Ball, Premier Ball, Timer Ball",
+  "formes": ""
+ }
+}

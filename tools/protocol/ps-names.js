@@ -32,7 +32,8 @@ const out = {
 	species: sorted(species),
 	items: names(Dex.items),
 	abilities: names(Dex.abilities),
-	moves: sorted(Object.fromEntries(Dex.moves.all().map(m => [m.id, [m.name, m.type]]))),
+	// By key: `hiddenpowerfire` and the like all have the id `hiddenpower`.
+	moves: sorted(Object.fromEntries(Object.keys(Dex.data.Moves).map(k => [k, Dex.moves.get(k)]).map(([k, m]) => [k, [m.name, m.type]]))),
 	natures: names(Dex.natures),
 };
 fs.writeFileSync(OUT, JSON.stringify(out) + '\n');

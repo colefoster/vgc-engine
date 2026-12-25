@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen4doubles-dev-uniform-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Tail Glow, Spore, Bone Rush, Metal Burst, Dark Void, Heart Swap, Seed Flare, Milk Drink, Chatter",
+  "abilities": "Marvel Scale, Steadfast, Minus, Magma Armor, Stench, Honey Gather",
+  "items": "Deep Sea Scale, Great Ball, Leaf Stone, Light Clay",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen4doubles-dev-mechanics-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Triple Kick, Bonemerang, Lovely Kiss, Needle Arm, Rock Wrecker",
+  "abilities": "Reckless, Plus, Minus, Magma Armor, Illuminate, Pickup, Hydration, Honey Gather",
+  "items": "Heavy Ball, Level Ball, Lure Ball, Sport Ball, Helix Fossil, Electirizer, Dawn Stone, Dive Ball, Dusk Ball, Great Ball, Nest Ball, Oval Stone, Repeat Ball, Timer Ball",
+  "formes": ""
+ }
+}

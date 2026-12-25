@@ -47,7 +47,7 @@ print(p2.n_won_battles, "of", p2.n_finished_battles)
 
 - Connect everyone who should meet in one call: `connect(p1, p2, p3)`.
 - `seed` fixes the dice of every battle. poke-env's players choose with Python's `random`, so call `random.seed` too if a run must repeat, and leave `max_concurrent_battles` at 1.
-- Doubles work the same way: give a doubles format, such as `gen9vgc2025regi`.
+- Doubles work the same way: give a doubles format, such as `gen9vgc2025regi`. So do older generations: `gen1ou`, `gen4doublesou`.
 - In Champions formats, a team's EVs are Stat Points (0 to 32), as on Showdown.
 
 [`poke_env_battles.py`](../examples/poke_env_battles.py) is a whole program.
@@ -91,8 +91,8 @@ For several environments in processes of their own (Stable-Baselines3's `Subproc
 
 ## What differs from a server
 
-- **Formats.** Gen 9 and Champions, singles and doubles, with teams you bring. poke-env's default, `gen9randombattle`, needs Showdown's team generator, so `connect` refuses it. Best-of-three series and other generations are refused too.
-- **Teams aren't checked for legality.** A server turns an illegal team away; here it plays.
+- **Formats.** Gen 9, Champions and Gens 1 to 8, singles and doubles, with teams you bring. [Older generations](python.md#older-generations) names a few ids and what the older teams need; an id the engine doesn't have is refused. poke-env's default, `gen9randombattle`, needs Showdown's team generator, so `connect` refuses it. Best-of-three series are refused too.
+- **Teams aren't checked for legality.** A server turns an illegal team away; here it plays. A move, item, ability or Pokémon that an older generation doesn't have raises `ValueError`.
 - **Only connected players.** There is no ladder of other people. `ladder()` pairs the players you connected.
 - **No timer.** Nobody loses for being slow.
 - **Some mistakes raise `ValueError`** where a server would leave you waiting: a missing team, an unknown Pokémon, two players with different formats. Build new players after one.

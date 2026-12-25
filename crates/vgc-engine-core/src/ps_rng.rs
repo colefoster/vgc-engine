@@ -85,8 +85,9 @@ pub enum PsBackend {
 }
 
 impl PsBackend {
+    /// The next 32-bit draw.
     #[inline]
-    fn next(&mut self) -> u32 {
+    pub fn next(&mut self) -> u32 {
         match self {
             PsBackend::Gen5(state) => {
                 *state = state
@@ -230,6 +231,11 @@ struct DrawWindow {
 }
 
 impl PsRng {
+    /// The generator itself, for a caller that needs neither trace nor windows.
+    pub fn backend(&self) -> PsBackend {
+        self.backend
+    }
+
     pub fn gen5(seed: [u16; 4]) -> Self {
         let state = ((seed[0] as u64) << 48)
             | ((seed[1] as u64) << 32)

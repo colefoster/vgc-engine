@@ -1,0 +1,16 @@
+{
+ "uniform": {
+  "batch": "gen2singles-dev-uniform-4400",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "items": ""
+ },
+ "mechanics": {
+  "batch": "gen2singles-dev-mechanics-4400",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "items": ""
+ }
+}

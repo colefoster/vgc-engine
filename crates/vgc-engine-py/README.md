@@ -1,6 +1,6 @@
 # vgc-engine
 
-A fast Pokémon battle simulator for bots, search and reinforcement learning. It plays Gen 9 and Pokémon Champions, singles and doubles, and follows Pokémon Showdown. It is written in Rust and needs no server.
+A fast Pokémon battle simulator for bots, search and reinforcement learning. It plays Gen 9 and Pokémon Champions, singles and doubles, and Gens 1 to 8 through Showdown's text protocol. It follows Pokémon Showdown. It is written in Rust and needs no server.
 
 ```python
 import json, random, vgc_engine

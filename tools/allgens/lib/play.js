@@ -233,4 +233,9 @@ function playGame(row, pool, key, options = {}) {
 	return result;
 }
 
-module.exports = { Coverage, playGame, RATES };
+/** A batch's options as playGame takes them. */
+function gameOptions(row, pool, { plain, want, part }) {
+	return { plain, uniform: part === 'uniform', ...(want ? { ...require('./want.js').wanted(row, pool, want), wantP: 0.6 } : {}) };
+}
+
+module.exports = { Coverage, gameOptions, playGame, RATES };

@@ -2,7 +2,7 @@
 const path = require('path');
 const { Dex, TeamValidator } = require('./ps.js');
 
-const ROWS = require('../rows.json').rows;
+const { rows: ROWS, scenarioSets: SETS } = require('../rows.json');
 
 /** A row with its Showdown format, dex, rule table and validator. */
 function loadRow(id) {
@@ -27,4 +27,8 @@ function loadRow(id) {
 	};
 }
 
-module.exports = { ROWS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO: path.resolve(__dirname, '../../..') };
+const REPO = path.resolve(__dirname, '../../..');
+// What a throwaway ledger leads to is written next to it, not over the real documents.
+const DOCS = process.env.ALLGENS_LEDGER ? path.join(path.dirname(path.resolve(process.env.ALLGENS_LEDGER)), 'docs') : path.join(REPO, 'docs/accuracy');
+
+module.exports = { DOCS, ROWS, SETS, loadRow, ALLGENS: path.resolve(__dirname, '..'), REPO };

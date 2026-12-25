@@ -9,6 +9,7 @@ import pytest
 
 pytest.importorskip("poke_env")
 import numpy as np
+import vgc_engine
 from gymnasium.spaces import Box
 from poke_env import AccountConfiguration
 from poke_env.environment import DoublesEnv, SingleAgentWrapper, SinglesEnv
@@ -22,6 +23,16 @@ FORMATS = ["gen9ou", "gen9customgame", "gen9vgc2025regi", "gen9doublescustomgame
 
 def player(cls, battle_format="gen9ou", **kw):
     return cls(battle_format=battle_format, team=kw.pop("team", TEAM), start_listening=False, **kw)
+
+
+def needs_ps_rng():
+    """Gens 1 to 8 are in every wheel but one built without this feature."""
+    mon = '[{"species": "Snorlax", "moves": ["Body Slam"]}]'
+    try:
+        vgc_engine.Battle.from_teams(mon, mon, ps_seed="1,2,3,4")
+    except ValueError as e:
+        if "built with the ps-rng feature" in str(e):
+            pytest.skip("built without ps-rng")
 
 
 def battle(a, b, n=3):
@@ -178,8 +189,32 @@ def test_environment_against_a_player(base, battle_format):
     e.close()
 
 
+OLD = {
+    "gen1ou": "Tauros|||NoAbility|bodyslam,hyperbeam,blizzard|||||||]Starmie|||NoAbility|surf,thunderbolt,recover|||||||",
+    "gen3ou": "Swampert||leftovers|torrent|earthquake,icebeam,protect|||||||]Gengar||leftovers|levitate|thunderbolt,icepunch|||||||",
+    "gen4doublesou": "Garchomp||yacheberry|sandveil|earthquake,dragonclaw,protect|||||||]Zapdos||leftovers|pressure|thunderbolt,"
+                     "heatwave|||||||]Metagross||lumberry|clearbody|meteormash,explosion|||||||",
+}
+
+
+@pytest.mark.parametrize("battle_format", OLD)
+def test_older_generations(battle_format):
+    needs_ps_rng()
+    a, b = (player(cls, battle_format, team=OLD[battle_format]) for cls in (RandomPlayer, SimpleHeuristicsPlayer))
+    connect(a, b, seed=3)
+    battle(a, b, 5)
+    assert a.n_finished_battles == b.n_finished_battles == 5
+    assert {x.gen for x in a.battles.values()} == {int(battle_format[3])}
+
+
+def test_a_team_of_another_generation_is_refused():
+    needs_ps_rng()
+    with pytest.raises(ValueError, match="(?i)rillaboom|knock ?off|grassy"):
+        connect(player(RandomPlayer, "gen1ou", team="Rillaboom||assaultvest|grassysurge|knockoff|||||||"))
+
+
 def test_what_connect_refuses():
-    for battle_format, why in (("gen9randombattle", "random teams"), ("gen8ou", "gen 9"), ("gen9vgc2025regibo3", "best-of-three")):
+    for battle_format, why in (("gen9randombattle", "random teams"), ("gen8vgc2020", "gen8vgc2020"), ("gen9vgc2025regibo3", "best-of-three")):
         with pytest.raises(ValueError, match=why):
             connect(player(RandomPlayer, battle_format))
     a = player(RandomPlayer)

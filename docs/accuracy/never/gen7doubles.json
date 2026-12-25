@@ -1,0 +1,24 @@
+{
+ "uniform": {
+  "batch": "gen7doubles-dev-uniform-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Belch, Eruption, Flying Press, Accelerock, Leaf Tornado, Kinesis, Steamroller, First Impression, Dragon Hammer, Shadow Bone, Lovely Kiss, Psystrike, Toxic Thread, Beak Blast, Dark Void, Floral Healing, Pollen Puff, Precipice Blades, Relic Song, Sketch, Sunsteel Strike, Tail Glow, Gear Up, Luster Purge, Milk Drink, Mind Blown, Oblivion Wing, Thousand Arrows, V-create, Aeroblast, Attack Order, Clanging Scales, Crush Grip, Diamond Storm, Dragon Ascent, Fairy Lock, Fiery Dance, Fire Lash, Fleur Cannon, Freeze Shock, Fusion Flare, Glaciate, Ice Burn, Instruct, Origin Pulse, Solar Blade, Spirit Shackle, Steam Eruption, Water Shuriken, Chatter",
+  "abilities": "Pickpocket, Run Away, Surge Surfer, Slush Rush, Honey Gather, Toxic Boost, Symbiosis, Grass Pelt, Aroma Veil, Merciless, Queenly Majesty, Triage, Water Compaction",
+  "items": "Ampharosite, Blastoisinite, Charizardite X, Dome Fossil, Lunalium Z, Medichamite, Metagrossite, Pikashunium Z, Sceptilite, Electirizer, Thick Club, Dusk Ball, Grip Claw, Lure Ball, Reaper Cloth, Smooth Rock, Soul Dew, Thunder Stone, Wacan Berry",
+  "formes": "Venusaur-Mega, Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Beedrill-Mega, Pidgeot-Mega, Alakazam-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Ampharos-Mega, Steelix-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Salamence-Mega, Metagross-Mega, Latias-Mega, Latios-Mega, Groudon-Primal, Rayquaza-Mega, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Abomasnow-Mega, Gallade-Mega, Audino-Mega, Meloetta-Pirouette, Diancie-Mega, Necrozma-Ultra",
+  "formeAbilities": "Parental Bond, Aerilate, Desolate Land, Delta Stream, Neuroforce",
+  "zMoves": "10,000,000 Volt Thunderbolt, Catastropika, Clangorous Soulblaze, Extreme Evoboost, Genesis Supernova, Guardian of Alola, Let's Snuggle Forever, Light That Burns the Sky, Malicious Moonsault, Menacing Moonraze Maelstrom, Oceanic Operetta, Pulverizing Pancake, Searing Sunraze Smash, Sinister Arrow Raid, Soul-Stealing 7-Star Strike, Splintered Stormshards, Stoked Sparksurfer, Subzero Slammer, Twinkle Tackle"
+ },
+ "mechanics": {
+  "batch": "gen7doubles-dev-mechanics-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Belch, Eruption, Magma Storm, King's Shield, Flying Press, Ice Hammer, Lunar Dance, Kinesis, Dragon Hammer, Storm Throw, Hold Back, Beak Blast, Dark Void, Floral Healing, Heal Order, Precipice Blades, Shore Up, Sketch, Tail Glow, Anchor Shot, Geomancy, Land's Wrath, Luster Purge, Mind Blown, Mist Ball, Oblivion Wing, Plasma Fists, Searing Shot, Attack Order, Baneful Bunker, Bolt Strike, Defend Order, Dragon Ascent, Fiery Dance, Freeze Shock, Night Daze, Sacred Fire, Trop Kick, Zing Zap",
+  "abilities": "Pickpocket, Run Away, Surge Surfer, Damp, Harvest, Plus, Honey Gather, Minus, Toxic Boost, Flare Boost, Cheek Pouch, Flower Veil, Symbiosis, Grass Pelt, Merciless, Queenly Majesty, Water Compaction, Dazzling",
+  "items": "Absolite, Armor Fossil, Galladite, Glalitite, Houndoominite, Jaw Fossil, Mewtwonite Y, Pidgeotite, Primarium Z, Sablenite, Sceptilite, Skull Fossil, Sky Plate, Tapunium Z, Deep Sea Scale, Dragon Scale, Fairy Memory, Magmarizer, Whipped Dream, Black Belt, Bottle Cap, Charti Berry, Electric Seed, Grassy Seed, Great Ball, Haban Berry, Heal Ball, Lure Ball, Lustrous Orb, Magnet, Moon Stone, Net Ball, Poke Ball, Pretty Feather, Qualot Berry, Rare Bone, Repeat Ball, Safety Goggles, Timer Ball",
+  "formes": "Charizard-Mega-Y, Gyarados-Mega, Aerodactyl-Mega, Mewtwo-Mega-X, Scizor-Mega, Houndoom-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Mawile-Mega, Aggron-Mega, Castform-Snowy, Absol-Mega, Salamence-Mega, Metagross-Mega, Latios-Mega, Groudon-Primal, Rayquaza-Mega, Lopunny-Mega, Garchomp-Mega, Audino-Mega",
+  "formeAbilities": "Aerilate, Desolate Land, Delta Stream",
+  "zMoves": "Pulverizing Pancake, Searing Sunraze Smash, Stoked Sparksurfer"
+ }
+}

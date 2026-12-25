@@ -1,0 +1,20 @@
+{
+ "uniform": {
+  "batch": "gen4singles-dev-uniform-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Barrage, Lunar Dance, Crush Grip, Sketch, Mist Ball, Defend Order, Rock Wrecker, Sacred Fire",
+  "abilities": "Steadfast, Plus, Illuminate, Pickup, Skill Link, Honey Gather",
+  "items": "Fast Ball, Heavy Ball, Love Ball, Lure Ball, Quick Powder, Leppa Berry, Wepear Berry, Master Ball, Metal Coat, Premier Ball",
+  "formes": ""
+ },
+ "mechanics": {
+  "batch": "gen4singles-dev-mechanics-1300",
+  "games": 1000,
+  "species": "",
+  "moves": "Bone Club, Conversion 2, Sketch, Luster Purge, Milk Drink",
+  "abilities": "Plus, Illuminate, Pickup, Liquid Ooze, Stench, Lightning Rod, Honey Gather",
+  "items": "Lure Ball, Armor Fossil, Dome Fossil, Great Ball, Icy Rock, Thunder Stone, Timer Ball",
+  "formes": ""
+ }
+}

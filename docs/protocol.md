@@ -532,6 +532,11 @@ draws the wheel needs the `ps-rng` feature
 (`maturin build --release --features ps-rng`); without it a seed still
 gives a deterministic battle, on the engine's own RNG.
 
+Gens 1 to 8 and Champions National Dex run on another core
+(`vgc-engine-event`), picked by the `>start` line as `vgc sim` picks it. Gens 1
+to 8 need `ps-rng`; without it National Dex stays on the Gen 9 core. [What it
+lacks](python.md#older-generations).
+
 ## Phase 3 gate
 
 ```sh
