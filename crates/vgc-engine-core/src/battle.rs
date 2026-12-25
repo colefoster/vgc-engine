@@ -9411,6 +9411,11 @@ impl Battle {
             .active_mon(action.actor_slot as usize)
             .is_some_and(|m| m.is_alive() && !m.commanding);
         if !actor_can_act {
+            // A fainted mon's action is off the queue once its turn comes: Encore's
+            // insertChoice doesn't see it any more (sim/battle.ts runAction).
+            if !self.replaced_mid_turn[action.side as usize][(action.actor_slot as usize).min(1)] {
+                pending_kind[action.side as usize][(action.actor_slot as usize).min(1)] = 0;
+            }
             return;
         }
         // Skip a Pursuit whose action was already consumed during
