@@ -2955,26 +2955,42 @@ impl Battle {
                 // A win the same faints brought is already in the log; the lines go before it.
                 let past_end = self.protocol.log_mut().is_some_and(|l| std::mem::replace(&mut l.past_end, true));
                 let (order, k) = self.update_event_order();
-                {
-                    for &(hs, hsl) in &order[..k] {
-                        // Destiny Bond's onFaint comes after it in the same event.
-                        let doomed = (hs, hsl) != (side, slot as u8)
-                            && self.destiny_bond_downed & (1 << (hs as u8 * 2 + hsl.min(1))) != 0;
-                        if self.side(hs).active_mon(hsl as usize).is_some_and(|m| (m.is_alive() || doomed) && m.effective_ability_id() == data::ability_id::SOULHEART) {
-                            self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SOULHEART));
-                            let own = 1u16.checked_shl(hs as u32 * 8 + self.side(hs).active[hsl as usize] as u32).unwrap_or(0);
-                            let mut logged = 0;
-                            if let Some(l) = self.protocol.log_mut() {
-                                l.faint_event_of = Some((side as u8, idx));
-                                logged = l.fainted_logged & own;
-                                l.fainted_logged &= !own;
-                            }
-                            self.apply_boosts(hs, hsl, &[(2, 1)], hs, hsl);
-                            if let Some(l) = self.protocol.log_mut() {
-                                l.faint_event_of = None;
-                                l.fainted_logged |= logged;
-                            }
+                let (mut holders, mut nh) = ([(SideRef::P1, 0u8); 4], 0);
+                #[cfg(feature = "ps-rng")]
+                let mut keys = [0i64; 4];
+                for &(hs, hsl) in &order[..k] {
+                    // Destiny Bond's onFaint comes after it in the same event.
+                    let doomed = (hs, hsl) != (side, slot as u8)
+                        && self.destiny_bond_downed & (1 << (hs as u8 * 2 + hsl.min(1))) != 0;
+                    if self.side(hs).active_mon(hsl as usize).is_some_and(|m| (m.is_alive() || doomed) && m.effective_ability_id() == data::ability_id::SOULHEART) {
+                        #[cfg(feature = "ps-rng")]
+                        if self.rng.is_ps() {
+                            keys[nh] = -self.ps_speed(hs, hsl as usize).unwrap_or(0);
                         }
+                        holders[nh] = (hs, hsl);
+                        nh += 1;
+                    }
+                }
+                // runEvent('Faint') shuffles holders of equal Speed (sim/battle.ts speedSort).
+                #[cfg(feature = "ps-rng")]
+                if nh > 1 && self.rng.is_ps() {
+                    let mut rng = self.lend_rng();
+                    crate::order::ps_speed_sort(&mut keys[..nh], &mut holders[..nh], |a, b| rng.speed_sort_draw(a, b));
+                    self.restore_rng(rng);
+                }
+                for &(hs, hsl) in &holders[..nh] {
+                    self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SOULHEART));
+                    let own = 1u16.checked_shl(hs as u32 * 8 + self.side(hs).active[hsl as usize] as u32).unwrap_or(0);
+                    let mut logged = 0;
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.faint_event_of = Some((side as u8, idx));
+                        logged = l.fainted_logged & own;
+                        l.fainted_logged &= !own;
+                    }
+                    self.apply_boosts(hs, hsl, &[(2, 1)], hs, hsl);
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.faint_event_of = None;
+                        l.fainted_logged |= logged;
                     }
                 }
                 if n == 2 {
