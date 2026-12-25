@@ -908,7 +908,8 @@ pub fn on_update_cures(battle: &mut Battle, side: SideRef, slot: u8) {
     if !m.is_alive() {
         return;
     }
-    let (ability, item, status) = (m.effective_ability_id(), m.effective_item_id(), m.status);
+    // An ability the active move ignores waits for the Update after the move (sim/battle.ts runEvent).
+    let (ability, item, status) = (battle.unbroken_ability(side, slot), m.effective_item_id(), m.status);
     let confused = m.volatiles.has(VK::Confusion);
     let attracted = m.volatiles.has(VK::Attract);
     let taunted = m.volatiles.has(VK::Taunt);

@@ -179,6 +179,30 @@ pub(crate) fn blocks_opposing_stat_drop(mon: &crate::pokemon::Pokemon) -> bool {
     mon.effective_item_id() == data::item_id::CLEARAMULET && ab != data::ability_id::CONTRARY
 }
 
+/// `flags.breakable` (data/abilities.ts, Showdown fffbaec2), Gen 9 and Champions.
+const BREAKABLE: [u64; 16] = {
+    use data::ability_id as a;
+    crate::item::id_mask([
+        a::ARMORTAIL, a::AROMAVEIL, a::AURABREAK, a::BATTLEARMOR, a::BIGPECKS, a::BULLETPROOF, a::CLEARBODY, a::CONTRARY,
+        a::DAMP, a::DAZZLING, a::DISGUISE, a::DRYSKIN, a::EARTHEATER, a::EELEVATE, a::FILTER, a::FLASHFIRE,
+        a::FLOWERGIFT, a::FLOWERVEIL, a::FLUFFY, a::FRIENDGUARD, a::FURCOAT, a::GOODASGOLD, a::GRASSPELT, a::GUARDDOG,
+        a::HEATPROOF, a::HEAVYMETAL, a::HYPERCUTTER, a::ICEFACE, a::ICESCALES, a::ILLUMINATE, a::IMMUNITY, a::INNERFOCUS,
+        a::INSOMNIA, a::KEENEYE, a::LEAFGUARD, a::LEVITATE, a::LIGHTMETAL, a::LIGHTNINGROD, a::LIMBER, a::MAGICBOUNCE,
+        a::MAGMAARMOR, a::MARVELSCALE, a::MINDSEYE, a::MIRRORARMOR, a::MOTORDRIVE, a::MULTISCALE, a::OBLIVIOUS, a::OVERCOAT,
+        a::OWNTEMPO, a::PASTELVEIL, a::PUNKROCK, a::PURIFYINGSALT, a::QUEENLYMAJESTY, a::SANDVEIL, a::SAPSIPPER, a::SHELLARMOR,
+        a::SHIELDDUST, a::SIMPLE, a::SNOWCLOAK, a::SOLIDROCK, a::SOUNDPROOF, a::STICKYHOLD, a::STORMDRAIN, a::STURDY,
+        a::SUCTIONCUPS, a::SWEETVEIL, a::TANGLEDFEET, a::TELEPATHY, a::TERASHELL, a::THERMALEXCHANGE, a::THICKFAT, a::UNAWARE,
+        a::VITALSPIRIT, a::VOLTABSORB, a::WATERABSORB, a::WATERBUBBLE, a::WATERVEIL, a::WELLBAKEDBODY, a::WHITESMOKE, a::WINDRIDER,
+        a::WONDERGUARD, a::WONDERSKIN, a::AURAGUARD,
+    ])
+};
+
+/// Mold Breaker and its kin get past this ability.
+#[inline]
+pub(crate) fn is_breakable(ability: u16) -> bool {
+    crate::item::in_mask(&BREAKABLE, ability)
+}
+
 /// Per-stat extension of `blocks_opposing_stat_drop`. Covers the
 /// "all stats blocked" abilities (Clear Body family + Clear Amulet)
 /// AND the single-stat-specific gates:
@@ -876,7 +900,7 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
     let herbs_wait = std::mem::replace(&mut battle.herbs_wait, true);
     for s in 0..n {
         let target_ability = match battle.side(opp).active_mon(s as usize) {
-            Some(m) if m.is_alive() => m.effective_ability_id(),
+            Some(m) if m.is_alive() => battle.unbroken_ability(opp, s),
             _ => continue,
         };
         // `-ability|Intimidate|boost` once, before the first adjacent foe
@@ -905,7 +929,7 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
         // A drop no ability or item deleted, on an Attack it can't move (-6, +6 with
         // Contrary), leaves `boost.atk` at 0: the orb stays (data/items.ts adrenalineorb).
         let floored = battle.side(opp).active_mon(s as usize).is_some_and(|m| {
-            m.boosts[0] == if m.effective_ability_id() == data::ability_id::CONTRARY { 6 } else { -6 }
+            m.boosts[0] == if target_ability == data::ability_id::CONTRARY { 6 } else { -6 }
         });
         // Adrenaline Orb's onAfterBoost runs after the drop (or its
         // veto) and the AfterEachBoost reactions (sim/battle.ts:2076-2083);
@@ -943,7 +967,7 @@ pub(crate) fn fire_intimidate(battle: &mut Battle, side: SideRef, slot: u8) {
                 let (t, k) = m.effective_types();
                 t[..k as usize].contains(&4) || m.added_type == 4
             });
-            let veil = battle.side(opp).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL);
+            let veil = battle.side(opp).active_mon(h as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL) && !battle.suppressed(opp, h);
             let (veil_spe, own_spe) = (battle.handler_speed(opp, h), battle.handler_speed(opp, s));
             let first = veil_spe > own_spe;
             #[cfg(feature = "ps-rng")]
@@ -1181,12 +1205,11 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
         battle.refresh_forecast_formes();
     }
     // flowergift onStart runs its onWeatherChange (data/abilities.ts).
-    // Breakable: a Mold Breaker phazer's drag suppresses it (sim/battle.ts singleEvent).
-    if ability_id == data::ability_id::FLOWERGIFT && !battle.drag_breaks_mold {
+    if ability_id == data::ability_id::FLOWERGIFT {
         battle.refresh_flower_gift(side, slot);
     }
     // iceface onStart: snow already up (data/abilities.ts iceface; breakable).
-    if ability_id == data::ability_id::ICEFACE && !battle.drag_breaks_mold {
+    if ability_id == data::ability_id::ICEFACE {
         battle.refresh_ice_face(side, slot);
     }
     // Shields Down onStart (data/abilities.ts:4240-4252). Its
@@ -1697,7 +1720,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // (psn/tox can't be applied to the holder or its allies) lives in
     // `Battle::try_set_status`. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Pastel_Veil_(Ability)>.
-    if ability_id == data::ability_id::PASTELVEIL {
+    if ability_id == data::ability_id::PASTELVEIL && !battle.suppressed(side, slot) {
         let n = battle.format().active_count() as u8;
         for s in 0..n {
             if let Some(m) = battle.side_mut(side).active_mon_mut(s as usize) {
@@ -1721,6 +1744,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // Brambleghast signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Wind_Rider_(Ability)>.
     if ability_id == data::ability_id::WINDRIDER
+        && !battle.suppressed(side, slot)
         && battle.side(side).conditions.tailwind_turns > 0
     {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
@@ -1789,7 +1813,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
                 // (data/abilities.ts clearbody onTryBoost: the effect is the ability,
                 // not a move with secondaries).
                 let vetoed = drop
-                    && battle.side(opp).active_mon(s as usize).is_some_and(|t| blocks_opposing_stat_drop_for(t, 6));
+                    && battle.stat_drop_blocked(opp, s, 6);
                 if vetoed {
                     battle.p_drop_blocked(opp, s, &[6]);
                 } else if drop {
@@ -2648,8 +2672,7 @@ pub(crate) fn on_damaging_hit_parts(
                 // source is the Cotton Down holder; allies on its side
                 // get the drop too.
                 let cross_side = sd != target_side;
-                let blocked = cross_side && battle.side(sd).active_mon(s as usize)
-                    .is_some_and(|m| crate::ability::blocks_opposing_stat_drop_for(m, 4));
+                let blocked = cross_side && battle.stat_drop_blocked(sd, s, 4);
                 if blocked { continue; }
                 // cottondown onDamagingHit: `-ability` once, then each boost.
                 if !std::mem::replace(&mut announced, true) {

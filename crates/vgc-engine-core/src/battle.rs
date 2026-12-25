@@ -543,9 +543,11 @@ pub struct Battle {
     /// `trace_updates` follows and samples for this Update.
     #[serde(skip)]
     pub(crate) trace_later: bool,
-    /// A hit's Update is running for a mon whose breakable ability the move ignores.
+    /// The active move's user while that move has `ignoreAbility`, as `side * 8 + team slot + 1`; 0 for none. Set
+    /// at the move's ModifyMove and cleared where Showdown clears `activeMove`, so never set when a step stops
+    /// (sim/battle.ts suppressingAbility). [`Battle::suppressed`] reads it.
     #[serde(skip)]
-    pub(crate) hit_update_mold: bool,
+    pub(crate) mold_user: u8,
     /// `do_switch` is bringing in a dragged mon (Roar, Red Card).
     #[serde(skip)]
     pub(crate) dragging: bool,
@@ -577,12 +579,6 @@ pub struct Battle {
     /// onAnySwitchIn (priority -2) waits until they are done.
     #[serde(skip)]
     pub(crate) defer_commander: bool,
-    /// Set while a phazing move's drag runs and its user's Mold Breaker is
-    /// the active move's: the dragged mon's hazard SwitchIn sees breakable
-    /// abilities suppressed (sim/battle.ts runAction dragIn before
-    /// clearActiveMove, suppressingAbility).
-    #[serde(skip)]
-    pub(crate) drag_breaks_mold: bool,
     /// Set while a switch-in runs its ability's onStart, for the abilities
     /// that act onSwitchIn only (Imposter): not on Skill Swap or Neutralizing
     /// Gas ending (data/abilities.ts imposter).
@@ -1565,7 +1561,7 @@ impl Battle {
             move_stopped: false,
             hit_shelled: false,
             trace_later: false,
-            hit_update_mold: false,
+            mold_user: 0,
             dragging: false,
             move_sheer_force: false,
             user_exit_set: 0,
@@ -1574,7 +1570,6 @@ impl Battle {
             ally_targets: false,
             defer_white_herb: false,
             defer_commander: false,
-            drag_breaks_mold: false,
             in_switch_in_start: false,
             multihit_now: false,
             dancing: false,
@@ -2907,6 +2902,11 @@ impl Battle {
     #[inline(always)]
     fn hit_loop_end(&mut self) {
         self.note_user_up();
+        // The loop's faintMessages: a user it took down is no longer active. Dragon Tail's DragOut, asked in the
+        // hit (sim/battle-actions.ts forceSwitch), is still to come here: run_pending_drags ends it.
+        if !self.user_up_after_loop && !matches!(self.last_move_any, data::move_id::DRAGONTAIL | data::move_id::CIRCLETHROW) {
+            self.end_active_move();
+        }
         // Weather up but suppressed: a Cloud Nine holder this loop knocked out ends it now.
         if self.cached_weather != self.weather {
             self.suppressor_down_at_loop_end();
@@ -3828,9 +3828,9 @@ impl Battle {
             .side(target_side)
             .active_mon(target_slot as usize)
             .map(|m| m.effective_ability_id());
-        // Both are breakable (data/abilities.ts contrary, simple; sim/battle.ts suppressingAbility).
-        let boost_breaks_mold = self.hit_update_mold
-            || (source_side, source_slot) != (target_side, target_slot) && self.move_breaks_mold(source_side, source_slot);
+        // Both are breakable, whatever raises the stat: the holder's own Berry too
+        // (data/abilities.ts contrary, simple; sim/battle.ts suppressingAbility).
+        let boost_breaks_mold = self.suppressed(target_side, target_slot);
         let target_contrary = !boost_breaks_mold && target_ability == Some(data::ability_id::CONTRARY);
         let target_simple = !boost_breaks_mold && target_ability == Some(data::ability_id::SIMPLE);
         let mut contrary_buf = [(0u8, 0i8); 7];
@@ -3843,10 +3843,10 @@ impl Battle {
         } else {
             deltas
         };
-        // boost() runs TryBoost for any source; one that breaks the mold leaves no
-        // handler to tie (sim/battle.ts boost, runEvent).
+        // boost() runs TryBoost for any source, and sorts the handlers the move ignores too
+        // (sim/battle.ts boost, runEvent).
         #[cfg(feature = "ps-rng")]
-        if !boost_breaks_mold && !crate::ability::foes_all_down(self, target_side) {
+        if !crate::ability::foes_all_down(self, target_side) {
             self.ps_try_boost_ties((target_side, target_slot));
         }
         // Mirror Armor — PS `data/abilities.ts:2612` `onTryBoost`:
@@ -3908,9 +3908,7 @@ impl Battle {
                 self.side(target_side).active_mon(s).is_some_and(|m| {
                     m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL
                 }) && !(fx == crate::protocol::BoostFx::MoveSecondary && self.downed_by_spread(target_side, s as u8))
-            })
-            && !self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| {
-                m.breaks_mold()
+                    && !self.suppressed(target_side, s as u8)
             });
         // The block's message, unless the drop is a move secondary
         // (flowerveil onAllyTryBoost; mist onTryBoost).
@@ -3920,6 +3918,7 @@ impl Battle {
             if veil_blocks {
                 let holder = (0..self.format().active_count() as u8).find(|&s| {
                     self.side(target_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                        && !self.suppressed(target_side, s)
                 });
                 if let Some(h) = holder {
                     let of = self.p_ident(target_side, h);
@@ -3956,9 +3955,9 @@ impl Battle {
             && self
                 .side(target_side)
                 .active_mon(target_slot as usize)
-                .is_some_and(|m| m.effective_ability_id() == data::ability_id::MIRRORARMOR);
-        let source_breaks_mold = target_mirror_armor && self.move_breaks_mold(source_side, source_slot);
-        if target_mirror_armor && !source_breaks_mold {
+                .is_some_and(|m| m.effective_ability_id() == data::ability_id::MIRRORARMOR)
+            && !self.suppressed(target_side, target_slot);
+        if target_mirror_armor {
             // Reflect each negative delta onto the source; positive boosts
             // still apply to the holder normally.
             let source_alive = self
@@ -3992,10 +3991,11 @@ impl Battle {
                     });
                     let veil = (0..self.format().active_count() as u8).find(|&s| {
                         grass && self.side(source_side).active_mon(s as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::FLOWERVEIL)
+                            && !self.suppressed(source_side, s)
                     });
                     let mist = self.side(source_side).conditions.mist_turns > 0;
                     // Contrary's ChangeBoost made it a rise before TryBoost.
-                    let rises = self.side(source_side).active_mon(source_slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::CONTRARY);
+                    let rises = self.unbroken_ability(source_side, source_slot) == data::ability_id::CONTRARY;
                     if source_alive && !rises && (veil.is_some() || mist) {
                         if self.plog() {
                             pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
@@ -4012,17 +4012,16 @@ impl Battle {
                     if source_alive {
                         // The bounce is a boost on the source: its own Contrary or
                         // Simple changes it (data/abilities.ts contrary, simple onChangeBoost).
-                        let delta = match self.side(source_side).active_mon(source_slot as usize).map(|m| m.effective_ability_id()) {
-                            Some(data::ability_id::CONTRARY) => -delta,
-                            Some(data::ability_id::SIMPLE) => delta.saturating_mul(2),
+                        let delta = match self.unbroken_ability(source_side, source_slot) {
+                            data::ability_id::CONTRARY => -delta,
+                            data::ability_id::SIMPLE => delta.saturating_mul(2),
                             _ => delta,
                         };
                         // The source's own TryBoost still runs on the bounce: Clear Body,
                         // White Smoke and kin delete it with their `-fail`
                         // (data/abilities.ts mirrorarmor, clearbody onTryBoost).
                         if delta < 0
-                            && self.side(source_side).active_mon(source_slot as usize)
-                                .is_some_and(|s| crate::ability::blocks_opposing_stat_drop_for(s, idx))
+                            && self.stat_drop_blocked(source_side, source_slot, idx)
                         {
                             if self.plog() {
                                 pmon!(self, "-ability", target_side, target_slot, "|Mirror Armor");
@@ -4308,8 +4307,8 @@ impl Battle {
                 // The copy goes through boost(): the holder's Simple doubles it and
                 // its Contrary inverts it (data/abilities.ts simple / contrary ChangeBoost).
                 let mut eff = rises;
+                let ab = self.unbroken_ability(side, slot);
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
-                    let ab = m.effective_ability_id();
                     for e in eff[..n].iter_mut() {
                         if ab == data::ability_id::SIMPLE {
                             e.1 = e.1.saturating_mul(2);
@@ -5109,6 +5108,7 @@ impl Battle {
                         && self.side(order[idx].side).active_mon(order[idx].actor_slot as usize).is_some_and(|m| m.is_alive() && !m.commanding);
                     self.process_one_action(&mut order, idx, &mut pending_kind);
                     if let Some(pending) = self.pending_yield.take() {
+                        debug_assert_eq!(self.mold_user, 0, "a BeforeMove stop has no move under way");
                         let (key, space) = pending.draw_descriptor();
                         cursor.phase = StepPhase::ResolveYield {
                             p1, p2, order, idx, pending_kind, pending, resolved: None,
@@ -5126,7 +5126,7 @@ impl Battle {
                     // ...and that Update ends an Attract whose source the faintMessages just took
                     // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
                     self.attract_update();
-                    self.run_pending_drags(order.get(idx).copied());
+                    self.run_pending_drags();
 self.trigger_emergency_exits();
                     // runAction's Update comes before a switch request
                     // (sim/battle.ts:2861, :2900).
@@ -5173,7 +5173,7 @@ self.trigger_emergency_exits();
                 // ...and that Update ends an Attract whose source the faintMessages just took
                 // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
                 self.attract_update();
-                self.run_pending_drags(order.get(idx).copied());
+                self.run_pending_drags();
                 self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
@@ -5246,6 +5246,7 @@ self.trigger_emergency_exits();
         self.move_sheer_force = false;
         self.hit_shelled = false;
         self.move_stopped = false;
+        self.end_active_move();
         self.enigma_status_before = None;
         self.self_drops_done = false;
         self.after_move_user = None;
@@ -7899,11 +7900,17 @@ self.trigger_emergency_exits();
         // runMove's closing faintMessages / checkWin (sim/battle-actions.ts:347-348).
         self.p_move_end_win_check();
         self.ps_inline_hit_updates = false;
+        // As in process_one_action: the Update is the action's, AfterMove below is the move's.
+        let mold_user = self.mold_user;
+        if self.force_switch_flags == [[false; 2]; 2] {
+            self.mold_user = 0;
+        }
         self.trace_after_ability_change();
         // No Update follows a win (sim/battle.ts runAction `if (this.ended) return`).
         if !self.p1.is_defeated() && !self.p2.is_defeated() {
             self.update_hp_berries();
         }
+        self.mold_user = mold_user;
         self.multi_targeted_defenders = 0;
         self.white_herb_after_move();
         self.attract_update();
@@ -7911,7 +7918,7 @@ self.trigger_emergency_exits();
         // ...and that Update ends an Attract whose source the faintMessages just took
         // (sim/battle.ts runAction: resolveFaints, then eachEvent('Update')).
         self.attract_update();
-        self.run_pending_drags(order.get(idx).copied());
+        self.run_pending_drags();
         self.trigger_emergency_exits();
         self.ps_post_action_update();
         // An Eject Button or a pivot switches before the next action.
@@ -8732,7 +8739,10 @@ self.trigger_emergency_exits();
         // A pending drag (Red Card, Roar) comes before the action's Update
         // (sim/battle.ts runAction): an item Symbiosis passed in
         // AfterMoveSecondary waits for `run_pending_drags`' Update.
+        // The Update is the action's, after clearActiveMove; AfterMove, still the move's, runs behind it here.
+        let mold_user = self.mold_user;
         if self.force_switch_flags == [[false; 2]; 2] {
+            self.mold_user = 0;
             if self.ability_restamped {
                 self.trace_after_ability_change();
             }
@@ -8749,6 +8759,7 @@ self.trigger_emergency_exits();
             }
             self.update_hp_berries();
         }
+        self.mold_user = mold_user;
         self.multi_targeted_defenders = 0;
         self.spread_segmentable_defenders = 0;
         self.finalize_move_resolution(order, idx, pending_kind);
@@ -9030,7 +9041,7 @@ self.trigger_emergency_exits();
             }
             // runAction's phazing after `|upkeep|`: a Red Card a residual Future Sight
             // hit set drags its source out (sim/battle.ts runAction, data/items.ts redcard).
-            self.run_pending_drags(None);
+            self.run_pending_drags();
             if self.revive_waiting != 0 {
                 self.run_waiting_revives();
             } else {
@@ -10414,6 +10425,8 @@ self.trigger_emergency_exits();
             self.white_herb_move_defer = true;
             self.resolve_move_with_pending(action, &[[0u8; 2]; 2], false);
             self.white_herb_after_move();
+            // pursuit beforeSwitchOut's runMove, then clearActiveMove (sim/battle-actions.ts switchIn).
+            self.end_active_move();
         self.attract_update();
             self.multi_targeted_defenders = saved_couple;
             self.pursuit_intercepting = false;
@@ -11124,6 +11137,7 @@ self.trigger_emergency_exits();
             || m.effective_ability_id() != data::ability_id::FLOWERGIFT
             || m.transform_base.is_some()
             || !m.species().slug.starts_with("cherrim")
+            || self.suppressed(side, slot)
         {
             return;
         }
@@ -11147,7 +11161,7 @@ self.trigger_emergency_exits();
     /// flowergift): x1.5 for a mon whose side has an active Cherrim with the
     /// ability, in that mon's effective sun. Breakable: another mon's Mold
     /// Breaker move ignores it.
-    fn flower_gift_boosts(&self, side: SideRef, slot: u8, mold_user: Option<(SideRef, u8)>) -> bool {
+    fn flower_gift_boosts(&self, side: SideRef, slot: u8) -> bool {
         if self.effective_weather_for(side, slot) != crate::weather::Weather::Sun {
             return false;
         }
@@ -11156,7 +11170,7 @@ self.trigger_emergency_exits();
                 m.is_alive()
                     && m.effective_ability_id() == data::ability_id::FLOWERGIFT
                     && m.species().slug.starts_with("cherrim")
-                    && mold_user.is_none_or(|u| u == (side, s as u8) || !m.ability_broken(true))
+                    && !self.suppressed(side, s as u8)
             })
         })
     }
@@ -11298,7 +11312,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !self.hazard_grounded(mon) {
+            if !self.hazard_grounded(mon, side, slot) {
                 Outcome::None
             } else {
                 let (types, num) = mon.effective_types();
@@ -11339,12 +11353,8 @@ self.trigger_emergency_exits();
     }
 
     /// A hazard's `isGrounded()`: a Mold Breaker's drag ignores Levitate.
-    fn hazard_grounded(&self, mon: &Pokemon) -> bool {
-        if self.drag_breaks_mold && !crate::ability::has_ability_shield(mon) {
-            mon.is_grounded_for_mold_breaker()
-        } else {
-            mon.is_grounded()
-        }
+    fn hazard_grounded(&self, mon: &Pokemon, side: SideRef, slot: u8) -> bool {
+        mon.is_grounded_against(self.suppressed(side, slot))
     }
 
     /// Spikes damage on switch-in. PS data/moves.ts:spikes
@@ -11367,7 +11377,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !self.hazard_grounded(mon) {
+            if !self.hazard_grounded(mon, side, slot) {
                 return;
             }
             if mon.effective_item_id() == data::item_id::HEAVYDUTYBOOTS {
@@ -11421,7 +11431,7 @@ self.trigger_emergency_exits();
                 Some(m) if m.is_alive() => m,
                 _ => return,
             };
-            if !self.hazard_grounded(mon) {
+            if !self.hazard_grounded(mon, side, slot) {
                 return;
             }
             if mon.effective_item_id() == data::item_id::HEAVYDUTYBOOTS {
@@ -11429,7 +11439,7 @@ self.trigger_emergency_exits();
             }
             // Clear Body family / Clear Amulet veto the opposing Spe drop;
             // a Mold Breaker phazer's drag gets past the breakable ones.
-            let breaks = mon.ability_broken(self.drag_breaks_mold);
+            let breaks = self.suppressed(side, slot);
             crate::ability::blocks_move_stat_drop(mon, breaks, 4)
         };
         if blocked {
@@ -12902,6 +12912,7 @@ self.trigger_emergency_exits();
             }
         }
 
+        self.set_ignore_ability(actor_side, actor_slot, &mut attacker, move_id, m.category, called);
         // Move-identity onTry checks — Destiny Bond pre-move clear, Stance
         // Change forme swap, Damp suppression of explosion moves, Sucker
         // Punch fail-if-target-already-moved, Focus Punch lost-focus, Gigaton
@@ -12999,16 +13010,6 @@ self.trigger_emergency_exits();
                 m_owned.base_power = m_owned.base_power.saturating_mul(2);
             }
             self.round_on_try = true;
-        }
-        // Moongeist Beam, Photon Geyser and Sunsteel Strike; a called move takes its
-        // caller's ignoreAbility instead (sim/battle-actions.ts useMoveInner).
-        let ignores = !called
-            && matches!(move_id, data::move_id::MOONGEISTBEAM | data::move_id::PHOTONGEYSER | data::move_id::SUNSTEELSTRIKE);
-        if ignores != attacker.ignore_ability_move {
-            attacker.ignore_ability_move = ignores;
-            if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
-                a.ignore_ability_move = ignores;
-            }
         }
         if is_pledge(move_id) {
             self.pledge_modify_move(actor_side, actor_slot, move_id, called, &mut attacker, &mut m_owned);
@@ -13999,8 +14000,7 @@ self.trigger_emergency_exits();
             atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
         }
         if physical_move {
-            let mold = self.move_breaks_mold(actor_side, actor_slot).then_some((actor_side, actor_slot));
-            if self.flower_gift_boosts(actor_side, actor_slot, mold) {
+            if self.flower_gift_boosts(actor_side, actor_slot) {
                 atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
             }
         }
@@ -14089,8 +14089,7 @@ self.trigger_emergency_exits();
         // defender-ability sites.
         // A called move takes its caller's ignoreAbility (sim/battle-actions.ts
         // useMoveInner), so a Status caller's Mycelium Might carries over.
-        let caller_status = self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2;
-        let attacker_breaks_mold = attacker.breaks_mold() || ((m.category == 2 || caller_status) && attacker_ability_id == data::ability_id::MYCELIUMMIGHT);
+        let attacker_breaks_mold = attacker.breaks_mold();
         // No Guard (attacker side) — PS data/abilities.ts:2960 `noguard`.
         // `onAnyAccuracy` returns `true` (always hit) and
         // `onAnyInvulnerability` returns 0 (ignore semi-invuln) whenever
@@ -15977,7 +15976,7 @@ self.trigger_emergency_exits();
             if defender.effective_item_id() == data::item_id::ASSAULTVEST && !reads_def {
                 def_chain = crate::damage::chain_modify(def_chain, 3, 2);
             }
-            if !reads_def && self.flower_gift_boosts(tside, tslot, user_breaks_mold.then_some((actor_side, actor_slot))) {
+            if !reads_def && self.flower_gift_boosts(tside, tslot) {
                 def_chain = crate::damage::chain_modify(def_chain, 3, 2);
             }
             // Eviolite — PS `data/items.ts:eviolite` `onModifyDef` /
@@ -17282,6 +17281,8 @@ self.trigger_emergency_exits();
             }
             pmon!(self, "-activate", ds, dsl, "|ability: Dancer");
             let (ts, tsl) = if first_target.0 != ds && side == ds { first_target } else { (side, slot) };
+            // The copy's runMove has its own active move (sim/battle-actions.ts runMove).
+            self.end_active_move();
             let outer = std::mem::replace(&mut self.dancing, true);
             self.down_actor(ds as u8 * 2 + dsl.min(1) + 1);
             // externalMove skips OverrideAction, and the first dance's own swap isn't the copy's.
@@ -17598,9 +17599,6 @@ self.trigger_emergency_exits();
     /// lockedmove onAfterMove: a lock on its last turn ends.
     pub(crate) fn locked_move_after_move(&mut self) {
         let Some((side, slot, idx)) = self.after_move_user.take() else { return };
-        if let Some(m) = self.side_mut(side).team.get_mut(idx as usize) {
-            m.ignore_ability_move = false;
-        }
         if std::mem::take(&mut self.twice_hint) {
             if let Some(m) = self.side(side).team.get(idx as usize) {
                 let name = crate::battle_protocol::move_name(m.last_move_id);
@@ -18793,6 +18791,8 @@ self.trigger_emergency_exits();
         // Magic Bounce — PS data/abilities.ts:2392 magicbounce.
         if m.is_reflectable {
             if let Some((b_side, b_slot)) = self.find_magic_bounce_target(actor_side, m, target) {
+                // The copy is the active move from here on, and has no ignoreAbility.
+                self.end_active_move();
                 // The copy's own hit loop reads these: clear a stale miss.
                 #[cfg(feature = "ps-rng")]
                 {
@@ -19329,6 +19329,8 @@ self.trigger_emergency_exits();
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
             m.is_alive() && m.effective_ability_id() == data::ability_id::ICEFACE
         }) || self.effective_weather() != crate::weather::Weather::Snow
+            // onWeatherChange, as onStart, waits for the next change (sim/battle.ts runEvent).
+            || self.suppressed(side, slot)
         {
             return;
         }
@@ -20570,11 +20572,7 @@ self.trigger_emergency_exits();
                     busted = true;
                 }
                 let mut rng = self.lend_rng();
-                // The move is still the active one: a Petaya Berry's boost() passes the
-                // Contrary its user's Mold Breaker ignores (sim/battle.ts suppressingAbility).
-                self.hit_update_mold = ctx.attacker_breaks_mold && (s, sl) != (ctx.actor_side, ctx.actor_slot);
                 crate::item::on_after_damage(self, s, sl, &mut rng);
-                self.hit_update_mold = false;
                 self.restore_rng(rng);
                 if self.plog() {
                     self.p_downed_ability_update(s, sl);
@@ -25535,13 +25533,13 @@ self.trigger_emergency_exits();
                 // stages, and Memento's faint, are not the move succeeding
                 // (data/abilities.ts mirrorarmor onTryBoost deletes it from the table).
                 let bounces = |s: SideRef, sl: usize| {
-                    self.side(s).active_mon(sl).is_some_and(|d| d.effective_ability_id() == data::ability_id::MIRRORARMOR)
+                    self.side(s).active_mon(sl).is_some()
+                        && self.unbroken_ability(s, sl as u8) == data::ability_id::MIRRORARMOR
                 };
-                let mirrored = !self.move_breaks_mold(side, slot)
-                    && match m.target {
-                        5 | 6 => (0..self.format().active_count()).any(|sl| bounces(side.opposing(), sl)),
-                        _ => target.is_some_and(|t| (t.side, t.slot) != (side, slot) && bounces(t.side, t.slot as usize)),
-                    };
+                let mirrored = match m.target {
+                    5 | 6 => (0..self.format().active_count()).any(|sl| bounces(side.opposing(), sl)),
+                    _ => target.is_some_and(|t| (t.side, t.slot) != (side, slot) && bounces(t.side, t.slot as usize)),
+                };
                 if mirrored {
                     let (si, sl) = (side as usize, (slot as usize).min(1));
                     now.mons[si][sl].boosts = before.mons[si][sl].boosts;
@@ -26069,6 +26067,8 @@ self.trigger_emergency_exits();
                     // target drops out; the source's other targets carry on.
                     hit[i] = false;
                     bounced = true;
+                    // The copy is the active move from here on, and has no ignoreAbility.
+                    self.end_active_move();
                     if self.plog() {
                         let holder = self.p_ident(ts, tsl);
                         let at = self.p_ident(us, usl);
@@ -26220,24 +26220,103 @@ self.trigger_emergency_exits();
         }
     }
 
-    /// data/abilities.ts aromaveil onAllyTryAddVolatile: `-block`, naming the holder.
-    /// Mold Breaker and kin ignore the target's breakable abilities for the move
-    /// (data/abilities.ts moldbreaker onModifyMove, sim/pokemon.ts ignoringAbility).
-    pub(crate) fn move_breaks_mold(&self, side: SideRef, slot: u8) -> bool {
-        self.side(side).active_mon(slot as usize).is_some_and(|a| {
-            match a.effective_ability_id() {
-                _ if a.breaks_mold() => true,
-                // Status moves only (data/abilities.ts myceliummight onModifyMove).
-                data::ability_id::MYCELIUMMIGHT => {
-                    self.white_herb_move_defer
-                        && self.last_move_any != u16::MAX
-                        && self.moves()[self.last_move_any as usize].category == 2
-                }
-                _ => false,
-            }
-        })
+    /// suppressingAbility: the active move ignores the breakable ability of the mon at `side`/`slot`, whatever
+    /// effect is asking. Its user must still be active and be another mon, and Ability Shield keeps the ability
+    /// (sim/battle.ts suppressingAbility, runEvent).
+    /// <https://bulbapedia.bulbagarden.net/wiki/Mold_Breaker_(Ability)>.
+    #[inline(always)]
+    pub(crate) fn suppressed(&self, side: SideRef, slot: u8) -> bool {
+        self.mold_user != 0 && self.suppressed_by_move(side, slot)
     }
 
+    #[cold]
+    #[inline(never)]
+    fn suppressed_by_move(&self, side: SideRef, slot: u8) -> bool {
+        let u = self.mold_user - 1;
+        let (us, idx) = (if u < 8 { SideRef::P1 } else { SideRef::P2 }, u & 7);
+        let n = self.format().active_count();
+        self.side(us).active.iter().take(n).any(|&i| i == idx)
+            && !(side == us && self.side(side).active[slot as usize] == idx)
+            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_broken(true))
+    }
+
+    /// The active move's user breaks abilities.
+    pub(crate) fn move_breaks_mold(&self, side: SideRef, slot: u8) -> bool {
+        self.mold_user != 0 && self.side(side).active_mon(slot as usize).is_some_and(|a| a.ignore_ability_move)
+    }
+
+    /// The ability of the active mon at `side`/`slot` as an event reads it: none (`u16::MAX`) while the active move
+    /// ignores it. For the abilities with `flags.breakable`, and those that never have it.
+    #[inline(always)]
+    pub(crate) fn unbroken_ability(&self, side: SideRef, slot: u8) -> u16 {
+        let Some(m) = self.side(side).active_mon(slot as usize) else { return u16::MAX };
+        let ability = m.effective_ability_id();
+        if self.suppressed(side, slot) && crate::ability::is_breakable(ability) { u16::MAX } else { ability }
+    }
+
+    /// TryBoost deletes a drop of `stat` that another mon would give this one (Clear Body and kin, Clear Amulet).
+    pub(crate) fn stat_drop_blocked(&self, side: SideRef, slot: u8, stat: u8) -> bool {
+        self.side(side).active_mon(slot as usize)
+            .is_some_and(|m| crate::ability::blocks_move_stat_drop(m, self.suppressed(side, slot), stat))
+    }
+
+    /// useMoveInner's `move.ignoreAbility`, fixed as the move starts: Mold Breaker and its kin, Mycelium Might on a
+    /// Status move, or the move's own. A called move has its caller's instead of its own (`inherits`;
+    /// sim/battle-actions.ts useMoveInner; data/abilities.ts moldbreaker, myceliummight; data/moves.ts moongeistbeam).
+    #[inline(always)]
+    fn set_ignore_ability(&mut self, side: SideRef, slot: u8, attacker: &mut Pokemon, move_id: u16, category: u8, inherits: bool) {
+        use data::ability_id as a;
+        let ignores = match attacker.effective_ability_id() {
+            a::MOLDBREAKER | a::TERAVOLT | a::TURBOBLAZE => true,
+            a::MYCELIUMMIGHT if category == 2 => true,
+            _ if inherits => self.mold_user != 0,
+            _ => matches!(move_id, data::move_id::MOONGEISTBEAM | data::move_id::PHOTONGEYSER | data::move_id::SUNSTEELSTRIKE),
+        };
+        attacker.ignore_ability_move = ignores;
+        if ignores || self.mold_user != 0 {
+            self.start_ignore_ability(side, slot, ignores);
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn start_ignore_ability(&mut self, side: SideRef, slot: u8, ignores: bool) {
+        self.end_active_move();
+        if !ignores {
+            return;
+        }
+        self.mold_user = side as u8 * 8 + self.side(side).active[slot as usize] + 1;
+        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+            m.ignore_ability_move = true;
+        }
+    }
+
+    /// clearActiveMove: no ability is suppressed any more (sim/battle.ts clearActiveMove).
+    #[inline(always)]
+    pub(crate) fn end_active_move(&mut self) {
+        if self.mold_user != 0 {
+            let u = std::mem::take(&mut self.mold_user) - 1;
+            let side = if u < 8 { SideRef::P1 } else { SideRef::P2 };
+            if let Some(m) = self.side_mut(side).team.get_mut((u & 7) as usize) {
+                m.ignore_ability_move = false;
+            }
+        }
+    }
+
+    /// A user that has fainted is no longer active, and suppresses nothing (sim/battle.ts faintMessages,
+    /// suppressingAbility).
+    #[inline(always)]
+    fn end_downed_mold_user(&mut self) {
+        if self.mold_user != 0 {
+            let u = self.mold_user - 1;
+            let side = if u < 8 { SideRef::P1 } else { SideRef::P2 };
+            if !self.side(side).team.get((u & 7) as usize).is_some_and(|m| m.is_alive()) {
+                self.end_active_move();
+            }
+        }
+    }
+
+    /// data/abilities.ts aromaveil onAllyTryAddVolatile: `-block`, naming the holder.
     fn p_aroma_veil_block(&mut self, ts: SideRef, tslot: u8) {
         if !self.plog() {
             return;
@@ -26909,41 +26988,27 @@ self.trigger_emergency_exits();
     /// `forceSwitchFlag` (Red Card) still standing is dragged out for a
     /// random bench mon (`dragIn`, which re-runs the DragOut check).
     #[inline(always)]
-    fn run_pending_drags(&mut self, mover: Option<crate::order::ScheduledAction>) {
+    fn run_pending_drags(&mut self) {
         if self.force_switch_flags == [[false; 2]; 2] {
+            self.end_active_move();
             return;
         }
-        self.run_pending_drags_cold(mover);
+        self.run_pending_drags_cold();
     }
 
     #[inline(never)]
-    fn run_pending_drags_cold(&mut self, mover: Option<crate::order::ScheduledAction>) {
+    fn run_pending_drags_cold(&mut self) {
         let flags = std::mem::take(&mut self.force_switch_flags);
-        // The action's move is still the active move here (gen 5+ clears it
-        // after the drags): a Mold Breaker user's move keeps the dragged
-        // mon's breakable abilities suppressed through its hazards.
-        self.drag_breaks_mold = mover.is_some_and(|a| {
-            matches!(a.choice, Choice::Move { .. } | Choice::Terastallize { .. } | Choice::MegaEvolve { .. })
-                && self.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.is_alive())
-                && self.move_breaks_mold(a.side, a.actor_slot)
-        });
+        // The action's move is still the active move here (gen 5+ clears it after the drags): one that ignores
+        // abilities still does, for the dragged mon's entry too. Not once its user has fainted.
+        self.end_downed_mold_user();
         for (si, side) in [SideRef::P1, SideRef::P2].into_iter().enumerate() {
             for slot in 0..self.format().active_count().min(2) {
-                // Every flag setter already ran the DragOut check (with the
-                // phazer's Mold Breaker, which dragIn's rerun still sees
-                // through the active move).
                 if flags[si][slot] && self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
                     // runAction's phazing loop has no ended check: a Red Card drag
                     // after runMove's checkWin still prints (sim/battle.ts runAction).
                     let past = self.protocol.log_mut().map(|l| std::mem::replace(&mut l.past_end, l.ended));
-                    // Its own move's user dragged out (Red Card) is no longer active: nothing
-                    // is suppressed (sim/battle.ts suppressingAbility).
-                    let breaks = self.drag_breaks_mold;
-                    if mover.is_some_and(|a| (a.side, a.actor_slot as usize) == (side, slot)) {
-                        self.drag_breaks_mold = false;
-                    }
                     self.force_switch_random(side, slot as u8);
-                    self.drag_breaks_mold = breaks;
                     if let (Some(p), Some(l)) = (past, self.protocol.log_mut()) {
                         l.past_end = p;
                     }
@@ -26956,7 +27021,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
-        self.drag_breaks_mold = false;
+        self.end_active_move();
         // The action's Update comes after the drags (sim/battle.ts runAction): a
         // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
         self.update_hp_berries();
@@ -27622,10 +27687,7 @@ self.trigger_emergency_exits();
                 let mut buf = [(0u8, 0i8); 2];
                 let mut k = 0usize;
                 for &(idx, d) in deltas {
-                    let blocked = self
-                        .side(atk_side)
-                        .active_mon(atk_slot as usize)
-                        .is_some_and(|a| crate::ability::blocks_opposing_stat_drop_for(a, idx));
+                    let blocked = self.stat_drop_blocked(atk_side, atk_slot, idx);
                     if !blocked {
                         buf[k] = (idx, d);
                         k += 1;
@@ -28532,7 +28594,7 @@ self.trigger_emergency_exits();
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
                     || (d.effective_item_id() == data::item_id::EVIOLITE && data::SPECIES[d.mega_check_species() as usize].is_nfe);
                 let mut chain = if boosted { 6144u64 } else { 4096 };
-                if self.flower_gift_boosts(tside, tslot, None) {
+                if self.flower_gift_boosts(tside, tslot) {
                     chain = crate::damage::chain_modify(chain, 3, 2);
                 }
                 // Protosynthesis' or Quark Drive's Sp. Def (data/conditions.ts protosynthesis onModifySpD).
@@ -33090,7 +33152,7 @@ self.trigger_emergency_exits();
                     // Clear Body and kin delete the drop (boost returns null,
                     // so the move's `success` stays false).
                     let drop_blocked = !sub_blocks
-                        && self.side(ts).active_mon(tslot as usize).is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 6));
+                        && self.stat_drop_blocked(ts, tslot, 6);
                     if drop_blocked {
                         self.p_drop_blocked(ts, tslot, &[6]);
                     } else if !sub_blocks {
@@ -34186,8 +34248,7 @@ self.trigger_emergency_exits();
                 let Some((ts, tslot)) = opp_target else { return };
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
-                let blocked = self.side(ts).active_mon(tslot as usize)
-                    .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 4));
+                let blocked = self.stat_drop_blocked(ts, tslot, 4);
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
                 } else {
@@ -34273,9 +34334,7 @@ self.trigger_emergency_exits();
                 let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                 // TryBoost: Clear Body and kin delete the Def drop with their
                 // `-fail`, ahead of the Atk raise (data/abilities.ts clearbody).
-                let mold = self.move_breaks_mold(actor_side, actor_slot);
-                let def_blocked = self.side(ts).active_mon(tslot as usize)
-                    .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, mold, 1));
+                let def_blocked = self.stat_drop_blocked(ts, tslot, 1);
                 if def_blocked {
                     self.p_drop_blocked(ts, tslot, &[1]);
                 }
@@ -34550,8 +34609,7 @@ self.trigger_emergency_exits();
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot) { return; }
                 let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                 // boosts: { spe: -1 } run TryBoost's Clear Body and kin (data/abilities.ts clearbody).
-                let blocked = self.side(ts).active_mon(tslot as usize)
-                    .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 4));
+                let blocked = self.stat_drop_blocked(ts, tslot, 4);
                 if blocked {
                     self.p_drop_blocked(ts, tslot, &[4]);
                 } else {
@@ -36101,7 +36159,7 @@ self.trigger_emergency_exits();
                     let mut k = 0usize;
                     if let Some(t) = self.side(opp).active_mon(slot as usize) {
                         for stat in [0u8, 2] {
-                            if !crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), stat) {
+                            if !crate::ability::blocks_move_stat_drop(t, self.suppressed(opp, slot), stat) {
                                 drops[k] = (stat, -1);
                                 k += 1;
                             }
@@ -36110,8 +36168,7 @@ self.trigger_emergency_exits();
                     if k < 2 {
                         self.p_drop_blocked(opp, slot, &[0, 2]);
                     }
-                    let mirror_armor = self.side(opp).active_mon(slot as usize)
-                        .is_some_and(|t| t.effective_ability_id() == data::ability_id::MIRRORARMOR);
+                    let mirror_armor = self.unbroken_ability(opp, slot) == data::ability_id::MIRRORARMOR;
                     if k > 0 {
                         // Opposing drop — source is the Parting Shot user.
                         let before = self.side(opp).active_mon(slot as usize).map_or([0; 7], |t| t.boosts);
@@ -36150,15 +36207,13 @@ self.trigger_emergency_exits();
                 }
                 // memento's boosts in one boost(): Hyper Cutter and co print first
                 // (data/abilities.ts hypercutter onTryBoost).
-                let breaks = self.move_breaks_mold(actor_side, actor_slot);
-                if self.side(ts).active_mon(tslot as usize).is_some_and(|t| [0, 2].into_iter().any(|i| crate::ability::blocks_move_stat_drop(t, breaks, i))) {
+                if [0, 2].into_iter().any(|i| self.stat_drop_blocked(ts, tslot, i)) {
                     self.p_drop_blocked(ts, tslot, &[0, 2]);
                 }
                 let mut buf = [(0u8, 0i8); 2];
                 let mut k = 0usize;
                 for (idx, delta) in [(0u8, -2i8), (2, -2)] {
-                    let blocked = self.side(ts).active_mon(tslot as usize)
-                        .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), idx));
+                    let blocked = self.stat_drop_blocked(ts, tslot, idx);
                     if !blocked {
                         buf[k] = (idx, delta);
                         k += 1;
@@ -36449,8 +36504,7 @@ self.trigger_emergency_exits();
                 // (data/moves.ts strengthsap). The drop (blocked by Clear
                 // Body / Clear Amulet / White Smoke / Full Metal Body, and
                 // Hyper Cutter's Atk-only onTryBoost) comes first.
-                let blocked = self.side(opp).active_mon(ts as usize)
-                    .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), 0));
+                let blocked = self.stat_drop_blocked(opp, ts, 0);
                 let mut blocked = blocked;
                 if blocked {
                     self.p_drop_blocked(opp, ts, &[0]);
@@ -37254,7 +37308,7 @@ self.trigger_emergency_exits();
                 // +2 Atk on the foe (raise — apply_boosts clamps to +6 and
                 // inverts under Contrary).
                 let (maxed, confused) = self.side(ts).active_mon(tslot as usize).map_or((false, false), |t| {
-                    (t.boosts[0] == if t.effective_ability_id() == data::ability_id::CONTRARY { -6 } else { 6 }, t.volatiles.has(crate::pokemon::VolatileKind::Confusion))
+                    (t.boosts[0] == if self.unbroken_ability(ts, tslot) == data::ability_id::CONTRARY { -6 } else { 6 }, t.volatiles.has(crate::pokemon::VolatileKind::Confusion))
                 });
                 self.apply_boosts(ts, tslot, &[(0, 2)], actor_side, actor_slot);
                 self.confuse_from_move(ts, tslot, actor_side, actor_slot);
@@ -37354,8 +37408,7 @@ self.trigger_emergency_exits();
                         let mut buf = [(0u8, 0i8); 7];
                         let mut k = 0usize;
                         for &(idx, delta) in fd.boosts {
-                            let blocked = self.side(ts).active_mon(tslot as usize)
-                                .is_some_and(|t| crate::ability::blocks_move_stat_drop(t, self.move_breaks_mold(actor_side, actor_slot), idx));
+                            let blocked = self.stat_drop_blocked(ts, tslot, idx);
                             if !blocked {
                                 buf[k] = (idx, delta);
                                 k += 1;
@@ -39326,9 +39379,7 @@ fn apply_move_secondary(
             // veto any opposing stat drop. Per-stat blockers (Hyper
             // Cutter / Big Pecks / Keen Eye) gate on the specific stat
             // being dropped.
-            let mold = battle.move_breaks_mold(attacker_side, attacker_slot);
-            let blocked = battle.side(target_side).active_mon(target_slot as usize)
-                .is_some_and(|m| crate::ability::blocks_move_stat_drop(m, mold, idx));
+            let blocked = battle.stat_drop_blocked(target_side, target_slot, idx);
             if !blocked {
                 // PS clamps each stage to [-6, 6]. Opposing drop — source is
                 // the attacker (move secondary). Mirror Armor reflect hook
@@ -39412,9 +39463,7 @@ fn apply_move_secondary(
     if move_slug == "triplearrows" {
         // Secondary 1: 50% -1 Def on the target.
         if rng.percent_1_100_t(sg(50)) <= sg(50) {
-            let mold = battle.move_breaks_mold(attacker_side, attacker_slot);
-            let blocked = battle.side(target_side).active_mon(target_slot as usize)
-                .is_some_and(|m| crate::ability::blocks_move_stat_drop(m, mold, 1));
+            let blocked = battle.stat_drop_blocked(target_side, target_slot, 1);
             if !blocked {
                 let before = battle.side(target_side).active_mon(target_slot as usize).map_or([0; 7], |t| t.boosts);
                 battle.p_boost_fx(crate::protocol::BoostFx::MoveSecondary);

@@ -677,7 +677,7 @@ impl Battle {
         if m.current_hp != 0 || self.p_faint_logged(side, idx) {
             return;
         }
-        let ability = m.effective_ability_id();
+        let ability = self.unbroken_ability(side, slot);
         let fires = match ability {
             A::IMMUNITY | A::PASTELVEIL => matches!(m.status, Status::Poison | Status::Toxic),
             A::INSOMNIA | A::VITALSPIRIT => m.status == Status::Sleep,
@@ -2057,7 +2057,7 @@ impl Battle {
         // suppressingAbility: a Mold Breaker phazer's drag (data/abilities.ts
         // fairyaura; sim/battle.ts suppressingAbility).
         let suppressed = matches!(ability, a::FAIRYAURA | a::DARKAURA | a::BEADSOFRUIN | a::SWORDOFRUIN | a::TABLETSOFRUIN | a::VESSELOFRUIN)
-            && self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_broken(self.drag_breaks_mold));
+            && self.suppressed(side, slot);
         if announce && !suppressed {
             pmon!(self, "-ability", side, slot, "|{}", ability_name(ability));
         }
@@ -2164,11 +2164,11 @@ impl Battle {
             return;
         }
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
-        let ab = m.effective_ability_id();
+        let ab = self.unbroken_ability(side, slot);
         let amulet = m.effective_item_id() == data::item_id::CLEARAMULET;
         let mut blocked = [false; 8];
         for (b, &st) in blocked.iter_mut().zip(stats) {
-            *b = crate::ability::blocks_opposing_stat_drop_for(m, st);
+            *b = crate::ability::blocks_move_stat_drop(m, self.suppressed(side, slot), st);
         }
         if !blocked.contains(&true) {
         } else if amulet {
