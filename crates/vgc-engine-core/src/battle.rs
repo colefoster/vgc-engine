@@ -29325,7 +29325,13 @@ impl Battle {
                     let (t, n) = m.effective_types();
                     t[..n as usize].contains(&4) || m.added_type == 4
                 });
-            if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
+            // Champions' Trick Room makes the holders' speeds negative: the terrain's and Safeguard's
+            // handlers, which have none, come ahead (data/mods/champions/scripts.ts getActionSpeed).
+            let field_first = any && self.champions && self.trick_room_turns > 0
+                && (source_slot != u8::MAX && self.safeguard_stops((side, slot), (source_side, source_slot))
+                    || matches!(self.terrain, crate::terrain::Terrain::Electric | crate::terrain::Terrain::Misty)
+                        && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_grounded_against(self.suppressed(side, slot)) && m.semi_invuln == 0));
+            if any && !field_first && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
                 let msg = if first_uproar.or_else(|| self.first_uproar(side)) == Some((side, slot)) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
