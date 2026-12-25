@@ -198,7 +198,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         // Field count below MUST equal the number of `serialize_field`
         // calls — serde checks this in debug builds.
         let mimic = (p.mimic.slot != 255) as usize;
-        let mut s = ser.serialize_struct("Pokemon", 52 + mimic)?;
+        let mut s = ser.serialize_struct("Pokemon", 53 + mimic)?;
         s.serialize_field("species_id", &p.species_id)?;
         // The forme a non-permanent change returns to (`forme_origin_key`).
         // A legacy core Minior that still knows its colour hashes like a
@@ -304,6 +304,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("micle_next_move", &p.micle_next_move)?;
         s.serialize_field("micle_turns", &if p.micle_next_move { p.micle_turns } else { 0 })?;
         s.serialize_field("unburden_active", &p.unburden_active)?;
+        s.serialize_field("gluttony_off", &p.gluttony_off)?;
         s.serialize_field("commanding", &p.commanding)?;
         s.serialize_field("commanded", &p.commanded)?;
         s.serialize_field("cud_chew_berry", &p.cud_chew_berry)?;
@@ -805,6 +806,7 @@ fn key_mon(l: &mut Lanes, p: &Pokemon, endless: bool) {
         w.u8(p.micle_turns);
     }
     w.bool(p.unburden_active);
+    w.bool(p.gluttony_off);
     w.bool(p.commanding);
     w.bool(p.commanded);
     w.u16(p.cud_chew_berry);
@@ -1066,7 +1068,7 @@ mod tests {
             b.endless.on = true;
             b.p1.team[0].status = crate::pokemon::Status::Sleep;
         };
-        let states: [(&str, Set); 14] = [
+        let states: [(&str, Set); 15] = [
             ("sleep clause", |b| b.sleep_clause_mod = false),
             ("endless clause", |b| b.endless.on = false),
             ("berry sets", |b| b.endless.berry[0] = 1),
@@ -1083,6 +1085,7 @@ mod tests {
             ("item gained", |b| b.p1.team[0].stale = ITEM_GAINED),
             ("benched, external", |b| b.p1.team[2].stale = EXTERNAL),
             ("ignores abilities", |b| b.p1.team[0].ignore_ability_move = true),
+            ("gluttony off", |b| b.p1.team[0].gluttony_off = true),
             ("none", |_| ()),
         ];
         let mut seen: Vec<(&str, u64, u64)> = Vec::new();
@@ -1111,7 +1114,7 @@ mod tests {
         "stats_raised_this_turn", "stats_lowered_this_turn", "last_foe_damage", "hurt_this_turn",
         "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
         "last_move_id", "last_called_move", "ps_resolve_pick", "foe_hit_slot", "foe_hits", "commanded_by",
-        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "gem_lit", "gluttony_off", "show_cure", "ate_berry", "ssa_contact",
+        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "gem_lit", "show_cure", "ate_berry", "ssa_contact",
         "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "type_unknown", "hit_by", "recharge_after", "borrowed_slot",
         "move_this_turn_result", "once_boosts", "ability_order", "set_ability_id", "illusion",
     ];

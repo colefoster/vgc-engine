@@ -13968,7 +13968,7 @@ impl Battle {
             }
         }
         if !called && !move_locked {
-            self.deduct_pp_main(actor_side, actor_slot, move_slot, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
+            self.deduct_pp_main(actor_side, actor_slot, move_slot, move_id, m, &attacker, target, ps_pick.or(ps_scripted_repick).or(target), skip_pp_deduct);
         }
         // useMoveInner's ModifyMove, ahead of TryMove and the accuracy roll.
         // Present's gift: 20% a heal (0 here), else 40 / 80 / 120 power
@@ -23623,7 +23623,7 @@ impl Battle {
         attacker: &Pokemon,
         target: Option<Target>,
     ) -> ChargeOutcome {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, move_id, m, target));
         // twoturnmove onStart: a called move keeps the slot its first turn's redirection
         // gave it, not the chosen one (data/conditions.ts twoturnmove).
         let loc = if self.called_from != u16::MAX && matches!(m.target, 0 | 4 | 10 | 13) {
@@ -23853,13 +23853,14 @@ impl Battle {
         actor_side: SideRef,
         actor_slot: u8,
         move_slot: u8,
+        move_id: u16,
         m: &data::MoveDef,
         attacker: &Pokemon,
         target: Option<Target>,
         pressure_target: Option<Target>,
         skip_pp_deduct: bool,
     ) {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, move_id, m, target));
         // 3. PP cost — ticked even on miss / immunity (PS behavior).
         // Also: Choice items lock the holder into this move slot after
         // a successful invocation (PP-consumption suffices).
@@ -24124,7 +24125,7 @@ impl Battle {
         target: Option<Target>,
         pending_kind: &[[u8; 2]; 2],
     ) -> MoveIdentityOutcome {
-        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, m, target));
+        let loc = self.encore_queued_loc.unwrap_or_else(|| self.used_loc(actor_side, actor_slot, move_id, m, target));
         // Destiny Bond clears the moment its holder executes any move other
         // than Destiny Bond itself — PS data/moves.ts:destinybond condition
         // onBeforeMove (priority -1). Placed AFTER the can-act gates (a
@@ -28250,9 +28251,9 @@ impl Battle {
     /// The `lastMoveTargetLoc` a used move leaves (sim/pokemon.ts moveUsed). A scripted move
     /// (Counter), or a Curse chosen by a non-Ghost, keeps resolveAction's foe pick: Instruct
     /// repeats it there, without a new draw.
-    fn used_loc(&self, side: SideRef, slot: u8, m: &data::MoveDef, target: Option<Target>) -> u8 {
+    fn used_loc(&self, side: SideRef, slot: u8, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> u8 {
         #[cfg(feature = "ps-rng")]
-        if target.is_none() && (m.target == 14 || m.slug == "curse") {
+        if target.is_none() && (m.target == 14 || move_id == data::move_id::CURSE) {
             let pick = self.ps_scripted_pick[side as usize][(slot as usize).min(1)];
             if pick < 2 {
                 return enc_target(Some(Target { side: side.opposing(), slot: pick }));
