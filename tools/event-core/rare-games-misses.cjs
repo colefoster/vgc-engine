@@ -51,4 +51,11 @@ for (const g of [7, 8]) for (const d of [false, true]) {
 for (const g of [5, 6, 7, 8]) game(g, false, 'Prankster does not hurry a recharge', [mon('Sableye', 'Prankster', ['Hyper Beam', 'Rest'])], [mon('Mew', 'Synchronize', ['Tackle', 'Rest'], { fast: true })],
 	[['move 1', 'move 2'], ['move 1', 'move 1'], ['move 2', 'move 1']], ['|recharge']);
 
+// The same with a choice lock: the recharge is another move than the locked one (data/conditions.ts:342).
+const traced = [[mon('Gardevoir', 'Trace', ['Hyper Beam', 'Rest'], { item: 'Choice Specs' })], [mon('Oricorio', 'Dancer', ['Swords Dance', 'Roost'], { fast: true })],
+	[['move 1', 'move 2'], ['move 1', 'move 1'], ['move 1', 'move 2']], ['|recharge||[still]']];
+game(7, false, 'a choice-locked Dancer dances on the turn it recharges', ...traced);
+game(7, false, 'a choice-locked Dancer dances on the turn it recharges, in Champions National Dex', ...traced);
+Object.assign(cases.at(-1), { format: rows.find(r => r.id === 'champnd').format, name: cases.at(-1).name.replace(/^gen7 /, 'champnd ') });
+
 module.exports = cases;
