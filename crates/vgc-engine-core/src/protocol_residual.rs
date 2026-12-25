@@ -719,7 +719,26 @@ impl Battle {
                     // futuremove's checkWin comes last (data/conditions.ts).
                     w.entries.retain(|(k, _)| *k <= key || *k == (key & !0xFFFF) | AFTER_FAINTS);
                 }
+                let mut late = Vec::new();
+                if let Some(l) = self.protocol.log_mut().filter(|l| l.future_win_first) {
+                    if let Some(w) = l.window.as_deref_mut() {
+                        w.entries.retain(|e| {
+                            let crate::protocol::WinEntry::Line(x) = &e.1 else { return true };
+                            let update = x.starts_with("|-end|") && x.ends_with("|[silent]") && e.0 == (key & !0xFFFF) | AFTER_FAINTS;
+                            if update {
+                                late.push(x.clone());
+                            }
+                            !update
+                        });
+                    }
+                }
                 self.p_check_win(last);
+                // (The win closed the window.)
+                if let Some(l) = self.protocol.log_mut() {
+                    for x in late {
+                        l.push_past_end(x);
+                    }
+                }
                 return;
             }
             i = j;

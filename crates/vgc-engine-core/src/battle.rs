@@ -28371,6 +28371,11 @@ self.trigger_emergency_exits();
             let saved = self.p_key_save();
             self.p_queue_faint_if_down(tside, tslot);
             self.p_res_after_faints(3, 0, tside, tslot);
+            if self.side(tside).is_defeated() && !self.side(src_side).team.get(entry.source_team_idx as usize).is_some_and(|m| m.is_alive()) {
+                if let Some(l) = self.protocol.log_mut() {
+                    l.future_win_first = true;
+                }
+            }
             self.attract_update_cold(true);
             self.syrup_bomb_update(true);
             self.p_key_restore(saved);
