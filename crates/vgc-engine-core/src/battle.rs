@@ -37387,7 +37387,10 @@ impl Battle {
                         continue;
                     }
                     if let Some(p) = self.side(actor_side).active_mon(slot as usize).filter(|_| self.listed_target(actor_side, slot)) {
-                        if slot != actor_slot && (p.semi_invuln != 0 || p.commanding) {
+                        // (No Guard's onAnyInvulnerability reaches it, data/abilities.ts noguard.)
+                        let no_guard = p.effective_ability_id() == data::ability_id::NOGUARD
+                            || self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_ability_id() == data::ability_id::NOGUARD);
+                        if slot != actor_slot && (p.semi_invuln != 0 && !no_guard || p.commanding) {
                             missed = Some(slot);
                             continue;
                         }
