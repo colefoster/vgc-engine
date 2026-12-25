@@ -157,12 +157,16 @@ pub struct SolverConfig {
     /// See [`crate::EnumerateOpts::auto_lossy_damage_threshold`] for the
     /// per-cell soundness argument.
     pub auto_lossy_damage_threshold: Option<u32>,
-    /// PR — **fully-lossless exact-HP mode.** When `true`, the solve runs the
+    /// PR — **exact-HP mode.** When `true`, the solve runs the
     /// same reference oracle path the accuracy bench validates against: every
-    /// damaging hit expands to the full 16 damage rolls (survivor HP is
-    /// preserved exactly, not merged to a coarse `canonical_hash` bucket) and
+    /// damaging hit expands to the full 16 damage rolls and
     /// the transposition table is **bypassed** so distinct exact-HP survivors
-    /// are never folded together.
+    /// are never folded together there.
+    ///
+    /// **Not exact in one place:** the outcomes of a single node are still
+    /// merged by `canonical_hash`, so of two survivors whose HP shares a bucket
+    /// (half to full is one), or whose Substitutes differ in HP, one stands for
+    /// both, with their chances added.
     ///
     /// Concretely, `exact_hp: true` forces, for the duration of the solve:
     ///   - the engine's per-site segment collapse OFF
