@@ -28952,6 +28952,9 @@ impl Battle {
         source_slot: u8,
     ) {
         self.ps_set_status_order = ([0; 6], 0);
+        // Whose Uproar the sorted event reaches first (sleep only).
+        #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+        let mut first_uproar = None;
         // setStatus's runStatusImmunity: the Immunity event sorts once the
         // type chart lets the status through (Corrosion's poison skips it;
         // sim/pokemon.ts setStatus, reached before SetStatus's Uproar).
@@ -28979,6 +28982,9 @@ impl Battle {
                 let order = self.ps_event_order(crate::ps_events::PsEvent::SetStatus, (side, slot), src, "shuffle");
                 let mut rec = ([0u8; 6], 0u8);
                 for h in order.iter() {
+                    if h.kind == crate::ps_events::PsHandlerKind::Volatile && matches!(h.prefix, crate::ps_events::PsPrefix::Any) && first_uproar.is_none() {
+                        first_uproar = Some((h.side, h.slot));
+                    }
                     if h.kind == crate::ps_events::PsHandlerKind::Ability && h.side == side && (rec.1 as usize) < rec.0.len() {
                         let ally = matches!(h.prefix, crate::ps_events::PsPrefix::Ally) as u8;
                         rec.0[rec.1 as usize] = ally << 4 | h.slot;
@@ -29010,7 +29016,7 @@ impl Battle {
                     t[..n as usize].contains(&4) || m.added_type == 4
                 });
             if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
-                let msg = if holder(self, side, slot) { "|[msg]" } else { "" };
+                let msg = if first_uproar.or_else(|| self.first_uproar(side)) == Some((side, slot)) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
             }
@@ -32912,6 +32918,19 @@ impl Battle {
         }
         let infiltrates = self.side(side).active_mon(user_slot as usize).is_some_and(|u| u.effective_ability_id() == a::INFILTRATOR);
         (!bell && m.substitute_hp() > 0 && !infiltrates).then_some(u16::MAX)
+    }
+
+    /// The making-an-uproar mon whose onAnySetStatus stops a sleep on `side`: the fastest, and it
+    /// adds `[msg]` when it is the target itself (data/moves.ts uproar). A tie keeps the event's order.
+    fn first_uproar(&self, side: SideRef) -> Option<(SideRef, u8)> {
+        let n = self.format().active_count() as u8;
+        [side, side.opposing()]
+            .into_iter()
+            .flat_map(|sd| (0..n).map(move |sl| (sd, sl)))
+            .filter(|&(sd, sl)| {
+                self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.volatiles.has(crate::pokemon::VolatileKind::Uproar))
+            })
+            .min_by_key(|&(sd, sl)| std::cmp::Reverse(self.handler_speed(sd, sl)))
     }
 
     /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
@@ -37815,7 +37834,7 @@ impl Battle {
                     return;
                 }
                 if any_uproar {
-                    let msg = if uproar(self, actor_side, actor_slot) { "|[msg]" } else { "" };
+                    let msg = if self.first_uproar(actor_side) == Some((actor_side, actor_slot)) { "|[msg]" } else { "" };
                     pmon!(self, "-fail", actor_side, actor_slot, "|slp|[from] Uproar{msg}");
                     return;
                 }
