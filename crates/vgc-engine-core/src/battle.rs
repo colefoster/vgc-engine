@@ -3619,7 +3619,15 @@ impl Battle {
             let (new, from) = (crate::battle_protocol::ability_name(gained), crate::battle_protocol::ability_name(old));
             pmon!(self, "-ability", side, holder, "|{new}|{from}|[from] ability: {from}|[of] {of}");
         }
+        // The partner, and whoever goes down behind it, isn't `fainted` yet: an eachEvent the new
+        // ability runs sorts them too (sim/battle.ts faintMessages, getAllActive).
+        #[cfg(feature = "ps-rng")]
+        let down = std::mem::replace(&mut self.ps_entry_ko, self.faints_to_come | 1 << (side as u8 * 2 + fainted.min(1)));
         crate::ability::on_start(self, side, holder);
+        #[cfg(feature = "ps-rng")]
+        {
+            self.ps_entry_ko = down;
+        }
         // The spread move that took the partner hit the holder too: AfterMoveSecondary comes
         // after these faints and finds Color Change (sim/battle-actions.ts hitStepMoveHitLoop).
         if gained == data::ability_id::COLORCHANGE {
