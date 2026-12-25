@@ -73,6 +73,7 @@ use std::time::Instant;
 use vgc_engine_core::{
     set_ko_split_disabled, Battle, BattleConfig, Choice, Format, SideRef, Target, TeamBuilder,
 };
+use vgc_solver::classes::set_outcome_classes_disabled;
 use vgc_solver::{
     endgame_solve, enumerate_outcomes_with, hp_ratio_leaf, reset_tensor_coverage_counts,
     set_joint_collapse_disabled, solve_zero_sum, take_joint_collapse_engaged,
@@ -190,11 +191,16 @@ enum Engage {
 /// enumerate path and return whether the tensor engaged. Toggles are set to
 /// production (both collapses ON) here and restored by the caller's normal
 /// prod pass. Reads-and-clears the thread-local flag.
+///
+/// Outcome classes are off here: since 722dbe80 they answer every lossless
+/// cell before the tensor is asked, so with them on it never engages.
 fn probe_cell_engaged(battle: &Battle, p1: &[Choice], p2: &[Choice]) -> bool {
     set_ko_split_disabled(false);
     set_joint_collapse_disabled(false);
     let _ = take_joint_collapse_engaged(); // clear any stale flag
+    set_outcome_classes_disabled(true);
     let _ = enumerate_outcomes_with(battle, p1, p2, REF_SEED, PROD_OPTS);
+    set_outcome_classes_disabled(false);
     take_joint_collapse_engaged()
 }
 
@@ -1077,13 +1083,18 @@ fn run_scenario(s: &Scenario, max_abs_delta: &mut f64) -> Row {
 
     // ── ANTI-VACUOUS 2: whole-solve tensor coverage (process-global). ──
     // Reset counters, run the shipped solve, read (engaged, coupled_seen).
+    // This solve has the outcome classes off, or the tensor is never asked
+    // (see `probe_cell_engaged`); its value is checked below as well.
     reset_tensor_coverage_counts();
+    set_outcome_classes_disabled(true);
+    let tensor = endgame_solve(&prod_battle, &cfg, hp_ratio_leaf);
+    set_outcome_classes_disabled(false);
+    let (solve_engaged, solve_coupled_seen) = tensor_coverage_counts();
 
+    // The shipped default path: the values and policies below are its own.
     let t0 = Instant::now();
     let prod = endgame_solve(&prod_battle, &cfg, hp_ratio_leaf);
     let elapsed = t0.elapsed();
-
-    let (solve_engaged, solve_coupled_seen) = tensor_coverage_counts();
     // Invariant that must hold for EVERY scenario: engaged ≤ coupled_seen
     // (you can't tensor a cell that had no coupled defender).
     if solve_engaged > solve_coupled_seen {
@@ -1162,6 +1173,21 @@ fn run_scenario(s: &Scenario, max_abs_delta: &mut f64) -> Row {
              TT error, or a collapse dropping/reweighting states).\n",
             s.name, s.kind, prod.value, ref_value, delta, VALUE_TOL
         );
+    }
+
+    // ── CHECK 1a: the tensor path gives the same value. ──
+    let tensor_delta = (tensor.value - ref_value).abs();
+    if tensor_delta >= VALUE_TOL {
+        panic!(
+            "\n\n*** TENSOR ACCURACY VIOLATION [{}] ({}) ***\n\
+             endgame_solve without outcome classes = {:.17}\n\
+             independent reference                 = {:.17}\n\
+             |Δ| = {:.3e}  (tolerance {:.0e})\n",
+            s.name, s.kind, tensor.value, ref_value, tensor_delta, VALUE_TOL
+        );
+    }
+    if tensor_delta > *max_abs_delta {
+        *max_abs_delta = tensor_delta;
     }
 
     // ── CHECK 1b: first-class `exact_hp` toggle == the lossless reference. ──
