@@ -25138,6 +25138,11 @@ self.trigger_emergency_exits();
             Some(m) if m.is_alive() => m,
             _ => return false,
         };
+        // A Dondozo with its Tatsugiri in its mouth: `commanded` traps after
+        // Shed Shell and without the Ghost check (data/conditions.ts:823-827).
+        if mon.commanded {
+            return true;
+        }
         // Shed Shell — the holder escapes every form of trapping. PS
         // data/items.ts:shedshell onTrapPokemon (priority -10) sets
         // `trapped = false` after all trappers have run, so it overrides

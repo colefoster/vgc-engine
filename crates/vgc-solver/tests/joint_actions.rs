@@ -148,7 +148,6 @@ fn ps_choice(req: &SideReq, side: SideRef, joint: &[Choice]) -> String {
 
 /// Showdown's choice rules take every joint listed, at move and replacement requests.
 #[test]
-#[ignore = "a commanded Dondozo still lists switches"]
 fn choose_takes_every_joint() {
     let (mut taken, mut replaced) = (0u32, 0u32);
     for (format, id) in [(Format::Doubles, "gen9doublescustomgame"), (Format::Singles, "gen9customgame")] {

@@ -75,6 +75,18 @@ fn block_traps_like_mean_look() {
 }
 
 #[test]
+fn a_commanded_dondozo_cannot_switch_even_with_shed_shell() {
+    // PS data/conditions.ts:813-828 commanded: onTrapPokemon sets `trapped`
+    // after Shed Shell's handler, and without the Ghost check of tryTrap.
+    let mut b = logged(Format::Singles, TRAPPER, VICTIM, 1);
+    b.p2.team[0].commanded = true;
+    assert!(!can_switch(&b, SideRef::P2, 0));
+    b.p2.team[0].item_id = data::item_id::SHEDSHELL;
+    b.p2.team[0].sync_item();
+    assert!(!can_switch(&b, SideRef::P2, 0));
+}
+
+#[test]
 fn mean_look_fails_on_a_ghost() {
     // Since Showdown 75b873fd9 Mean Look's onTryImmunity runs
     // runTrappingImmunity: a Ghost target is immune in hitStepTryImmunity,
