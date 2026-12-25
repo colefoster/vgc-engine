@@ -7693,8 +7693,8 @@ impl Battle {
     }
 
     /// `ps-rng` only: whether a move on the user itself gets to hitStepAccuracy, whose
-    /// runEvent('ModifyAccuracy') sorts for it too: not one its onTry or onTryHit stops
-    /// (data/moves.ts). [`draws_accuracy_late`]'s do once they have worked.
+    /// runEvent('ModifyAccuracy') sorts for it too: not one its onTry stops (data/moves.ts);
+    /// its own onTryHit, as Substitute's, comes later. [`draws_accuracy_late`]'s do once they have worked.
     #[cfg(feature = "ps-rng")]
     fn self_move_reaches_accuracy(&self, side: SideRef, slot: u8, move_id: u16) -> bool {
         use crate::pokemon::VolatileKind as V;
@@ -7703,9 +7703,6 @@ impl Battle {
         let ability = a.effective_ability_id();
         match move_id {
             _ if draws_accuracy_late(move_id) => false,
-            M::SUBSTITUTE => a.substitute_hp() == 0 && a.current_hp > (a.stats.hp / 4).max(1),
-            M::HEALINGWISH | M::LUNARDANCE => self.has_eligible_bench(side),
-            M::SHEDTAIL => self.has_eligible_bench(side) && !a.commanded && a.substitute_hp() == 0 && a.current_hp > a.stats.hp.div_ceil(2),
             M::TELEPORT => self.can_self_switch(side, slot),
             M::MAGNETRISE => !a.volatiles.has(V::SmackdownGrounded) && !a.volatiles.has(V::Ingrain) && self.gravity_turns == 0,
             M::NORETREAT => !a.volatiles.has(V::NoRetreat),
@@ -7718,7 +7715,6 @@ impl Battle {
                     && a.current_hp < a.stats.hp
                     && !matches!(ability, data::ability_id::COMATOSE | data::ability_id::INSOMNIA | data::ability_id::VITALSPIRIT)
             }
-            M::REVIVALBLESSING => self.side(side).team.iter().any(|m| m.fainted),
             M::FOLLOWME | M::RAGEPOWDER => self.format().active_count() > 1,
             _ => true,
         }
