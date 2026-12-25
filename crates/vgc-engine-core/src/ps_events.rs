@@ -364,7 +364,18 @@ impl Battle {
     /// Keen Eye, Illuminate and Mind's Eye, and the ignoreEvasion moves,
     /// skip the target's.
     pub(crate) fn ps_accuracy_boost_ties(&mut self, user: (SideRef, u8), target: (SideRef, u8), m: &data::MoveDef) {
-        if m.accuracy == 255 {
+        // onModifyMove made it `true` in its weather or on a mon called back (data/moves.ts hurricane, blizzard, pursuit).
+        let sure = match m.slug {
+            "hurricane" | "thunder" => {
+                self.effective_weather_for(target.0, target.1) == crate::weather::Weather::Rain
+                    && !self.side(user.0).active_mon(user.1 as usize).is_some_and(|u| u.effective_ability_id() == data::ability_id::MEGASOL)
+            }
+            "blizzard" => self.effective_weather() == crate::weather::Weather::Snow,
+            "bleakwindstorm" | "sandsearstorm" | "wildboltstorm" => self.storm_sure_hit,
+            "pursuit" => self.pursuit_intercepting,
+            _ => false,
+        };
+        if m.accuracy == 255 || sure {
             return;
         }
         self.ps_hit_step_ties(PsEvent::ModifyBoost, user, None, "acc_sort");
