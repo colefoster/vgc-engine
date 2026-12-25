@@ -1673,6 +1673,12 @@ pub(crate) fn maranga_berry_future(battle: &mut Battle, side: SideRef, slot: u8)
 fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16, stat: u8) {
     if !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
         || !can_eat_berry(battle, side, item_id)
+        // The faints before AfterMoveSecondary ended the gas: a foe's Unnerve is back
+        // (sim/battle-actions.ts hitStepMoveHitLoop, data/abilities.ts neutralizinggas).
+        || crate::ability::gas_down(battle)
+            && battle.side(side.opposing()).any_active(|m| {
+                m.is_alive() && crate::ability::unnerves(crate::ability::current_ability(m)) && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+            })
     {
         return;
     }
