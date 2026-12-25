@@ -19617,8 +19617,18 @@ self.trigger_emergency_exits();
                     ctx.attacker.effective_ability_id(),
                     data::ability_id::SCRAPPY | data::ability_id::MINDSEYE
                 ) {
+                    // ModifyType ran once, before the hits: the move keeps the type an -ate
+                    // ability gave it, without its boost (sim/battle-actions.ts useMoveInner,
+                    // data/abilities.ts aerilate).
+                    let was = (ctx.attacker.effective_ability_id() != a.effective_ability_id())
+                        .then(|| crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext::default()));
                     ctx.attacker.ability_override = a.ability_override;
                     ctx.attacker.sync_ability();
+                    if let Some(t) = was.filter(|&t| {
+                        ctx.move_def.type_ == 0 && t != 0 && t < 18 && crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext::default()) == 0
+                    }) {
+                        let _ = ctx.attacker.volatiles.add(crate::pokemon::Volatile { kind: crate::pokemon::VolatileKind::Electrify, turns_remaining: 1, payload: t as u32 + 1 });
+                    }
                 }
             }
         }

@@ -878,8 +878,8 @@ pub fn move_type_in_ctx(
         t = 0;
     }
     // data/moves.ts electrify condition onModifyType (priority -2, after -ate).
-    if attacker.volatiles.has(crate::pokemon::VolatileKind::Electrify) && move_id != data::move_id::STRUGGLE {
-        return 3;
+    if let Some(v) = attacker.volatiles.get(crate::pokemon::VolatileKind::Electrify).filter(|_| move_id != data::move_id::STRUGGLE) {
+        return if v.payload > 0 { v.payload as u8 - 1 } else { 3 };
     }
     // -ate abilities rebind a Normal move (same gate as `calculate_damage`):
     // PS data/abilities.ts aerilate / pixilate / refrigerate / galvanize,
@@ -1580,8 +1580,10 @@ pub(crate) fn calculate_damage_with_bp(
         }
     }
     // data/moves.ts electrify condition onModifyType (priority -2, after -ate).
-    if attacker.volatiles.has(crate::pokemon::VolatileKind::Electrify) && move_id != data::move_id::STRUGGLE {
-        move_type = 3;
+    // A payload names another type: the one an -ate ability a hit has since replaced gave
+    // the move (`Battle::apply_single_hit`'s snapshot only).
+    if let Some(v) = attacker.volatiles.get(crate::pokemon::VolatileKind::Electrify).filter(|_| move_id != data::move_id::STRUGGLE) {
+        move_type = if v.payload > 0 { v.payload as u8 - 1 } else { 3 };
     }
 
     // Terrain BP modifier — PS data/moves.ts:electricterrain (:4533),
