@@ -69,9 +69,11 @@ struct CanonicalPokemonView<'a>(&'a Pokemon, bool);
 ///
 /// Maps `(current_hp, max_hp)` to a bucket index whose boundaries are
 /// the union of every `if hp <op> threshold` site in the engine. Two
-/// HP values in the same bucket take the same branch at every consult
-/// site, so collapsing them in the TT key is lossless within engine
-/// semantics for Pokemon that don't carry continuous-HP-fraction moves.
+/// HP values in the same bucket take the same branch at those sites, for
+/// Pokemon that don't carry continuous-HP-fraction moves. **A deliberate
+/// approximation all the same:** the next hit is taken from the exact HP, so
+/// 55 % and 95 %, one bucket, can part at a KO. The solver gives both the
+/// value of whichever it met first, which costs accuracy.
 ///
 /// See `docs/design/threshold-aware-canonical-hash.md` §3 for the
 /// soundness analysis and §1 catalog of consult sites.
@@ -198,7 +200,7 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         // Field count below MUST equal the number of `serialize_field`
         // calls — serde checks this in debug builds.
         let mimic = (p.mimic.slot != 255) as usize;
-        let mut s = ser.serialize_struct("Pokemon", 54 + mimic)?;
+        let mut s = ser.serialize_struct("Pokemon", 61 + mimic)?;
         s.serialize_field("species_id", &p.species_id)?;
         // The forme a non-permanent change returns to (`forme_origin_key`).
         // A legacy core Minior that still knows its colour hashes like a
@@ -220,9 +222,10 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         // Sitrus / Oran / Berserk / Anger Shell / Belly Drum / Fillet
         // Away / Custap / pinch berries / Defeatist / Overgrow-family /
         // Substitute cost / Clangorous Soul / KO). Two HP values in
-        // the same bucket produce identical downstream branches at
-        // every consult site, so collapsing them in the TT key is
-        // lossless within engine semantics. Lossy for Pokemon carrying
+        // the same bucket take the same branch at every such site, but
+        // not the same further hits: everything between half and full is
+        // one bucket. A deliberate approximation, at a cost in accuracy
+        // (`hp_bucket_coarse`). Worse for Pokemon carrying
         // continuous-HP moves (Eruption / Water Spout / Dragon Energy /
         // Endeavor / Pain Split / Super Fang / Ruination / Final
         // Gambit) — PR-K2 fixes via per-Pokemon classification.
@@ -261,20 +264,9 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("booster_locked", &p.booster_locked)?;
         // PR-K3 — wrap the volatile registry to collapse the Substitute
         // payload (sub_hp) from the full u16 to a `{0, 1}` presence flag.
-        // Every engine consult site reads `sub_hp > 0` (`battle.rs:5380,
-        // :10598, :10759, :10793, :11067, :12138, :12177, :12499, :12587`)
-        // or `sub_hp == 0` (`ability.rs:802`) — i.e. "is the sub there?".
-        // The only EXACT-value reader is the same-turn damage-absorption
-        // arithmetic at `battle.rs:5382-5385` (`absorbed = dmg.min(sub_hp_pre)`,
-        // then `next = sub_hp - absorbed`). That carries within one
-        // resolve_move_with_pending invocation only — at any inter-step
-        // TT lookup boundary the post-hit sub_hp is already baked into
-        // the state. Per design doc §8.1, two states with `sub_hp=50` and
-        // `sub_hp=80` are treated as TT-equivalent: the opponent's action
-        // *enumeration* is independent of the TT key (it depends on the
-        // canonical move legal-set), so only the resolved transition's
-        // value depends on sub_hp — and there it folds back into the
-        // `{break, no-break}` binary downstream of the lookup.
+        // A deliberate approximation, at a cost in accuracy: the Substitute's
+        // HP lasts from turn to turn, and whether the next hit breaks one at 50
+        // or at 80 can differ. The key only says that it is there.
         s.serialize_field("volatiles", &CanonicalVolatileSetView(&p.volatiles))?;
         s.serialize_field("semi_invuln", &p.semi_invuln)?;
         s.serialize_field("charging_turns", &p.charging_turns)?;
@@ -306,6 +298,13 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("unburden_active", &p.unburden_active)?;
         s.serialize_field("gluttony_off", &p.gluttony_off)?;
         s.serialize_field("gem_lit", &p.gem_lit)?;
+        s.serialize_field("happiness", &p.happiness)?;
+        s.serialize_field("stats_at_50", &p.stats_at_50)?;
+        s.serialize_field("mega_stone_gained", &p.mega_stone_gained)?;
+        s.serialize_field("set_ability_id", &p.set_ability_id)?;
+        s.serialize_field("ate_berry", &p.ate_berry)?;
+        s.serialize_field("borrowed_slot", &p.borrowed_slot)?;
+        s.serialize_field("once_boosts", &p.once_boosts)?;
         s.serialize_field("commanding", &p.commanding)?;
         s.serialize_field("commanded", &p.commanded)?;
         s.serialize_field("cud_chew_berry", &p.cud_chew_berry)?;
@@ -331,15 +330,10 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
 /// / `MagnetRise` / `ThroatChop` / `AllySwitch` / `PartialTrap` / `Stall`
 /// (all `payload`-encoded turns or slot info) all remain EXACT.
 ///
-/// **Why Substitute is safe to collapse:**
-/// - Every read site reads `> 0` / `== 0` only (`battle.rs:5380, :10598,
-///   :10759, :10793, :11067, :12138, :12177, :12499, :12587`;
-///   `ability.rs:802`).
-/// - The damage-absorption arithmetic at `battle.rs:5382-5385` reads
-///   exact sub_hp but only **within the same resolve_move_with_pending**
-///   call — so the post-hit sub_hp is already baked into the state at
-///   any inter-step TT lookup site.
-/// - Design doc §8.1 explicitly authorizes the collapse.
+/// **Substitute is a deliberate approximation.** Its HP lasts across turns, and
+/// the next hit may break one at 50 HP and not one at 80: two such states share
+/// a key, and the solver gives both the value of whichever it met first. Fewer
+/// nodes, at a cost in accuracy (design doc §8.1).
 ///
 /// **Why the other counter payloads are NOT collapsed:** Sleep /
 /// Confusion / Toxic / Encore / Disable / Taunt / HealBlock / MagnetRise
@@ -387,7 +381,7 @@ struct CanonicalSideConditionsView<'a>(&'a SideConditions);
 impl<'a> Serialize for CanonicalSideConditionsView<'a> {
     fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
         let c = self.0;
-        let mut s = ser.serialize_struct("SideConditions", 15)?;
+        let mut s = ser.serialize_struct("SideConditions", 17)?;
         s.serialize_field("tailwind_turns", &c.tailwind_turns)?;
         s.serialize_field("reflect_turns", &c.reflect_turns)?;
         s.serialize_field("light_screen_turns", &c.light_screen_turns)?;
@@ -403,6 +397,8 @@ impl<'a> Serialize for CanonicalSideConditionsView<'a> {
         s.serialize_field("fire_pledge_turns", &c.fire_pledge_turns)?;
         s.serialize_field("grass_pledge_turns", &c.grass_pledge_turns)?;
         s.serialize_field("water_pledge_turns", &c.water_pledge_turns)?;
+        s.serialize_field("revived_faints", &c.revived_faints)?;
+        s.serialize_field("hazard_order", &ranks(c.hazard_order))?;
         // PR-J — *_this_turn fields intentionally omitted.
         s.end()
     }
@@ -448,6 +444,10 @@ struct CanonicalBattleView<'a> {
     #[serde(skip_serializing_if = "crate::battle::is_zero_u8")]
     fairy_lock_turns: u8,
     fainted_since: u8,
+    champions: bool,
+    champions_mb: bool,
+    last_move_any: u16,
+    seats: [Seat; 4],
     #[serde(skip_serializing_if = "no_echoed_voice")]
     echoed_voice: crate::battle::EchoedVoice,
     #[serde(skip_serializing_if = "no_lunar_dance")]
@@ -480,8 +480,94 @@ fn fainted_since(b: &Battle) -> u8 {
     if bits != 0 && possible() { bits } else { 0 }
 }
 
+/// Places in an order, counted from 1: the stamps' distances say nothing. 0 for those without
+/// a stamp, and for all where fewer than two have one.
+fn ranks(stamps: [u8; 4]) -> [u8; 4] {
+    if stamps.iter().filter(|&&x| x != 0).count() < 2 {
+        return [0; 4];
+    }
+    stamps.map(|x| if x == 0 { 0 } else { 1 + stamps.iter().filter(|&&y| y != 0 && y < x).count() as u8 })
+}
+
+/// The battle's last move, where somebody can use Copycat, or Metronome to call it.
+fn last_move_any(b: &Battle) -> u16 {
+    if in_battle(b, &[crate::data::move_id::COPYCAT]) { b.last_move_any } else { u16::MAX }
+}
+
+/// Whether anybody has one of these moves, or Metronome, which can call them. On either side: what one mon has,
+/// Copycat, Mimic and Transform give another.
+fn in_battle(b: &Battle, moves: &[u16]) -> bool {
+    let has = |x: u16| x == crate::data::move_id::METRONOME || moves.contains(&x);
+    [&b.p1, &b.p2].iter().any(|s| s.team.iter().any(|m| m.moves.iter().any(|&x| has(x)) || has(m.borrowed_slot.0)))
+}
+
+/// What a mon keeps only while it holds a seat, so that one back on the bench is the same mon whatever it
+/// did, and what it owes to other mons, by nothing that names a place in the team.
+#[derive(Clone, Copy, Default, PartialEq, Serialize)]
+struct Seat {
+    /// `ability_order` as a place among the seats, where two hold an ability whose ties it decides.
+    ability_order: u8,
+    /// 1 for an Illusion that is up, on which Transform fails; 2 for one of an Ogerpon or a Terapagos, which
+    /// ends as its holder Terastallizes.
+    illusion: u8,
+    /// The Tatsugiri in its mouth, as Order Up asks: its species + 1, then 0x8000 if it is up and on the field.
+    commanded_by: u16,
+    last_move_id: u16,
+    /// Conversion 2's reading: a called or copied move, else `last_move_id`.
+    last_called_move: u16,
+    foe_boosts_pending: [i8; 7],
+    foe_boosts_herb: bool,
+    ripen_weaken: bool,
+    defense_curl: bool,
+    added_type: u8,
+    /// In doubles, the foes that have hit it, on any turn, where somebody can use Metal Burst or Comeuppance: the move's aim, so
+    /// whose Pressure it pays (data/moves.ts metalburst onModifyTarget). By place in the team.
+    foe_hits: [u8; 4],
+}
+
+fn seats(b: &Battle) -> [Seat; 4] {
+    use crate::data::ability_id as A;
+    let mut out = [Seat::default(); 4];
+    let mut stamps = [None; 4];
+    let aims = two_a_side(b) && in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
+    for (i, (s, slot)) in [(&b.p1, 0), (&b.p1, 1), (&b.p2, 0), (&b.p2, 1)].into_iter().enumerate() {
+        let Some(m) = s.active_mon(slot) else { continue };
+        if matches!(crate::ability::current_ability(m), A::LIGHTNINGROD | A::STORMDRAIN | A::DANCER) {
+            stamps[i] = Some(m.ability_order);
+        }
+        out[i] = Seat {
+            ability_order: 0,
+            illusion: s.team.get(m.illusion as usize).map_or(0, |d| 1 + matches!(d.species().num, 1017 | 1024) as u8),
+            commanded_by: 0,
+            last_move_id: m.last_move_id,
+            last_called_move: if m.last_called_move != u16::MAX { m.last_called_move } else { m.last_move_id },
+            foe_boosts_pending: m.foe_boosts_pending,
+            foe_boosts_herb: m.foe_boosts_herb,
+            ripen_weaken: m.ripen_weaken,
+            defense_curl: m.defense_curl,
+            added_type: m.added_type,
+            foe_hits: if aims { m.foe_hits } else { [0; 4] },
+        };
+        if m.commanded {
+            if let Some(t) = s.team.get(m.commanded_by as usize) {
+                let up = t.is_alive() && s.active.contains(&m.commanded_by);
+                out[i].commanded_by = t.transform_base.as_ref().map_or(t.species_id, |t| t.species_id) + 1 | (up as u16) << 15;
+            }
+        }
+    }
+    if stamps.iter().flatten().count() > 1 {
+        for (seat, stamp) in out.iter_mut().zip(stamps) {
+            seat.ability_order = stamp.map_or(0, |x| 1 + stamps.iter().flatten().filter(|&&y| y < x).count() as u8);
+        }
+    }
+    out
+}
+
+/// A side's order, where something reads it: a Berry's cycle, Illusion's pick, Beat Up's hits.
 fn cycling_order(b: &Battle) -> [[u8; 6]; 2] {
-    let order = |i: usize, s: &Side| if b.endless.berry[i] != 0 && b.endless.cycle[i] != 0 { s.ps_order } else { [0; 6] };
+    let beat_up = in_battle(b, &[crate::data::move_id::BEATUP]);
+    let reads = |s: &Side| beat_up || s.team.iter().any(|m| m.ability_id == crate::data::ability_id::ILLUSION);
+    let order = |i: usize, s: &Side| if b.endless.berry[i] != 0 && b.endless.cycle[i] != 0 || reads(s) { s.ps_order } else { [0; 6] };
     [order(0, &b.p1), order(1, &b.p2)]
 }
 
@@ -611,6 +697,10 @@ impl Battle {
             wonder_room_turns: self.wonder_room_turns,
             fairy_lock_turns: self.fairy_lock_turns,
             fainted_since: fainted_since(self),
+            champions: self.champions,
+            champions_mb: self.champions_mb,
+            last_move_any: last_move_any(self),
+            seats: seats(self),
             echoed_voice: self.echoed_voice,
             lunar_dance: self.lunar_dance,
             healing_wish: self.healing_wish,
@@ -628,6 +718,10 @@ impl Battle {
 }
 
 // ---- Fast key -------------------------------------------------------------
+
+fn two_a_side(b: &Battle) -> bool {
+    b.format().active_count() > 1
+}
 //
 // The same projection as the serde views above, written field by field into
 // fixed-layout byte blocks and absorbed by a 4-lane folded-multiply hash.
@@ -642,7 +736,7 @@ impl Battle {
 /// Bytes one Pokémon writes (see `key_mon`), rounded up to whole 32-byte rows.
 const MON_BLOCK: usize = 224;
 const SIDE_BLOCK: usize = 32;
-const BATTLE_BLOCK: usize = 128;
+const BATTLE_BLOCK: usize = 224;
 
 struct Cursor<'a> {
     b: &'a mut [u8],
@@ -814,6 +908,14 @@ fn key_mon(l: &mut Lanes, p: &Pokemon, endless: bool) {
     w.bool(p.unburden_active);
     w.bool(p.gluttony_off);
     w.bool(p.gem_lit);
+    w.u8(p.happiness);
+    w.bool(p.stats_at_50);
+    w.bool(p.mega_stone_gained);
+    w.u16(p.set_ability_id);
+    w.bool(p.ate_berry);
+    w.u16(p.borrowed_slot.0);
+    w.u8(p.borrowed_slot.1);
+    w.u8(p.once_boosts);
     w.bool(p.commanding);
     w.bool(p.commanded);
     w.u16(p.cud_chew_berry);
@@ -872,6 +974,8 @@ fn key_side(l: &mut Lanes, side: &Side, endless: bool) {
     w.u8(c.fire_pledge_turns);
     w.u8(c.grass_pledge_turns);
     w.u8(c.water_pledge_turns);
+    w.u8(c.revived_faints);
+    w.bytes(ranks(c.hazard_order));
     l.absorb(&buf);
     if a0 != 255 {
         key_mon(l, &side.team[a0 as usize], endless);
@@ -929,6 +1033,22 @@ fn fast_key(b: &Battle) -> u64 {
     w.u8(b.weather_turns);
     w.u8(b.primal_weather_src);
     w.u8(fainted_since(b));
+    w.bool(b.champions);
+    w.bool(b.champions_mb);
+    w.u16(last_move_any(b));
+    for s in seats(b) {
+        w.u8(s.ability_order);
+        w.u8(s.illusion);
+        w.u16(s.commanded_by);
+        w.u16(s.last_move_id);
+        w.u16(s.last_called_move);
+        w.bytes(s.foe_boosts_pending.map(|x| x as u8));
+        w.bool(s.foe_boosts_herb);
+        w.bool(s.ripen_weaken);
+        w.bool(s.defense_curl);
+        w.u8(s.added_type);
+        w.bytes(s.foe_hits);
+    }
     w.u8(b.terrain as u8);
     w.u8(b.terrain_turns);
     w.u8(b.trick_room_turns);
@@ -1118,45 +1238,202 @@ mod tests {
         assert_eq!(a.canonical_hash_reference(), b.canonical_hash_reference());
     }
 
-    // Serialized but not in the key. Most live within one turn, are caches, or only shape
-    // the log. This records what the key leaves out; it doesn't claim each omission is sound.
+    /// Each field that lasts past a step and changes play: two battles apart in it alone play
+    /// on differently under some dice, so they must be two nodes, in both walks.
+    #[test]
+    fn states_that_play_on_differently_have_different_keys() {
+        use crate::choice::{Choice, Target};
+        use crate::data::{ability_id as A, move_id as M, species_id as S};
+        type Set = fn(&mut Battle);
+        let mon = |species: &str, ability: &str, item: &str, mv: &str| format!(
+            r#"{{"species":"{species}","level":50,"ability":"{ability}","item":"{item}","nature":"hardy","moves":["{mv}","splash","tackle","protect"]}}"#
+        );
+        let go = |a: u8| Choice::Move { actor_slot: a, move_slot: 0, target: Some(Target { side: SideRef::P2, slot: 0 }) };
+        let foe = |a: u8| Choice::Move { actor_slot: a, move_slot: 0, target: Some(Target { side: SideRef::P1, slot: 0 }) };
+        let switch = Choice::Switch { actor_slot: 0, team_index: 1 };
+        // What shows of a battle: the mons, the hazards and what may be chosen next.
+        let look = |b: &Battle| {
+            let mons: Vec<_> = [&b.p1, &b.p2].into_iter().flat_map(|s| &s.team).map(|m| {
+                (m.current_hp, m.status as u8, m.boosts, m.item_id, m.species_id, m.ability_id, (m.effective_types(), m.added_type), m.moves, m.pp)
+            }).collect();
+            let layers = (b.p1.conditions.toxic_spikes_layers, b.p2.conditions.toxic_spikes_layers);
+            (mons, layers, b.legal_choices(SideRef::P1, 0), b.legal_choices(SideRef::P2, 0))
+        };
+        // (name, format, P1's mon, P2's mon, P1 switches, both states, the second state)
+        type Case<'a> = (&'a str, Format, [&'a str; 4], [&'a str; 4], bool, Set, Set);
+        let tera = Choice::Terastallize { actor_slot: 0, move_slot: 1, target: None };
+        let (one, two) = (Format::Singles, Format::Doubles);
+        let snorlax = ["snorlax", "thickfat", "", "splash"];
+        let cases: Vec<Case> = vec![
+            ("happiness", one, ["snorlax", "thickfat", "", "return"], snorlax, false, |_| (), |b| b.p1.team[0].happiness = 0),
+            ("stats_at_50", one, ["aegislash", "stancechange", "", "tackle"], snorlax, false, |b| b.p1.team[0].level = 100, |b| b.p1.team[0].stats_at_50 = true),
+            ("mega_stone_gained", one, ["charizard", "blaze", "charizarditex", "tackle"], snorlax, false, |_| (), |b| b.p1.team[0].mega_stone_gained = true),
+            ("set_ability_id", one, ["charizard", "blaze", "", "splash"], ["snorlax", "thickfat", "", "tackle"], false,
+                |b| (b.p1.team[0].current_hp, b.p1.team[0].species_id) = (1, S::CHARIZARDMEGAX), |b| b.p1.team[0].set_ability_id = A::IMMUNITY),
+            ("last_move_id", one, ["snorlax", "thickfat", "", "tackle"], ["whimsicott", "prankster", "", "encore"], false,
+                |b| b.p1.team[0].last_used_move_slot = 0, |b| b.p1.team[0].last_move_id = M::TACKLE),
+            ("last_called_move", one, ["porygon2", "analytic", "", "conversion2"], snorlax, false,
+                |b| b.p2.team[0].last_move_id = M::TACKLE, |b| b.p2.team[0].last_called_move = M::FLAMETHROWER),
+            ("foe_boosts_pending", one, ["espathra", "opportunist", "", "splash"], snorlax, false,
+                |b| (b.p1.team[0].foe_boosts_order, b.p1.team[0].foe_boosts_pending[0]) = (1, 1), |b| b.p1.team[0].foe_boosts_pending[0] = 2),
+            ("foe_boosts_herb", one, ["snorlax", "thickfat", "mirrorherb", "splash"], snorlax, false,
+                |b| (b.p1.team[0].foe_boosts_order, b.p1.team[0].foe_boosts_pending[0]) = (1, 1), |b| b.p1.team[0].foe_boosts_herb = true),
+            ("ate_berry", one, ["snorlax", "thickfat", "", "belch"], snorlax, false, |_| (), |b| b.p1.team[0].ate_berry = true),
+            ("ripen_weaken", one, ["appletun", "ripen", "", "splash"], ["snorlax", "thickfat", "", "tackle"], false, |_| (), |b| b.p1.team[0].ripen_weaken = true),
+            ("defense_curl", one, ["snorlax", "thickfat", "", "rollout"], snorlax, false, |_| (), |b| b.p1.team[0].defense_curl = true),
+            ("added_type", one, snorlax, ["snorlax", "thickfat", "", "brickbreak"], false, |_| (), |b| b.p1.team[0].added_type = 13),
+            ("borrowed_slot", one, snorlax, snorlax, false, |b| b.p1.team[0].moves[3] = M::OUTRAGE, |b| b.p1.team[0].borrowed_slot = (M::PROTECT, 5)),
+            ("once_boosts", one, ["zacian", "intrepidsword", "", "splash"], snorlax, true, |_| (), |b| b.p1.team[1].once_boosts = 1),
+            ("gem_lit", one, ["snorlax", "thickfat", "", "tackle"], snorlax, false, |_| (), |b| b.p1.team[0].gem_lit = true),
+            ("gluttony_off", one, ["snorlax", "gluttony", "liechiberry", "splash"], snorlax, false,
+                |b| b.p1.team[0].current_hp = b.p1.team[0].stats.hp / 2, |b| b.p1.team[0].gluttony_off = true),
+            ("champions", one, ["snorlax", "thickfat", "", "tackle"], snorlax, false,
+                |b| b.p1.team[0].status = crate::pokemon::Status::Paralysis, |b| b.champions = true),
+            ("champions_mb", one, ["snorlax", "thickfat", "", "rockslide"], ["snorlax", "thickfat", "", "tackle"], false,
+                |b| b.champions = true, |b| b.champions_mb = true),
+            ("last_move_any", one, ["snorlax", "thickfat", "", "copycat"], snorlax, false, |_| (), |b| b.last_move_any = M::TACKLE),
+            ("ability_order", two, ["snorlax", "thickfat", "", "thunderbolt"], ["marowak", "lightningrod", "", "splash"], false,
+                |b| (b.p2.team[0].ability_order, b.p2.team[1].ability_order) = (1, 2), |b| b.p2.team[0].ability_order = 3),
+            ("illusion", one, ["ditto", "limber", "", "transform"], ["zoroark", "illusion", "", "splash"], false,
+                |b| b.p2.team[0].illusion = 255, |b| b.p2.team[0].illusion = 1),
+            ("illusion of an Ogerpon, Terastallizing", one, ["zoroark", "illusion", "", "splash"], ["ditto", "limber", "", "transform"], false,
+                |b| (b.p1.team[1].species_id, b.p1.team[0].illusion) = (S::OGERPON, 2), |b| b.p1.team[0].illusion = 1),
+            ("foe_hits", two, ["snorlax", "thickfat", "", "metalburst"], snorlax, false, |b| {
+                b.p2.team[1].ability_id = A::PRESSURE;
+                (b.p1.team[0].foe_hit_slot, b.p1.team[0].foe_hits) = (1, [1, 0, 0, 0]);
+            }, |b| (b.p1.team[0].foe_hit_slot, b.p1.team[0].foe_hits) = (2, [4, 0, 0, 0])),
+            ("commanded_by", two, ["dondozo", "unaware", "", "orderup"], snorlax, false, |b| {
+                (b.p1.team[1].species_id, b.p1.team[2].species_id) = (S::TATSUGIRI, S::TATSUGIRISTRETCHY);
+                (b.p1.team[0].commanded, b.p1.team[0].commanded_by) = (true, 1);
+            }, |b| b.p1.team[0].commanded_by = 2),
+            ("revived_faints", one, ["houndstone", "sandrush", "", "lastrespects"], ["vaporeon", "waterabsorb", "", "splash"], false, |_| (), |b| b.p1.conditions.revived_faints = 1),
+            ("hazard_order", one, ["arbok", "shedskin", "", "splash"], snorlax, true, |b| {
+                b.p1.team[1].current_hp = 1;
+                let c = &mut b.p1.conditions;
+                (c.stealth_rock, c.toxic_spikes_layers, c.hazard_order) = (true, 1, [1, 0, 2, 0]);
+            }, |b| b.p1.conditions.hazard_order = [2, 0, 1, 0]),
+            ("ps_order", one, ["snorlax", "thickfat", "", "beatup"], ["mudsdale", "stamina", "", "splash"], false,
+                |b| b.p1.team[1].set_species_id = S::KARTANA, |b| b.p1.ps_order.swap(1, 2)),
+            ("healing_wish", one, snorlax, snorlax, true, |b| b.p1.team[1].current_hp = 1, |b| b.healing_wish[0][0] = true),
+            ("wish_swapped", one, snorlax, snorlax, true, |b| (b.p1.team[1].current_hp, b.healing_wish[0][0]) = (1, true), |b| b.wish_swapped = 1),
+        ];
+        let mut bad = Vec::new();
+        for (name, format, a, b, switches, base, change) in cases {
+            let team = |[sp, ab, it, mv]: [&str; 4]| TeamBuilder::from_json(&format!("[{}]", vec![mon(sp, ab, it, mv); 4].join(","))).unwrap();
+            let doubles = format == Format::Doubles;
+            let mut apart = false;
+            for seed in 0..60 {
+                let mut x = Battle::new(BattleConfig { format, seed }, team(a), team(b));
+                base(&mut x);
+                let mut y = x.clone();
+                change(&mut y);
+                x.rehydrate_caches();
+                y.rehydrate_caches();
+                if x.canonical_hash() == y.canonical_hash() || x.canonical_hash_reference() == y.canonical_hash_reference() {
+                    bad.push(format!("{name}: one key"));
+                    break;
+                }
+                assert_survives_a_reload(&y);
+                for b in [&mut x, &mut y] {
+                    let mut p1 = vec![if switches { switch } else if name.ends_with("Terastallizing") { tera } else { go(0) }];
+                    let mut p2 = vec![foe(0)];
+                    if doubles {
+                        p1.push(Choice::Move { actor_slot: 1, move_slot: 1, target: None });
+                        p2.push(Choice::Move { actor_slot: 1, move_slot: 1, target: None });
+                    }
+                    b.step(&p1, &p2);
+                }
+                apart |= look(&x) != look(&y);
+                if apart {
+                    break;
+                }
+            }
+            if !apart {
+                bad.push(format!("{name}: plays on alike"));
+            }
+        }
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    // Serialized but not in the key, with why two nodes that differ only there play on alike.
+    // The solver hashes between steps, and a step runs its turn to the end or to the request
+    // for replacements: what a turn, an action or a hit keeps for itself is spent by then. (A
+    // battle stopped at a mid-turn request keeps its queue in the cursor, outside `Battle`, so
+    // no key of the battle alone names that node.) The solver also draws from no stream of
+    // Showdown's, and prints nothing.
     const NOT_KEYED_POKEMON: &[&str] = &[
-        "set_species_id", "happiness", "stats_at_50", "apparent_tera", "mega_stone_gained",
+        // The set's own, the same all battle; `forme_origin` has the one that shows in play.
+        "set_species_id",
+        // Reset as a turn begins, before anything reads them.
         "stats_raised_this_turn", "stats_lowered_this_turn", "last_foe_damage", "hurt_this_turn",
-        "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
-        "last_move_id", "last_called_move", "ps_resolve_pick", "foe_hit_slot", "foe_hits", "commanded_by",
-        "foe_boosts_pending", "foe_boosts_order", "foe_boosts_herb", "used_item_this_turn", "ate_berry", "ssa_contact",
-        "pledge_type", "ripen_weaken", "defense_curl", "unnerved", "added_type", "type_unseen", "borrowed_slot",
-        "move_this_turn_result", "once_boosts", "ability_order", "set_ability_id", "illusion",
-        // The key's user, the solver, reasons over rules and legal choices, not over one stream of draws or what is printed:
+        "last_attacker", "last_attacker_category", "last_damage_taken", "last_phys_attacker", "last_phys_damage", "last_spec_attacker", "last_spec_damage", "counter_armed",
+        // The same but for a battle's first turn, when `consumed_item` tells.
+        "used_item_this_turn",
+        // The slot of `foe_hits`' last entry.
+        "foe_hit_slot",
+        // Moved to `move_last_turn_result` as a turn ends; replacements read neither.
+        "move_this_turn_result",
+        // Written by each use of the one move that reads them.
+        "ssa_contact", "pledge_type",
+        // Only the order the copied boosts are printed in.
+        "foe_boosts_order",
+        // Only whether Unnerve announces itself again; whether Berries may be eaten doesn't ask it.
+        "unnerved",
+        // Only the `typechange` lines at the end of a turn.
+        "type_unseen", "apparent_tera",
         // Only whether Natural Cure's line and count message are printed.
         "show_cure",
         // Only the request's `maybeTrapped`: what a player is told, not what they may choose.
         "type_unknown", "hit_by",
-        // Only where a recharge stands among the residual's ties on Showdown's own draws: which draw goes where, no rule.
-        "recharge_after",
+        // Only Showdown's draws: a locked move's drawn aim, a recharge's place among the residual's ties.
+        "ps_resolve_pick", "recharge_after",
     ];
     const NOT_KEYED_BATTLE: &[&str] = &[
-        "champions", "champions_mb", "zero_hit_this_move", "eject_cancel_self_switch", "ps_damaged_by",
-        "move_sub_absorbed", "sub_recoil_done", "gas_ended", "disguise_hit_this_move", "run_switch_waiting",
-        "revive_waits", "revive_waiting", "status_sure_hit", "status_acc_boost", "status_acc_pair",
-        "status_pending_kind", "called_ran", "last_success_move", "fainted_last_turn", "retaliate_possible",
-        "last_move_any", "last_move_before", "fling_pending", "effect_order", "status_hit_failed",
-        "last_hit_crit", "ps_status_sub_null", "charge_end_after_yield", "round_chain", "pledge_chain", "chain_ignores",
-        "turn_keys", "boost_changes", "wonder_room_ran", "commit_frac",
-        "queued_move_slot", "curse_self_queued", "curse_called_at_self", "pursuit_intercepting", "pursuit_consumed", "replaced_mid_turn",
-        "hp_before_action", "force_switch_flags", "mid_turn_picks_used", "copy_volatiles_next_switch",
-        "shed_tail_next_switch", "ally_switch_pending", "ability_restamped", "track_orig", "rng",
-        "residual_index", "ps_field_seen", "ps_loop_hits", "ps_lock_lent", "ps_scripted_pick", "ps_original_idx",
-        "ps_fainted_transform_moves", "ps_suppressor_copy_down", "receiver_possible", "ps_speed_cache", "ps_status_missed", "ps_action_live",
-        "hazards_pending", "ps_no_maybe_trap", "ps_hit_dead", "ps_update_gone", "tera_shifted", "ps_twoturn_release", "ps_charge_volatile", "ps_charge_after",
-        "ps_recharge_changed", "ps_status_fnt", "ps_move_used", "ps_commit_moves", "ps_commit_megas",
-        "ps_commit_teras", "dance_lock", "ps_drawn_aim", "recharge_queued", "eject_pack_due", "late_rises", "gift_due",
+        // One hit's, move's or action's own.
+        "zero_hit_this_move", "eject_cancel_self_switch", "move_sub_absorbed", "sub_recoil_done", "disguise_hit_this_move",
+        "status_sure_hit", "status_acc_boost", "status_acc_pair", "status_pending_kind", "called_ran", "status_hit_failed",
+        "last_hit_crit", "charge_end_after_yield", "boost_changes", "curse_called_at_self", "pursuit_intercepting", "pending_queue_reorder",
+        "hp_before_action", "copy_volatiles_next_switch", "shed_tail_next_switch", "ally_switch_pending", "late_rises", "gift_due", "unhit_due",
+        // Spent by the Update or the switches that end the action.
+        "fling_pending", "force_switch_flags", "eject_pack_due", "ability_restamped", "hazards_pending", "run_switch_waiting", "tera_shifted",
+        // Reset as a turn begins, or rebuilt from its choices.
+        "ps_damaged_by", "last_success_move", "round_chain", "pledge_chain", "chain_ignores", "turn_keys", "commit_frac",
+        "queued_move_slot", "curse_self_queued", "pursuit_consumed", "replaced_mid_turn", "mid_turn_picks_used", "track_orig",
+        "dance_lock", "recharge_queued",
+        // A Revival Blessing used last in a turn, until that turn's residual is over.
+        "revive_waits", "revive_waiting",
+        // Set for every downed mon in a seat by the time replacements are asked for.
+        "gas_ended",
+        // Worked out as a turn begins from the faints since, which `fainted_since` has.
+        "fainted_last_turn",
+        // Whether the teams' moves and abilities let it matter: caches of what is keyed.
+        "retaliate_possible", "receiver_possible",
+        // A cache of the actives' status.
+        "residual_index",
+        // Copycat's own use moves `last_move_any` here first.
+        "last_move_before",
+        // The last stamp given out: the next is later than all, whatever it was.
+        "effect_order",
+        // The request's hint of a possible trap, for a whole battle.
+        "ps_no_maybe_trap",
+        // The dice.
+        "rng",
+        // Only Showdown's draws and what they are drawn for.
+        "wonder_room_ran", "ps_status_sub_null", "ps_field_seen", "ps_loop_hits", "ps_lock_lent", "ps_scripted_pick", "ps_original_idx",
+        "ps_fainted_transform_moves", "ps_suppressor_copy_down", "ps_speed_cache", "ps_status_missed", "ps_action_live",
+        "ps_hit_dead", "ps_update_gone", "ps_twoturn_release", "ps_charge_volatile", "ps_charge_after", "ps_recharge_changed", "ps_status_fnt",
+        "ps_move_used", "ps_commit_moves", "ps_commit_megas", "ps_commit_teras", "ps_drawn_aim",
     ];
     const NOT_KEYED_CONDITIONS: &[&str] = &[
-        "hazard_order", "res_order", "pledge_order", "revived_faints", "faint_handled",
+        // Reset as a turn ends.
+        "crafty_shield_this_turn", "mat_block_this_turn", "quick_guard_this_turn", "wide_guard_this_turn", "round_used_this_turn",
+        // Only the order Showdown shuffles tied residual handlers from.
+        "res_order", "pledge_order",
+        // Set for every mon that has gone down by the time replacements are asked for; a switch-in clears it.
+        "faint_handled",
     ];
     const NOT_KEYED_SIDE: &[&str] = &[
+        // In `config`.
         "format",
     ];
 
@@ -1166,6 +1443,8 @@ mod tests {
     fn fast_key_classifies_every_serialized_field() {
         const SOURCE: &str = include_str!("canonical_hash.rs");
         let views = &SOURCE[SOURCE.find("struct CanonicalPokemonView").unwrap()..SOURCE.find("// ---- Fast key").unwrap()];
+        // The code alone: a comment that names a field doesn't key it.
+        let views: String = views.lines().map(|l| l.split("//").next().unwrap()).collect::<Vec<_>>().join("\n");
         let keyed = |k: &str| {
             views.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| w == k)
         };
@@ -1599,7 +1878,7 @@ mod tests {
 
     #[test]
     fn non_continuous_user_hash_collapses_within_bucket() {
-        // Sanity check the contrapositive: a Pokemon WITHOUT a
+        // The approximation of `hp_bucket_coarse`: a Pokemon WITHOUT a
         // continuous-HP move keeps PR-K1's collapse behavior — two
         // in-bucket HP values still hash equal.
         use crate::data::move_id::{EARTHQUAKE, DRAGONCLAW, AERIALACE, IRONHEAD};
@@ -1619,9 +1898,9 @@ mod tests {
     #[test]
     fn sub_hp_collapses_to_active_or_not() {
         // Two states identical except for the EXACT sub_hp payload —
-        // both above 0 (i.e. "sub is up"). Per §8.1, the canonical
-        // projection normalizes this to a single presence bit, so the
-        // two states must hash equal.
+        // both above 0 (i.e. "sub is up"). They can play on differently,
+        // but the projection deliberately keeps a single presence bit
+        // (§8.1, an approximation), so the two states must hash equal.
         let mut a = fixture();
         let mut b = fixture();
         let a0 = a.p1.active[0] as usize;
@@ -1662,6 +1941,24 @@ mod tests {
             b.canonical_hash(),
             "absent sub vs active sub must NOT collapse"
         );
+    }
+
+    #[test]
+    fn metronome_can_call_beat_up_so_the_teams_order_is_keyed() {
+        use crate::data::move_id::{METRONOME, SPLASH};
+        let mut a = fixture();
+        for m in a.p1.team.iter_mut().chain(a.p2.team.iter_mut()) {
+            m.moves = [SPLASH, u16::MAX, u16::MAX, u16::MAX];
+        }
+        let swapped = |a: &Battle| {
+            let mut b = a.clone();
+            b.p1.ps_order.swap(2, 3);
+            b
+        };
+        assert_eq!(a.canonical_hash(), swapped(&a).canonical_hash(), "nothing reads the order here");
+        a.p1.team[0].moves[0] = METRONOME;
+        assert_ne!(a.canonical_hash(), swapped(&a).canonical_hash(), "Metronome can call Beat Up");
+        assert_ne!(a.canonical_hash_reference(), swapped(&a).canonical_hash_reference());
     }
 
     #[test]

@@ -5,7 +5,7 @@
 **Layers on:** PR-J (`perf/solver-tt-canonical-hash-audit`) — `CanonicalPokemonView` + `CanonicalSideConditionsView`.
 **Motivation:** `docs/perf/2v2_baseline_2026_06_29.md` measures 2,112 deduped outcomes per cell vs. an estimated true distinct-state count of ~100. The gap is HP-exact hashing — sixteen damage rolls leaving a defender at HP ∈ {73..88} produce sixteen TT keys when the downstream future is identical for every site the engine actually consults.
 
-The fix: hash HP into **buckets that are unions of the open intervals between every engine-consulted HP threshold**. Two states sharing a bucket take the same branch at every `if hp <op> threshold` site → lossless within engine semantics.
+The fix: hash HP into **buckets that are unions of the open intervals between every engine-consulted HP threshold**. Two states sharing a bucket take the same branch at every `if hp <op> threshold` site. It is an approximation all the same: later hits start from the exact HP, so two states in one bucket can part at a KO.
 
 ---
 

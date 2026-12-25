@@ -659,7 +659,8 @@ fn recompute_neutralizing_gas_cold(battle: &mut Battle, ending: Option<(SideRef,
             if let Some(m) = battle.side_mut(s).active_mon_mut(slot as usize) {
                 // Gastro Acid suppresses on its own, whatever the gas does
                 // (data/moves.ts gastroacid; sim/pokemon.ts ignoringAbility).
-                let suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
+                // A Baton Pass can bring it to a mon whose ability it can't suppress.
+                let suppressed = suppress || m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid) && !crate::battle::ps_cantsuppress(current_ability(m));
                 // Usually unchanged: skip the write and the cache refresh.
                 if m.ability_suppressed != suppressed {
                     m.ability_suppressed = suppressed;

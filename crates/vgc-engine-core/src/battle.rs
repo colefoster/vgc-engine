@@ -1135,6 +1135,10 @@ pub struct Battle {
     /// leaves these to their own. Never serialized: set per target in the hit loop.
     #[serde(skip)]
     pub(crate) spread_unhit: u8,
+    /// Those the last hit's Update passed over that way. One the move then misses has no
+    /// Update of its own, so it gets that one after the loop. Never serialized either.
+    #[serde(skip)]
+    pub(crate) unhit_due: u8,
     /// Transient (move-scoped): the targets of the spread move being resolved that
     /// took their hit before the current one. getSpreadDamage runs before any
     /// damage lands, so a foe one of them knocked out still has its HP there
@@ -1464,6 +1468,10 @@ pub struct Battle {
     /// is no Move's KO (data/abilities.ts disguise onUpdate, moxie onSourceAfterFaint).
     #[serde(skip)]
     bust_downed: u8,
+    /// Bit `side * 2 + slot`: a mon its Disguise's bust took to 0 HP in the last action's Update. It is
+    /// `fainted` only by the next faintMessages, so the next action can still aim at it (sim/battle.ts runAction).
+    #[serde(skip)]
+    bust_lying: u8,
     /// runMove's hint after a `cantusetwice` move used twice running
     /// (sim/battle-actions.ts runMove). Log only.
     #[serde(skip)]
@@ -1796,6 +1804,7 @@ impl Battle {
             lunar_dance: [[false; 2]; 2],
             multi_targeted_defenders: 0,
             spread_unhit: 0,
+            unhit_due: 0,
             spread_hit_before: 0,
             dh_deferred: [None; 3],
             spread_segmentable_defenders: 0,
@@ -1932,6 +1941,7 @@ impl Battle {
             commit_charge_order: ([(0, 0); 4], 0),
             destiny_bond_downed: 0,
             bust_downed: 0,
+            bust_lying: 0,
             twice_hint: false,
             db_deferred: [None; 2],
             ps_set_status_order: ([0; 6], 0),
@@ -3277,6 +3287,11 @@ impl Battle {
                 if let Some(l) = self.protocol.log_mut() {
                     l.past_end = past_end;
                 }
+                // Its ability's End comes before the next one's Faint event: with the gas gone a
+                // Power of Alchemy copies the partner behind it (sim/battle.ts faintMessages).
+                if self.faints_to_come != 0 {
+                    self.last_gas_end(side, slot as u8);
+                }
                 self.faints_to_come = 0;
             }
         }
@@ -3355,6 +3370,7 @@ impl Battle {
             // cudchew keeps its berry in abilityState (data/abilities.ts cudchew).
             m.cud_chew_berry = u16::MAX;
             m.cud_chew_counter = 0;
+            m.gluttony_off = false;
         }
     }
 
@@ -5730,7 +5746,7 @@ impl Battle {
                     self.ps_attract_order = ([0; 4], 0);
                     // Nor a move's own marks: what they were for is over.
                     self.destiny_bond_downed = 0;
-                    self.bust_downed = 0;
+                    (self.bust_downed, self.bust_lying) = (0, 0);
                     self.ps_fling_update_tie = false;
                     #[cfg(feature = "ps-rng")]
                     if matches!(r, StepResult::Ended { .. }) {
@@ -6071,7 +6087,9 @@ impl Battle {
                             m.fainted = true;
                         }
                         m.hurt_this_turn = m.current_hp > 0;
-                        m.gluttony_off = false;
+                        // berserk onDamage: 'confused' counts as a Move, and no AfterMoveSecondary
+                        // follows to end the check (data/abilities.ts berserk, angershell).
+                        m.gluttony_off = matches!(m.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
                     }
                 }
                 // battle.damage's 'confused' case (sim/battle.ts:2150). The Focus Band roll
@@ -6432,38 +6450,34 @@ impl Battle {
     /// [`Battle::ps_active_ties`], with its draws handed to the protocol
     /// log's weather order (protocol_residual.rs).
     #[cfg(feature = "ps-rng")]
-    fn ps_weather_each_event(&mut self) {
-        let n_active = self.format().active_count();
+    fn ps_weather_each_event(&mut self) -> ([(SideRef, u8); 4], usize) {
         let mut keys = [0i64; 4];
+        let mut order = [(SideRef::P1, 0u8); 4];
         let mut n = 0;
         for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..n_active {
+            for slot in 0..self.format().active_count() {
                 if !self.side(side).active_mon(slot).is_some_and(|m| m.is_alive()) {
                     continue;
                 }
                 if let Some(k) = self.ps_speed(side, slot) {
-                    keys[n] = k;
+                    keys[n] = -k;
+                    order[n] = (side, slot as u8);
                     n += 1;
                 }
             }
         }
-        keys[..n].sort_unstable_by(|a, b| b.cmp(a));
-        let mut st = 0;
-        while st < n {
-            let mut end = st + 1;
-            while end < n && keys[end] == keys[st] {
-                end += 1;
+        let mut rng = self.lend_rng();
+        crate::order::ps_speed_sort(&mut keys[..n], &mut order[..n], |i, end| {
+            let r = rng.ps_random_range("shuffle", i, end);
+            if let Some(l) = self.protocol.log_mut() {
+                let t = l.cur_turn;
+                l.oracle_shuffles.push((t, crate::protocol_residual::SHUFFLE_WEATHER, i, end, r));
             }
-            for i in st..end.saturating_sub(1) {
-                let r = self.rng.ps_random_range("shuffle", i as u32, end as u32);
-                if let Some(l) = self.protocol.log_mut() {
-                    let t = l.cur_turn;
-                    l.oracle_shuffles.push((t, crate::protocol_residual::SHUFFLE_WEATHER, i as u32, end as u32, r));
-                }
-            }
-            st = end;
-        }
+            r
+        });
+        self.restore_rng(rng);
         self.p_res_refresh_weather_order();
+        (order, n)
     }
 
     /// A side move's TryHitSide sorts the onAllyTryHitSide of the target side's Magic
@@ -8743,8 +8757,12 @@ impl Battle {
     /// after the queue re-sort: its getTarget reads `fainted`, which the bust's
     /// 0 HP does not set until the next faintMessages.
     fn run_pending_disguise_bust(&mut self) {
+        self.bust_lying = 0;
         if let Some((side, slot)) = self.pending_disguise_bust.take() {
             self.disguise_bust_at(side, slot);
+            if self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp == 0) {
+                self.bust_lying = 1 << (side as u8 * 2 + slot.min(1));
+            }
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
                 self.ps_reset_speed(side, slot as usize);
@@ -9460,7 +9478,7 @@ impl Battle {
         self.white_herb_move_defer = true;
         self.gift_due = 0;
         self.destiny_bond_downed = 0;
-        self.bust_downed = 0;
+        self.bust_downed = self.bust_lying;
         self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
         // PS `Battle.queue.willAct()` (sim/battle-queue.ts:315): true iff any
         // action after the current one this turn is a move/switch/instaswitch/
@@ -11684,7 +11702,8 @@ impl Battle {
                 incoming.boosts = boosts;
                 incoming.crit_stage_volatile = crit;
                 (incoming.micle_next_move, incoming.micle_turns) = micle;
-                incoming.ability_suppressed = suppressed;
+                // (Not one Gastro Acid can't suppress: sim/pokemon.ts ignoringAbility.)
+                incoming.ability_suppressed = suppressed && !ps_cantsuppress(current_ability(incoming));
                 incoming.sync_ability();
                 if vols.get(V::PowerTrick).is_some_and(|v| v.payload != 2) {
                     // powertrick / powershift onCopy swaps the recipient's own two stats (data/moves.ts).
@@ -14720,7 +14739,7 @@ impl Battle {
         }
         // A foe-targeting move with every foe down has no target either.
         let foes_down = !self.curse_on_self(move_id, &attacker) && {
-            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive());
+            let up = |s: SideRef, sl: usize| self.side(s).active_mon(sl).is_some_and(|t| t.is_alive()) || self.bust_lies(s, sl as u8);
             let n = self.format().active_count();
             let foe_up = (0..n).any(|sl| up(actor_side.opposing(), sl));
             let ally_up = n > 1 && up(actor_side, (actor_slot ^ 1) as usize);
@@ -14817,6 +14836,13 @@ impl Battle {
             self.status_sub_blocks = false;
             let r = self.status_move_result(actor_side, actor_slot, m, target, &before, bounced);
             self.status_did = r == crate::pokemon::MoveResult::Succeeded;
+            // berserk onAfterMoveSecondary: a status move that took effect ends the wait too.
+            let berserk_target = if m.target == 1 { Some((actor_side, actor_slot)) } else { target.map(|t| (t.side, t.slot)) };
+            if let Some((ts, tsl)) = berserk_target.filter(|_| self.status_did && matches!(m.target, 0 | 1 | 2 | 3 | 4 | 10)) {
+                if let Some(t) = self.side_mut(ts).active_mon_mut(tsl as usize).filter(|t| t.gluttony_off) {
+                    t.gluttony_off = !matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
+                }
+            }
             self.status_effect_done = false;
             self.status_try_hit_absorbed = false;
             self.status_quick_guarded = false;
@@ -15180,85 +15206,10 @@ impl Battle {
         // by cloning the attacker snapshot and scaling the stat in
         // place before passing to calculate_damage.
         let atk_stats_ovr = attacker.stats;
-        // The offensive stat's ModifyAtk / ModifySpA chain, applied once to
-        // the boosted stat in damage.rs (sim/battle-actions.ts getDamage).
-        // Body Press reads Def, but getDamage resets attackStat to the
-        // category's before the event, so it still runs ModifyAtk.
-        let mut atk_chain: u64 = 4096;
         let physical_move = m.category == 0;
         let special_move = m.category == 1;
-        if attacker_item_id == data::item_id::CHOICEBAND && physical_move {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-        }
-        if attacker_item_id == data::item_id::CHOICESPECS && special_move {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-        }
-        if physical_move {
-            if self.flower_gift_boosts(actor_side, actor_slot) {
-                atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-            }
-        }
-        // Pinch abilities — Overgrow / Blaze / Torrent / Swarm. PS
-        // data/abilities.ts: `onModifyAtk` / `onModifySpA`
-        //   if (move.type === '<Type>' && attacker.hp <= attacker.maxhp / 3)
-        //     return this.chainModify(1.5);
-        // ×1.5 to the offensive stat for the matching-type move when the
-        // holder is at ≤ 1/3 max HP. Same stat-scaling mechanism as Choice
-        // Band/Specs (and stacks with them). `hp <= maxhp/3` ⟺ `3·hp ≤ maxhp`
-        // (integer-safe). Uses the move's static type — a pinch-ability holder
-        // can't also carry a type-changing ability, so the only unmodeled edge
-        // is Weather Ball's weather-typing. Not breakable. Bulbapedia:
-        // <https://bulbapedia.bulbagarden.net/wiki/Overgrow_(Ability)> et al.
-        let pinch_type = match attacker.effective_ability_id() {
-            data::ability_id::OVERGROW => Some(4u8), // Grass
-            data::ability_id::BLAZE => Some(1),      // Fire
-            data::ability_id::TORRENT => Some(2),    // Water
-            data::ability_id::SWARM => Some(11),     // Bug
-            _ => None,
-        };
-        if let Some(pt) = pinch_type {
-            // move.type after ModifyType: Weather Ball, Tera Blast, Electrify ...
-            if crate::damage::move_type_in_ctx(&attacker, move_id, &DamageContext {
-                    weather: self.effective_weather_for(actor_side, actor_slot),
-                    terrain: self.terrain,
-                    champions: self.champions,
-                    ..DamageContext::default()
-                }) == pt
-                && (attacker.current_hp as u32) * 3 <= attacker.stats.hp as u32
-            {
-                if physical_move || special_move {
-                    atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-                }
-            }
-        }
-        // Paradox booster (Protosynthesis / Quark Drive): attacker's
-        // boosted_stat (if 0=atk or 2=spa) gets ×1.3007 to the offensive
-        // stat used by this move. PS `chainModify([5325, 4096])` with
-        // `modify` round-half-down rather than the engine's previous
-        // `13/10` truncate — the rounding differs on ~40% of stat
-        // values and the off-by-one propagates into base damage. PS
-        // `sim/battle.ts:modify` (line 2345):
-        //   return tr((tr(value * modifier) + 2048 - 1) / 4096)
-        // i.e. floor((v * 5325 + 2047) / 4096). Apply that exact form
-        // here so paradox-boosted damage matches PS bit-for-bit.
-        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protosynthesis_(Ability)>.
-        // (Not while the ability is suppressed: data/conditions.ts protosynthesis, pokemon.ignoringAbility().)
-        if ((attacker.boosted_stat == 0 && physical_move) || (attacker.boosted_stat == 2 && special_move)) && !attacker.ability_suppressed {
-            atk_chain = crate::damage::chain_modify(atk_chain, 5325, 4096);
-        }
-        // Plus / Minus (data/abilities.ts plus, minus onModifySpA): x1.5 with
-        // an ally holding either.
-        if special_move
-            && matches!(attacker.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
-            && (0..self.format().active_count()).any(|s| {
-                s != actor_slot as usize
-                    && self.side(actor_side).active_mon(s).is_some_and(|ally| {
-                        ally.is_alive() && matches!(ally.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
-                    })
-            })
-        {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
-        }
+        let off_ruin = self.compute_ruin_flags();
+        let atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
         // Hadron Engine: Iron Moth's signature — SpA ×5461/4096 (≈1.333)
         // on special moves while Electric Terrain is up. The ability also
         // sets Electric Terrain on switch-in (`ability::on_switch_in`).
@@ -15297,71 +15248,6 @@ impl Battle {
         // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/No_Guard_(Ability)>.
         let attacker_no_guard =
             attacker.effective_ability_id() == data::ability_id::NOGUARD;
-        // Hadron Engine / Orichalcum Pulse — signature paradox boosters.
-        // Both are rare-ability + gated on terrain/weather; outlined into
-        // `apply_rare_attacker_ability_atk_mods` to keep the hot icache compact.
-        // Ruin abilities stay inline — a non-Ruin attacker still feels them
-        // when an opponent holds the ability, so they can't be gated on
-        // attacker_ability_id alone. See PR-LC4.
-        if matches!(
-            attacker_ability_id,
-            data::ability_id::HADRONENGINE
-                | data::ability_id::ORICHALCUMPULSE
-        ) {
-            self.apply_rare_attacker_ability_atk_mods(
-                actor_side,
-                actor_slot,
-                &attacker,
-                physical_move,
-                special_move,
-                &mut atk_chain,
-            );
-        }
-        // Ruin abilities (gen 9 paradox quartet): Tablets of Ruin
-        // (Wo-Chien, lowers Atk) / Vessel of Ruin (Chi-Yu, lowers SpA) /
-        // Sword of Ruin (Chien-Pao, lowers Def) / Beads of Ruin (Ting-Lu,
-        // lowers SpD) each lower one stat by x0.75 on EVERY active mon
-        // except the one whose stat is the ability holder itself. PS data/
-        // abilities.ts:{tabletsofruin,vesselofruin,swordofruin,beadsofruin}
-        // use `onAnyModify{Atk,SpA,Def,SpD}` with chainModify(0.75) and
-        // exclude ONLY the stat-owner via `if (source.hasAbility(...)) return;`
-        // / `if (target.hasAbility(...)) return;` — NOT the holder's whole
-        // side, so in doubles a Ruin holder's own ally is affected too. PS
-        // dedupes via `move.ruined{Atk,SpA,Def,SpD}`, so multiple holders of
-        // the SAME ability apply ×0.75 once (no stacking). Mold Breaker does
-        // NOT bypass — Ruin abilities are not in PS's `breakable` list.
-        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Tablets_of_Ruin_(Ability)>
-        //            <https://bulbapedia.bulbagarden.net/wiki/Vessel_of_Ruin_(Ability)>
-        //            <https://bulbapedia.bulbagarden.net/wiki/Sword_of_Ruin_(Ability)>
-        //            <https://bulbapedia.bulbagarden.net/wiki/Beads_of_Ruin_(Ability)>.
-        // PR-LC5: single-walk Ruin field scan. The previous code called a
-        // per-ability `field_has_ruin` closure up to 4 times per action (twice
-        // up here for offense, twice per target below for defense), walking
-        // every active slot and resolving `effective_ability_id()` each time.
-        // The four predicates are identical — "any active live mon on the
-        // field has effective_ability_id == X" — so one walk produces the
-        // full 4-bit bitset via `compute_ruin_flags` and each ability arm
-        // reads its bit. Behavior is byte-identical, including PS's
-        // per-target re-evaluation when a Ruin holder faints mid-spread-move
-        // (the helper is still called per target-iter inside the loop below).
-        // Offensive Ruin: the attacker is the stat-owner, so it is excluded
-        // only when IT holds the ability (PS `source.hasAbility(...)`); any
-        // other holder on the field — including the attacker's own ally —
-        // still reduces its Atk/SpA.
-        let off_ruin = self.compute_ruin_flags();
-        if attacker_ability_id != data::ability_id::TABLETSOFRUIN
-            && off_ruin.tablets
-            && physical_move
-        {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
-        }
-        if attacker_ability_id != data::ability_id::VESSELOFRUIN
-            && off_ruin.vessel
-            && special_move
-        {
-            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
-        }
-
         // Water Bubble / Toxic Boost / Flare Boost — outlined into the
         // cold `apply_rare_attacker_ability_atk_mods` helper alongside
         // Hadron Engine / Orichalcum Pulse above (gated by the same
@@ -15447,6 +15333,12 @@ impl Battle {
                                 // return), so a protected holder doesn't make
                                 // the move sure-hit.
                                 && !(m.blocked_by_protect && d.protect_stops(m))
+                                // Nor does one behind Wide Guard or Mat Block (data/moves.ts
+                                // wideguard onTryHitPriority 4).
+                                && !(m.blocked_by_protect && {
+                                    let c = &self.side(ts).conditions;
+                                    c.mat_block_this_turn || c.wide_guard_this_turn && matches!(m.target, 5 | 6 | 11)
+                                })
                                 // hitStepInvulnerabilityEvent drops a semi-
                                 // invulnerable holder (no Fire move hits
                                 // through) before TryHit (sim/battle-actions.ts
@@ -15595,7 +15487,7 @@ impl Battle {
                 }
             }
             let defender = match self.side(tside).active_mon(tslot as usize).cloned() {
-                Some(mut d) if d.is_alive() => {
+                Some(mut d) if d.is_alive() || self.bust_lies(tside, tslot) => {
                     if let Some(&(over, added, true)) = type_snap.get(ti) {
                         d.type_override = over;
                         d.added_type = added;
@@ -16823,6 +16715,10 @@ impl Battle {
                 darts_pass[ti] = true;
                 continue;
             }
+            // The hit loop stops at a target with no HP left (sim/battle-actions.ts hitStepMoveHitLoop).
+            if self.bust_lies(tside, tslot) {
+                continue;
+            }
             // `breaksProtect` (data/moves.ts); the last three are Past in Champions.
             if matches!(move_id, data::move_id::FEINT | data::move_id::PHANTOMFORCE)
                 || (!self.champions
@@ -16939,6 +16835,10 @@ impl Battle {
                 self.zero_hit_this_move = true;
                 move_hit = true;
                 landed |= 1 << (tside as u8 * 2 + tslot);
+                // Its Hit event still breaks a Focus Punch (data/moves.ts focuspunch condition onHit).
+                if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
+                    t.lost_focus = true;
+                }
                 self.after_secondary_without_damage(tside, tslot, true);
                 // The thrower's Stench still rolls (sim/battle-actions.ts secondaries).
                 let mut rng = self.lend_rng();
@@ -17865,6 +17765,7 @@ impl Battle {
             let per_hit_inv = PerHitInvariants {
                 move_id,
                 base_power: m.base_power as u32,
+                bp_override: fickle_override,
                 inputs,
                 beat_up_ctx_opt,
                 beat_up_base_atks,
@@ -18017,6 +17918,7 @@ impl Battle {
             drag_target = ctx.drag_target;
         }
         self.spread_hit_before = 0;
+        let unhit_due = std::mem::take(&mut self.unhit_due);
         if self.innards_late != [0; 4] {
             for (i, dealt) in std::mem::take(&mut self.innards_late).into_iter().enumerate().filter(|x| x.1 > 0) {
                 let t = (if i < 2 { SideRef::P1 } else { SideRef::P2 }, i as u8 & 1);
@@ -18039,6 +17941,17 @@ impl Battle {
                 let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.restore_rng(rng);
+            }
+        } else if unhit_due != 0 {
+            // A Berry the Unnerve of a mon this move took down had held back goes too.
+            let (order, k) = self.update_event_order();
+            for (i, &(s, sl)) in order[..k].iter().enumerate() {
+                if unhit_due & (1 << (s as u8 * 2 + sl.min(1))) != 0 && !self.side(s).active_mon(sl as usize).map_or(true, crate::item::update_idle) {
+                    self.p_tag_rank(crate::protocol::step::UPDATE, i as u8);
+                    let mut rng = self.lend_rng();
+                    crate::item::on_after_damage(self, s, sl, &mut rng);
+                    self.restore_rng(rng);
+                }
             }
         }
 
@@ -18988,6 +18901,10 @@ impl Battle {
                 // The item went first (a seed the hit's terrain used): getItem()
                 // is the empty item (data/moves.ts fling condition onUpdate).
                 pmon!(self, "-enditem", side, slot, "||[from] move: Fling");
+                // `lastItem` is that empty item too: nothing to Recycle.
+                if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
+                    a.consumed_item = u16::MAX;
+                }
             } else {
                 self.p_item_line("-enditem", side, slot, item, "|[from] move: Fling");
             }
@@ -21267,6 +21184,167 @@ impl Battle {
         Some(pair)
     }
 
+    /// The ModifyAtk / ModifySpA chain of a damaging move's user, as the field stands now.
+    #[inline(always)]
+    fn offense_chain(&self, actor_side: SideRef, actor_slot: u8, attacker: &Pokemon, m: &data::MoveDef, move_id: u16, attacker_item_id: u16, off_ruin: RuinFlags) -> u64 {
+        // The offensive stat's ModifyAtk / ModifySpA chain, applied once to
+        // the boosted stat in damage.rs (sim/battle-actions.ts getDamage).
+        // Body Press reads Def, but getDamage resets attackStat to the
+        // category's before the event, so it still runs ModifyAtk.
+        let mut atk_chain: u64 = 4096;
+        let physical_move = m.category == 0;
+        let special_move = m.category == 1;
+        if attacker_item_id == data::item_id::CHOICEBAND && physical_move {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+        }
+        if attacker_item_id == data::item_id::CHOICESPECS && special_move {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+        }
+        if physical_move {
+            if self.flower_gift_boosts(actor_side, actor_slot) {
+                atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+            }
+        }
+        // Pinch abilities — Overgrow / Blaze / Torrent / Swarm. PS
+        // data/abilities.ts: `onModifyAtk` / `onModifySpA`
+        //   if (move.type === '<Type>' && attacker.hp <= attacker.maxhp / 3)
+        //     return this.chainModify(1.5);
+        // ×1.5 to the offensive stat for the matching-type move when the
+        // holder is at ≤ 1/3 max HP. Same stat-scaling mechanism as Choice
+        // Band/Specs (and stacks with them). `hp <= maxhp/3` ⟺ `3·hp ≤ maxhp`
+        // (integer-safe). Uses the move's static type — a pinch-ability holder
+        // can't also carry a type-changing ability, so the only unmodeled edge
+        // is Weather Ball's weather-typing. Not breakable. Bulbapedia:
+        // <https://bulbapedia.bulbagarden.net/wiki/Overgrow_(Ability)> et al.
+        let pinch_type = match attacker.effective_ability_id() {
+            data::ability_id::OVERGROW => Some(4u8), // Grass
+            data::ability_id::BLAZE => Some(1),      // Fire
+            data::ability_id::TORRENT => Some(2),    // Water
+            data::ability_id::SWARM => Some(11),     // Bug
+            _ => None,
+        };
+        if let Some(pt) = pinch_type {
+            // move.type after ModifyType: Weather Ball, Tera Blast, Electrify ...
+            if crate::damage::move_type_in_ctx(attacker, move_id, &DamageContext {
+                    weather: self.effective_weather_for(actor_side, actor_slot),
+                    terrain: self.terrain,
+                    champions: self.champions,
+                    ..DamageContext::default()
+                }) == pt
+                && (attacker.current_hp as u32) * 3 <= attacker.stats.hp as u32
+            {
+                if physical_move || special_move {
+                    atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+                }
+            }
+        }
+        // Paradox booster (Protosynthesis / Quark Drive): attacker's
+        // boosted_stat (if 0=atk or 2=spa) gets ×1.3007 to the offensive
+        // stat used by this move. PS `chainModify([5325, 4096])` with
+        // `modify` round-half-down rather than the engine's previous
+        // `13/10` truncate — the rounding differs on ~40% of stat
+        // values and the off-by-one propagates into base damage. PS
+        // `sim/battle.ts:modify` (line 2345):
+        //   return tr((tr(value * modifier) + 2048 - 1) / 4096)
+        // i.e. floor((v * 5325 + 2047) / 4096). Apply that exact form
+        // here so paradox-boosted damage matches PS bit-for-bit.
+        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Protosynthesis_(Ability)>.
+        // (Not while the ability is suppressed: data/conditions.ts protosynthesis, pokemon.ignoringAbility().)
+        if ((attacker.boosted_stat == 0 && physical_move) || (attacker.boosted_stat == 2 && special_move)) && !attacker.ability_suppressed {
+            atk_chain = crate::damage::chain_modify(atk_chain, 5325, 4096);
+        }
+        // Plus / Minus (data/abilities.ts plus, minus onModifySpA): x1.5 with
+        // an ally holding either.
+        if special_move
+            && matches!(attacker.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
+            && (0..self.format().active_count()).any(|s| {
+                s != actor_slot as usize
+                    && self.side(actor_side).active_mon(s).is_some_and(|ally| {
+                        ally.is_alive() && matches!(ally.effective_ability_id(), data::ability_id::PLUS | data::ability_id::MINUS)
+                    })
+            })
+        {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 2);
+        }
+        let attacker_ability_id = attacker.effective_ability_id();
+        // Hadron Engine / Orichalcum Pulse — signature paradox boosters.
+        // Both are rare-ability + gated on terrain/weather; outlined into
+        // `apply_rare_attacker_ability_atk_mods` to keep the hot icache compact.
+        // Ruin abilities stay inline — a non-Ruin attacker still feels them
+        // when an opponent holds the ability, so they can't be gated on
+        // attacker_ability_id alone. See PR-LC4.
+        if matches!(
+            attacker_ability_id,
+            data::ability_id::HADRONENGINE
+                | data::ability_id::ORICHALCUMPULSE
+        ) {
+            self.apply_rare_attacker_ability_atk_mods(
+                actor_side,
+                actor_slot,
+                attacker,
+                physical_move,
+                special_move,
+                &mut atk_chain,
+            );
+        }
+        // Ruin abilities (gen 9 paradox quartet): Tablets of Ruin
+        // (Wo-Chien, lowers Atk) / Vessel of Ruin (Chi-Yu, lowers SpA) /
+        // Sword of Ruin (Chien-Pao, lowers Def) / Beads of Ruin (Ting-Lu,
+        // lowers SpD) each lower one stat by x0.75 on EVERY active mon
+        // except the one whose stat is the ability holder itself. PS data/
+        // abilities.ts:{tabletsofruin,vesselofruin,swordofruin,beadsofruin}
+        // use `onAnyModify{Atk,SpA,Def,SpD}` with chainModify(0.75) and
+        // exclude ONLY the stat-owner via `if (source.hasAbility(...)) return;`
+        // / `if (target.hasAbility(...)) return;` — NOT the holder's whole
+        // side, so in doubles a Ruin holder's own ally is affected too. PS
+        // dedupes via `move.ruined{Atk,SpA,Def,SpD}`, so multiple holders of
+        // the SAME ability apply ×0.75 once (no stacking). Mold Breaker does
+        // NOT bypass — Ruin abilities are not in PS's `breakable` list.
+        // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Tablets_of_Ruin_(Ability)>
+        //            <https://bulbapedia.bulbagarden.net/wiki/Vessel_of_Ruin_(Ability)>
+        //            <https://bulbapedia.bulbagarden.net/wiki/Sword_of_Ruin_(Ability)>
+        //            <https://bulbapedia.bulbagarden.net/wiki/Beads_of_Ruin_(Ability)>.
+        // PR-LC5: single-walk Ruin field scan. The previous code called a
+        // per-ability `field_has_ruin` closure up to 4 times per action (twice
+        // up here for offense, twice per target below for defense), walking
+        // every active slot and resolving `effective_ability_id()` each time.
+        // The four predicates are identical — "any active live mon on the
+        // field has effective_ability_id == X" — so one walk produces the
+        // full 4-bit bitset via `compute_ruin_flags` and each ability arm
+        // reads its bit. Behavior is byte-identical, including PS's
+        // per-target re-evaluation when a Ruin holder faints mid-spread-move
+        // (the helper is still called per target-iter inside the loop below).
+        // Offensive Ruin: the attacker is the stat-owner, so it is excluded
+        // only when IT holds the ability (PS `source.hasAbility(...)`); any
+        // other holder on the field — including the attacker's own ally —
+        // still reduces its Atk/SpA.
+        if attacker_ability_id != data::ability_id::TABLETSOFRUIN
+            && off_ruin.tablets
+            && physical_move
+        {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
+        }
+        if attacker_ability_id != data::ability_id::VESSELOFRUIN
+            && off_ruin.vessel
+            && special_move
+        {
+            atk_chain = crate::damage::chain_modify(atk_chain, 3, 4);
+        }
+        atk_chain
+    }
+
+    /// The same for a later hit: getDamage runs the event again, and an earlier hit may have
+    /// changed the weather, the terrain or the user (data/mods/champions/scripts.ts
+    /// hitStepMoveHitLoop, data/abilities.ts sandspit, orichalcumpulse).
+    #[inline(never)]
+    fn later_hit_offense_chain(&self, ctx: &mut PerTargetContext) -> u64 {
+        let live = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).map_or(255, |a| a.boosted_stat);
+        let was = std::mem::replace(&mut ctx.attacker.boosted_stat, live);
+        let chain = self.offense_chain(ctx.actor_side, ctx.actor_slot as u8, &ctx.attacker, &ctx.move_def, ctx.move_id, ctx.attacker_item_id, self.compute_ruin_flags());
+        ctx.attacker.boosted_stat = was;
+        chain
+    }
+
     fn apply_single_hit(&mut self, ctx: &mut PerTargetContext, hit_idx: u32) {
         if self.roll_multiaccuracy_or_break(ctx, hit_idx) {
             return;
@@ -21384,6 +21462,9 @@ impl Battle {
             }
             ctx.per_hit_inv.inputs.defender_resist_berry = fires;
         }
+        if hit_idx >= 1 && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
+            ctx.per_hit_inv.inputs.attacker_stat_mod = self.later_hit_offense_chain(ctx) as u32;
+        }
         let mut dmg: u16 = self.compute_per_hit_damage(
             hit_idx,
             &ctx.attacker,
@@ -21450,16 +21531,22 @@ impl Battle {
             } else {
                 self.p_hit_messages(ctx.actor_side, ctx.actor_slot, ctx.tside, ctx.tslot, ctx.move_id, &ctx.attacker, &ctx.defender, crit, hit_idx == 0);
             }
-            // The bypassed Protect (data/mods/champions/scripts.ts:298-305):
-            // the ability that broke it, then `-zbroken`.
-            if ctx.piercing_drill_quarter {
-                let ab = crate::battle_protocol::ability_name(ctx.attacker.effective_ability_id());
-                pmon!(self, "-ability", ctx.actor_side, ctx.actor_slot, "|{ab}");
-                pmon!(self, "-zbroken", ctx.tside, ctx.tslot);
-            }
         }
         if let Some((ty, d)) = later_berry {
             let _ = crate::item::try_consume_type_resist_berry(self, ctx.tside, ctx.tslot, ctx.move_id, ty, &d, Some((ctx.actor_side, ctx.actor_slot)));
+        }
+        // The bypassed Protect, after ModifyDamage and its Berry: the ability that broke it,
+        // then `-zbroken` (data/mods/champions/scripts.ts modifyDamage).
+        if ctx.piercing_drill_quarter && self.plog() && ctx.per_hit_inv.fixed_dmg_snapshot.is_none() {
+            let saved = self.p_key_save();
+            if !sub_takes_hit {
+                self.p_tag(crate::protocol::step::CALC, ctx.tside, ctx.tslot);
+                self.p_sub(2);
+            }
+            let ab = crate::battle_protocol::ability_name(ctx.attacker.effective_ability_id());
+            pmon!(self, "-ability", ctx.actor_side, ctx.actor_slot, "|{ab}");
+            pmon!(self, "-zbroken", ctx.tside, ctx.tslot);
+            self.p_key_restore(saved);
         }
         if !sub_takes_hit {
             self.p_tag(crate::protocol::step::DAMAGE, ctx.tside, ctx.tslot);
@@ -21532,7 +21619,7 @@ impl Battle {
         if disguised {
             // disguise onDamage returns 0: the `-damage` still prints.
             self.p_shield_forme_line(ctx.tside, ctx.tslot);
-            self.p_damage(ctx.tside, ctx.tslot, "");
+            self.p_zero_damage(ctx.tside, ctx.tslot);
         }
 
         let at_other = (ctx.tside, ctx.tslot) != (ctx.actor_side, ctx.actor_slot);
@@ -21584,7 +21671,11 @@ impl Battle {
                 move_type: if ctx.move_id == data::move_id::STRUGGLE || crate::item::is_fixed_damage_move(ctx.move_id) { 254 } else { move_type },
             });
             // spreadDamage's `-damage` (sim/battle.ts:2153-2154).
-            self.p_damage(ctx.tside, ctx.tslot, "");
+            if effective_dmg == 0 {
+                self.p_zero_damage(ctx.tside, ctx.tslot);
+            } else {
+                self.p_damage(ctx.tside, ctx.tslot, "");
+            }
             hp_lost = res.damage_dealt;
             ctx.any_damage_dealt = ctx.any_damage_dealt.saturating_add(res.damage_dealt);
             // A hit Endure held to 0 still reports 0, a number: the move succeeded
@@ -21955,6 +22046,7 @@ impl Battle {
                 self.ps_update_drawn = true;
                 (order, k) = self.ps_hit_update();
             }
+            self.unhit_due = 0;
             for (i, &(s, sl)) in order[..k].iter().enumerate() {
                 // A spread move's targets each get a pass here, but PS runs one Update
                 // for the hit: its lines follow the holders' Speed order, not the
@@ -21967,6 +22059,7 @@ impl Battle {
                 // (data/mods/champions/scripts.ts spreadMoveHit): a target still
                 // to be hit eats and cures in its own hit's pass, after its damage.
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl.min(1))) != 0 {
+                    self.unhit_due |= 1 << (s as u8 * 2 + sl.min(1));
                     continue;
                 }
                 // With a partner still to be hit, Symbiosis makes the Berries' order matter: they wait for its pass,
@@ -22308,6 +22401,10 @@ impl Battle {
             self.moves()[e.4 as usize].drain_num > 0
                 || self.side(e.0).active_mon(e.1 as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::WANDERINGSPIRIT)
         });
+        // And Seed Sower's terrain: a mon the hit took to 0 HP can't use its Grassy Seed (sim/pokemon.ts useItem).
+        let sower = self.dh_deferred.iter().flatten().any(|e| {
+            self.side(e.0).active_mon(e.1 as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::SEEDSOWER)
+        });
         for s in [SideRef::P1, SideRef::P2] {
             for sl in 0..self.format().active_count().min(2) as u8 {
                 if self.spread_unhit & (1 << (s as u8 * 2 + sl)) == 0 {
@@ -22322,7 +22419,7 @@ impl Battle {
                 }
                 // A foe's Unnerve still on the field: Jaboca and Rowap Berry wait to see
                 // whether the hit takes it to 0 HP first.
-                if drains || m.effective_item_id() == data::item_id::ROCKYHELMET || crate::ability::unnerves(m.effective_ability_id()) {
+                if drains || sower && m.effective_item_id() == data::item_id::GRASSYSEED || m.effective_item_id() == data::item_id::ROCKYHELMET || crate::ability::unnerves(m.effective_ability_id()) {
                     min = 2;
                 }
             }
@@ -23967,7 +24064,9 @@ impl Battle {
                     defender
                 };
                 #[cfg(feature = "ps-rng")]
-                self.ps_later_hit_damage_ties(inv, attacker);
+                self.ps_later_hit_damage_ties(inv, attacker, false);
+                #[cfg(feature = "ps-rng")]
+                self.ps_later_hit_damage_ties(inv, attacker, true);
                 let member_bp = 5 + (inv.beat_up_base_atks[hit_idx as usize] as u32 / 10);
                 // Beat Up multi-hit: per-member damage depends on ally HP and
                 // count varies; KO partition is too entangled. Pass `None`.
@@ -24029,11 +24128,28 @@ impl Battle {
                 let bp_ov = if ramped {
                     Some(inv.base_power * (hit_idx + 1))
                 } else {
-                    None
+                    inv.bp_override
                 };
                 #[cfg(feature = "ps-rng")]
                 if inv.fixed_dmg_snapshot.is_none() {
-                    self.ps_later_hit_damage_ties(inv, attacker);
+                    self.ps_later_hit_damage_ties(inv, attacker, false);
+                }
+                // Parental Bond's second Fickle Beam rolls its onBasePower again, between
+                // that event's sort and the stats' (data/moves.ts ficklebeam).
+                let bp_ov = if inv.move_id == data::move_id::FICKLEBEAM {
+                    let all_out = self.rng.chance_keyed(3, 10);
+                    if all_out && self.plog() {
+                        let (us, usl) = self.after_move_user.map_or((SideRef::P1, 0), |(s, sl, _)| (s, sl));
+                        self.p_attr("[anim] Fickle Beam All Out");
+                        pmon!(self, "-activate", us, usl, "|move: Fickle Beam");
+                    }
+                    all_out.then(|| inv.base_power * 2)
+                } else {
+                    bp_ov
+                };
+                #[cfg(feature = "ps-rng")]
+                if inv.fixed_dmg_snapshot.is_none() {
+                    self.ps_later_hit_damage_ties(inv, attacker, true);
                 }
                 // Multi-hit subsequent hit (hit_idx >= 1): cumulative damage
                 // across hits means a single-hit KO partition doesn't capture
@@ -27280,14 +27396,17 @@ impl Battle {
             data::move_id::LEECHSEED => types.contains(&4) || (!t.terastallized && t.added_type == 4),
             data::move_id::TRICK | data::move_id::SWITCHEROO => t.effective_ability_id() == data::ability_id::STICKYHOLD,
             // The move's own onTryHit runs ahead of TryPrimaryHit (sim/battle-actions.ts
-            // spreadMoveHit; data/moves.ts simplebeam, gastroacid).
+            // spreadMoveHit; data/moves.ts simplebeam, gastroacid, worryseed).
             data::move_id::SIMPLEBEAM => {
                 let ab = current_ability(t);
                 ps_cantsuppress(ab) || matches!(ab, data::ability_id::SIMPLE | data::ability_id::TRUANT)
             }
             data::move_id::GASTROACID => ps_cantsuppress(current_ability(t)),
             data::move_id::YAWN => t.status != Status::None,
-            data::move_id::WORRYSEED => matches!(current_ability(t), data::ability_id::TRUANT | data::ability_id::INSOMNIA),
+            data::move_id::WORRYSEED => {
+                let ab = current_ability(t);
+                ps_cantsuppress(ab) || matches!(ab, data::ability_id::TRUANT | data::ability_id::INSOMNIA)
+            }
             data::move_id::ATTRACT | data::move_id::CAPTIVATE => true,
             // onTryImmunity: runTrappingImmunity (data/moves.ts octolock, meanlook, block).
             data::move_id::OCTOLOCK | data::move_id::MEANLOOK | data::move_id::BLOCK => self.trap_immune(ts, tslot),
@@ -27435,6 +27554,13 @@ impl Battle {
     /// Elsewhere a commanding Tatsugiri is listed and then missed.
     pub(crate) fn listed_target(&self, side: SideRef, slot: u8) -> bool {
         self.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && !(self.champions && t.commanding))
+            || self.bust_lies(side, slot)
+    }
+
+    /// Whether `bust_lying` has the mon in this slot.
+    #[inline]
+    fn bust_lies(&self, side: SideRef, slot: u8) -> bool {
+        self.bust_lying != 0 && self.bust_lying & (1 << (side as u8 * 2 + slot.min(1))) != 0
     }
 
     /// getMoveTargets for `allAdjacent`: the ally, then the foes (sim/pokemon.ts).
@@ -28645,6 +28771,20 @@ impl Battle {
             }
         }
         self.end_active_move();
+        // That Update goes by Speed: a faster mon's Attract, its source dragged out, ends ahead of
+        // a slower one's Berry (data/moves.ts attract onUpdate, sim/battle.ts eachEvent).
+        let attracted = |m: &Pokemon| m.volatiles.has(crate::pokemon::VolatileKind::Attract);
+        if self.p1.any_active(attracted) || self.p2.any_active(attracted) {
+            let pending = self.update_pending_mask();
+            let (order, k) = self.update_event_order();
+            let berry = order[..k].iter().position(|&(s, sl)| pending & (1 << (s as u8 * 2 + sl.min(1))) != 0);
+            let heart = order[..k].iter().position(|&(s, sl)| {
+                self.side(s).active_mon(sl as usize).and_then(|m| m.attract_source()).is_some_and(|(ss, i)| !self.attract_source_on_field(ss, i))
+            });
+            if heart.is_some() && heart < berry {
+                self.attract_update();
+            }
+        }
         // The action's Update comes after the drags (sim/battle.ts runAction): a
         // berry an Unnerve holder's Unnerve held back is eaten once it is gone.
         self.action_update_berries();
@@ -29498,7 +29638,13 @@ impl Battle {
                     let (t, n) = m.effective_types();
                     t[..n as usize].contains(&4) || m.added_type == 4
                 });
-            if any && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
+            // Champions' Trick Room makes the holders' speeds negative: the terrain's and Safeguard's
+            // handlers, which have none, come ahead (data/mods/champions/scripts.ts getActionSpeed).
+            let field_first = any && self.champions && self.trick_room_turns > 0
+                && (source_slot != u8::MAX && self.safeguard_stops((side, slot), (source_side, source_slot))
+                    || matches!(self.terrain, crate::terrain::Terrain::Electric | crate::terrain::Terrain::Misty)
+                        && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_grounded_against(self.suppressed(side, slot)) && m.semi_invuln == 0));
+            if any && !field_first && !self.own_block_ahead_of_uproar(side, slot) && self.uproar_ahead_of_veil(side, flower) {
                 let msg = if first_uproar.or_else(|| self.first_uproar(side)) == Some((side, slot)) { "|[msg]" } else { "" };
                 pmon!(self, "-fail", side, slot, "|slp|[from] Uproar{msg}");
                 return;
@@ -30062,6 +30208,8 @@ impl Battle {
             src_mon.added_type = 255;
             src_mon.crit_stage_volatile = 0;
             src_mon.boosted_stat = 255;
+            // Magnet Rise and Telekinesis are over: it stands on Psychic Terrain again.
+            src_mon.volatiles = Default::default();
             // faintMessages deletes `terastallized` (sim/battle.ts).
             src_mon.terastallized &= src_mon.is_alive();
         }
@@ -30191,6 +30339,10 @@ impl Battle {
                 self.rng.set_decision(RngDecision::Accuracy);
                 if acc.is_some_and(|acc| self.rng.percent_1_100_t(acc as u8) as u32 > acc) {
                     self.p_future_miss(src_side, src_idx as u8, tside, tslot);
+                    // useItem needs a holder on the field (sim/battle-actions.ts hitStepAccuracy).
+                    if src_active {
+                        crate::item::try_consume_blunder_policy(self, src_side, src_slot);
+                    }
                     return;
                 }
                 self.rng.set_decision(RngDecision::Crit);
@@ -30439,7 +30591,7 @@ impl Battle {
             }
             if disguised {
                 pmon!(self, "-activate", tside, tslot, "|ability: Disguise");
-                self.p_damage(tside, tslot, "");
+                self.p_zero_damage(tside, tslot);
                 // 0 damage runs DamagingHit too (sim/battle-actions.ts spreadMoveHit).
                 self.multihit_now = true;
                 self.damaging_hit_event(tside, tslot, src_side, src_slot, entry.move_id, &src_mon, ps_crit, false, 0, 0, 0);
@@ -30834,6 +30986,9 @@ impl Battle {
             self.sync_weather_terrain_cache();
             self.refresh_forecast_formes();
         }
+        // The order the weather's own handlers run in, once drawn.
+        #[allow(unused_mut)]
+        let mut weather_order = None;
         // A lasting weather's onFieldResidual runs eachEvent('Weather') —
         // for sand and snow only while not suppressed (isWeather) — which
         // ends with eachEvent('Update') in gen 7+ (data/conditions.ts
@@ -30849,7 +31004,7 @@ impl Battle {
             if upkeep {
                 // eachEvent('Weather')'s draws also order the weather's
                 // residual lines in the protocol log.
-                self.ps_weather_each_event();
+                weather_order = Some(self.ps_weather_each_event());
                 self.ps_active_ties(false, "shuffle");
                 self.ps_update_volatile_ties();
             }
@@ -30866,9 +31021,11 @@ impl Battle {
         // state between slots). Byte-identical behavior.
         let weather = self.effective_weather();
         if weather == crate::weather::Weather::Sand {
-            let n = self.format().active_count();
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..n {
+            // eachEvent('Weather') goes by Speed, and so do the faints it brings (sim/battle.ts eachEvent).
+            let (order, k) = weather_order.unwrap_or_else(|| self.update_event_order());
+            for &(side, slot) in &order[..k] {
+                let slot = slot as usize;
+                {
                     // spreadDamage's runStatusImmunity('sandstorm') sorts the
                     // Immunity event for a mon the type chart lets through,
                     // Magic Guard or not (sim/battle.ts spreadDamage).
@@ -30944,13 +31101,10 @@ impl Battle {
         // Solar Power / Dry Skin onWeather, in the same eachEvent('Weather').
         if matches!(weather, crate::weather::Weather::Sun | crate::weather::Weather::Rain) {
             self.p_res_update(1);
-            let n = self.format().active_count() as u8;
-            for side in [SideRef::P1, SideRef::P2] {
-                for slot in 0..n {
-                    self.p_res_each(1, 10, side, slot);
-                    crate::ability::on_weather(self, side, slot);
-                    let _ = slot;
-                }
+            let (order, k) = weather_order.unwrap_or_else(|| self.update_event_order());
+            for &(side, slot) in &order[..k] {
+                self.p_res_each(1, 10, side, slot);
+                crate::ability::on_weather(self, side, slot);
             }
             // eachEvent('Weather')'s closing Update.
             self.p_res_update(1);
@@ -33061,7 +33215,7 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count().min(2) as u8 {
                 order[k] = (side, slot);
-                spe[k] = self.p_res_speed(side, slot) as u32;
+                spe[k] = self.p_res_start_speed(side, slot) as u32;
                 k += 1;
             }
         }
@@ -33795,6 +33949,9 @@ impl Battle {
                     && !(m.is_powder && self.target_is_powder_immune(ts, tslot))
                     && !self.status_gate_has_own_immunity(move_id, ts, tslot)
                     && !entrain_fails
+                    // lockon onTryHit, the same way: the user still has its last one.
+                    && !(move_id == data::move_id::LOCKON
+                        && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::LockOn)))
                 {
                     // onTryPrimaryHit: getDamage is undefined for a status move, so
                     // `-fail`, `[still]` and null (data/moves.ts substitute).
@@ -40086,6 +40243,7 @@ fn enumerate_targets(
             .side(side)
             .active_mon(slot as usize)
             .is_some_and(|m| m.is_alive() && !m.commanding)
+            || battle.bust_lies(side, slot)
     };
     let on_field = |side: SideRef, slot: u8| -> bool { battle.listed_target(side, slot) };
     match m.target {
@@ -40254,6 +40412,12 @@ fn pressure_extra_pp(
     if m.slug == "expandingforce"
         && matches!(battle.terrain, crate::terrain::Terrain::Psychic)
         && battle.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_grounded())
+    {
+        return count_listed();
+    }
+    // So is a Stellar Terapagos' Tera Starstorm (data/moves.ts terastarstorm onModifyMove).
+    if m.slug == "terastarstorm"
+        && battle.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.species_id == data::species_id::TERAPAGOSSTELLAR)
     {
         return count_listed();
     }

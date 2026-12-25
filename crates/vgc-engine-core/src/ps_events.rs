@@ -590,9 +590,11 @@ impl Battle {
 
     /// A multi-hit move's later hit runs getDamage again: BasePower and the
     /// stat events, after that hit's crit roll.
-    pub(crate) fn ps_later_hit_damage_ties(&mut self, inv: &crate::damage::PerHitInvariants, attacker: &crate::pokemon::Pokemon) {
+    pub(crate) fn ps_later_hit_damage_ties(&mut self, inv: &crate::damage::PerHitInvariants, attacker: &crate::pokemon::Pokemon, stats: bool) {
         let (us, usl, ts, tsl) = inv.ps_pair;
-        self.ps_base_power_ties((us, usl), (ts, tsl));
+        if !stats {
+            return self.ps_base_power_ties((us, usl), (ts, tsl));
+        }
         let stats = ps_damage_stat_events(attacker, inv.move_id, inv.inputs.ssa_physical);
         self.ps_damage_stat_ties((us, usl), (ts, tsl), stats);
     }
