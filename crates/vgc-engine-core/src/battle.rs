@@ -14708,6 +14708,12 @@ impl Battle {
             self.status_quick_guarded = false;
             self.called_result = None;
             let before = self.status_effect_snapshot();
+            // Who waits for Berserk's check, and what a spread move could change on them.
+            let waits = |m: &&Pokemon| m.gluttony_off && matches!(m.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
+            let look = |m: &Pokemon| (m.boosts, m.status, m.volatiles.len, m.item_id);
+            let waiting = (matches!(m.target, 5 | 6) && (self.p1.any_active(|m| waits(&m)) || self.p2.any_active(|m| waits(&m)))).then(|| {
+                [SideRef::P1, SideRef::P2].map(|s| [0usize, 1].map(|sl| self.side(s).active_mon(sl).filter(waits).map(look)))
+            });
             let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(u8::MAX);
             let bounce_holder = if m.is_reflectable { self.find_magic_bounce_target(actor_side, m, target) } else { None };
             let bounced = bounce_holder.is_some();
@@ -14722,6 +14728,21 @@ impl Battle {
             if let Some((ts, tsl)) = berserk_target.filter(|_| self.status_did && matches!(m.target, 0 | 1 | 2 | 3 | 4 | 10)) {
                 if let Some(t) = self.side_mut(ts).active_mon_mut(tsl as usize).filter(|t| t.gluttony_off) {
                     t.gluttony_off = !matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL);
+                }
+            }
+            // A spread move's ends it for each target it did something to.
+            if let Some(was) = waiting {
+                for s in [SideRef::P1, SideRef::P2] {
+                    for sl in 0..self.format().active_count().min(2) {
+                        if (s, sl as u8) == (actor_side, actor_slot) {
+                            continue;
+                        }
+                        if let (Some(w), Some(t)) = (was[s as usize][sl], self.side_mut(s).active_mon_mut(sl)) {
+                            if t.is_alive() && look(t) != w {
+                                t.gluttony_off = false;
+                            }
+                        }
+                    }
                 }
             }
             self.status_effect_done = false;
