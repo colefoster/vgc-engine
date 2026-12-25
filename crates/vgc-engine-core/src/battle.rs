@@ -11084,6 +11084,9 @@ impl Battle {
             self.entry_update_cures(side, slot);
         }
         let mut speed_order = ([(SideRef::P1, 0u8); 4], 0usize);
+        // runSwitch's sort waits for an onEat that draws in the Update (data/items.ts starfberry).
+        #[cfg(feature = "ps-rng")]
+        let mut sort_due = None;
         // Each instaswitch's switchIn queues its runSwitch with insertChoice,
         // which draws when it ties an already-queued runSwitch on Speed
         // (sim/battle-queue.ts insertChoice, sim/battle-actions.ts:155);
@@ -11141,14 +11144,17 @@ impl Battle {
             self.ps_update_volatile_ties();
             self.trace_later = false;
             self.trace_updates(&entered[..n]);
-            if !asks_again {
+            if asks_again {
+            } else if self.drawing_berry_held() {
+                sort_due = Some(self.ps_entry_ko);
+            } else {
                 speed_order = self.ps_run_switch_order();
             }
             self.ps_entry_ko = 0;
         }
         // That Update also has a Trace already in, still seeking, copy from a
         // replacement (data/abilities.ts trace onUpdate).
-        if speed_order.1 == 0 {
+        if speed_order.1 == 0 && !self.rng.is_ps() {
             self.trace_updates(&entered[..n]);
         }
         // And it ends an Attract whose source, still up, just left for its replacement, ahead of
@@ -11178,6 +11184,12 @@ impl Battle {
             }
         }
         self.unnerve_unstarted = 0;
+        #[cfg(feature = "ps-rng")]
+        if let Some(ko) = sort_due {
+            self.ps_entry_ko = ko;
+            speed_order = self.ps_run_switch_order();
+            self.ps_entry_ko = 0;
+        }
         if asks_again {
             for &(_, side, slot) in &entered[..n] {
                 self.run_switch_waiting |= 1 << (side as u8 * 2 + slot.min(1));
