@@ -30291,6 +30291,8 @@ impl Battle {
         if self.eot_decided() { break 'res; }
         if self.eot_decided() { break 'res; }
         self.eot_order14();
+        // Order 18: its mon is grounded again when Yawn (23) meets a terrain.
+        self.eot_magnet_rise();
         self.eot_yawn();
         // Their handlers (order <= 22, or field and side) run before Perish Song's KO.
         self.p_residual_timer_ends();
@@ -30304,7 +30306,7 @@ impl Battle {
         // The terrain's handler (onFieldResidualOrder 27) ends it by duration
         // before the order-28 handlers.
         self.eot_terrain_end(queued);
-        // Silent durations and Magnet Rise's end.
+        // Silent durations.
         self.eot_uproar();
         // Magic Room's own residual (order 27) has already ended it for the
         // items below: the order-28 Flame Orb / Toxic Orb included.
@@ -30992,6 +30994,30 @@ impl Battle {
         }
     }
 
+    /// data/moves.ts magnetrise condition: residual order 18, `-end`.
+    fn eot_magnet_rise(&mut self) {
+        use crate::pokemon::VolatileKind as V;
+        let n = self.format().active_count() as u8;
+        if !self.eot_any_active_has_volatile(n, V::MagnetRise) {
+            return;
+        }
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..n {
+                let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
+                let Some(v) = m.volatiles.get(V::MagnetRise).copied() else { continue };
+                if v.turns_remaining > 1 {
+                    let _ = m.volatiles.add(crate::pokemon::Volatile { turns_remaining: v.turns_remaining - 1, ..v });
+                    continue;
+                }
+                m.volatiles.remove(V::MagnetRise);
+                if m.is_alive() {
+                    self.p_res(18, 0, Some((side, slot)));
+                    pmon!(self, "-end", side, slot, "|Magnet Rise");
+                }
+            }
+        }
+    }
+
     /// data/moves.ts uproar condition: duration 3, onResidual order 28 sub 1, onEnd.
     fn eot_uproar(&mut self) {
         use crate::pokemon::VolatileKind as V;
@@ -31000,7 +31026,7 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..n {
                 let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { continue };
-                if m.volatiles.present & (1u64 << V::LockOn as u8 | 1u64 << V::Electrify as u8 | 1u64 << V::MagnetRise as u8) == 0 {
+                if m.volatiles.present & (1u64 << V::LockOn as u8 | 1u64 << V::Electrify as u8) == 0 {
                     continue;
                 }
                 for k in [V::LockOn, V::Electrify] {
@@ -31011,20 +31037,6 @@ impl Battle {
                             m.volatiles.remove(k);
                         }
                     }
-                }
-                // data/moves.ts magnetrise condition: residual order 18, `-end`.
-                let mut rise_over = false;
-                if let Some(v) = m.volatiles.get(V::MagnetRise).copied() {
-                    if v.turns_remaining > 1 {
-                        let _ = m.volatiles.add(crate::pokemon::Volatile { turns_remaining: v.turns_remaining - 1, ..v });
-                    } else {
-                        m.volatiles.remove(V::MagnetRise);
-                        rise_over = m.is_alive();
-                    }
-                }
-                if rise_over {
-                    self.p_res(18, 0, Some((side, slot)));
-                    pmon!(self, "-end", side, slot, "|Magnet Rise");
                 }
             }
         }
