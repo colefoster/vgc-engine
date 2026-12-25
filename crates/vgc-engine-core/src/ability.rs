@@ -805,7 +805,8 @@ fn start_at_zero_hp(battle: &mut Battle, side: SideRef, slot: u8) {
         A::INTREPIDSWORD => return m.once_boosts |= 1,
         A::DAUNTLESSSHIELD => return m.once_boosts |= 2,
         A::EMBODYASPECTTEAL | A::EMBODYASPECTWELLSPRING | A::EMBODYASPECTHEARTHFLAME | A::EMBODYASPECTCORNERSTONE
-        | A::DOWNLOAD | A::SPECIALORDER | A::WINDRIDER => return,
+        // addVolatile and removeVolatile need HP too.
+        | A::DOWNLOAD | A::SPECIALORDER | A::WINDRIDER | A::PROTOSYNTHESIS | A::QUARKDRIVE => return,
         _ => {}
     }
     let was = (m.current_hp, m.fainted, m.ability_suppressed);
