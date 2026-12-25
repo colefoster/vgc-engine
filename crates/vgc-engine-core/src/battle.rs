@@ -10246,7 +10246,7 @@ impl Battle {
             // Starf Berry's pick comes after that Update's own tie draws.
             #[cfg(feature = "ps-rng")]
             {
-                starf = !dragging && self.rng.is_ps() && (self.drawing_berry_held() || self.update_pending_mask().count_ones() > 1)
+                starf = !dragging && self.revive_waiting == 0 && self.rng.is_ps() && (self.drawing_berry_held() || self.update_pending_mask().count_ones() > 1)
                     && !(self.p1.is_defeated() || self.p2.is_defeated());
                 if starf {
                     // The berries' Update is still ahead: these sorts are its own.
