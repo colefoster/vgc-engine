@@ -22003,6 +22003,7 @@ impl Battle {
                         a.fainted = true;
                     }
                 }
+                self.ps_note_hit_ko(actor_side, actor_slot);
                 if self.plog() {
                     let of = self.p_ident(tside, tslot);
                     self.p_sub(1);
