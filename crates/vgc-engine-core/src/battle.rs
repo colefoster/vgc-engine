@@ -13927,7 +13927,11 @@ impl Battle {
                         && !self.final_single_target(actor_side, actor_slot, move_id, &attacker, m, target)
                             .is_some_and(|(s, sl)| up(s, sl as usize))
                 }
-                0 | 10 => !foe_up,
+                0 | 10 => {
+                    !foe_up
+                        && !self.final_single_target(actor_side, actor_slot, move_id, &attacker, m, target)
+                            .is_some_and(|(s, sl)| up(s, sl as usize))
+                }
                 _ => false,
             }
         };
@@ -18882,7 +18886,11 @@ impl Battle {
             });
             let foe_alive = (0..self.format().active_count())
                 .any(|s| self.side(opp).active_mon(s).is_some_and(|p| p.is_alive()));
-            if !ally_target && !foe_alive {
+            // The partner's Lightning Rod or Storm Drain still draws in what named a fallen foe.
+            let drawn = !ally_target && !foe_alive && m.target != 6
+                && self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target)
+                    .is_some_and(|(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|p| p.is_alive()));
+            if !ally_target && !foe_alive && !drawn {
                 self.p_attr("[notarget]");
                 pmon!(self, "-fail", actor_side, actor_slot);
                 return;
@@ -23455,6 +23463,12 @@ impl Battle {
         target: Option<Target>,
     ) -> Option<(SideRef, u8)> {
         let targets = enumerate_targets(self, actor_side, actor_slot, m, target);
+        // With every foe down getRandomTarget still names the first foe slot, so the partner's
+        // Lightning Rod or Storm Drain draws the move in (sim/battle.ts getRandomTarget).
+        if targets.is_empty() && self.format().active_count() > 1 && matches!(m.target, 0 | 10 | 13) {
+            let t = self.resolve_targets(actor_side, actor_slot, move_id, attacker, m, TargetBuf::single((actor_side.opposing(), 0)));
+            return (t.len() == 1 && self.listed_target(t[0].0, t[0].1)).then(|| t[0]);
+        }
         let targets = self.resolve_targets(actor_side, actor_slot, move_id, attacker, m, targets);
         (targets.len() == 1).then(|| targets[0])
     }
