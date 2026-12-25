@@ -20133,7 +20133,8 @@ self.trigger_emergency_exits();
         // Helmet, Rough Skin) and before the hit's Update
         // (data/mods/champions/scripts.ts:419).
         // A pivot move has already set its switchFlag (runMoveEffects' selfSwitch).
-        if !self.force_switch_flags[ats as usize][(atsl as usize).min(1)] && self.first_bench_index(ats).is_some()
+        if self.side(ats).active_mon(atsl as usize).is_some_and(|a| a.effective_ability_id() == data::ability_id::EMERGENCYEXIT)
+            && !self.force_switch_flags[ats as usize][(atsl as usize).min(1)] && self.first_bench_index(ats).is_some()
             && !matches!(ctx.move_id, data::move_id::UTURN | data::move_id::VOLTSWITCH | data::move_id::FLIPTURN)
         {
             let fires = self.side(ats).active_mon(atsl as usize).is_some_and(|a| {
