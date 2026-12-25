@@ -949,6 +949,10 @@ pub struct Battle {
     /// (`move.sourceEffect`), 0 = none (data/moves.ts firepledge onPrepareHit).
     #[serde(default)]
     pub(crate) pledge_chain: [[u16; 2]; 2],
+    /// Bit `side * 2 + slot`: the Round or Pledge that moved this slot's up ignored abilities, and
+    /// so does this one (sim/battle-actions.ts useMoveInner). Bit 4: the Round running now does.
+    #[serde(default)]
+    pub(crate) chain_ignores: u8,
     /// Type of the running Pledge if it is a combined one, else 0.
     #[serde(skip)]
     pub(crate) pledge_combo: u8,
@@ -1778,6 +1782,7 @@ impl Battle {
             round_on_try: false,
             round_chain: [[false; 2]; 2],
             pledge_chain: [[0; 2]; 2],
+            chain_ignores: 0,
             pledge_combo: 0,
             encore_requeue: None,
             #[cfg(feature = "ps-rng")]
@@ -8986,6 +8991,7 @@ impl Battle {
         self.encore_requeue = None;
         self.round_chain = [[false; 2]; 2];
         self.pledge_chain = [[0; 2]; 2];
+        self.chain_ignores = 0;
         for (side_ref, choices) in [(SideRef::P1, p1_choices), (SideRef::P2, p2_choices)] {
             for c in choices {
                 let s = side_ref as usize;
@@ -13668,6 +13674,7 @@ impl Battle {
                 m_owned.base_power = m_owned.base_power.saturating_mul(2);
             }
             self.round_on_try = true;
+            self.chain_ignores = self.chain_ignores & 0x0f | (attacker.ignore_ability_move as u8) << 4;
         }
         if is_pledge(move_id) {
             self.pledge_modify_move(actor_side, actor_slot, move_id, called, &mut attacker, &mut m_owned);
@@ -25605,6 +25612,9 @@ impl Battle {
                 order.reorder_remaining(idx, rside, rslot, true);
                 self.turn_keys.bias[rside as usize][(rslot as usize).min(1)] = -1;
                 self.round_chain[rside as usize][(rslot as usize).min(1)] = true;
+                if self.chain_ignores & 0x10 != 0 {
+                    self.chain_ignores |= 1 << (rside as u8 * 2 + rslot.min(1));
+                }
             }
         }
     }
@@ -27001,8 +27011,16 @@ impl Battle {
     #[inline(always)]
     fn set_ignore_ability(&mut self, side: SideRef, slot: u8, attacker: &mut Pokemon, move_id: u16, category: u8, inherits: bool) {
         use data::ability_id as a;
+        // A Round or Pledge moved up by another one has that one's instead
+        // (`move.ignoreAbility = sourceEffect.ignoreAbility`).
+        let bit = 1u8 << (side as u8 * 2 + slot.min(1));
+        let chained = !inherits && self.chain_ignores & bit != 0;
+        if chained {
+            self.chain_ignores &= !bit;
+        }
         let ignores = match attacker.effective_ability_id() {
             a::MOLDBREAKER | a::TERAVOLT | a::TURBOBLAZE => true,
+            _ if chained => true,
             a::MYCELIUMMIGHT if category == 2 => true,
             _ if inherits => self.mold_user != 0,
             _ => matches!(move_id, data::move_id::MOONGEISTBEAM | data::move_id::PHOTONGEYSER | data::move_id::SUNSTEELSTRIKE),
@@ -30397,6 +30415,9 @@ impl Battle {
         }
         self.pending_queue_reorder = Some((side, ally, true));
         self.pledge_chain[si][p] = move_id;
+        if self.mold_user != 0 {
+            self.chain_ignores |= 1 << (si * 2 + p);
+        }
         true
     }
 

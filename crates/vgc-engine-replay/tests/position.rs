@@ -154,6 +154,7 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                     ("endless", serde_json::json!({"on": false, "berry": [0, 0], "cycle": [0, 0]})),
                     ("primal_weather_src", serde_json::json!(255)),
                     ("effect_order", serde_json::json!(0)),
+                    ("chain_ignores", serde_json::json!(0)),
                     ("disguise_hit_this_move", serde_json::json!(false)),
                     ("eject_cancel_self_switch", serde_json::json!(false)),
                     ("fling_pending", serde_json::Value::Null),
