@@ -35,8 +35,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 -------------------------------------------------------------------------------
 @pkmn/dex (https://github.com/pkmn/ps)
-Used for: the species, move, item, ability, learnset and type-chart tables that
-crates/vgc-engine-data/build.rs compiles into vgc-engine-data.
+Used for: the species, move, item, ability, learnset and type-chart tables in data/dex,
+which crates/vgc-engine-data/build.rs compiles into vgc-engine-data.
 
 MIT License
 
