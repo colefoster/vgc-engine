@@ -17100,15 +17100,6 @@ self.trigger_emergency_exits();
             let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
             self.run_called_move_at(ds, dsl, move_id, move_id, pending_kind, will_act, Some(Target { side: ts, slot: tsl }));
             self.dancing = outer;
-            if self.last_move_any == u16::MAX {
-                self.last_move_any = last_move;
-            } else if let Some(d) = self.side_mut(ds).active_mon_mut(dsl as usize).filter(|d| d.locked_move_slot() == 255) {
-                // Its ModifyMove put a choicelock on: a move it chose earlier fails now. The next
-                // DisableMove ends a lock on a dance it doesn't have, like Struggle's
-                // (data/items.ts choiceband, data/conditions.ts choicelock).
-                let own = d.moves.iter().position(|&id| id == move_id).map_or(crate::choice::STRUGGLE_MOVE_SLOT, |i| i as u8);
-                d.lock_choice(own);
-            }
             // A copied Petal Dance doesn't lock the dancer in (`noLock`,
             // sim/battle-actions.ts runMove).
             if !was_locked {
@@ -17118,6 +17109,15 @@ self.trigger_emergency_exits();
                     d.lockin_move_slot = 255;
                     d.release_borrowed_slot();
                 }
+            }
+            if self.last_move_any == u16::MAX {
+                self.last_move_any = last_move;
+            } else if let Some(d) = self.side_mut(ds).active_mon_mut(dsl as usize).filter(|d| d.locked_move_slot() == 255) {
+                // (Once a borrowed slot holds its own move again.) Its ModifyMove put a choicelock on: a move it chose earlier fails now. The next
+                // DisableMove ends a lock on a dance it doesn't have, like Struggle's
+                // (data/items.ts choiceband, data/conditions.ts choicelock).
+                let own = d.moves.iter().position(|&id| id == move_id).map_or(crate::choice::STRUGGLE_MOVE_SLOT, |i| i as u8);
+                d.lock_choice(own);
             }
             // A confused dancer's self-hit lands inside its BeforeMove
             // (data/conditions.ts confusion onBeforeMove), as Instruct's does.
