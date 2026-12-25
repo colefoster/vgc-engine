@@ -730,6 +730,9 @@ pub struct Battle {
     /// Attract for the action's closing Update.
     #[serde(skip)]
     ps_fling_update_tie: bool,
+    /// `ps-rng`: the action's closing Update already drew its tie, ahead of a Starf Berry's pick.
+    #[serde(skip)]
+    ps_action_update_drawn: bool,
     /// A called move ran, for the caller's result.
     #[serde(default)]
     called_ran: bool,
@@ -1029,7 +1032,6 @@ pub struct Battle {
     ability_restamped: bool,
     /// Magician took the item its user now holds during this move.
     #[serde(skip)]
-    magician_stole: bool,
     /// Per acting slot `[side][slot]`: the team index of the Pokémon that
     /// stood at the move's chosen location when the turn was committed (the
     /// stored location for a recharge), PS's `originalTarget`
@@ -1609,6 +1611,7 @@ impl Battle {
             called_saved3: (u16::MAX, 0),
             double_shock_hit: false,
             ps_fling_update_tie: false,
+            ps_action_update_drawn: false,
             called_ran: false,
             dancer_last: u16::MAX,
             dance_lock: [0; 4],
@@ -1679,7 +1682,6 @@ impl Battle {
             shed_tail_next_switch: false,
             ally_switch_pending: None,
             ability_restamped: false,
-            magician_stole: false,
             track_orig: [[255; 2]; 2],
             future_pending: [[None; 2]; 2],
             wish_pending: [[None; 2]; 2],
@@ -7747,6 +7749,7 @@ self.trigger_emergency_exits();
     #[cfg(feature = "ps-rng")]
     fn ps_post_action_update(&mut self) {
         let fling_tie = std::mem::take(&mut self.ps_fling_update_tie);
+        let drawn = std::mem::take(&mut self.ps_action_update_drawn);
         // runAction's faintMessages ends the battle once a side is out,
         // before the Update (sim/battle.ts:2834-2835).
         if self.p1.is_defeated() || self.p2.is_defeated() {
@@ -7754,7 +7757,7 @@ self.trigger_emergency_exits();
         }
         if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
             self.ps_attract_tie(pair);
-        } else {
+        } else if !drawn {
             self.ps_active_ties(false, "shuffle");
         }
         self.ps_update_volatile_ties();
@@ -8733,6 +8736,14 @@ self.trigger_emergency_exits();
             }
             if self.plog() {
                 self.p_unnerve_user_down();
+            }
+            // Starf Berry's pick comes after the Update's own tie draws.
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && self.starf_held() && !(self.p1.is_defeated() || self.p2.is_defeated())
+                && self.p1.any_active(crate::item::starf_due) | self.p2.any_active(crate::item::starf_due)
+            {
+                self.ps_active_ties(false, "shuffle");
+                self.ps_action_update_drawn = true;
             }
             self.update_hp_berries();
         }
@@ -20546,21 +20557,6 @@ self.trigger_emergency_exits();
         }
         self.p_set_hit_after_loop();
         self.p_tag(crate::protocol::step::AFTER_SECONDARY, ctx.tside, ctx.tslot);
-        // A spread move's steal picks among all its hit targets by Speed after
-        // the move (the AfterMoveSecondarySelf loop), not the first one KO'd.
-        if self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| !t.is_alive())
-            && !matches!(ctx.move_def.target, 5 | 6)
-            // Their recoil comes first and may faint the user (sim/battle-actions.ts hitStepMoveHitLoop).
-            && !matches!(ctx.move_id, data::move_id::STEELBEAM | data::move_id::MINDBLOWN | data::move_id::CHLOROBLAST)
-            && ctx.move_def.recoil_num == 0
-            && self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| {
-                a.is_alive() && a.item_id == u16::MAX && a.effective_ability_id() == data::ability_id::MAGICIAN
-            })
-        {
-            crate::ability::magician_steal(self, ctx.tside, ctx.tslot, ctx.move_id, ctx.actor_side, ctx.actor_slot);
-            self.magician_stole = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize).is_some_and(|a| a.item_id != u16::MAX);
-        }
-
         // Red Card, Eject Button, Pickpocket: afterMoveSecondaryEvent comes once, after all
         // the hits and the recoil, for the targets the last hit reached (scripts.ts:551, :575).
         let ti = self.after_secondary_pending.iter().position(|p| p.is_some_and(|(s, sl, ..)| (s, sl) == (ctx.tside, ctx.tslot)))
@@ -24718,8 +24714,7 @@ self.trigger_emergency_exits();
         // moved it during the hit (data/items.ts lifeorb, shellbell). Its handler
         // list is built before Magician's steal, so a stolen Life Orb or Shell
         // Bell does nothing this move (sim/battle.ts runEvent).
-        let stole = std::mem::take(&mut self.magician_stole);
-        let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).filter(|_| !stole).map_or(u16::MAX, |a| a.effective_item_id());
+        let attacker_item_id = self.side(actor_side).active_mon(actor_slot as usize).map_or(u16::MAX, |a| a.effective_item_id());
         // magician onAfterMoveSecondarySelf (data/abilities.ts): a holder left
         // without an item only now (its berry went in the closing Update) takes
         // one from the fastest target it hit.
@@ -24750,8 +24745,8 @@ self.trigger_emergency_exits();
                 if (ts, tsl) == (actor_side, actor_slot) {
                     continue;
                 }
-                crate::ability::magician_steal(self, ts, tsl, move_id, actor_side, actor_slot);
-                if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.item_id != u16::MAX) {
+                // One theft ends it, a White Herb used at once included.
+                if crate::ability::magician_steal(self, ts, tsl, move_id, actor_side, actor_slot) {
                     break;
                 }
             }

@@ -2438,7 +2438,7 @@ pub(crate) fn magician_steal(
     move_id: u16,
     attacker_side: SideRef,
     attacker_slot: u8,
-) {
+) -> bool {
     if move_id != data::move_id::FLING {
         // `source.volatiles['gem']` (data/abilities.ts magician): a holder that
         // spent its Normal Gem on this move (the volatile lasts the turn) takes
@@ -2481,9 +2481,11 @@ pub(crate) fn magician_steal(
                     let of = battle.p_current_ident(&of);
                     battle.p_item_line("-item", attacker_side, attacker_slot, item, &format!("|[from] ability: Magician|[of] {of}"));
                 }
+                return true;
             }
         }
     }
+    false
 }
 
 /// Defender ability `onDamagingHit` — runs after a damaging move has
