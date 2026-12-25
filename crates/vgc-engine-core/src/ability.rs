@@ -1867,8 +1867,11 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
     refresh_paradox_booster(battle, side, slot);
     // Booster Energy fires AFTER the natural trigger check, mirroring PS's
     // `onSwitchInPriority: -2` ordering. If Sun/E-Terrain already activated
-    // the volatile above, the item is preserved.
-    try_activate_booster_energy(battle, side, slot);
+    // the volatile above, the item is preserved. The ability's own Start alone
+    // (Neutralizing Gas ended, Skill Swap) leaves it to the item's next Update.
+    if battle.in_switch_in_start {
+        try_activate_booster_energy(battle, side, slot);
+    }
     // Commander (Tatsugiri): re-evaluate the pairing on this side whenever
     // either half enters. PS routes this through `onAnySwitchIn` /`onStart`
     // → `onUpdate`; we check the whole side so the trigger is independent of
