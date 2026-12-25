@@ -262,7 +262,9 @@ impl Battle {
         if !external {
             if self.locked_move(p).is_none() {
                 if self.deduct_pp(p, base_id, 1) == 0 && id != mv::STRUGGLE {
-                    add!(self, "|cant|{}|nopp|{}", self.nm(p), self.name(Eff::mv(id)));
+                    // Recharge comes here when Dancer took the turn that was due.
+                    let name = if id == mv::NONE { "recharge" } else { self.name(Eff::mv(id)) };
+                    add!(self, "|cant|{}|nopp|{name}", self.nm(p));
                     self.clear_active_move(true);
                     self.pm(p).move_this_turn_result = Tri::F;
                     return;

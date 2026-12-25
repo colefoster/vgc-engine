@@ -476,8 +476,12 @@ impl Battle {
     pub fn ignoring_item(&self, p: P) -> bool {
         self.ignores_item(p, false)
     }
-    /// `ignoringItem(isFling)`. Klutz stops Fling from gen 5 on, whatever the item.
+    /// `ignoringItem(isFling)`. Nothing stops a Red Orb or a Blue Orb.
     pub fn ignores_item(&self, p: P, fling: bool) -> bool {
+        self.item_stopped(p, fling) && !self.dex.items[self.p(p).item as usize].primal
+    }
+    /// Klutz stops Fling from gen 5 on, whatever the item.
+    fn item_stopped(&self, p: P, fling: bool) -> bool {
         let k = self.p(p);
         if self.gen_ >= 5 && !k.is_active {
             return true;

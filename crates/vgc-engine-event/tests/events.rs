@@ -277,3 +277,24 @@ fn linked_volatiles_go_together() {
     b.remove_volatile(t, cn::TRAPPED);
     assert!(!b.has_vol(p, cn::TRAPPER));
 }
+
+/// Showdown takes two teams in one choice, and then has Pokemon twice. This core refuses the second and plays on.
+#[test]
+fn two_teams_in_one_choice_are_refused() {
+    use vgc_engine_core::ps_stream::StreamOptions;
+    use vgc_engine_event::stream::BattleStream;
+    for bad in ["team,team", "default, team", "auto,team 21"] {
+        let mut s = BattleStream::new(StreamOptions::default());
+        s.write(">start {\"formatid\":\"gen8doublesubers\",\"seed\":\"sodium,00000000000000000000000000000001\"}").unwrap();
+        for p in ["p1", "p2"] {
+            s.write(&format!(">player {p} {{\"name\":\"{p}\",\"team\":\"Snorlax|||Immunity|BodySlam|||||||]Mew|||Synchronize|Tackle|||||||\"}}")).unwrap();
+        }
+        s.drain();
+        s.write(&format!(">p1 {bad}")).unwrap();
+        assert_eq!(s.drain(), ["sideupdate\np1\n|error|[Invalid choice] Can't choose for Team Preview: You already chose a team"], "{bad}");
+        s.write(">p2 default").unwrap();
+        assert!(s.drain().is_empty(), "{bad}: p1 has not chosen yet");
+        s.write(">p1 team 21").unwrap();
+        assert!(s.drain().concat().contains("|switch|p1a: Mew|"), "{bad}: the battle goes on");
+    }
+}
