@@ -13363,7 +13363,7 @@ impl Battle {
         //   <https://bulbapedia.bulbagarden.net/wiki/Dazzling_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Queenly_Majesty_(Ability)>
         //   <https://bulbapedia.bulbagarden.net/wiki/Armor_Tail_(Ability)>
-        if let Some(hs) = self.priority_block_holder(actor_side, &attacker, move_id, m, target) {
+        if let Some(hs) = self.priority_block_holder(actor_side, actor_slot, &attacker, move_id, m, target) {
             // TryMove comes before round's onTry (data/moves.ts round).
             self.round_on_try = false;
             // dazzling onFoeTryMove: `[still]`, then the holder's `cant`.
@@ -23221,7 +23221,7 @@ impl Battle {
     /// (`onFoeTryMove`, data/abilities.ts dazzling / queenlymajesty / armortail).
     /// runEvent('TryMove') comes before the move's own onTry
     /// (sim/battle-actions.ts useMoveInner), so the `cant` wins over a `-fail`.
-    fn priority_block_holder(&self, actor_side: SideRef, attacker: &Pokemon, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> Option<u8> {
+    fn priority_block_holder(&self, actor_side: SideRef, actor_slot: u8, attacker: &Pokemon, move_id: u16, m: &data::MoveDef, target: Option<Target>) -> Option<u8> {
         // Effective priority — the same value the order sort used.
         let eff_priority = crate::order::running_move_priority(self, attacker, move_id, m.priority as i32, m.category);
         if eff_priority <= 0 {
@@ -23234,12 +23234,15 @@ impl Battle {
         // exceptions) hits everyone; `foeSide` (11) is excluded;
         // self/ally codes target the user's own side.
         let targets_protected_side = match m.target {
-            // normal / adjacentFoe / any / randomNormal — honor an
-            // explicit slot; auto-resolved singles default to a foe.
-            0 | 4 | 10 | 13 => match target {
-                Some(t) => t.side == opp,
-                None => true,
+            // normal / adjacentFoe / any / randomNormal: the target after
+            // RedirectTarget (a foe's Follow Me takes a move aimed at the user's
+            // ally); with none left, an explicit slot, else a foe.
+            0 | 4 | 10 | 13 => match self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target) {
+                Some((s, _)) => s == opp,
+                None => target.is_none_or(|t| t.side == opp),
             },
+            // scripted: a Counter or Mirror Coat called at its caller's priority goes at a foe.
+            14 => true,
             // allAdjacent / allAdjacentFoes — spread reaching foes.
             5 | 6 => true,
             // Of the `all` moves only Perish Song / Flower Shield /
@@ -23596,7 +23599,7 @@ impl Battle {
                     Some((side, slot)) => attacking(side, slot as usize & 1),
                     None => (0..pending_kind[foe as usize].len()).any(|s| attacking(foe, s)),
                 };
-            if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
+            if !ok && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none() {
                 #[cfg(feature = "ps-rng")]
                 self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
                 self.p_try_fail(actor_side, actor_slot);
@@ -23631,7 +23634,7 @@ impl Battle {
                     || pending_kind[side as usize][k] == 1
                     && crate::order::state_priority(self, side, ts, self.queued_move_slot[side as usize][k]) > 0
             });
-            if !ok && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none() {
+            if !ok && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none() {
                 #[cfg(feature = "ps-rng")]
                 self.ps_event_ties(crate::ps_events::PsEvent::TryMove, (actor_side, actor_slot), None);
                 self.p_try_fail(actor_side, actor_slot);
@@ -23742,7 +23745,7 @@ impl Battle {
             && attacker.move_actions > 1
             // A fallen target comes first: `[notarget]` (sim/battle-actions.ts useMoveInner).
             && self.final_single_target(actor_side, actor_slot, move_id, attacker, m, target).is_some_and(|(s, sl)| self.listed_target(s, sl))
-            && self.priority_block_holder(actor_side, attacker, move_id, m, target).is_none())
+            && self.priority_block_holder(actor_side, actor_slot, attacker, move_id, m, target).is_none())
             || burn_up_fails
         {
             // useMoveInner's runEvent('TryMove') comes before onTry, after onTryMove.
