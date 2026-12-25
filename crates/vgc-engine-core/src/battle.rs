@@ -41083,6 +41083,10 @@ fn apply_move_secondary(
         // unused; threshold 100 records that, so the outcome enumerator
         // sees one branch instead of 100.
         let _ = rng.percent_1_100_t(100);
+        // addVolatile's Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
+        if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.throat_chop_turns() == 0) {
+            battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
+        }
         let mut started = false;
         if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
             // addVolatile on a mon that already has it does nothing (the
