@@ -2000,6 +2000,9 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     if battle.defer_white_herb_batch() && battle.turn() > 0 {
         return;
     }
+    if battle.ps_entry_berries_wait {
+        return;
+    }
     let mut rng = battle.lend_rng();
     on_after_damage(battle, side, slot, &mut rng);
     battle.restore_rng(rng);

@@ -562,6 +562,9 @@ pub struct Battle {
     /// The type a Future Sight or Doom Desire is landing as, plus one: 0 outside its hit.
     #[serde(skip)]
     pub(crate) landing_type: u8,
+    /// `ps-rng` only: a newcomer's Berry waits for the sort of runSwitch's own Update. Within one switch only.
+    #[serde(skip)]
+    pub(crate) ps_entry_berries_wait: bool,
     /// BeforeMove stopped the action: no AfterMove event (sim/battle-actions.ts runMove).
     #[serde(skip)]
     pub(crate) move_stopped: bool,
@@ -1734,6 +1737,7 @@ impl Battle {
             move_stopped: false,
             hit_shelled: false,
             landing_type: 0,
+            ps_entry_berries_wait: false,
             trace_later: false,
             mold_user: 0,
             dragging: false,
@@ -6555,15 +6559,12 @@ impl Battle {
     /// order drawn for a seeking Trace ([`Self::trace_updates_cold`]) and for the
     /// Attracts it ends ([`Self::attract_update_cold`]; sim/battle.ts eachEvent).
     #[cfg(feature = "ps-rng")]
-    fn ps_update_ties_for_trace(&mut self) {
+    #[track_caller]
+    fn ps_update_ties_for_trace(&mut self) -> ([(SideRef, u8); 4], usize) {
         let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
         let trace = self.p1.any_active(trace) || self.p2.any_active(trace);
         let attract = |m: &Pokemon| m.volatiles.has(crate::pokemon::VolatileKind::Attract);
         let attract = self.p1.any_active(attract) || self.p2.any_active(attract);
-        if !(trace || attract) {
-            self.ps_active_ties(false, "shuffle");
-            return;
-        }
         let mut keys = [0i64; 4];
         let mut items = [0u8; 4];
         let mut n = 0;
@@ -6585,6 +6586,7 @@ impl Battle {
         if attract {
             self.ps_attract_order = (items, n as u8);
         }
+        (items.map(|e| (if e >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, e & 0xF)), n)
     }
 
     /// `ps-rng` only: the `eachEvent('WeatherChange' / 'TerrainChange')` speed
@@ -11152,8 +11154,10 @@ impl Battle {
                 // it (its own hasn't started), Attract from the mon that left ends,
                 // and a Berry that mon's Unnerve held back is eaten.
                 #[cfg(feature = "ps-rng")]
+                let mut drawn = None;
+                #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
-                    self.ps_update_ties_for_trace();
+                    drawn = Some(self.ps_update_ties_for_trace());
                     self.trace_later = true;
                     self.ps_update_volatile_ties();
                     self.trace_later = false;
@@ -11174,6 +11178,10 @@ impl Battle {
                 }
                 self.entry_update_cures(side, actor_slot);
                 self.unnerve_unstarted = 1 << (side as u8 * 2 + actor_slot.min(1));
+                #[cfg(feature = "ps-rng")]
+                if let Some((order, k)) = drawn {
+                    self.hp_berries_in(&order[..k]);
+                }
                 self.update_hp_berries();
                 self.unnerve_unstarted = 0;
                 // The queued runSwitch speed-sorts all actives.
@@ -12934,8 +12942,10 @@ impl Battle {
             return;
         }
         #[cfg(feature = "ps-rng")]
+        let mut drawn = None;
+        #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
-            self.ps_update_ties_for_trace();
+            drawn = Some(self.ps_update_ties_for_trace());
             self.ps_update_volatile_ties();
         }
         // An entering gas already stops the others' abilities (sim/pokemon.ts ignoringAbility).
@@ -12957,6 +12967,10 @@ impl Battle {
         // An HP berry an Unnerve holder that just left held back is eaten in
         // this Update (data/items.ts sitrusberry onUpdate).
         self.unnerve_unstarted = unstarted;
+        #[cfg(feature = "ps-rng")]
+        if let Some((order, k)) = drawn {
+            self.hp_berries_in(&order[..k]);
+        }
         self.update_hp_berries();
         self.unnerve_unstarted = 0;
     }
@@ -13388,6 +13402,10 @@ impl Battle {
             if n_switched > 0 && self.rng.is_ps() {
                 self.ps_active_ties(true, "shuffle");
             }
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_entry_berries_wait = self.rng.is_ps();
+            }
             for &slot in &switched_slots[..n_switched] {
                 // The move action's Update comes before runSwitch: a Heal Block Baton
                 // Pass handed on sets off Mental Herb (sim/battle.ts runAction,
@@ -13397,9 +13415,10 @@ impl Battle {
                 crate::item::on_switch_in(self, side, slot);
             }
             #[cfg(feature = "ps-rng")]
-            if n_switched > 0 && self.rng.is_ps() {
-                self.ps_update_ties_for_trace();
+            if std::mem::take(&mut self.ps_entry_berries_wait) && n_switched > 0 {
+                let (order, k) = self.ps_update_ties_for_trace();
                 self.ps_update_volatile_ties();
+                self.hp_berries_in(&order[..k]);
             }
             if n_switched > 0 {
                 self.trace_updates(&[]);
@@ -13447,13 +13466,18 @@ impl Battle {
                     self.faint_forme_cleanup();
                 }
             }
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_entry_berries_wait = self.rng.is_ps();
+            }
             for &(side, slot) in &entered[..n_entered] {
                 crate::item::on_switch_in(self, side, slot);
             }
             #[cfg(feature = "ps-rng")]
-            if self.rng.is_ps() {
-                self.ps_active_ties(false, "shuffle");
+            if std::mem::take(&mut self.ps_entry_berries_wait) {
+                let (order, k) = self.ps_update_sort();
                 self.ps_update_volatile_ties();
+                self.hp_berries_in(&order[..k]);
             }
         }
         // PR-LC1: a self-switch (U-turn / Volt Switch / Flip Turn / Parting
