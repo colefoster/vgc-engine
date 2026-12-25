@@ -2188,6 +2188,7 @@ pub fn on_residual(battle: &mut Battle, side: SideRef, slot: u8, rng: &mut crate
                     battle.p_item_line("-enditem", side, slot, berry, "|[eat]");
                     crate::item::cud_chew_reeat(battle, side, slot, berry, rng);
                     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
+                        m.ate_berry |= crate::item::berry_has_on_eat(berry);
                         m.cud_chew_berry = u16::MAX;
                         m.cud_chew_counter = 0;
                     }
