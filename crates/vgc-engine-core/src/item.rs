@@ -1060,6 +1060,7 @@ pub(crate) fn eat_effect(
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
                 m.status = St::None;
             }
+            battle.sync_status_dot_bit(side, slot);
         }
         if berry_id == data::item_id::LUMBERRY {
             if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {

@@ -462,3 +462,16 @@ fn a_commanded_dondozo_revives_nobody() {
         assert!(!b.p1.team[2].is_alive(), "phases {phases}");
     }
 }
+
+/// The flung Pecha Berry cures its target; debug builds check status_dot at the residual.
+#[test]
+fn a_cure_from_a_flung_berry_ends_the_status_bit() {
+    let p1 = TeamBuilder::from_json(r#"[{"species":"garchomp","level":50,"item":"pechaberry","moves":["fling"]}]"#).unwrap();
+    let p2 = TeamBuilder::from_json(r#"[{"species":"snorlax","level":50,"moves":["splash"]}]"#).unwrap();
+    let mut b = Battle::new(BattleConfig { format: Format::Singles, seed: 1 }, p1, p2);
+    b.p2.team[0].status = Status::Poison;
+    b.sync_status_dot_bit(SideRef::P2, 0);
+    b.step(&[mv(0, 0, foe())], &[mv(0, 0, None)]);
+    assert_eq!(b.p2.team[0].status, Status::None);
+    assert_eq!(b.residual_index.status_dot, 0);
+}
