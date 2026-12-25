@@ -20683,6 +20683,18 @@ impl Battle {
             t.is_alive()
                 && !(m.blocked_by_protect && t.protect_stops(m))
                 && t.semi_invuln == 0
+                && !t.commanding
+                // Those an ability's TryHit took out never reach the accuracy step either.
+                && (breaks_mold || !match t.effective_ability_id() {
+                    data::ability_id::WATERABSORB | data::ability_id::DRYSKIN | data::ability_id::STORMDRAIN => move_type == 2,
+                    data::ability_id::VOLTABSORB | data::ability_id::LIGHTNINGROD | data::ability_id::MOTORDRIVE => move_type == 3,
+                    data::ability_id::FLASHFIRE | data::ability_id::WELLBAKEDBODY => move_type == 1,
+                    data::ability_id::SAPSIPPER => move_type == 4,
+                    data::ability_id::EARTHEATER => move_type == 8,
+                    data::ability_id::WINDRIDER => m.is_wind,
+                    data::ability_id::BULLETPROOF => m.is_bullet,
+                    _ => false,
+                })
                 && crate::damage::effectiveness_for_attack(attacker, move_id, move_type, t) != crate::damage::TypeEff::Immune
         })?;
         let mut pair = (attacker.clone(), defender.clone());
