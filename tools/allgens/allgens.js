@@ -396,7 +396,7 @@ const commands = {
 		}
 		const [count, from, jobs] = [+flag('count', 1000), +flag('from', 0), +flag('jobs', where === 'unraid' ? 4 : 6)];
 		const rows = rowList(argv[1]);
-		const todo = rows.flatMap(row => ledger.PARTS.map(part => ({ row, part, id: `${row}-seeds-${part}` })));
+		const todo = rows.flatMap(row => ledger.PARTS.map(part => ({ row, part, id: `${row}-seeds-${part}-${from}-${count}` })));
 		const engine = inside ? null : findEngine(flag('engine'), where);
 		if (engine && !/-seeds-/.test(path.basename(engine.dir))) throw new Error('--engine has to be a build of `seeds --build`');
 		if (!inside) for (const t of todo) fs.rmSync(batchDir(t.id), { recursive: true, force: true });
@@ -415,6 +415,10 @@ const commands = {
 			const file = path.join(batchDir(t.id), 'seeds.json');
 			if (!fs.existsSync(file)) throw new Error(`${t.id} did not come back`);
 			const r = readJson(file);
+			// The full list stays beside the ledger, by engine: the cache is emptied now and then.
+			const kept = path.join(path.dirname(ledger.file()), 'generator', path.basename(engine.dir), `${t.id}.json`);
+			fs.mkdirSync(path.dirname(kept), { recursive: true });
+			fs.copyFileSync(file, kept);
 			console.log(`${t.row} ${t.part}: the generator differs in ${r.differ.length} of ${r.games} games (${r.writes} inputs${r.untold ? `, ${r.untold} of them not comparable` : ''})${r.differ.length ? `; ${r.differ.filter(d => d.stays).length} still differ at the end, ${r.differ.filter(d => d.last).length} of them only after the last input` : ''}`);
 			for (const d of r.differ.slice(0, 20)) console.log(`  game ${d.n}: first after input ${d.write} of ${d.of}, at ${d.inputs} inputs${d.stays ? ', to the end' : ''}${d.ahead ? `, by ${Math.abs(d.ahead)} draws too ${d.ahead > 0 ? 'many' : 'few'}` : ''}, ${d.text}${d.engine ? `: ${d.engine}` : ''}`);
 		}
