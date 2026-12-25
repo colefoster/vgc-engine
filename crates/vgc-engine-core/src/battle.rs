@@ -5071,6 +5071,7 @@ self.trigger_emergency_exits();
     fn clear_move_scratch(&mut self) {
         if let Some(l) = self.protocol.log_mut() {
             l.status_loop = false;
+            l.attract_tie = None;
         }
         self.grass_before_protean = None;
         self.curse_called_at_self = false;
@@ -5386,6 +5387,36 @@ self.trigger_emergency_exits();
         }
         keys[..n].sort_unstable_by(|a, b| b.cmp(a));
         let _ = self.ps_shuffle_ties(&keys[..n], op);
+    }
+
+    /// [`Self::ps_active_ties`] for an Update that ended Attract on two mons of one
+    /// Speed: their lines come in the order drawn (sim/battle.ts eachEvent).
+    #[cfg(feature = "ps-rng")]
+    #[cold]
+    #[inline(never)]
+    fn ps_attract_tie(&mut self, pair: [u8; 2]) {
+        let mut keys = [0i64; 4];
+        let mut items = [0u8; 4];
+        let mut n = 0;
+        for side in [SideRef::P1, SideRef::P2] {
+            for slot in 0..self.format().active_count().min(2) {
+                if let Some(k) = self.ps_speed(side, slot).filter(|_| self.side(side).active_mon(slot).is_some_and(|m| m.is_alive())) {
+                    keys[n] = -k;
+                    items[n] = (side as u8) << 4 | slot as u8;
+                    n += 1;
+                }
+            }
+        }
+        crate::order::ps_speed_sort(&mut keys[..n], &mut items[..n], |a, b| self.rng.ps_random_range("shuffle", a, b));
+        let at = |x: u8| items[..n].iter().position(|&i| i == x);
+        if at(pair[1]) < at(pair[0]) {
+            if let Some(l) = self.protocol.log_mut() {
+                let k = l.lines.len();
+                if k >= 2 && l.lines[k - 2..].iter().all(|s| s.ends_with("|Attract|[silent]")) {
+                    l.lines.swap(k - 2, k - 1);
+                }
+            }
+        }
     }
 
     /// [`Self::ps_active_ties`] for an Update a seeking Trace may act in: it keeps
@@ -7597,7 +7628,11 @@ self.trigger_emergency_exits();
         if self.p1.is_defeated() || self.p2.is_defeated() {
             return;
         }
-        self.ps_active_ties(false, "shuffle");
+        if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
+            self.ps_attract_tie(pair);
+        } else {
+            self.ps_active_ties(false, "shuffle");
+        }
         self.ps_update_volatile_ties();
         // A Fling that did not hit: its volatile's onUpdate waits for this Update.
         if fling_tie && self.rng.is_ps() {
@@ -30256,6 +30291,8 @@ self.trigger_emergency_exits();
     #[inline(never)]
     fn attract_update_cold(&mut self, down_is_gone: bool) {
         let (order, k) = self.update_event_order();
+        #[cfg(feature = "ps-rng")]
+        let mut last: Option<(i64, u8)> = None;
         for &(side, slot) in &order[..k] {
             let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
             let src_down = down_is_gone
@@ -30268,6 +30305,15 @@ self.trigger_emergency_exits();
             }
             self.ps_note_update_gone(side, slot);
             pmon!(self, "-end", side, slot, "|Attract|[silent]");
+            #[cfg(feature = "ps-rng")]
+            if self.plog() && self.rng.is_ps() {
+                let (spe, id) = (self.ps_speed(side, slot as usize).unwrap_or(0), (side as u8) << 4 | slot);
+                let tied = last.filter(|l| l.0 == spe).map(|l| [l.1, id]);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.attract_tie = tied;
+                }
+                last = Some((spe, id));
+            }
         }
     }
 
