@@ -11382,6 +11382,20 @@ self.trigger_emergency_exits();
                 asked_again |= self.plog() || (0..n_deferred).any(|i| !consumed[i] && deferred[i].0 == h);
             }
             let held = held.filter(|_| asked_again);
+            // runPursuitActivation's Update runs for both before the request, and so before
+            // the switch actions sort (sim/battle.ts runAction).
+            #[cfg(feature = "ps-rng")]
+            let pursued = pair && self.rng.is_ps() && !both_sides;
+            #[cfg(feature = "ps-rng")]
+            if pursued {
+                for s in 0..2 {
+                    if self.side(side).active_mon(s).is_some_and(|m| {
+                        m.is_alive() && !m.pending_switch_revives() && !m.pending_switch_copies() && !m.pending_switch_sheds_tail()
+                    }) {
+                        self.ps_active_ties(false, "shuffle");
+                    }
+                }
+            }
             let second_first = pair && {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() && !ps_committed {
@@ -11436,7 +11450,7 @@ self.trigger_emergency_exits();
                 #[cfg(feature = "ps-rng")]
                 // Baton Pass and Shed Tail set skipPursuit (data/moves.ts:1110, :16186),
                 // a called one (Copycat) included.
-                if self.rng.is_ps() && !revives && !both_sides && !copies && !sheds_tail
+                if self.rng.is_ps() && !pursued && !revives && !both_sides && !copies && !sheds_tail
                     && self.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive())
                 {
                     self.ps_active_ties(false, "shuffle");
