@@ -13327,7 +13327,10 @@ self.trigger_emergency_exits();
         // wideguard, quickguard, craftyshield, matblock onTry: `!!this.queue.willAct()`.
         let nobody_left = !will_act
             && matches!(move_id, data::move_id::WIDEGUARD | data::move_id::QUICKGUARD | data::move_id::CRAFTYSHIELD | data::move_id::MATBLOCK);
-        if !is_stall_prepare_hit_move(move_id) && !ally_down && !foes_down && !nobody_left {
+        if self.side(actor_side).active_mon(actor_slot as usize)
+            .is_some_and(|a| matches!(a.effective_ability_id(), data::ability_id::PROTEAN | data::ability_id::LIBERO))
+            && !is_stall_prepare_hit_move(move_id) && !ally_down && !foes_down && !nobody_left
+        {
             let grass = {
                 let (types, n) = attacker.effective_types();
                 types[..n as usize].contains(&4)
