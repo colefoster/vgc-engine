@@ -416,11 +416,7 @@ pub(crate) fn quick_fractional_source(battle: &Battle, side: SideRef, actor_slot
 pub(crate) fn fractional_key(battle: &Battle, side: SideRef, actor_slot: u8, mid: u16, quick: bool) -> i8 {
     let Some(m) = battle.side(side).active_mon(actor_slot as usize) else { return 0 };
     // The 'recharge' pseudo-move has no category (sim/pokemon.ts getLockedMove).
-    // In a step the ability counts as it was when the choices committed.
-    let mycelium = match battle.quick_frac {
-        Some(_) => battle.mycelium_slow & (1 << (side as u8 * 2 + actor_slot.min(1))) != 0,
-        None => m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT,
-    };
+    let mycelium = m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT;
     if mycelium && !m.must_recharge && (mid == u16::MAX || data::MOVES[mid as usize].category == 2) {
         return 1;
     }
@@ -437,9 +433,7 @@ pub(crate) fn fractional_key(battle: &Battle, side: SideRef, actor_slot: u8, mid
         -1
     } else if item == data::item_id::LAGGINGTAIL
         || item == data::item_id::FULLINCENSE
-        || (m.effective_ability_id() == data::ability_id::STALL
-            && !battle.mega_late_stall[side as usize][(actor_slot as usize).min(1)])
-        || battle.mega_keeps_stall[side as usize][(actor_slot as usize).min(1)]
+        || m.effective_ability_id() == data::ability_id::STALL
     {
         1
     } else {
@@ -535,12 +529,14 @@ fn schedule_move(
             //   randomChance(1, 5)`, where `priority` is the event's relay
             //   (0, or Quick Draw's 0.1), not the move's priority
             //   (sim/battle-queue.ts:249).
-            // Inside a step the rolls were made as the choices committed.
-            let quick = match battle.quick_frac {
-                Some(q) => q[side as usize][(actor_slot as usize).min(1)],
-                None => quick_fractional_roll(battle, side, actor_slot, mid, rng),
+            // Inside a step all of it was fixed as the choices committed.
+            let frac = match battle.commit_frac {
+                Some(f) => f[side as usize][(actor_slot as usize).min(1)],
+                None => {
+                    let quick = quick_fractional_roll(battle, side, actor_slot, mid, rng);
+                    fractional_key(battle, side, actor_slot, mid, quick)
+                }
             };
-            let frac = fractional_key(battle, side, actor_slot, mid, quick);
             (pri_after_item, frac, effective_speed(m, tailwind, battle.effective_weather(), battle.terrain) as i64)
         }
         None => (0, 0, 0),

@@ -524,11 +524,6 @@ pub struct Battle {
     /// Innards Out damage by target slot, held until a spread drain has healed its user.
     #[serde(skip)]
     innards_late: [u16; 4],
-    /// Slots (`1 << side * 2 + slot`) whose Mycelium Might gave this turn's action its
-    /// -0.1: fractionalPriority is fixed as the choices commit (sim/battle-queue.ts resolveAction).
-    /// Serialized: a mid-turn switch request comes before the actions it still orders.
-    #[serde(default)]
-    pub(crate) mycelium_slow: u8,
     /// The move's user still stood at the hit loop's resolveFaints ([`Battle::note_user_up`]).
     #[serde(skip)]
     pub(crate) user_up_after_loop: bool,
@@ -949,12 +944,13 @@ pub struct Battle {
     /// every turn's queue.
     #[serde(default)]
     pub(crate) turn_keys: crate::order::TurnKeys,
-    /// This turn's Quick Draw / Quick Claw outcomes per active slot, rolled
-    /// as the choices commit (PS resolveAction, sim/battle-queue.ts:249) and
-    /// read when the queue is built. `None` outside a step, where
-    /// `order::action_order` rolls them itself.
-    #[serde(skip)]
-    pub(crate) quick_frac: Option<[[bool; 2]; 2]>,
+    /// This turn's fractionalPriority per active slot ([`crate::order::fractional_key`]),
+    /// fixed as the choices commit (sim/battle-queue.ts resolveAction): an Unnerve or
+    /// Neutralizing Gas that leaves in the turn's switches changes nothing. `None`
+    /// outside a step, where `order::action_order` works it out itself. Serialized: a
+    /// mid-turn switch request comes before the actions it still orders.
+    #[serde(default)]
+    pub(crate) commit_frac: Option<[[i8; 2]; 2]>,
     /// Targets of the current move's afterMoveSecondaryEvent: (side, slot, last hit was a
     /// Substitute's, its damage, its hit index).
     #[serde(skip)]
@@ -969,13 +965,6 @@ pub struct Battle {
     /// (move.hasBounced, data/abilities.ts:2441).
     #[serde(skip)]
     pub(crate) status_bounced: bool,
-    /// A Stall holder that Mega Evolves this turn: FractionalPriority ran in
-    /// resolveAction, before the megaEvo action (sim/battle-queue.ts:249), and sticks.
-    #[serde(default)]
-    pub(crate) mega_keeps_stall: [[bool; 2]; 2],
-    /// The other way round: a Stall it gains by Mega Evolution (Trace) comes too late.
-    #[serde(default)]
-    pub(crate) mega_late_stall: [[bool; 2]; 2],
     /// Move slot each active queued this turn (`[side][slot]`, 255 = no
     /// move). With `pending_kind` it answers PS `queue.willMove(target)`
     /// for Upper Hand's priority check.
@@ -1579,7 +1568,6 @@ impl Battle {
             move_sheer_force: false,
             user_exit_set: 0,
             self_drops_done: false,
-            mycelium_slow: 0,
             yawn_from_foe: false,
             ally_targets: false,
             defer_white_herb: false,
@@ -1674,13 +1662,11 @@ impl Battle {
             status_quick_guarded: false,
             status_from_secondary_hook: false,
             turn_keys: crate::order::TurnKeys::default(),
-            quick_frac: None,
+            commit_frac: None,
             after_secondary_pending: [None; 3],
             boost_changes: 0,
             wonder_room_ran: false,
             status_bounced: false,
-            mega_keeps_stall: [[false; 2]; 2],
-            mega_late_stall: [[false; 2]; 2],
             queued_move_slot: [[255; 2]; 2],
             curse_self_queued: [[false; 2]; 2],
             pursuit_intercepting: false,
@@ -5220,7 +5206,7 @@ self.trigger_emergency_exits();
                 self.boost_changes = 0;
                 self.zero_hit_this_move = false;
                 self.multihit_now = false;
-                self.mycelium_slow = 0;
+                self.commit_frac = None;
                 self.hazards_pending = 0;
                 self.item_fresh = 0;
                 // The next turn's resolveAction draws come before it is set again.
@@ -5233,8 +5219,6 @@ self.trigger_emergency_exits();
                 {
                     self.ps_drawn_aim = [[255; 2]; 2];
                 }
-                self.mega_keeps_stall = [[false; 2]; 2];
-                self.mega_late_stall = [[false; 2]; 2];
                 // Unserialized step-local records of the last sorts.
                 self.ps_weather_change_order = ([0; 4], 0);
                 self.ps_set_status_order = ([0; 6], 0);
@@ -7409,31 +7393,8 @@ self.trigger_emergency_exits();
                             push((5, 0, 0, -spe), 0);
                         }
                         let pri = crate::order::state_priority(self, side, slot as u8, move_slot) as i64;
-                        let status = m
-                            .moves
-                            .get(move_slot as usize)
-                            .is_some_and(|&id| id != u16::MAX && self.moves()[id as usize].category == 2);
-                        // Fractional priority (data/items.ts custapberry,
-                        // laggingtail, fullincense; data/abilities.ts
-                        // myceliummight), in tenths.
-                        let quick = self.quick_frac.is_some_and(|q| q[side as usize][slot.min(1)]);
-                        let item = m.effective_item_id();
-                        let frac = if quick
-                            || (item == data::item_id::CUSTAPBERRY
-                                && crate::item::in_a_pinch(m)
-                                && crate::item::can_eat_berry(self, side, item))
-                        {
-                            1
-                        } else if item == data::item_id::LAGGINGTAIL
-                            || item == data::item_id::FULLINCENSE
-                            || m.effective_ability_id() == data::ability_id::STALL
-                            || (status && !m.must_recharge && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
-                        {
-                            -1
-                        } else {
-                            0
-                        };
-                        push((200, -pri, -frac, -spe), 1);
+                        let frac = self.commit_frac.map_or(0, |f| f[side as usize][slot.min(1)]) as i64;
+                        push((200, -pri, frac, -spe), 1);
                     }
                     Choice::Pass { .. } => {}
                 }
@@ -7727,28 +7688,8 @@ self.trigger_emergency_exits();
                             _ => {}
                         }
                         let pri = crate::order::state_priority(self, side, slot as u8, move_slot) as i64;
-                        let status = m
-                            .moves
-                            .get(move_slot as usize)
-                            .is_some_and(|&id| id != u16::MAX && self.moves()[id as usize].category == 2);
-                        let quick = self.quick_frac.is_some_and(|q| q[side as usize][slot.min(1)]);
-                        let item = m.effective_item_id();
-                        let frac = if quick
-                            || (item == data::item_id::CUSTAPBERRY
-                                && crate::item::in_a_pinch(m)
-                                && crate::item::can_eat_berry(self, side, item))
-                        {
-                            1
-                        } else if item == data::item_id::LAGGINGTAIL
-                            || item == data::item_id::FULLINCENSE
-                            || m.effective_ability_id() == data::ability_id::STALL
-                            || (status && !m.must_recharge && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
-                        {
-                            -1
-                        } else {
-                            0
-                        };
-                        push((200, -pri, -frac, -spe), 1);
+                        let frac = self.commit_frac.map_or(0, |f| f[side as usize][slot.min(1)]) as i64;
+                        push((200, -pri, frac, -spe), 1);
                     }
                     Choice::Pass { .. } => {}
                 }
@@ -8192,7 +8133,7 @@ self.trigger_emergency_exits();
         let ps = self.rng.is_ps();
         #[cfg(not(feature = "ps-rng"))]
         let ps = false;
-        self.quick_frac = Some([[false; 2]; 2]);
+        self.commit_frac = Some([[0; 2]; 2]);
         self.dance_lock = [0; 4];
         (self.down_key, self.down_epoch, self.acting) = ([0; 4], 1, 0);
         self.recharge_queued = 0;
@@ -8205,14 +8146,6 @@ self.trigger_emergency_exits();
             }
         }
         self.grass_before_protean = None;
-        self.mycelium_slow = 0;
-        for side in [SideRef::P1, SideRef::P2] {
-            for slot in 0..self.format().active_count() as u8 {
-                if self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT) {
-                    self.mycelium_slow |= 1 << (side as u8 * 2 + slot.min(1));
-                }
-            }
-        }
         self.last_success_move = u16::MAX;
         if self.retaliate_possible != Some(false) {
             self.note_fainted_last_turn();
@@ -8398,17 +8331,6 @@ self.trigger_emergency_exits();
         //     a mon that Mega-Evolves into higher Speed moves accordingly.
         //     `apply_megas` is a no-op for sides with no `MegaEvolve` choice.
         let any_mega = megas.1 > 0;
-        self.mega_keeps_stall = [[false; 2]; 2];
-        self.mega_late_stall = [[false; 2]; 2];
-        for &(side, slot) in &megas.0[..megas.1] {
-            if gone[side as usize][(slot as usize).min(1)] {
-                continue;
-            }
-            let stall = self.side(side).active_mon(slot as usize)
-                .is_some_and(|m| m.effective_ability_id() == data::ability_id::STALL);
-            self.mega_keeps_stall[side as usize][(slot as usize).min(1)] = stall;
-            self.mega_late_stall[side as usize][(slot as usize).min(1)] = !stall;
-        }
         self.apply_megas(megas);
         // The megaEvo action's runAction ends with eachEvent('Update')
         // (sim/battle.ts:2861): a berry already in range is eaten now.
@@ -8564,7 +8486,7 @@ self.trigger_emergency_exits();
         #[allow(unused_mut)]
         let mut order = crate::order::action_order_keyed(self, p1_choices, p2_choices, &mut rng, &mut keys);
         self.turn_keys = keys;
-        self.quick_frac = None;
+        self.commit_frac = None;
         // PS's re-sort before the first move (after beforeTurn, switches
         // and Mega Evolution) sorts the queue commitChoices left.
         #[cfg(feature = "ps-rng")]
@@ -25284,7 +25206,7 @@ self.trigger_emergency_exits();
 
     /// PS resolveAction's `runEvent('FractionalPriority')` for one committed
     /// choice (sim/battle-queue.ts:249): the Quick Draw / Quick Claw rolls,
-    /// recorded in `quick_frac` for the queue build.
+    /// and the items and abilities that act last, recorded in `commit_frac` for the queue build.
     fn roll_quick_fractional(&mut self, side: SideRef, c: Choice) {
         let c = self.locked_move_choice(side, c);
         let (Choice::Move { actor_slot, move_slot, .. }
@@ -25336,8 +25258,9 @@ self.trigger_emergency_exits();
                 l.move_before_turn_start(from);
             }
         }
-        if let Some(q) = self.quick_frac.as_mut() {
-            q[side as usize][actor_slot as usize] = fired;
+        let frac = crate::order::fractional_key(self, side, actor_slot, move_id, fired);
+        if let Some(q) = self.commit_frac.as_mut() {
+            q[side as usize][actor_slot as usize] = frac;
         }
     }
 
@@ -27156,10 +27079,11 @@ self.trigger_emergency_exits();
         let quick = quick
             || (self.side(ts).active_mon(tslot as usize).is_some_and(|m| m.item_id == data::item_id::CUSTAPBERRY)
                 && crate::item::eat_custap(self, ts, tslot, mid));
-        if let Some(q) = self.quick_frac.as_mut() {
-            q[si][sl] = quick;
+        let frac = crate::order::fractional_key(self, ts, tslot, mid, quick);
+        if let Some(q) = self.commit_frac.as_mut() {
+            q[si][sl] = frac;
         }
-        self.turn_keys.frac[si][sl] = crate::order::fractional_key(self, ts, tslot, mid, quick);
+        self.turn_keys.frac[si][sl] = frac;
         self.recharge_queued &= !(1 << (ts as u8 * 2 + tslot.min(1)));
         #[cfg(feature = "ps-rng")]
         if self.side(ts).active_mon(tslot as usize).is_some_and(|m| m.must_recharge) {
