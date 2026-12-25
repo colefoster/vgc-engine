@@ -89,7 +89,22 @@ gen9doubles and champdou played longer batches:
 | champdou-dev-uniform-24400 | `76874820` | 5 of 10,000 |
 | champdou-dev-mechanics-24400 | `76874820` | 7 of 10,000 |
 | gen9doubles-dev-uniform-130400 | `3d5d8d7f` | 1 of 20,000 |
+| gen9doubles-dev-uniform-150400 | `661e9bbd` | 9 of 20,000 |
+| gen9doubles-dev-mechanics-40400 | `661e9bbd` | 6 of 10,000 |
+| champdou-dev-uniform-39400 | `661e9bbd` | 2 of 10,000 |
+| champdou-dev-mechanics-39400 | `661e9bbd` | 3 of 10,000 |
+| champdou-dev-uniform-49400 | `531da8f5` | 2 of 10,000 |
+| champdou-dev-mechanics-49400 | `531da8f5` | 1 of 10,000 |
+| gen9doubles-dev-uniform-170400 | `531da8f5` | 13 of 40,000 |
+| gen9doubles-dev-mechanics-50400 | `531da8f5` | 4 of 20,000 |
 
 No crash, refusal or timeout in any of them. The two gen9doubles batches from 90400 and 110400, and champdou's from 24400,
 were first reported as `7b675b67`; the engine's build had failed and the tool fell back to `76874820`, so the scores are
 that engine's.
+
+`661e9bbd` was a candidate: its gen9doubles batches were over their limits of 6 and 3. All 20 games it got wrong differ on
+`3d5d8d7f` and `7b675b67` too, so none of them is a regression. The same 20,000 probe games of gen9doubles (`probe`
+seeds, no score) then went to `3d5d8d7f` and `af523c7a`: 8 and 7 differ, the 7 being among the 8.
+
+`531da8f5` was the next candidate. gen9doubles uniform was over its limit of 10 (mechanics' was 5, champdou's 3 a part), so
+it wasn't frozen either.

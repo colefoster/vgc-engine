@@ -1723,9 +1723,11 @@ pub(crate) fn calculate_damage_with_bp(
     // uses the Gem (onSourceTryPrimaryHit) and the gem condition's
     // onBasePower (priority 14, data/conditions.ts:463) is ×5325/4096. The
     // caller consumes it.
-    if move_type == 0
-        && attacker.effective_item_id() == data::item_id::NORMALGEM
-        && attacker.effective_ability_id() != data::ability_id::KLUTZ
+    // The condition lasts the turn: a Future Sight that lands has it too.
+    if attacker.gem_lit
+        || move_type == 0
+            && attacker.effective_item_id() == data::item_id::NORMALGEM
+            && attacker.effective_ability_id() != data::ability_id::KLUTZ
     {
         bp_mod = chain_modify(bp_mod, 5325, 4096);
     }
@@ -2535,6 +2537,8 @@ pub(crate) fn calculate_damage_with_bp(
         (data::ability_id::DRAGONSMAW, 14) | (data::ability_id::ROCKYPAYLOAD, 12) | (data::ability_id::STEELWORKER, 16) => {
             a_chain = chain_modify(a_chain, 3, 2)
         }
+        // waterbubble onModifyAtk / onModifySpA, on the type ModifyType gave the move (Tera Blast).
+        (data::ability_id::WATERBUBBLE, 2) => a_chain = chain_modify(a_chain, 2, 1),
         _ => {}
     }
 

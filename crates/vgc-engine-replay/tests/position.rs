@@ -266,6 +266,9 @@ fn digest(opts: impl Fn(u32) -> ReconOptions) -> String {
                             ("hit_by", serde_json::json!(0)),
                             ("recharge_after", serde_json::json!(0)),
                             ("foe_boosts_herb", serde_json::json!(false)),
+                            ("gem_lit", serde_json::json!(false)),
+                            ("gluttony_off", serde_json::json!(false)),
+                            ("show_cure", serde_json::json!(0)),
                         ] {
                             if m.get(key) == Some(&rest) {
                                 m.remove(key);

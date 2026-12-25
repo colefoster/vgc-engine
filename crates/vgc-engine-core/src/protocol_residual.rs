@@ -709,7 +709,7 @@ impl Battle {
                     j += 1;
                 }
             }
-            self.p_faint_print(false);
+            self.p_faint_print(false, true);
             // faintMessages' checkWin: the battle ends here, and nothing a
             // later handler did prints.
             let last = self.protocol.log().and_then(|l| l.last_faint).map(|s| if s == 0 { SideRef::P1 } else { SideRef::P2 });

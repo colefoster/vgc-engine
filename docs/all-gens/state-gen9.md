@@ -2,14 +2,16 @@
 
 Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
-- **Candidate**: engine code `661e9bbd`. It holds allgens/boosts `91bce021`, allgens/speed `284b85f7` and main `90cc1a11`.
+- **Candidate**: none. `531da8f5` failed gen9doubles uniform: 13 of 40,000, limit 10. The next one comes from `allgens/gen9-next`, which holds the fixes for those games and for the probe games of gen9doubles played on `84911699`.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
 ## For the merge note
 
 - These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle).
-- Saves have new keys, `hit_by`, `wish_swapped` and `recharge_after` among them. JSON saves from before load; bincode saves don't carry over.
+- Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after`, `chain_ignores`, `gem_lit`, `gluttony_off` and `show_cure` among them. JSON saves from before load; bincode saves don't carry over.
+- `af523c7a` also changed the re-sort after Revival Blessing, through the renamed `asl`; its message doesn't say so.
+- `step()` without a log no longer allocates (`step_allocations` in vgc-engine-golden).
 - An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
 
 ## Known differences, for the next version
@@ -19,16 +21,22 @@ From the reviews:
 - Emergency Exit at recoil with Eject Button and Pickpocket; Pastel Veil's cure on switching in.
 - A suppressed Opportunist loses the boosts it had collected; its copy skips TryBoost under its own Mist.
 - Clear Amulet against a Coaching, Decorate or Howl that Contrary turns into a drop.
-- Teraform Zero and the AfterTera sort; White Herb as Neutralizing Gas leaves; Mirror Herb after a crash faint.
+- Teraform Zero and the AfterTera sort; Mirror Herb after a crash faint.
 - Magic Guard returning as the gas ends; two mons down in one tick under gas; the order of speed-tied restarts after a Future Sight KO.
 - White Herb between a turn's switches; choices refused later in a game that already went wrong.
 - Stale names left in comments: `battle.rs` near `white_herb_move_defer`, `item.rs` near the White Herb.
+
+- Two tied Figy or Starf holders in a spread move's hit loop or in sand's Update; tied Unnerve holders after gas.
+- Prankster powder into a Dark type; Commander and Quark Drive together.
+
+- From the review of b04e2946: a second gas holder fainting in the same batch prints an extra `-end`; a flung Berry's
+  flipped boost against Clear Amulet with Contrary; Parental Bond's KO on the first hit has no `-hitcount|1` (not Champions);
+  a primal weather's `-weather|none` after all the faints; the Figy line before Attract's end when a residual Red Card drags.
 
 From games:
 
 - Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
-- Round or a Pledge called by one that ignores abilities should ignore them too.
 - A Mimikyu its own confusion hit just downed is still the next move's target until that move's faint line.
 - A Pickup holder at 0 HP after Perish Song.
 - Milk Drink beside a swallowed Tatsugiri; a second dancer after a win; a Dancer's target after Armor Tail.

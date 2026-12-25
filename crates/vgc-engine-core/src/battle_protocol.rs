@@ -10,6 +10,9 @@ use crate::ps_request::RequestKind;
 pub(crate) const BOOST_NAMES: [&str; 7] = ["atk", "def", "spa", "spd", "spe", "accuracy", "evasion"];
 use crate::side::SideRef;
 
+/// The source slot of a delayed move whose user has left the field.
+pub(crate) const OFF_FIELD: u8 = 255;
+
 /// `p1a` / `p2b` slot letters (PS `getSlot`, sim/pokemon.ts:520).
 pub(crate) fn slot_tag(side: SideRef, slot: u8) -> [u8; 3] {
     [b'p', b'1' + side as u8, b'a' + slot]
@@ -219,7 +222,7 @@ impl Battle {
     pub(crate) fn p_ident(&self, side: SideRef, slot: u8) -> String {
         // The user of a Future Sight that is off the field: `p2: Malamar`, without a slot
         // (sim/pokemon.ts toString).
-        if slot == 255 {
+        if slot == OFF_FIELD {
             return self.p_ident_idx(side, self.protocol.log().map_or(0, |l| l.future_src));
         }
         let idx = self.side(side).active.get(slot as usize).copied().unwrap_or(255);
@@ -248,7 +251,12 @@ impl Battle {
         let n = self.side(foe).team.len().min(8);
         // The faint whose Faint event this is counts, though a residual one's line comes later.
         let of = self.protocol.log().and_then(|l| l.faint_event_of);
+        // Perish Song's faints print only after `|upkeep|`: count the ones whose event is still to come.
+        if of.is_some() && self.faints_to_come >> (foe as u8 * 2) & 3 == 0 && self.side(foe).is_defeated() {
+            return true;
+        }
         (0..n as u8).all(|i| self.p_faint_logged(foe, i) || of == Some((foe as u8, i))) && !self.p_faint_event_before_last(foe)
+            && self.faints_to_come >> (foe as u8 * 2) & 3 == 0
     }
 
     /// The Faint event running now belongs to a faint of `foe`'s printed before its
@@ -590,6 +598,7 @@ impl Battle {
     pub(crate) fn note_hurt(&mut self, side: SideRef, slot: u8) {
         if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
             m.hurt_this_turn = m.current_hp > 0;
+            m.gluttony_off = false;
             if m.current_hp == 0 {
                 self.note_down_as(side, slot, None);
             }
@@ -844,7 +853,7 @@ impl Battle {
                 self.p_queue_faint_if_down(side, slot);
             }
         }
-        self.p_faint_print(check_win);
+        self.p_faint_print(check_win, check_win);
     }
 
     /// The mon waits behind the one faintMessages is printing now.
@@ -854,8 +863,8 @@ impl Battle {
     }
 
     /// Print the queued `|faint|` lines in queue-key order, then (with
-    /// `check_win`) the win check.
-    pub(crate) fn p_faint_print(&mut self, check_win: bool) {
+    /// `check_win`) the win check. `win_next`: that check comes now, here or in the caller.
+    pub(crate) fn p_faint_print(&mut self, check_win: bool, win_next: bool) {
         let queue = match self.protocol.log_mut() {
             Some(l) => {
                 let keys = std::mem::take(&mut l.faint_keys);
@@ -917,8 +926,9 @@ impl Battle {
                         l.faint_rest.clear();
                     }
                     // So does Cloud Nine and Air Lock's: the weather is back
-                    // (data/abilities.ts airlock onEnd).
-                    if self.side(side).active_mon(slot).is_some_and(|m| {
+                    // (data/abilities.ts airlock onEnd). With no win yet (the user still up at its loop's end)
+                    // the real End follows and prints it (`suppressor_down_at_loop_end`).
+                    if win_next && self.side(side).active_mon(slot).is_some_and(|m| {
                         matches!(m.effective_ability_id(), data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK)
                     }) {
                         self.sync_weather_terrain_cache();

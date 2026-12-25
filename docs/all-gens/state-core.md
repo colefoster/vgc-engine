@@ -93,28 +93,15 @@ Known differences, not fixed:
 
 `tools/event-core/fuzz-choices.cjs` puts bad choices between those of recorded games and compares every answer.
 
-## Boost reactions: 14 games that still differ, written 2026-12-25
+## Boost reactions: one game still differs, written 2026-12-25
 
-For the next engine version. Found in random games weighted towards abilities, items and moves that answer a stat change, not in
-uniform games. Each was played again on `a7344312` (the Gen 9 branch `897dd042` with `allgens/noalloc`) and still differs; the first
-difference is given. Inputs: `docs/all-gens/boost-open-games.jsonl`.
+Found in random games weighted towards abilities, items and moves that answer a stat change, not in uniform games. 13 of the 14 games
+are fixed on `allgens/gen9-mine-b`, with the reviewer's five boost points; each fix's game is in `tools/protocol/ps-suite/recent.jsonl`
+(`mb_*`). Left, in `docs/all-gens/boost-open-games.jsonl`:
 
-| Game | First difference |
-|---|---|
-| 11000055 | A Steel Beam into Protect: Opportunist copies the Berry's rise at once; Showdown runs the next move first. |
-| 11000397 | Opportunist lists its two rises in the wrong order: Lightning Rod's Sp. Atk came before Defiant's Attack. |
-| 11600992 | The same with Spicy Extract into Competitive: Sp. Atk comes before Attack. |
-| 11000530 | At the end of the turn, a Mirror Herb and a partner's Opportunist answer the same rise in the wrong order. |
-| 11100432 | Berserk does not answer a hit that Endure stopped at 1 HP. |
-| 11200539 | Spin Out into Gooey at -6 Speed: the user's own drop is written after Gooey's, and Gooey's `-unboost` of 0 is missing. |
-| 5400933 | Superpower's user has Defiant and hits Gooey: `Defiant` and its rise are missing, a `-boost` of 0 stands there. |
-| 8700065 | The same, with Life Orb. |
-| 5100040 | Anger Shell's holder hits itself in confusion: its Berry waits for a later hit in Showdown, and is eaten at once here. |
-| 5100457 | An Eject Pack just handed over by Symbiosis does not answer the drops of its new holder's Anger Shell. |
-| 5200931 | Symbiosis hands a Berry to a partner that has just eaten its own; here the giver eats it. |
-| 8400032 | Flower Veil blocks the drops that Mirror Herb copies from a Contrary mon. |
-| 8000918 | Tera Blast does less damage here (272 for 264 HP left). Cause not known. |
-| 8600579 | The confusion roll after a partner's Brave Bird comes out otherwise: Showdown's mon hits itself, here it moves. Cause not known. |
+- 5100040: Anger Shell's holder hits itself in confusion. Showdown's `checkedAngerShell` stays false until the next
+  AfterMoveSecondary, so its Berry waits for a later hit; here it is eaten at once. It needs a flag on the Pokemon that is saved and
+  hashed. Berserk is written the same way.
 
 Also open:
 

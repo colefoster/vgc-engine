@@ -259,6 +259,14 @@ pub fn type_resist_berry_fires(
         {
             return false;
         }
+        // Tera Shell makes the hit resisted (data/abilities.ts terashell onEffectiveness).
+        if !breaks_mold
+            && defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && (defender.current_hp >= defender.stats.hp || battle.hit_shelled)
+        {
+            return false;
+        }
         use crate::damage::TypeEff;
         let mut eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
         // A Normal or Fighting hit that lands on a Ghost went past the immunity
@@ -509,10 +517,22 @@ pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
     !in_mask(&UPDATE_ABILITIES, m.effective_ability_id())
 }
 
-/// A Starf Berry the next Update may eat, by its holder's HP alone.
+/// The Berries whose onEat may draw: Starf's pick, and the confusion of a disliked flavor
+/// (data/items.ts starfberry, figyberry).
 #[cfg(feature = "ps-rng")]
-pub(crate) fn starf_due(m: &crate::pokemon::Pokemon) -> bool {
-    m.item_id == data::item_id::STARFBERRY && m.is_alive() && in_a_pinch(m)
+pub(crate) const DRAWING_BERRIES: [u64; 16] = id_mask([
+    data::item_id::STARFBERRY,
+    data::item_id::FIGYBERRY,
+    data::item_id::WIKIBERRY,
+    data::item_id::MAGOBERRY,
+    data::item_id::AGUAVBERRY,
+    data::item_id::IAPAPABERRY,
+]);
+
+/// One the next Update may eat, by its holder's HP alone.
+#[cfg(feature = "ps-rng")]
+pub(crate) fn drawing_berry_due(m: &crate::pokemon::Pokemon) -> bool {
+    in_mask(&DRAWING_BERRIES, m.item_id) && m.is_alive() && in_a_pinch(m)
 }
 
 /// An HP berry its holder would eat at the next Update, by its HP alone.
@@ -531,7 +551,7 @@ fn ripened(battle: &Battle, side: SideRef, slot: u8) -> i8 {
 /// eater whose nature lowers the stat of the flavor (data/items.ts figyberry et al.).
 /// <https://bulbapedia.bulbagarden.net/wiki/Figy_Berry>.
 #[inline(never)]
-fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
+fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, of: Option<(SideRef, u8)>) {
     use crate::pokemon::Stat;
     let stat = match berry_id {
         data::item_id::FIGYBERRY => Stat::Atk,
@@ -543,7 +563,7 @@ fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
     if battle.side(side).active_mon(slot as usize)
         .is_some_and(|m| m.is_alive() && crate::pokemon::nature_by_id(m.nature_id).minus == Some(stat))
     {
-        battle.confuse_from_berry(side, slot);
+        battle.confuse_from_berry(side, slot, of);
     }
 }
 
@@ -668,7 +688,7 @@ fn hp_berries_on_update(
     let gluttony = battle
         .side(side)
         .active_mon(slot as usize)
-        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY)
+        .is_some_and(|m| m.effective_ability_id() == data::ability_id::GLUTTONY && !m.gluttony_off)
         // Its own Start sets it off (data/abilities.ts gluttony).
         && battle.unnerve_unstarted & (1 << (side as u8 * 2 + slot.min(1))) == 0;
     let quarter = if gluttony { current * 2 <= max } else { current * 4 <= max };
@@ -760,7 +780,7 @@ fn hp_berries_on_update(
         }
         battle.p_berry_heal(side, slot, item_id, current);
         std::mem::swap(&mut battle.rng, rng);
-        disliked_berry(battle, side, slot, item_id);
+        disliked_berry(battle, side, slot, item_id, None);
         std::mem::swap(&mut battle.rng, rng);
     }
     // Starf Berry — PS data/items.ts:starfberry (line 5984): onUpdate eats
@@ -1200,7 +1220,7 @@ pub(crate) fn eat_effect(
         let heal = battle.side(side).active_mon(slot as usize).map_or(1, |m| (m.stats.hp / 3).max(1));
         eat_heal(battle, side, slot, heal, crate::battle_protocol::item_name(berry_id), of, false);
         std::mem::swap(&mut battle.rng, rng);
-        disliked_berry(battle, side, slot, berry_id);
+        disliked_berry(battle, side, slot, berry_id, of);
         std::mem::swap(&mut battle.rng, rng);
         return;
     }
@@ -1390,6 +1410,10 @@ pub fn on_attacker_contact_hit(
                 t.item_id = u16::MAX;
                 t.sync_item();
                 t.sync_can_mega_evolve();
+                // takeItem's TakeItem event (data/abilities.ts unburden).
+                if t.effective_ability_id() == data::ability_id::UNBURDEN {
+                    t.unburden_active = true;
+                }
             }
             if let Some(a) = battle
                 .side_mut(attacker_side)
@@ -1673,6 +1697,12 @@ pub(crate) fn maranga_berry_future(battle: &mut Battle, side: SideRef, slot: u8)
 fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16, stat: u8) {
     if !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
         || !can_eat_berry(battle, side, item_id)
+        // The faints before AfterMoveSecondary ended the gas: a foe's Unnerve is back
+        // (sim/battle-actions.ts hitStepMoveHitLoop, data/abilities.ts neutralizinggas).
+        || crate::ability::gas_down(battle)
+            && battle.side(side.opposing()).any_active(|m| {
+                m.is_alive() && crate::ability::unnerves(crate::ability::current_ability(m)) && !m.volatiles.has(crate::pokemon::VolatileKind::GastroAcid)
+            })
     {
         return;
     }
@@ -1696,7 +1726,7 @@ fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16
 /// berries are eaten (data/items.ts custapberry, liechiberry, ...).
 pub(crate) fn in_a_pinch(m: &crate::pokemon::Pokemon) -> bool {
     m.current_hp * 4 <= m.stats.hp
-        || (m.current_hp * 2 <= m.stats.hp && m.effective_ability_id() == data::ability_id::GLUTTONY)
+        || (m.current_hp * 2 <= m.stats.hp && m.effective_ability_id() == data::ability_id::GLUTTONY && !m.gluttony_off)
 }
 
 /// Custap Berry's onFractionalPriority, run as the holder's move is queued: eaten

@@ -1277,6 +1277,17 @@ pub struct Pokemon {
     /// hashed: it is always reset before it can matter again.
     #[serde(default)]
     pub used_item_this_turn: bool,
+    /// The gem volatile (data/conditions.ts gem): every hit of the user's this turn has the boost.
+    #[serde(default)]
+    pub gem_lit: bool,
+    /// `abilityState.gluttony` false: a Neutralizing Gas that ended put Gluttony back, and it waits for the
+    /// next damage (data/abilities.ts neutralizinggas onEnd, gluttony onDamage).
+    #[serde(default)]
+    pub gluttony_off: bool,
+    /// `showCure` (data/abilities.ts naturalcure): 0 undefined, 1 its cures are known, 2 this one isn't told.
+    /// Shapes the log only.
+    #[serde(default)]
+    pub show_cure: u8,
     /// PS `pokemon.ateBerry` (sim/pokemon.ts eatItem), for Belch. Survives switching.
     #[serde(default)]
     pub ate_berry: bool,
@@ -1537,6 +1548,9 @@ impl Pokemon {
             metronome_move: u16::MAX,
             supreme_overlord_fallen: u8::MAX,
             used_item_this_turn: false,
+            gem_lit: false,
+            gluttony_off: false,
+            show_cure: 0,
             ate_berry: false,
             ssa_contact: false,
             pledge_type: 0,
@@ -1992,7 +2006,6 @@ impl Pokemon {
         }
     }
 
-    /// Slot 3 goes back to its real move once a called move's lock has ended.
     /// The mon's own four moves, without the one a called lock lent to slot 3.
     pub(crate) fn own_moves(&self) -> [u16; 4] {
         let mut m = self.moves;
@@ -2002,6 +2015,17 @@ impl Pokemon {
         m
     }
 
+    /// twoturnmove ends without its release (data/moves.ts gravity, smackdown): a move that called it is
+    /// back in its slot, too.
+    #[cold]
+    pub(crate) fn end_charge_turn(&mut self) {
+        self.semi_invuln = 0;
+        self.charging_turns = 0;
+        self.charging_move_slot = 255;
+        self.release_borrowed_slot();
+    }
+
+    /// Slot 3 goes back to its real move once a called move's lock has ended.
     pub fn release_borrowed_slot(&mut self) {
         if self.borrowed_slot.0 != u16::MAX
             && !(self.lockin_turns > 0 && self.lockin_move_slot == 3)
