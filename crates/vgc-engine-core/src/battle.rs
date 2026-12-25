@@ -19973,6 +19973,7 @@ self.trigger_emergency_exits();
         // `ctx.defender` is the pre-move snapshot; show the damage calc
         // the current HP for later hits, then restore the snapshot.
         let snap_hp = ctx.defender.current_hp;
+        let snap_user_hp = ctx.attacker.current_hp;
         // Likewise each hit's getDamage reads the abilities live: an earlier hit's
         // Wandering Spirit or Mummy has replaced them (data/abilities.ts).
         let snap_abilities = (ctx.attacker.ability_override, ctx.defender.ability_override);
@@ -20008,6 +20009,9 @@ self.trigger_emergency_exits();
                 }
             }
             if let Some(a) = self.side(ctx.actor_side).active_mon(ctx.actor_slot as usize) {
+                // What the first hit cost the user (Rocky Helmet, Rough Skin) counts for
+                // Reversal's power and Overgrow (data/moves.ts reversal).
+                ctx.attacker.current_hp = a.current_hp;
                 // Immunity was settled before the hit loop: a Scrappy user Mummy has just
                 // changed still hits a Ghost (sim/battle-actions.ts hitStepTypeImmunity).
                 if !matches!(
@@ -20061,6 +20065,7 @@ self.trigger_emergency_exits();
             &mut ctx.pipeline,
         );
         ctx.defender.current_hp = snap_hp;
+        ctx.attacker.current_hp = snap_user_hp;
         (ctx.attacker.ability_override, ctx.defender.ability_override) = snap_abilities;
         ctx.attacker.sync_ability();
         ctx.defender.sync_ability();
