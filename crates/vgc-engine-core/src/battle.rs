@@ -8308,8 +8308,8 @@ self.trigger_emergency_exits();
         // A passed Revival Blessing was last asked about after the last move; the
         // residual ends its slot condition (data/moves.ts revivalblessing, duration 1).
         let passed = |m: &Pokemon| m.pending_revive_passed();
-        if self.p1.any_active(passed) || self.p2.any_active(passed) {
-            self.drop_passed_revives();
+        if self.decision_phases && (self.p1.any_active(passed) || self.p2.any_active(passed)) {
+            self.drop_passed_revives(true);
         }
         self.apply_self_switches(p1_choices, p2_choices);
         self.tera_shifted = 0;
@@ -10777,6 +10777,12 @@ self.trigger_emergency_exits();
 
     fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
         self.p_mid_turn_resumed = false;
+        // Showdown asks a passed Revival Blessing again even after a second one brought
+        // the last fainted mon back, and accepts no answer there. We don't ask.
+        let passed = |m: &Pokemon| m.pending_revive_passed();
+        if self.p1.any_active(passed) || self.p2.any_active(passed) {
+            self.drop_passed_revives(false);
+        }
         // runAction's switch request comes before any pending switch runs.
         self.p_mid_turn_sync();
         // No flagged mon: the sweep below would only refresh the field cache.
@@ -25318,8 +25324,11 @@ self.trigger_emergency_exits();
 
     #[cold]
     #[inline(never)]
-    fn drop_passed_revives(&mut self) {
+    fn drop_passed_revives(&mut self, all: bool) {
         for side in [SideRef::P1, SideRef::P2] {
+            if !all && self.side(side).team.iter().any(|m| m.fainted) {
+                continue;
+            }
             for slot in 0..self.format().active_count() {
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot).filter(|m| m.pending_revive_passed()) {
                     m.set_pending_self_switch(false);
