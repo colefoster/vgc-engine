@@ -24,6 +24,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 from poke_env import AccountConfiguration, ServerConfiguration
+from poke_env.battle import Battle, DoubleBattle
 from poke_env.player import RandomPlayer, SimpleHeuristicsPlayer
 
 import vgc_engine
@@ -79,7 +80,7 @@ class Clock:
 
 def shares(cls, args):
     """Where one battle at a time spends its time on vgc-engine: {part: share}."""
-    engine, choosing = Clock(), Clock()
+    engine, reading, choosing = Clock(), Clock(), Clock()
 
     class View:
         def __init__(self, view):
@@ -98,19 +99,30 @@ def shares(cls, args):
         choose_move = choosing.around(cls.choose_move)
         teampreview = choosing.around(cls.teampreview)
 
+    saved = {(c, name): getattr(c, name) for c in (Battle, DoubleBattle) for name in ("parse_message", "parse_request")}
+    own = {key: key[1] in vars(key[0]) for key in saved}
     bridge.BattleStream = Stream
+    for (c, name), f in saved.items():
+        setattr(c, name, reading.around(f))
     try:
         players = pair(Timed, args, 1)
         # Only the timed battles count.
         asyncio.run(players[0].battle_against(players[1], n_battles=1))
-        engine.seconds = choosing.seconds = 0.0
+        engine.seconds = reading.seconds = choosing.seconds = 0.0
         start = time.perf_counter()
         asyncio.run(players[0].battle_against(players[1], n_battles=args.battles))
         total = time.perf_counter() - start
     finally:
         bridge.BattleStream = vgc_engine.BattleStream
-    return {"vgc-engine": engine.seconds / total, "the players' choices": choosing.seconds / total,
-            "the rest: poke-env reading messages, asyncio, the bridge": 1 - (engine.seconds + choosing.seconds) / total}
+        for (c, name), f in saved.items():
+            if own[c, name]:
+                setattr(c, name, f)
+            else:
+                delattr(c, name)
+    parts = {"vgc-engine: playing the turn, writing both players' messages": engine.seconds / total,
+             "poke-env: reading messages into its Battle objects": reading.seconds / total,
+             "poke-env: choosing": choosing.seconds / total}
+    return {**parts, "the rest: asyncio, poke-env's message loop, the bridge": 1 - sum(parts.values())}
 
 
 def main():
