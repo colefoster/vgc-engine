@@ -3395,9 +3395,15 @@ impl Battle {
     pub(crate) fn faints_after(&self, first: (SideRef, u8), other: (SideRef, u8)) -> bool {
         let seat = |(s, sl): (SideRef, u8)| s as usize * 2 + (sl as usize).min(1);
         let batch = if self.faint_batch != 0 { self.faint_batch } else { self.faints_due() };
+        batch & (1 << seat(other)) != 0 && self.down_after(first, other)
+    }
+
+    /// Whether `other` went to 0 HP behind `first`.
+    fn down_after(&self, first: (SideRef, u8), other: (SideRef, u8)) -> bool {
+        let seat = |(s, sl): (SideRef, u8)| s as usize * 2 + (sl as usize).min(1);
         // One that went down unnoted joins at the end, in slot order.
         let key = |x| (self.down_key[seat(x)].wrapping_sub(1), seat(x));
-        batch & (1 << seat(other)) != 0 && key(other) > key(first)
+        key(other) > key(first)
     }
 
     /// Neutralizing Gas's End on its holder's faint. The lines may be out already (`p_faint_print`).
@@ -6932,8 +6938,10 @@ impl Battle {
                         let s = self.side(side);
                         let Some(m) = s.active_mon(slot) else { continue };
                         // KO'd mons earlier in the faint queue are already `fainted`: the
-                        // user of an Explosion comes first.
-                        let later = (side, slot) == (hs, hslot) || self.faints_after((hs, hslot as u8), (side, slot as u8));
+                        // user of an Explosion comes first. After the residual every batch is
+                        // over, but each handler had its own (sim/battle.ts fieldEvent).
+                        let (holder, other) = ((hs, hslot as u8), (side, slot as u8));
+                        let later = other == holder || if self.in_residual { self.down_after(holder, other) } else { self.faints_after(holder, other) };
                         let pending = m.current_hp == 0 && self.ps_action_live & bit(side, slot) != 0 && later;
                         let key = if pending {
                             self.ps_speed_cache[side as usize].get(s.active[slot] as usize).copied()
