@@ -30002,7 +30002,17 @@ impl Battle {
             // The hit's eachEvent('Update'), as after any hit: the target eats the HP
             // Berry the damage brought into range right here, not after `|upkeep|`
             // (data/mods/champions/scripts.ts hitStepMoveHitLoop; data/items.ts oranberry).
-            let (order, k) = self.actives_by_speed();
+            #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+            let (mut order, mut k) = self.actives_by_speed();
+            // Its sort comes ahead of what a Starf or Figy Berry draws (sim/battle.ts eachEvent).
+            #[cfg(feature = "ps-rng")]
+            if self.rng.is_ps() && self.drawing_berry_held() {
+                let saved = self.ps_action_live;
+                self.ps_action_live = self.live_mask() | 1 << (tside as u8 * 2 + tslot.min(1));
+                (order, k) = self.ps_hit_update();
+                self.ps_action_live = saved;
+                self.ps_update_drawn = true;
+            }
             for &(s, sl) in &order[..k] {
                 let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
@@ -30532,6 +30542,8 @@ impl Battle {
                 #[cfg(feature = "ps-rng")]
                 let live = self.live_mask();
                 self.resolve_future_hit(tside, tslot as u8, entry);
+                #[cfg(feature = "ps-rng")]
+                let drawn = std::mem::take(&mut self.ps_update_drawn);
                 // The hit runs the whole hit loop, with its two Updates (sim/battle.ts
                 // onEnd of futuremove -> trySpreadMoveHit; data/mods/champions/scripts.ts).
                 // A hit its Substitute took counts too (the probe sees the doll's HP).
@@ -30539,7 +30551,9 @@ impl Battle {
                 if self.rng.is_ps() && probe(self) != before {
                     let saved = self.ps_action_live;
                     self.ps_action_live = live;
-                    self.ps_hit_update();
+                    if !drawn {
+                        self.ps_hit_update();
+                    }
                     // The loop's faintMessages took the target; a user its Life Orb
                     // took down is not `fainted` until the handler is through.
                     if probe(self).0 == 0 {
