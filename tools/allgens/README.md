@@ -21,7 +21,8 @@ $A probe gen9singles --count 500 --want ability:trace,move:surf   # games that l
 $A probe gen7singles --count 500 && $A handlers gen7singles-probe-mechanics-0   # Showdown code that never ran
 $A scenarios gate gen9                     # run the recorded scenarios
 $A scenario gen9singles ability:trace      # one scenario next to Showdown
-$A clean                                   # shrink .cache/allgens; unread misses stay, and those first read in the last two days. --all empties it
+$A clean                                   # shrink .cache/allgens; unread misses stay, and those first read in the last two days.
+                                           # --all empties it, and needs --unread when such misses are waiting
 ```
 
 `batch` picks the newest engine for the machine unless `--engine` names one. `--where unraid` plays in a container.

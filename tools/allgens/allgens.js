@@ -377,8 +377,8 @@ const commands = {
 
 	clean() {
 		const [all, too] = [has('all'), has('unread')];
-		const waiting = all && !too ? unread() : [];
-		if (waiting.length) throw new Error(`these have misses that nobody has read, or first read in the last two days: ${waiting.map(d => path.basename(d)).join(', ')}; --unread deletes them too`);
+		const [misses, finals] = all ? [too ? [] : unread(), uncopied()] : [[], []];
+		if (misses.length || finals.length) throw new Error(`nothing deleted: ${held().why}. ${misses.length ? '--unread deletes unread misses too. ' : ''}${finals.length ? 'Copy the folders of the finals first' : ''}`.trim());
 		if (all) fs.rmSync(CACHE, { recursive: true, force: true });
 		else prune(+flag('to', 0) * 1e6);
 		console.log(`.cache/allgens is ${(size(CACHE) / 1e6).toFixed(0)} MB`);
@@ -713,34 +713,58 @@ const size = f => {
 
 /**
  * Folders of development batches with saved misses that nobody has read, by the ledger. A look at one game marks a batch
- * read, so the others stay for two days after it.
+ * read, so the others stay for two days after it. Nobody needs those of a voided one.
  */
 function unread() {
-	return ledger.batches().filter(b => b.space === 'dev' && !(Date.parse(b.read) < Date.now() - 2 * 86_400_000)).map(b => batchDir(b.batch))
+	return ledger.batches().filter(b => b.space === 'dev' && !b.void && !(Date.parse(b.read) < Date.now() - 2 * 86_400_000)).map(b => batchDir(b.batch))
 		.filter(d => fs.existsSync(path.join(d, 'misses')) && fs.readdirSync(path.join(d, 'misses')).length);
+}
+
+/** Folders with a final's sealed results that have no copy in finals-results, next to the ledger. */
+function uncopied() {
+	const batches = path.join(CACHE, 'batches');
+	const same = (a, b) => fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
+	return (fs.existsSync(batches) ? fs.readdirSync(batches) : []).filter(d => {
+		const f = path.join(batches, d, 'results.sealed');
+		return fs.existsSync(f) && !same(f, path.join(path.dirname(ledger.file()), 'finals-results', d, 'results.sealed'));
+	}).map(d => path.join(batches, d));
+}
+
+/** What prune never deletes: { dirs, why }, the reasons as text. */
+function held() {
+	const [misses, finals] = [unread(), uncopied()];
+	const names = l => l.map(d => path.basename(d)).join(', ');
+	return {
+		dirs: [...new Set([...misses, ...finals])],
+		why: [
+			...(misses.length ? [`misses that nobody has read, or first read in the last two days (\`triage BATCH\` shows them): ${names(misses)}`] : []),
+			...(finals.length ? [`finals whose folder has no copy in ${path.join(path.dirname(ledger.file()), 'finals-results')}: ${names(finals)}`] : []),
+		].join('; '),
+	};
 }
 
 /**
  * Deletes what can be made again, cheapest loss first, until the cache fits: saved misses, old batches, old engines, builds.
- * Never a development batch that `unread` names, even when the cache stays too big for it.
+ * What `held` names stays and does not count against the limit, so that a pile of it does not push out newer work.
  */
 function prune(limit = LIMIT * 0.9) {
-	const keep = unread();
-	const oldest = (dir, keep) => (fs.existsSync(dir) ? fs.readdirSync(dir).map(x => path.join(dir, x)) : [])
-		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, keep ? -keep : undefined);
+	const { dirs, why } = held();
+	const oldest = (dir, newest) => (fs.existsSync(dir) ? fs.readdirSync(dir).map(x => path.join(dir, x)) : [])
+		.sort((a, b) => fs.statSync(a).mtimeMs - fs.statSync(b).mtimeMs).slice(0, newest ? -newest : undefined);
 	const batches = path.join(CACHE, 'batches');
 	const victims = () => [
 		...oldest(batches, limit ? 6 : 0).map(d => path.join(d, 'misses')), ...oldest(batches, limit ? 6 : 0),
 		...oldest(ENGINES, 4), ...oldest(batches, 0),
 	];
-	let total = size(CACHE);
+	const stays = dirs.reduce((n, d) => n + size(d), 0);
+	let total = size(CACHE) - stays;
 	for (const f of total > limit ? victims() : []) {
 		if (total <= limit) break;
-		if (keep.some(d => f === d || f === path.join(d, 'misses'))) continue;
+		if (dirs.some(d => f === d || f === path.join(d, 'misses'))) continue;
 		total -= size(f);
 		fs.rmSync(f, { recursive: true, force: true });
 	}
-	if (total > limit && keep.length) console.error(`the cache is over its limit, and has misses that nobody has read, or first read in the last two days: ${keep.map(d => path.basename(d)).join(', ')}; \`triage BATCH\` shows them`);
+	if (dirs.length && total + stays > limit) console.error(`${limit ? `the cache has ${((total + stays) / 1e6).toFixed(0)} MB, more than its ${(limit / 1e6).toFixed(0)}, because it keeps` : 'kept:'} ${why}`);
 }
 
 function print(r) {
