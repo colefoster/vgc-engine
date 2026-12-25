@@ -5061,10 +5061,13 @@ impl Battle {
                     // PS runs faint replacements before endTurn, whose
                     // clear (sim/battle.ts:1679) wipes statsLoweredThisTurn
                     // set by an entry Intimidate — it must not reach the
-                    // next turn's Lash Out.
-                    for side in [SideRef::P1, SideRef::P2] {
-                        for m in self.side_mut(side).team.iter_mut() {
-                            m.stats_lowered_this_turn = false;
+                    // next turn's Lash Out. A lead's Eject Pack leaves it on:
+                    // nextTurn clears nothing for turn 1.
+                    if self.turn != 0 {
+                        for side in [SideRef::P1, SideRef::P2] {
+                            for m in self.side_mut(side).team.iter_mut() {
+                                m.stats_lowered_this_turn = false;
+                            }
                         }
                     }
                     self.ended = match (self.p1.is_defeated(), self.p2.is_defeated()) {
