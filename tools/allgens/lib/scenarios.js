@@ -160,18 +160,18 @@ function report() {
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
 		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
 		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
-		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`).', '',
-		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---|',
+		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`). A row does not need them to pass; those never shown are listed below.', '',
+		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Handlers never shown | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];
 	const details = [];
 	const told = new Set();
 	for (const r of ROWS.filter(x => x.scoreboard !== false || x.clauses)) {
 		const t = table(r.id);
 		if (!t.shown) {
-			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | not recorded |`);
+			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | | not recorded |`);
 			continue;
 		}
-		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | \`${t.from}\` |`);
+		lines.push(`| ${r.label} | ${t.all.length} | ${t.pass.length} | ${t.proven.length} | ${t.workedOnly.length} | ${t.idle.length} | ${t.listed.length} | ${t.missing.length} | ${t.handlersPass}/${t.handlers} | ${t.unshown.length} | \`${t.from}\` |`);
 		const say = (name, list, max = 1000) => { if (list.length) details.push(`- ${name} (${list.length}): ${list.slice(0, max).map(x => x.replace(/^(move|ability):/, '')).join(', ')}${list.length > max ? `, and ${list.length - max} more` : ''}`); };
 		const failing = t.shown.filter(x => !t.pass.includes(x));
 		details.push('', `### ${r.label}`, '');

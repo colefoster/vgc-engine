@@ -27,15 +27,38 @@ function keep(ledgerFile, id, dir, numbers) {
 	return { missed: Object.keys(kept).map(Number), kept };
 }
 
-/** { writes, showdown } of a kept game, or null when the copy is lost or is not the one that was kept. */
-function read(ledgerFile, b, n) {
+/** { writes, showdown, failure } of a kept game, or { why: 'lost' | 'altered' }. */
+function open(ledgerFile, b, n) {
+	let data;
 	try {
-		const data = fs.readFileSync(at(ledgerFile, b.batch, n));
-		return sha(data) === b.kept[n] ? JSON.parse(zlib.gunzipSync(unseal(data, b.salt))) : null;
+		data = fs.readFileSync(at(ledgerFile, b.batch, n));
 	} catch {
-		return null;
+		return { why: 'lost' };
+	}
+	try {
+		// Finals scored before the ledger had hashes have none: the seal alone vouches for their copies.
+		return !b.kept || sha(data) === b.kept[n] ? JSON.parse(zlib.gunzipSync(unseal(data, b.salt))) : { why: 'altered' };
+	} catch {
+		return { why: 'altered' };
 	}
 }
+/** The kept game, or null when its copy is lost or is not the one that was kept. */
+const read = (ledgerFile, b, n) => (g => (g.why ? null : g))(open(ledgerFile, b, n));
+
+/** What became of the games that a final missed: how many were kept and can be replayed, are lost, altered, gone, or were never kept. */
+function count(ledgerFile, b) {
+	const all = { missed: b.count - b.identical, kept: 0, lost: 0, altered: 0, gone: 0, 'never kept': b.count - b.identical - (b.missed || []).length };
+	for (const n of b.missed || []) all[(b.gone || []).includes(n) ? 'gone' : open(ledgerFile, b, n).why || 'kept']++;
+	return all;
+}
+
+/** How an engine failed in a game: null, or refused, crash, timeout, or unstarted when it did not even run. */
+const kind = failure => (!failure ? null : /^could not run /.test(failure.text) ? 'unstarted' : failure.kind);
+/**
+ * Whether the engine that missed a game still does: 'misses', 'gone' when it matches now, or 'unsure' when it broke down in
+ * another way than it did then, which can be this machine's doing.
+ */
+const still = (saved, answer, diff) => (!diff ? 'gone' : kind(answer.failure) && (kind(answer.failure) === 'unstarted' || kind(answer.failure) !== kind(saved.failure)) ? 'unsure' : 'misses');
 
 /** Plays doubtful games once more: play(n) says whether it missed again. Returns those that did, 10 at most. */
 async function again(numbers, play) {
@@ -56,4 +79,4 @@ async function again(numbers, play) {
 /** The games of a final that can still show a fix: readable, and not known to match on the engine that missed them. */
 const usable = (ledgerFile, b) => (b.missed || []).filter(n => !(b.gone || []).includes(n) && read(ledgerFile, b, n));
 
-module.exports = { again, at, keep, read, sha, usable };
+module.exports = { again, at, count, keep, read, sha, still, usable };

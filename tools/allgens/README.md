@@ -71,9 +71,10 @@ the bar turns the row to `regressed`, if its engine includes the one that passed
 - Its causes and misses are sealed on disk. `triage`, `show` and `replay` open them and mark the batch `read`. They
   refuse a final that did not fail, unless `--give-up-final`.
 - For that, scoring a final keeps up to 50 of its missed games, sealed, in `.git/allgens/finals/`, with their hashes in the
-  ledger. `batch` replays them on the Mac, on the new engine and on the one that failed, which still has to miss the game.
-  So it needs Mac builds of both commits. Timeouts and errors of the tool are played once more when the final is played,
-  and are kept only if they miss again. If no kept game can be used any more, another final needs `reopen FINAL --why CAUSE --approved-by NAME`. The scoreboard shows it.
+  ledger. `batch` replays them on the Mac, on the new engine and on the one that failed, which still has to miss the game
+  as it did then: if it breaks down in another way, the game shows nothing. So it needs Mac builds of both commits. Timeouts and errors of the tool are played once more when the final is played,
+  and are kept only if they miss again. If no kept game can be used any more, another final needs `reopen FINAL --why CAUSE --approved-by NAME`.
+  The scoreboard shows it, with how many missed games were lost, altered, gone or never kept.
 - A final that was cut off has to be finished before there is another, also when it was read.
 - A bad development batch counts against a row that passed until a full clean one follows it, on an engine that has the bad
   one's changes. Voiding it does not help; the scoreboard lists it with the reason. For a branch that was given up there is

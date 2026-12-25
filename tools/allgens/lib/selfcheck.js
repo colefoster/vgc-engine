@@ -148,7 +148,7 @@ const MACHINERY = {
 		if (wrong.length) return wrong[0];
 		const entry = (name, reason, rows, more) => ({ name, reason, rows, why: 'x', ...more });
 		const bad = [entry('ability:pickup', 'nothing', ['gen3singles']), entry('ability:levitate', 'nothing', ['gen4singles']), entry('ability:stench', 'nothing', ['gen5singles']), entry('ability:runaway', 'nothing', ['gen2singles']),
-			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['gen8singles'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
+			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['gen8singles'], { code: 'return this.activePerHalf > 1;' }), entry('ability:lightningrod', 'event', ['gen5singles'], { event: 'RedirectTarget', code: 'if (this.battle.activePerHalf > 1 && !move.tracksTarget) {' }), entry('ability:lightningrod', 'event', ['gen4doubles'], { event: 'RedirectTarget', code: 'if (this.battle.activePerHalf > 1 && !move.tracksTarget) {' }), entry('ability:sturdy', 'event', ['gen4singles'], { event: 'TryHit', code: 'x' }), entry('ability:battery', 'fails', ['gen7singles'], { code: 'attacker !== this.effectState.target' }), entry('ability:powerspot', 'fails', ['gen8singles'], { code: 'attacker !== this.effectState.target' }), entry('move:followme', 'fails', ['gen7singles'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
 		const taken = bad.find(l => !proveListed([l]).length);
 		return taken ? `${taken.name} was taken for ${taken.rows}` : null;
 	},
@@ -185,20 +185,20 @@ const MACHINERY = {
 		const row = loadRow('gen1singles');
 		const pool = prepare(row, loadPool(row));
 		// Everything else is there: a newer engine with other code, and a clean development batch on it.
-		const again = ({ missed = [3, 5], change = x => x, how = ['mac'], before, damage, old = '#!/bin/sh\nexit 1\n' } = {}) => throwaway(({ env, open, score, engine, dir }) => {
+		const again = ({ missed = [3, 5], change = x => x, how = ['mac'], before, damage, old = '#!/bin/sh\nexit 1\n', failure = { kind: 'refused', text: 'exit 1: ' }, hashes = true } = {}) => throwaway(({ env, open, score, engine, dir }) => {
 			const first = open({ row: 'gen1singles', part: 'uniform', engine: a });
 			const kept = {};
 			for (const n of missed) {
 				// Not the game that the tool would draw for this number today.
 				const { writes, segments } = playGame(row, pool, `older tool|${n}`, gameOptions(row, pool, { part: 'uniform' }));
-				const data = seal(zlib.gzipSync(JSON.stringify({ writes, showdown: change(segments, n) })), first.salt);
+				const data = seal(zlib.gzipSync(JSON.stringify({ writes, showdown: change(segments, n), failure })), first.salt);
 				const at = missedGames.at(env.ALLGENS_LEDGER, first.batch, n);
 				fs.mkdirSync(path.dirname(at), { recursive: true });
 				fs.writeFileSync(at, data);
 				kept[n] = missedGames.sha(data);
 				if (damage) damage(at, n, first.salt);
 			}
-			score(first, -20, { missed, kept });
+			score(first, -20, { missed, ...(hashes ? { kept } : {}) });
 			if (old) {
 				fs.mkdirSync(path.join(env.ALLGENS_CACHE, 'engine'));
 				fs.renameSync(path.dirname(engine('old', { commit: a }, old === 'fine' ? undefined : old)), path.join(env.ALLGENS_CACHE, 'engine', `${a.slice(0, 12)}-${process.platform}`));
@@ -217,6 +217,16 @@ const MACHINERY = {
 		if (none.second || !/none of the games it missed/.test(none.said)) return `without a fix: ${none.said.slice(-400)}`;
 		const one = again({ change: (x, n) => (n === 3 ? differ(x) : x) });
 		if (!(one.second && one.second.fixes && one.second.fixes.game === 5)) return `with game 5 fixed: ${one.said.slice(-400)}`;
+		// The first finals were scored before the ledger had hashes: their copies count, and an honest retry is no case for reopening.
+		const early = again({ hashes: false });
+		if (!(early.second && early.second.fixes.game === 3)) return `after a final without hashes: ${early.said.slice(-400)}`;
+		if (again({ hashes: false, change: differ, before: id => ['reopen', id, '--why', 'x', '--approved-by', 'y'] }).second) return 'a final without hashes was reopened';
+		if (again({ hashes: false, damage: at => fs.writeFileSync(at, 'x') }).second) return 'a broken copy without a hash showed a fix';
+		// The engine that failed has to miss the game as it did then, not break down on this machine.
+		for (const [what, how] of Object.entries({ 'gave wrong text': { failure: null }, 'timed out': { failure: { kind: 'timeout', text: 'no answer' } }, 'could not even start now': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'exit 101: ' } }, 'never started': { old: '#!/nowhere/sh\n', failure: { kind: 'crash', text: 'could not run vgc: x' } } })) {
+			const broke = again(how);
+			if (broke.second || !/broke down in another way/.test(broke.said)) return `the engine that failed ${what}: ${broke.said.slice(-400)}`;
+		}
 		const elsewhere = again({ how: ['unraid'] });
 		if (elsewhere.second || !/no build of f37d33fb\w+ for this machine/.test(elsewhere.said)) return `without a build for this machine: ${elsewhere.said.slice(-400)}`;
 		// Copies that were lost or edited are passed over, and only count against reopening while one is left.
@@ -237,11 +247,20 @@ const MACHINERY = {
 		const reopen = id => ['reopen', id, '--why', 'the disk was full', '--approved-by', 'the coordinator'];
 		if (!/one of them has to match/.test(again({ change: differ, before: reopen }).said)) return 'a final with misses that can be replayed was reopened';
 		if (!/--approved-by/.test(again({ missed: [], before: id => reopen(id).slice(0, 4) }).said)) return 'it was reopened by nobody';
-		if (!again({ damage: at => fs.rmSync(at), before: reopen }).second) return 'it was not reopened when every copy was lost';
+		const spoilt = again({ damage: (at, n, salt) => (n === 3 ? fs.rmSync(at) : edit(at, n, salt)), before: reopen });
+		if (!spoilt.second) return 'it was not reopened when every copy was lost';
+		if (!/\(20 missed, 0 kept, 1 lost, 1 altered, 0 gone, 18 never kept\)/.test(spoilt.board)) return 'the scoreboard does not say what became of the missed games';
 		const approved = again({ missed: [], before: reopen });
 		if (!approved.second) return `approved: ${approved.said.slice(-400)}`;
-		return /failed; another was approved by the coordinator: the disk was full/.test(approved.board) ? null : 'the approval is not on the scoreboard';
+		return /failed; another was approved by the coordinator: the disk was full \(20 missed, 0 kept, 0 lost, 0 altered, 0 gone, 20 never kept\)/.test(approved.board) ? null : 'the approval is not on the scoreboard';
 	},
+	'a command under someone\'s lockf does not wait for the same lock': () => (process.platform !== 'darwin' ? null : throwaway(({ env, dir }) => {
+		// Another lock file with the same name, so that this never waits for the machine's own; a second lockf leaves a mark.
+		fs.writeFileSync(path.join(dir, 'lockf'), `#!/bin/sh\ntouch '${dir}/second'\n`, { mode: 0o755 });
+		const r = spawnSync('/usr/bin/lockf', [path.join(dir, 'sp_heavy.lock'), process.execPath, path.join(__dirname, '../allgens.js'), 'build', '--where', 'mac', '--src', dir], { env: { ...env, ALLGENS_LOCKED: '', PATH: `${dir}:${env.PATH}` }, encoding: 'utf8' });
+		if (fs.existsSync(path.join(dir, 'second'))) return 'it asked for the lock again';
+		return /not a git repository/.test(r.stderr) ? null : `it did not get to the build: ${r.stderr.slice(-300)}`;
+	})),
 	'a final that was cut off has to be finished, also when it was read': () => {
 		const made = { row: 'x', part: 'u', space: 'final', count: NEED, showdown: 'p', dist: 'd', version: 'v', pool: 'o' };
 		const git = { contains: () => true, changed: () => true };

@@ -86,7 +86,8 @@ class Recorder {
 	wrap(fn, name) {
 		const original = originals.get(fn) || fn;
 		const rec = this;
-		const asksAllies = /\b(adjacentAllies|allies)\(/.test(`${original}`); // it did something because of an ally
+		// It did something because of an ally. A move also asks for its allies when it then fails or only helps its user.
+		const asksAllies = /^ability:/.test(name) && /\b(adjacentAllies|allies)\(/.test(`${original}`);
 		const wrapper = function (...args) {
 			rec.called[name] = (rec.called[name] || 0) + 1;
 			const before = rec.state();

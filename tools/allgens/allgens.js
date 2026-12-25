@@ -120,9 +120,20 @@ function run(command, args, options) {
 	return r.status;
 }
 
+/** Whether this runs under a lockf that someone put in front: waiting for the same lock again would never end. */
+function underLock() {
+	for (let pid = process.ppid; pid > 1;) {
+		const [, parent, command] = spawnSync('ps', ['-o', 'ppid=,command=', '-p', `${pid}`], { encoding: 'utf8' }).stdout.match(/^\s*(\d+) (.*)/) || [];
+		if (!parent) return false;
+		if (/^(\S*\/)?lockf\b.*sp_heavy\.lock/.test(command)) return true;
+		pid = +parent;
+	}
+	return false;
+}
+
 /** A long job on this Mac waits its turn: Cole's bot must be fine, and the lock keeps heavy jobs one at a time. */
 function heavy(needed) {
-	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin') return;
+	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin' || underLock()) return;
 	const check = [path.join(os.homedir(), 'Dev/headquarters/bin/harvest'), path.join(os.homedir(), 'Dev/headquarters/operations/harvest/bin/harvest')].find(f => fs.existsSync(f));
 	if (check && run(check, ['bot-check'], { stdio: ['ignore', 'ignore', 'inherit'] })) throw new Error('bot-check says no heavy jobs on this Mac now');
 	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
@@ -535,12 +546,17 @@ async function fixedMiss(row, part, engine, where) {
 	const { runEngine } = require('./lib/engine.js');
 	const { compare } = require('./lib/compare.js');
 	// Says nothing about the games: their causes stay sealed.
-	const matches = async ({ writes, showdown }, e) => !compare(showdown, await runEngine(writes, [path.join(e.dir, 'vgc'), 'sim']));
+	const play = async (saved, e) => {
+		const answer = await runEngine(saved.writes, [path.join(e.dir, 'vgc'), 'sim']);
+		return missed.still(saved, answer, compare(saved.showdown, answer));
+	};
 	for (const game of games) {
 		const saved = missed.read(ledger.file(), last, game);
-		if (!await matches(saved, here)) continue;
-		if (!await matches(saved, before)) return { batch: last.batch, game };
-		ledger.gone(last.batch, [game]); // It went away by itself, so it says nothing about a fix.
+		if (await play(saved, here) !== 'gone') continue;
+		const then = await play(saved, before);
+		if (then === 'misses') return { batch: last.batch, game };
+		if (then === 'gone') ledger.gone(last.batch, [game]); // It went away by itself, so it says nothing about a fix.
+		else console.error(`${last.batch}: the engine that failed broke down in another way than it did in the final, so this game shows no fix`);
 	}
 	return null;
 }

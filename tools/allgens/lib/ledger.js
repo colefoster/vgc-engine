@@ -15,7 +15,7 @@ const { randomBytes } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { inUse, mayOpen, state } = require('./finals.js');
-const { usable } = require('./missed.js');
+const { count, usable } = require('./missed.js');
 const { REPO } = require('./rows.js');
 
 const COPY = path.join(REPO, 'docs/accuracy/seeds.jsonl');
@@ -151,18 +151,18 @@ function voided(batch, why) {
 	});
 }
 /** What someone decided about a batch: { why, by }, kept in the ledger and shown on the scoreboard. */
-function decided(event, batch, { why, by }, check) {
+function decided(event, batch, { why, by }, check, more = () => ({})) {
 	if (!why || !by) throw new Error(`${event} needs --why and --approved-by`);
 	locked(append => {
 		const b = batches().find(x => x.batch === batch);
 		const no = b ? check(b) : `no batch ${batch}`;
 		if (no) throw new Error(no);
-		append({ event, batch, [event]: { why, by, at: new Date().toISOString() } });
+		append({ event, batch, [event]: { why, by, at: new Date().toISOString(), ...more(b) } });
 	});
 }
 /** Lets another final follow one that only had misses no game can show a fix for. */
 const reopen = (batch, words) => decided('reopened', batch, words, b => (b.space !== 'final' || !b.scored || state(b) === 'passed' ? `${batch} is not a final that was scored and did not pass`
-	: usable(file(), b).length ? `${batch} missed games that can be replayed: one of them has to match` : null));
+	: usable(file(), b).length ? `${batch} missed games that can be replayed: one of them has to match` : null), b => ({ games: count(file(), b) }));
 /** Records which of a final's missed games match on the engine that missed them, so that they can't show a fix. */
 const gone = (batch, games) => locked(append => append({ event: 'gone', batch, gone: [...new Set([...(batches().find(b => b.batch === batch).gone || []), ...games])] }));
 /** Leaves a bad development batch on an abandoned branch out of a row's verdict. */
