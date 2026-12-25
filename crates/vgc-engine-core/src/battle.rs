@@ -3290,11 +3290,19 @@ impl Battle {
                 let (mut holders, mut nh) = ([(SideRef::P1, 0u8); 4], 0);
                 #[cfg(feature = "ps-rng")]
                 let mut keys = [0i64; 4];
+                #[cfg(feature = "ps-rng")]
+                let ps = self.rng.is_ps();
+                #[cfg(not(feature = "ps-rng"))]
+                let ps = false;
                 for &(hs, hsl) in &order[..k] {
                     // Destiny Bond's onFaint comes after it in the same event.
                     let doomed = (hs, hsl) != (side, slot as u8)
                         && self.destiny_bond_downed & (1 << (hs as u8 * 2 + hsl.min(1))) != 0;
-                    if self.side(hs).active_mon(hsl as usize).is_some_and(|m| (m.is_alive() || doomed) && m.effective_ability_id() == data::ability_id::SOULHEART) {
+                    if self.side(hs).active_mon(hsl as usize).is_some_and(|m| {
+                        (m.is_alive() || doomed)
+                            // One a Neutralizing Gas holds back is sorted too, and then does nothing.
+                            && (m.effective_ability_id() == data::ability_id::SOULHEART || ps && current_ability(m) == data::ability_id::SOULHEART)
+                    }) {
                         holders[nh] = (hs, hsl);
                         nh += 1;
                     }
@@ -3312,6 +3320,9 @@ impl Battle {
                     self.restore_rng(rng);
                 }
                 for &(hs, hsl) in &holders[..nh] {
+                    if ps && self.side(hs).active_mon(hsl as usize).is_some_and(|m| m.effective_ability_id() != data::ability_id::SOULHEART) {
+                        continue;
+                    }
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SOULHEART));
                     let own = 1u16.checked_shl(hs as u32 * 8 + self.side(hs).active[hsl as usize] as u32).unwrap_or(0);
                     let mut logged = 0;
