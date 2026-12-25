@@ -24375,7 +24375,8 @@ self.trigger_emergency_exits();
 
         // A Neutralizing Gas the loop's faintMessages ended gives the abilities back ahead of the
         // loop's Update, AfterMoveSecondary and Life Orb (sim/battle-actions.ts hitStepMoveHitLoop).
-        for (s, sl) in [(SideRef::P1, 0u8), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
+        for k in 0..self.after_secondary_pending.len() {
+            let Some((s, sl, ..)) = self.after_secondary_pending[k] else { continue };
             if (s, sl) != (actor_side, actor_slot)
                 && self.side(s).active_mon(sl as usize).is_some_and(|d| d.fainted && current_ability(d) == data::ability_id::NEUTRALIZINGGAS)
             {
