@@ -6496,7 +6496,7 @@ impl Battle {
                 let s = self.side(side);
                 let Some(m) = s.active_mon(slot) else { continue };
                 let bit = 1 << (side as usize * 2 + slot);
-                let pending = m.current_hp == 0 && (in_hit && self.ps_action_live & bit != 0 || self.gas_faints & bit != 0);
+                let pending = m.current_hp == 0 && (in_hit && self.ps_action_live & bit != 0 || (self.gas_faints | self.ps_entry_ko) & bit != 0);
                 let key = if pending {
                     self.ps_speed_cache[side as usize].get(s.active[slot] as usize).copied()
                 } else if m.is_alive() {
