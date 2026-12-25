@@ -4868,6 +4868,9 @@ impl Battle {
                         d.commanded = true;
                         d.commanded_by = tatsu_idx;
                     }
+                    // Whatever it had queued is gone, let out again this turn or not
+                    // (data/abilities.ts commander onUpdate, queue.cancelAction).
+                    self.replaced_mid_turn[side as usize][slot as usize] = true;
                     // +2 to Atk/Def/SpA/SpD/Spe on the Dondozo. Source is the
                     // Dondozo itself (PS calls `this.boost` with no source on
                     // the `commanded` volatile's `onStart`), so this is an
