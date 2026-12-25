@@ -33452,6 +33452,7 @@ self.trigger_emergency_exits();
                                 | data::move_id::ASSIST | data::move_id::COPYCAT
                                 | data::move_id::MEFIRST | data::move_id::NATUREPOWER
                                 | data::move_id::METRONOME | data::move_id::SLEEPTALK
+                                | data::move_id::DYNAMAXCANNON
                         );
                         if exempt || pp == 0 {
                             return;
