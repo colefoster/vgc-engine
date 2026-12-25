@@ -9,7 +9,7 @@ Read this before opening a PR or starting a coding session.
 
    Any PR that touches `crates/vgc-engine-core/src/{battle,damage,ability,item,pokemon}.rs` must run `cargo test --workspace --exclude vgc-engine-py` — both golden gates (`corpus_loads_and_runs` and the strict `corpus_zero_divergences`) are default-on. CI (`.github/workflows/ci.yml`) runs the same command on every PR and push to `main`, so it enforces full HP-level PS parity on the golden corpus. CI does not run `cargo fmt` or `cargo clippy` yet: the tree has outstanding formatting diffs and clippy warnings.
 3. **Cite the source.** In the commit message, cite the PS file:line and the Bulbapedia URL you used. Disagreements between sources go in `docs/accuracy/fix-log.md` with the resolution.
-4. **No allocations in the hot loop.** Check with `cargo clippy -- -D clippy::needless_collect -D clippy::box_default` (not yet run in CI, and there is no runtime allocation tracker test yet). Heap work belongs in `Battle::new` and `build.rs`, not `step`.
+4. **No allocations in the hot loop.** `crates/vgc-engine-golden/tests/step_allocations.rs` counts them in random games without a log, on the default dice and with `--features ps-rng` on Showdown's; both run in CI. A step that keeps a protocol log allocates its lines. Text for a log line belongs behind `if self.plog()`. Heap work belongs in `Battle::new` and `build.rs`, not `step`.
 5. **No `unsafe` without a `// SAFETY:` block** explaining the invariant. Reviewer's job to verify.
 6. **Match PS where PS disagrees with the cartridge.** mimikyu's corpus is PS replays; cartridge-faithful behavior is a non-goal except behind a feature flag.
 
