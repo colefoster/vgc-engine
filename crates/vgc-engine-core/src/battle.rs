@@ -25949,7 +25949,7 @@ impl Battle {
             "psychup" | "powerswap" | "guardswap" | "powersplit" | "guardsplit" | "painsplit" => true,
             // skillSwap swaps (and succeeds) even when both have the same ability
             // (Reflect Type's own result is the arm above).
-            "skillswap" | "speedswap" | "heartswap" | "recycle" | "bestow" if self.status_effect_done => true,
+            "skillswap" | "speedswap" | "heartswap" | "recycle" | "bestow" | "defensecurl" if self.status_effect_done => true,
             _ => {
                 let mut now = self.status_effect_snapshot();
                 // A drop Mirror Armor bounced failed on the target: the user's moved
@@ -38109,6 +38109,8 @@ impl Battle {
                     if move_id == data::move_id::DEFENSECURL {
                         if self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| !a.defense_curl) {
                             self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
+                            // The new volatile is an effect, with Defense at +6 too (runMoveEffects).
+                            self.status_effect_done = true;
                         }
                         if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                             a.defense_curl = true;
