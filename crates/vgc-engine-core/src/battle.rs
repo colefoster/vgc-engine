@@ -11703,7 +11703,8 @@ impl Battle {
             && order.as_slice().get(idx + 1..).into_iter().flatten().find(|a| {
                 let (si, sl) = (a.side as usize, (a.actor_slot as usize).min(1));
                 !self.replaced_mid_turn[si][sl] && !self.pursuit_consumed[si][sl]
-                    && self.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.is_alive())
+                    // (One about to leave takes its action with it, sim/battle-actions.ts switchIn.)
+                    && self.side(a.side).active_mon(a.actor_slot as usize).is_some_and(|m| m.is_alive() && !m.pending_self_switch())
             }).is_some_and(|a| self.turn_keys.bias[a.side as usize][(a.actor_slot as usize).min(1)] < 0)
     }
 
