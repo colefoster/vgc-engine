@@ -415,14 +415,13 @@ pub(crate) fn quick_fractional_source(battle: &Battle, side: SideRef, actor_slot
 /// <https://bulbapedia.bulbagarden.net/wiki/Mycelium_Might_(Ability)>.
 pub(crate) fn fractional_key(battle: &Battle, side: SideRef, actor_slot: u8, mid: u16, quick: bool) -> i8 {
     let Some(m) = battle.side(side).active_mon(actor_slot as usize) else { return 0 };
-    let status = mid == u16::MAX || data::MOVES[mid as usize].category == 2;
     // The 'recharge' pseudo-move has no category (sim/pokemon.ts getLockedMove).
     // In a step the ability counts as it was when the choices committed.
     let mycelium = match battle.quick_frac {
         Some(_) => battle.mycelium_slow & (1 << (side as u8 * 2 + actor_slot.min(1))) != 0,
         None => m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT,
     };
-    if status && !m.must_recharge && mycelium {
+    if mycelium && !m.must_recharge && (mid == u16::MAX || data::MOVES[mid as usize].category == 2) {
         return 1;
     }
     if quick {
