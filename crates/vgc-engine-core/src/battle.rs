@@ -673,6 +673,14 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(skip)]
     pub(crate) ps_disguise_speed_due: u8,
+    /// A Castform that changed as a Cloud Nine or Air Lock ended in the hit loop (`suppressor_down_at_loop_end`),
+    /// one bit each: its Speed waits for `ps_hit_loop_faint_ends`' sort. Within one move only.
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    ps_forecast_speed_due: u8,
+    #[cfg(feature = "ps-rng")]
+    #[serde(skip)]
+    ps_suppressor_ending: bool,
     /// The current move hit a Disguise (no damage dealt, but PS's
     /// moveResult is true, so Life Orb's AfterMoveSecondarySelf runs).
     #[serde(default)]
@@ -1756,6 +1764,10 @@ impl Battle {
             berserk_unchecked: 0,
             #[cfg(feature = "ps-rng")]
             ps_disguise_speed_due: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_forecast_speed_due: 0,
+            #[cfg(feature = "ps-rng")]
+            ps_suppressor_ending: false,
             disguise_hit_this_move: false,
             in_residual: false,
             res_ability_new: 0,
@@ -3219,7 +3231,16 @@ impl Battle {
             self.p_tag_step(crate::protocol::step::LOOP_FAINT);
             // Right behind the holder's own `|faint|`.
             let mark = self.p_faint_event_mark();
+            // That End's own sort, drawn once the move is over, still has the old Speed.
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_suppressor_ending = self.rng.is_ps();
+            }
             self.refresh_weather_formes(false);
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_suppressor_ending = false;
+            }
             if let Some((s, sl, name)) = downed {
                 // Its slot is still its own: `fainted` comes with its line.
                 let idx = self.side(s).active.get(sl as usize).copied().unwrap_or(255);
@@ -7237,6 +7258,12 @@ impl Battle {
                 }
                 keys[..n].sort_unstable_by(|a, b| b.cmp(a));
                 let _ = self.ps_shuffle_ties(&keys[..n], "shuffle");
+            }
+        }
+        let due = std::mem::take(&mut self.ps_forecast_speed_due);
+        for seat in 0..4usize {
+            if due & (1 << seat) != 0 {
+                self.ps_reset_speed(if seat < 2 { SideRef::P1 } else { SideRef::P2 }, seat & 1);
             }
         }
     }
@@ -12360,7 +12387,11 @@ impl Battle {
             // formeChange -> setSpecies caches the raw Speed (sim/pokemon.ts:1440).
             // (Sand Spit has the RNG lent out: no `is_ps` here.)
             #[cfg(feature = "ps-rng")]
-            self.ps_reset_speed(side, slot as usize);
+            if self.ps_suppressor_ending {
+                self.ps_forecast_speed_due |= 1 << (side as u8 * 2 + slot.min(1));
+            } else {
+                self.ps_reset_speed(side, slot as usize);
+            }
             // formeChange(forme, this.effect, false, '0', '[msg]') (data/abilities.ts forecast).
             if self.plog() {
                 pmon!(self, "-formechange", side, slot, "|{}|[msg]|[from] ability: Forecast", data::SPECIES[target_id as usize].name);
