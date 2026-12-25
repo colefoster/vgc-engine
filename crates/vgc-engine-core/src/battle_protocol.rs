@@ -2448,8 +2448,8 @@ impl Battle {
                 let r = self.resolve_targets(side, slot, move_id, attacker, m, crate::battle::TargetBuf::single(t));
                 if r.len() == 1 {
                     if r[0] != t {
-                        // A Follow Me user drew it for that, whatever its ability.
-                        let ab = self.side(r[0].0).active_mon(r[0].1 as usize).filter(|x| !x.redirecting_this_turn()).map_or(0, |x| x.effective_ability_id());
+                        // A Follow Me user drew it for that, whatever its ability. (Not from its ally: onFoeRedirectTarget.)
+                        let ab = self.side(r[0].0).active_mon(r[0].1 as usize).filter(|x| r[0].0 == side || !x.redirecting_this_turn()).map_or(0, |x| x.effective_ability_id());
                         if matches!(ab, data::ability_id::LIGHTNINGROD | data::ability_id::STORMDRAIN) {
                             rod = Some((r[0].0, r[0].1, ab));
                         }
