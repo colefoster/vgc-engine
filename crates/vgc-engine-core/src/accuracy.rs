@@ -134,7 +134,7 @@ pub(crate) fn effective_accuracy_at(
         || (battle.side(tside).conditions.mat_block_this_turn
             && damaging
             && is_targeting_move(m.target))
-        || (defender.is_protected_this_turn()
+        || (defender.protect_stops(m)
             && is_targeting_move(m.target)))
         && !crate::damage::pierces_protect(m, attacker);
 
