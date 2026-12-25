@@ -7,7 +7,7 @@
 use vgc_engine_data as data;
 
 use crate::battle::Battle;
-use crate::pokemon::{Pokemon, TransformBase, VolatileKind, BORROWED_EMPTY};
+use crate::pokemon::{Pokemon, TransformBase, VolatileKind, BORROWED_EMPTY, METRONOME_GONE};
 use crate::side::Side;
 
 fn check(ok: bool, what: &str) -> Result<(), String> {
@@ -32,7 +32,8 @@ fn check_mon(m: &Pokemon, team: usize) -> Result<(), String> {
     let species = data::SPECIES.len();
     check((m.species_id as usize) < species && id(m.set_species_id, species), "species")?;
     check((1..=100).contains(&m.level), "level")?;
-    check(moves(&m.moves) && moves(&[m.last_move_id, m.last_called_move, m.metronome_move]), "move")?;
+    check(moves(&m.moves) && moves(&[m.last_move_id, m.last_called_move]), "move")?;
+    check(m.metronome_move == METRONOME_GONE || moves(&[m.metronome_move]), "move")?;
     check(m.borrowed_slot.0 == BORROWED_EMPTY || moves(&[m.borrowed_slot.0]), "move")?;
     let abilities = [m.ability_id, m.ability_override, m.set_ability_id];
     check(abilities.iter().all(|&a| id(a, data::ABILITIES.len())), "ability")?;

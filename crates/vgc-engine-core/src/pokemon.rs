@@ -479,6 +479,9 @@ pub const DISABLE_NO_SLOT: u8 = 254;
 /// moves), so the lend still reads as one and gives the slot back.
 pub const BORROWED_EMPTY: u16 = u16::MAX - 1;
 
+/// `metronome_move` of a Metronome holder whose volatile Magic Room or Embargo took.
+pub const METRONOME_GONE: u16 = u16::MAX - 1;
+
 /// The move slot Mimic gave up to the move it copied (data/moves.ts mimic), with
 /// the PP and PP override it had. `slot` 255: Mimic hasn't copied anything.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

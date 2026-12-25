@@ -8520,12 +8520,12 @@ self.trigger_emergency_exits();
     fn metronome_item_try_move(&mut self, side: SideRef, slot: u8, move_id: u16, releasing: bool) -> u8 {
         if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
             // hasItem is false under Magic Room or Embargo, and the volatile goes for
-            // good: it only comes back with the item's Start on a switch-in. u16::MAX - 1
+            // good: it only comes back with the item's Start on a switch-in. METRONOME_GONE
             // marks that.
             if a.effective_item_id() != data::item_id::METRONOME {
                 a.metronome_count = 0;
-                a.metronome_move = if a.item_id == data::item_id::METRONOME { u16::MAX - 1 } else { u16::MAX };
-            } else if a.metronome_move == u16::MAX - 1 {
+                a.metronome_move = if a.item_id == data::item_id::METRONOME { crate::pokemon::METRONOME_GONE } else { u16::MAX };
+            } else if a.metronome_move == crate::pokemon::METRONOME_GONE {
                 a.metronome_count = 0;
             } else if !matches!(
                 move_id,
@@ -10299,8 +10299,8 @@ self.trigger_emergency_exits();
             incoming.metronome_count = 0;
             // Metronome's volatile comes from the item's Start (data/items.ts
             // metronome onStart), which Magic Room suppresses on this switch-in:
-            // no volatile until the next one (the u16::MAX - 1 mark).
-            incoming.metronome_move = if magic_room_active && incoming.item_id == data::item_id::METRONOME { u16::MAX - 1 } else { u16::MAX };
+            // no volatile until the next one (the METRONOME_GONE mark).
+            incoming.metronome_move = if magic_room_active && incoming.item_id == data::item_id::METRONOME { crate::pokemon::METRONOME_GONE } else { u16::MAX };
             incoming.supreme_overlord_fallen = u8::MAX; // re-latched by its onStart
             incoming.used_item_this_turn = false;
             incoming.move_this_turn_result = crate::pokemon::MoveResult::None;
