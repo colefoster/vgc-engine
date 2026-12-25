@@ -26,6 +26,12 @@ Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 - `step()` without a log no longer allocates (`step_allocations` in vgc-engine-golden).
 - An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
 
+## Solver key
+
+`05b9a4db` against `b04e2946`: hashing a state takes about 650 to 700 ns, before 555 to 586 ns; over 630,823 states the fast and
+the reference key merge the same ones. On 8 of 12 bench positions values, merges and table are equal, and three positions visit a few
+more nodes. The four doubles positions are unmeasured: they ran past 15 minutes.
+
 ## Known differences, for the next version
 
 From the reviews:
