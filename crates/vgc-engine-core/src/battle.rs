@@ -28916,6 +28916,7 @@ impl Battle {
                 } else {
                     pmon!(self, "-activate", tside, tslot, "|move: Substitute|[damage]");
                 }
+                self.sub_air_balloon_pop(tside, tslot, false);
                 // The hit loop's two Updates are drawn by the residual caller,
                 // which sees the Substitute's HP change (`eot_future_sight_delivery`).
                 return;
