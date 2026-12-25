@@ -17730,6 +17730,14 @@ self.trigger_emergency_exits();
                 crate::item::eat_effect(self, ts, tslot, item, &mut rng, Some((ctx.actor_side, ctx.actor_slot)));
                 self.restore_rng(rng);
             }
+            // Starf Berry picks a stat before the boost finds no HP (data/items.ts starfberry).
+            #[cfg(feature = "ps-rng")]
+            if item == data::item_id::STARFBERRY && self.rng.is_ps() && !self.ignores_items(ts, tslot) {
+                let n = self.side(ts).active_mon(tslot as usize).map_or(0, |t| t.boosts[..5].iter().filter(|&&b| b < 6).count());
+                if n > 0 {
+                    let _ = self.rng.ps_random_range("sample", 0, n as u32);
+                }
+            }
             // A herb's effect needs no HP.
             if item != data::item_id::WHITEHERB || self.side(ts).active_mon(tslot as usize).is_none() {
                 return;

@@ -595,7 +595,11 @@ impl Battle {
     pub(crate) fn note_fx_damage(&mut self, side: SideRef, slot: u8) {
         self.note_hurt(side, slot);
         #[cfg(feature = "ps-rng")]
-        if self.rng.is_ps() && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == vgc_engine_data::item_id::FOCUSBAND) {
+        if self.rng.is_ps()
+            && (self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_item_id() == vgc_engine_data::item_id::FOCUSBAND)
+                // A flung one is held until the next Update (data/moves.ts fling).
+                || self.fling_pending == Some((side, slot, vgc_engine_data::item_id::FOCUSBAND)))
+        {
             let _ = self.rng.ps_random_range("focusband_fx", 0, 10);
         }
     }

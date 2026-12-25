@@ -805,7 +805,7 @@ fn hp_berries_on_update(
             if let Some(p) = rng.ps_mut() {
                 p.window_force_phase(Some(crate::ps_rng::phase::LOOP_UPDATE));
             }
-            let chosen = cands[rng.range(n as u32) as usize];
+            let chosen = cands[sample_index(rng, n)];
             #[cfg(feature = "ps-rng")]
             if let Some(p) = rng.ps_mut() {
                 p.window_force_phase(None);
@@ -1231,7 +1231,7 @@ pub(crate) fn eat_effect(
             }
         }
         if n > 0 {
-            let chosen = cands[rng.range(n as u32) as usize];
+            let chosen = cands[sample_index(rng, n)];
             battle.p_boost_fx(crate::protocol::BoostFx::Item(berry_id));
             let n = 2 * ripened(battle, side, slot);
             battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);
@@ -1419,6 +1419,15 @@ pub fn on_attacker_contact_hit(
 /// contact-gated bucket (Rocky Helmet) still lives in
 /// `on_attacker_contact_hit`.
 ///
+/// `this.sample` of `n` things: Showdown draws for a single one too (sim/prng.ts sample).
+pub(crate) fn sample_index(rng: &mut crate::rng::Rng, n: usize) -> usize {
+    #[cfg(feature = "ps-rng")]
+    if n == 1 && rng.is_ps() {
+        let _ = rng.ps_random_range("sample", 0, 1);
+    }
+    rng.range(n as u32) as usize
+}
+
 /// Jaboca Berry — PS `data/items.ts:jabocaberry`
 /// `onDamagingHit(damage, target, source, move)`:
 ///   `if (move.category === 'Physical' && source.hp && source.isActive &&
