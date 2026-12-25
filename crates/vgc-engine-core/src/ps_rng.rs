@@ -162,9 +162,10 @@ pub struct PsRng {
     /// The next crit / damage draws are a hit on a Substitute.
     #[serde(skip)]
     ctx_sub: bool,
-    /// An open reorder window ([`PsRng::window_begin`]), else `None`.
+    /// An open reorder window ([`PsRng::window_begin`]), else `None`. Inline: `step()` opens
+    /// several for each spread move and does not allocate.
     #[serde(skip)]
-    window: Option<Box<DrawWindow>>,
+    window: Option<DrawWindow>,
 }
 
 /// Leaves out the `ctx_*` labels: each draw site sets them, they name draws in
@@ -449,7 +450,7 @@ impl PsRng {
         for (i, v) in ident.iter_mut().enumerate() {
             *v = i as u8;
         }
-        self.window = Some(Box::new(DrawWindow {
+        self.window = Some(DrawWindow {
             start,
             start_draws: self.draws,
             raws,
@@ -460,7 +461,7 @@ impl PsRng {
             hit_seen: false,
             force: 0xFF,
             force_rank: 0,
-        }));
+        });
     }
 
     /// Give every next draw in the open window the [`phase`] `p` (`None`:
