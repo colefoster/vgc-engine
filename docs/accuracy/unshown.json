@@ -1,6 +1,6 @@
 {
  "champions": {
-  "file": "3767cfaeb864",
+  "by": "0d14da124dd5",
   "handlers": [
    "ability:battlebond.onModifyMove",
    "ability:commander.onAnySwitchIn",
@@ -52,6 +52,7 @@
    "item:choicescarf.onStart",
    "item:choicespecs.onStart",
    "item:electricseed.onStart",
+   "item:focusband.onDamage",
    "item:habanberry.onSourceModifyDamage",
    "item:leppaberry.onUpdate",
    "item:lopunnite.onTakeItem",
@@ -115,7 +116,7 @@
   ]
  },
  "champions-doubles": {
-  "file": "cb91568165c4",
+  "by": "974c0e137c90",
   "handlers": [
    "ability:battlebond.onModifyMove",
    "ability:commander.onStart",
@@ -181,7 +182,7 @@
   ]
  },
  "champions-natdex": {
-  "file": "68a4e0ffb8d7",
+  "by": "7273853db4cf",
   "handlers": [
    "ability:angershell.onTryEatItem",
    "ability:battlebond.onModifyMove",
@@ -361,7 +362,7 @@
   ]
  },
  "champions-regmb": {
-  "file": "2819e7246330",
+  "by": "e707b86ba726",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -419,11 +420,11 @@
   ]
  },
  "clauses": {
-  "file": "1ccec5cd9ac3",
+  "by": "c8f5a6c18d31",
   "handlers": []
  },
  "gen1": {
-  "file": "00f85d44ba6b",
+  "by": "0aa7c04f75a0",
   "handlers": [
    "move:bide.beforeMoveCallback",
    "move:bide.condition.onDisableMove",
@@ -441,7 +442,7 @@
   ]
  },
  "gen2": {
-  "file": "9f9b284762de",
+  "by": "165e1e9919fb",
   "handlers": [
    "item:berry.onTryEatItem",
    "item:berryjuice.onResidual",
@@ -464,7 +465,7 @@
   ]
  },
  "gen3": {
-  "file": "f032dddd40cd",
+  "by": "5215fd4307e4",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flashfire.condition.onModifyDamagePhase1",
@@ -479,38 +480,18 @@
    "ability:vitalspirit.onUpdate",
    "ability:waterveil.onUpdate",
    "item:aguavberry.onTryEatItem",
-   "item:belueberry.onEat",
-   "item:blukberry.onEat",
-   "item:cornnberry.onEat",
-   "item:durinberry.onEat",
    "item:figyberry.onTryEatItem",
-   "item:grepaberry.onEat",
-   "item:hondewberry.onEat",
    "item:iapapaberry.onTryEatItem",
-   "item:kelpsyberry.onEat",
    "item:leppaberry.onEat",
    "item:leppaberry.onUpdate",
    "item:magnet.onModifySpA",
    "item:magoberry.onTryEatItem",
-   "item:magostberry.onEat",
    "item:mail.onTakeItem",
    "item:mentalherb.fling.effect",
-   "item:nanabberry.onEat",
-   "item:nomelberry.onEat",
    "item:oranberry.onTryEatItem",
-   "item:pamtreberry.onEat",
-   "item:pinapberry.onEat",
-   "item:pomegberry.onEat",
-   "item:qualotberry.onEat",
-   "item:rabutaberry.onEat",
-   "item:razzberry.onEat",
    "item:salacberry.onEat",
    "item:salacberry.onResidual",
    "item:sitrusberry.onTryEatItem",
-   "item:spelonberry.onEat",
-   "item:tamatoberry.onEat",
-   "item:watmelberry.onEat",
-   "item:wepearberry.onEat",
    "item:whiteherb.fling.effect",
    "item:whiteherb.onAnyAfterMega",
    "item:whiteherb.onAnySwitchIn",
@@ -549,7 +530,7 @@
   ]
  },
  "gen3-doubles": {
-  "file": "9826e62fb4a8",
+  "by": "01096a7d5069",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:immunity.onUpdate",
@@ -559,35 +540,15 @@
    "ability:vitalspirit.onUpdate",
    "ability:waterveil.onUpdate",
    "item:aguavberry.onTryEatItem",
-   "item:belueberry.onEat",
-   "item:blukberry.onEat",
-   "item:cornnberry.onEat",
-   "item:durinberry.onEat",
    "item:figyberry.onTryEatItem",
-   "item:grepaberry.onEat",
-   "item:hondewberry.onEat",
    "item:iapapaberry.onTryEatItem",
-   "item:kelpsyberry.onEat",
    "item:magoberry.onTryEatItem",
-   "item:magostberry.onEat",
    "item:mail.onTakeItem",
    "item:mentalherb.fling.effect",
-   "item:nanabberry.onEat",
-   "item:nomelberry.onEat",
    "item:oranberry.onTryEatItem",
-   "item:pamtreberry.onEat",
-   "item:pinapberry.onEat",
-   "item:pomegberry.onEat",
-   "item:qualotberry.onEat",
-   "item:rabutaberry.onEat",
-   "item:razzberry.onEat",
    "item:salacberry.onEat",
    "item:salacberry.onResidual",
    "item:sitrusberry.onTryEatItem",
-   "item:spelonberry.onEat",
-   "item:tamatoberry.onEat",
-   "item:watmelberry.onEat",
-   "item:wepearberry.onEat",
    "item:whiteherb.fling.effect",
    "item:whiteherb.onAnyAfterMega",
    "item:whiteherb.onResidual",
@@ -614,7 +575,7 @@
   ]
  },
  "gen4": {
-  "file": "9cf7503590f3",
+  "by": "b2da608349f2",
   "handlers": [
    "ability:angerpoint.onAfterSubDamage",
    "ability:damp.onAnyDamage",
@@ -635,54 +596,36 @@
    "ability:vitalspirit.onUpdate",
    "ability:waterveil.onUpdate",
    "item:aguavberry.onTryEatItem",
-   "item:belueberry.onEat",
-   "item:blukberry.onEat",
-   "item:cornnberry.onEat",
    "item:dracoplate.onTakeItem",
    "item:dreadplate.onTakeItem",
-   "item:durinberry.onEat",
    "item:earthplate.onTakeItem",
    "item:enigmaberry.onTryEatItem",
    "item:figyberry.onTryEatItem",
    "item:fistplate.onTakeItem",
    "item:flameplate.onTakeItem",
-   "item:grepaberry.onEat",
    "item:griseousorb.onSetAbility",
    "item:griseousorb.onTakeItem",
-   "item:hondewberry.onEat",
    "item:iapapaberry.onEat",
    "item:iapapaberry.onTryEatItem",
    "item:iapapaberry.onUpdate",
    "item:icicleplate.onTakeItem",
    "item:insectplate.onTakeItem",
    "item:ironplate.onTakeItem",
-   "item:kelpsyberry.onEat",
    "item:leppaberry.onUpdate",
    "item:magoberry.onTryEatItem",
-   "item:magostberry.onEat",
    "item:meadowplate.onTakeItem",
    "item:mentalherb.fling.effect",
    "item:micleberry.condition.onSourceAccuracy",
    "item:mindplate.onTakeItem",
-   "item:nanabberry.onEat",
    "item:oranberry.onTryEatItem",
-   "item:pinapberry.onEat",
-   "item:pomegberry.onEat",
-   "item:qualotberry.onEat",
-   "item:rabutaberry.onEat",
-   "item:razzberry.onEat",
    "item:sitrusberry.onTryEatItem",
    "item:skyplate.onTakeItem",
    "item:souldew.onModifySpA",
-   "item:spelonberry.onEat",
    "item:splashplate.onTakeItem",
    "item:spookyplate.onTakeItem",
    "item:stickybarb.onHit",
    "item:stoneplate.onTakeItem",
-   "item:tamatoberry.onEat",
    "item:toxicplate.onTakeItem",
-   "item:watmelberry.onEat",
-   "item:wepearberry.onEat",
    "item:whiteherb.fling.effect",
    "item:whiteherb.onAnyAfterMega",
    "item:whiteherb.onResidual",
@@ -726,7 +669,7 @@
   ]
  },
  "gen4-doubles": {
-  "file": "9db13c7391c2",
+  "by": "132ec874fb47",
   "handlers": [
    "ability:angerpoint.onAfterSubDamage",
    "ability:damp.onAnyDamage",
@@ -752,7 +695,6 @@
    "item:enigmaberry.onTryEatItem",
    "item:figyberry.onTryEatItem",
    "item:griseousorb.onSetAbility",
-   "item:hondewberry.onEat",
    "item:iapapaberry.onTryEatItem",
    "item:icicleplate.onTakeItem",
    "item:ironplate.onTakeItem",
@@ -802,7 +744,7 @@
   ]
  },
  "gen5": {
-  "file": "1992dcffed61",
+  "by": "e8c790eac167",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flashfire.condition.onModifyAtk",
@@ -912,7 +854,7 @@
   ]
  },
  "gen5-doubles": {
-  "file": "3d93d93f1230",
+  "by": "13da6ae5d2fd",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:illusion.onBeforeSwitchIn",
@@ -989,7 +931,7 @@
   ]
  },
  "gen6": {
-  "file": "02ec82d80a76",
+  "by": "c804d6c8eba3",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1105,7 +1047,7 @@
   ]
  },
  "gen6-doubles": {
-  "file": "4909c6f3ec3d",
+  "by": "23d15481d668",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:illusion.onBeforeSwitchIn",
@@ -1181,7 +1123,7 @@
   ]
  },
  "gen7": {
-  "file": "5e9a2b64666a",
+  "by": "ff0653e73418",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1271,6 +1213,7 @@
    "move:gravity.condition.onModifyMove",
    "move:happyhour.onTryHit",
    "move:healblock.condition.onModifyMove",
+   "move:healingwish.condition.onSwitchIn",
    "move:helpinghand.condition.onBasePower",
    "move:helpinghand.condition.onRestart",
    "move:helpinghand.condition.onStart",
@@ -1315,7 +1258,7 @@
   ]
  },
  "gen7-doubles": {
-  "file": "23e75cf69f07",
+  "by": "71c2e8e06520",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1393,7 +1336,7 @@
   ]
  },
  "gen8": {
-  "file": "e4927c8cc20c",
+  "by": "e5a231bf708d",
   "handlers": [
    "ability:curiousmedicine.onStart",
    "ability:damp.onAnyDamage",
@@ -1476,7 +1419,6 @@
    "move:fly.condition.onSourceModifyDamage",
    "move:followme.condition.onFoeRedirectTarget",
    "move:followme.condition.onStart",
-   "move:followme.onTry",
    "move:fusionbolt.onBasePower",
    "move:fusionflare.onBasePower",
    "move:gastroacid.condition.onCopy",
@@ -1505,7 +1447,6 @@
    "move:powertrick.condition.onCopy",
    "move:ragepowder.condition.onFoeRedirectTarget",
    "move:ragepowder.condition.onStart",
-   "move:ragepowder.onTry",
    "move:rapidspin.onAfterSubDamage",
    "move:rollout.condition.onResidual",
    "move:rollout.onAfterMove",
@@ -1523,7 +1464,7 @@
   ]
  },
  "gen8-doubles": {
-  "file": "5f9bd7e57a2d",
+  "by": "bfd9c9f82dc2",
   "handlers": [
    "ability:damp.onAnyDamage",
    "ability:flowerveil.onAllyTryAddVolatile",
@@ -1601,7 +1542,7 @@
   ]
  },
  "gen9": {
-  "file": "9c4513bac43c",
+  "by": "4d78a22d5680",
   "handlers": [
    "ability:airlock.onEnd",
    "ability:battlebond.onModifyMove",
@@ -1743,7 +1684,7 @@
   ]
  },
  "gen9-doubles": {
-  "file": "48bf41b2f724",
+  "by": "2e65e17d80f7",
   "handlers": [
    "ability:battlebond.onModifyMove",
    "ability:commander.onStart",
