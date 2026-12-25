@@ -15275,6 +15275,12 @@ impl Battle {
                                 // return), so a protected holder doesn't make
                                 // the move sure-hit.
                                 && !(m.blocked_by_protect && d.protect_stops(m))
+                                // Nor does one behind Wide Guard or Mat Block (data/moves.ts
+                                // wideguard onTryHitPriority 4).
+                                && !(m.blocked_by_protect && {
+                                    let c = &self.side(ts).conditions;
+                                    c.mat_block_this_turn || c.wide_guard_this_turn && matches!(m.target, 5 | 6 | 11)
+                                })
                                 // hitStepInvulnerabilityEvent drops a semi-
                                 // invulnerable holder (no Fire move hits
                                 // through) before TryHit (sim/battle-actions.ts
