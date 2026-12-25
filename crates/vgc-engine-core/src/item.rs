@@ -1902,6 +1902,10 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // Room Service — PS `onStart`: consume for -1 Spe if Trick Room is
     // already active when the holder switches in.
     try_consume_room_service(battle, side, slot);
+    // Its onStart adds a volatile, which sorts (data/items.ts metronome).
+    if battle.side(side).active_mon(slot as usize).is_some_and(|m| m.is_alive() && m.effective_item_id() == data::item_id::METRONOME) {
+        battle.ps_try_add_volatile_ties((side, slot), (side, slot));
+    }
     if std::mem::take(&mut battle.herbs_wait) {
         battle.white_herb_any_switch_in();
     }
@@ -2384,6 +2388,8 @@ pub(crate) fn item_start(battle: &mut Battle, side: SideRef, slot: u8) {
         data::item_id::BOOSTERENERGY => crate::ability::try_activate_booster_energy(battle, side, slot),
         // Neutralizing Gas lets go of its holder (sim/pokemon.ts ignoringAbility).
         data::item_id::ABILITYSHIELD => crate::ability::recompute_neutralizing_gas(battle),
+        // Its onStart adds a volatile, which sorts (data/items.ts metronome).
+        data::item_id::METRONOME => battle.ps_try_add_volatile_ties((side, slot), (side, slot)),
         _ => try_consume_terrain_seed(battle, side, slot),
     }
 }
