@@ -30808,14 +30808,16 @@ self.trigger_emergency_exits();
         }
     }
 
-    /// Whether a Mirror Herb or Opportunist with boosts to copy runs its onAnyAfterMove
+    /// Whether a Mirror Herb or Opportunist with boosts to copy, or a due Eject Pack, runs its onAnyAfterMove
     /// before `slot`'s Charge ends: they sort by Speed (sim/battle.ts runEvent).
     #[inline(never)]
     fn boost_copier_outspeeds(&self, side: SideRef, slot: u8) -> bool {
         let own = self.handler_speed(side, slot);
         [SideRef::P1, SideRef::P2].into_iter().any(|s| {
             (0..self.format().active_count() as u8).any(|sl| {
-                self.side(s).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.foe_boosts_pending != [0; 7]) && self.handler_speed(s, sl) > own
+                self.side(s).active_mon(sl as usize).is_some_and(|m| {
+                    m.is_alive() && (m.foe_boosts_pending != [0; 7] || self.eject_pack_due & (1 << (s as u8 * 2 + sl)) != 0)
+                }) && self.handler_speed(s, sl) > own
             })
         })
     }
