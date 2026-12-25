@@ -15719,8 +15719,10 @@ self.trigger_emergency_exits();
                         self.ps_hit_update();
                     }
                 }
-                // AfterMoveSecondary runs for it too: Color Change, Red Card.
-                if !crate::damage::attacker_has_sheer_force(&attacker) {
+                // AfterMoveSecondary runs for a mon it healed: Color Change, Red Card
+                // (sim/battle-actions.ts spreadMoveHit drops the target onHit gave NOT_FAIL).
+                if self.side(tside).active_mon(tslot as usize).is_some_and(|a| a.current_hp != before)
+                    && !crate::damage::attacker_has_sheer_force(&attacker) {
                     crate::ability::color_change(self, tside, tslot, actor_side, actor_slot, move_id);
                     let _ = crate::item::try_consume_red_card(self, tside, tslot, actor_side, actor_slot);
                 }
