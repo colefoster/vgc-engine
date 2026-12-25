@@ -7347,6 +7347,10 @@ impl Battle {
             if d.volatiles.has(crate::pokemon::VolatileKind::Minimize) {
                 push(&mut h, (0, spe, 2));
             }
+            // The dig, dive and fly volatiles have one each (data/moves.ts dig, dive, fly).
+            if matches!(d.semi_invuln, 1..=3) {
+                push(&mut h, (0, spe, 2));
+            }
         }
         for side in [SideRef::P1, SideRef::P2] {
             let c = self.side(side).conditions;
@@ -10564,6 +10568,11 @@ impl Battle {
                     self.trace_later = true;
                     self.ps_update_volatile_ties();
                     self.trace_later = false;
+                }
+                // A gas holder stops the others' abilities from the switch on, before its own Start
+                // (sim/pokemon.ts ignoringAbility): a Berry a foe's Unnerve held back goes in this Update.
+                if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::NEUTRALIZINGGAS) {
+                    crate::ability::recompute_neutralizing_gas(self);
                 }
                 self.trace_updates(&[(0, side, actor_slot)]);
                 self.attract_update();
