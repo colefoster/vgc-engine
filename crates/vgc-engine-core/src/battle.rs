@@ -26213,6 +26213,10 @@ impl Battle {
                     orig[i] = t;
                 }
                 let n = tg.len().min(4);
+                // Behind the loop's Updates, in a spread move's window too.
+                if let Some(p) = self.rng.ps_mut() {
+                    p.window_force_phase(Some(crate::ps_rng::phase::POST));
+                }
                 let perm = self.ps_shuffle_ties(&keys[..n], "shuffle");
                 for i in 0..n {
                     tg[i] = orig[perm[i] as usize];
