@@ -20076,8 +20076,8 @@ impl Battle {
     /// `baseMaxhp / 8` chip (data/abilities.ts:1002-1007).
     fn disguise_bust(&mut self, ctx: &mut PerTargetContext) {
         self.disguise_bust_at(ctx.tside, ctx.tslot);
-        // The move's later hits land on Eiscue-Noice's stats.
-        if ctx.defender.species_id == data::species_id::EISCUE {
+        // The move's later hits land on Eiscue-Noice's or the Busted Form's stats.
+        if matches!(ctx.defender.species_id, data::species_id::EISCUE | data::species_id::MIMIKYU | data::species_id::MIMIKYUTOTEM) {
             if let Some(d) = self.side(ctx.tside).active_mon(ctx.tslot as usize) {
                 ctx.defender.species_id = d.species_id;
                 ctx.defender.stats = d.stats;
@@ -20713,6 +20713,20 @@ impl Battle {
 
     fn apply_single_hit(&mut self, ctx: &mut PerTargetContext, hit_idx: u32) {
         if self.roll_multiaccuracy_or_break(ctx, hit_idx) {
+            return;
+        }
+        // A Soaked Mimikyu is a Ghost again once its Disguise broke, and getDamage checks the
+        // immunity on every hit (sim/battle-actions.ts getDamage).
+        if hit_idx > 0
+            && matches!(ctx.defender.species_id, data::species_id::MIMIKYUBUSTED | data::species_id::MIMIKYUBUSTEDTOTEM)
+            && {
+                let ty = crate::damage::move_type_in_ctx(&ctx.attacker, ctx.move_id, &DamageContext { champions: self.champions, ..DamageContext::default() });
+                crate::damage::effectiveness_for_attack(&ctx.attacker, ctx.move_id, ty, &ctx.defender) == crate::damage::TypeEff::Immune
+            }
+        {
+            pmon!(self, "-immune", ctx.tside, ctx.tslot);
+            self.p_try_fail(ctx.actor_side, ctx.actor_slot);
+            ctx.target_fainted_this_hit = true;
             return;
         }
         // The attacker's HP at the hit's start, for the hit's Update below.
