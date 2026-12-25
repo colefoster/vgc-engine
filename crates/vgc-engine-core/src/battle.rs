@@ -31181,11 +31181,19 @@ impl Battle {
                 self.ps_action_live = saved;
                 self.ps_update_drawn = true;
             }
+            // `checkedBerserk` is false from the damage to AfterMoveSecondary: the healing Berries wait
+            // for the Update after that (data/abilities.ts berserk, angershell onTryEatItem).
+            if capped > 0 && self.side(tside).active_mon(tslot as usize).is_some_and(|t| {
+                t.is_alive() && matches!(t.effective_ability_id(), data::ability_id::BERSERK | data::ability_id::ANGERSHELL)
+            }) {
+                self.berserk_unchecked |= 1 << (tside as u8 * 2 + tslot);
+            }
             for &(s, sl) in &order[..k] {
                 let mut rng = self.lend_rng();
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.restore_rng(rng);
             }
+            self.berserk_unchecked = 0;
             // AfterMoveSecondary: the target's Berserk / Anger Shell (ability) before its
             // Red Card (item).
             crate::ability::future_hit_after_move_secondary(self, tside, tslot, lost);
