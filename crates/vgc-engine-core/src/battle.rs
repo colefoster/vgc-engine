@@ -2628,7 +2628,7 @@ impl Battle {
             Some(t) => {
                 pmon!(self, "-start", side, slot, "|typechange|{}|[from] ability: Mimicry", crate::battle_protocol::type_name(t));
             }
-            None if own.is_some() => {
+            None if own.is_some() => if self.plog() {
                 let (a, b) = (new[0], new[1]);
                 let types = crate::battle_protocol::type_name(a).to_string() + &if n_new > 1 { format!("/{}", crate::battle_protocol::type_name(b)) } else { String::new() };
                 pmon!(self, "-start", side, slot, "|typechange|{types}|[from] ability: Mimicry");
@@ -6309,10 +6309,12 @@ impl Battle {
             .filter(|&s| self.blocks_priority(user.0, s))
             .min_by_key(|&s| std::cmp::Reverse(self.handler_speed(user.0, s)));
         if let Some(b) = blocker {
-            self.p_attr("[still]");
-            let ab = self.side(user.0).active_mon(b as usize).map_or(0, |mon| mon.effective_ability_id());
-            let of = self.p_ident(holder.0, holder.1);
-            pmon!(self, "cant", user.0, b, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
+            if self.plog() {
+                self.p_attr("[still]");
+                let ab = self.side(user.0).active_mon(b as usize).map_or(0, |mon| mon.effective_ability_id());
+                let of = self.p_ident(holder.0, holder.1);
+                pmon!(self, "cant", user.0, b, "|ability: {}|{}|[of] {of}", crate::battle_protocol::ability_name(ab), m.name);
+            }
             self.ps_status_failed();
             return true;
         }
@@ -7404,15 +7406,28 @@ impl Battle {
             })
         };
         let up_before = up(self);
+        // The dry runs play on the real teams' buffers, put back from this copy after each:
+        // cloning a `Side` with its team would allocate.
+        debug_assert!(self.p1.team.len() <= 6 && self.p2.team.len() <= 6);
+        let kept = [&self.p1, &self.p2].map(|s| -> [Option<Pokemon>; 6] { std::array::from_fn(|i| s.team.get(i).cloned()) });
         for _ in 0..4 {
+            let teams = (std::mem::take(&mut self.p1.team), std::mem::take(&mut self.p2.team));
             let mut dry = self.clone();
-            let Some(p) = dry.rng.ps_mut() else { break };
-            p.window_begin(map.as_ref());
+            (dry.p1.team, dry.p2.team) = teams;
+            if let Some(p) = dry.rng.ps_mut() {
+                p.window_begin(map.as_ref());
+            }
             dry.resolve_move_with_pending(action, pending_kind, will_act);
             if updates {
                 dry.ps_hit_loop_updates(action, true);
             }
             let was_downed = std::mem::replace(&mut self.spread_downed, if spread { up_before & !up(&dry) } else { 0 });
+            (self.p1.team, self.p2.team) = (std::mem::take(&mut dry.p1.team), std::mem::take(&mut dry.p2.team));
+            for (side, kept) in [&mut self.p1, &mut self.p2].into_iter().zip(&kept) {
+                for (m, k) in side.team.iter_mut().zip(kept.iter().flatten()) {
+                    m.clone_from(k);
+                }
+            }
             let Some((tags, n)) = dry.rng.ps_mut().and_then(|p| p.window_tags()) else { break };
             if n > WINDOW_CAP {
                 map = None;
@@ -13736,7 +13751,7 @@ impl Battle {
             let aimed_at = self
                 .final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
                 .filter(|&(s, sl)| self.side(s).active_mon(sl as usize).is_some_and(|d| d.is_alive()));
-            if aimed_at.is_some_and(|(s, _)| s != actor_side) {
+            if self.plog() && aimed_at.is_some_and(|(s, _)| s != actor_side) {
                 let cat = if m_owned.category == 0 { "Physical" } else { "Special" };
                 self.p_attr(&format!("[anim] Shell Side Arm {cat}"));
             }
@@ -13750,7 +13765,7 @@ impl Battle {
         }
         // terablast onPrepareHit: a Terastallized user's animation names its
         // Tera type (data/moves.ts terablast).
-        if move_id == data::move_id::TERABLAST && attacker.terastallized
+        if self.plog() && move_id == data::move_id::TERABLAST && attacker.terastallized
             && (self.hits_somebody(actor_side, actor_slot, target)
                 // Its partner is gone, and Follow Me draws the move all the same.
                 || self.final_single_target(actor_side, actor_slot, move_id, &attacker, &m_owned, target)
@@ -13760,7 +13775,7 @@ impl Battle {
         }
         // ivycudgel onPrepareHit: a non-Grass Ivy Cudgel names its type
         // (data/moves.ts ivycudgel).
-        if move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
+        if self.plog() && move_id == data::move_id::IVYCUDGEL && self.hits_somebody(actor_side, actor_slot, target) {
             let t = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
             if t != 4 {
                 self.p_attr(&format!("[anim] Ivy Cudgel {}", crate::battle_protocol::type_name(t)));
@@ -15456,7 +15471,9 @@ impl Battle {
                         d.set_substitute_hp(0);
                     }
                     self.p_tag(crate::protocol::step::SUB_HIT, tside, tslot);
-                    self.p_push("|-ohko".to_string());
+                    if self.plog() {
+                        self.p_push("|-ohko".to_string());
+                    }
                     pmon!(self, "-end", tside, tslot, "|Substitute");
                     // AfterSubDamage (data/items.ts airballoon).
                     self.sub_air_balloon_pop(tside, tslot, false);
@@ -19433,7 +19450,7 @@ impl Battle {
                     return;
                 }
                 // onTryHit's hint for an airborne target and a move of real priority.
-                if tside != actor_side && m.priority > 0
+                if self.plog() && tside != actor_side && m.priority > 0
                     && self.side(tside).active_mon(tslot as usize).is_some_and(|t| t.is_alive() && !t.is_grounded_against(breaks) && t.semi_invuln == 0)
                 {
                     self.p_push("|-hint|Psychic Terrain doesn't affect airborne Pokémon.".to_string());
@@ -26930,7 +26947,7 @@ impl Battle {
                 // Captivate into the wrong gender is a plain `-immune`, with no hint
                 // (sim/battle-actions.ts hitStepTryImmunity; data/moves.ts attract, captivate).
                 let own_immunity = self.own_immunity_before_prankster(move_id, m.slug, us, usl, ts, tsl);
-                if !own_immunity && !prankster_immunity_is_known(m.slug, self.side(ts).active_mon(tsl as usize)) {
+                if self.plog() && !own_immunity && !prankster_immunity_is_known(m.slug, self.side(ts).active_mon(tsl as usize)) {
                     self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
                 }
                 pmon!(self, "-immune", ts, tsl);
@@ -34118,15 +34135,17 @@ impl Battle {
                         self.after_drop(ts, tslot, before, ts != actor_side);
                     }
                     // removeTarget, in data/moves.ts defog onHit order.
-                    let sid = self.p_side_ident(ts);
-                    let of = self.p_ident(actor_side, actor_slot);
-                    let tc = self.side(ts).conditions;
-                    if tc.reflect_turns > 0 { self.p_push(format!("|-sideend|{sid}|Reflect")); }
-                    if tc.light_screen_turns > 0 { self.p_push(format!("|-sideend|{sid}|move: Light Screen")); }
-                    if tc.aurora_veil_turns > 0 { self.p_push(format!("|-sideend|{sid}|move: Aurora Veil")); }
-                    if tc.safeguard_turns > 0 { self.p_push(format!("|-sideend|{sid}|Safeguard")); }
-                    if tc.mist_turns > 0 { self.p_push(format!("|-sideend|{sid}|Mist")); }
-                    self.p_defog_hazards(ts, &of);
+                    if self.plog() {
+                        let sid = self.p_side_ident(ts);
+                        let of = self.p_ident(actor_side, actor_slot);
+                        let tc = self.side(ts).conditions;
+                        if tc.reflect_turns > 0 { self.p_push(format!("|-sideend|{sid}|Reflect")); }
+                        if tc.light_screen_turns > 0 { self.p_push(format!("|-sideend|{sid}|move: Light Screen")); }
+                        if tc.aurora_veil_turns > 0 { self.p_push(format!("|-sideend|{sid}|move: Aurora Veil")); }
+                        if tc.safeguard_turns > 0 { self.p_push(format!("|-sideend|{sid}|Safeguard")); }
+                        if tc.mist_turns > 0 { self.p_push(format!("|-sideend|{sid}|Mist")); }
+                        self.p_defog_hazards(ts, &of);
+                    }
                     // Screens, Safeguard and Mist come off without counting as
                     // success (`if (!removeAll.includes(...)) continue;`).
                     let tc = &mut self.side_mut(ts).conditions;
@@ -37935,7 +37954,7 @@ impl Battle {
                         dew_blocked[slot as usize & 1] = p.current_hp < p.stats.hp && p.is_heal_blocked();
                     }
                 }
-                if let Some(m) = missed {
+                if let Some(m) = missed.filter(|_| self.plog()) {
                     let of = self.p_ident(actor_side, m);
                     pmon!(self, "-miss", actor_side, actor_slot, "|{of}");
                 }
@@ -38566,10 +38585,12 @@ impl Battle {
                             if ally_alive && howl_ally_sub {
                                 // Substitute's null keeps the ally a target, so both
                                 // stay in `[spread]` whatever the user's boost did.
-                                let p = actor_side as u8 + 1;
-                                self.p_attr(&format!("[spread] p{p}a,p{p}b"));
+                                if self.plog() {
+                                    let p = actor_side as u8 + 1;
+                                    self.p_attr(&format!("[spread] p{p}a,p{p}b"));
+                                }
                             } else if ally_alive && (howl_ally_blocked || howl_ally_missed) {
-                                if howl_user_hit {
+                                if howl_user_hit && self.plog() {
                                     self.p_attr(&format!("[spread] p{}{}", actor_side as u8 + 1, if actor_slot == 0 { 'a' } else { 'b' }));
                                 } else {
                                     self.p_attr("[spread] ");

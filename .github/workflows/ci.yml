@@ -56,6 +56,8 @@ jobs:
         run: cargo test -p vgc-engine-conformance --features ps-rng --test ps_moves
       - name: Save/load differential
         run: cargo test -p vgc-engine-conformance --features ps-rng --test save_load
+      - name: No allocation in step() (ps-rng)
+        run: cargo test -p vgc-engine-golden --features ps-rng --test step_allocations
 
   # Builds the wheel the README quickstart builds and runs the pytest suite
   # against it, at both ends of the supported Python range. Release profile:
