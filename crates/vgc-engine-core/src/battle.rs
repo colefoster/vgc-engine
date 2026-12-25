@@ -19055,6 +19055,24 @@ impl Battle {
             && !no_guard(actor_side, actor_slot)
     }
 
+    /// Psychic Terrain's TryHit (priority 4, ahead of the abilities') stops a Prankster Perish
+    /// Song or Teatime foe by foe (data/moves.ts psychicterrain, perishsong onHitField).
+    #[inline(never)]
+    fn terrain_stops_field_move(&mut self, us: SideRef, usl: u8, move_id: u16, m: &data::MoveDef, ts: SideRef, tsl: u8) -> bool {
+        if ts == us || !matches!(self.terrain, crate::terrain::Terrain::Psychic) {
+            return false;
+        }
+        let Some(user) = self.side(us).active_mon(usl as usize) else { return false };
+        let breaks = self.suppressed(ts, tsl);
+        let stops = crate::order::running_move_priority(self, user, move_id, m.priority as i32, m.category) > 0
+            && self.side(ts).active_mon(tsl as usize)
+                .is_some_and(|t| t.is_alive() && t.semi_invuln == 0 && t.is_grounded_against(breaks));
+        if stops {
+            pmon!(self, "-activate", ts, tsl, "|move: Psychic Terrain");
+        }
+        stops
+    }
+
     /// The onTryHit of an ability that absorbs a move's type, for a Status move
     /// (data/abilities.ts sapsipper, stormdrain, voltabsorb, ...). TryHit comes
     /// after ModifyType: Liquid Voice's Sing is Water, a Galvanize Growl Electric
@@ -34330,6 +34348,10 @@ impl Battle {
                             perish_result = true;
                             continue;
                         }
+                        if self.terrain_stops_field_move(actor_side, actor_slot, move_id, m, s, slot) {
+                            perish_result = true;
+                            continue;
+                        }
                         let immune = match self.side(s).active_mon(slot as usize) {
                             Some(mon) if mon.is_alive() => {
                                 let is_source = s == actor_side && slot == actor_slot;
@@ -35342,18 +35364,18 @@ impl Battle {
                     if sl >= n {
                         continue;
                     }
-                    let Some(t) = self.side(s2).active_mon(sl as usize) else { continue };
-                    if !t.is_alive() { continue; }
+                    let Some(item) = self.side(s2).active_mon(sl as usize).filter(|t| t.is_alive()).map(|t| t.item_id) else { continue };
                     if self.dodges_unless_sure(actor_side, actor_slot, s2, sl) {
                         if self.plog() {
                             let id = self.p_ident(s2, sl);
                             pmon!(self, "-miss", actor_side, actor_slot, "|{id}");
                         }
+                    } else if self.terrain_stops_field_move(actor_side, actor_slot, move_id, m, s2, sl) {
                     } else if self.unbroken_ability(s2, sl) == data::ability_id::GOODASGOLD
                         && (s2, sl) != (actor_side, actor_slot)
                     {
                         pmon!(self, "-immune", s2, sl, "|[from] ability: Good as Gold");
-                    } else if t.item_id != u16::MAX && data::ITEMS[t.item_id as usize].is_berry {
+                    } else if item != u16::MAX && data::ITEMS[item as usize].is_berry {
                         eat[e] = (s2, sl);
                         e += 1;
                     }
