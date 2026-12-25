@@ -1109,7 +1109,7 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
         crate::item::try_consume_room_service(battle, side, slot);
     }
     let outer = std::mem::replace(&mut battle.in_switch_in_start, true);
-    on_start(battle, side, slot);
+    run_start(battle, side, slot);
     battle.in_switch_in_start = outer;
     // zerotohero: onSwitchIn arms its onStart's message for a Hero
     // (data/abilities.ts zerotohero).
@@ -1153,8 +1153,15 @@ fn neutralizing_gas_start(battle: &mut Battle, side: SideRef, slot: u8) {
 }
 
 /// The ability's `onStart`, which PS also runs when a move hands a mon a
-/// new ability (`Pokemon.setAbility`, sim/pokemon.ts:1943).
+/// new ability (`Pokemon.setAbility`, sim/pokemon.ts:1943). Unlike a switch-in's, the active move never
+/// suppresses it, not even one that a switch-in's own start sets off (sim/battle.ts singleEvent).
 pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
+    let outer = std::mem::take(&mut battle.in_switch_in_start);
+    run_start(battle, side, slot);
+    battle.in_switch_in_start = outer;
+}
+
+fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
     let ability_id = match battle.side(side).active_mon(slot as usize) {
         Some(m) => m.effective_ability_id(),
         None => return,
@@ -1206,11 +1213,15 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     }
     // flowergift onStart runs its onWeatherChange (data/abilities.ts).
     if ability_id == data::ability_id::FLOWERGIFT {
-        battle.refresh_flower_gift(side, slot);
+        if !battle.start_suppressed(side, slot) {
+            battle.refresh_flower_gift(side, slot);
+        }
     }
     // iceface onStart: snow already up (data/abilities.ts iceface; breakable).
     if ability_id == data::ability_id::ICEFACE {
-        battle.refresh_ice_face(side, slot);
+        if !battle.start_suppressed(side, slot) {
+            battle.refresh_ice_face(side, slot);
+        }
     }
     // Shields Down onStart (data/abilities.ts:4240-4252). Its
     // `onSwitchInPriority: -1` puts it after every priority-0 ability in a
@@ -1720,18 +1731,14 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // (psn/tox can't be applied to the holder or its allies) lives in
     // `Battle::try_set_status`. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Pastel_Veil_(Ability)>.
-    if ability_id == data::ability_id::PASTELVEIL && !battle.suppressed(side, slot) {
-        let n = battle.format().active_count() as u8;
-        for s in 0..n {
-            if let Some(m) = battle.side_mut(side).active_mon_mut(s as usize) {
-                if m.is_alive()
-                    && matches!(m.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic)
-                {
-                    m.status = crate::pokemon::Status::None;
-                }
+    if ability_id == data::ability_id::PASTELVEIL && !battle.start_suppressed(side, slot) {
+        for s in 0..battle.format().active_count() as u8 {
+            if battle.side(side).active_mon(s as usize).is_some_and(|m| {
+                m.is_alive() && matches!(m.status, crate::pokemon::Status::Poison | crate::pokemon::Status::Toxic)
+            }) {
+                pmon!(battle, "-activate", side, slot, "|ability: Pastel Veil");
+                crate::item::cure_status_with_line(battle, side, s);
             }
-            // PR-EOT3: any Poison/Toxic just cleared on an active slot.
-            battle.sync_status_dot_bit(side, s);
         }
     }
 
@@ -1744,7 +1751,7 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // Brambleghast signature. Bulbapedia:
     // <https://bulbapedia.bulbagarden.net/wiki/Wind_Rider_(Ability)>.
     if ability_id == data::ability_id::WINDRIDER
-        && !battle.suppressed(side, slot)
+        && !battle.start_suppressed(side, slot)
         && battle.side(side).conditions.tailwind_turns > 0
     {
         battle.p_boost_fx(crate::protocol::BoostFx::Ability(ability_id));
@@ -3302,8 +3309,8 @@ pub(crate) fn on_damaging_hit_parts(
             // its side) being immune vetoes the Attract. PS
             // `data/abilities.ts:234` `onAllyTryAddVolatile` blocks the
             // `attract` volatile from any source, so a Cute Charm-induced
-            // infatuation is blocked too. The source is the holder's ability,
-            // not a move, so Mold Breaker is irrelevant (pass `false`).
+            // infatuation is blocked too, unless the active move ignores the
+            // veil's ability (`side_has_aroma_veil`).
             let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side);
             if opposite && !attacker_immune && !aroma_veil_protects {
                 // Holder = the infatuated attacker; source = the Cute Charm
@@ -3340,9 +3347,8 @@ pub(crate) fn on_damaging_hit_parts(
         // Aroma Veil — the would-be-disabled attacker (or a partner on its
         // side) being immune vetoes the Disable. PS `data/abilities.ts:234`
         // `onAllyTryAddVolatile` returns null for any effect type, so
-        // Cursed Body (an ability, not a move) is blocked too; Mold Breaker
-        // is irrelevant here (the disable source is the *defender's*
-        // ability). The 30% RNG draw still fires for PsGen5 PRNG alignment.
+        // Cursed Body (an ability, not a move) is blocked too, unless the
+        // active move ignores the veil's ability. The 30% RNG draw still fires for PsGen5 PRNG alignment.
         let aroma_veil_protects = battle.side_has_aroma_veil(attacker_side);
         if attacker_eligible
             && move_id != data::move_id::STRUGGLE

@@ -2053,8 +2053,12 @@ impl Battle {
         // The auras' and Ruin abilities' onStart return under
         // suppressingAbility: a Mold Breaker phazer's drag (data/abilities.ts
         // fairyaura; sim/battle.ts suppressingAbility).
-        let suppressed = matches!(ability, a::FAIRYAURA | a::DARKAURA | a::BEADSOFRUIN | a::SWORDOFRUIN | a::TABLETSOFRUIN | a::VESSELOFRUIN)
-            && self.suppressed(side, slot);
+        // Aura Break's only does as a switch-in (singleEvent: it is breakable).
+        let suppressed = match ability {
+            a::FAIRYAURA | a::DARKAURA | a::BEADSOFRUIN | a::SWORDOFRUIN | a::TABLETSOFRUIN | a::VESSELOFRUIN => self.suppressed(side, slot),
+            a::AURABREAK => self.start_suppressed(side, slot),
+            _ => false,
+        };
         if announce && !suppressed {
             pmon!(self, "-ability", side, slot, "|{}", ability_name(ability));
         }

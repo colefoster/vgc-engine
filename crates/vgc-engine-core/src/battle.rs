@@ -11153,8 +11153,12 @@ self.trigger_emergency_exits();
         };
         for &(side, slot) in &order[..k] {
             self.refresh_forecast(side, slot);
-            self.refresh_flower_gift(side, slot);
-            if ice_face {
+            // The event passes over an ability the active move ignores (sim/battle.ts runEvent).
+            let heard = !self.suppressed(side, slot);
+            if heard {
+                self.refresh_flower_gift(side, slot);
+            }
+            if ice_face && heard {
                 self.refresh_ice_face(side, slot);
             }
             // protosynthesis onWeatherChange (data/abilities.ts), in the same event:
@@ -11180,7 +11184,9 @@ self.trigger_emergency_exits();
         // singleEvent('End') asks ignoringItem (sim/battle.ts singleEvent).
         if matches!(self.effective_weather(), crate::weather::Weather::Sun | crate::weather::Weather::Rain) && !self.ignores_items(side, slot) {
             self.refresh_forecast(side, slot);
-            self.refresh_flower_gift(side, slot);
+            if !self.suppressed(side, slot) {
+                self.refresh_flower_gift(side, slot);
+            }
             if self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_id == data::ability_id::PROTOSYNTHESIS) {
                 crate::ability::refresh_paradox_booster(self, side, slot);
             }
@@ -11196,7 +11202,6 @@ self.trigger_emergency_exits();
             || m.effective_ability_id() != data::ability_id::FLOWERGIFT
             || m.transform_base.is_some()
             || !m.species().slug.starts_with("cherrim")
-            || self.suppressed(side, slot)
         {
             return;
         }
@@ -14327,9 +14332,9 @@ self.trigger_emergency_exits();
                 ..DamageContext::default()
             },
         ) == 1
-            && !attacker_breaks_mold
             && targets.iter().any(|&(ts, tsl)| {
                 (ts, tsl) != (actor_side, actor_slot)
+                    && !self.suppressed(ts, tsl)
                     && self
                         .side(ts)
                         .active_mon(tsl as usize)
@@ -16986,7 +16991,7 @@ self.trigger_emergency_exits();
                     t.is_alive()
                         && t.status == Status::Burn
                         && landed & 1 << (ts as u8 * 2 + tsl) != 0
-                        && (many || (t.effective_ability_id() != data::ability_id::SHIELDDUST && t.effective_item_id() != data::item_id::COVERTCLOAK))
+                        && (many || (self.unbroken_ability(ts, tsl) != data::ability_id::SHIELDDUST && t.effective_item_id() != data::item_id::COVERTCLOAK))
                 });
                 if cure && (ts, tsl) != (actor_side, actor_slot) {
                     pmon!(self, "-curestatus", ts, tsl, "|brn|[msg]");
@@ -19409,8 +19414,6 @@ self.trigger_emergency_exits();
         if !self.side(side).active_mon(slot as usize).is_some_and(|m| {
             m.is_alive() && m.effective_ability_id() == data::ability_id::ICEFACE
         }) || self.effective_weather() != crate::weather::Weather::Snow
-            // onWeatherChange, as onStart, waits for the next change (sim/battle.ts runEvent).
-            || self.suppressed(side, slot)
         {
             return;
         }
@@ -26309,6 +26312,12 @@ self.trigger_emergency_exits();
             && self.side(side).active_mon(slot as usize).is_some_and(|m| m.ability_broken(true))
     }
 
+    /// [`Battle::suppressed`] for an ability's `Start`: only the one a switch-in runs asks (sim/battle.ts singleEvent).
+    #[inline(always)]
+    pub(crate) fn start_suppressed(&self, side: SideRef, slot: u8) -> bool {
+        self.in_switch_in_start && self.suppressed(side, slot)
+    }
+
     /// The ability of the active mon at `side`/`slot` as an event reads it: none (`u16::MAX`) while the active move
     /// ignores it. For the abilities with `flags.breakable`, and those that never have it.
     #[inline(always)]
@@ -30755,7 +30764,7 @@ self.trigger_emergency_exits();
         let mut deltas = [(0u8, 0i8); 7];
         let mut k = 0;
         for &idx in stats.iter().take(7) {
-            if !crate::ability::blocks_opposing_stat_drop_for(t, idx) {
+            if !self.stat_drop_blocked(side, slot, idx) {
                 deltas[k] = (idx, amount);
                 k += 1;
             }
@@ -31575,9 +31584,8 @@ self.trigger_emergency_exits();
     /// Disable / Encore / Heal Block / Taunt / Torment. We model that as
     /// a side-scan: if any alive active mon on `side` has Aroma Veil, the
     /// volatile is vetoed for everyone on that side. Aroma Veil carries
-    /// `flags: { breakable: 1 }`, so a move-source with Mold Breaker /
-    /// Teravolt / Turboblaze bypasses it — callers whose volatile is
-    /// applied by an opposing move pass `source_breaks_mold`.
+    /// `flags: { breakable: 1 }`: the active move of a Mold Breaker, Teravolt
+    /// or Turboblaze ignores it ([`Battle::suppressed`]).
     /// Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Aroma_Veil_(Ability)>.
     pub(crate) fn side_has_aroma_veil(&self, side: SideRef) -> bool {
         (0..self.format().active_count()).any(|s| {
