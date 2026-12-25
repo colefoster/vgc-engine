@@ -3435,13 +3435,19 @@ impl Battle {
                         // Swapped ability no longer sits in the slot: its residual
                         // handler is gone from fieldEvent's sort, and the request
                         // shows the base ability (sim/pokemon.ts clearVolatile).
-                        m.ability_override = u16::MAX;
+                        let was = std::mem::replace(&mut m.ability_override, u16::MAX);
                         m.sync_ability();
                         // setSpecies(baseSpecies): setType(species.types), addedType = ''.
                         // A fainted Reflect Type user's request shows Curse by its own
                         // types (sim/pokemon.ts clearVolatile, setSpecies).
                         m.clear_type_override();
                         m.added_type = 255;
+                        // A faint printed later ends the ability it had.
+                        if was != u16::MAX && !self.p_faint_logged(side, self.side(side).active[slot as usize]) {
+                            if let Some(l) = self.protocol.log_mut() {
+                                l.faint_ability[side as usize * 2 + (slot as usize).min(1)] = was;
+                            }
+                        }
                     }
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {

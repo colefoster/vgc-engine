@@ -1503,10 +1503,20 @@ impl Battle {
         if !self.plog() {
             return;
         }
+        // Its volatiles may be cleared by now: the ability it went down with.
+        let had = match self.protocol.log_mut() {
+            Some(l) if fainting => std::mem::replace(&mut l.faint_ability[side as usize * 2 + (slot as usize).min(1)], u16::MAX),
+            _ => u16::MAX,
+        };
         let Some(m) = self.side(side).active_mon(slot as usize) else { return };
+        let (current, effective) = if had == u16::MAX {
+            (crate::ability::current_ability(m), m.effective_ability_id())
+        } else {
+            (had, had)
+        };
         // singleEvent('End') doesn't ask ignoringAbility: Neutralizing Gas doesn't stop these.
-        let flash_fire = crate::ability::current_ability(m) == data::ability_id::FLASHFIRE;
-        match m.effective_ability_id() {
+        let flash_fire = current == data::ability_id::FLASHFIRE;
+        match effective {
             // (Not on a faint: PS prints nothing there.)
             // Champions 1.3.0's Flash Fire has no End (`FLASH_FIRE_PERMANENT`).
             _ if flash_fire
@@ -1520,21 +1530,21 @@ impl Battle {
             // Gastro Acid stops the count, not the state: the faint still ends it.
             id if fainting
                 && m.slow_start_active_turns > 0
-                && (id == data::ability_id::SLOWSTART || (m.ability_suppressed && crate::ability::current_ability(m) == data::ability_id::SLOWSTART)) =>
+                && (id == data::ability_id::SLOWSTART || (m.ability_suppressed && current == data::ability_id::SLOWSTART)) =>
             {
                 pmon!(self, "-end", side, slot, "|Slow Start|[silent]");
             }
             // protosynthesis / quarkdrive onEnd: always a silent -end
             // (data/abilities.ts), a suppressed one too: singleEvent('End') doesn't
             // ask ignoringAbility (sim/battle.ts singleEvent).
-            _ if matches!(crate::ability::current_ability(m), data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE) => {
-                let name = ability_name(crate::ability::current_ability(m));
+            _ if matches!(current, data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE) => {
+                let name = ability_name(current);
                 pmon!(self, "-end", side, slot, "|{name}|[silent]");
             }
             // A switch-out sets beingCalledBack, which skips the line
             // (sim/battle-actions.ts switchIn).
             // A suppressed one too: singleEvent('End') doesn't ask ignoringAbility.
-            _ if fainting && crate::ability::current_ability(m) == data::ability_id::SUPREMEOVERLORD => {
+            _ if fainting && current == data::ability_id::SUPREMEOVERLORD => {
                 // No line without fallen allies (data/abilities.ts supremeoverlord
                 // onEnd, PS d39cea805).
                 let n = m.supreme_overlord_fallen;

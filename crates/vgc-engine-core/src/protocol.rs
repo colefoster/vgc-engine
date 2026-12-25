@@ -376,6 +376,9 @@ pub struct ProtocolLog {
     /// mon's `|faint|` printed (a residual faint): its `detailschange` is
     /// still owed.
     pub(crate) faint_regressed: u16,
+    /// The ability a downed mon had, by seat, when its faint is printed after `forme_regression`
+    /// gave it its own back (u16::MAX: its own).
+    pub(crate) faint_ability: [u16; 4],
     /// The hit loop's end (faintMessages, `-hitcount`) already printed.
     pub(crate) loop_ended: bool,
     /// Lines printed right before a mon's `|faint|` (Destiny Bond).
@@ -681,6 +684,7 @@ impl ProtocolLog {
             future_win_first: false,
             attract_tie: None,
             faint_regressed: 0,
+            faint_ability: [u16::MAX; 4],
             loop_ended: false,
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),
