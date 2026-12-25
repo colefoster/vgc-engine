@@ -251,7 +251,12 @@ impl Battle {
         let n = self.side(foe).team.len().min(8);
         // The faint whose Faint event this is counts, though a residual one's line comes later.
         let of = self.protocol.log().and_then(|l| l.faint_event_of);
+        // Perish Song's faints print only after `|upkeep|`: count the ones whose event is still to come.
+        if of.is_some() && self.faints_to_come >> (foe as u8 * 2) & 3 == 0 && self.side(foe).is_defeated() {
+            return true;
+        }
         (0..n as u8).all(|i| self.p_faint_logged(foe, i) || of == Some((foe as u8, i))) && !self.p_faint_event_before_last(foe)
+            && self.faints_to_come >> (foe as u8 * 2) & 3 == 0
     }
 
     /// The Faint event running now belongs to a faint of `foe`'s printed before its

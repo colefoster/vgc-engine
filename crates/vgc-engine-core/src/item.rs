@@ -259,6 +259,14 @@ pub fn type_resist_berry_fires(
         {
             return false;
         }
+        // Tera Shell makes the hit resisted (data/abilities.ts terashell onEffectiveness).
+        if !breaks_mold
+            && defender.species_id == data::species_id::TERAPAGOSTERASTAL
+            && defender.effective_ability_id() == data::ability_id::TERASHELL
+            && (defender.current_hp >= defender.stats.hp || battle.hit_shelled)
+        {
+            return false;
+        }
         use crate::damage::TypeEff;
         let mut eff = crate::damage::effectiveness_for_move_type(move_id, move_type, defender);
         // A Normal or Fighting hit that lands on a Ghost went past the immunity
@@ -509,10 +517,22 @@ pub(crate) fn update_idle(m: &crate::pokemon::Pokemon) -> bool {
     !in_mask(&UPDATE_ABILITIES, m.effective_ability_id())
 }
 
-/// A Starf Berry the next Update may eat, by its holder's HP alone.
+/// The Berries whose onEat may draw: Starf's pick, and the confusion of a disliked flavor
+/// (data/items.ts starfberry, figyberry).
 #[cfg(feature = "ps-rng")]
-pub(crate) fn starf_due(m: &crate::pokemon::Pokemon) -> bool {
-    m.item_id == data::item_id::STARFBERRY && m.is_alive() && in_a_pinch(m)
+pub(crate) const DRAWING_BERRIES: [u64; 16] = id_mask([
+    data::item_id::STARFBERRY,
+    data::item_id::FIGYBERRY,
+    data::item_id::WIKIBERRY,
+    data::item_id::MAGOBERRY,
+    data::item_id::AGUAVBERRY,
+    data::item_id::IAPAPABERRY,
+]);
+
+/// One the next Update may eat, by its holder's HP alone.
+#[cfg(feature = "ps-rng")]
+pub(crate) fn drawing_berry_due(m: &crate::pokemon::Pokemon) -> bool {
+    in_mask(&DRAWING_BERRIES, m.item_id) && m.is_alive() && in_a_pinch(m)
 }
 
 /// An HP berry its holder would eat at the next Update, by its HP alone.
