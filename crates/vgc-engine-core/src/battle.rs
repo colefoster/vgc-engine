@@ -23235,7 +23235,8 @@ self.trigger_emergency_exits();
         // A move stopped in BeforeMove or beforeMoveCallback never gets there
         // (sim/battle-actions.ts runMove).
         let gravity_stops = self.gravity_turns > 0 && gravity_stops_move(move_id);
-        let focus_lost = move_id == data::move_id::FOCUSPUNCH && (attacker.lost_focus);
+        // (Encore can turn a move that never charged into Focus Punch.)
+        let focus_lost = move_id == data::move_id::FOCUSPUNCH && attacker.lost_focus && attacker.counter_armed & 4 != 0;
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && !gravity_stops && !focus_lost {
             self.ps_room_modify_move_tie();
