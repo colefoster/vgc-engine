@@ -27187,9 +27187,16 @@ impl Battle {
     fn trigger_emergency_exits_inner(&mut self, actor: Option<(SideRef, u8)>) {
         let set = std::mem::take(&mut self.user_exit_set);
         let Some((snap, damaging)) = self.hp_before_action.take() else { return };
-        if !damaging {
+        let holds = |m: &Pokemon| m.effective_ability_id() == data::ability_id::EMERGENCYEXIT;
+        if !damaging || set == 0 && !self.p1.any_active(holds) && !self.p2.any_active(holds) {
             return;
         }
+        self.run_emergency_exits(set, snap, actor);
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn run_emergency_exits(&mut self, set: u8, snap: [[(u8, u16); 2]; 2], actor: Option<(SideRef, u8)>) {
         // The user's comes first when the hits or recoil set it off, last after its Life
         // Orb. A spread move's targets go its ally first (sim/pokemon.ts getMoveTargets).
         let (us, usl) = actor.unwrap_or((SideRef::P1, 255));
