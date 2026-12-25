@@ -27527,7 +27527,18 @@ impl Battle {
                     let p = (slot as usize ^ 1).min(1);
                     if matches!(self.unbroken_ability(side, p as u8), A::WATERABSORB | A::DRYSKIN | A::STORMDRAIN) {
                         now.mons[side as usize][p] = before.mons[side as usize][p];
+                        now.boost_changes = before.boost_changes;
                     }
+                }
+                // Nor what a Magic Bounce sent back to the user's side.
+                if m.target == 6
+                    && m.is_reflectable
+                    && (0..self.format().active_count() as u8).any(|sl| {
+                        self.side(side.opposing()).active_mon(sl as usize).is_some() && self.unbroken_ability(side.opposing(), sl) == data::ability_id::MAGICBOUNCE
+                    })
+                {
+                    now.mons[side as usize] = before.mons[side as usize];
+                    now.boost_changes = before.boost_changes;
                 }
                 // Protean's PrepareHit type change isn't the move's effect.
                 if matches!(user.effective_ability_id(), data::ability_id::PROTEAN | data::ability_id::LIBERO)
