@@ -18113,7 +18113,9 @@ impl Battle {
         let (side, slot) = (action.side, action.actor_slot);
         let Some(user) = self.side(side).active_mon(slot as usize) else { return };
         // The move made is the one Encore swapped in (runMove's OverrideAction).
-        let made = if self.encore_swapped != u16::MAX { user.last_move_id } else { user.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX) };
+        // A called Petal Dance's last turn has given the slot back: runMove still made the dance (pokemon.lastMove).
+        let handed_back = self.last_move_any != u16::MAX && user.last_move_id == self.last_move_any;
+        let made = if self.encore_swapped != u16::MAX || handed_back { user.last_move_id } else { user.moves.get(move_slot as usize).copied().unwrap_or(u16::MAX) };
         let move_id = made;
         // Mimic's slot already holds the move it took: Mimic was the one used.
         if move_id == u16::MAX || self.last_move_any == data::move_id::MIMIC {
