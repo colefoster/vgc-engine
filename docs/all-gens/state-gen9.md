@@ -10,6 +10,17 @@ Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
 - These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle).
 - Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after`, `chain_ignores`, `gem_lit`, `gluttony_off` and `show_cure` among them. JSON saves from before load; bincode saves don't carry over.
+- Solver results could be wrong before. The key by which the solver merges positions left out fields that change play, so
+  two different positions could be treated as one. For the release notes:
+  - With a speed tie and a Copycat user, "A moved last" and "B moved last" were treated as one position.
+  - So were positions that differ only in one of these, among others: a type added by Forest's Curse or Trick-or-Treat;
+    an Illusion being up, for Transform or Terastallizing; the team's order, for Illusion or Beat Up; a Berry eaten, for
+    Belch; the Tatsugiri in a Dondozo's mouth; a Mega Stone gained; a waiting Healing Wish; revived mons, for Last Respects;
+    the last move, for Conversion 2; Defense Curl, for Rollout; happiness; the order of two Lightning Rods, Storm Drains or
+    Dancers; the order hazards were laid; who hit a Metal Burst or Comeuppance user, for Pressure.
+  - Still approximate, on purpose, at a cost in accuracy: positions share a key when HP is in the same bucket (all from half
+    to full is one, except for users of moves that read exact HP), and when a Substitute is up, whatever its HP.
+    `exact_hp` turns the table off, but outcomes of a single node still merge that way.
 - `af523c7a` also changed the re-sort after Revival Blessing, through the renamed `asl`; its message doesn't say so.
 - `step()` without a log no longer allocates (`step_allocations` in vgc-engine-golden).
 - An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
