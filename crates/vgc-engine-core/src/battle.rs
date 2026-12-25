@@ -24392,6 +24392,7 @@ self.trigger_emergency_exits();
         // target's ahead of another target's Red Card, Pickpocket or thaw
         // (sim/battle.ts runEvent's speedSort; data/items.ts ejectbutton, redcard).
         let (eject_order, target_order) = self.after_secondary_order();
+        self.p_rerank_after_secondary(&target_order);
         // A multi-hit move's Berserk (priority 0) comes after its own holder's too.
         if self.multihit_now || self.after_secondary_pending.iter().flatten().count() > 1 {
             // Within that priority the holders go fastest first: the first Eject Button to activate stops the rest (data/items.ts

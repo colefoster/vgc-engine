@@ -2719,6 +2719,28 @@ impl Battle {
         }
     }
 
+    /// Berserk's and Anger Shell's lines were tagged by target as the hits landed: AfterMoveSecondary
+    /// runs in its holders' Speed order (sim/battle.ts runEvent), `order` of `after_secondary_pending`.
+    pub(crate) fn p_rerank_after_secondary(&mut self, order: &[u8; 3]) {
+        if !self.plog() || self.after_secondary_pending.iter().flatten().count() < 2 {
+            return;
+        }
+        let mut ranks: [u32; 16] = std::array::from_fn(|i| i as u32);
+        for (new, &i) in order.iter().enumerate() {
+            if let Some((s, sl, ..)) = self.after_secondary_pending.get(i as usize).copied().flatten() {
+                ranks[self.p_rank(s, sl) as usize & 15] = new as u32;
+            }
+        }
+        let step = 255 << 8 | crate::protocol::step::AFTER_SECONDARY as u32;
+        if let Some(w) = self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()) {
+            for (key, _) in &mut w.entries {
+                if *key >> 8 == step {
+                    *key = *key & !0xF0 | ranks[(*key >> 4 & 15) as usize] << 4;
+                }
+            }
+        }
+    }
+
     /// A TryHit line from a handler with `onTryHitPriority` (class 0 =
     /// Psychic Terrain's 4, 1 = Protect's 3, 2 = Sap Sipper's 1; default handlers are class 3).
     #[inline(always)]
