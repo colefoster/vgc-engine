@@ -13680,14 +13680,16 @@ impl Battle {
             // choice: Sleep Talk), no retaliation. A mid-turn Champions Encore
             // queues the beforeTurnMove action and arms it (`champions_encore_requeue`).
             let armed = |bit: u8| attacker.counter_armed & bit != 0;
-            let ((src_side_byte, src_slot), dmg) = match move_id {
-                data::move_id::COUNTER => (attacker.last_phys_attacker, if armed(1) { attacker.last_phys_damage } else { 0 }),
-                data::move_id::MIRRORCOAT => (attacker.last_spec_attacker, if armed(2) { attacker.last_spec_damage } else { 0 }),
+            // A hit that took no HP (False Swipe at 1 HP) counts, for 1 damage.
+            let (src_side_byte, src_slot) = match move_id {
+                data::move_id::COUNTER if armed(1) => attacker.last_phys_attacker,
+                data::move_id::MIRRORCOAT if armed(2) => attacker.last_spec_attacker,
+                data::move_id::COUNTER | data::move_id::MIRRORCOAT => (255, 255),
                 // getLastDamagedBy(true): only a foe's hit counts (data/moves.ts
                 // metalburst onTry; last_damage_taken also records an ally's).
-                _ => (attacker.last_attacker, attacker.last_foe_damage),
+                _ => attacker.last_attacker,
             };
-            if dmg == 0 {
+            if src_side_byte == 255 {
                 // onModifyTarget reads getLastDamagedBy(true) from any turn: a fainted
                 // occupant of that slot makes getMoveTargets draw a new foe, before onTry
                 // fails (data/moves.ts metalburst, sim/pokemon.ts getMoveTargets).
@@ -13700,7 +13702,7 @@ impl Battle {
                     }
                 }
                 self.p_try_fail(actor_side, actor_slot);
-                return; // no qualifying damage taken this turn
+                return; // no qualifying hit taken this turn
             }
             let scr_side = if src_side_byte == 0 { SideRef::P1 } else { SideRef::P2 };
             let scr_slot = src_slot;
@@ -21885,7 +21887,7 @@ impl Battle {
                 t.set_damaged_this_turn(true);
                 t.hurt_this_turn = t.current_hp > 0;
             }
-            if app.effective_dmg > 0 && cross_side {
+            if cross_side {
                 // Record attacker for Counter / Mirror Coat /
                 // Stamina / Anger Point / Cotton Down /
                 // Berserk etc. Side byte: 0=P1, 1=P2.
@@ -27612,10 +27614,12 @@ impl Battle {
             match mid {
                 data::move_id::COUNTER => {
                     t.counter_armed |= 1;
+                    t.last_phys_attacker = (255, 255);
                     t.last_phys_damage = 0;
                 }
                 data::move_id::MIRRORCOAT => {
                     t.counter_armed |= 2;
+                    t.last_spec_attacker = (255, 255);
                     t.last_spec_damage = 0;
                 }
                 _ => {}
@@ -38857,12 +38861,13 @@ fn pressure_extra_pp(
         // user (data/moves.ts counter onRedirectTarget, metalburst onModifyTarget).
         14 => {
             let Some(a) = battle.side(actor_side).active_mon(actor_slot as usize) else { return 0 };
-            let ((by_side, by_slot), dmg) = match m.slug {
-                "counter" => (a.last_phys_attacker, if a.counter_armed & 1 != 0 { a.last_phys_damage } else { 0 }),
-                "mirrorcoat" => (a.last_spec_attacker, if a.counter_armed & 2 != 0 { a.last_spec_damage } else { 0 }),
-                _ => (a.last_attacker, a.last_foe_damage),
+            let (by_side, by_slot) = match m.slug {
+                "counter" if a.counter_armed & 1 != 0 => a.last_phys_attacker,
+                "mirrorcoat" if a.counter_armed & 2 != 0 => a.last_spec_attacker,
+                "counter" | "mirrorcoat" => (255, 255),
+                _ => a.last_attacker,
             };
-            let hit_by = dmg > 0 && by_side == opp as u8;
+            let hit_by = by_side == opp as u8;
             let slot = if matches!(m.slug, "metalburst" | "comeuppance") && (hit_by || a.foe_hit_slot != 0) {
                 // onModifyTarget names the slot of the last foe hit from any turn; a
                 // fainted occupant makes getMoveTargets take another foe
