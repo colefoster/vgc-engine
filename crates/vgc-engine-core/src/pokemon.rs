@@ -3265,22 +3265,30 @@ pub fn compute_stats(
     } else {
         calc(bs[0], ivs.hp, evs.hp) + level + 10
     };
-    let apply_nature = |base: u32, which: Stat| -> u32 {
-        let mut x = base + 5;
-        if nature.plus == Some(which) && nature.minus != Some(which) {
-            x = (x * 11) / 10;
-        } else if nature.minus == Some(which) && nature.plus != Some(which) {
-            x = (x * 9) / 10;
+    // Indexed by `Stat`; no nature touches HP.
+    let mut x = [
+        0,
+        calc(bs[1], ivs.atk, evs.atk) + 5,
+        calc(bs[2], ivs.def, evs.def) + 5,
+        calc(bs[3], ivs.spa, evs.spa) + 5,
+        calc(bs[4], ivs.spd, evs.spd) + 5,
+        calc(bs[5], ivs.spe, evs.spe) + 5,
+    ];
+    if nature.plus != nature.minus {
+        if let Some(p) = nature.plus {
+            x[p as usize] = x[p as usize] * 11 / 10;
         }
-        x
-    };
+        if let Some(m) = nature.minus {
+            x[m as usize] = x[m as usize] * 9 / 10;
+        }
+    }
     FinalStats {
         hp: hp.min(u16::MAX as u32) as u16,
-        atk: apply_nature(calc(bs[1], ivs.atk, evs.atk), Stat::Atk) as u16,
-        def: apply_nature(calc(bs[2], ivs.def, evs.def), Stat::Def) as u16,
-        spa: apply_nature(calc(bs[3], ivs.spa, evs.spa), Stat::Spa) as u16,
-        spd: apply_nature(calc(bs[4], ivs.spd, evs.spd), Stat::Spd) as u16,
-        spe: apply_nature(calc(bs[5], ivs.spe, evs.spe), Stat::Spe) as u16,
+        atk: x[1] as u16,
+        def: x[2] as u16,
+        spa: x[3] as u16,
+        spd: x[4] as u16,
+        spe: x[5] as u16,
     }
 }
 
