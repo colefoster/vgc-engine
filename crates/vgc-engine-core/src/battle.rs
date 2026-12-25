@@ -28042,6 +28042,7 @@ self.trigger_emergency_exits();
             src_mon.clear_type_override();
             src_mon.added_type = 255;
             src_mon.crit_stage_volatile = 0;
+            src_mon.boosted_stat = 255;
         }
         // futuremove's onEnd calls trySpreadMoveHit without the user's ModifyMove, so Mold
         // Breaker and its kin, which do nothing else, ignore no ability here
@@ -28223,7 +28224,15 @@ self.trigger_emergency_exits();
                 );
                 let boosted = d.effective_item_id() == data::item_id::ASSAULTVEST
                     || (d.effective_item_id() == data::item_id::EVIOLITE && data::SPECIES[d.mega_check_species() as usize].is_nfe);
-                (berry, if boosted { 6144u32 } else { 0 })
+                let mut chain = if boosted { 6144u64 } else { 4096 };
+                if self.flower_gift_boosts(tside, tslot, None) {
+                    chain = crate::damage::chain_modify(chain, 3, 2);
+                }
+                // Protosynthesis' or Quark Drive's Sp. Def (data/conditions.ts protosynthesis onModifySpD).
+                if d.boosted_stat == 3 {
+                    chain = crate::damage::chain_modify(chain, 5325, 4096);
+                }
+                (berry, if chain == 4096 { 0 } else { chain as u32 })
             }
             None => (false, 0),
         };
@@ -28240,6 +28249,18 @@ self.trigger_emergency_exits();
             (true, true) => crate::damage::chain_modify(6144, 3, 2) as u32,
             (false, false) => 0,
             _ => 6144u32,
+        };
+        // A source on the field has its paradox boost and Hadron Engine too
+        // (data/conditions.ts quarkdrive, data/abilities.ts hadronengine onModifySpA).
+        let atk_mod = {
+            let mut chain = if atk_mod == 0 { 4096 } else { atk_mod as u64 };
+            if src_mon.boosted_stat == 2 {
+                chain = crate::damage::chain_modify(chain, 5325, 4096);
+            }
+            if src_mon.effective_ability_id() == data::ability_id::HADRONENGINE && matches!(active_terrain, crate::terrain::Terrain::Electric) {
+                chain = crate::damage::chain_modify(chain, 5461, 4096);
+            }
+            if chain == 4096 { 0 } else { chain as u32 }
         };
         // The Ruin abilities on the field, as for any special hit (data/abilities.ts
         // vesselofruin onAnyModifySpA, beadsofruin onAnyModifySpD).
