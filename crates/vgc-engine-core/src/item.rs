@@ -93,7 +93,7 @@ pub fn try_consume_type_resist_berry(
     if !holds_resist_berry(battle, target_side, target_slot) {
         return false;
     }
-    let breaks_mold = attacker.is_some_and(|(s, sl)| battle.move_breaks_mold(s, sl));
+    let breaks_mold = battle.suppressed(target_side, target_slot);
     let category = attacker.map_or(battle.moves()[move_id as usize].category, |(s, sl)| battle.hit_category(s, sl, move_id));
     if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold, category) {
         return false;
@@ -1492,8 +1492,8 @@ fn hit_is_super_effective(
     ) {
         // disguise onEffectiveness: the hit an intact Disguise takes is neutral
         // (data/abilities.ts disguise; it is breakable).
-        (a, Some(d)) if d.intact_shield_forme(battle.hit_category(attacker_side, attacker_slot, move_id))
-            && !a.is_some_and(|a| a.breaks_mold()) => false,
+        (_, Some(d)) if d.intact_shield_forme(battle.hit_category(attacker_side, attacker_slot, move_id))
+            && !battle.suppressed(target_side, target_slot) => false,
         // A future move whose source has left the field hits with its own type.
         (None, Some(d)) => {
             use crate::damage::TypeEff;

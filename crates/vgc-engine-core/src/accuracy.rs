@@ -148,7 +148,7 @@ pub(crate) fn effective_accuracy_at(
         return AccuracyComputation { threshold: None, consumed_micle: attacker.micle_next_move && !later_hit };
     }
 
-    let attacker_breaks_mold = defender.ability_broken(attacker.breaks_mold() || (m.category == 2 && attacker.effective_ability_id() == data::ability_id::MYCELIUMMIGHT));
+    let attacker_breaks_mold = attacker.breaks_mold_of(defender);
     let def_ability = if attacker_breaks_mold { u16::MAX } else { defender.effective_ability_id() };
     let atk_ability = attacker.effective_ability_id();
     // runEvent('ModifyAccuracy'): the handlers chain one modifier, by priority, and

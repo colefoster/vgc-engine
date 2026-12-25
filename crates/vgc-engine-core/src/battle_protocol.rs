@@ -1653,21 +1653,20 @@ impl Battle {
         let user_idx = self.side(side).active.get(user_slot as usize).copied().unwrap_or(255);
         let order = self.side(side).ps_order;
         let n = self.side(side).team.len().min(6);
-        let n_active = self.format().active_count();
         for &i in order.iter().take(n) {
             let Some(mon) = self.side(side).team.get(i as usize) else { continue };
             if !mon.is_alive() {
                 continue;
             }
             // hasAbility is false off the field (sim/pokemon.ts ignoringAbility).
-            let on_field = self.side(side).active.iter().take(n_active).any(|&a| a == i);
-            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::SOUNDPROOF {
+            let blocked = heal_bell && i != user_idx && self.heal_bell_blocked(side, i);
+            if blocked && mon.effective_ability_id() == data::ability_id::SOUNDPROOF {
                 let id = self.p_ident_idx(side, i);
                 self.p_push(format!("|-immune|{id}|[from] ability: Soundproof"));
                 continue;
             }
             // healbell onHit's Good as Gold check (data/moves.ts healbell).
-            if heal_bell && i != user_idx && on_field && mon.effective_ability_id() == data::ability_id::GOODASGOLD {
+            if blocked && mon.effective_ability_id() == data::ability_id::GOODASGOLD {
                 let id = self.p_ident_idx(side, i);
                 self.p_push(format!("|-immune|{id}|[from] ability: Good as Gold"));
                 continue;
@@ -1699,7 +1698,7 @@ impl Battle {
         };
         if grass {
             pmon!(self, "-immune", side, slot);
-        } else if m.effective_ability_id() == data::ability_id::OVERCOAT {
+        } else if self.unbroken_ability(side, slot) == data::ability_id::OVERCOAT {
             pmon!(self, "-immune", side, slot, "|[from] ability: Overcoat");
         } else if m.item_id == data::item_id::SAFETYGOGGLES {
             pmon!(self, "-activate", side, slot, "|item: Safety Goggles|{move_name}");

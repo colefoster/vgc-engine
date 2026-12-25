@@ -2483,7 +2483,7 @@ pub(crate) fn magician_steal(
             .is_some_and(|a| {
                 a.item_id == u16::MAX && !(a.used_item_this_turn && a.consumed_item == data::item_id::NORMALGEM)
             });
-        let held = attacker_itemless && !battle.sticky_hold_blocks(target_side, target_slot, attacker_side, attacker_slot);
+        let held = attacker_itemless && !battle.sticky_hold_blocks(target_side, target_slot);
         let stealable = if held { battle.item_for((target_side, target_slot), (attacker_side, attacker_slot)) } else { None };
         if attacker_itemless {
             if let Some(item) = stealable {
@@ -2914,12 +2914,9 @@ pub(crate) fn on_damaging_hit_parts(
     // the move's type after type changes (Weather Ball in sun).
     // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Thermal_Exchange_(Ability)>.
     // `flags: { breakable: 1 }`: a Mold Breaker attacker suppresses it.
-    let mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
-        a.breaks_mold()
-    });
     if target_part
         && target_alive
-        && !mold
+        && !battle.suppressed(target_side, target_slot)
         && battle
             .side(target_side)
             .active_mon(target_slot as usize)

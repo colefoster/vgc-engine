@@ -17541,7 +17541,7 @@ self.trigger_emergency_exits();
     /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Power_(Ability)>
     /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Rider_(Ability)>
     #[inline(never)]
-    fn tailwind_started(&mut self, side: SideRef, mold: bool) {
+    fn tailwind_started(&mut self, side: SideRef) {
         let (order, k) = self.actives_by_speed();
         for &(s, sl) in &order[..k] {
             let Some(m) = self.side(s).active_mon(sl as usize).filter(|m| s == side && m.is_alive()) else { continue };
@@ -17553,7 +17553,7 @@ self.trigger_emergency_exits();
                     }
                 }
                 // breakable: not under a Turboblaze user's own Tailwind.
-                data::ability_id::WINDRIDER if !mold || crate::ability::has_ability_shield(m) => {
+                data::ability_id::WINDRIDER if !self.suppressed(s, sl) => {
                     self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::WINDRIDER));
                     self.apply_boosts(s, sl, &[(0, 1)], s, sl);
                 }
@@ -17728,8 +17728,7 @@ self.trigger_emergency_exits();
                 }
                 // innerfocus onTryAddVolatile vetoes the flinch, unless the thrower breaks
                 // the mold (data/abilities.ts innerfocus, breakable).
-                let breaks = self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| ctx.attacker.breaks_mold_of(t));
-                if !breaks && self.side(ctx.tside).active_mon(ctx.tslot as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::INNERFOCUS) {
+                if self.unbroken_ability(ctx.tside, ctx.tslot) == data::ability_id::INNERFOCUS {
                     return;
                 }
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
@@ -18296,7 +18295,7 @@ self.trigger_emergency_exits();
         let move_type = self.side(actor_side).active_mon(actor_slot as usize).map_or(m.type_, |a| {
             crate::damage::move_type_in_ctx(a, move_id, &DamageContext { champions: self.champions, ..DamageContext::default() })
         });
-        let t_ability = self.side(tside).active_mon(tslot as usize).filter(|t| t.is_alive()).map(|t| t.effective_ability_id());
+        let t_ability = self.side(tside).active_mon(tslot as usize).filter(|t| t.is_alive()).map(|_| self.unbroken_ability(tside, tslot));
         match t_ability {
             Some(data::ability_id::SAPSIPPER) if move_type == 4 => {
                 self.p_absorb_boost_fx(tside, tslot, data::ability_id::SAPSIPPER, 0, 1);
@@ -18396,8 +18395,8 @@ self.trigger_emergency_exits();
         let target_good_as_gold = self
             .side(tside)
             .active_mon(tslot as usize)
-            .map(|tm| tm.is_alive() && tm.effective_ability_id() == data::ability_id::GOODASGOLD)
-            .unwrap_or(false);
+            .is_some_and(|tm| tm.is_alive())
+            && self.unbroken_ability(tside, tslot) == data::ability_id::GOODASGOLD;
         if !is_self && target_good_as_gold {
             // Protect's TryHit (priority 3) precedes Good as Gold's.
             if m.blocked_by_protect && self.side(tside).active_mon(tslot as usize).is_some_and(|d| d.protect_stops(m)) {
@@ -18415,7 +18414,7 @@ self.trigger_emergency_exits();
             .side(tside)
             .active_mon(tslot as usize)
             .filter(|tm| tm.is_alive())
-            .map(|tm| tm.effective_ability_id());
+            .map(|_| self.unbroken_ability(tside, tslot));
         // Protect's TryHit (onTryHitPriority 3) runs before these
         // abilities' (default priority): a protected target blocks
         // first (sim/battle.ts runEvent priority order).
@@ -18667,7 +18666,7 @@ self.trigger_emergency_exits();
                 }
             };
             if let Some((tside, tslot)) = resolved {
-                let breaks = self.move_breaks_mold(actor_side, actor_slot);
+                let breaks = self.suppressed(tside, tslot);
                 let blocked = tside != actor_side
                     && self
                         .side(tside)
@@ -18695,43 +18694,30 @@ self.trigger_emergency_exits();
         // target in its own spread gate (`spread_status_gate`): one immune target
         // does not stop the others.
         if is_targeting_move(m.target) && !self_curse && m.target != 5 {
-            // Mycelium Might joins the mold-breaker set for Status moves
-            // (PS data/abilities.ts:myceliummight onModifyMove sets
-            // move.ignoreAbility for Status). This block only runs for
-            // Status moves.
-            let attacker_breaks_mold = matches!(
-                attacker.effective_ability_id(),
-                data::ability_id::MOLDBREAKER
-                    | data::ability_id::TERAVOLT
-                    | data::ability_id::TURBOBLAZE
-                    | data::ability_id::MYCELIUMMIGHT
-            );
-            if !attacker_breaks_mold {
-                // An allAdjacentFoes move hits both foes whatever target a caller
-                // (Copycat's getRandomTarget) handed it.
-                let resolved: Option<(SideRef, u8)> = match target {
-                    Some(t) if m.target != 6 => Some((t.side, t.slot)),
-                    _ => {
-                        let opp = actor_side.opposing();
-                        let n = self.format().active_count() as u8;
-                        let mut count = 0u8;
-                        let mut only = 0u8;
-                        for slot in 0..n {
-                            if self.side(opp).active_mon(slot as usize)
-                                .is_some_and(|t| t.is_alive())
-                            {
-                                count += 1;
-                                only = slot;
-                            }
+            // An allAdjacentFoes move hits both foes whatever target a caller
+            // (Copycat's getRandomTarget) handed it.
+            let resolved: Option<(SideRef, u8)> = match target {
+                Some(t) if m.target != 6 => Some((t.side, t.slot)),
+                _ => {
+                    let opp = actor_side.opposing();
+                    let n = self.format().active_count() as u8;
+                    let mut count = 0u8;
+                    let mut only = 0u8;
+                    for slot in 0..n {
+                        if self.side(opp).active_mon(slot as usize)
+                            .is_some_and(|t| t.is_alive())
+                        {
+                            count += 1;
+                            only = slot;
                         }
-                        if count == 1 { Some((opp, only)) } else { None }
                     }
-                };
-                if let Some((tside, tslot)) = resolved {
-                    if self.status_try_hit_ability(actor_side, actor_slot, move_id, m, tside, tslot) {
-                        self.status_try_hit_absorbed = true;
-                        return;
-                    }
+                    if count == 1 { Some((opp, only)) } else { None }
+                }
+            };
+            if let Some((tside, tslot)) = resolved {
+                if self.status_try_hit_ability(actor_side, actor_slot, move_id, m, tside, tslot) {
+                    self.status_try_hit_absorbed = true;
+                    return;
                 }
             }
         }
@@ -19422,7 +19408,7 @@ self.trigger_emergency_exits();
         // Rough Skin or Destiny Bond takes down still knocks the item off.
         let user_up = self.champions
             || self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| a.current_hp > 0);
-        let can_knock = user_up && !self.sticky_hold_blocks(side, slot, user_side, user_slot)
+        let can_knock = user_up && !self.sticky_hold_blocks(side, slot)
             && self.item_for((side, slot), (side, slot)).is_some();
         if can_knock {
             let item = self.side(side).active_mon(slot as usize).map_or(u16::MAX, |t| t.item_id);
@@ -19443,14 +19429,10 @@ self.trigger_emergency_exits();
 
     /// stickyhold onTakeItem (data/abilities.ts): a holder with HP keeps its item
     /// against another mon, with its line. Breakable, so Mold Breaker takes it.
-    pub(crate) fn sticky_hold_blocks(&mut self, side: SideRef, slot: u8, user_side: SideRef, user_slot: u8) -> bool {
-        let breaks = self.side(user_side).active_mon(user_slot as usize).is_some_and(|a| {
-            a.breaks_mold()
-        });
+    pub(crate) fn sticky_hold_blocks(&mut self, side: SideRef, slot: u8) -> bool {
         let blocks = self.side(side).active_mon(slot as usize).is_some_and(|t| {
             t.is_alive()
-                && !t.ability_broken(breaks)
-                && t.effective_ability_id() == data::ability_id::STICKYHOLD
+                && self.unbroken_ability(side, slot) == data::ability_id::STICKYHOLD
                 && t.item_id != u16::MAX
                 && t.item_id != data::item_id::STICKYBARB
         });
@@ -19476,7 +19458,7 @@ self.trigger_emergency_exits();
         if !user_ok || gem || !(user_alive || self.champions) {
             return;
         }
-        if self.sticky_hold_blocks(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot) {
+        if self.sticky_hold_blocks(ctx.tside, ctx.tslot) {
             return;
         }
         // takeItem's TakeItem event ran (Unburden's onTakeItem), then the downed
@@ -19650,7 +19632,7 @@ self.trigger_emergency_exits();
             let berry = self.side(ctx.tside).active_mon(ctx.tslot as usize).and_then(|t| {
                 (t.item_id != u16::MAX && data::ITEMS[t.item_id as usize].is_berry).then_some(t.item_id)
             });
-            let berry = berry.filter(|_| user_alive && !self.sticky_hold_blocks(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot));
+            let berry = berry.filter(|_| user_alive && !self.sticky_hold_blocks(ctx.tside, ctx.tslot));
             if let (true, Some(berry)) = (user_alive, berry) {
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                     t.item_id = u16::MAX;
@@ -19693,7 +19675,7 @@ self.trigger_emergency_exits();
             let item = self.side(ctx.tside).active_mon(ctx.tslot as usize).map_or(u16::MAX, |t| t.item_id);
             if item != u16::MAX
                 && (data::ITEMS[item as usize].is_berry || item == data::item_id::NORMALGEM)
-                && !self.sticky_hold_blocks(ctx.tside, ctx.tslot, ctx.actor_side, ctx.actor_slot)
+                && !self.sticky_hold_blocks(ctx.tside, ctx.tslot)
             {
                 if let Some(t) = self.side_mut(ctx.tside).active_mon_mut(ctx.tslot as usize) {
                     t.item_id = u16::MAX;
@@ -20750,8 +20732,8 @@ self.trigger_emergency_exits();
             let guarded = aftermath
                 && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::ability::has_magic_guard);
             let aftermath = aftermath && !guarded;
-            let damp = !self.move_breaks_mold(actor_side, actor_slot) && (0..self.format().active_count() as u8).any(|sl| {
-                [SideRef::P1, SideRef::P2].iter().any(|&sd| self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::DAMP))
+            let damp = (0..self.format().active_count() as u8).any(|sl| {
+                [SideRef::P1, SideRef::P2].iter().any(|&sd| self.side(sd).active_mon(sl as usize).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::DAMP) && !self.suppressed(sd, sl))
             });
             if guarded && !damp {
                 self.p_sub(1);
@@ -21296,7 +21278,7 @@ self.trigger_emergency_exits();
             return;
         }
         // source.takeItem(target): Sticky Hold and items a mon can't lose keep it.
-        if self.sticky_hold_blocks(source_side, source_slot, tside, tslot) {
+        if self.sticky_hold_blocks(source_side, source_slot) {
             return;
         }
         let leaving = self.side(source_side).active_mon(source_slot as usize).is_none_or(|s| s.pending_self_switch());
@@ -22051,9 +22033,7 @@ self.trigger_emergency_exits();
             // including redirect abilities (Lightning Rod / Storm Drain are
             // `breakable`, which Mold Breaker bypasses). Gated on Status
             // category since this block also runs for damaging moves.
-            let attacker_breaks_mold = attacker.breaks_mold() || ((m.category == 2
-                || (self.called_from != u16::MAX && self.moves()[self.called_from as usize].category == 2))
-                && attacker.effective_ability_id() == data::ability_id::MYCELIUMMIGHT);
+            let attacker_breaks_mold = attacker.breaks_mold();
             if let Some(want) = want_ability {
                 let orig = targets[0];
                 let n = self.format().active_count() as u8;
@@ -23120,9 +23100,7 @@ self.trigger_emergency_exits();
             12 => matches!(move_id, data::move_id::PERISHSONG | data::move_id::FLOWERSHIELD | data::move_id::ROTOTILLER),
             _ => false,
         };
-        if !targets_protected_side
-            || attacker.breaks_mold()
-        {
+        if !targets_protected_side {
             return None;
         }
         let n = self.format().active_count() as u8;
@@ -23131,7 +23109,7 @@ self.trigger_emergency_exits();
         (0..n)
             .filter(|&slot| {
                 self.side(opp).active_mon(slot as usize).is_some_and(|mon| {
-                    mon.is_alive() && matches!(mon.effective_ability_id(), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
+                    mon.is_alive() && matches!(self.unbroken_ability(opp, slot), data::ability_id::DAZZLING | data::ability_id::QUEENLYMAJESTY | data::ability_id::ARMORTAIL)
                 })
             })
             .min_by_key(|&slot| std::cmp::Reverse(self.p_res_speed(opp, slot)))
@@ -23300,13 +23278,14 @@ self.trigger_emergency_exits();
             let n = self.format().active_count() as u8;
             // Damp is breakable (data/abilities.ts damp): a Mold Breaker
             // user's move ignores it (sim/battle.ts suppressingAbility).
-            let damp_on_field = !self.move_breaks_mold(actor_side, actor_slot) && [SideRef::P1, SideRef::P2].iter().any(|&s| {
+            let damp_on_field = [SideRef::P1, SideRef::P2].iter().any(|&s| {
                 (0..n).any(|slot| {
                     self.side(s)
                         .active_mon(slot as usize)
                         .is_some_and(|mon| {
                             mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP
                         })
+                        && !self.suppressed(s, slot)
                 })
             });
             if damp_on_field {
@@ -23325,6 +23304,7 @@ self.trigger_emergency_exits();
                                 && self.side(h.side).active_mon(h.slot as usize).is_some_and(|mon| {
                                     mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP
                                 })
+                                && !self.suppressed(h.side, h.slot)
                         })
                         .map(|h| (h.side, h.slot));
                 }
@@ -23336,7 +23316,7 @@ self.trigger_emergency_exits();
                     let mut holder: Option<(SideRef, u8, i64)> = None;
                     for s in [SideRef::P1, SideRef::P2] {
                         for sl in 0..n {
-                            if self.side(s).active_mon(sl as usize).is_some_and(|mon| mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP) {
+                            if self.side(s).active_mon(sl as usize).is_some_and(|mon| mon.is_alive() && mon.effective_ability_id() == data::ability_id::DAMP) && !self.suppressed(s, sl) {
                                 let spe = self.handler_speed(s, sl);
                                 if holder.is_none_or(|(_, _, b)| spe > b) {
                                     holder = Some((s, sl, spe));
@@ -25553,7 +25533,7 @@ self.trigger_emergency_exits();
                 if m.slug == "lifedew" {
                     use data::ability_id as A;
                     let p = (slot as usize ^ 1).min(1);
-                    if self.side(side).active_mon(p).is_some_and(|d| matches!(d.effective_ability_id(), A::WATERABSORB | A::DRYSKIN | A::STORMDRAIN)) {
+                    if matches!(self.unbroken_ability(side, p as u8), A::WATERABSORB | A::DRYSKIN | A::STORMDRAIN) {
                         now.mons[side as usize][p] = before.mons[side as usize][p];
                     }
                 }
@@ -25772,11 +25752,7 @@ self.trigger_emergency_exits();
         }
         // Breakable: a Mycelium Might or Mold Breaker user's powder goes through
         // (data/abilities.ts overcoat).
-        if m.effective_ability_id() == data::ability_id::OVERCOAT {
-            return !self.after_move_user.is_some_and(|(us, usl, _)| (us, usl) != (side, slot) && self.move_breaks_mold(us, usl))
-                || crate::ability::has_ability_shield(m);
-        }
-        false
+        self.unbroken_ability(side, slot) == data::ability_id::OVERCOAT
     }
 
     /// Apply a status to an explicit target mon, respecting type-based
@@ -25995,11 +25971,10 @@ self.trigger_emergency_exits();
     #[allow(clippy::too_many_arguments)]
     fn spread_status_gate(&mut self, us: SideRef, usl: u8, m: &data::MoveDef, move_id: u16, tgts: &[(SideRef, u8)], hit: &mut [bool], pending_kind: &[[u8; 2]; 2], will_act: bool) {
         let mut bounced = false;
-        let (user_noguard, user_acc, breaks, prankster) = self.side(us).active_mon(usl as usize).map_or((false, 0, false, false), |a| {
+        let (user_noguard, user_acc, prankster) = self.side(us).active_mon(usl as usize).map_or((false, 0, false), |a| {
             (
                 a.effective_ability_id() == data::ability_id::NOGUARD,
                 a.boosts[5] as i32,
-                matches!(a.effective_ability_slug(), "moldbreaker" | "teravolt" | "turboblaze" | "myceliummight"),
                 self.prankster_boosted(a, m.category),
             )
         });
@@ -26025,12 +26000,12 @@ self.trigger_emergency_exits();
                     continue;
                 }
                 let Some(t) = self.side(ts).active_mon(tsl as usize) else { continue };
-                let ab = t.effective_ability_id();
+                let ab = self.unbroken_ability(ts, tsl);
                 let grass = {
                     let (types, n) = t.effective_types();
                     types[..n as usize].contains(&4) || t.added_type == 4
                 };
-                let terrain_stops = terrain_stops && ts != us && t.semi_invuln == 0 && t.is_grounded_against(self.move_breaks_mold(us, usl));
+                let terrain_stops = terrain_stops && ts != us && t.semi_invuln == 0 && t.is_grounded_against(self.suppressed(ts, tsl));
                 let class = if terrain_stops || (m.blocked_by_protect && self.side(ts).conditions.wide_guard_this_turn) {
                     0
                 } else if m.blocked_by_protect && t.protect_stops(m) {
@@ -26054,7 +26029,6 @@ self.trigger_emergency_exits();
                     hit[i] = false;
                     guarded += 1;
                     pmon!(self, "-activate", ts, tsl, "|move: Protect");
-                } else if t.ability_broken(breaks) {
                 } else if ab == data::ability_id::MAGICBOUNCE && m.is_reflectable && !self.status_bounced && t.semi_invuln == 0 {
                     // magicbounce onTryHit (data/abilities.ts:2440-2448): useMove against the
                     // source, which for a spread move means all the holder's foes. This
@@ -26394,17 +26368,6 @@ self.trigger_emergency_exits();
         target: Option<Target>,
     ) -> Option<(SideRef, u8)> {
         let opp = actor_side.opposing();
-        // Magic Bounce is breakable (data/abilities.ts magicbounce): `active_move_user`
-        // is the mon whose move is running.
-        let breaks = self.after_move_user.is_some_and(|(s, sl, _)| {
-            s == actor_side && self.side(s).active_mon(sl as usize).is_some_and(|a| {
-                // Every reflectable move is a status move, Mycelium Might's kind.
-                a.breaks_mold() || a.effective_ability_id() == data::ability_id::MYCELIUMMIGHT
-            })
-        });
-        if breaks {
-            return None;
-        }
         // A protected holder blocks the move first: Protect's onTryHit runs
         // at priority 3, Magic Bounce's at 1 (data/moves.ts protect,
         // data/abilities.ts magicbounce).
@@ -26413,7 +26376,7 @@ self.trigger_emergency_exits();
                 t.is_alive()
                     && t.semi_invuln == 0
                     && !(m.blocked_by_protect && t.protect_stops(m))
-                    && t.effective_ability_id() == data::ability_id::MAGICBOUNCE
+                    && self.unbroken_ability(side, slot) == data::ability_id::MAGICBOUNCE
             })
         };
         match m.target {
@@ -26438,7 +26401,7 @@ self.trigger_emergency_exits();
                 let n = self.format().active_count() as u8;
                 (0..n)
                     .filter(|&slot| self.side(opp).active_mon(slot as usize).is_some_and(|t| {
-                        t.is_alive() && t.effective_ability_id() == data::ability_id::MAGICBOUNCE
+                        t.is_alive() && self.unbroken_ability(opp, slot) == data::ability_id::MAGICBOUNCE
                     }))
                     .min_by_key(|&slot| std::cmp::Reverse(self.side(opp).active_mon(slot as usize).map_or(0, |t| t.stats.spe)))
                     .map(|slot| (opp, slot))
@@ -31700,6 +31663,15 @@ self.trigger_emergency_exits();
         })
     }
 
+    /// Heal Bell passes over the user's ally `idx`: Soundproof or Good as Gold, on the field and not ignored
+    /// (data/moves.ts healbell onHit).
+    pub(crate) fn heal_bell_blocked(&self, side: SideRef, idx: u8) -> bool {
+        (0..self.format().active_count() as u8).any(|s| {
+            self.side(side).active[s as usize] == idx
+                && matches!(self.unbroken_ability(side, s), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
+        })
+    }
+
     /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
     /// onAllySetStatus for a sleep on `side`: SetStatus handlers sort by
     /// their holder's Speed, and on a tie a condition's comes before an
@@ -32364,7 +32336,7 @@ self.trigger_emergency_exits();
                 if s.conditions.tailwind_turns == 0 {
                     s.conditions.tailwind_turns = 4;
                     s.conditions.note_res_cond(4);
-                    self.tailwind_started(actor_side, self.move_breaks_mold(actor_side, actor_slot));
+                    self.tailwind_started(actor_side);
                 }
             }
             data::move_id::SAFEGUARD => {
@@ -33017,13 +32989,13 @@ self.trigger_emergency_exits();
                 // Soundproof is breakable: a Mold Breaker user's Heal Bell
                 // reaches it, and onHit's `!suppressingAbility(ally)` gate
                 // cures it too (data/moves.ts healbell).
-                let sound_gated = move_id == data::move_id::HEALBELL && !self.move_breaks_mold(actor_side, actor_slot);
+                let sound_gated = move_id == data::move_id::HEALBELL;
                 // Its onAllyTryHitSide speaks up for a user with Soundproof too.
                 if sound_gated {
                     for slot in [actor_slot, actor_slot ^ 1] {
                         if (slot as usize) < self.format().active_count()
                             && self.side(actor_side).active_mon(slot as usize).is_some_and(|t| {
-                                t.is_alive() && t.effective_ability_id() == data::ability_id::SOUNDPROOF
+                                t.is_alive() && self.unbroken_ability(actor_side, slot) == data::ability_id::SOUNDPROOF
                             })
                         {
                             pmon!(self, "-immune", actor_side, slot, "|[from] ability: Soundproof");
@@ -33040,13 +33012,10 @@ self.trigger_emergency_exits();
                 // went down with (sim/pokemon.ts cureStatus).
                 // Soundproof only counts on the field: a benched ally ignores its
                 // ability (sim/pokemon.ts ignoringAbility, gen 5+ `!isActive`).
-                let n_active = self.format().active_count();
-                let on_field = |i: usize| self.side(actor_side).active.iter().take(n_active).any(|&a| a as usize == i);
                 let any = team.iter().enumerate().any(|(i, t)| {
                     t.is_alive()
                         && !matches!(t.status, Status::None)
-                        && (i == user_idx || !heal_bell || !on_field(i)
-                            || !matches!(t.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD))
+                        && (i == user_idx || !heal_bell || !self.heal_bell_blocked(actor_side, i as u8))
                 });
                 if !any {
                     self.p_try_fail(actor_side, actor_slot);
@@ -33076,22 +33045,15 @@ self.trigger_emergency_exits();
                 //             <https://bulbapedia.bulbagarden.net/wiki/Aromatherapy_(move)>
                 let is_heal_bell = sound_gated;
                 let source_idx = self.side(actor_side).active[actor_slot as usize] as usize;
-                let n_active = self.format().active_count();
+                let blocked: [bool; 6] = std::array::from_fn(|i| self.heal_bell_blocked(actor_side, i as u8));
                 let side = self.side_mut(actor_side);
-                let mut fielded = [false; 6];
-                for &a in side.active.iter().take(n_active) {
-                    if let Some(f) = fielded.get_mut(a as usize) {
-                        *f = true;
-                    }
-                }
                 for (idx, mon) in side.team.iter_mut().enumerate() {
                     if !mon.is_alive() {
                         continue;
                     }
                     if is_heal_bell
                         && idx != source_idx
-                        && fielded.get(idx).copied().unwrap_or(false)
-                        && matches!(mon.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
+                        && blocked.get(idx).copied().unwrap_or(false)
                     {
                         continue;
                     }
@@ -33318,10 +33280,6 @@ self.trigger_emergency_exits();
                 // / Teravolt / Turboblaze user bypasses the immunity. We do
                 // not model the semi-invulnerability (Fly/Dig) miss check.
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Perish_Song_(move)>.
-                let breaks_mold = self
-                    .side(actor_side)
-                    .active_mon(actor_slot as usize)
-                    .is_some_and(|a| a.breaks_mold());
                 let n = self.format().active_count() as u8;
                 let perish_type = crate::ability::hit_move_type(self, actor_side, actor_slot, move_id);
                 for s in [SideRef::P1, SideRef::P2] {
@@ -33342,8 +33300,7 @@ self.trigger_emergency_exits();
                                 // Soundproof, and Good as Gold against another's
                                 // status move (data/abilities.ts goodasgold onTryHit).
                                 !is_source
-                                    && !breaks_mold
-                                    && matches!(mon.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
+                                    && matches!(self.unbroken_ability(s, slot), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
                             }
                             _ => true, // empty / fainted slot — skip
                         };
@@ -33359,8 +33316,8 @@ self.trigger_emergency_exits();
                         // ModifyType (Liquid Voice makes it Water, Galvanize Electric):
                         // null, so the holder is not counted (data/abilities.ts dryskin,
                         // waterabsorb, stormdrain, voltabsorb, lightningrod, motordrive).
-                        let ab = self.side(s).active_mon(slot as usize).map_or(0, |mon| mon.effective_ability_id());
-                        if (s, slot) != (actor_side, actor_slot) && !breaks_mold && matches!(perish_type, 2 | 3) {
+                        let ab = self.unbroken_ability(s, slot);
+                        if (s, slot) != (actor_side, actor_slot) && matches!(perish_type, 2 | 3) {
                             let heals = matches!((perish_type, ab), (2, data::ability_id::WATERABSORB | data::ability_id::DRYSKIN) | (3, data::ability_id::VOLTABSORB));
                             let boost = match (perish_type, ab) {
                                 (2, data::ability_id::STORMDRAIN) | (3, data::ability_id::LIGHTNINGROD) => Some(2u8),
@@ -34351,9 +34308,6 @@ self.trigger_emergency_exits();
                 // getAllActive's order, and each mon's TryHit (Good as Gold).
                 let mut eat = [(SideRef::P1, 0u8); 4];
                 let mut e = 0;
-                let breaks_mold = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| {
-                    a.breaks_mold()
-                });
                 for (s2, sl) in [(SideRef::P1, 0u8), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
                     if sl >= n {
                         continue;
@@ -34365,8 +34319,7 @@ self.trigger_emergency_exits();
                             let id = self.p_ident(s2, sl);
                             pmon!(self, "-miss", actor_side, actor_slot, "|{id}");
                         }
-                    } else if t.effective_ability_id() == data::ability_id::GOODASGOLD
-                        && !breaks_mold
+                    } else if self.unbroken_ability(s2, sl) == data::ability_id::GOODASGOLD
                         && (s2, sl) != (actor_side, actor_slot)
                     {
                         pmon!(self, "-immune", s2, sl, "|[from] ability: Good as Gold");
@@ -34669,7 +34622,7 @@ self.trigger_emergency_exits();
                     }
                     // takeItem's TakeItem event: Sticky Hold's `-activate` comes first
                     // (data/abilities.ts stickyhold onTakeItem).
-                    let sticky = self.sticky_hold_blocks(ts, sl, actor_side, actor_slot);
+                    let sticky = self.sticky_hold_blocks(ts, sl);
                     let taken = if sticky { None } else { self.item_for((ts, sl), (actor_side, actor_slot)) };
                     match taken {
                         Some(item) => {
@@ -36924,7 +36877,6 @@ self.trigger_emergency_exits();
                 // answers TryHit too (data/abilities.ts goodasgold).
                 let mut absorbed: Option<(u8, u16)> = None;
                 let mut gold: Option<u8> = None;
-                let breaks_mold = self.move_breaks_mold(actor_side, actor_slot);
                 for slot in [actor_slot, actor_slot ^ 1] {
                     if slot >= n {
                         continue;
@@ -36934,8 +36886,8 @@ self.trigger_emergency_exits();
                             missed = Some(slot);
                             continue;
                         }
-                        let ab = p.effective_ability_id();
-                        if slot != actor_slot && !breaks_mold && ab == data::ability_id::GOODASGOLD {
+                        let ab = self.unbroken_ability(actor_side, slot);
+                        if slot != actor_slot && ab == data::ability_id::GOODASGOLD {
                             gold = Some(slot);
                             continue;
                         }
@@ -36944,7 +36896,7 @@ self.trigger_emergency_exits();
                             data::move_id::JUNGLEHEALING => ab == data::ability_id::SAPSIPPER,
                             _ => false,
                         };
-                        if slot != actor_slot && absorbs && !breaks_mold {
+                        if slot != actor_slot && absorbs {
                             absorbed = Some((slot, ab));
                             continue;
                         }
@@ -37457,9 +37409,8 @@ self.trigger_emergency_exits();
                     // goodasgold, Mold Breaker aside).
                     let howl_ally_blocked = move_id == data::move_id::HOWL
                         && self.format().active_count() >= 2
-                        && !self.move_breaks_mold(actor_side, actor_slot)
                         && self.side(actor_side).active_mon((actor_slot ^ 1) as usize).is_some_and(|p| {
-                            p.is_alive() && matches!(p.effective_ability_id(), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
+                            p.is_alive() && matches!(self.unbroken_ability(actor_side, actor_slot ^ 1), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
                         });
                     // Dig or Fly: hitStepInvulnerabilityEvent's `-miss` comes first.
                     // No Guard on either finds it (data/abilities.ts noguard onAnyInvulnerability).
@@ -39130,14 +39081,11 @@ fn apply_move_secondary(
     }
     // Shield Dust — PS data/abilities.ts shielddust onModifySecondaries:
     // the same filter as Covert Cloak; breakable (Mold Breaker family).
-    let attacker_breaks_mold = battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| {
-        a.breaks_mold()
-    });
     let defender_shield_dust = battle
         .side(target_side)
         .active_mon(target_slot as usize)
         .is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SHIELDDUST);
-    if defender_shield_dust && !battle.side(target_side).active_mon(target_slot as usize).is_some_and(|m| m.ability_broken(attacker_breaks_mold)) {
+    if defender_shield_dust && !battle.suppressed(target_side, target_slot) {
         return;
     }
     // Stone Axe / Ceaseless Edge carry an empty `secondary: {}` (their
@@ -39230,11 +39178,6 @@ fn apply_move_secondary(
             // Intimidate-immune branch already shipped (ability.rs
             // blocks_intimidate). Bulbapedia:
             // <https://bulbapedia.bulbagarden.net/wiki/Inner_Focus_(Ability)>.
-            let attacker_breaks_mold = battle
-                .side(attacker_side)
-                .active_mon(attacker_slot as usize)
-                .map(|a| a.breaks_mold())
-                .unwrap_or(false);
             let target_inner_focus = battle
                 .side(target_side)
                 .active_mon(target_slot as usize)
@@ -39245,7 +39188,7 @@ fn apply_move_secondary(
             if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                 battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
             }
-            if !target_inner_focus || battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.ability_broken(attacker_breaks_mold)) {
+            if !target_inner_focus || battle.suppressed(target_side, target_slot) {
                 if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                     t.set_flinched(true);
                 }
@@ -39422,11 +39365,6 @@ fn apply_move_secondary(
         // Secondary 2: 30% flinch. PS rolls unconditionally; Inner Focus then
         // vetoes the volatile (mirrors the generic flinch block above).
         if rng.percent_1_100_t(sg_flinch(30)) <= sg_flinch(30) {
-            let attacker_breaks_mold = battle
-                .side(attacker_side)
-                .active_mon(attacker_slot as usize)
-                .map(|a| a.breaks_mold())
-                .unwrap_or(false);
             let target_inner_focus = battle
                 .side(target_side)
                 .active_mon(target_slot as usize)
@@ -39437,7 +39375,7 @@ fn apply_move_secondary(
             if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                 battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
             }
-            if !target_inner_focus || battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.ability_broken(attacker_breaks_mold)) {
+            if !target_inner_focus || battle.suppressed(target_side, target_slot) {
                 if let Some(t) = battle.side_mut(target_side).active_mon_mut(target_slot as usize) {
                     t.set_flinched(true);
                 }
@@ -39610,13 +39548,6 @@ fn apply_flinch_item_secondary(
             // Serene Grace (-2) runs after, so its doubling DOES apply to the
             // appended 10% flinch. `sg` is a no-op without Serene Grace.
             if rng.percent_1_100_t(sg(10)) <= sg(10) {
-                let attacker_breaks_mold = battle
-                    .side(attacker_side)
-                    .active_mon(attacker_slot as usize)
-                    .map(|a| {
-                        a.breaks_mold()
-                    })
-                    .unwrap_or(false);
                 let target_inner_focus = battle
                     .side(target_side)
                     .active_mon(target_slot as usize)
@@ -39626,7 +39557,7 @@ fn apply_flinch_item_secondary(
                 if battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| !t.flinched_this_turn()) {
                     battle.ps_try_add_volatile_ties_with(rng, (target_side, target_slot), (attacker_side, attacker_slot));
                 }
-                if !target_inner_focus || battle.side(target_side).active_mon(target_slot as usize).is_some_and(|t| t.ability_broken(attacker_breaks_mold)) {
+                if !target_inner_focus || battle.suppressed(target_side, target_slot) {
                     if let Some(t) =
                         battle.side_mut(target_side).active_mon_mut(target_slot as usize)
                     {
@@ -39768,7 +39699,7 @@ fn scan_aura_field(b: &Battle) -> (bool, bool, bool) {
             // profile. The live ability: a Fairy Aura traded away by Skill Swap
             // or suppressed no longer boosts (sim/battle.ts findPokemonEventHandlers).
             let aid = match b.side(s).active_mon(slot as usize) {
-                Some(m) if m.is_alive() => m.effective_ability_id(),
+                Some(m) if m.is_alive() => b.unbroken_ability(s, slot),
                 _ => continue,
             };
             match aid {
