@@ -28043,6 +28043,8 @@ self.trigger_emergency_exits();
             src_mon.added_type = 255;
             src_mon.crit_stage_volatile = 0;
             src_mon.boosted_stat = 255;
+            // faintMessages deletes `terastallized` (sim/battle.ts).
+            src_mon.terastallized &= src_mon.is_alive();
         }
         // futuremove's onEnd calls trySpreadMoveHit without the user's ModifyMove, so Mold
         // Breaker and its kin, which do nothing else, ignore no ability here
