@@ -652,8 +652,28 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
         return;
     }
     let mark = battle.p_faint_event_mark();
-    neutralizing_gas_end_inner(battle, side, slot, true);
+    let queued = neutralizing_gas_end_inner(battle, side, slot, true);
     battle.p_faint_event_place(mark, side, slot);
+    // What started on a mon behind the holder in the faint queue ends behind its own `|faint|`.
+    for (s, sl) in [(SideRef::P1, 0), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)] {
+        if queued & (1 << (s as u8 * 2 + sl)) != 0
+            && battle.side(s).active_mon(sl as usize).is_some_and(|m| matches!(current_ability(m), data::ability_id::SLOWSTART | data::ability_id::SUPREMEOVERLORD))
+        {
+            let mark = battle.p_faint_event_mark();
+            // Still active in its End, so named with its position.
+            let own = 1u16.checked_shl(s as u32 * 8 + battle.side(s).active[sl as usize] as u32).unwrap_or(0);
+            let logged = battle.protocol.log_mut().map_or(0, |l| {
+                let logged = l.fainted_logged & own;
+                l.fainted_logged &= !own;
+                logged
+            });
+            battle.p_ability_end_lines(s, sl, true);
+            if let Some(l) = battle.protocol.log_mut() {
+                l.fainted_logged |= logged;
+            }
+            battle.p_faint_event_place(mark, s, sl);
+        }
+    }
     // The abilities it gave back cure at the Update after the faints.
     if !battle.p1.is_defeated() && !battle.p2.is_defeated() {
         let (order, k) = battle.update_event_order();
@@ -663,17 +683,18 @@ pub(crate) fn neutralizing_gas_end(battle: &mut Battle, side: SideRef, slot: u8,
     }
 }
 
-fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, faint: bool) {
-    let Some(src) = battle.side(side).active_mon(slot as usize) else { return };
+/// Returns the mons at 0 HP whose abilities it started, as bits.
+fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, faint: bool) -> u8 {
+    let Some(src) = battle.side(side).active_mon(slot as usize) else { return 0 };
     if src.transform_base.is_some() {
-        return;
+        return 0;
     }
     let ended = src.volatiles.has(crate::pokemon::VolatileKind::GastroAcid);
     let n = battle.format().active_count() as u8;
     for s in [SideRef::P1, SideRef::P2] {
         for sl in 0..n {
             if (s, sl) != (side, slot) && battle.side(s).active_mon(sl as usize).is_some_and(neutralizing_gas_holder) {
-                return;
+                return 0;
             }
         }
     }
@@ -683,7 +704,7 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
         pmon!(battle, "-end", side, slot, "|ability: Neutralizing Gas");
     }
     if ended {
-        return;
+        return 0;
     }
     recompute_neutralizing_gas_without(battle, Some((side, slot)));
     battle.sync_weather_terrain_cache();
@@ -725,6 +746,7 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
         }
         on_start(battle, s, sl);
     }
+    queued
 }
 
 /// onStart of a mon at 0 HP that faintMessages hasn't marked `fainted` yet
