@@ -1049,6 +1049,10 @@ pub struct Battle {
     /// the calc can report the uncapped damage. `None` in production.
     #[serde(skip)]
     pub(crate) captured_uncapped_damage: Option<u32>,
+    /// `damage_only`: a hit took the target's last HP, and `apply_damage_step`
+    /// kept it in at 1 HP for the move's later hits.
+    #[serde(skip)]
+    pub(crate) captured_ko: bool,
     /// `damage_only` accuracy forcing hook. When `Some(true)`, every
     /// accuracy check in `resolve_move_with_pending` skips the RNG
     /// draw and reports a hit; `Some(false)` reports a miss (unused,
@@ -1565,6 +1569,7 @@ impl Battle {
             force_crit: None,
             captured_move_damage: None,
             captured_uncapped_damage: None,
+            captured_ko: false,
             force_accuracy_hit: None,
             force_is_spread: None,
             calc_mods: crate::damage_api::CalcMods::default(),
@@ -2637,7 +2642,7 @@ impl Battle {
             m::NORETREAT => u.volatiles.has(V::NoRetreat),
             m::CLANGOROUSSOUL => u.current_hp as u32 * 100 <= u.stats.hp as u32 * 33,
             m::FILLETAWAY => u.current_hp as u32 * 2 <= u.stats.hp as u32,
-            m::TELEPORT => !self.has_eligible_bench(side),
+            m::TELEPORT => !self.can_self_switch(side, slot),
             m::FOLLOWME | m::RAGEPOWDER => self.format().active_count() < 2,
             m::AURAWHEEL => !crate::pokemon::is_morpeko(u.species_id),
             _ => false,
@@ -2953,8 +2958,9 @@ impl Battle {
         if self.format().active_count() == 2 {
             for side in [SideRef::P1, SideRef::P2] {
                 for slot in 0..2usize {
-                    let release = self.side(side).active_mon(slot).is_some_and(|t| t.commanding)
-                        && !self.side(side).active_mon(1 - slot).is_some_and(|d| d.is_alive());
+                    // Its own faint ends it too (sim/battle.ts faintMessages, clearVolatile).
+                    let release = self.side(side).active_mon(slot).is_some_and(|t| t.commanding
+                        && (t.fainted || !self.side(side).active_mon(1 - slot).is_some_and(|d| d.is_alive())));
                     if release {
                         if let Some(t) = self.side_mut(side).active_mon_mut(slot) {
                             t.commanding = false;
@@ -2981,6 +2987,10 @@ impl Battle {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 if self.side(side).active_mon(slot as usize).is_some_and(|m| m.fainted) {
+                    // Its faint ends the switchFlag a passed Revival Blessing left.
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|m| m.pending_revive_passed()) {
+                        m.set_pending_self_switch(false);
+                    }
                     self.forme_regression(side, slot);
                     // faintMessages runs the ability's End (sim/battle.ts).
                     self.primal_weather_end(side, slot);
@@ -4259,7 +4269,8 @@ impl Battle {
     ///   Teleport, Chilly Reception, Baton Pass): the living bench.
     /// - Revival Blessing: every fainted party member, active slot or bench
     ///   (PS sim/side.ts:958-977); none when nothing has fainted, since the
-    ///   move then fails (data/moves.ts:15121).
+    ///   move then fails (data/moves.ts:15121). Without a living bench also
+    ///   `Choice::Pass`, which revives nobody (sim/side.ts choosePass).
     ///
     /// Reactive switches (Eject Button, Eject Pack, Emergency Exit) can't be
     /// known before the turn; their pick is any living bench mon.
@@ -4287,13 +4298,18 @@ impl Battle {
             return;
         };
         match move_id {
-            data::move_id::REVIVALBLESSING => out.extend(
-                s.team
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, m)| m.fainted)
-                    .map(|(i, _)| Choice::Switch { actor_slot, team_index: i as u8 }),
-            ),
+            data::move_id::REVIVALBLESSING if !s.active_mon(actor_slot as usize).is_some_and(|m| m.commanded) => {
+                out.extend(
+                    s.team
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, m)| m.fainted)
+                        .map(|(i, _)| Choice::Switch { actor_slot, team_index: i as u8 }),
+                );
+                if !out.is_empty() && s.switch_candidates(actor_slot as usize).next().is_none() {
+                    out.push(Choice::Pass { actor_slot });
+                }
+            }
             data::move_id::UTURN
             | data::move_id::VOLTSWITCH
             | data::move_id::FLIPTURN
@@ -4301,7 +4317,7 @@ impl Battle {
             | data::move_id::TELEPORT
             | data::move_id::CHILLYRECEPTION
             | data::move_id::BATONPASS
-            | data::move_id::SHEDTAIL => out.extend(
+            | data::move_id::SHEDTAIL if !s.active_mon(actor_slot as usize).is_some_and(|m| m.commanded) => out.extend(
                 s.switch_candidates(actor_slot as usize)
                     .map(|team_index| Choice::Switch { actor_slot, team_index }),
             ),
@@ -4467,6 +4483,9 @@ impl Battle {
             // Assault Vest: status moves disallowed. Item-level, not a
             // per-mon volatile — stays outside the `move_locks` gate.
             if is_assault_vest && m.category == 2 {
+                continue;
+            }
+            if active.cannot_repeat(move_id, m) {
                 continue;
             }
             // Imprison: a foe's imprison onFoeDisableMove (data/moves.ts:9504).
@@ -8286,6 +8305,12 @@ self.trigger_emergency_exits();
         //     un-applied Switch choice for that slot and run the swap
         //     before end-of-turn residuals. PS analogue:
         //     `Battle.runSelfSwitch` (sim/battle.ts).
+        // A passed Revival Blessing was last asked about after the last move; the
+        // residual ends its slot condition (data/moves.ts revivalblessing, duration 1).
+        let passed = |m: &Pokemon| m.pending_revive_passed();
+        if self.decision_phases && (self.p1.any_active(passed) || self.p2.any_active(passed)) {
+            self.drop_passed_revives(true);
+        }
         self.apply_self_switches(p1_choices, p2_choices);
         self.tera_shifted = 0;
 
@@ -9720,10 +9745,34 @@ self.trigger_emergency_exits();
         1 << (side as u32 * 8 + (self.side(side).active[(slot as usize).min(1)] as u32 & 7))
     }
 
+    /// No mon stands in two slots, and `status_dot` is what a fresh scan gives.
+    #[cfg(debug_assertions)]
+    pub(crate) fn assert_slots(&self) {
+        let n = self.format().active_count() as u8;
+        for side in [SideRef::P1, SideRef::P2] {
+            let s = self.side(side);
+            assert!(n < 2 || s.active[0] != s.active[1] || s.active[0] == 255, "{side:?} has one mon in both slots");
+            for slot in 0..n {
+                let bit = self.residual_index.status_dot & (1 << ResidualIndex::abs_slot(side, slot)) != 0;
+                let dot = s.active_mon(slot as usize).is_some_and(|m| status_is_dot(m.status));
+                assert_eq!(bit, dot, "ResidualIndex.status_dot drift, {side:?} slot {slot}");
+            }
+        }
+    }
+
+    /// `team_index`, or the first mon on the bench when that one stands in the
+    /// partner's slot (a pick made for a partner that didn't leave).
+    fn benched_pick(&self, side: SideRef, slot: u8, team_index: u8) -> Option<u8> {
+        let s = self.side(side);
+        let fielded = self.format().active_count() == 2 && s.active[1 - (slot as usize).min(1)] == team_index;
+        if fielded { s.switch_candidates(slot as usize).next() } else { Some(team_index) }
+    }
+
     /// Execute the physical swap for one (side, actor_slot, team_index).
     /// Returns true if the swap actually fired. Shared by the pre-turn
     /// switch path and the post-move self-switch sweep.
     fn do_switch(&mut self, side: SideRef, actor_slot: u8, team_index: u8) -> bool {
+        let Some(team_index) = self.benched_pick(side, actor_slot, team_index) else { return false };
         // attackedBy belongs to the mon that leaves. One that hit it, left and came back
         // the same turn still counts: endTurn drops a source, not its switch
         // (sim/battle.ts endTurn).
@@ -10743,6 +10792,12 @@ self.trigger_emergency_exits();
 
     fn apply_self_switches(&mut self, p1_choices: &[Choice], p2_choices: &[Choice]) {
         self.p_mid_turn_resumed = false;
+        // Showdown asks a passed Revival Blessing again even after a second one brought
+        // the last fainted mon back, and accepts no answer there. We don't ask.
+        let passed = |m: &Pokemon| m.pending_revive_passed();
+        if self.p1.any_active(passed) || self.p2.any_active(passed) {
+            self.drop_passed_revives(false);
+        }
         // runAction's switch request comes before any pending switch runs.
         self.p_mid_turn_sync();
         // No flagged mon: the sweep below would only refresh the field cache.
@@ -10763,7 +10818,7 @@ self.trigger_emergency_exits();
         let n_sw = self.format().active_count();
         let fastest = |b: &Self, side: SideRef| {
             (0..n_sw)
-                .filter_map(|s| b.side(side).active_mon(s).filter(|m| m.pending_self_switch()).map(|m| {
+                .filter_map(|s| b.side(side).active_mon(s).filter(|m| m.pending_self_switch() && !m.pending_revive_passed()).map(|m| {
                     let spe = crate::order::effective_speed(m, b.side(side).conditions.speed_mods(), b.effective_weather(), b.terrain) as i32;
                     if b.trick_room_turns > 0 { -spe } else { spe }
                 }))
@@ -10833,6 +10888,7 @@ self.trigger_emergency_exits();
             // slot can take several picks in one turn (U-turn, then an Eject
             // Button on the mon that came in), so up to 8, one bit each in
             // `mid_turn_picks_used`. Each entry is popped at most once.
+            const PASSED: u8 = u8::MAX;
             let mut deferred: [(u8, u8); 8] = [(0, 0); 8];
             let used = self.mid_turn_picks_used[side as usize];
             let mut consumed: [bool; 8] = std::array::from_fn(|i| used & (1 << i) != 0);
@@ -10860,7 +10916,13 @@ self.trigger_emergency_exits();
                             moved_slot[actor_slot as usize] = true;
                         }
                     }
-                    Choice::Pass { .. } => {}
+                    // `pass` to a Revival Blessing's request.
+                    Choice::Pass { actor_slot } => {
+                        if (actor_slot as usize) < 2 && moved_slot[actor_slot as usize] && n_deferred < deferred.len() {
+                            deferred[n_deferred] = (actor_slot, PASSED);
+                            n_deferred += 1;
+                        }
+                    }
                 }
             }
             let n = self.format().active_count() as u8;
@@ -10907,6 +10969,7 @@ self.trigger_emergency_exits();
                     .side(side)
                     .active_mon(slot as usize)
                     .is_some_and(|m| m.pending_switch_revives());
+                let passed = revives && self.side(side).active_mon(slot as usize).is_some_and(|m| m.pending_revive_passed());
                 // Clear the flag regardless — even if no replacement is
                 // available, the move doesn't re-fire next turn.
                 if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -10932,12 +10995,16 @@ self.trigger_emergency_exits();
                 // slot and pop it. If none is queued, a self-switch silently
                 // fails; a forced one (Eject Button) takes the first bench mon.
                 let Some(pos) = (0..n_deferred)
-                    .find(|&i| !consumed[i] && deferred[i].0 == slot)
+                    .find(|&i| !consumed[i] && deferred[i].0 == slot && (revives || deferred[i].1 != PASSED))
                 else {
                     if forced {
                         self.force_switch_auto(side, slot);
                     }
-                    if revives {
+                    if passed {
+                        if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) {
+                            m.set_pending_revive_passed();
+                        }
+                    } else if revives {
                         self.revive_party_member(side, None);
                     }
                     continue;
@@ -10952,6 +11019,15 @@ self.trigger_emergency_exits();
                     self.ps_update_speed_all();
                 }
                 let team_index = deferred[pos].1;
+                if team_index == PASSED {
+                    // choosePass leaves switchFlag and the slot condition, so nobody is
+                    // revived and the next action's end asks again (sim/side.ts choosePass).
+                    let ask_again = self.decision_phases;
+                    if let Some(m) = self.side_mut(side).active_mon_mut(slot as usize).filter(|_| ask_again) {
+                        m.set_pending_revive_passed();
+                    }
+                    continue;
+                }
                 if revives {
                     #[cfg(feature = "ps-rng")]
                     let benched = !self.side(side).active[..self.format().active_count()].contains(&team_index);
@@ -10965,6 +11041,7 @@ self.trigger_emergency_exits();
                     }
                     continue;
                 }
+                let Some(team_index) = self.benched_pick(side, slot, team_index) else { continue };
                 self.copy_volatiles_next_switch = copies;
                 self.shed_tail_next_switch = sheds_tail;
                 // A self-switch move's flag names the move: the switch
@@ -20358,6 +20435,8 @@ self.trigger_emergency_exits();
         if let Some(acc) = self.captured_move_damage.as_mut() {
             *acc = acc.saturating_add(app.effective_dmg as u32);
         }
+        let calc_only = self.captured_move_damage.is_some();
+        let mut calc_ko = false;
         let mut result = ApplyResult::default();
         let cross_side = app.target_side != app.attacker_side;
         let attacker_idx = self.side(app.attacker_side).active.get(app.attacker_slot as usize).copied().unwrap_or(0);
@@ -20370,6 +20449,11 @@ self.trigger_emergency_exits();
             // computed from the target's remaining HP, not the overkill.
             result.damage_dealt = app.effective_dmg.min(t.current_hp);
             t.current_hp = t.current_hp.saturating_sub(app.effective_dmg);
+            if calc_only && t.current_hp == 0 {
+                // A calc adds up every hit of a multi-hit move: keep the target in.
+                t.current_hp = 1; // AUDIT-OK: damage_only's synthetic battle
+                calc_ko = true;
+            }
             t.lost_focus |= app.effective_dmg > 0;
             // Berserk reads an ally's spread hit too (sim/pokemon.ts getLastAttackedBy).
             if app.effective_dmg > 0 && !cross_side {
@@ -20404,6 +20488,7 @@ self.trigger_emergency_exits();
                 }
             }
         }
+        self.captured_ko |= calc_ko;
         result.fainted = self.check_target_fainted(app.target_side, app.target_slot);
         result.is_real_hit = app.effective_dmg > 0 && cross_side;
 
@@ -20547,7 +20632,7 @@ self.trigger_emergency_exits();
                 .side(actor_side)
                 .active_mon(actor_slot as usize)
                 .is_some_and(|a| a.is_alive());
-            if still_alive && self.has_eligible_bench(actor_side) && !self.eject_cancel_self_switch {
+            if still_alive && self.can_self_switch(actor_side, actor_slot) && !self.eject_cancel_self_switch {
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.set_pending_self_switch(true);
                 }
@@ -25034,6 +25119,12 @@ self.trigger_emergency_exits();
         }
     }
 
+    /// Whether a self-switch move takes its user out: someone is on the bench
+    /// and the user is no commanded Dondozo (sim/battle-actions.ts runMoveEffects).
+    fn can_self_switch(&self, side: SideRef, slot: u8) -> bool {
+        self.has_eligible_bench(side) && !self.side(side).active_mon(slot as usize).is_some_and(|m| m.commanded)
+    }
+
     /// Attempt to apply a status to a specific mon. No-op if the mon
     /// already has a non-None status, or if it's type-immune to this status.
     /// True iff `side` has at least one alive bench Pokémon that
@@ -25133,6 +25224,11 @@ self.trigger_emergency_exits();
             Some(m) if m.is_alive() => m,
             _ => return false,
         };
+        // A Dondozo with its Tatsugiri in its mouth: `commanded` traps after
+        // Shed Shell and without the Ghost check (data/conditions.ts:823-827).
+        if mon.commanded {
+            return true;
+        }
         // Shed Shell — the holder escapes every form of trapping. PS
         // data/items.ts:shedshell onTrapPokemon (priority -10) sets
         // `trapped = false` after all trappers have run, so it overrides
@@ -25241,6 +25337,21 @@ self.trigger_emergency_exits();
         None
     }
 
+    #[cold]
+    #[inline(never)]
+    fn drop_passed_revives(&mut self, all: bool) {
+        for side in [SideRef::P1, SideRef::P2] {
+            if !all && self.side(side).team.iter().any(|m| m.fainted) {
+                continue;
+            }
+            for slot in 0..self.format().active_count() {
+                if let Some(m) = self.side_mut(side).active_mon_mut(slot).filter(|m| m.pending_revive_passed()) {
+                    m.set_pending_self_switch(false);
+                }
+            }
+        }
+    }
+
     /// Revival Blessing's revive (PS sim/battle.ts:2781-2797): the picked
     /// fainted party member, or the first fainted one when the pick isn't
     /// a fainted mon, comes back with no status at trunc(maxhp / 2) HP
@@ -25268,6 +25379,7 @@ self.trigger_emergency_exits();
             let m = &mut self.side_mut(side).team[idx as usize];
             m.fainted = true;
             m.current_hp = 0;
+            self.sync_status_dot_bit(side, sl as u8);
             self.revive_waiting |= 1 << (side as u8 * 2 + sl.min(1) as u8);
             self.side_mut(side).conditions.revive_waits = true;
             return;
@@ -34504,7 +34616,7 @@ self.trigger_emergency_exits();
                     }
                     dropped_any |= mirror_armor;
                 }
-                if dropped_any && self.has_eligible_bench(actor_side) {
+                if dropped_any && self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
                     }
@@ -34566,8 +34678,10 @@ self.trigger_emergency_exits();
                 // fainted mon to revive (`selfSwitch` only to get the
                 // request). Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Revival_Blessing_(move)>.
-                let any_fainted = self.side(actor_side).team.iter().any(|m| m.fainted);
-                if any_fainted {
+                // A commanded user gets no request (sim/battle-actions.ts runMoveEffects).
+                let asks = self.side(actor_side).team.iter().any(|m| m.fainted)
+                    && !self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|m| m.commanded);
+                if asks {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_revive();
                         self.revive_waits = !will_act;
@@ -34616,8 +34730,7 @@ self.trigger_emergency_exits();
                 // to switch to (or while commanded); otherwise a
                 // `copyvolatile` self-switch. Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Baton_Pass_(move)>.
-                let commanded = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.commanded);
-                if self.has_eligible_bench(actor_side) && !commanded {
+                if self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_copy_switch();
                     }
@@ -34630,7 +34743,7 @@ self.trigger_emergency_exits();
                 // user has no alive bench mon. Failure is silent (PP
                 // already deducted upstream). Bulbapedia:
                 // <https://bulbapedia.bulbagarden.net/wiki/Teleport_(move)>.
-                if self.has_eligible_bench(actor_side) {
+                if self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
                     }
@@ -34646,7 +34759,7 @@ self.trigger_emergency_exits();
                 // field.setWeather fails when Snow is already up, so a
                 // repeat use does not refresh the duration (Icy Rock 8).
                 self.set_weather_from_move(crate::weather::Weather::Snow, actor_side, actor_slot, move_id);
-                if self.has_eligible_bench(actor_side) {
+                if self.can_self_switch(actor_side, actor_slot) {
                     if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                         a.set_pending_self_switch(true);
                     }

@@ -19,6 +19,12 @@
 //!   --seed S        base u64 seed (default 1)
 //!   --format F      "doubles" (default) or "singles"
 //!   --max-turns T   safety cap per battle (default 1000)
+//!   --legal-pairs   pick slot 1's action from those that fit slot 0's: not the same
+//!                   switch target, not a second Terastallization or Mega Evolution.
+//!                   Off by default: each slot then picks alone, so some turns are ones
+//!                   Showdown refuses, and CI and docs/perf compare on that workload
+//!   --audit-pairs   after the timed run, replay the same games and count the turns
+//!                   whose choices `Battle::check_choices_strict` refuses
 //!   --json          emit a machine-readable VGCBENCH_JSON line on stdout
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -27,7 +33,7 @@ use std::time::Instant;
 
 use vgc_engine_core::{
     battle::{Battle, BattleConfig, StepResult},
-    Choice, Format, Rng, SideRef, TeamBuilder,
+    Choice, Format, Pokemon, Rng, SideRef, TeamBuilder,
 };
 
 // --- counting allocator: lets us prove step() is heap-free ----------------
@@ -76,11 +82,13 @@ struct Args {
     seed: u64,
     format: Format,
     max_turns: u32,
+    legal_pairs: bool,
+    audit_pairs: bool,
     json: bool,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { battles: 500, seed: 1, format: Format::Doubles, max_turns: 1000, json: false };
+    let mut a = Args { battles: 500, seed: 1, format: Format::Doubles, max_turns: 1000, legal_pairs: false, audit_pairs: false, json: false };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -93,6 +101,8 @@ fn parse_args() -> Args {
                 }
             }
             "--max-turns" => a.max_turns = it.next().unwrap().parse().unwrap(),
+            "--legal-pairs" => a.legal_pairs = true,
+            "--audit-pairs" => a.audit_pairs = true,
             "--json" => a.json = true,
             other => eprintln!("ignoring unknown arg: {other}"),
         }
@@ -102,7 +112,8 @@ fn parse_args() -> Args {
 
 /// Build a full set of random legal choices (one per active slot) for `side`,
 /// using `picker` for selection. Returns the choices plus whether all slots
-/// were forced to Pass (a signal the side can't act).
+/// were forced to Pass (a signal the side can't act). Each slot picks alone unless
+/// `legal_pairs` is set.
 fn pick_side(
     battle: &Battle,
     side: SideRef,
@@ -110,14 +121,91 @@ fn pick_side(
     picker: &mut Rng,
     buf: &mut Vec<Choice>,
     lc: &mut Vec<Choice>,
+    legal_pairs: bool,
 ) {
     buf.clear();
     for slot in 0..active {
         // Allocation-free: fills the reused `lc` buffer instead of returning a
         // fresh Vec per slot (legal_choices_into clears + writes in place).
         battle.legal_choices_into(side, slot as u8, lc);
+        if legal_pairs && slot > 0 {
+            let first = buf[0];
+            lc.retain(|&c| fits(first, c));
+            if lc.is_empty() {
+                // Both mons down and one left to send: slot 0 took it.
+                buf.push(Choice::Pass { actor_slot: slot as u8 });
+                continue;
+            }
+        }
         let idx = picker.range(lc.len() as u32) as usize;
         buf.push(lc[idx]);
+    }
+}
+
+/// Whether Showdown takes `a` and `b` as one side's two choices, each being legal for
+/// its own slot (sim/side.ts chooseSwitch, chooseMove).
+fn fits(a: Choice, b: Choice) -> bool {
+    match (a, b) {
+        (Choice::Switch { team_index: x, .. }, Choice::Switch { team_index: y, .. }) => x != y,
+        (Choice::Terastallize { .. }, Choice::Terastallize { .. }) => false,
+        (Choice::MegaEvolve { .. }, Choice::MegaEvolve { .. }) => false,
+        _ => true,
+    }
+}
+
+/// `PS_RNG=1` (with `--features vgc-engine-core/ps-rng`) runs every battle on
+/// Showdown's PRNG instead of SplitMix, for the ps-rng perf comparison in
+/// docs/accuracy/ps-rng.md.
+fn new_battle(format: Format, seed: u64, a: &[Pokemon], b: &[Pokemon]) -> Battle {
+    let cfg = BattleConfig { format, seed };
+    #[cfg(feature = "ps-rng")]
+    if std::env::var("PS_RNG").is_ok() {
+        let s = format!("sodium,{:032x}", seed as u128);
+        return Battle::with_rng(cfg, Rng::ps(&s).unwrap(), a.to_vec(), b.to_vec());
+    }
+    Battle::new(cfg, a.to_vec(), b.to_vec())
+}
+
+/// Replays the timed run's games and counts what `Battle::check_choices_strict` refuses.
+fn audit_pairs(args: &Args, team_a: &[Pokemon], team_b: &[Pokemon]) {
+    let active = args.format.active_count();
+    let (mut p1, mut p2, mut lc) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut steps, mut turns, mut bad_steps, mut bad_games) = (0u64, 0u64, 0u64, 0u64);
+    let mut reasons = std::collections::BTreeMap::<String, u64>::new();
+    for b in 0..args.battles {
+        let seed = args.seed.wrapping_add((b as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+        let mut battle = new_battle(args.format, seed, team_a, team_b);
+        let mut picker = Rng::new(seed ^ 0xA5A5_A5A5_5A5A_5A5A);
+        let mut bad_game = false;
+        for _ in 0..args.max_turns {
+            let mut bad = false;
+            for (side, buf) in [(SideRef::P1, &mut p1), (SideRef::P2, &mut p2)] {
+                pick_side(&battle, side, active, &mut picker, buf, &mut lc, args.legal_pairs);
+                if let Err(e) = battle.check_choices_strict(side, buf) {
+                    let kind = e.trim_end_matches(|c: char| c.is_ascii_digit());
+                    *reasons.entry(kind.to_string()).or_default() += 1;
+                    bad = true;
+                }
+            }
+            steps += 1;
+            bad_steps += bad as u64;
+            bad_game |= bad;
+            let ended = matches!(battle.step(&p1, &p2), StepResult::Ended { .. });
+            if ended {
+                break;
+            }
+        }
+        turns += battle.turn() as u64;
+        bad_games += bad_game as u64;
+    }
+    eprintln!(
+        "  refused choices: {bad_steps} of {steps} steps ({:.2}%), {bad_games} of {} battles ({:.1}%); {turns} turns",
+        100.0 * bad_steps as f64 / steps as f64,
+        args.battles,
+        100.0 * bad_games as f64 / args.battles as f64
+    );
+    for (why, n) in reasons {
+        eprintln!("    {n} x {why}");
     }
 }
 
@@ -144,8 +232,8 @@ fn main() {
         );
         let mut picker = Rng::new(args.seed ^ 0xDEAD_BEEF);
         for _ in 0..50 {
-            pick_side(&warm, SideRef::P1, active, &mut picker, &mut p1_buf, &mut lc_buf);
-            pick_side(&warm, SideRef::P2, active, &mut picker, &mut p2_buf, &mut lc_buf);
+            pick_side(&warm, SideRef::P1, active, &mut picker, &mut p1_buf, &mut lc_buf, args.legal_pairs);
+            pick_side(&warm, SideRef::P2, active, &mut picker, &mut p2_buf, &mut lc_buf, args.legal_pairs);
             if matches!(warm.step(&p1_buf, &p2_buf), StepResult::Ended { .. }) {
                 break;
             }
@@ -161,19 +249,7 @@ fn main() {
     let t0 = Instant::now();
     for b in 0..args.battles {
         let seed = args.seed.wrapping_add((b as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-        let cfg = BattleConfig { format: args.format, seed };
-        // `PS_RNG=1` (with `--features vgc-engine-core/ps-rng`) runs every
-        // battle on Showdown's PRNG instead of SplitMix, for the ps-rng perf
-        // comparison in docs/accuracy/ps-rng.md.
-        #[cfg(feature = "ps-rng")]
-        let mut battle = if std::env::var("PS_RNG").is_ok() {
-            let s = format!("sodium,{:032x}", seed as u128);
-            Battle::with_rng(cfg, Rng::ps(&s).unwrap(), team_a.clone(), team_b.clone())
-        } else {
-            Battle::new(cfg, team_a.clone(), team_b.clone())
-        };
-        #[cfg(not(feature = "ps-rng"))]
-        let mut battle = Battle::new(cfg, team_a.clone(), team_b.clone());
+        let mut battle = new_battle(args.format, seed, &team_a, &team_b);
         let mut picker = Rng::new(seed ^ 0xA5A5_A5A5_5A5A_5A5A);
 
         let mut turn = 0u32;
@@ -182,8 +258,8 @@ fn main() {
                 capped += 1;
                 break;
             }
-            pick_side(&battle, SideRef::P1, active, &mut picker, &mut p1_buf, &mut lc_buf);
-            pick_side(&battle, SideRef::P2, active, &mut picker, &mut p2_buf, &mut lc_buf);
+            pick_side(&battle, SideRef::P1, active, &mut picker, &mut p1_buf, &mut lc_buf, args.legal_pairs);
+            pick_side(&battle, SideRef::P2, active, &mut picker, &mut p2_buf, &mut lc_buf, args.legal_pairs);
 
             // Isolate allocations attributable to the hot loop. The action
             // enumeration above is now heap-free (legal_choices_into into a
@@ -229,6 +305,10 @@ fn main() {
              order::action_order builds a Vec<ScheduledAction> per turn (order.rs). \
              AGENTS.md rule 4 (\"no allocations in the hot loop\") is not currently met."
         );
+    }
+
+    if args.audit_pairs {
+        audit_pairs(&args, &team_a, &team_b);
     }
 
     if args.json {

@@ -24790,6 +24790,74 @@
     }
 
     #[test]
+    fn a_revived_mon_that_waits_for_its_slot_has_no_status_bit() {
+        // The poison is cured at the revive, before the residual; debug builds check
+        // status_dot against the statuses there.
+        let p1 = TeamBuilder::from_json(r#"[
+            {"species":"pawmot","level":50,"moves":["revivalblessing"]},
+            {"species":"electrode","level":50,"moves":["explosion"]}
+        ]"#).unwrap();
+        let p2 = TeamBuilder::from_json(r#"[
+            {"species":"regieleki","level":50,"moves":["splash"]},
+            {"species":"ninjask","level":50,"moves":["splash"]}
+        ]"#).unwrap();
+        for phases in [false, true] {
+            let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1.clone(), p2.clone());
+            b.decision_phases = phases;
+            b.p1.team[1].status = Status::Poison;
+            b.sync_status_dot_bit(SideRef::P1, 1);
+            b.p1.team[1].current_hp = 0;
+            b.p1.team[1].fainted = true;
+            let mv = |actor_slot| Choice::Move { actor_slot, move_slot: 0, target: None };
+            b.step(&[mv(0), Choice::Pass { actor_slot: 1 }], &[mv(0), mv(1)]);
+            assert!(b.p1.team[1].is_alive() && b.p1.team[1].status == Status::None, "phases {phases}");
+        }
+    }
+
+    #[test]
+    fn revival_blessing_can_be_passed_without_a_living_bench() {
+        // sim/side.ts choosePass takes the pass while canSwitch() is 0. switchFlag and the
+        // slot condition stay, so each later action of the turn asks again (sim/battle.ts
+        // runAction), until the residual ends the slot condition.
+        let p1 = TeamBuilder::from_json(r#"[
+            {"species":"pawmot","level":50,"moves":["revivalblessing","splash"]},
+            {"species":"electrode","level":50,"moves":["explosion"]}
+        ]"#).unwrap();
+        let p2 = TeamBuilder::from_json(r#"[
+            {"species":"snorlax","level":50,"moves":["splash","earthquake"],"evs":{"atk":252}},
+            {"species":"munchlax","level":50,"moves":["splash"]}
+        ]"#).unwrap();
+        let mut b = Battle::new(BattleConfig { format: Format::Doubles, seed: 1 }, p1, p2);
+        b.decision_phases = true;
+        b.p1.team[1].current_hp = 0;
+        b.p1.team[1].fainted = true;
+        let mv = |actor_slot, move_slot| Choice::Move { actor_slot, move_slot, target: None };
+        let revive = Choice::Switch { actor_slot: 0, team_index: 1 };
+        let pass = Choice::Pass { actor_slot: 0 };
+        let idle = [mv(0, 0), mv(1, 0)];
+        assert_eq!(b.mid_turn_picks(SideRef::P1, mv(0, 0)), vec![revive, pass]);
+        let play = |b: &Battle, picks: &[Choice], foe: &[Choice]| {
+            let mut b = b.clone();
+            let mut mine = vec![mv(0, 0), Choice::Pass { actor_slot: 1 }];
+            mine.extend_from_slice(picks);
+            b.check_choices_strict(SideRef::P1, &mine).unwrap();
+            b.step(&mine, foe);
+            b
+        };
+        assert!(play(&b, &[], &idle).p1.team[1].is_alive(), "no answer still revives the first fainted mon");
+        for picks in [&[pass][..], &[pass, pass], &[pass, pass, pass]] {
+            let mut b = play(&b, picks, &idle);
+            assert!(!b.p1.team[1].is_alive(), "{picks:?} revives nobody");
+            b.step(&[mv(0, 1)], &idle);
+            assert!(!b.p1.team[1].is_alive(), "nor does the next turn");
+        }
+        assert!(play(&b, &[pass, revive], &idle).p1.team[1].is_alive(), "asked again after the next move");
+        b.p1.team[0].current_hp = 1;
+        let down = play(&b, &[pass, revive], &[mv(0, 1), mv(1, 0)]);
+        assert!(!down.p1.team[0].is_alive() && !down.p1.team[1].is_alive(), "a user that fainted is not asked again");
+    }
+
+    #[test]
     fn revival_blessing_revives_the_picked_fainted_mon_at_half_hp() {
         // PS data/moves.ts:15110 revivalblessing: fails with no fainted
         // party member; otherwise the player picks a fainted mon

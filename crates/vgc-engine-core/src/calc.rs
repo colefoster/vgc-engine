@@ -21,7 +21,7 @@
 
 use crate::pokemon::{nature_by_slug, Status};
 use crate::team::{build_member, slugify, TeamMember};
-use crate::damage_api::{damage_only_detail, CalcMods};
+use crate::damage_api::{damage_only_detail, damage_only_first_use, CalcMods};
 use crate::{DamageQuery, Pokemon, StatSpread};
 use crate::{Terrain, Weather};
 
@@ -1181,9 +1181,18 @@ fn shape_result(
         is_spread: field.spread,
         champions: field.champions,
     };
-    let detail = damage_only_detail(&q, &field.mods());
+    let (detail, after) = damage_only_first_use(&q, &field.mods());
     let rolls = detail.rolls;
-    let survived_by = if detail.capped != detail.rolls {
+    // 1-hit KO from the rolls vs the defender's CURRENT hp (full by
+    // default; `current_hp` respects a pre-damaged defender if set).
+    let ko_chance = ko_from_rolls(&detail.capped, def.current_hp);
+    // Sash and Sturdy need full HP, and a multi-hit move goes on to KO
+    // (data/items.ts focussash, data/abilities.ts sturdy).
+    // Disguise and Ice Face take the hit before either, unless the attacker
+    // ignores abilities.
+    let shielded = after.disguise_busted && !def.disguise_busted;
+    let held_on = ko_chance == KoChance::None && def.current_hp == defender_max_hp && !shielded;
+    let survived_by = if held_on && detail.capped != detail.rolls {
         if def.effective_ability_id() == data::ability_id::STURDY {
             Some(SurvivalEffect::Sturdy)
         } else if def.item_id == data::item_id::FOCUSSASH {
@@ -1200,16 +1209,36 @@ fn shape_result(
     let min_pct = (min as f32 / denom) * 100.0;
     let max_pct = (max as f32 / denom) * 100.0;
 
-    // 1-hit KO from the rolls vs the defender's CURRENT hp (full by
-    // default; `current_hp` respects a pre-damaged defender if set).
-    let ko_chance = ko_from_rolls(&detail.capped, def.current_hp);
-    // Multi-hit KO (2HKO/3HKO/…) via convolution — pure arithmetic on the
-    // same rolls, no extra engine calls.
-    let mut multi_hit = multi_hit_ko(&rolls, def.current_hp);
-    if survived_by.is_some() && multi_hit.hits == 1 {
-        // Sash / Sturdy only save a full-HP defender: the next hit KOs.
-        multi_hit = MultiHitKo { hits: 2, chance: 1.0 };
-    }
+    // Multi-hit KO (2HKO/3HKO/…) via convolution: the first use costs the HP
+    // lost (Sash, Sturdy, Disguise and Ice Face help once), the next ones the
+    // full rolls, against the busted forme (Eiscue-Noice has its own Defense).
+    // So do Multiscale, Shadow Shield, Tera Shell (full HP) and an eaten Berry.
+    let full_hp_ability = def.current_hp == defender_max_hp
+        && defender_max_hp > 1
+        && matches!(
+            def.effective_ability_id(),
+            data::ability_id::MULTISCALE | data::ability_id::SHADOWSHIELD | data::ability_id::TERASHELL
+        );
+    let ate = after.ate_berry && !def.ate_berry;
+    let later = if shielded || full_hp_ability || ate {
+        let mut next = def.clone();
+        if shielded {
+            if def.species_id == data::species_id::EISCUE {
+                next.change_forme(data::species_id::EISCUENOICE, true);
+            }
+            next.disguise_busted = true;
+        }
+        if full_hp_ability {
+            next.current_hp -= 1;
+        }
+        if ate {
+            next.consume_item();
+        }
+        damage_only_detail(&DamageQuery { defender: next, ..q }, &field.mods()).rolls
+    } else {
+        rolls
+    };
+    let multi_hit = uses_to_ko(&detail.capped, &later, def.current_hp);
 
     DamageResult {
         rolls,
@@ -1275,6 +1304,11 @@ impl MultiHitKo {
 /// Zero-damage moves (max roll 0) never KO → `{0, 0.0}`. A pre-fainted
 /// defender (`remaining_hp == 0`) is a `{1, 1.0}` guaranteed OHKO.
 pub fn multi_hit_ko(rolls: &[u16; 16], remaining_hp: u16) -> MultiHitKo {
+    uses_to_ko(rolls, rolls, remaining_hp)
+}
+
+/// [`multi_hit_ko`] where the first use deals `first` and each later one `rolls`.
+fn uses_to_ko(first: &[u16; 16], rolls: &[u16; 16], remaining_hp: u16) -> MultiHitKo {
     if remaining_hp == 0 {
         return MultiHitKo { hits: 1, chance: 1.0 };
     }
@@ -1303,7 +1337,7 @@ pub fn multi_hit_ko(rolls: &[u16; 16], remaining_hp: u16) -> MultiHitKo {
             if p == 0.0 {
                 continue;
             }
-            for &r in rolls.iter() {
+            for &r in if n == 1 { first } else { rolls } {
                 let sum = d as u32 + r as u32;
                 if sum >= hp {
                     ko_prob += p * each;
@@ -1524,6 +1558,189 @@ mod tests {
             calc(&low, &def, "flareblitz", Field::none()).unwrap().rolls,
             [80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 90, 92, 93, 93, 95]
         );
+    }
+
+    #[test]
+    fn missing_defender_hp_is_not_part_of_the_rolls() {
+        // Rolls and KO text from @smogon/calc 0.11.0 (gen 9, level 50, curHP =
+        // ceil(max * pct / 100)). Dragon Claw reads no HP, so only the KO
+        // verdict may move (sim/battle-actions.ts getDamage).
+        let atk = QuickMon::parse("Garchomp / 4 Atk").unwrap();
+        let rolls = [63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72, 72, 73, 73, 75];
+        let run = |def: &str| calc(&atk, &QuickMon::parse(def).unwrap(), "Dragon Claw", Field::none()).unwrap();
+        for (hp, hits, chance) in [("100%", 3, 0.778), ("80%", 3, 1.0), ("60%", 2, 1.0), ("30%", 1, 1.0)] {
+            let r = run(&format!("Incineroar / 252 HP / {hp}"));
+            assert_eq!(r.rolls, rolls, "{hp}");
+            assert_eq!(r.multi_hit.hits, hits, "{hp}: {}", r.multi_hit.label());
+            assert!((r.multi_hit.chance - chance).abs() < 0.001, "{hp}: {}", r.multi_hit.label());
+            assert_eq!(r.ko_chance == KoChance::Guaranteed, hits == 1, "{hp}");
+        }
+        // Multiscale halves only at full HP (data/abilities.ts multiscale).
+        assert_eq!(run("Dragonite / Multiscale").rolls, [60, 61, 61, 63, 63, 64, 64, 66, 66, 67, 67, 69, 69, 70, 70, 72]);
+        assert_eq!(
+            run("Dragonite / Multiscale / 50%").rolls,
+            [120, 122, 122, 126, 126, 128, 128, 132, 132, 134, 134, 138, 138, 140, 140, 144]
+        );
+        // 40% is 81 HP, which a 75 max roll leaves standing; the EV search
+        // finds the first HP EVs whose 40% is above 75.
+        let def = QuickMon::parse("Incineroar / 252 HP / 40%").unwrap();
+        assert!(survives(&atk, &def, "Dragon Claw", Field::none()).unwrap());
+        let evs = min_evs_to_survive(&atk, &def, "Dragon Claw", DefStat::Hp, Field::none(), 16).unwrap().evs;
+        assert_eq!(evs, Some(140));
+    }
+
+    #[test]
+    fn multi_hit_rolls_count_the_hits_after_a_ko() {
+        // @smogon/calc 0.11.0, the hits' rolls added up: the total is the
+        // same at 215, 65 and 22 HP. The engine stopped at the hit that KOs.
+        let atk = QuickMon::parse("Urshifu-Rapid-Strike / Unseen Fist / 252 Atk").unwrap();
+        for hp in ["100%", "30%", "10%"] {
+            let def = QuickMon::parse(&format!("Garchomp / Rough Skin / 252 HP / {hp}")).unwrap();
+            assert_eq!(
+                calc(&atk, &def, "Surging Strikes", Field::none()).unwrap().rolls,
+                [102, 108, 108, 108, 108, 111, 111, 111, 117, 117, 117, 117, 120, 120, 120, 126],
+                "{hp}"
+            );
+        }
+    }
+
+    #[test]
+    fn sash_and_sturdy_do_not_survive_a_multi_hit_move() {
+        // The first hit leaves 1 HP and the second KOs. @smogon/calc 0.11.0:
+        // Dual Wingbeat into a Focus Sash Breloom is a guaranteed OHKO.
+        let run = |a: &str, d: &str, m: &str| {
+            calc(&QuickMon::parse(a).unwrap(), &QuickMon::parse(d).unwrap(), m, Field::none()).unwrap()
+        };
+        for r in [
+            run("Dragonite / Inner Focus / 252 Atk", "Breloom @ Focus Sash / Technician", "Dual Wingbeat"),
+            run("Urshifu-Rapid-Strike / Unseen Fist / 252 Atk", "Geodude / Sturdy", "Surging Strikes"),
+        ] {
+            assert_eq!(r.ko_chance, KoChance::Guaranteed);
+            assert_eq!(r.survived_by, None);
+            assert_eq!((r.multi_hit.hits, r.multi_hit.chance), (1, 1.0));
+        }
+        // Below full HP neither works; a single hit KOs.
+        for (def, mv) in [("Breloom @ Focus Sash / Technician / 80%", "Poison Jab"), ("Aggron / Sturdy / 80%", "Earthquake")] {
+            let r = run("Garchomp / 252 Atk", def, mv);
+            assert_eq!((r.ko_chance, r.survived_by, r.multi_hit.hits), (KoChance::Guaranteed, None, 1), "{def}");
+        }
+        // False Swipe leaves 1 HP by itself: a hurt holder's Sash did nothing.
+        let std = Field::none().format("gen9vgc2025regh").unwrap();
+        let hurt = QuickMon::parse("Incineroar @ Focus Sash / 252 HP / 3%").unwrap();
+        let r = calc(&QuickMon::parse("Garchomp / 252 Atk").unwrap(), &hurt, "False Swipe", std).unwrap();
+        assert_eq!((r.ko_chance, r.survived_by), (KoChance::None, None));
+    }
+
+    /// How often `n` uses of the move KO, over every roll of each use, in
+    /// real turns: (KOs in exactly 1, 2, 3 uses) of 16^n.
+    fn ko_uses(atk: &str, def: &str, mv: &str, terrain: Terrain) -> [f64; 8] {
+        let slug = resolve_move(mv).unwrap();
+        let a = QuickMon::parse(atk).unwrap().to_pokemon(&slug).unwrap();
+        let d = QuickMon::parse(def).unwrap().to_pokemon("splash").unwrap();
+        let cfg = crate::battle::BattleConfig { format: crate::Format::Singles, seed: 1 };
+        let mut start = crate::battle::Battle::new_for_calc(cfg, vec![a], vec![d], false);
+        start.champions = true;
+        start.set_terrain(terrain);
+        start.set_force_crit(Some(false));
+        start.set_force_accuracy_hit(Some(true));
+        let mv = [crate::Choice::Move { actor_slot: 0, move_slot: 0, target: Some(crate::Target { side: crate::SideRef::P2, slot: 0 }) }];
+        // Battles that leave the same HP go on as one.
+        let mut live = vec![(start, 1.0)];
+        let mut kos = [0.0; 8];
+        for n in &mut kos {
+            let mut next: Vec<(crate::battle::Battle, f64)> = Vec::new();
+            for (b, p) in &live {
+                for k in 0..16 {
+                    let mut b = b.clone();
+                    b.set_force_damage_roll(Some(k));
+                    b.step(&mv, &[crate::Choice::Pass { actor_slot: 0 }]);
+                    let (hp, p) = (b.p2.team[0].current_hp, p / 16.0);
+                    if hp == 0 {
+                        *n += p;
+                    } else if let Some(same) = next.iter_mut().find(|(o, _)| o.p2.team[0].current_hp == hp) {
+                        same.1 += p;
+                    } else {
+                        next.push((b, p));
+                    }
+                }
+            }
+            live = next;
+        }
+        kos
+    }
+
+    #[test]
+    fn disguise_and_ice_face_ko_odds_match_battles() {
+        // Disguise turns the first hit into 1/8 of max HP and Ice Face into
+        // nothing (data/abilities.ts disguise, iceface); the next hits land,
+        // on Eiscue-Noice's lower Defense for the latter.
+        let water = "Urshifu-Rapid-Strike / Unseen Fist / 252 Atk";
+        for (atk, def, mv) in [
+            ("Garchomp / 252 Atk", "Mimikyu / Disguise / 50%", "Poison Jab"),
+            ("Garchomp / 252 Atk", "Mimikyu-Busted / Disguise / 50%", "Poison Jab"),
+            ("Garchomp", "Mimikyu / Disguise / 50%", "Poison Jab"),
+            ("Garchomp", "Mimikyu-Busted / Disguise / 50%", "Poison Jab"),
+            ("Garchomp", "Mimikyu / Disguise", "Earthquake"),
+            ("Garchomp", "Mimikyu / Disguise / 80%", "Earthquake"),
+            ("Garchomp", "Mimikyu / Disguise / 10%", "Earthquake"),
+            ("Garchomp", "Eiscue / Ice Face / 80%", "Earthquake"),
+            ("Garchomp / 252 Atk", "Eiscue / Ice Face / 252 HP / 252 Def", "Earthquake"),
+            (water, "Mimikyu / Disguise / 252 HP / 252 Def / 50%", "Surging Strikes"),
+            (water, "Mimikyu / Disguise / 252 HP / 252 Def", "Surging Strikes"),
+            (water, "Eiscue / Ice Face / 252 HP / 252 Def / 50%", "Surging Strikes"),
+            ("Garchomp", "Breloom @ Focus Sash / Technician", "Poison Jab"),
+            // Multiscale and a resist Berry help against the first hit only. (Misty Terrain
+            // leaves Dragonite open to Poison Jab's poison.)
+            ("Garchomp", "Dragonite / Multiscale", "Aerial Ace"),
+            ("Haxorus / Mold Breaker", "Dragonite / Multiscale", "Aerial Ace"),
+            ("Garchomp / 252 Atk", "Dragonite / Multiscale", "Dual Wingbeat"),
+            ("Garchomp", "Dragonite / Multiscale / 80%", "Aerial Ace"),
+            ("Garchomp", "Lunala / Shadow Shield", "Night Slash"),
+            ("Garchomp", "Tyranitar @ Chople Berry / Sand Stream", "Brick Break"),
+            // Mold Breaker and the moves that ignore abilities go through the shield.
+            ("Excadrill / Mold Breaker / 252 Atk", "Eiscue / Ice Face / 252 HP / 252 Def", "Iron Head"),
+            ("Haxorus / Mold Breaker", "Eiscue / Ice Face / 252 HP / 252 Def", "Earthquake"),
+            ("Haxorus / Mold Breaker", "Mimikyu / Disguise / 252 HP / 252 Def", "Earthquake"),
+            ("Lunala / Shadow Shield", "Mimikyu @ Focus Sash / Disguise", "Moongeist Beam"),
+            ("Necrozma-Dusk-Mane / Prism Armor", "Mimikyu / Disguise / 252 HP / 252 Def", "Sunsteel Strike"),
+        ] {
+            // Misty Terrain keeps Poison Jab from poisoning.
+            let field = Field::terrain(Terrain::Misty);
+            let r = calc(&QuickMon::parse(atk).unwrap(), &QuickMon::parse(def).unwrap(), mv, field).unwrap();
+            let kos = ko_uses(atk, def, mv, Terrain::Misty);
+            let one = match r.ko_chance {
+                KoChance::None => 0,
+                KoChance::Guaranteed => 16,
+                KoChance::Chance { pct } => (pct as u32 * 16 + 50) / 100,
+            };
+            assert_eq!(one, (kos[0] * 16.0).round() as u32, "{mv} into {def}: {:?}, battles {kos:?}", r.ko_chance);
+            let first = kos.iter().position(|&n| n > 0.0).unwrap();
+            let odds = kos[first] as f32;
+            assert_eq!(r.multi_hit.hits as usize, first + 1, "{mv} into {def}: {}, battles {kos:?}", r.multi_hit.label());
+            assert!((r.multi_hit.chance - odds).abs() < 0.001, "{mv} into {def}: {}, battles {kos:?}", r.multi_hit.label());
+        }
+        // A Focus Sash behind the Disguise is not what held.
+        let r = calc(
+            &QuickMon::parse("Garchomp / 252 Atk").unwrap(),
+            &QuickMon::parse("Mimikyu @ Focus Sash / Disguise").unwrap(),
+            "Earthquake",
+            Field::none(),
+        );
+        assert_eq!(r.unwrap().survived_by, None);
+        // Moongeist Beam ignores Disguise, so there the Sash is.
+        let r = calc(
+            &QuickMon::parse("Lunala / Shadow Shield / 252 SpA").unwrap(),
+            &QuickMon::parse("Mimikyu @ Focus Sash / Disguise").unwrap(),
+            "Moongeist Beam",
+            Field::none(),
+        )
+        .unwrap();
+        assert!(r.max > r.defender_max_hp);
+        assert_eq!(r.survived_by, Some(SurvivalEffect::FocusSash));
+        // 252/252 Mimikyu at 50% never lives through Surging Strikes, whatever its EVs.
+        let hurt = QuickMon::parse("Mimikyu / Disguise / 252 HP / 50%").unwrap();
+        let s = min_evs_to_survive(&QuickMon::parse(water).unwrap(), &hurt, "Surging Strikes", DefStat::Def, Field::none(), 16);
+        assert_eq!(s.unwrap().evs, None);
     }
 
     #[test]

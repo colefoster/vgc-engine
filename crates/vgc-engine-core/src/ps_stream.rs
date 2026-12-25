@@ -840,6 +840,38 @@ mod tests {
         assert!(s.is_closed());
     }
 
+    /// Two Revival Blessings, one fainted mon, no bench: the first is passed, the second
+    /// revives. Showdown then asks the first again, with nobody left to revive, and takes
+    /// no answer (sim/side.ts chooseSwitch throws, choosePass refuses). We don't ask.
+    #[test]
+    fn two_revival_blessings_never_leave_a_request_without_an_answer() {
+        const SPLASH: &str = "Snorlax|||ThickFat|Splash||||||50|]Blissey|||NaturalCure|Splash||||||50|";
+        let mut s = BattleStream::new(StreamOptions { timestamp: Some(1), ..Default::default() });
+        s.write(r#">start {"formatid":"gen9doublescustomgame","seed":"sodium,00000000000000000000000000000001"}"#).unwrap();
+        s.write(r#">player p1 {"name":"A","team":"Electrode|||Static|Explosion||||||50|]Pawmot|||IronFist|Protect,RevivalBlessing||||||50|]Rabsca|||Synchronize|Protect,RevivalBlessing||||||50|"}"#).unwrap();
+        s.write(&format!(r#">player p2 {{"name":"B","team":"{SPLASH}"}}"#)).unwrap();
+        s.write(">p1 default\n>p2 default").unwrap();
+        s.write(">p1 move 1, move 1\n>p2 move 1, move 1").unwrap();
+        s.write(">p1 switch 3, pass").unwrap();
+        s.drain();
+        s.write(">p1 move 2, move 2\n>p2 move 1, move 1").unwrap();
+        let revived = |s: &BattleStream| s.session().unwrap().raw_lines().iter().any(|l| l.contains("[from] move: Revival Blessing"));
+        let asked = |m: &[String]| m.iter().any(|l| l.starts_with("sideupdate\np1\n|request|{\"forceSwitch\""));
+        let mut both = false;
+        for n in 0.. {
+            let m = s.drain();
+            assert!(!m.iter().any(|l| l.contains("|error|")), "{m:?}");
+            if !asked(&m) {
+                break;
+            }
+            assert!(n < 8 && !revived(&s), "asked again with nobody to revive: {m:?}");
+            both = m.iter().any(|l| l.contains("\"forceSwitch\":[true,true]"));
+            s.write(if both { ">p1 switch 3, pass" } else { ">p1 pass, pass" }).unwrap();
+        }
+        assert!(both && revived(&s), "both asked at once, and Electrode is back");
+        assert!(s.session().unwrap().raw_lines().iter().any(|l| l == "|turn|3"));
+    }
+
     const SEED5: &str = "sodium,00000000000000000000000000000005";
 
     /// The session's raw log without the reseed messages, and the committed
