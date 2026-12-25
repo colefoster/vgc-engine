@@ -10039,6 +10039,16 @@ self.trigger_emergency_exits();
             *i = (e.1, e.2, hp_in[e.1 as usize][(e.2 as usize).min(1)]);
         }
         let _ = self.switch_in_emergency_exit(&ins[..n]);
+        // The next request's runPursuitActivation: an Update for each mon an Emergency Exit
+        // or Eject Pack sends off (sim/battle.ts runAction).
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            let leaving = |m: &Pokemon| m.is_alive() && m.pending_switch_is_forced();
+            let gone = [SideRef::P1, SideRef::P2].iter().map(|&s| (0..2).filter(|&sl| self.side(s).active_mon(sl).is_some_and(leaving)).count()).sum::<usize>();
+            for _ in 0..gone {
+                self.ps_active_ties(false, "shuffle");
+            }
+        }
     }
 
     /// After the instaswitches, a side with a switchFlag left and a mon to send
