@@ -25011,6 +25011,8 @@ self.trigger_emergency_exits();
         target.is_some_and(|t| t.side == side && t.slot == slot)
             && matches!(m.target, 0 | 2 | 10)
             && m.slug != "curse"
+            // Dragon Darts keeps any living target, its user included (`move.smartTarget`).
+            && m.slug != "dragondarts"
             && self.called_from == u16::MAX
             && self.format().active_count() >= 2
             && attacker.charging_turns == 0
