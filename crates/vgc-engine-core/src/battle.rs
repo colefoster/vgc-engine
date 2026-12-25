@@ -30590,10 +30590,16 @@ self.trigger_emergency_exits();
         }
         self.ps_try_add_volatile_ties((tside, tslot), (sside, sslot));
         let payload = ((sside as u32) << 16) | src_idx as u32;
+        // Its first captive gives the user `trapper`, one more addVolatile (sim/pokemon.ts).
+        let holds = |m: &Pokemon| m.volatiles.get(crate::pokemon::VolatileKind::Trapped).is_some_and(|v| v.payload == payload);
+        let trapper = self.p1.any_active(holds) || self.p2.any_active(holds);
         if let Some(t) = self.side_mut(tside).active_mon_mut(tslot as usize) {
             let _ = t.volatiles.add(crate::pokemon::Volatile { kind: crate::pokemon::VolatileKind::Trapped, turns_remaining: 0, payload });
         }
         pmon!(self, "-activate", tside, tslot, "|trapped");
+        if !trapper {
+            self.ps_try_add_volatile_ties((sside, sslot), (tside, tslot));
+        }
     }
 
     /// PS `removeLinkedVolatiles` for a leaving trapper (sim/pokemon.ts
