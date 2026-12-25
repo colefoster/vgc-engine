@@ -114,6 +114,7 @@ const CASES = {
 		guardCase('followme', 'Follow Me', 'Clefable', 'Cute Charm'), guardCase('ragepowder', 'Rage Powder', 'Butterfree', 'Compound Eyes'), guardCase('afteryou', 'After You', 'Clefable', 'Cute Charm'),
 		guardCase('aromaticmist', 'Aromatic Mist', 'Aromatisse', 'Healer'), veilCase('gen8singles', alone, 'Comfey'), benchCase('gen8singles', pair, 'Power Spot', 'Stonjourner', 'Rock Slide', '348/524'),
 	],
+	champions: [veilCase('champou', draft, 'Florges')],
 	'champions-natdex': [...Z_MOVES.map(z => zCase('champnddraft', draft, ...z)), veilCase('champnddraft', draft, 'Florges'), benchCase('champnddraft', draftPair, 'Battery', 'Charjabug', 'Bug Bite', '120/267'), benchCase('champnddraft', draftPair, 'Power Spot', 'Stonjourner', 'Rock Slide', '56/267')],
 };
 

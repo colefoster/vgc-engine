@@ -31,11 +31,11 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 | Champions Reg M-B VGC | 695 | 0 | 695 | 0 | 0 | 0 | 0 | 0/278 | 53 | `champions-regmb` |
 | Champions Reg M-C VGC | 725 | 0 | 725 | 0 | 0 | 0 | 0 | 0/329 | 61 | `champions-doubles` |
 | Champions Reg M-D VGC | 748 | 0 | 748 | 0 | 0 | 0 | 0 | 0/329 | 61 | `champions-doubles` |
-| Champions Reg M-C BSS | 725 | 0 | 710 | 0 | 0 | 0 | 15 | 0/356 | 116 | `champions` |
-| Champions Reg M-D BSS | 748 | 0 | 731 | 0 | 0 | 0 | 17 | 0/356 | 116 | `champions` |
-| Champions OU | 724 | 0 | 707 | 0 | 0 | 0 | 17 | 0/356 | 116 | `champions` |
-| Champions UU | 664 | 0 | 650 | 0 | 0 | 0 | 14 | 0/356 | 116 | `champions` |
-| Champions Draft | 739 | 0 | 722 | 0 | 0 | 0 | 17 | 0/356 | 116 | `champions` |
+| Champions Reg M-C BSS | 725 | 0 | 711 | 0 | 0 | 14 | 0 | 0/356 | 110 | `champions` |
+| Champions Reg M-D BSS | 748 | 0 | 732 | 0 | 0 | 16 | 0 | 0/356 | 110 | `champions` |
+| Champions OU | 724 | 0 | 708 | 0 | 0 | 16 | 0 | 0/356 | 110 | `champions` |
+| Champions UU | 664 | 0 | 651 | 0 | 0 | 13 | 0 | 0/356 | 110 | `champions` |
+| Champions Draft | 739 | 0 | 723 | 0 | 0 | 16 | 0 | 0/356 | 110 | `champions` |
 | Champions National Dex | 1102 | 0 | 1077 | 0 | 0 | 21 | 4 | 0/675 | 175 | `champions-natdex` |
 | Champions NatDex Draft | 1137 | 0 | 1118 | 0 | 0 | 14 | 5 | 0/675 | 175 | `champions-natdex` |
 | Champions Doubles OU | 736 | 0 | 736 | 0 | 0 | 0 | 0 | 0/329 | 61 | `champions-doubles` |
@@ -172,28 +172,28 @@ A scenario is a short random battle recorded from Showdown, kept because Showdow
 ### Champions Reg M-C BSS
 
 - Not run on an engine since the scenarios were recorded.
-- No scenario (15): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, flowerveil, symbiosis, receiver, hospitality
-- Handlers never shown in `champions` (116): battlebond.onModifyMove, commander.onAnySwitchIn, commander.onStart, commander.onUpdate, costar.onStart, curiousmedicine.onStart, damp.onAnyDamage, flashfire.condition.onEnd, flowerveil.onAllySetStatus, flowerveil.onAllyTryAddVolatile, flowerveil.onAllyTryBoost, friendguard.onAnyModifyDamage, healer.onResidual, hospitality.onStart, icebody.onImmunity, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, lightningrod.onAnyRedirectTarget, limber.onUpdate, magmaarmor.onUpdate, minus.onModifySpA, oblivious.onImmunity, oblivious.onUpdate, opportunist.onAnyAfterTerastallization, opportunist.onAnySwitchIn, opportunist.onEnd, owntempo.onUpdate, parentalbond.onSourceModifySecondaries, plus.onModifySpA, receiver.onAllyFaint, ripen.onChangeBoost, runaway.onMaybeTrapPokemon, sandforce.onImmunity, sapsipper.onAllyTryHitSide, snowcloak.onImmunity, soundproof.onAllyTryHitSide, stormdrain.onAnyRedirectTarget, symbiosis.onAllyAfterUseItem, telepathy.onTryHit, thermalexchange.onUpdate, vitalspirit.onUpdate, waterbubble.onUpdate, waterveil.onUpdate, item:choiceband.onStart, item:choicescarf.onStart, item:choicespecs.onStart, item:electricseed.onStart, item:focusband.onDamage, item:habanberry.onSourceModifyDamage, item:leppaberry.onUpdate, item:lopunnite.onTakeItem, item:mentalherb.fling.effect, item:mirrorherb.onAnyAfterMega, item:mirrorherb.onAnyAfterMove, item:mirrorherb.onAnyAfterTerastallization, item:mirrorherb.onAnySwitchIn, item:oranberry.onTryEatItem, item:shedshell.onMaybeTrapPokemon, item:sitrusberry.onTryEatItem, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:whiteherb.onResidual, afteryou.onHit, banefulbunker.condition.onHit, batonpass.self.onHit, bounce.condition.onSourceBasePower, charge.condition.onMoveAborted, comeuppance.onModifyTarget, counter.condition.onRedirectTarget, dig.condition.onImmunity, dig.condition.onSourceModifyDamage, dragoncheer.condition.onModifyCritRatio, dragoncheer.condition.onStart, firstimpression.onTry, fly.condition.onSourceModifyDamage, followme.condition.onFoeRedirectTarget, followme.condition.onStart, followme.onTry, gastroacid.condition.onCopy, grassknot.onTryHit, gravapple.onBasePower, gravity.condition.onBeforeMove, gravity.condition.onModifyMove, heatcrash.onTryHit, heavyslam.onTryHit, helpinghand.condition.onBasePower, helpinghand.condition.onRestart, helpinghand.condition.onStart, helpinghand.onTryHit, kingsshield.condition.onHit, lowkick.onTryHit, magnetrise.condition.onImmunity, metalburst.onModifyTarget, mirrorcoat.condition.onRedirectTarget, mistyexplosion.onBasePower, mortalspin.onAfterSubDamage, orderup.onAfterMoveSecondarySelf, phantomforce.condition.onInvulnerability, pollenpuff.onHit, pollenpuff.onTryHit, pollenpuff.onTryMove, powertrick.condition.onCopy, ragepowder.condition.onFoeRedirectTarget, ragepowder.condition.onStart, rapidspin.onAfterSubDamage, reflect.condition.onAnyModifyDamage, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, spikyshield.condition.onHit, throatchop.condition.onModifyMove
+- Listed (14): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, symbiosis, receiver, hospitality
+- Handlers never shown in `champions` (110): battlebond.onModifyMove, commander.onAnySwitchIn, commander.onStart, commander.onUpdate, costar.onStart, curiousmedicine.onStart, damp.onAnyDamage, flashfire.condition.onEnd, flowerveil.onAllyTryAddVolatile, flowerveil.onAllyTryBoost, friendguard.onAnyModifyDamage, healer.onResidual, hospitality.onStart, icebody.onImmunity, illusion.onBeforeSwitchIn, illusion.onFaint, immunity.onUpdate, insomnia.onUpdate, klutz.onStart, leafguard.onTryAddVolatile, lightningrod.onAnyRedirectTarget, limber.onUpdate, magmaarmor.onUpdate, minus.onModifySpA, oblivious.onImmunity, oblivious.onUpdate, opportunist.onAnyAfterTerastallization, opportunist.onAnySwitchIn, opportunist.onEnd, owntempo.onUpdate, parentalbond.onSourceModifySecondaries, plus.onModifySpA, receiver.onAllyFaint, ripen.onChangeBoost, runaway.onMaybeTrapPokemon, sandforce.onImmunity, sapsipper.onAllyTryHitSide, snowcloak.onImmunity, soundproof.onAllyTryHitSide, stormdrain.onAnyRedirectTarget, symbiosis.onAllyAfterUseItem, telepathy.onTryHit, thermalexchange.onUpdate, vitalspirit.onUpdate, waterbubble.onUpdate, waterveil.onUpdate, item:choiceband.onStart, item:choicescarf.onStart, item:choicespecs.onStart, item:electricseed.onStart, item:habanberry.onSourceModifyDamage, item:leppaberry.onUpdate, item:lopunnite.onTakeItem, item:mentalherb.fling.effect, item:mirrorherb.onAnyAfterMega, item:mirrorherb.onAnyAfterTerastallization, item:mirrorherb.onAnySwitchIn, item:oranberry.onTryEatItem, item:shedshell.onMaybeTrapPokemon, item:sitrusberry.onTryEatItem, item:whiteherb.fling.effect, item:whiteherb.onAnyAfterMega, item:whiteherb.onResidual, banefulbunker.condition.onHit, batonpass.self.onHit, bounce.condition.onSourceBasePower, charge.condition.onMoveAborted, comeuppance.onModifyTarget, counter.condition.onRedirectTarget, dig.condition.onImmunity, dig.condition.onSourceModifyDamage, dragoncheer.condition.onModifyCritRatio, dragoncheer.condition.onStart, firstimpression.onTry, fly.condition.onSourceModifyDamage, followme.condition.onFoeRedirectTarget, followme.condition.onStart, gastroacid.condition.onCopy, grassknot.onTryHit, gravapple.onBasePower, gravity.condition.onBeforeMove, gravity.condition.onModifyMove, heatcrash.onTryHit, heavyslam.onTryHit, helpinghand.condition.onBasePower, helpinghand.condition.onRestart, helpinghand.condition.onStart, helpinghand.onTryHit, kingsshield.condition.onHit, lowkick.onTryHit, magnetrise.condition.onImmunity, metalburst.onModifyTarget, mirrorcoat.condition.onRedirectTarget, mistyexplosion.onBasePower, mortalspin.onAfterSubDamage, orderup.onAfterMoveSecondarySelf, phantomforce.condition.onInvulnerability, pollenpuff.onHit, pollenpuff.onTryHit, pollenpuff.onTryMove, powertrick.condition.onCopy, ragepowder.condition.onFoeRedirectTarget, ragepowder.condition.onStart, rapidspin.onAfterSubDamage, round.onTry, saltcure.condition.onEnd, shedtail.self.onHit, shellsidearm.onPrepareHit, spikyshield.condition.onHit, throatchop.condition.onModifyMove
 
 ### Champions Reg M-D BSS
 
 - Not run on an engine since the scenarios were recorded.
-- No scenario (17): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, flowerveil, symbiosis, receiver, costar, commander, hospitality
+- Listed (16): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, symbiosis, receiver, costar, commander, hospitality
 
 ### Champions OU
 
 - Not run on an engine since the scenarios were recorded.
-- No scenario (17): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, flowerveil, symbiosis, receiver, costar, commander, hospitality
+- Listed (16): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, symbiosis, receiver, costar, commander, hospitality
 
 ### Champions UU
 
 - Not run on an engine since the scenarios were recorded.
-- No scenario (14): helpinghand, dragoncheer, afteryou, coaching, ragepowder, aromaticmist, followme, telepathy, healer, friendguard, flowerveil, symbiosis, receiver, hospitality
+- Listed (13): helpinghand, dragoncheer, afteryou, coaching, ragepowder, aromaticmist, followme, telepathy, healer, friendguard, symbiosis, receiver, hospitality
 
 ### Champions Draft
 
 - Not run on an engine since the scenarios were recorded.
-- No scenario (17): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, flowerveil, symbiosis, receiver, costar, commander, hospitality
+- Listed (16): helpinghand, dragoncheer, afteryou, followme, coaching, ragepowder, aromaticmist, curiousmedicine, telepathy, healer, friendguard, symbiosis, receiver, costar, commander, hospitality
 
 ### Champions National Dex
 
