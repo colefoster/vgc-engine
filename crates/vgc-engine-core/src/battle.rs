@@ -15014,8 +15014,7 @@ impl Battle {
             attacker.effective_ability_id() == data::ability_id::NOGUARD;
         // Hadron Engine / Orichalcum Pulse — signature paradox boosters.
         // Both are rare-ability + gated on terrain/weather; outlined into
-        // `apply_rare_attacker_ability_atk_mods` together with Water Bubble
-        // / Toxic Boost / Flare Boost below to keep the hot icache compact.
+        // `apply_rare_attacker_ability_atk_mods` to keep the hot icache compact.
         // Ruin abilities stay inline — a non-Ruin attacker still feels them
         // when an opponent holds the ability, so they can't be gated on
         // attacker_ability_id alone. See PR-LC4.
@@ -15023,13 +15022,11 @@ impl Battle {
             attacker_ability_id,
             data::ability_id::HADRONENGINE
                 | data::ability_id::ORICHALCUMPULSE
-                | data::ability_id::WATERBUBBLE
         ) {
             self.apply_rare_attacker_ability_atk_mods(
                 actor_side,
                 actor_slot,
                 &attacker,
-                m,
                 physical_move,
                 special_move,
                 &mut atk_chain,
@@ -19188,16 +19185,13 @@ impl Battle {
 
     /// Rare attacker-ability stat-modifier cascade — Hadron Engine
     /// (Iron Moth SpA ×5461/4096 in Electric Terrain), Orichalcum Pulse
-    /// (Koraidon Atk ×5461/4096 in Sun), Water Bubble (×2 Water atk),
-    /// Toxic Boost (×1.5 phys atk while poisoned), Flare Boost (×1.5
-    /// spec atk while burned). Each branch mirrors the prior inline
+    /// (Koraidon Atk ×5461/4096 in Sun). Each branch mirrors the prior inline
     /// body byte-identically — same chainModify factors, same gating
     /// order, same pokeRound rounding. Outlined because the common case
     /// is "attacker ability is none of these" — gated at the call site
-    /// by a `matches!` on these five ability IDs. Tablets/Vessel of
+    /// by a `matches!` on these two ability IDs. Tablets/Vessel of
     /// Ruin stay inline because they fire on non-Ruin attackers too.
-    /// PS refs: data/abilities.ts:{hadronengine,orichalcumpulse,
-    /// waterbubble,toxicboost,flareboost}.
+    /// PS refs: data/abilities.ts:{hadronengine,orichalcumpulse}.
     #[cold]
     #[inline(never)]
     #[allow(clippy::too_many_arguments)]
@@ -19206,7 +19200,6 @@ impl Battle {
         actor_side: SideRef,
         actor_slot: u8,
         attacker: &Pokemon,
-        m: &data::MoveDef,
         physical_move: bool,
         special_move: bool,
         atk_chain: &mut u64,
@@ -19229,10 +19222,7 @@ impl Battle {
         // non-Ruin attackers when a foe holds the ability — so they can't
         // be gated on `attacker_ability_id` alone. Outlining them here
         // would either double-apply or skip the foe-side case.
-        if attacker_ability_id == data::ability_id::WATERBUBBLE && m.type_ == 2 && (physical_move || special_move) {
-            *atk_chain = crate::damage::chain_modify(*atk_chain, 2, 1);
-        }
-        // Toxic Boost and Flare Boost are base-power modifiers (damage.rs).
+        // Water Bubble is an attack-stat modifier in damage.rs; Toxic Boost and Flare Boost are base-power modifiers (damage.rs).
     }
 
     /// lockon onSourceInvulnerability (data/moves.ts): the user's Lock-On is on
