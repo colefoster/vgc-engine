@@ -390,9 +390,12 @@ pub(crate) const fn id_mask<const N: usize>(ids: [u16; N]) -> [u64; 16] {
     mask
 }
 
+/// `u16::MAX` (none) reads bit 1023, which no id has: every table is shorter.
 #[inline]
 pub(crate) fn in_mask(mask: &[u64; 16], id: u16) -> bool {
-    mask.get((id >> 6) as usize).is_some_and(|w| w >> (id & 63) & 1 != 0)
+    const { assert!(data::ITEMS.len() < 1023 && data::ABILITIES.len() < 1023 && data::MOVES.len() < 1023) };
+    debug_assert!(id < 1024 || id == u16::MAX);
+    mask[(id >> 6 & 15) as usize] >> (id & 63) & 1 != 0
 }
 
 /// The items `hp_berries_on_update` acts on.
