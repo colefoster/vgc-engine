@@ -10034,7 +10034,6 @@ impl Battle {
             }
             self.down_actor(0);
             self.item_fresh = 0;
-            self.res_ability_new = 0;
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
             self.resolve_end_of_turn();
@@ -10085,6 +10084,7 @@ impl Battle {
                 self.update_hp_berries();
             }
             self.in_residual = false;
+            self.res_ability_new = 0;
             self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
             {
