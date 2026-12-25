@@ -9746,9 +9746,7 @@ impl Battle {
                         mon.must_recharge = false;
                         mon.recharge_after = 0;
                         if mon.charging_turns > 0 {
-                            mon.charging_turns = 0;
-                            mon.charging_move_slot = 255;
-                            mon.semi_invuln = 0;
+                            mon.end_charge_turn();
                         }
                     }
                     // PS nextTurn (sim/battle.ts:1674).
@@ -20768,9 +20766,7 @@ impl Battle {
                 if t.is_alive() && t.volatiles.has(V::SmackdownGrounded) && matches!(t.semi_invuln, 3 | 4) {
                     applies = true;
                     cancel = true;
-                    t.semi_invuln = 0;
-                    t.charging_turns = 0;
-                    t.charging_move_slot = 255;
+                    t.end_charge_turn();
                 } else if t.is_alive() && !t.volatiles.has(V::SmackdownGrounded) {
                     let (types, n) = t.effective_types();
                     applies = types[..n as usize].contains(&9)
@@ -20782,9 +20778,7 @@ impl Battle {
                     if matches!(t.semi_invuln, 3 | 4) {
                         applies = true;
                         cancel = true;
-                        t.semi_invuln = 0;
-                        t.charging_turns = 0;
-                        t.charging_move_slot = 255;
+                        t.end_charge_turn();
                     }
                     for v in [V::MagnetRise, V::Telekinesis] {
                         if t.volatiles.has(v) {
@@ -33586,9 +33580,7 @@ impl Battle {
                                 if matches!(mon.semi_invuln, 3 | 4) {
                                     applies = true;
                                     cancel = true;
-                                    mon.semi_invuln = 0;
-                                    mon.charging_turns = 0;
-                                    mon.charging_move_slot = 255;
+                                    mon.end_charge_turn();
                                 }
                                 for v in [crate::pokemon::VolatileKind::MagnetRise, crate::pokemon::VolatileKind::Telekinesis] {
                                     if mon.volatiles.has(v) {
