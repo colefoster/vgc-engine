@@ -11240,7 +11240,7 @@ self.trigger_emergency_exits();
             }
             // Clear Body family / Clear Amulet veto the opposing Spe drop;
             // a Mold Breaker phazer's drag gets past the breakable ones.
-            let breaks = self.drag_breaks_mold && mon.item_id != data::item_id::ABILITYSHIELD;
+            let breaks = mon.ability_broken(self.drag_breaks_mold);
             crate::ability::blocks_move_stat_drop(mon, breaks, 4)
         };
         if blocked {
@@ -14205,7 +14205,7 @@ self.trigger_emergency_exits();
                 _ => continue,
             };
             // Ability Shield keeps a target's own ability up (sim/battle.ts suppressingAbility).
-            let attacker_breaks_mold = attacker_breaks_mold && defender.effective_item_id() != data::item_id::ABILITYSHIELD;
+            let attacker_breaks_mold = defender.ability_broken(attacker_breaks_mold);
             had_live_target = true;
             n_live += 1;
             // avalanche / revenge basePowerCallback: attackedBy this turn, by this
@@ -19193,7 +19193,7 @@ self.trigger_emergency_exits();
         });
         let blocks = self.side(side).active_mon(slot as usize).is_some_and(|t| {
             t.is_alive()
-                && !(breaks && t.effective_item_id() != data::item_id::ABILITYSHIELD)
+                && !t.ability_broken(breaks)
                 && t.effective_ability_id() == data::ability_id::STICKYHOLD
                 && t.item_id != u16::MAX
                 && t.item_id != data::item_id::STICKYBARB
@@ -25746,7 +25746,7 @@ self.trigger_emergency_exits();
                     hit[i] = false;
                     guarded += 1;
                     pmon!(self, "-activate", ts, tsl, "|move: Protect");
-                } else if breaks && t.effective_item_id() != data::item_id::ABILITYSHIELD {
+                } else if t.ability_broken(breaks) {
                 } else if ab == data::ability_id::MAGICBOUNCE && m.is_reflectable && !self.status_bounced && t.semi_invuln == 0 {
                     // magicbounce onTryHit (data/abilities.ts:2440-2448): useMove against the
                     // source, which for a spread move means all the holder's foes. This

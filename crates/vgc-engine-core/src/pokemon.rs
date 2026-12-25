@@ -1641,7 +1641,7 @@ impl Pokemon {
     /// isGrounded during a move whose user `breaks` abilities: Levitate and Eelevate don't
     /// count, unless Ability Shield keeps them (sim/battle.ts suppressingAbility).
     pub fn is_grounded_against(&self, breaks: bool) -> bool {
-        self.is_grounded_internal(breaks && self.effective_item_id() != data::item_id::ABILITYSHIELD, false)
+        self.is_grounded_internal(self.ability_broken(breaks), false)
     }
 
     /// runImmunity('Ground'): isGrounded with the holder's Ring Target taking the
@@ -2181,11 +2181,18 @@ impl Pokemon {
             )
     }
 
+    /// Whether a move that `breaks` abilities gets past this one's: not with an Ability Shield
+    /// (sim/battle.ts suppressingAbility).
+    #[inline(always)]
+    pub(crate) fn ability_broken(&self, breaks: bool) -> bool {
+        breaks && self.effective_item_id() != data::item_id::ABILITYSHIELD
+    }
+
     /// [`Self::breaks_mold`] against `target`: its Ability Shield keeps the ability working
     /// (sim/battle.ts suppressingAbility).
     #[inline(always)]
     pub(crate) fn breaks_mold_of(&self, target: &Self) -> bool {
-        self.breaks_mold() && target.effective_item_id() != data::item_id::ABILITYSHIELD
+        target.ability_broken(self.breaks_mold())
     }
 
     /// PS `canTerastallize` is null for a mon that can Mega Evolve
