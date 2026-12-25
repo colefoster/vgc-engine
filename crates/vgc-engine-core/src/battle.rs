@@ -2641,11 +2641,24 @@ impl Battle {
         }
     }
 
+    /// A Mimicry holder the hit took to 0 HP is not `fainted` until the hit loop's
+    /// faintMessages, so the terrain the hit clears still changes it (sim/battle.ts eachEvent).
+    #[inline]
+    fn felled_mimicry(&mut self, side: SideRef, slot: u8) {
+        if self.side(side).active_mon(slot as usize).is_some_and(|m| m.current_hp == 0 && m.ability_id == data::ability_id::MIMICRY) {
+            self.apply_mimicry_to(side, slot, true);
+        }
+    }
+
     /// Mimicry (PS data/abilities.ts mimicry `onTerrainChange`, also run by
     /// its onStart): the holder becomes the terrain's type (Electric, Grass,
     /// Psychic, Fairy), or its species types again with no terrain;
     /// `setType` refuses a Terastallized mon.
     pub(crate) fn apply_mimicry(&mut self, side: SideRef, slot: u8) {
+        self.apply_mimicry_to(side, slot, false);
+    }
+
+    fn apply_mimicry_to(&mut self, side: SideRef, slot: u8, felled: bool) {
         let ty = match self.terrain {
             crate::terrain::Terrain::Electric => Some(3),
             crate::terrain::Terrain::Grassy => Some(4),
@@ -2654,7 +2667,7 @@ impl Battle {
             crate::terrain::Terrain::None => None,
         };
         let Some(m) = self.side_mut(side).active_mon_mut(slot as usize) else { return };
-        if !m.is_alive() || !m.can_set_type() || m.effective_ability_id() != data::ability_id::MIMICRY {
+        if !(m.is_alive() || felled) || !m.can_set_type() || m.effective_ability_id() != data::ability_id::MIMICRY {
             return;
         }
         let (old, n_old) = m.effective_types();
@@ -20925,6 +20938,7 @@ impl Battle {
             // quarkdrive onTerrainChange (data/abilities.ts).
             let saved = self.p_key_save();
             self.p_tag(crate::protocol::step::EFFECTS, ctx.tside, ctx.tslot);
+            self.felled_mimicry(ctx.tside, ctx.tslot);
             self.refresh_paradox_boosters();
             self.p_key_restore(saved);
         }
@@ -25787,6 +25801,9 @@ impl Battle {
             self.terrain_turns = 0;
             // Mimicry's lines follow the `-fieldend`.
             self.sync_weather_terrain_cache();
+            if let Some((ts, tsl, ..)) = self.after_secondary_pending[0].filter(|_| had) {
+                self.felled_mimicry(ts, tsl);
+            }
             self.p_tag_step(crate::protocol::step::SELF_DROP);
         }
         // Diamond Storm — PS data/moves.ts diamondstorm `self: { chance: 50, boosts:
