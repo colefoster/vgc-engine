@@ -409,7 +409,7 @@ pub(crate) fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, sl
             ),
             None => return,
         };
-    if !is_alive || already_active || item_id != data::item_id::BOOSTERENERGY {
+    if !is_alive || item_id != data::item_id::BOOSTERENERGY {
         return;
     }
     let trigger_active = match ability_id {
@@ -426,13 +426,18 @@ pub(crate) fn try_activate_booster_energy(battle: &mut Battle, side: SideRef, sl
         None => return,
     };
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-        m.boosted_stat = new_idx;
-        m.booster_locked = true;
+        // A second one is used up for nothing: the volatile is there.
+        if !already_active {
+            m.boosted_stat = new_idx;
+            m.booster_locked = true;
+        }
         m.consume_item(); // useItem() — consumed (Recycle-recoverable).
     }
     pmon!(battle, "-enditem", side, slot, "|Booster Energy");
     on_item_consumed(battle, side, slot);
-    battle.p_paradox_start(side, slot, ability_id, new_idx, true);
+    if !already_active {
+        battle.p_paradox_start(side, slot, ability_id, new_idx, true);
+    }
 }
 
 /// Abilities PS flags `notrace` (data/abilities.ts, `flags: { notrace: 1 }`;
