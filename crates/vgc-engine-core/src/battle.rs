@@ -1938,7 +1938,6 @@ impl Battle {
                 self.batch_switch_in_one(side, slot);
             }
         }
-        self.tera_shifted = 0;
         self.p_pre_announce(&leads[..k]);
         let mut shields_due = true;
         for i in 0..k {
@@ -1951,6 +1950,9 @@ impl Battle {
             self.batch_switch_in_one(side, slot);
         }
         self.batch_balloons_end(&speed_order[..k]);
+        // Until here a shifted Terapagos' Air Balloon waits for its place by the Speed
+        // it came in with (sim/battle.ts fieldEvent sorts ahead of Tera Shift).
+        self.tera_shifted = 0;
         self.defer_white_herb = false;
         // Shields Down: onSwitchInPriority -1, after the abilities.
         if shields_due {
