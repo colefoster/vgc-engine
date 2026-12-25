@@ -19243,16 +19243,19 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() && self.format().active_count() > 1 {
             let speed = |b: &Self, sl: usize| {
+                // (A fainted one's too, on the plain Speed its faint left it: a side's event takes every active slot.)
                 b.side(side)
                     .active_mon(sl)
-                    .filter(|m| m.is_alive() && matches!(current_ability(m), data::ability_id::WINDPOWER | data::ability_id::WINDRIDER))
-                    .and_then(|_| b.ps_speed(side, sl))
+                    .filter(|m| matches!(current_ability(m), data::ability_id::WINDPOWER | data::ability_id::WINDRIDER))
+                    .and_then(|m| if m.is_alive() { b.ps_speed(side, sl) } else { Some(m.stats.spe as i64) })
             };
             if speed(self, 0).is_some_and(|s| speed(self, 1) == Some(s)) {
                 let mut first = self.rng.ps_random_range("shuffle", 0, 2) as u8;
-                for e in order[..k].iter_mut().filter(|e| e.0 == side) {
-                    e.1 = first;
-                    first ^= 1;
+                if (0..2).all(|sl| self.side(side).active_mon(sl).is_some_and(|m| m.is_alive())) {
+                    for e in order[..k].iter_mut().filter(|e| e.0 == side) {
+                        e.1 = first;
+                        first ^= 1;
+                    }
                 }
             }
         }
