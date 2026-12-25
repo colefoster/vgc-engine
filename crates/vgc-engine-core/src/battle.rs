@@ -29797,6 +29797,8 @@ impl Battle {
             src_mon.added_type = 255;
             src_mon.crit_stage_volatile = 0;
             src_mon.boosted_stat = 255;
+            // Magnet Rise and Telekinesis are over: it stands on Psychic Terrain again.
+            src_mon.volatiles = Default::default();
             // faintMessages deletes `terastallized` (sim/battle.ts).
             src_mon.terastallized &= src_mon.is_alive();
         }
