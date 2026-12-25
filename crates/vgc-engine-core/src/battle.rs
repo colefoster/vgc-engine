@@ -36650,9 +36650,11 @@ impl Battle {
                 self.status_hit_failed = true;
                 if !self.rolled_accuracy_passed(m) { return; }
                 let add = if move_id == data::move_id::TRICKORTREAT { 13 } else { 4 };
-                let ok = self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
+                // (An Infiltrator, traced or its own, gets through the Substitute.)
+                let behind_sub = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
+                let ok = !behind_sub && self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                     let (types, n) = t.effective_types();
-                    t.is_alive() && t.substitute_hp() == 0 && !t.terastallized && !types[..n as usize].contains(&add)
+                    t.is_alive() && !t.terastallized && !types[..n as usize].contains(&add)
                         && t.added_type != add
                 });
                 if !ok {
@@ -36685,9 +36687,10 @@ impl Battle {
                     return;
                 }
                 if !self.rolled_accuracy_passed(m) { return; }
-                let ok = self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
+                let behind_sub = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
+                let ok = !behind_sub && self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                     let (types, n) = t.effective_types();
-                    t.is_alive() && t.substitute_hp() == 0 && t.can_set_type() && !(n == 1 && types[0] == 10 && t.added_type == 255)
+                    t.is_alive() && t.can_set_type() && !(n == 1 && types[0] == 10 && t.added_type == 255)
                 });
                 if !ok {
                     self.ps_status_failed();
@@ -36762,8 +36765,9 @@ impl Battle {
                     return;
                 }
                 if !self.rolled_accuracy_passed(m) { return; }
-                let ok = self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
-                    t.is_alive() && t.substitute_hp() == 0 && !t.volatiles.has(crate::pokemon::VolatileKind::Octolock)
+                let behind_sub = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
+                let ok = !behind_sub && self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
+                    t.is_alive() && !t.volatiles.has(crate::pokemon::VolatileKind::Octolock)
                 });
                 if !ok {
                     self.ps_status_failed();
