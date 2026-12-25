@@ -1379,14 +1379,14 @@ pub struct Battle {
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
     pub(crate) ps_twoturn_release: [u8; 2],
-    /// `ps-rng` only: team indices (bit per index, per side) whose
-    /// priorityChargeCallback or beforeTurnCallback added a duration-1
-    /// volatile this turn (chillyreception, focuspunch, shelltrap, counter,
-    /// mirrorcoat), which lasts to the
+    /// `ps-rng` only: how many duration-1 volatiles (two bits per team index,
+    /// per side) a priorityChargeCallback, a beforeTurnCallback or a gem added
+    /// this turn (chillyreception, focuspunch, shelltrap, counter,
+    /// mirrorcoat, gem). They last to the
     /// residual unless the mon leaves. See [`Battle::ps_residual_ties`].
     #[cfg(feature = "ps-rng")]
     #[serde(default)]
-    pub(crate) ps_charge_volatile: [u8; 2],
+    pub(crate) ps_charge_volatile: [u16; 2],
     /// `ps-rng` only: active slots (bit per slot, per side) whose queued
     /// 'recharge' action Champions Encore replaced this turn
     /// (data/mods/champions/moves.ts encore, queue.changeAction). `mustrecharge`
@@ -3260,6 +3260,19 @@ impl Battle {
         }
         let _ = (side, slot);
         false
+    }
+
+    #[cfg(feature = "ps-rng")]
+    fn ps_add_charge_volatile(&mut self, side: SideRef, i: usize) {
+        if self.ps_charge_volatiles(side, i) < 3 {
+            self.ps_charge_volatile[side as usize] += 1 << (2 * i);
+        }
+    }
+
+    /// How many volatiles `ps_charge_volatile` counts for the mon at team index `i`.
+    #[cfg(feature = "ps-rng")]
+    pub(crate) fn ps_charge_volatiles(&self, side: SideRef, i: usize) -> u16 {
+        if i < 8 { self.ps_charge_volatile[side as usize] >> (2 * i) & 3 } else { 0 }
     }
 
     /// The spread move being resolved leaves this mon at 0 HP.
@@ -7084,7 +7097,7 @@ impl Battle {
                             // focuspunch condition onTryAddVolatile refused the
                             // flinch (data/moves.ts); the engine ignores it at
                             // BeforeMove instead.
-                            V::Flinch if (self.ps_charge_volatile[side as usize] >> ti.min(7)) & 1 != 0
+                            V::Flinch if self.ps_charge_volatiles(side, ti) != 0
                                 // The focuspunch volatile is the queued move's, not a
                                 // Counter's sharing the bit (data/moves.ts counter).
                                 && m.moves.get(self.queued_move_slot[side as usize][slot.min(1)] as usize)
@@ -7126,12 +7139,9 @@ impl Battle {
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                     if m.micle_next_move { push(&mut h, (NONE, 0, spe, 2), 0, pos, m.micle_turns <= 1); }
-                    // A priorityChargeCallback volatile (duration 1).
-                    if ti < 8 && self.ps_charge_volatile[side as usize] & (1 << ti) != 0 {
-                        // An Encored Focus Punch leaves its volatile beside Counter's.
-                        if m.counter_armed & 4 != 0 && m.counter_armed & 3 != 0 {
-                            push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
-                        }
+                    // The duration-1 volatiles: Champions' Encore can leave a Focus Punch's
+                    // or a Mirror Coat's beside Counter's.
+                    for _ in 0..self.ps_charge_volatiles(side, ti) {
                         push(&mut h, (NONE, 0, spe, 2), 0, pos, false);
                     }
                 }
@@ -8138,7 +8148,7 @@ impl Battle {
                     // mirrorcoat volatile, live to the residual.
                     let i = self.side(side).active[actor_slot as usize] as usize;
                     if i < 8 {
-                        self.ps_charge_volatile[side as usize] |= 1 << i;
+                        self.ps_add_charge_volatile(side, i);
                     }
                 }
             }
@@ -8487,7 +8497,7 @@ impl Battle {
             self.ps_active_ties(false, "shuffle");
             let i = self.side(side).active[slot as usize] as usize;
             if i < 8 && mid != data::move_id::BEAKBLAST {
-                self.ps_charge_volatile[side as usize] |= 1 << i;
+                self.ps_add_charge_volatile(side, i);
             }
         }
     }
@@ -9116,7 +9126,7 @@ impl Battle {
                     let i = self.side(side).active[actor_slot as usize] as usize;
                     let id = self.side(side).team[i].moves[move_slot as usize];
                     if i < 8 && id != data::move_id::BEAKBLAST {
-                        self.ps_charge_volatile[side as usize] |= 1 << i;
+                        self.ps_add_charge_volatile(side, i);
                     }
                 }
             }
@@ -11276,7 +11286,7 @@ impl Battle {
         if self.ps_charge_volatile[side as usize] != 0 {
             let i = self.side(side).active.get(actor_slot as usize).copied().unwrap_or(255);
             if i < 8 {
-                self.ps_charge_volatile[side as usize] &= !(1 << i);
+                self.ps_charge_volatile[side as usize] &= !(3 << (2 * i));
             }
         }
         let champions = self.champions;
@@ -18151,7 +18161,7 @@ impl Battle {
             {
                 let i = self.side(actor_side).active[actor_slot as usize] as usize;
                 if i < 8 {
-                    self.ps_charge_volatile[actor_side as usize] |= 1 << i;
+                    self.ps_add_charge_volatile(actor_side, i);
                 }
             }
             crate::ability::on_item_consumed(self, actor_side, actor_slot);
@@ -28580,7 +28590,7 @@ impl Battle {
             // volatile, which the residual's handler sort still holds.
             let i = self.side(ts).active[tslot as usize] as usize;
             if i < 8 {
-                self.ps_charge_volatile[ts as usize] |= 1 << i;
+                self.ps_add_charge_volatile(ts, i);
             }
         }
         // A priorityChargeCallback move queues its priorityChargeMove action the

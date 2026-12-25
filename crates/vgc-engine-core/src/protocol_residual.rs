@@ -275,10 +275,9 @@ impl Battle {
                 // volatiles (ps_residual_ties): no line, same sort.
                 #[cfg(feature = "ps-rng")]
                 if !skip && (idx as usize) < 8 {
-                    for mask in [self.ps_twoturn_release[side as usize], self.ps_charge_volatile[side as usize]] {
-                        if mask & (1 << idx) != 0 {
-                            push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
-                        }
+                    let released = (self.ps_twoturn_release[side as usize] >> idx & 1) as u16;
+                    for _ in 0..released + self.ps_charge_volatiles(side, idx as usize) {
+                        push(&mut e, (NONE, 0, spe, 2), mon(255, 2), false, false);
                     }
                 }
                 // The ability, a suppressed one too, then the item (sim/battle.ts:1117-1130).
