@@ -10191,10 +10191,19 @@ impl Battle {
                 self.ps_charge_volatile = [0; 2];
                 // `twoturnmove` stays while its mon charges.
                 for side in [SideRef::P1, SideRef::P2] {
-                    let keep = self.side(side).team.iter().enumerate().take(8)
+                    // The marks of this turn that stand ahead of it are gone by its next residual.
+                    use crate::pokemon::VolatileKind as V;
+                    let was = self.ps_charge_after[side as usize];
+                    self.ps_charge_after[side as usize] = self.side(side).team.iter().enumerate().take(8)
                         .filter(|(_, m)| m.charging_turns > 0)
-                        .fold(0u32, |k, (i, _)| k | 15 << (4 * i));
-                    self.ps_charge_after[side as usize] &= keep;
+                        .fold(0u32, |k, (i, m)| {
+                            let ahead = ((was >> (4 * i) & 15) as u8).min(m.volatiles.len) as usize;
+                            let stay = m.volatiles.items[..ahead].iter().filter(|v| {
+                                !matches!(v.kind, V::Protect | V::Flinch | V::HelpingHand | V::Redirect | V::DamagedThisTurn | V::JustSwitchedIn
+                                    | V::PendingSelfSwitch | V::Endure | V::Roost | V::BeakBlast)
+                            });
+                            k | (stay.count() as u32) << (4 * i)
+                        });
                 }
                 self.ps_recharge_changed = [0; 2];
             }
