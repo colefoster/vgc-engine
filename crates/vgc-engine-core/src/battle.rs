@@ -680,6 +680,10 @@ pub struct Battle {
     /// then, which Cud Chew's onEatItem reads (`!this.queue.peek()`).
     #[serde(skip)]
     pub(crate) in_residual: bool,
+    /// Slots whose Receiver took a new ability inside this residual: its handler is not in
+    /// the list Showdown collected at the start (sim/battle.ts fieldEvent).
+    #[serde(skip)]
+    pub(crate) res_ability_new: u8,
     /// A terrain that started inside this residual (Seed Sower answering a
     /// Future Sight hit): its handlers were not in the list fieldEvent
     /// collected, so neither its heal nor its countdown runs this turn.
@@ -1731,6 +1735,7 @@ impl Battle {
             ps_disguise_speed_due: 0,
             disguise_hit_this_move: false,
             in_residual: false,
+            res_ability_new: 0,
             terrain_set_in_residual: false,
             weather_set_in_residual: false,
             status_dot_at_residual: 0,
@@ -3498,6 +3503,9 @@ impl Battle {
         }
         if !self.set_ability_by_move(side, holder, gained) {
             return;
+        }
+        if self.in_residual {
+            self.res_ability_new |= 1 << (side as u8 * 2 + holder.min(1));
         }
         if self.plog() {
             self.p_tag_step(crate::protocol::step::AFTER_FAINT);
@@ -9732,6 +9740,7 @@ impl Battle {
             self.in_residual = true;
             self.down_actor(0);
             self.item_fresh = 0;
+            self.res_ability_new = 0;
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
             self.resolve_end_of_turn();
@@ -31278,6 +31287,9 @@ impl Battle {
         let (group, g) = few.unwrap_or_else(|| self.res_group(&FAMS));
         for &(fam, side, slot) in &group[..g] {
             if slot as usize >= self.format().active_count() {
+                continue;
+            }
+            if fam == rf::ABIL28 && self.res_ability_new & (1 << (side as u8 * 2 + slot.min(1))) != 0 {
                 continue;
             }
             // Only a handler Showdown has is followed by faintMessages: a suppressed ability's is
