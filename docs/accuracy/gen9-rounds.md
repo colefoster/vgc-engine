@@ -31,3 +31,25 @@ matched on `5df8a339` (uniform/mechanics, from 4400).
 | champdou | 8.5/11.75 | 98.7/100 | 99.8/99.9 | 99.9/99.9 | 99.8/99.9 |
 | champ4v4draft | 17.75/21.5 | 99.3/99.9 | 99.7/99.9 | 99.95/99.85 | 99.9/99.9 |
 | champ4v4uu | 16.5/21 | 98.9/100 | 100/99.8 | 99.9/99.95 | 100/99.9 |
+
+## Rounds 8 to 12
+
+Each cell is games that differ, uniform/mechanics, of the games played in each part. Seeds start at 5400 (round 8), 10400
+(9), 15400 (10 and 11) and 15400 to 20400 (12); gen9* start 1,000 later, except where a row had already used the range.
+`*`: played, but not entered as scored in the seeds ledger. `-`: not played, or stopped before it had results.
+
+| Row | Round 8 `f0101f1b` | Round 9 `2f1582e3` | Round 10 `3885a96f` | Round 11 `3120899a` | Round 12 `c4cee449` |
+|---|---|---|---|---|---|
+| gen9singles | 16/6 of 5000* | 6/4 of 5000* | - | - | 0/0 of 2000 |
+| gen9doubles | 24/22 of 5000* | 10/9 of 5000* | - | 6/1 of 2000 | 1/1 of 2000 |
+| regmb | 7/10 of 5000* | 3/4 of 5000* | - | - | 1/0 of 2000 |
+| regmc | 2/4 of 5000* | 2/2 of 5000* | - | - | 0/0 of 2000 |
+| regmd | 6/3 of 5000* | - | 2/1 of 5000* | - | 0/1 of 2000 |
+| bssmc | 3/2 of 5000* | - | - | - | 0/0 of 2000 |
+| bssmd | 0/2 of 5000* | - | - | - | 0/0 of 2000 |
+| champou | 4/5 of 5000* | - | 2/1 of 5000* | - | 0/0 of 2000 |
+| champuu | 2/1 of 5000* | - | - | - | 0/0 of 2000 |
+| champdraft | 5/3 of 5000* | - | 2/0 of 5000* | - | 2/0 of 2000 |
+| champdou | 5/8 of 5000* | 8/10 of 5000* | - | 3/1 of 2000 | 0/0 of 2000 |
+| champ4v4draft | 5/5 of 5000* | 3/2 of 5000* | - | - | 0/0 of 2000 |
+| champ4v4uu | 1/5 of 5000* | 0/2 of 5000* | - | - | 0/0 of 2000 |
