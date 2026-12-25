@@ -18405,10 +18405,12 @@ impl Battle {
         let Some(d) = self.side(t.side).active_mon(t.slot as usize) else { return };
         // getStat(x, false, true): stages count, modifiers don't; Wonder Room
         // swaps only the stages of the two defenses (sim/pokemon.ts getStat).
+        // A fallen partner's stages went with its faint (clearVolatile).
+        let boosts = if d.is_alive() { d.boosts } else { [0; 7] };
         let (def_stat, def_stage, spd_stat, spd_stage) = if self.wonder_room_turns > 0 {
-            (d.stats.def, d.boosts[3], d.stats.spd, d.boosts[1])
+            (d.stats.def, boosts[3], d.stats.spd, boosts[1])
         } else {
-            (d.stats.def, d.boosts[1], d.stats.spd, d.boosts[3])
+            (d.stats.def, boosts[1], d.stats.spd, boosts[3])
         };
         let def = crate::damage::apply_boost(def_stat as u32, def_stage).max(1);
         let spd = crate::damage::apply_boost(spd_stat as u32, spd_stage).max(1);
