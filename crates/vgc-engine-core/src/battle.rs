@@ -11203,8 +11203,6 @@ impl Battle {
                 crate::item::on_switch_in(self, side, actor_slot);
                 // A newcomer its hazards knocked out faints before the next switch
                 // (sim/battle.ts runAction)...
-                #[cfg(feature = "ps-rng")]
-                self.ps_newcomer_faint_end(side, actor_slot);
                 self.faint_forme_cleanup();
                 // ...and the runSwitch action's own eachEvent('Update').
                 #[cfg(feature = "ps-rng")]
@@ -11555,8 +11553,6 @@ impl Battle {
             // fieldEvent's faintMessages after each handler: one its hazards knocked
             // out faints before the next one's hazards (sim/battle.ts fieldEvent).
             if self.side(side).active_mon(slot as usize).is_some_and(|m| !m.is_alive()) {
-                #[cfg(feature = "ps-rng")]
-                self.ps_newcomer_faint_end(side, slot);
                 self.faint_forme_cleanup();
             }
         }
@@ -12696,6 +12692,8 @@ impl Battle {
         // fieldEvent's faintMessages follow each handler: this one's `|faint|` comes before
         // a slower newcomer's hazards or ability (sim/battle.ts fieldEvent).
         if self.side(side).active_mon(actor_slot as usize).is_some_and(|m| !m.is_alive()) {
+            #[cfg(feature = "ps-rng")]
+            self.ps_newcomer_faint_end(side, actor_slot);
             self.faint_forme_cleanup();
         }
     }
@@ -29917,8 +29915,6 @@ impl Battle {
         self.defer_white_herb = defer;
         self.white_herb_any_switch_in();
         // One the hazards felled: runAction's faintMessages follows the drags.
-        #[cfg(feature = "ps-rng")]
-        self.ps_newcomer_faint_end(side, slot);
         true
     }
 
