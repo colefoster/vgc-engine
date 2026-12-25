@@ -211,6 +211,9 @@ pub(crate) enum BoostFx {
     /// A move secondary / self effect (`isSecondary` / `isSelf`): a zero
     /// change prints nothing.
     MoveSecondary,
+    /// A move's `isSelf` boost of its target (Strength Sap): a zero change prints
+    /// nothing, and Flower Veil and Mist still show their block.
+    MoveSelf,
     /// `[from] item: X`.
     Item(u16),
     /// `-ability|X|boost` first (unless `isSecondary`), then the lines.
@@ -363,6 +366,9 @@ pub struct ProtocolLog {
     pub(crate) start_at_zero: Option<(u8, u8)>,
     /// A status move's hit loop landed: its closing Update is still to come.
     pub(crate) status_loop: bool,
+    /// A future move whose user is down ended the battle: its hit loop's resolveFaints
+    /// checked the win ahead of its Update (sim/battle-actions.ts hitStepMoveHitLoop).
+    pub(crate) future_win_first: bool,
     /// The last two lines end Attract on these two mons (`side << 4 | slot`) at one Speed:
     /// the Update's shuffle, drawn next, may turn them round.
     pub(crate) attract_tie: Option<[u8; 2]>,
@@ -672,6 +678,7 @@ impl ProtocolLog {
             ohko_pending: false,
             start_at_zero: None,
             status_loop: false,
+            future_win_first: false,
             attract_tie: None,
             faint_regressed: 0,
             loop_ended: false,

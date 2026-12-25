@@ -2152,6 +2152,8 @@ impl Pokemon {
             self.stats.hp = hp;
             self.moves = base.moves;
             self.pp = base.pp;
+            // A called lock's fourth slot was the copy's.
+            self.borrowed_slot = (u16::MAX, 0);
             self.sync_can_mega_evolve();
         }
         // Mimic's slot comes back with the PP it had (sim/pokemon.ts clearVolatile:

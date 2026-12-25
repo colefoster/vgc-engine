@@ -2732,6 +2732,13 @@ pub(crate) fn on_damaging_hit_parts(
         battle.weather_turns = if holds_smooth_rock { 8 } else { 5 };
         // A Future Sight hit in the residual: the countdown starts next turn.
         battle.weather_set_in_residual = battle.in_residual;
+        // setWeather's eachEvent('WeatherChange') sorts ahead of the formes it changes.
+        #[cfg(feature = "ps-rng")]
+        {
+            std::mem::swap(&mut battle.rng, rng);
+            battle.ps_weather_set_in_hit();
+            std::mem::swap(&mut battle.rng, rng);
+        }
         battle.refresh_forecast_formes();
     }
 
@@ -3818,6 +3825,18 @@ pub fn on_item_consumed(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
         if m.is_alive() && m.effective_ability_id() == data::ability_id::UNBURDEN {
             m.unburden_active = true;
+        }
+    }
+    // AfterUseItem sorts the holder's Unburden with its partner's Symbiosis
+    // (sim/pokemon.ts useItem, data/abilities.ts unburden, symbiosis).
+    #[cfg(feature = "ps-rng")]
+    if battle.format().active_count() > 1 && battle.rng.is_ps() {
+        let has = |s: u8, a: u16| battle.side(side).active_mon(s as usize).is_some_and(|m| m.is_alive() && current_ability(m) == a);
+        if has(slot, data::ability_id::UNBURDEN)
+            && has(slot ^ 1, data::ability_id::SYMBIOSIS)
+            && battle.handler_speed(side, 0) == battle.handler_speed(side, 1)
+        {
+            let _ = battle.rng.ps_random_range("shuffle", 0, 2);
         }
     }
     // AfterUseItem sorts the Symbiosis of both partners by Speed.
