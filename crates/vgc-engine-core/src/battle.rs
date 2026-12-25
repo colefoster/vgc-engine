@@ -17993,6 +17993,17 @@ impl Battle {
             {
                 self.ps_loop_hits = 0;
             }
+            // The first dance's faints are over: the copy's Updates see only who is left
+            // (sim/battle.ts getAllActive).
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_action_live = 0;
+                for s in [SideRef::P1, SideRef::P2] {
+                    for sl in 0..n.min(2) {
+                        self.ps_action_live |= (self.side(s).active_mon(sl).is_some_and(|m| m.is_alive()) as u8) << (s as usize * 2 + sl);
+                    }
+                }
+            }
             self.dancer_last = self.side(ds).active_mon(dsl as usize).map_or(u16::MAX, |d| d.last_move_id);
             let was_locked = self.side(ds).active_mon(dsl as usize).is_some_and(|d| d.lockin_turns > 0);
             self.white_herb_move_defer = true;
