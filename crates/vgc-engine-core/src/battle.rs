@@ -31243,6 +31243,10 @@ impl Battle {
                 crate::item::on_after_damage(self, s, sl, &mut rng);
                 self.restore_rng(rng);
             }
+            // What Symbiosis handed over goes in the loop's closing Update.
+            if self.update_pending_mask() != 0 {
+                self.update_hp_berries();
+            }
             self.berserk_unchecked = 0;
             // AfterMoveSecondary: the target's Berserk / Anger Shell (ability) before its
             // Red Card (item).
