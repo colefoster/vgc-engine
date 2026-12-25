@@ -6586,6 +6586,12 @@ impl Battle {
             }
             return;
         }
+        if m.target == 3 && target.is_none_or(|t| (t.side, t.slot) == (us, usl)) {
+            // Aimed at oneself it still isn't a `self` move (sim/battle-actions.ts hitStepAccuracy).
+            self.ps_accuracy_ties(us, usl, us, usl);
+            self.ps_accuracy_event_ties(us, usl, us, usl, u16::MAX);
+            return;
+        }
         if matches!(m.target, 2 | 3) {
             let ally = usl ^ 1;
             if self.format().active_count() < 2
@@ -20256,7 +20262,7 @@ impl Battle {
         self.ps_status_sub_null = false;
         // Only a `self` move skips the Accuracy event: Howl, Life Dew and an Acupressure
         // on oneself use up the Micle Berry (sim/battle-actions.ts hitStepAccuracy).
-        if matches!(m.target, 7)
+        if (m.target == 7 || m.target == 3 && target.is_none_or(|t| (t.side, t.slot) == (actor_side, actor_slot)))
             && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.is_alive() && a.micle_next_move)
         {
             crate::item::use_up_micle(self, actor_side, actor_slot);
