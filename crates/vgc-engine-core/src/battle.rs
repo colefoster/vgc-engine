@@ -7804,8 +7804,8 @@ impl Battle {
     }
 
     /// `ps-rng` only: whether a move on the user itself gets to hitStepAccuracy, whose
-    /// runEvent('ModifyAccuracy') sorts for it too: not one its onTry or onTryHit stops
-    /// (data/moves.ts). [`draws_accuracy_late`]'s do once they have worked.
+    /// runEvent('ModifyAccuracy') sorts for it too: not one its onTry stops (data/moves.ts);
+    /// its own onTryHit, as Substitute's, comes later. [`draws_accuracy_late`]'s do once they have worked.
     #[cfg(feature = "ps-rng")]
     fn self_move_reaches_accuracy(&self, side: SideRef, slot: u8, move_id: u16) -> bool {
         use crate::pokemon::VolatileKind as V;
@@ -7814,9 +7814,6 @@ impl Battle {
         let ability = a.effective_ability_id();
         match move_id {
             _ if draws_accuracy_late(move_id) => false,
-            M::SUBSTITUTE => a.substitute_hp() == 0 && a.current_hp > (a.stats.hp / 4).max(1),
-            M::HEALINGWISH | M::LUNARDANCE => self.has_eligible_bench(side),
-            M::SHEDTAIL => self.has_eligible_bench(side) && !a.commanded && a.substitute_hp() == 0 && a.current_hp > a.stats.hp.div_ceil(2),
             M::TELEPORT => self.can_self_switch(side, slot),
             M::MAGNETRISE => !a.volatiles.has(V::SmackdownGrounded) && !a.volatiles.has(V::Ingrain) && self.gravity_turns == 0,
             M::NORETREAT => !a.volatiles.has(V::NoRetreat),
@@ -7829,7 +7826,6 @@ impl Battle {
                     && a.current_hp < a.stats.hp
                     && !matches!(ability, data::ability_id::COMATOSE | data::ability_id::INSOMNIA | data::ability_id::VITALSPIRIT)
             }
-            M::REVIVALBLESSING => self.side(side).team.iter().any(|m| m.fainted),
             M::FOLLOWME | M::RAGEPOWDER => self.format().active_count() > 1,
             _ => true,
         }
@@ -10155,7 +10151,6 @@ impl Battle {
             }
             self.down_actor(0);
             self.item_fresh = 0;
-            self.res_ability_new = 0;
             self.terrain_set_in_residual = false;
             self.weather_set_in_residual = false;
             // A mon Revival Blessing brought back is among the actives already (sim/battle.ts getAllActive).
@@ -10216,6 +10211,7 @@ impl Battle {
                 self.update_hp_berries();
             }
             self.in_residual = false;
+            self.res_ability_new = 0;
             self.status_dot_at_residual = 0;
             #[cfg(feature = "ps-rng")]
             {
@@ -30708,6 +30704,12 @@ impl Battle {
             src_mon.ability_suppressed = true;
             src_mon.sync_ability();
         }
+        // Its own type, or Normal with a Normalize caster on the field (data/conditions.ts futuremove onEnd).
+        let future_type = if src_mon.effective_ability_id() == data::ability_id::NORMALIZE {
+            0
+        } else {
+            self.moves()[entry.move_id as usize].type_
+        };
         // hitStepInvulnerabilityEvent: a target in Fly or Phantom Force dodges, and
         // `[miss]` lands on the last move line (sim/battle-actions.ts).
         // A commanding Tatsugiri dodges whoever has No Guard.
@@ -30725,12 +30727,11 @@ impl Battle {
         // wonderguard, breakable). A source off the field has no Mold Breaker.
         let wonder_guarded = {
             let attacker = &src_mon;
-            let ty = self.moves()[entry.move_id as usize].type_;
             self.side(tside).active_mon(tslot as usize).is_some_and(|d| {
                     d.effective_ability_id() == data::ability_id::WONDERGUARD
                         && !attacker.breaks_mold_of(d)
                         && !matches!(
-                            crate::damage::effectiveness_for_attack(attacker, entry.move_id, ty, d),
+                            crate::damage::effectiveness_for_attack(attacker, entry.move_id, future_type, d),
                             crate::damage::TypeEff::DoubleX | crate::damage::TypeEff::QuadrupleX | crate::damage::TypeEff::OctupleX
                         )
                 })
@@ -30751,10 +30752,9 @@ impl Battle {
         // (sim/battle-actions.ts:654-664).
         let immune_target = {
             let attacker = &src_mon;
-            let ty = self.moves()[entry.move_id as usize].type_;
             self.side(tside)
                 .active_mon(tslot as usize)
-                .is_some_and(|d| crate::damage::effectiveness_for_attack(attacker, entry.move_id, ty, d).is_immune())
+                .is_some_and(|d| crate::damage::effectiveness_for_attack(attacker, entry.move_id, future_type, d).is_immune())
         };
         if immune_target {
             pmon!(self, "-immune", tside, tslot);
@@ -30793,7 +30793,7 @@ impl Battle {
                 255
             };
             if !self.side(tside).active_mon(tslot as usize)
-                .is_some_and(|d| crate::damage::effectiveness_for_attack(&src_mon, entry.move_id, m.type_, d).is_immune())
+                .is_some_and(|d| crate::damage::effectiveness_for_attack(&src_mon, entry.move_id, future_type, d).is_immune())
             {
                 self.ps_accuracy_ties(src_side, src_slot, tside, tslot);
                 self.ps_accuracy_boost_ties((src_side, src_slot), (tside, tslot), m);
@@ -30806,7 +30806,7 @@ impl Battle {
             let (immune, acc, crit_stage, crit_immune) = {
                 let attacker = &src_mon;
                 let Some(defender) = self.side(tside).active_mon(tslot as usize) else { return };
-                let immune = crate::damage::effectiveness_for_attack(attacker, entry.move_id, m.type_, defender)
+                let immune = crate::damage::effectiveness_for_attack(attacker, entry.move_id, future_type, defender)
                     .is_immune();
                 // hitStepAccuracy as for any move: ModifyAccuracy (the target's Bright
                 // Powder, Sand Veil ...; the source's Wide Lens while it is on the field)
@@ -30868,12 +30868,6 @@ impl Battle {
         // The defender's resist berry and its ModifySpD, and the source's Choice Specs, as for
         // any hit (scripts.ts getDamage, modifyDamage; data/items.ts occaberry et al.,
         // assaultvest, eviolite, choicespecs).
-        let future_type = crate::damage::move_type_in_ctx(&src_mon, entry.move_id, &DamageContext {
-            weather,
-            terrain: active_terrain,
-            champions: self.champions,
-            ..DamageContext::default()
-        });
         let (future_berry, def_mod) = match self.side(tside).active_mon(tslot as usize).cloned() {
             Some(d) => {
                 let hits_sub = d.substitute_hp() > 0 && src_mon.effective_ability_id() != data::ability_id::INFILTRATOR;
@@ -31021,10 +31015,8 @@ impl Battle {
                 self.side_mut(src_side).team[src_idx].stellar_boosted_types |= crate::damage::stellar_bit(future_type);
             }
             if self.plog() {
-                let mut attacker = self.side(src_side).team[src_idx].clone();
-                attacker.volatiles.remove(crate::pokemon::VolatileKind::Electrify);
                 if let Some(defender) = self.side(tside).active_mon(tslot as usize).cloned() {
-                    self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &attacker, &defender, ps_crit, true);
+                    self.p_hit_messages(src_side, 0, tside, tslot, entry.move_id, &src_mon, &defender, ps_crit, true);
                 }
             }
             if future_berry {
@@ -31162,7 +31154,6 @@ impl Battle {
             // Red Card (item).
             crate::ability::future_hit_after_move_secondary(self, tside, tslot, lost);
             // Color Change takes the future move's type (data/abilities.ts colorchange).
-            let future_type = self.moves()[entry.move_id as usize].type_;
             crate::ability::color_change_to(self, tside, tslot, entry.move_id, future_type);
             if lost > 0 {
                 crate::item::maranga_berry_future(self, tside, tslot);
