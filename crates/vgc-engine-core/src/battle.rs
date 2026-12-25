@@ -6516,18 +6516,27 @@ impl Battle {
         self.status_acc_pair = None;
     }
 
-    /// Rest's setStatus sorts the onAllySetStatus of two Sweet Veils on the user's
-    /// side at one Speed (sim/battle.ts runEvent, data/abilities.ts sweetveil).
+    /// Rest's setStatus sorts its Immunity and SetStatus events (sim/pokemon.ts setStatus):
+    /// the first Sweet Veil of the user's side in the drawn order (data/abilities.ts sweetveil).
     #[cfg(feature = "ps-rng")]
     #[inline(never)]
-    fn ps_sweet_veil_tie(&mut self, side: SideRef, first: u8) -> u8 {
-        let has = |b: &Self, s: usize| {
-            b.side(side).active_mon(s).is_some_and(|m| m.is_alive() && m.effective_ability_id() == data::ability_id::SWEETVEIL)
-        };
-        if !self.rng.is_ps() || self.format().active_count() < 2 || !has(self, 0) || !has(self, 1) || self.ps_speed(side, 0) != self.ps_speed(side, 1) {
+    fn ps_rest_status_order(&mut self, us: (SideRef, u8), first: Option<u8>) -> Option<u8> {
+        use crate::ps_events::{PsEvent, PsHandlerKind, PsPrefix};
+        if !self.rng.is_ps() {
             return first;
         }
-        self.rng.ps_random_range("shuffle", 0, 2) as u8
+        self.ps_immunity_ties(us);
+        let order = self.ps_event_order(PsEvent::SetStatus, us, Some(us), "shuffle");
+        first?;
+        order
+            .iter()
+            .filter(|h| h.kind == PsHandlerKind::Ability && matches!(h.prefix, PsPrefix::Ally))
+            .map(|h| h.slot)
+            .find(|&sl| {
+                !self.suppressed(us.0, sl)
+                    && self.side(us.0).active_mon(sl as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::SWEETVEIL)
+            })
+            .or(first)
     }
 
     /// Wonder Room's and Gravity's onModifyMove tie in every useMoveInner, a bounced
@@ -38226,7 +38235,7 @@ impl Battle {
                 // Breaker user's Rest skips an ally holder, sim/battle.ts suppressingAbility).
                 let veil = self.fastest_ally_holder(actor_side, data::ability_id::SWEETVEIL);
                 #[cfg(feature = "ps-rng")]
-                let veil = veil.map(|h| self.ps_sweet_veil_tie(actor_side, h));
+                let veil = self.ps_rest_status_order((actor_side, actor_slot), veil);
                 // Under Champions' Trick Room action speeds are negative, so the terrain's
                 // handler, which has none, comes ahead of every mon's
                 // (data/mods/champions/scripts.ts getActionSpeed).
@@ -38290,12 +38299,6 @@ impl Battle {
                 }
                 if grounded && matches!(self.terrain, crate::terrain::Terrain::Misty) {
                     return;
-                }
-                // setStatus's runEvent('SetStatus') sorts its handlers: two Flower Veils tie.
-                #[cfg(feature = "ps-rng")]
-                if self.rng.is_ps() {
-                    let us = (actor_side, actor_slot);
-                    let _ = self.ps_event_order(crate::ps_events::PsEvent::SetStatus, us, Some(us), "shuffle");
                 }
                 // conditions.ts slp onStart draws its duration even for Rest,
                 // which then overwrites it (data/moves.ts rest onHit).
