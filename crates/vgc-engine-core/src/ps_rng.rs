@@ -248,6 +248,8 @@ struct DrawWindow {
     force: u8,
     /// Its rank within that phase ([`PsRng::window_force_ranked`]).
     force_rank: u8,
+    /// The phase stays, whatever asks for another ([`PsRng::window_hold`]).
+    held: bool,
 }
 
 impl PsRng {
@@ -483,13 +485,14 @@ impl PsRng {
             hit_seen: false,
             force: 0xFF,
             force_rank: 0,
+            held: false,
         });
     }
 
     /// Give every next draw in the open window the [`phase`] `p` (`None`:
     /// back to tagging by op). No-op without a window.
     pub fn window_force_phase(&mut self, p: Option<u8>) {
-        if let Some(w) = self.window.as_mut() {
+        if let Some(w) = self.window.as_mut().filter(|w| !w.held) {
             w.force = p.unwrap_or(0xFF);
             w.force_rank = 0;
         }
@@ -497,9 +500,18 @@ impl PsRng {
 
     /// [`PsRng::window_force_phase`] for the handler that comes `rank`th (0 to 7) in the phase.
     pub fn window_force_ranked(&mut self, p: u8, rank: u8) {
-        if let Some(w) = self.window.as_mut() {
+        if let Some(w) = self.window.as_mut().filter(|w| !w.held) {
             w.force = p;
             w.force_rank = rank.min(7);
+        }
+    }
+
+    /// [`PsRng::window_force_ranked`] for a handler that runs others, which may name phases of
+    /// their own; `None` lets go.
+    pub fn window_hold(&mut self, at: Option<(u8, u8)>) {
+        if let Some(w) = self.window.as_mut() {
+            (w.force, w.force_rank) = at.unwrap_or((0xFF, 0));
+            w.held = at.is_some();
         }
     }
 
