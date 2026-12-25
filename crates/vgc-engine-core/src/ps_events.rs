@@ -33,6 +33,7 @@ pub(crate) enum PsEvent {
     Immunity,
     TryMove,
     SetStatus,
+    AfterSetStatus,
     BeforeMove,
     AfterBoost,
     TryBoost,
@@ -301,7 +302,7 @@ impl Battle {
                 // powder (-1) and the Metronome item's volatile (-2) never tie.
                 E::TryMove => [(false, 0), (false, 0), (false, 0)],
                 // uproar's onAnySetStatus is a prefixed handler (below).
-                E::SetStatus => [(false, 0), (false, 0), (false, 0)],
+                E::SetStatus | E::AfterSetStatus => [(false, 0), (false, 0), (false, 0)],
                 E::BeforeMove | E::AfterBoost | E::TryBoost => [(false, 0), (false, 0), (false, 0)],
                 // dig / dive, magnetrise, telekinesis onImmunity (data/moves.ts).
                 E::Immunity => [
@@ -658,6 +659,14 @@ pub(crate) fn ps_ability_handler(ev: PsEvent, pre: PsPrefix, id: u16) -> Option<
         },
         (E::SetStatus, P::Ally) => match id {
             X::FLOWERVEIL | X::PASTELVEIL | X::SWEETVEIL => 0,
+            _ => return None,
+        },
+        (E::AfterSetStatus, P::On) => match id {
+            X::SYNCHRONIZE => 0,
+            _ => return None,
+        },
+        (E::AfterSetStatus, P::Any) => match id {
+            X::POISONPUPPETEER => 0,
             _ => return None,
         },
         (E::BeforeMove, P::On) => match id {

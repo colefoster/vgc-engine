@@ -29681,14 +29681,20 @@ impl Battle {
                 m.effective_ability_id() == data::ability_id::POISONPUPPETEER && data::SPECIES[base as usize].num == 1025
             });
         let (own, theirs) = (self.handler_speed(side, slot), self.handler_speed(source_side, source_slot.min(1)));
-        let puppeteer_first = puppeteer && theirs > own;
+        #[cfg_attr(not(feature = "ps-rng"), allow(unused_mut))]
+        let mut puppeteer_first = puppeteer && theirs > own;
+        // Every Poison Puppeteer on the field is in the sort, whoever set the status.
         #[cfg(feature = "ps-rng")]
-        let puppeteer_first = puppeteer_first
-            || (puppeteer
-                && theirs == own
-                && self.rng.is_ps()
-                && self.side(side).active_mon(slot as usize).is_some_and(|m| m.effective_ability_id() == data::ability_id::SYNCHRONIZE)
-                && self.rng.ps_random_range("shuffle", 0, 2) == 1);
+        if self.rng.is_ps() {
+            let src = (source_slot != u8::MAX).then_some((source_side, source_slot));
+            let order = self.ps_event_order(crate::ps_events::PsEvent::AfterSetStatus, (side, slot), src, "shuffle");
+            let at = |any: bool, who: (SideRef, u8)| {
+                order.iter().position(|h| h.kind == crate::ps_events::PsHandlerKind::Ability && matches!(h.prefix, crate::ps_events::PsPrefix::Any) == any && (h.side, h.slot) == who)
+            };
+            if let (true, Some(p), Some(s)) = (puppeteer, at(true, (source_side, source_slot)), at(false, (side, slot))) {
+                puppeteer_first = p < s;
+            }
+        }
         if puppeteer_first {
             self.confuse_from_ability(side, slot, source_side, source_slot, data::ability_id::POISONPUPPETEER);
         }
@@ -38303,6 +38309,8 @@ impl Battle {
                 // conditions.ts slp onStart draws its duration even for Rest,
                 // which then overwrites it (data/moves.ts rest onHit).
                 let _ = self.rng.range(3);
+                #[cfg(feature = "ps-rng")]
+                self.ps_event_ties(crate::ps_events::PsEvent::AfterSetStatus, (actor_side, actor_slot), Some((actor_side, actor_slot)));
                 let slept_by_ally = self.sleep_clause_mod;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.status = Status::Sleep;
