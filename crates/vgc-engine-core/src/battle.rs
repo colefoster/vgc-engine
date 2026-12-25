@@ -23709,7 +23709,7 @@ self.trigger_emergency_exits();
         let disabled = disabled_unknown
             || if dancing {
                 let ds = attacker.disabled_move_slot();
-                ds < 3 && own_move(attacker, ds) == move_id
+                ds < 4 && own_move(attacker, ds) == move_id
             } else if borrowed_other && (attacker.charging_turns > 0 || attacker.lockin_turns > 0) && {
                 let ds = attacker.disabled_move_slot();
                 ds < 3 && own_move(attacker, ds) == move_id
