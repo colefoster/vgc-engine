@@ -515,8 +515,9 @@ pub struct Battle {
     curse_called_at_self: bool,
     /// Slots (`1 << side * 2 + slot`) a spread move's dry run took to 0 HP: Showdown deals
     /// every target's damage before any secondary (sim/battle-actions.ts spreadMoveHit).
+    /// Without a dry run, those it has taken to 0 HP so far. And [`SPREAD_TRY_HIT`].
     #[serde(skip)]
-    spread_downed: u8,
+    pub(crate) spread_downed: u8,
     /// Intimidate is still going round the foes: a White Herb its user needs after a Mirror
     /// Armor waits (data/items.ts whiteherb onAnySwitchIn). So does one between a lone
     /// newcomer's ability and its item.
@@ -1539,6 +1540,9 @@ const RISES_SELF_BOOST: u8 = 4;
 const RISES_HELD: u8 = 5;
 /// [`Battle::rises_at`]: an absorbing ability's onTryHit, ahead of what the move's earlier targets raised.
 const RISES_FIRST: u8 = 6;
+
+/// In [`Battle::spread_downed`]: the move is in its TryHit step, ahead of all damage.
+pub(crate) const SPREAD_TRY_HIT: u8 = 0x80;
 
 /// In [`Rises::order`]: Opportunist's record exists, though it may be empty (`ps-rng` only: it draws, no more).
 pub(crate) const RISES_HEARD: u32 = 1 << 31;
@@ -5009,7 +5013,9 @@ impl Battle {
         if after_a_hit {
             self.rises_at = RISES_FIRST;
         }
+        self.spread_downed |= SPREAD_TRY_HIT;
         self.apply_boosts(side, slot, &[(stat, by)], side, slot);
+        self.spread_downed &= !SPREAD_TRY_HIT;
         self.rises_at = at;
     }
 

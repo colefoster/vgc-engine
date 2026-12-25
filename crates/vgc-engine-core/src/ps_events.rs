@@ -152,7 +152,11 @@ impl Battle {
         // alliesAndSelf / foes: the living actives (sim/side.ts allies). A secondary comes after
         // every target's damage: one the spread move still has to fell here is down by then
         // (sim/battle-actions.ts spreadMoveHit).
-        let after_damage = matches!(ev, PsEvent::SetStatus | PsEvent::AfterSetStatus | PsEvent::TryAddVolatile | PsEvent::TryBoost | PsEvent::AfterBoost);
+        // An absorber's own rise in the TryHit step comes before all damage.
+        let try_hit = self.spread_downed & crate::battle::SPREAD_TRY_HIT != 0;
+        let hit_step = hit_step || try_hit;
+        let after_damage = !try_hit
+            && matches!(ev, PsEvent::SetStatus | PsEvent::AfterSetStatus | PsEvent::TryAddVolatile | PsEvent::TryBoost | PsEvent::AfterBoost);
         for (side, pre) in [(ts, PsPrefix::Ally), (ts.opposing(), PsPrefix::Foe)] {
             for slot in 0..n_active {
                 let felled = self.downed_by_spread(side, slot as u8);
