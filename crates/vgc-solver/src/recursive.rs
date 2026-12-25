@@ -162,7 +162,12 @@ pub struct SolverConfig {
     /// damaging hit expands to the full 16 damage rolls (survivor HP is
     /// preserved exactly, not merged to a coarse `canonical_hash` bucket) and
     /// the transposition table is **bypassed** so distinct exact-HP survivors
-    /// are never folded together.
+    /// are never folded together there.
+    ///
+    /// **Not exact in one place:** the outcomes of a single node are still
+    /// merged by `canonical_hash`, so of two survivors whose HP shares a bucket
+    /// (half to full is one), or whose Substitutes differ in HP, one stands for
+    /// both, with their chances added.
     ///
     /// Concretely, `exact_hp: true` forces, for the duration of the solve:
     ///   - the engine's per-site segment collapse OFF

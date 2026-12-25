@@ -69,9 +69,11 @@ struct CanonicalPokemonView<'a>(&'a Pokemon, bool);
 ///
 /// Maps `(current_hp, max_hp)` to a bucket index whose boundaries are
 /// the union of every `if hp <op> threshold` site in the engine. Two
-/// HP values in the same bucket take the same branch at every consult
-/// site, so collapsing them in the TT key is lossless within engine
-/// semantics for Pokemon that don't carry continuous-HP-fraction moves.
+/// HP values in the same bucket take the same branch at those sites, for
+/// Pokemon that don't carry continuous-HP-fraction moves. **A deliberate
+/// approximation all the same:** the next hit is taken from the exact HP, so
+/// 55 % and 95 %, one bucket, can part at a KO. The solver gives both the
+/// value of whichever it met first, which costs accuracy.
 ///
 /// See `docs/design/threshold-aware-canonical-hash.md` §3 for the
 /// soundness analysis and §1 catalog of consult sites.
@@ -220,9 +222,10 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         // Sitrus / Oran / Berserk / Anger Shell / Belly Drum / Fillet
         // Away / Custap / pinch berries / Defeatist / Overgrow-family /
         // Substitute cost / Clangorous Soul / KO). Two HP values in
-        // the same bucket produce identical downstream branches at
-        // every consult site, so collapsing them in the TT key is
-        // lossless within engine semantics. Lossy for Pokemon carrying
+        // the same bucket take the same branch at every such site, but
+        // not the same further hits: everything between half and full is
+        // one bucket. A deliberate approximation, at a cost in accuracy
+        // (`hp_bucket_coarse`). Worse for Pokemon carrying
         // continuous-HP moves (Eruption / Water Spout / Dragon Energy /
         // Endeavor / Pain Split / Super Fang / Ruination / Final
         // Gambit) — PR-K2 fixes via per-Pokemon classification.
@@ -261,20 +264,9 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
         s.serialize_field("booster_locked", &p.booster_locked)?;
         // PR-K3 — wrap the volatile registry to collapse the Substitute
         // payload (sub_hp) from the full u16 to a `{0, 1}` presence flag.
-        // Every engine consult site reads `sub_hp > 0` (`battle.rs:5380,
-        // :10598, :10759, :10793, :11067, :12138, :12177, :12499, :12587`)
-        // or `sub_hp == 0` (`ability.rs:802`) — i.e. "is the sub there?".
-        // The only EXACT-value reader is the same-turn damage-absorption
-        // arithmetic at `battle.rs:5382-5385` (`absorbed = dmg.min(sub_hp_pre)`,
-        // then `next = sub_hp - absorbed`). That carries within one
-        // resolve_move_with_pending invocation only — at any inter-step
-        // TT lookup boundary the post-hit sub_hp is already baked into
-        // the state. Per design doc §8.1, two states with `sub_hp=50` and
-        // `sub_hp=80` are treated as TT-equivalent: the opponent's action
-        // *enumeration* is independent of the TT key (it depends on the
-        // canonical move legal-set), so only the resolved transition's
-        // value depends on sub_hp — and there it folds back into the
-        // `{break, no-break}` binary downstream of the lookup.
+        // A deliberate approximation, at a cost in accuracy: the Substitute's
+        // HP lasts from turn to turn, and whether the next hit breaks one at 50
+        // or at 80 can differ. The key only says that it is there.
         s.serialize_field("volatiles", &CanonicalVolatileSetView(&p.volatiles))?;
         s.serialize_field("semi_invuln", &p.semi_invuln)?;
         s.serialize_field("charging_turns", &p.charging_turns)?;
@@ -338,15 +330,10 @@ impl<'a> Serialize for CanonicalPokemonView<'a> {
 /// / `MagnetRise` / `ThroatChop` / `AllySwitch` / `PartialTrap` / `Stall`
 /// (all `payload`-encoded turns or slot info) all remain EXACT.
 ///
-/// **Why Substitute is safe to collapse:**
-/// - Every read site reads `> 0` / `== 0` only (`battle.rs:5380, :10598,
-///   :10759, :10793, :11067, :12138, :12177, :12499, :12587`;
-///   `ability.rs:802`).
-/// - The damage-absorption arithmetic at `battle.rs:5382-5385` reads
-///   exact sub_hp but only **within the same resolve_move_with_pending**
-///   call — so the post-hit sub_hp is already baked into the state at
-///   any inter-step TT lookup site.
-/// - Design doc §8.1 explicitly authorizes the collapse.
+/// **Substitute is a deliberate approximation.** Its HP lasts across turns, and
+/// the next hit may break one at 50 HP and not one at 80: two such states share
+/// a key, and the solver gives both the value of whichever it met first. Fewer
+/// nodes, at a cost in accuracy (design doc §8.1).
 ///
 /// **Why the other counter payloads are NOT collapsed:** Sleep /
 /// Confusion / Toxic / Encore / Disable / Taunt / HealBlock / MagnetRise
@@ -1887,7 +1874,7 @@ mod tests {
 
     #[test]
     fn non_continuous_user_hash_collapses_within_bucket() {
-        // Sanity check the contrapositive: a Pokemon WITHOUT a
+        // The approximation of `hp_bucket_coarse`: a Pokemon WITHOUT a
         // continuous-HP move keeps PR-K1's collapse behavior — two
         // in-bucket HP values still hash equal.
         use crate::data::move_id::{EARTHQUAKE, DRAGONCLAW, AERIALACE, IRONHEAD};
@@ -1907,9 +1894,9 @@ mod tests {
     #[test]
     fn sub_hp_collapses_to_active_or_not() {
         // Two states identical except for the EXACT sub_hp payload —
-        // both above 0 (i.e. "sub is up"). Per §8.1, the canonical
-        // projection normalizes this to a single presence bit, so the
-        // two states must hash equal.
+        // both above 0 (i.e. "sub is up"). They can play on differently,
+        // but the projection deliberately keeps a single presence bit
+        // (§8.1, an approximation), so the two states must hash equal.
         let mut a = fixture();
         let mut b = fixture();
         let a0 = a.p1.active[0] as usize;
