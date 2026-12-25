@@ -37861,17 +37861,25 @@ impl Battle {
                         k += 1;
                     }
                 }
+                let mut changed = false;
                 if k > 0 {
                     let before = self.side(ts).active_mon(tslot as usize).map_or([0; 7], |t| t.boosts);
                     self.apply_boosts(ts, tslot, &buf[..k], actor_side, actor_slot);
+                    changed = self.side(ts).active_mon(tslot as usize).is_some_and(|t| t.boosts != before);
                     self.after_drop(ts, tslot, before, ts != actor_side);
+                } else {
+                    self.ps_boost_vetoed(ts, tslot);
                 }
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                     a.current_hp = 0;
                     a.fainted = true;
                 }
-                // The loop's closing Update follows a win that faint gave.
-                if let Some(l) = self.protocol.log_mut() {
+                if !changed {
+                    // boost() gave null: the hit counts as failed and the loop breaks before
+                    // its Updates, the user's faint aside (sim/battle-actions.ts runMoveEffects).
+                    self.ps_status_failed();
+                } else if let Some(l) = self.protocol.log_mut() {
+                    // The loop's closing Update follows a win that faint gave.
                     l.status_loop = true;
                 }
                 // The hit loop's faintMessages prints the user's `faint` before
