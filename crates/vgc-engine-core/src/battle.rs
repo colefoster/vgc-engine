@@ -32780,13 +32780,15 @@ impl Battle {
     }
 
     pub(crate) fn octolock_source_active(&self, payload: u32) -> bool {
-        let side = if (payload >> 16) & 1 == 0 { SideRef::P1 } else { SideRef::P2 };
-        let slot = ((payload >> 8) & 0xFF) as usize;
-        let idx = (payload & 0xFF) as usize;
-        let s = self.side(side);
-        slot < self.format().active_count()
-            && s.active[slot] as usize == idx
-            && s.active_mon(slot).is_some_and(|m| m.is_alive())
+        self.octolock_source_slot(payload).is_some()
+    }
+
+    /// Where that Pokemon stands now: Ally Switch may have moved it.
+    fn octolock_source_slot(&self, payload: u32) -> Option<u8> {
+        let s = self.side(if (payload >> 16) & 1 == 0 { SideRef::P1 } else { SideRef::P2 });
+        (0..self.format().active_count())
+            .find(|&slot| s.active[slot] == payload as u8 && s.active_mon(slot).is_some_and(|m| m.is_alive()))
+            .map(|slot| slot as u8)
     }
 
     /// Octolock's and Syrup Bomb's handlers share residual order 14: by Speed, one mon's two
@@ -32881,7 +32883,7 @@ impl Battle {
                     return;
                 }
                 let src_side = if (payload >> 16) & 1 == 0 { SideRef::P1 } else { SideRef::P2 };
-                let src_slot = ((payload >> 8) & 0xFF) as u8;
+                let src_slot = self.octolock_source_slot(payload).unwrap_or(((payload >> 8) & 0xFF) as u8);
                 self.p_res(14, 0, Some((side, slot)));
                 self.apply_foe_stat_drop(side, slot, &[1, 3], -1, src_side, src_slot);
             }
