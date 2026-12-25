@@ -601,8 +601,12 @@ pub(crate) fn micle_residual(battle: &mut Battle, side: SideRef, slot: u8) {
 #[inline(never)]
 pub(crate) fn use_up_micle(battle: &mut Battle, side: SideRef, slot: u8) {
     if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-        m.micle_next_move = false;
-        m.micle_turns = 0;
+        // removeVolatile does nothing at 0 HP: an Explosion's user keeps it for each target
+        // (sim/pokemon.ts removeVolatile).
+        if m.current_hp > 0 {
+            m.micle_next_move = false;
+            m.micle_turns = 0;
+        }
     }
     pmon!(battle, "-enditem", side, slot, "|Micle Berry");
 }
