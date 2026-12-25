@@ -15969,6 +15969,7 @@ self.trigger_emergency_exits();
                 // holder's Substitute takes (data/items.ts chopleberry et al.).
                 defender_resist_berry: fixed_damage.is_none()
                     && !(defender.substitute_hp() > 0 && !is_sound_move_def(m) && !attacker_bypasssub)
+                    && crate::item::holds_resist_berry(self, tside, tslot)
                     && crate::item::type_resist_berry_fires(self, tside, tslot, move_id, berry_move_type, &defender, attacker_breaks_mold, self.hit_category(actor_side, actor_slot, move_id)),
                 parental_bond_hit: false,
             };

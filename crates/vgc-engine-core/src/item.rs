@@ -90,6 +90,9 @@ pub fn try_consume_type_resist_berry(
     defender: &crate::pokemon::Pokemon,
     attacker: Option<(SideRef, u8)>,
 ) -> bool {
+    if !holds_resist_berry(battle, target_side, target_slot) {
+        return false;
+    }
     let breaks_mold = attacker.is_some_and(|(s, sl)| battle.move_breaks_mold(s, sl));
     let category = attacker.map_or(battle.moves()[move_id as usize].category, |(s, sl)| battle.hit_category(s, sl, move_id));
     if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold, category) {
@@ -116,6 +119,34 @@ pub fn try_consume_type_resist_berry(
     maybe_on_item_consumed(battle, target_side, target_slot, item_id);
     battle.p_item_line("-enditem", target_side, target_slot, item_id, "|[weaken]");
     true
+}
+
+/// The items [`type_resist_berry_fires`] knows.
+const RESIST_BERRIES: [u64; 16] = id_mask([
+    data::item_id::OCCABERRY,
+    data::item_id::PASSHOBERRY,
+    data::item_id::WACANBERRY,
+    data::item_id::RINDOBERRY,
+    data::item_id::YACHEBERRY,
+    data::item_id::CHOPLEBERRY,
+    data::item_id::KEBIABERRY,
+    data::item_id::SHUCABERRY,
+    data::item_id::COBABERRY,
+    data::item_id::PAYAPABERRY,
+    data::item_id::TANGABERRY,
+    data::item_id::CHARTIBERRY,
+    data::item_id::KASIBBERRY,
+    data::item_id::HABANBERRY,
+    data::item_id::COLBURBERRY,
+    data::item_id::BABIRIBERRY,
+    data::item_id::ROSELIBERRY,
+    data::item_id::CHILANBERRY,
+]);
+
+/// The cheap test ahead of [`type_resist_berry_fires`].
+#[inline]
+pub(crate) fn holds_resist_berry(battle: &Battle, side: SideRef, slot: u8) -> bool {
+    battle.side(side).active_mon(slot as usize).is_some_and(|m| in_mask(&RESIST_BERRIES, m.effective_item_id()))
 }
 
 /// Whether the defender's type-resist berry fires on this hit (see
