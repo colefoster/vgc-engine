@@ -1280,6 +1280,10 @@ pub struct Pokemon {
     /// The gem volatile (data/conditions.ts gem): every hit of the user's this turn has the boost.
     #[serde(default)]
     pub gem_lit: bool,
+    /// `abilityState.gluttony` false: a Neutralizing Gas that ended put Gluttony back, and it waits for the
+    /// next damage (data/abilities.ts neutralizinggas onEnd, gluttony onDamage).
+    #[serde(default)]
+    pub gluttony_off: bool,
     /// `showCure` (data/abilities.ts naturalcure): 0 undefined, 1 its cures are known, 2 this one isn't told.
     /// Shapes the log only.
     #[serde(default)]
@@ -1545,6 +1549,7 @@ impl Pokemon {
             supreme_overlord_fallen: u8::MAX,
             used_item_this_turn: false,
             gem_lit: false,
+            gluttony_off: false,
             show_cure: 0,
             ate_berry: false,
             ssa_contact: false,

@@ -5844,6 +5844,7 @@ impl Battle {
                             m.fainted = true;
                         }
                         m.hurt_this_turn = m.current_hp > 0;
+                        m.gluttony_off = false;
                     }
                 }
                 // battle.damage's 'confused' case (sim/battle.ts:2150). The Focus Band roll
@@ -11174,6 +11175,7 @@ impl Battle {
             incoming.last_damage_taken = 0;
             incoming.last_foe_damage = 0;
             incoming.hurt_this_turn = false;
+            incoming.gluttony_off = false;
             incoming.last_phys_attacker = (255, 255);
             incoming.last_phys_damage = 0;
             incoming.last_spec_attacker = (255, 255);
@@ -15605,6 +15607,7 @@ impl Battle {
                     if capped > 0 {
                         d.set_damaged_this_turn(true);
                         d.hurt_this_turn = d.current_hp > 0;
+                        d.gluttony_off = false;
                     }
                     if capped > 0 && tside != actor_side {
                         let aside_byte = match actor_side { SideRef::P1 => 0u8, SideRef::P2 => 1u8 };
@@ -22514,6 +22517,7 @@ impl Battle {
             if app.effective_dmg > 0 {
                 t.set_damaged_this_turn(true);
                 t.hurt_this_turn = t.current_hp > 0;
+                t.gluttony_off = false;
             }
             if cross_side {
                 // Record attacker for Counter / Mirror Coat /
