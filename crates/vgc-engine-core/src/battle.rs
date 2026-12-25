@@ -15092,7 +15092,7 @@ impl Battle {
         // `Pokemon.ignoringItem()`), so this single read suppresses every
         // attacker-item damage effect below (Life Orb, Choice Band/Specs,
         // Expert Belt, Muscle Band, Wise Glasses, Wide/Zoom Lens, …) at once.
-        let attacker_item_id = attacker.effective_item_id();
+        let mut attacker_item_id = attacker.effective_item_id();
         // Life Orb — PS `data/items.ts:lifeorb` applies
         // `chainModify([5324, 4096])` via `modify`, which is *not* equal
         // to a plain ×1.3 truncate. PS form (sim/battle.ts:2345
@@ -15111,7 +15111,7 @@ impl Battle {
         let physical_move = m.category == 0;
         let special_move = m.category == 1;
         let off_ruin = self.compute_ruin_flags();
-        let atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
+        let mut atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
         // Hadron Engine: Iron Moth's signature — SpA ×5461/4096 (≈1.333)
         // on special moves while Electric Terrain is up. The ability also
         // sets Electric Terrain on switch-in (`ability::on_switch_in`).
@@ -17187,6 +17187,16 @@ impl Battle {
             // snapshot, so every target of the move gets the boost.
             if berry_move_type == 0 && damaging {
                 self.use_normal_gem(actor_side, actor_slot, tside, tslot, m.name, defender.substitute_hp() == 0);
+                // Symbiosis may have put another item in the Gem's place, all before getDamage
+                // (sim/battle-actions.ts spreadMoveHit).
+                let given = self.side(actor_side).active_mon(actor_slot as usize).filter(|a| a.gem_lit && a.item_id != attacker.item_id && a.item_id != u16::MAX).map(|a| a.item_id);
+                if let Some(item) = given {
+                    attacker.item_id = item;
+                    attacker.gem_lit = true;
+                    attacker.sync_item();
+                    attacker_item_id = attacker.effective_item_id();
+                    atk_chain = self.offense_chain(actor_side, actor_slot, &attacker, m, move_id, attacker_item_id, off_ruin);
+                }
             }
             let inputs = crate::damage::DamageInputs {
                 ssa_physical: move_id == data::move_id::SHELLSIDEARM && m.category == 0,
