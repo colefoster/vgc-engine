@@ -1,6 +1,7 @@
 //! Handlers on items, and on their conditions: C.
 
 use super::super::prelude::*;
+use crate::ids::sp;
 
 //= 65f58808 item:cellbattery.onDamagingHit
 pub fn cellbattery_damaging_hit(b: &mut Battle, a: &Args) -> Val {
@@ -106,7 +107,7 @@ pub fn custapberry_custap(b: &mut Battle, a: &Args) -> Val {
 /// `pokemon.abilityState.gluttony` is `ability_state.d[0]`; Gluttony's own handlers set it.
 pub fn custapberry_fractional_priority(b: &mut Battle, a: &Args) -> Val {
     let k = *b.p(a.target);
-    if b.mc(a) == Cat::Status && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
+    if super::super::abilities::p::is_status(b, a) && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
         return Val::U;
     }
     let (hp, max) = (k.hp as f64, k.maxhp as f64);
@@ -116,4 +117,34 @@ pub fn custapberry_fractional_priority(b: &mut Battle, a: &Args) -> Val {
         return Val::N(0.1);
     }
     Val::U
+}
+//= 7496b6ad item:clearamulet.onTryBoost
+pub fn clearamulet_try_boost(b: &mut Battle, a: &Args) -> Val {
+    let Val::B(mut x) = a.relay else { return Val::U };
+    if a.source == a.target || !x.iter().any(|e| e.1 < 0) {
+        return Val::U;
+    }
+    x.iter().filter(|e| e.1 < 0).for_each(|(s, _)| x.delete(s));
+    if !has_secondaries(b, a) && a.fx.e.slug() != "octolock" {
+        let n = b.nm(a.target);
+        add!(b, "|-fail|{n}|unboost|[from] item: Clear Amulet|[of] {n}");
+    }
+    Val::B(x)
+}
+/// An Ogerpon mask on the user's own form (`names`: that form and its Tera form).
+pub fn mask(b: &mut Battle, a: &Args, forms: [u16; 2]) -> Val {
+    if forms.contains(&b.p(a.target).base_species) { b.chain_modify(4915.0, 4096.0) } else { Val::U }
+}
+//= b0c27f7a item:cornerstonemask.onBasePower
+pub fn cornerstonemask_base_power(b: &mut Battle, a: &Args) -> Val {
+    mask(b, a, [sp::OGERPONCORNERSTONE, sp::OGERPONCORNERSTONETERA])
+}
+//= 07698a79 item:cornerstonemask.onTakeItem +2
+pub fn cornerstonemask_take_item(b: &mut Battle, a: &Args) -> Val {
+    stays_with(b, a, sp::OGERPON)
+}
+//= 11b70491 item:covertcloak.onModifySecondaries
+pub fn covertcloak_modify_secondaries(b: &mut Battle, _: &Args) -> Val {
+    b.secs.retain(|f| f.self_.is_some());
+    Val::S
 }

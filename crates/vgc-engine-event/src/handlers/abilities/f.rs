@@ -184,7 +184,7 @@ pub fn forecast_weather_change(b: &mut Battle, a: &Args) -> Val {
     let to = match b.weather_of(p) {
         cn::SUNNYDAY | cn::DESOLATELAND => sp::CASTFORMSUNNY,
         cn::RAINDANCE | cn::PRIMORDIALSEA => sp::CASTFORMRAINY,
-        cn::HAIL => sp::CASTFORMSNOWY,
+        cn::HAIL | cn::SNOWSCAPE => sp::CASTFORMSNOWY,
         _ => sp::CASTFORM,
     };
     if b.p(p).is_active && b.p(p).species != to {
@@ -263,4 +263,11 @@ pub fn flashfire_start(b: &mut Battle, a: &Args) -> Val {
 }
 fn flowerveil_line(b: &mut Battle, a: &Args) {
     add!(b, "|-block|{}|ability: Flower Veil|[of] {}", b.nm(a.target), b.nm(b.st().target));
+}
+//= db5c4687 ability:firemane.onModifyAtk
+//= 17f20643 ability:firemane.onModifySpA
+//= 5938233f condition:flashfire.onModifyAtk
+//= 0918c936 condition:flashfire.onModifySpA
+pub fn firemane_modify(b: &mut Battle, a: &Args) -> Val {
+    of_type(b, a, ty::FIRE, 1.5, 1.0)
 }

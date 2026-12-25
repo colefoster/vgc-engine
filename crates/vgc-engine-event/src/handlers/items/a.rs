@@ -135,3 +135,11 @@ pub fn taunt_disable_move(b: &mut Battle, a: &Args) -> Val {
 pub fn assaultvest_modify_spd(b: &mut Battle, _: &Args) -> Val {
     b.chain_modify(1.5, 1.0)
 }
+//= e8ab493b item:abilityshield.onSetAbility
+pub fn abilityshield_set_ability(b: &mut Battle, a: &Args) -> Val {
+    if b.et(a.fx.e) == Et::Ability && a.fx.e != Eff::ab(ab::TRACE) {
+        add!(b, "|-ability|{}|{}", b.nm(a.source), b.name(a.fx.e));
+    }
+    add!(b, "|-block|{}|item: Ability Shield", b.nm(a.target));
+    Val::Null
+}

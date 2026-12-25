@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Ids that Showdown's engine code names itself ('blunderpolicy' in hitStepAccuracy): no handler, so --todo can't see them.
-// Lists those of gens 1-8 that the event core never names; exits 1 if there are any not explained below.
+// Lists those of gens 1-8 and Champions that the event core never names; exits 1 if there are any not explained below.
 //   node tools/event-core/engine-ids.cjs [--all]        --all also lists the explained ones
 //   node tools/event-core/engine-ids.cjs --write        writes every id to crates/vgc-engine-event/tests/engine-ids.txt,
 //                                                       which `cargo test` checks without Showdown
@@ -22,8 +22,8 @@ const named = new Set([...rust.matchAll(/\b(?:mv|it|ab|cn|ru)::([A-Z0-9_]+)\b/g)
 const words = new Set([...rust.matchAll(/"([^"\n]*)"/g)].map(m => m[1].toLowerCase().replace(/[^a-z0-9]/g, '')));
 
 const SIM = ['battle', 'battle-actions', 'battle-queue', 'field', 'pokemon', 'side'].map(f => `sim/${f}.ts`);
-const files = [...SIM, ...[1, 2, 3, 4].map(g => `data/mods/gen${g}/scripts.ts`)];
-const gens = [1, 2, 3, 4, 5, 6, 7, 8].map(g => Dex.mod(`gen${g}`));
+const files = [...SIM, ...[1, 2, 3, 4].map(g => `data/mods/gen${g}/scripts.ts`), 'data/mods/champions/scripts.ts'];
+const gens = [...[1, 2, 3, 4, 5, 6, 7, 8].map(g => Dex.mod(`gen${g}`)), Dex.mod('champions')];
 const all = new Map(); // id -> [kind, places]
 for (const f of files) {
 	fs.readFileSync(path.join(PS, f), 'utf8').split('\n').forEach((l, i) => {

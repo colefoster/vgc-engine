@@ -40,7 +40,7 @@ pub fn dazzling_try_move(b: &mut Battle, a: &Args) -> Val {
     }
     if (b.is_ally(a.source, me) || k.tg == Tg::All) && k.prio > 0 {
         b.attr_last_move("[still]");
-        add!(b, "|cant|{}|ability: Dazzling|{}|[of] {}", b.nm(me), b.name(a.fx.e), b.nm(a.target));
+        add!(b, "|cant|{}|ability: {}|{}|[of] {}", b.nm(me), b.name(b.effect.e), b.name(a.fx.e), b.nm(a.target));
         return Val::F;
     }
     Val::U
@@ -254,4 +254,31 @@ pub fn aura_base_power(b: &mut Battle, a: &Args, t: u8) -> Val {
         return Val::U;
     }
     b.chain_modify(if b.m(a.fx.m).aura_break { 3072.0 } else { 5448.0 }, 4096.0)
+}
+//= bf057b59 ability:dauntlessshield.onStart
+pub fn dauntlessshield_start(b: &mut Battle, a: &Args) -> Val {
+    if !b.p(a.target).shield_boost {
+        b.pm(a.target).shield_boost = true;
+        raise(b, DEF);
+    }
+    Val::U
+}
+//= 91face3e ability:dragonize.onModifyType
+pub fn dragonize_modify_type(b: &mut Battle, a: &Args) -> Val {
+    super::a::normal_becomes(b, a, ty::DRAGON)
+}
+//= bacaa652 ability:defiant.onAfterEachBoost
+pub fn defiant_after_each_boost_g9(b: &mut Battle, a: &Args) -> Val {
+    super::c::foe_drop(b, a, ATK)
+}
+//= afd5ec19 ability:disguise.onUpdate
+/// The busted form stays after fainting.
+pub fn disguise_update_g9(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if matches!(b.p(p).species, sp::MIMIKYU | sp::MIMIKYUTOTEM) && b.st().d[0] != 0 {
+        let to = if b.p(p).species == sp::MIMIKYUTOTEM { sp::MIMIKYUBUSTEDTOTEM } else { sp::MIMIKYUBUSTED };
+        b.forme_change(p, to, b.effect, true, "");
+        b.damage(b.base_maxhp(p) / 8.0, p, p, Fx::of(Eff::sp(to)));
+    }
+    Val::U
 }

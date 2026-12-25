@@ -249,3 +249,32 @@ pub fn mistyseed_terrain_change(b: &mut Battle, a: &Args) -> Val {
 pub fn muscleband_base_power(b: &mut Battle, a: &Args) -> Val {
     if b.mc(a) == Cat::Physical { b.chain_modify(4505.0, 4096.0) } else { Val::U }
 }
+//= c78b62ad item:mirrorherb.onFoeAfterBoost
+pub fn mirrorherb_after_boost(b: &mut Battle, a: &Args) -> Val {
+    gather_boosts(b, a)
+}
+//= 6cddfbc3 item:mirrorherb.onAnySwitchIn
+//= bf94ae4f item:mirrorherb.onAnyAfterMega
+//= 4f37819f item:mirrorherb.onAnyAfterTerastallization
+//= 23fe8455 item:mirrorherb.onAnyAfterMove
+//= 98643edd item:mirrorherb.onResidual
+/// `effectState.ready`: there is a raise to copy.
+pub fn mirrorherb_use(b: &mut Battle, _: &Args) -> Val {
+    let s = b.st();
+    if gathered(s.d).is_some_and(|l| !l.is_empty()) {
+        b.use_item(s.target, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 0db6b0f8 item:mirrorherb.onUse
+pub fn mirrorherb_on_use(b: &mut Battle, a: &Args) -> Val {
+    if let Some(l) = gathered(b.st().d) {
+        b.boost(l, a.target, NONE, Fx::NONE, false, false);
+    }
+    Val::U
+}
+//= 9f309434 item:mirrorherb.onEnd
+pub fn mirrorherb_end(b: &mut Battle, _: &Args) -> Val {
+    b.stm().d = [0; 4];
+    Val::U
+}

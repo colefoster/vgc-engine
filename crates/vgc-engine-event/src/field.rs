@@ -204,7 +204,7 @@ impl Battle {
             self.touch();
             return Val::F;
         }
-        self.run_event(ev::CONDITION_START, holder, source, Fx::of(Eff::cn(id)), Val::U);
+        self.run_event(ev::SIDE_CONDITION_START, holder, source, Fx::of(Eff::cn(id)), Val::U);
         Val::T
     }
     pub fn remove_side_condition(&mut self, s: u8, id: u16) -> bool {

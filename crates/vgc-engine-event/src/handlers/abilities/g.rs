@@ -119,3 +119,26 @@ pub fn gulpmissile_try_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn guts_modify_atk(b: &mut Battle, a: &Args) -> Val {
     if b.p(a.target).status != 0 { b.chain_modify(1.5, 1.0) } else { Val::U }
 }
+//= 945aa79f ability:goodasgold.onTryHit
+pub fn goodasgold_try_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.mc(a) != Cat::Status || a.target == a.source {
+        return Val::U;
+    }
+    add!(b, "|-immune|{}|[from] ability: Good as Gold", b.nm(a.target));
+    Val::Null
+}
+//= bc7f9c9c ability:guarddog.onDragOut
+pub fn guarddog_drag_out(b: &mut Battle, a: &Args) -> Val {
+    add!(b, "|-activate|{}|ability: Guard Dog", b.nm(a.target));
+    Val::Null
+}
+//= d5ad7422 ability:guarddog.onTryBoost
+pub fn guarddog_try_boost(b: &mut Battle, a: &Args) -> Val {
+    let Val::B(mut x) = a.relay else { return Val::U };
+    if a.fx.e != Eff::ab(ab::INTIMIDATE) || x.get(ATK).unwrap_or(0) == 0 {
+        return Val::U;
+    }
+    x.delete(ATK);
+    b.boost(Boosts::of(&[(ATK, 1)]), a.target, a.target, Fx::NONE, false, true);
+    Val::B(x)
+}

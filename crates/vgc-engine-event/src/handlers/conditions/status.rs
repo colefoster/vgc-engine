@@ -272,6 +272,13 @@ pub fn slp_disable_move_g1(b: &mut Battle, a: &Args) -> Val {
 //= 2fb7266c condition:slp.onStart
 /// `d[0]`: time; `d[1]`: startTime.
 pub fn slp_start(b: &mut Battle, a: &Args) -> Val {
+    slp_for(b, a, |b| b.prng.range(2, 5) as i16)
+}
+//= 27b00695 condition:slp.onStart
+pub fn slp_start_champions(b: &mut Battle, a: &Args) -> Val {
+    slp_for(b, a, |b| [2, 3, 3][b.prng.random(3) as usize])
+}
+fn slp_for(b: &mut Battle, a: &Args, turns: fn(&mut Battle) -> i16) -> Val {
     let from = if b.log.is_none() {
         String::new()
     } else if b.et(a.fx.e) == Et::Ability {
@@ -282,7 +289,7 @@ pub fn slp_start(b: &mut Battle, a: &Args) -> Val {
         String::new()
     };
     add!(b, "|-status|{}|slp{from}", b.nm(a.target));
-    let n = b.prng.range(2, 5) as i16;
+    let n = turns(b);
     b.stm().d = [n, n, 0, 0];
     if b.remove_volatile(a.target, cn::NIGHTMARE) {
         add!(b, "|-end|{}|Nightmare|[silent]", b.nm(a.target));
@@ -382,4 +389,35 @@ pub fn tox_switch_out_g2(b: &mut Battle, a: &Args) -> Val {
     b.pm(a.target).status = cn::PSN;
     b.touch();
     Val::U
+}
+//= db8f7388 condition:par.onBeforeMove
+pub fn par_before_move_champions(b: &mut Battle, a: &Args) -> Val {
+    if !b.random_chance(1.0, 8) {
+        return Val::U;
+    }
+    add!(b, "|cant|{}|par", b.nm(a.target));
+    Val::F
+}
+//= c758e33a condition:frz.onStart
+/// `d[0]`: time.
+pub fn frz_start_champions(b: &mut Battle, a: &Args) -> Val {
+    let s = b.state;
+    frz_start(b, a);
+    b.lookup_mut(s).d = [3, 3, 0, 0];
+    Val::U
+}
+//= 58de7fa4 condition:frz.onBeforeMove
+pub fn frz_before_move_champions(b: &mut Battle, a: &Args) -> Val {
+    let k = *b.m(a.fx.m);
+    if k.flag(mf::DEFROST) && !(k.id == mv::BURNUP && !b.has_type(a.target, ty::FIRE)) {
+        return Val::U;
+    }
+    let t = &mut b.pm(a.target).status_state.d[0];
+    *t -= 1;
+    if *t <= 0 || b.random_chance(1.0, 4) {
+        b.cure_status(a.target, false);
+        return Val::U;
+    }
+    add!(b, "|cant|{}|frz", b.nm(a.target));
+    Val::F
 }

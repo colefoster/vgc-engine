@@ -106,6 +106,6 @@ fn turns_do_not_allocate() {
         }
     }
     println!("games and commits by generation: {played:?}");
-    assert_eq!(played.len(), 8, "generations played: {played:?}");
+    assert_eq!(played.len(), 9, "generations played: {played:?}");
     assert!(bad.is_empty(), "allocations in a turn (count, first game):\n{}", bad.iter().map(|(at, (n, key))| format!("{n} in {key}:\n    {at}\n")).collect::<String>());
 }

@@ -106,3 +106,13 @@ pub fn enigmaberry_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn eviolite_modify_defenses(b: &mut Battle, a: &Args) -> Val {
     if b.dex.species[b.p(a.target).base_species as usize].nfe { b.chain_modify(1.5, 1.0) } else { Val::U }
 }
+//= dd965fa6 item:ejectbutton.onAfterMoveSecondary
+/// The attacker's own `switchFlag` stays.
+pub fn ejectbutton_after_move_secondary_champions(b: &mut Battle, a: &Args) -> Val {
+    let was = if is_poke(a.source) { b.p(a.source).switch_flag } else { SW_NO };
+    let r = ejectbutton_after_move_secondary(b, a);
+    if is_poke(a.source) && a.source != a.target {
+        b.pm(a.source).switch_flag = was;
+    }
+    r
+}
