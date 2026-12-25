@@ -37,6 +37,11 @@ def test_python_blocks_run(page):
         exec(compile("\n" * (line - 1) + code, str(ROOT / page), "exec"), names)
 
 
+def test_website_has_the_same_install_command():
+    command = re.search(r"^pip install .*$", blocks("README.md", "sh")[0][1], re.M)[0]
+    assert command in (ROOT / "product-page/index.html").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("page", PAGES)
 def test_every_block_has_a_language_we_check(page):
     text = (ROOT / page).read_text(encoding="utf-8")
@@ -81,23 +86,28 @@ def test_benchmark_names_the_showdown_commit_the_engine_follows():
     assert pin in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
-def test_benchmark_plays_possible_turns():
-    """Its random picks also pass step_move's strict check."""
+def test_benchmark_plays_only_legal_pairs():
     import random
     import runpy
 
     compare = runpy.run_path(str(ROOT / "benchmarks/compare.py"))
-    for seed in range(30):
+    last_one = 0
+    for seed in range(60):
         choose = random.Random(seed).choice
         battle = vgc_engine.Battle.from_teams(compare["SUN"], compare["SAND"], format=compare["FORMAT"], seed=seed)
-        for _ in range(8):
-            for side in (0, 1):
-                picks = compare["pick"](battle, side, choose)
-                targets = [c[2] for c in picks if c[0] == "switch"]
-                assert len(targets) == len(set(targets))
-            if battle.step_move(compare["pick"](battle, 0, choose), compare["pick"](battle, 1, choose)) != "continue":
-                break
-            assert all(len({battle.active_species(s, 0), battle.active_species(s, 1)}) == 2 for s in (0, 1))
+        result = "continue"
+        while result == "continue":
+            picks = [compare["pick"](battle, side, choose) for side in (0, 1)]
+            for side, pair in enumerate(picks):
+                # A third or fourth entry is who comes in after a U-turn. The engine picks that here.
+                legal = [joint[:2] for joint in vgc_engine.joint_actions(battle, f"p{side + 1}")]
+                if legal:
+                    assert pair in legal
+                else:  # both fainted, one left
+                    last_one += 1
+                    assert [c[0] for c in pair] == ["switch", "pass"]
+            result = battle.step_move(*picks)
+    assert last_one
 
 
 def test_example_teams_are_legal():

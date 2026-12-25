@@ -80,7 +80,7 @@ joint = vgc_engine.joint_actions(battle, "p1")    # both slots together: a list 
 battle.step_move(joint[0], [("move", 0, 0, -1, -1), ("move", 1, 0, 0, 1)])
 ```
 
-- `joint_actions` leaves out pairs that can't go together, such as two switches to one Pokémon. For a U-turn it lists one action for each Pokémon that could come in.
+- `joint_actions` leaves out pairs that can't go together, such as two switches to one Pokémon. For a U-turn it lists one action for each Pokémon that could come in. Without `decision_phases` the list is empty when both active Pokémon have fainted and one is left: send a switch and a `pass`.
 - `step_move` raises `ValueError`, and changes nothing, for a list that makes no sense, such as two actions for one slot. It doesn't check that the actions are legal, alone or together. `strict=True` does.
 - `battle.ally_targets = True` also offers your own partner as a target of ordinary moves.
 

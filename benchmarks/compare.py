@@ -120,12 +120,17 @@ def time_replays(games):
 
 
 def pick(battle, side, choose):
-    """A random action for each slot. The second slot can't switch to the Pokémon the first one calls in."""
-    first = choose(battle.legal_choices(side, 0))
-    second = battle.legal_choices(side, 1)
-    if first[0] == "switch":
-        second = [c for c in second if c[0] != "switch" or c[2] != first[2]]
-    return [first, choose(second or [("pass", 1, 0, -1, -1)])]
+    """A random legal pair of actions: both slots can't call in the same Pokémon."""
+    firsts, seconds = battle.legal_choices(side, 0), battle.legal_choices(side, 1)
+    first, second = choose(firsts), choose(seconds)
+    if first[0] == second[0] == "switch" and first[2] == second[2]:
+        others = [c for c in seconds if c[0] != "switch" or c[2] != first[2]]
+        if others:
+            return [first, choose(others)]
+        others = [c for c in firsts if c[0] != "switch" or c[2] != first[2]]
+        # With neither, both have fainted and one Pokémon is left.
+        return [choose(others), second] if others else [first, ("pass", 1, 0, -1, -1)]
+    return [first, second]
 
 
 def time_own_api(seeds):
