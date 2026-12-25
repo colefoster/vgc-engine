@@ -115,12 +115,10 @@ pub fn pickup_residual(b: &mut Battle, a: &Args) -> Val {
     b.set_item(p, i, NONE, Fx::NONE);
     Val::U
 }
+/// (Tera Blast too, but only for a user that Terastallized.)
 /// The moves an ability leaves their type: Z-Moves with power, and those in `keep` unless they are Max Moves.
 pub fn keeps_type(b: &mut Battle, a: &Args, keep: &[u16]) -> bool {
     let k = *b.m(a.fx.m);
-    if k.id == mv::TERABLAST {
-        b.stop("not ported: engine.Terastallize, Tera Blast");
-    }
     let max = b.active_move != NOMV && b.m(b.active_move).is(mp::IS_MAX);
     (keep.contains(&k.id) && !max) || (k.is(mp::IS_Z) && k.cat != Cat::Status)
 }
@@ -298,4 +296,59 @@ pub fn punkrock_modify_damage(b: &mut Battle, a: &Args) -> Val {
 const POISONED: [u16; 2] = [cn::PSN, cn::TOX];
 fn poisons(a: &Args) -> bool {
     a.relay == Val::E(Eff::cn(cn::PSN)) || a.relay == Val::E(Eff::cn(cn::TOX))
+}
+//= 2d37cf33 ability:piercingdrill.onHitProtect +1
+/// `onHitProtect(source, target, move)`: `a.target` attacks `a.source`.
+pub fn piercingdrill_hit_protect(b: &mut Battle, a: &Args) -> Val {
+    if !b.m(a.fx.m).flag(mf::CONTACT) {
+        return Val::U;
+    }
+    let (at, by) = (b.slot_ix(a.source) as usize, b.effect.e.id());
+    let h = &mut b.mm(a.fx.m).hits[at];
+    h.bypass_protect = true;
+    h.bypass_by = by;
+    Val::F
+}
+//= 0873ce0b ability:poisonpuppeteer.onAnyAfterSetStatus
+pub fn poisonpuppeteer_after_set_status(b: &mut Battle, a: &Args) -> Val {
+    let p = a.source;
+    if is_poke(p) && b.p(p).base_species == sp::PECHARUNT && p == b.st().target && p != a.target && b.et(a.fx.e) == Et::Move && poisons(a) {
+        b.add_volatile(a.target, cn::CONFUSION, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 7584a1ba ability:protosynthesis.onWeatherChange
+pub fn protosynthesis_weather_change(b: &mut Battle, a: &Args) -> Val {
+    if b.effective_weather() == cn::SUNNYDAY {
+        b.add_volatile(a.target, cn::PROTOSYNTHESIS, NONE, Fx::NONE);
+    } else if b.vol(a.target, cn::PROTOSYNTHESIS).is_none_or(|s| s.d[1] == 0) {
+        b.remove_volatile(a.target, cn::PROTOSYNTHESIS);
+    }
+    Val::U
+}
+//= 8915919a ability:protosynthesis.onEnd
+pub fn protosynthesis_end(b: &mut Battle, a: &Args) -> Val {
+    b.delete_vol(a.target, cn::PROTOSYNTHESIS);
+    add!(b, "|-end|{}|Protosynthesis|[silent]", b.nm(a.target));
+    Val::U
+}
+//= 981968c0 ability:purifyingsalt.onSetStatus
+pub fn purifyingsalt_set_status(b: &mut Battle, a: &Args) -> Val {
+    if gives_status(b, a) {
+        add!(b, "|-immune|{}|[from] ability: Purifying Salt", b.nm(a.target));
+    }
+    Val::F
+}
+//= 0466f8bd ability:purifyingsalt.onTryAddVolatile
+pub fn purifyingsalt_try_add_volatile(b: &mut Battle, a: &Args) -> Val {
+    if a.relay != Val::E(Eff::cn(cn::YAWN)) {
+        return Val::U;
+    }
+    add!(b, "|-immune|{}|[from] ability: Purifying Salt", b.nm(a.target));
+    Val::Null
+}
+//= 6ad86feb ability:purifyingsalt.onSourceModifyAtk
+//= f58d62a9 ability:purifyingsalt.onSourceModifySpA
+pub fn purifyingsalt_modify(b: &mut Battle, a: &Args) -> Val {
+    of_type(b, a, ty::GHOST, 0.5, 1.0)
 }

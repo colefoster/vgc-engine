@@ -51,3 +51,10 @@ pub fn uproar_any_set_status(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-fail|{}|slp|[from] Uproar{tail}", b.nm(a.target));
     Val::Null
 }
+//= e1bc6d9c move:upperhand.onTry
+/// `onTry(source, target)`: `a.source` is the target.
+pub fn upperhand_try(b: &mut Battle, a: &Args) -> Val {
+    let Some(i) = b.will_move(a.source) else { return Val::F };
+    let q = b.queue[i];
+    if q.prio <= 0 || b.md(q.mv).cat == Cat::Status { Val::F } else { Val::U }
+}

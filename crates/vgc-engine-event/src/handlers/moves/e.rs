@@ -249,3 +249,33 @@ pub fn expandingforce_modify_move(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= d61b7b9b move:electroshot.onTryMove
+pub fn electroshot_try_move(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    let id = b.m(a.fx.m).id;
+    if b.end_charge(p, id) {
+        return Val::U;
+    }
+    add!(b, "|-prepare|{}|{}", b.nm(p), b.name(a.fx.e));
+    b.boost(Boosts::of(&[(SPA, 1)]), p, p, a.fx, false, false);
+    if matches!(b.weather_of(p), cn::RAINDANCE | cn::PRIMORDIALSEA) {
+        b.attr_last_move("[still]");
+        if b.log.is_some() {
+            let line = format!("|-anim|{}|{}|{}", b.nm(p), b.name(a.fx.e), b.nm(a.source));
+            b.add_move(line);
+        }
+        return Val::U;
+    }
+    charge(b, a)
+}
+//= 56c14ac7 condition:encore.onStart
+/// The move the target has queued is changed at once.
+pub fn encore_start_champions(b: &mut Battle, a: &Args) -> Val {
+    let queued = b.will_move(a.target).map(|i| b.queue[i].mv);
+    let r = encore_start(b, a);
+    let id = b.st().mv;
+    if r == Val::U && queued.is_some_and(|m| m != id) && !b.has_item(a.target, it::MENTALHERB) {
+        b.change_action(a.target, Action { mv: id, ..Action::new(Ch::Move, a.target) });
+    }
+    r
+}

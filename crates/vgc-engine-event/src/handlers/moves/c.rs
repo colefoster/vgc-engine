@@ -541,3 +541,74 @@ pub fn charge_after_move_g8(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= c5712049 move:collisioncourse.onBasePower
+//= 83104ed9 move:electrodrift.onBasePower
+pub fn collisioncourse_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.run_effectiveness(a.source, a.fx.m) > 0 { b.chain_modify(5461.0, 4096.0) } else { Val::U }
+}
+//= fa9b6823 move:curse.onModifyMove
+/// `onModifyMove(move, source, target)`: `a.target` is the user.
+pub fn curse_modify_move_champions(b: &mut Battle, a: &Args) -> Val {
+    if !b.has_type(a.target, ty::GHOST) {
+        b.mm(a.fx.m).tg = crate::dex::Tg::Self_;
+    } else if a.source == NONE || (a.source != a.target && b.is_ally(a.target, a.source)) {
+        b.mm(a.fx.m).tg = crate::dex::Tg::RandomNormal;
+    }
+    Val::U
+}
+//= 55ea799e move:curse.onTryHit
+pub fn curse_try_hit_champions(b: &mut Battle, a: &Args) -> Val {
+    if b.has_type(a.source, ty::GHOST) && b.has_vol(a.target, cn::CURSE) { Val::F } else { Val::U }
+}
+//= 90a9b0ce move:curse.onHit
+pub fn curse_hit_champions(b: &mut Battle, a: &Args) -> Val {
+    let (mut t, p) = (a.target, a.source);
+    if !b.has_type(p, ty::GHOST) {
+        return Val::b(b.boost(Boosts::of(&[(SPE, -1), (ATK, 1), (DEF, 1)]), p, p, Fx::NONE, false, false).truthy());
+    }
+    b.direct_damage(b.p(p).maxhp as f64 / 2.0, p, p, Fx::NONE);
+    if b.is_ally(p, t) {
+        t = b.random_target(p, b.md(mv::CURSE).tg);
+        if t == NONE {
+            return Val::F;
+        }
+    }
+    b.delete_vol(t, cn::CURSE);
+    b.add_volatile(t, cn::CURSE, NONE, Fx::NONE);
+    Val::U
+}
+/// `for (const side of source.side.foeSidesWithConditions()) side.addSideCondition(id)`.
+pub fn leaves_hazard(b: &mut Battle, a: &Args, id: u16, alive: bool) -> Val {
+    if !b.m(a.fx.m).sheer_force && (!alive || b.p(a.source).hp > 0) {
+        b.add_side_condition(b.p(a.source).side ^ 1, id, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 96be5523 move:ceaselessedge.onAfterHit
+pub fn ceaselessedge_after_hit(b: &mut Battle, a: &Args) -> Val {
+    leaves_hazard(b, a, cn::SPIKES, false)
+}
+//= 644da589 move:ceaselessedge.onAfterSubDamage
+pub fn ceaselessedge_after_sub_damage(b: &mut Battle, a: &Args) -> Val {
+    leaves_hazard(b, a, cn::SPIKES, true)
+}
+//= 91a116b3 move:chillyreception.priorityChargeCallback
+pub fn chillyreception_charge(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::CHILLYRECEPTION, NONE, Fx::NONE);
+    Val::U
+}
+//= fd883424 condition:chillyreception.onBeforeMove
+pub fn chillyreception_before_move(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).id == mv::CHILLYRECEPTION {
+        add!(b, "|-prepare|{}|Chilly Reception|[premajor]", b.nm(a.target));
+    }
+    Val::U
+}
+//= f5f8e16f condition:charge.onMoveAborted
+//= f353ce14 condition:charge.onAfterMove
+pub fn charge_after_move(b: &mut Battle, a: &Args) -> Val {
+    if b.mt(a) == ty::ELECTRIC && b.m(a.fx.m).id != mv::CHARGE {
+        b.remove_volatile(a.target, cn::CHARGE);
+    }
+    Val::U
+}

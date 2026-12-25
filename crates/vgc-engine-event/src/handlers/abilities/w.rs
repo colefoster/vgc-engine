@@ -93,3 +93,56 @@ pub fn wonderguard_try_hit_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn wonderskin_modify_accuracy(b: &mut Battle, a: &Args) -> Val {
     if b.mc(a) == Cat::Status && matches!(a.relay, Val::N(_)) { Val::N(50.0) } else { Val::U }
 }
+//= d4899e1b ability:wellbakedbody.onTryHit
+pub fn wellbakedbody_try_hit(b: &mut Battle, a: &Args) -> Val {
+    if a.target == a.source || b.mt(a) != ty::FIRE {
+        return Val::U;
+    }
+    if !b.boost(Boosts::of(&[(DEF, 2)]), NONE, NONE, Fx::NONE, false, false).truthy() {
+        add!(b, "|-immune|{}|[from] ability: Well-Baked Body", b.nm(a.target));
+    }
+    Val::Null
+}
+//= df0d7bc9 ability:windpower.onDamagingHit
+pub fn windpower_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::WIND) {
+        b.add_volatile(a.target, cn::CHARGE, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= 993185a4 ability:windpower.onSideConditionStart
+pub fn windpower_side_condition_start(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.e == Eff::cn(cn::TAILWIND) {
+        let p = b.st().target;
+        b.add_volatile(p, cn::CHARGE, NONE, Fx::NONE);
+    }
+    Val::U
+}
+fn rides(b: &mut Battle, p: P) -> bool {
+    b.boost(Boosts::of(&[(ATK, 1)]), p, p, Fx::NONE, false, false).truthy()
+}
+//= 7225c403 ability:windrider.onStart
+pub fn windrider_start(b: &mut Battle, a: &Args) -> Val {
+    if b.sides[b.p(a.target).side as usize].conds.get(cn::TAILWIND).is_some() {
+        rides(b, a.target);
+    }
+    Val::U
+}
+//= 67665316 ability:windrider.onTryHit
+pub fn windrider_try_hit(b: &mut Battle, a: &Args) -> Val {
+    if a.target == a.source || !b.m(a.fx.m).flag(mf::WIND) {
+        return Val::U;
+    }
+    if !rides(b, a.target) {
+        add!(b, "|-immune|{}|[from] ability: Wind Rider", b.nm(a.target));
+    }
+    Val::Null
+}
+//= fe7d1619 ability:windrider.onSideConditionStart
+pub fn windrider_side_condition_start(b: &mut Battle, a: &Args) -> Val {
+    if a.fx.e == Eff::cn(cn::TAILWIND) {
+        let p = b.st().target;
+        rides(b, p);
+    }
+    Val::U
+}

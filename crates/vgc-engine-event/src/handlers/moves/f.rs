@@ -533,3 +533,30 @@ pub fn futuresight_try(b: &mut Battle, a: &Args) -> Val {
 pub fn futuresight_try_g5(b: &mut Battle, a: &Args) -> Val {
     if futuresight(b, a, 3) { Val::Null } else { Val::F }
 }
+//= c28a3a05 move:fakeout.onDisableMove
+//= 482315a2 move:firstimpression.onDisableMove
+pub fn fakeout_disable_move(b: &mut Battle, a: &Args) -> Val {
+    if b.p(a.target).active_move_actions != 0 {
+        b.disable_move(a.target, b.effect.e.id(), false, Fx::NONE);
+    }
+    Val::U
+}
+//= 8a2d58e6 move:filletaway.onTry
+pub fn filletaway_try(b: &mut Battle, a: &Args) -> Val {
+    let k = b.p(a.target);
+    if k.hp as f64 <= k.maxhp as f64 / 2.0 || k.maxhp == 1 { Val::F } else { Val::U }
+}
+//= 0a01f920 move:filletaway.onHit
+pub fn filletaway_hit(b: &mut Battle, a: &Args) -> Val {
+    b.direct_damage(b.p(a.target).maxhp as f64 / 2.0, NONE, NONE, Fx::NONE);
+    Val::U
+}
+//= cb175902 move:ficklebeam.onBasePower
+pub fn ficklebeam_base_power(b: &mut Battle, a: &Args) -> Val {
+    if !b.random_chance(3.0, 10) {
+        return Val::U;
+    }
+    b.attr_last_move("[anim] Fickle Beam All Out");
+    add!(b, "|-activate|{}|move: Fickle Beam", b.nm(a.target));
+    b.chain_modify(2.0, 1.0)
+}

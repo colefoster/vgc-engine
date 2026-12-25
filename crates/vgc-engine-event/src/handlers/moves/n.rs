@@ -87,3 +87,8 @@ pub fn noretreat_start(b: &mut Battle, a: &Args) -> Val {
     add!(b, "|-start|{}|move: No Retreat", b.nm(a.target));
     Val::U
 }
+//= 95d86887 condition:noretreat.onStart
+pub fn noretreat_start_champions(b: &mut Battle, a: &Args) -> Val {
+    noretreat_start(b, a);
+    Val::U
+}

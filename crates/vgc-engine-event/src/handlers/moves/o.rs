@@ -57,3 +57,11 @@ pub fn octolock_trap(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+//= 0c567e12 move:orderup.onAfterMoveSecondarySelf
+/// With a Tatsugiri inside: doubles only.
+pub fn orderup_after_move_secondary_self(b: &mut Battle, a: &Args) -> Val {
+    if b.has_vol(a.target, cn::COMMANDED) {
+        b.stop("not ported: move:orderup.onAfterMoveSecondarySelf (doubles)");
+    }
+    Val::U
+}

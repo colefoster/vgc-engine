@@ -5,7 +5,7 @@ use crate::ids::sp;
 
 //= ea5bc914 item:quickclaw.onFractionalPriority
 pub fn quickclaw_fractional_priority(b: &mut Battle, a: &Args) -> Val {
-    if b.mc(a) == Cat::Status && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
+    if super::super::abilities::p::is_status(b, a) && b.has_ability(a.target, ab::MYCELIUMMIGHT) {
         return Val::U;
     }
     if a.relay.n0() <= 0.0 && b.random_chance(1.0, 5) {

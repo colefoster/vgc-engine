@@ -2,7 +2,8 @@
 
 use crate::add;
 use crate::battle::{Battle, Mons};
-use crate::dex::{Et, Tg, mp, pre};
+use crate::dex::{Cat, Et, Tg, mp, pre};
+use crate::gens::champions::Spread;
 use crate::ids::{ab, af, cn, ev, it, mf, mv, sp};
 use crate::state::*;
 use crate::val::*;
@@ -276,8 +277,19 @@ impl Battle {
     pub fn slot_pp(&self, p: P, i: usize, id: u16) -> u8 {
         self.pp_with(id, self.slot_ups(p, i))
     }
+    /// How the format makes stats out of a set.
+    pub fn spread(&self) -> Spread {
+        match (self.dex.champions, self.format.level_clause) {
+            (false, _) => Spread::Evs,
+            (_, false) => Spread::Points,
+            _ => Spread::PointsByLevel,
+        }
+    }
     /// `calculatePP(move, ppUps)`.
     fn pp_with(&self, id: u16, ups: u8) -> u8 {
+        if self.dex.champions {
+            return self.champions_pp(id);
+        }
         let d = self.md(id);
         if d.is(mp::NO_PP_BOOSTS) {
             return d.pp;
@@ -321,7 +333,8 @@ impl Battle {
                 return Val::F;
             }
         }
-        if self.has_ability(p, ab::LEVITATE) && !self.suppressing_ability(p) {
+        let lifts = self.has_ability(p, ab::LEVITATE) || (self.gen_ == 9 && self.has_ability(p, ab::EELEVATE));
+        if lifts && !self.suppressing_ability(p) {
             return Val::Null;
         }
         if self.has_vol(p, cn::MAGNETRISE) || self.has_vol(p, cn::TELEKINESIS) {
@@ -354,13 +367,37 @@ impl Battle {
             return true;
         }
         if message {
-            let why = if ok == Val::Null && self.has_ability(p, ab::LEVITATE) { "|[from] ability: Levitate" } else { "" };
+            let why = match ok {
+                Val::Null if self.has_ability(p, ab::LEVITATE) => "|[from] ability: Levitate",
+                Val::Null if self.has_ability(p, ab::EELEVATE) => "|[from] ability: Eelevate",
+                _ => "",
+            };
             add!(self, "|-immune|{}{why}", self.nm(p));
         }
         false
     }
     /// `runEffectiveness(move)`.
     pub fn run_effectiveness(&mut self, p: P, m: u8) -> i32 {
+        let total = self.type_effectiveness(p, m);
+        // Tera Shell. `ability_state.d[0]`: `resisted`.
+        if self.p(p).species != sp::TERAPAGOSTERASTAL || !self.has_ability(p, ab::TERASHELL) || self.suppressing_ability(p) {
+            return total;
+        }
+        let k = *self.m(m);
+        if k.hit == 1 {
+            self.pm(p).ability_state.d[0] = 0;
+        }
+        if self.p(p).ability_state.d[0] != 0 {
+            return -1;
+        }
+        if k.cat == Cat::Status || k.id == mv::STRUGGLE || !self.run_immunity(p, m, false) || total < 0 || self.p(p).hp < self.p(p).maxhp {
+            return total;
+        }
+        add!(self, "|-activate|{}|ability: Tera Shell", self.nm(p));
+        self.pm(p).ability_state.d[0] = 1;
+        -1
+    }
+    fn type_effectiveness(&mut self, p: P, m: u8) -> i32 {
         let mut total = 0.0;
         let id = self.m(m).id;
         for &t in self.types(p).list() {
@@ -900,6 +937,7 @@ impl Battle {
             }
         }
         self.drop_vols(p);
+        let champions = self.dex.champions;
         let k = self.pm(p);
         k.boosts = [0; 7];
         k.own_slots = None;
@@ -919,6 +957,9 @@ impl Battle {
         k.move_this_turn_result = Tri::U;
         k.last_damage = 0;
         k.n_attacked = 0;
+        if champions {
+            k.times_attacked = 0;
+        }
         k.hurt_this_turn = -1;
         k.newly_switched = true;
         k.being_called_back = false;
@@ -936,6 +977,7 @@ impl Battle {
             _ => return,
         };
         let d = &self.dex.species[species as usize];
+        let how = self.spread();
         let k = self.pm(p);
         k.species = species;
         k.types = d.types;
@@ -943,7 +985,7 @@ impl Battle {
         k.known_type = true;
         k.apparent = d.types;
         k.weighthg = d.weighthg;
-        let s = stats(&d.base, k);
+        let s = stats(&d.base, k, how);
         if k.maxhp == 0 {
             let hp = if d.max_hp != 0 { d.max_hp } else { s[0] };
             k.base_maxhp = hp;
@@ -1277,18 +1319,16 @@ pub fn arceus(plate: u8) -> u16 {
     F[plate as usize]
 }
 /// `statModify(baseStats, set, 'hp')`.
-pub fn max_hp(d: &crate::dex::SpeciesData, k: &Pokemon) -> u16 {
-    stats(&d.base, k)[0]
+pub fn max_hp(d: &crate::dex::SpeciesData, k: &Pokemon, how: Spread) -> u16 {
+    stats(&d.base, k, how)[0]
 }
 /// `spreadModify`: HP, then the five stats.
-fn stats(base: &[u8; 6], k: &Pokemon) -> [u16; 6] {
-    let lv = k.level as u32;
+fn stats(base: &[u8; 6], k: &Pokemon, how: Spread) -> [u16; 6] {
     std::array::from_fn(|i| {
-        let x = 2 * base[i] as u32 + k.ivs[i] as u32 + k.evs[i] as u32 / 4;
+        let s = how.raw(i, base[i], k.ivs[i], k.evs[i], k.level);
         if i == 0 {
-            return ((x + 100) * lv / 100 + 10) as u16;
+            return s as u16;
         }
-        let s = x * lv / 100 + 5;
         // Natures by index: plus = n / 5, minus = n % 5, in the order atk, def, spe, spa, spd.
         const ORDER: [usize; 5] = [1, 2, 5, 3, 4];
         let (plus, minus) = (ORDER[k.nature as usize / 5], ORDER[k.nature as usize % 5]);

@@ -87,3 +87,9 @@ pub fn figyberry_eat_g7(b: &mut Battle, a: &Args) -> Val {
 pub fn figyberry_eat_g6(b: &mut Battle, a: &Args) -> Val {
     flavor_berry(b, a, 8.0, ATK)
 }
+//= 1e841972 item:floettite.onTakeItem +3
+pub fn floettite_take_item(b: &mut Battle, a: &Args) -> Val {
+    let (i, s) = (a.relay, b.p(a.target).base_species);
+    let Val::E(i) = i else { return Val::T };
+    Val::b(!b.dex.items[i.id() as usize].mega.iter().any(|x| x.0 == s || x.1 == s))
+}

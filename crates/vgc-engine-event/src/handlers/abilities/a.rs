@@ -48,7 +48,7 @@ pub fn airlock_start_g4(b: &mut Battle, a: &Args) -> Val {
 pub fn adaptability_modify_stab(b: &mut Battle, a: &Args) -> Val {
     if b.m(a.fx.m).is(mp::FORCE_STAB) || b.has_type(a.target, b.mt(a)) { Val::N(if a.relay == Val::N(2.0) { 2.25 } else { 2.0 }) } else { Val::U }
 }
-/// Aerilate and its kin. Tera Blast, which the source also names, is not in these generations.
+/// Aerilate and its kin. Tera Blast, which the source also names, keeps its type only for a user that Terastallized.
 pub fn normal_becomes(b: &mut Battle, a: &Args, t: u8) -> Val {
     const KEEP: [u16; 7] =
         [mv::JUDGMENT, mv::MULTIATTACK, mv::NATURALGIFT, mv::REVELATIONDANCE, mv::TECHNOBLAST, mv::TERRAINPULSE, mv::WEATHERBALL];
@@ -198,4 +198,39 @@ pub fn aurabreak_try_primary_hit(b: &mut Battle, a: &Args) -> Val {
 pub fn start_after_entry_hazard(b: &mut Battle, a: &Args) -> Val {
     b.callback(b.effect.e, ev::START, a.target, NONE, Fx::NONE);
     Val::U
+}
+//= 9ffb6337 ability:angershell.onDamage
+//= 2409bd43 ability:berserk.onDamage
+/// `d[0]`: `checkedAngerShell` / `checkedBerserk`, 0 unset, 1 false, 2 true.
+pub fn angershell_damage(b: &mut Battle, a: &Args) -> Val {
+    let one_hit = b.is_move(a.fx) && if a.fx.m == NOMV { b.md(a.fx.e.id()).multihit } else { b.m(a.fx.m).multihit } == Multihit::None;
+    b.stm().d[0] = if one_hit { 1 } else { 2 };
+    Val::U
+}
+//= f2db6d66 ability:angershell.onTryEatItem
+pub fn angershell_try_eat_item(b: &mut Battle, a: &Args) -> Val {
+    super::b::berserk_try_eat_item(b, a)
+}
+//= 8e89273e ability:angershell.onAfterMoveSecondary
+pub fn angershell_after_move_secondary(b: &mut Battle, a: &Args) -> Val {
+    b.stm().d[0] = 2;
+    let (t, k) = (a.target, *b.m(a.fx.m));
+    if !is_poke(a.source) || a.source == t || b.p(t).hp == 0 || k.total_damage == 0 {
+        return Val::U;
+    }
+    let Some(last) = b.last_attacked_by(t) else { return Val::U };
+    let damage = if k.multihit != Multihit::None { k.total_damage } else { last.damage.max(0) as i32 };
+    let (hp, half) = (b.p(t).hp as f64, b.p(t).maxhp as f64 / 2.0);
+    if hp <= half && hp + damage as f64 > half {
+        b.boost(Boosts::of(&[(ATK, 1), (SPA, 1), (SPE, 1), (DEF, -1), (SPD, -1)]), t, t, Fx::NONE, false, false);
+    }
+    Val::U
+}
+//= e39a080f ability:auraguard.onSourceModifyDamage
+pub fn auraguard_modify_damage(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::CONTACT) { b.chain_modify(0.5, 1.0) } else { Val::U }
+}
+//= b50f24f6 ability:armortail.onFoeTryMove
+pub fn armortail_try_move(b: &mut Battle, a: &Args) -> Val {
+    super::d::dazzling_try_move(b, a)
 }

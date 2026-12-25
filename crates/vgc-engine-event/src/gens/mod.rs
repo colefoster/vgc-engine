@@ -2,6 +2,7 @@
 //! as Showdown's mods inherit. A generation replaces a function by naming its own in its table; nothing outside `gens/`
 //! changes. Every function that `scripts.ts` of gens 1-4 replaces has a place here.
 
+pub mod champions;
 pub mod gen1;
 pub mod gen2;
 pub mod gen3;

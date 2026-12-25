@@ -164,3 +164,31 @@ pub fn memory_take(b: &mut Battle, a: &Args) -> Val {
 pub fn drive_take(b: &mut Battle, a: &Args) -> Val {
     bound_to(b, a, 649)
 }
+//= 4f2ea661 item:boosterenergy.onStart
+pub fn boosterenergy_start(b: &mut Battle, a: &Args) -> Val {
+    b.stm().started = true;
+    boosterenergy_update(b, a)
+}
+//= c28b7778 item:boosterenergy.onUpdate
+pub fn boosterenergy_update(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if !b.st().started || b.p(p).transformed {
+        return Val::U;
+    }
+    if b.has_ability(p, ab::PROTOSYNTHESIS) && b.effective_weather() != cn::SUNNYDAY && b.use_item(p, NONE, Fx::NONE) {
+        b.add_volatile(p, cn::PROTOSYNTHESIS, NONE, Fx::NONE);
+    }
+    if b.has_ability(p, ab::QUARKDRIVE) && !b.is_terrain(cn::ELECTRICTERRAIN) && b.use_item(p, NONE, Fx::NONE) {
+        b.add_volatile(p, cn::QUARKDRIVE, NONE, Fx::NONE);
+    }
+    Val::U
+}
+//= c4aae928 item:boosterenergy.onTakeItem
+/// `baseSpecies.tags.includes('Paradox')` (data/pokedex.ts).
+pub fn boosterenergy_take_item(b: &mut Battle, a: &Args) -> Val {
+    const PARADOX: [u16; 16] = [
+        sp::GREATTUSK, sp::SCREAMTAIL, sp::BRUTEBONNET, sp::FLUTTERMANE, sp::SLITHERWING, sp::SANDYSHOCKS, sp::IRONTREADS, sp::IRONBUNDLE,
+        sp::IRONHANDS, sp::IRONJUGULIS, sp::IRONMOTH, sp::IRONTHORNS, sp::ROARINGMOON, sp::IRONVALIANT, sp::WALKINGWAKE, sp::IRONLEAVES,
+    ];
+    Val::b(!is_poke(a.target) || !PARADOX.contains(&b.p(a.target).base_species))
+}

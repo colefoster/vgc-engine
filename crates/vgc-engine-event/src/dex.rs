@@ -422,13 +422,18 @@ pub struct FormatData {
     /// Dynamax Clause and Mega Rayquaza Clause.
     pub no_dynamax: bool,
     pub no_mega_rayquaza: bool,
+    /// Level Clause Mod (Champions): stats depend on the level.
+    pub level_clause: bool,
     /// `-ability:x` in the rule table.
     pub banned_abilities: Vec<u16>,
 }
 
 pub struct Dex {
     pub scripts: &'static crate::gens::Scripts,
+    /// `dex.gen`: 9 for Champions too.
     pub gen_: u8,
+    /// `currentMod === 'champions'`.
+    pub champions: bool,
     pub moves: Vec<MoveData>,
     pub abilities: Vec<EffData>,
     pub items: Vec<ItemData>,
@@ -450,6 +455,9 @@ pub struct Dex {
 }
 
 /// Gen 9 whole, then each older generation as changes to the next newer one.
+/// The Champions mod (`data/mods/champions`), a delta on gen 9.
+pub const CHAMPIONS: u8 = 10;
+
 const FILES: [&str; 9] = [
     include_str!("../data/gen9.json"),
     include_str!("../data/gen8.json"),
@@ -494,17 +502,26 @@ fn apply(base: &mut Value, delta: Value) {
 }
 
 impl Dex {
-    /// Generation `g`'s data (1 to 9).
+    /// Generation `g`'s data (1 to 9), or [`CHAMPIONS`].
     pub fn get(g: u8) -> Option<&'static Dex> {
-        static D: [OnceLock<Dex>; 10] = [const { OnceLock::new() }; 10];
-        if !(1..=9).contains(&g) {
+        static D: [OnceLock<Dex>; 11] = [const { OnceLock::new() }; 11];
+        if !(1..=CHAMPIONS).contains(&g) {
             return None;
         }
         Some(D[g as usize].get_or_init(|| {
             let parse = |s: &str| serde_json::from_str::<Value>(s).expect("generated data");
             let mut v = parse(FILES[0]);
-            FILES[1..=9 - g as usize].iter().for_each(|s| apply(&mut v, parse(s)));
-            build(&v)
+            if g == CHAMPIONS {
+                apply(&mut v, parse(include_str!("../data/champions.json")));
+            } else {
+                FILES[1..=9 - g as usize].iter().for_each(|s| apply(&mut v, parse(s)));
+            }
+            let mut d = build(&v);
+            if g == CHAMPIONS {
+                d.champions = true;
+                d.scripts = &crate::gens::champions::SCRIPTS;
+            }
+            d
         }))
     }
     /// The generation and format with this id. Custom rules after `@@@` are part of the id: the generator lists the
@@ -515,9 +532,13 @@ impl Dex {
         let d = Dex::get(g)?;
         d.formats.iter().find(|f| f.id == id).map(|f| (d, f))
     }
-    /// The generation of a format id, if this core plays it (1 to 8).
+    /// The data a format id is played with, if this core plays it: gens 1 to 8, and Champions National Dex. The
+    /// other Gen 9 formats belong to `vgc-engine-core`.
     pub fn gen_of(id: &str) -> Option<u8> {
         let id = vgc_engine_core::ps_teams::to_id(id);
+        if matches!(id.as_str(), "gen9championsnationaldex" | "gen9championsnatdexdraft") {
+            return Some(CHAMPIONS);
+        }
         id.strip_prefix("gen")?.bytes().next()?.checked_sub(b'0').filter(|g| (1..=8).contains(g))
     }
     #[inline(always)]
@@ -570,7 +591,9 @@ impl Loader {
     fn key(&self, cb: &str) -> u16 {
         if let Some(rest) = cb.strip_prefix("on") {
             for (p, name) in [(1, "Ally"), (2, "Foe"), (3, "Source"), (4, "Any"), (5, "Side"), (6, "Field")] {
-                if let Some(e) = rest.strip_prefix(name).filter(|e| e.starts_with(|c: char| c.is_ascii_uppercase())) {
+                // `SideConditionStart` is an event of its own.
+                let e = rest.strip_prefix(name).filter(|e| e.starts_with(|c: char| c.is_ascii_uppercase()) && rest != "SideConditionStart");
+                if let Some(e) = e {
                     return self.ev.get(e).unwrap_or_else(|| panic!("event {cb}")) << 3 | p;
                 }
             }
@@ -908,11 +931,12 @@ fn build(v: &Value) -> Dex {
         illusion_level: one(&f["illv"]),
         no_dynamax: one(&f["nodmax"]),
         no_mega_rayquaza: one(&f["nomray"]),
+        level_clause: one(&f["lvl"]),
         banned_abilities: f["noab"].as_array().into_iter().flatten().filter_map(|a| abil.get(a.as_str()?).copied()).collect(),
     });
     let formats = formats.collect();
     let called = |i: &u16| moves[*i as usize].flag(mf::METRONOME) && !moves[*i as usize].is(mp::NONSTANDARD);
     let mut metronome: Vec<u16> = (1..moves.len() as u16).filter(called).collect();
     metronome.sort_by_key(|&i| moves[i as usize].num);
-    Dex { scripts: crate::gens::scripts(gen_), gen_, metronome, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default(), named: EffData { et: Et::Condition, ..Default::default() } }
+    Dex { scripts: crate::gens::scripts(gen_), gen_, champions: false, metronome, moves, abilities, items, conds, species, rules, chart, immune, formats, missing: l.missing, empty: EffData::default(), named: EffData { et: Et::Condition, ..Default::default() } }
 }

@@ -225,11 +225,12 @@ pub fn shedskin_residual(b: &mut Battle, a: &Args) -> Val {
     }
     Val::U
 }
+/// `move.hasSheerForceBoost`: stronger with Sheer Force, and nothing is lost (gen 9).
+const BOOSTED: [u16; 2] = [mv::ELECTROSHOT, mv::ORDERUP];
 //= f0d50c2f ability:sheerforce.onModifyMove
-/// `hasSheerForceBoost` is on two moves of gen 9 only.
 pub fn sheerforce_modify_move(b: &mut Battle, a: &Args) -> Val {
     let k = b.mm(a.fx.m);
-    if k.secs.is_some() {
+    if k.secs.is_some() && !BOOSTED.contains(&k.id) {
         k.secs = None;
         k.self_ = None;
         if k.id == mv::CLANGOROUSSOULBLAZE {
@@ -241,7 +242,7 @@ pub fn sheerforce_modify_move(b: &mut Battle, a: &Args) -> Val {
 }
 //= 2562dd33 ability:sheerforce.onBasePower
 pub fn sheerforce_base_power(b: &mut Battle, a: &Args) -> Val {
-    if b.m(a.fx.m).sheer_force { b.chain_modify(5325.0, 4096.0) } else { Val::U }
+    if b.m(a.fx.m).sheer_force || BOOSTED.contains(&b.m(a.fx.m).id) { b.chain_modify(5325.0, 4096.0) } else { Val::U }
 }
 //= a12fa872 ability:shielddust.onModifySecondaries
 pub fn shielddust_modify_secondaries(b: &mut Battle, _: &Args) -> Val {
@@ -525,4 +526,84 @@ pub fn synchronize_after_set_status_g4(b: &mut Battle, a: &Args) -> Val {
         b.try_set_status(a.source, if id == cn::TOX { cn::PSN } else { id }, a.target, Fx::NONE);
     }
     Val::U
+}
+//= 355e876d ability:specialorder.onStart
+pub fn specialorder_start(b: &mut Battle, _: &Args) -> Val {
+    raise(b, SPA)
+}
+//= c00a7f02 ability:spicyspray.onDamagingHit
+pub fn spicyspray_damaging_hit(b: &mut Battle, a: &Args) -> Val {
+    b.try_set_status(a.source, cn::BRN, a.target, Fx::NONE);
+    Val::U
+}
+//= 8172e9e6 ability:stalwart.onModifyMove
+pub fn stalwart_modify_move(b: &mut Battle, a: &Args) -> Val {
+    super::p::propellertail_modify_move(b, a);
+    b.mm(a.fx.m).flags |= mf::BYPASSSUB;
+    Val::U
+}
+//= f78a41f9 ability:swordofruin.onStart
+pub fn swordofruin_start(b: &mut Battle, a: &Args) -> Val {
+    ruin_start(b, a)
+}
+//= 819b8cf0 ability:swordofruin.onAnyModifyDef
+pub fn swordofruin_modify_def(b: &mut Battle, a: &Args) -> Val {
+    ruin(b, a, 1, true)
+}
+//= 8641799d ability:seedsower.onDamagingHit
+pub fn seedsower_damaging_hit(b: &mut Battle, _: &Args) -> Val {
+    b.set_terrain(cn::GRASSYTERRAIN, NONE, Fx::NONE);
+    Val::U
+}
+//= 919eef3f ability:sharpness.onBasePower
+pub fn sharpness_base_power(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::SLICING) { b.chain_modify(1.5, 1.0) } else { Val::U }
+}
+//= a9b1b237 ability:snowwarning.onStart
+pub fn snowwarning_start(b: &mut Battle, _: &Args) -> Val {
+    b.set_weather(cn::SNOWSCAPE, NONE, Fx::NONE);
+    Val::U
+}
+//= 2d1e7c1d ability:supersweetsyrup.onStart
+pub fn supersweetsyrup_start(b: &mut Battle, a: &Args) -> Val {
+    let p = a.target;
+    if b.p(p).syrup_triggered {
+        return Val::U;
+    }
+    b.pm(p).syrup_triggered = true;
+    add!(b, "|-ability|{}|Supersweet Syrup", b.nm(p));
+    for t in b.foes(p, false) {
+        if b.has_vol(t, cn::SUBSTITUTE) {
+            add!(b, "|-immune|{}", b.nm(t));
+        } else {
+            b.boost(Boosts::of(&[(EVA, -1)]), t, p, Fx::NONE, true, false);
+        }
+    }
+    Val::U
+}
+//= 735b563d ability:supremeoverlord.onStart
+/// `d[0]`: `fallen`.
+pub fn supremeoverlord_start(b: &mut Battle, a: &Args) -> Val {
+    let n = b.sides[b.p(a.target).side as usize].total_fainted.min(5);
+    if n > 0 {
+        add!(b, "|-activate|{}|ability: Supreme Overlord", b.nm(a.target));
+        add!(b, "|-start|{}|fallen{n}|[silent]", b.nm(a.target));
+        b.stm().d[0] = n as i16;
+    }
+    Val::U
+}
+//= 184cb766 ability:supremeoverlord.onEnd
+pub fn supremeoverlord_end(b: &mut Battle, a: &Args) -> Val {
+    let n = b.st().d[0];
+    if n != 0 && !b.p(a.target).being_called_back {
+        add!(b, "|-end|{}|fallen{n}|[silent]", b.nm(a.target));
+    }
+    Val::U
+}
+//= 31b389b2 ability:supremeoverlord.onBasePower
+pub fn supremeoverlord_base_power(b: &mut Battle, _: &Args) -> Val {
+    match b.st().d[0] {
+        0 => Val::U,
+        n => b.chain_modify([4096.0, 4506.0, 4915.0, 5325.0, 5734.0, 6144.0][n as usize], 4096.0),
+    }
 }

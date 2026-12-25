@@ -298,3 +298,22 @@ pub fn auroraveil_side_start(b: &mut Battle, a: &Args) -> Val {
 pub fn auroraveil_side_end(b: &mut Battle, a: &Args) -> Val {
     side_line(b, a, "-sideend", "move: Aurora Veil")
 }
+//= 89656336 move:alluringvoice.secondaries[0].onHit
+pub fn alluringvoice_hit(b: &mut Battle, a: &Args) -> Val {
+    if is_poke(a.target) && b.p(a.target).stats_raised {
+        b.add_volatile(a.target, cn::CONFUSION, a.source, a.fx);
+    }
+    Val::U
+}
+//= 666abe3c move:allyswitch.onPrepareHit
+pub fn allyswitch_prepare_hit(b: &mut Battle, a: &Args) -> Val {
+    b.add_volatile(a.target, cn::ALLYSWITCH, NONE, Fx::NONE)
+}
+//= 2a763d87 move:auroraveil.onTry
+pub fn auroraveil_try(b: &mut Battle, _: &Args) -> Val {
+    Val::b(matches!(b.effective_weather(), cn::HAIL | cn::SNOWSCAPE))
+}
+//= e415bf30 move:axekick.onMoveFail
+pub fn axekick_move_fail(b: &mut Battle, a: &Args) -> Val {
+    super::h::crash(b, a, mv::AXEKICK)
+}

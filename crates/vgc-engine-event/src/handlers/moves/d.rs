@@ -356,3 +356,65 @@ pub fn eruption_base_power(b: &mut Battle, a: &Args) -> Val {
 pub fn dreameater_try_immunity(b: &mut Battle, a: &Args) -> Val {
     Val::b(b.p(a.target).status == cn::SLP || b.has_ability(a.target, ab::COMATOSE))
 }
+//= 34455229 move:direclaw.secondaries[0].onHit
+pub fn direclaw_hit(b: &mut Battle, a: &Args) -> Val {
+    let s = [cn::PSN, cn::PAR, cn::SLP][b.prng.random(3) as usize];
+    b.try_set_status(a.target, s, a.source, Fx::NONE);
+    Val::U
+}
+//= 4e9e2eeb move:doubleshock.onTryMove
+pub fn doubleshock_try_move(b: &mut Battle, a: &Args) -> Val {
+    super::b::needs_type(b, a, ty::ELECTRIC, "Double Shock")
+}
+//= 10719b6b move:doubleshock.self.onHit
+pub fn doubleshock_self_hit(b: &mut Battle, a: &Args) -> Val {
+    super::b::burn_out(b, a, ty::ELECTRIC, "Double Shock")
+}
+//= 75c035d9 condition:disable.onBeforeMove
+pub fn disable_before_move_champions(b: &mut Battle, a: &Args) -> Val {
+    if b.m(a.fx.m).flag(mf::CANTUSETWICE) { Val::U } else { disable_before_move(b, a) }
+}
+//= 8e72f2ad move:doodle.onHit
+pub fn doodle_hit(b: &mut Battle, a: &Args) -> Val {
+    use crate::ids::af;
+    let id = b.p(a.target).ability;
+    let flag = |b: &Battle, x: u16, f| b.dex.abilities[x as usize].flags & f != 0;
+    let mut success = Val::F;
+    if !flag(b, id, af::FAILROLEPLAY) {
+        for p in b.allies(b.p(a.source).side, false) {
+            let own = b.p(p).ability;
+            if own == id || flag(b, own, af::CANTSUPPRESS) {
+                continue;
+            }
+            let old = b.set_ability(p, id, NONE, a.fx, false, false);
+            if old.truthy() {
+                success = Val::T;
+            } else if success != Val::T && old == Val::Null {
+                success = Val::Null;
+            }
+        }
+    }
+    if success == Val::T {
+        return Val::U;
+    }
+    if success == Val::F {
+        add!(b, "|-fail|{}", b.nm(a.source));
+    }
+    b.attr_last_move("[still]");
+    Val::NotFail
+}
+//= 7548eabe condition:dragoncheer.onStart
+/// `d[0]`: `hasDragonType`.
+pub fn dragoncheer_start(b: &mut Battle, a: &Args) -> Val {
+    if b.has_vol(a.target, cn::FOCUSENERGY) {
+        return Val::F;
+    }
+    let copied = [Eff::ab(ab::COSTAR), Eff::ab(ab::IMPOSTER), Eff::mv(mv::PSYCHUP), Eff::mv(mv::TRANSFORM)].contains(&a.fx.e);
+    add!(b, "|-start|{}|move: Dragon Cheer{}", b.nm(a.target), if copied { "|[silent]" } else { "" });
+    b.stm().d[0] = b.has_type(a.target, ty::DRAGON) as i16;
+    Val::U
+}
+//= 8e8064d9 condition:dragoncheer.onModifyCritRatio
+pub fn dragoncheer_modify_crit_ratio(b: &mut Battle, a: &Args) -> Val {
+    Val::N(a.relay.n0() + if b.st().d[0] != 0 { 2.0 } else { 1.0 })
+}
