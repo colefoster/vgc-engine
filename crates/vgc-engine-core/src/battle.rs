@@ -770,6 +770,9 @@ pub struct Battle {
     /// The mons behind a fainting Neutralizing Gas in the faint queue, one bit each (`side * 2 + slot`).
     #[serde(skip)]
     pub(crate) faints_to_come: u8,
+    /// Those and the fainting holder itself while its gas ends: getAllActive still has them.
+    #[serde(skip)]
+    pub(crate) gas_faints: u8,
     /// A confusion self-hit broke a Disguise: its onUpdate bust waits for
     /// runAction's Update, after that action's faintMessages.
     #[serde(skip)]
@@ -1631,6 +1634,7 @@ impl Battle {
             dance_lock: [0; 4],
             status_did: false,
             faints_to_come: 0,
+            gas_faints: 0,
             down_key: [0; 4],
             down_epoch: 0,
             acting: 0,
@@ -5739,7 +5743,7 @@ impl Battle {
                 let s = self.side(side);
                 let Some(m) = s.active_mon(slot) else { continue };
                 let bit = 1 << (side as usize * 2 + slot);
-                let pending = in_hit && m.current_hp == 0 && self.ps_action_live & bit != 0;
+                let pending = m.current_hp == 0 && (in_hit && self.ps_action_live & bit != 0 || self.gas_faints & bit != 0);
                 let key = if pending {
                     self.ps_speed_cache[side as usize].get(s.active[slot] as usize).copied()
                 } else if m.is_alive() {

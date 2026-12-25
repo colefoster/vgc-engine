@@ -774,6 +774,7 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
         }
     }
     battle.faints_to_come = queued;
+    battle.gas_faints = if faint { queued | bit(side, slot) } else { 0 };
     let (order, k) = battle.alive_speed_order_with(if faint { queued | bit(side, slot) } else { 0 });
     for &(s, sl) in &order[..k] {
         if (s, sl) == (side, slot) {
@@ -806,6 +807,7 @@ fn neutralizing_gas_end_inner(battle: &mut Battle, side: SideRef, slot: u8, fain
         on_start(battle, s, sl);
     }
     battle.faints_to_come = 0;
+    battle.gas_faints = 0;
     queued
 }
 
