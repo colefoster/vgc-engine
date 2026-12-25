@@ -9,6 +9,7 @@
 //            than one active Pokemon a side.
 'use strict';
 const { execFile } = require('child_process');
+const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
@@ -21,8 +22,8 @@ const LIST = require('../listed.json');
 const DIST = path.join(PS_DIR, 'dist');
 const TABLES = ['abilities', 'conditions', 'items', 'moves', 'rulesets', 'scripts'];
 
-/** The names listed for a row. */
-const listed = (rowId, list = LIST) => new Set(list.filter(l => l.rows.includes(rowId)).map(l => l.name));
+/** The names listed for a row that count there: those whose games against a stand-in are in order. */
+const listed = (rowId, list = LIST, known = evidence()) => new Set(list.filter(l => l.rows.includes(rowId) && !unproven(rowId, l, known).length).map(l => l.name));
 
 const lines = new Map();
 const linesOf = file => {
@@ -53,6 +54,46 @@ function mentions(dex, table, { id, name }) {
 /** Where an ability is named without the entry saying why that does not matter. */
 const unexplained = (dex, effect, l) => mentions(dex, 'abilities', effect).filter(([file, line]) => !(l.mentions || []).some(([f, text, why]) => f === file && line.includes(text) && why))
 	.map(([file, line]) => `${file} names it: ${line.slice(0, 100)}`);
+
+const EVIDENCE = path.join(DOCS, 'stand-ins.json');
+const GAMES = 3000; // Battery and Power Spot, which do act in singles, differ in one or two of 1,000
+const evidence = () => {
+	const known = fs.existsSync(EVIDENCE) ? JSON.parse(fs.readFileSync(EVIDENCE, 'utf8')) : {};
+	return known.showdown === PIN ? known.names : {};
+};
+/** How a name is played: in legal games, and an ability also in games that tie on purpose. */
+const ways = l => (l.name.startsWith('ability') ? ['legal', 'ties'] : ['legal']);
+
+let code;
+/** What an entry's games were made with: the code of twin.js and what it goes through, and what the entry says. */
+function stamp({ name, reason, code: line, event }) {
+	if (!code) {
+		const hash = createHash('sha256').update(`${paths}`); // all that twin.js takes from handlers.js
+		const seen = new Set(['handlers.js']);
+		const visit = f => {
+			if (seen.has(f)) return;
+			seen.add(f);
+			const text = fs.readFileSync(path.join(__dirname, f), 'utf8');
+			hash.update(`${f}\0${text}`);
+			for (const [, next] of text.matchAll(/require\('\.\/([\w-]+\.js)'\)/g)) visit(next);
+		};
+		visit('twin.js');
+		code = hash.digest('hex');
+	}
+	return createHash('sha256').update(JSON.stringify([code, name, reason, line, event])).digest('hex').slice(0, 12);
+}
+
+/** Why the games against a stand-in don't show that a listed name has no effect in a row: [] when they do. */
+function unproven(rowId, l, known = evidence()) {
+	const why = [];
+	for (const how of ways(l)) {
+		const { games = 0, used = 0, differ = 0, by } = known[`${rowId} ${l.name} ${how}`] || {};
+		if (by && by !== stamp(l)) why.push(`its games against a stand-in (${how}) are from other code or another entry: run \`listed\``);
+		else if (!by || used < GAMES) why.push(`in play in ${used} games against a stand-in (${how}), not ${GAMES}: run \`listed\``);
+		if (differ) why.push(`${differ} of ${games} games differ from those with a stand-in (${how})`);
+	}
+	return why;
+}
 
 /** What is wrong with the list: [] when every entry is proven. */
 function check(list = LIST) {
@@ -104,42 +145,33 @@ function check(list = LIST) {
 				unexplained(row.dex, effect, l).forEach(say);
 			} else say(`no such reason: ${l.reason}`);
 			if (list !== LIST) continue;
-			for (const how of kind === 'ability' ? ['legal', 'ties'] : ['legal']) {
-				const [games, differ] = (proof.showdown === PIN && proof.names[`${rowId} ${l.name} ${how}`]) || [0, 0];
-				if (games < GAMES) say(`no ${GAMES} games against a stand-in (${how}): run \`listed\``);
-				if (differ) say(`${differ} of ${games} games differ from those with a stand-in (${how})`);
-			}
+			unproven(rowId, l, proof).forEach(say);
 		}
 	}
 	return wrong;
 }
 
-const EVIDENCE = path.join(DOCS, 'stand-ins.json');
-const GAMES = 1000;
-const evidence = () => (fs.existsSync(EVIDENCE) ? JSON.parse(fs.readFileSync(EVIDENCE, 'utf8')) : {});
-
-/** Plays every listed name against its stand-in: legal games, and for abilities also those that tie on purpose. */
+/** Plays every listed name against its stand-in, unless its games are there already. */
 async function prove({ jobs = 6, games = GAMES } = {}) {
-	const known = evidence();
-	const all = known.showdown === PIN ? known.names : {};
+	const all = evidence();
 	const names = {};
 	const todo = [];
 	for (const l of LIST) {
 		for (const row of l.rows) {
-			for (const how of l.name.startsWith('ability') ? ['legal', 'ties'] : ['legal']) {
+			for (const how of ways(l)) {
 				const key = `${row} ${l.name} ${how}`;
-				if (all[key] && all[key][0] >= games) names[key] = all[key];
-				else todo.push([key, row, l.name, { count: games, loose: how === 'ties', ...(l.name.startsWith('move') ? { code: l.code } : {}) }]);
+				if (all[key] && all[key].by === stamp(l) && all[key].used >= games) names[key] = all[key];
+				else todo.push([key, row, l, { count: games, loose: how === 'ties', ...(l.name.startsWith('move') ? { code: l.code } : {}) }]);
 			}
 		}
 	}
-	const save = () => fs.writeFileSync(EVIDENCE, `${JSON.stringify({ showdown: PIN, names: Object.fromEntries(Object.entries(names).sort()) }, null, 1).replace(/\[\n\s+(\d+),\n\s+(\d+)\n\s+\]/g, '[$1, $2]')}\n`);
+	const save = () => fs.writeFileSync(EVIDENCE, `${JSON.stringify({ showdown: PIN, names: Object.fromEntries(Object.entries(names).sort()) }, null, 1).replace(/\{\n\s+("games"[^}]*?)\n\s+\}/g, (_, x) => `{ ${x.replace(/\n\s+/g, ' ')} }`)}\n`);
 	await Promise.all(Array.from({ length: jobs }, async () => {
 		for (let t = todo.shift(); t; t = todo.shift()) {
-			const [key, row, name, options] = t;
-			const said = await promisify(execFile)(process.execPath, [path.join(__dirname, 'twin.js'), row, name, JSON.stringify(options)], { maxBuffer: 1 << 28 });
+			const [key, row, l, options] = t;
+			const said = await promisify(execFile)(process.execPath, [path.join(__dirname, 'twin.js'), row, l.name, JSON.stringify(options)], { maxBuffer: 1 << 28 });
 			const r = JSON.parse(said.stdout.trim().split('\n').at(-1));
-			names[key] = [r.games, r.differ];
+			names[key] = { games: r.games, used: r.used, differ: r.differ, by: stamp(l) };
 			if (r.differ) console.log(`${key}: ${r.differ} of ${r.games} games differ, so it can act`);
 			save();
 		}
@@ -147,4 +179,4 @@ async function prove({ jobs = 6, games = GAMES } = {}) {
 	save();
 }
 
-module.exports = { check, LIST, listed, prove };
+module.exports = { check, GAMES, LIST, listed, prove, stamp };

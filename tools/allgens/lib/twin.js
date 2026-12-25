@@ -2,8 +2,8 @@
 // and once with a blank stand-in. Any difference in what Showdown sends, the name aside, means that it can act: by its own
 // code, by a flag that others ask for (Trace, Role Play), or by joining the shuffle of a speed tie. Never for scoring.
 //   an ability's stand-in is another ability, with no code and no flags
-//   a move's has the same type, target and flags, and fails at the same point; the flags that keep other moves from
-//   calling or copying it are left out
+//   a move's keeps only what KEPT names, such as type, target and flags, and fails at the same point; the flags that keep
+//   other moves from calling or copying it are left out
 'use strict';
 const { segmentHash } = require('./compare.js');
 const { legal } = require('./coverage.js');
@@ -22,7 +22,8 @@ const HELP = ['trace', 'moldbreaker', 'teravolt', 'neutralizinggas', 'magicbounc
 	.concat(['skillswap', 'roleplay', 'worryseed', 'simplebeam', 'entrainment', 'gastroacid', 'coreenforcer', 'doodle', 'transform', 'magiccoat', 'snatch', 'copycat', 'mimic',
 		'metronome', 'assist', 'sleeptalk', 'encore', 'mefirst', 'mirrormove', 'instruct', 'protect', 'substitute', 'futuresight', 'doomdesire', 'batonpass', 'uturn', 'fling', 'knockoff', 'willowisp', 'explosion'].map(x => `move:${x}`));
 const CALLED = ['noassist', 'failcopycat', 'failmefirst', 'nosleeptalk', 'failmimic', 'failencore', 'failinstruct', 'nosketch'];
-const CODE = ['condition', 'volatileStatus', 'sideCondition', 'boosts', 'self', 'secondary', 'secondaries', 'flags'];
+// Anything else in a move's data can be an effect: weather, heal, selfSwitch, a condition.
+const KEPT = ['name', 'num', 'gen', 'type', 'category', 'target', 'priority', 'basePower', 'accuracy', 'pp', 'zMove', 'maxMove'];
 
 /** Plays writes as they are, or with the stand-in for `target`. `code` is the line that makes a move fail. */
 class Twin {
@@ -36,6 +37,7 @@ class Twin {
 		this.forget = () => {
 			dex[table][this.kind === 'move' ? 'moveCache' : 'abilityCache'].clear();
 			dex[table].allCache = null;
+			dex.conditions.conditionCache.clear(); // a move's or ability's condition is kept there under its id
 		};
 		if (this.kind === 'ability') {
 			this.data[BLANK.id] = { name: BLANK.name, num: this.data[this.id].num, gen: this.data[this.id].gen, rating: 0, flags: {} };
@@ -43,7 +45,7 @@ class Twin {
 			return;
 		}
 		this.own = this.data[this.id];
-		this.blank = Object.fromEntries(Object.entries(this.own).filter(([k, v]) => typeof v !== 'function' && !CODE.includes(k)));
+		this.blank = Object.fromEntries(Object.entries(this.own).filter(([k]) => KEPT.includes(k)));
 		this.blank.flags = Object.fromEntries(Object.entries(this.own.flags || {}).filter(([k]) => !CALLED.includes(k)));
 		for (const [k, v] of Object.entries(this.own)) if (code && typeof v === 'function' && `${v}`.includes(code)) this.blank[k] = () => false;
 	}
@@ -130,7 +132,7 @@ function companions(row, id) {
 }
 
 /**
- * Plays aimed games until `enough` of them differ: { games, differ, used, best, seen }. used counts the games in which the
+ * Plays aimed games until the name was in play in `count` of them or `enough` differ: { games, differ, used, best, seen }. used counts the games in which the
  * move was used or the ability was on an active Pokemon, and seen is the shortest of them; best is the shortest that
  * differs, up to there. Half of the games are mirrors, for the speed ties. With `loose`, the mirrored foes also get
  * abilities and items that answer the same events, legal on them or not: what differs then can be impossible in a legal
@@ -152,7 +154,7 @@ function test(rowId, target, { count = 400, code, enough = Infinity, turns = 8, 
 	const tie = loose && twin.kind === 'ability' ? companions(row, twin.id) : null;
 	const least = Math.max(row.rules.minTeamSize || 1, row.rules.pickedTeamSize || 1, row.doubles ? 3 : 2);
 	const result = { games: 0, differ: 0, used: 0, best: null, seen: null };
-	for (; result.games < count && result.differ < enough; result.games++) {
+	for (; result.used < count && result.games < 2 * count && result.differ < enough; result.games++) {
 		const rng = new Rng(`${rowId}|twin|${target}|${result.games}`);
 		const team = () => {
 			let first = true;

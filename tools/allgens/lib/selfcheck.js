@@ -21,11 +21,13 @@ const { realChanges } = require('./rust.js');
 const { mayOpen, NEED, state, verdict } = require('./finals.js');
 const { live, shut } = require('./blind.js');
 const { addLines, blind, countAt } = require('./lines.js');
-const { check: proveListed } = require('./listed.js');
+const { check: proveListed, GAMES, stamp } = require('./listed.js');
+const { test: standIn } = require('./twin.js');
 const { DIST_SHA, PIN } = require('./ps.js');
 const { table } = require('./scenarios.js');
 const { percent } = require('./scoreboard.js');
 const { prepare } = require('./team.js');
+const { watchPasses } = require('./unrepeated.js');
 const { toolVersion } = require('./version.js');
 
 const PS = [process.execPath, path.join(__dirname, 'ps-stdio.js')];
@@ -43,6 +45,9 @@ const FAULTS = {
 };
 
 /** Checks of the machinery around the comparer. Each resolves to null, or to what went wrong. */
+/** The games of stand-ins.json as they have to be for a list to count. */
+const inOrder = list => Object.fromEntries(list.flatMap(l => l.rows.flatMap(row => ['legal', 'ties'].map(how => [`${row} ${l.name} ${how}`, { games: GAMES, used: GAMES, differ: 0, by: stamp(l) }]))));
+
 const MACHINERY = {
 	'a killed worker fails the batch': async row => {
 		let shot = false;
@@ -119,8 +124,11 @@ const MACHINERY = {
 	}),
 	'a tool error in a final is one miss, and its causes stay sealed': row => scratch(async dir => {
 		const salt = '00112233';
-		const s = await runFinal({ row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 2, quiet: true, options: { part: 'mechanics', breakAt: 3 } }, salt);
+		const passes = watchPasses(dir);
+		const s = await runFinal({ onWorker: passes.watch, row, prefix: `${row}|selfcheck|`, from: 0, count: 6, command: [process.execPath, '-e', 'process.exit(1)'], dir, jobs: 2, quiet: true, options: { part: 'mechanics', breakAt: 3 } }, salt);
 		if (s.games !== 6 || s.toolErrors !== 1 || s.refused !== 5 || s.coverageErrors !== 1) return `${s.games} games, ${s.toolErrors} tool errors, ${s.refused} refused, ${s.coverageErrors} without coverage`;
+		passes.write(salt);
+		if (fs.readFileSync(path.join(dir, 'unrepeated.json'), 'utf8') !== '[3]') return 'the game without coverage was not recorded';
 		const text = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => {
 			const data = fs.readFileSync(path.join(e.parentPath, e.name));
 			return data[0] === 0x1f && data[1] === 0x8b ? zlib.gunzipSync(data).toString() : data.toString('latin1');
@@ -132,7 +140,7 @@ const MACHINERY = {
 		const { all } = table('gen1singles', { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
 		const scenarios = all.map((t, i) => ({ t, r: 'gen1singles', p: i ? 3 : 1 }));
 		const count = (list, st, names = []) => {
-			const t = table('gen1singles', { list: names, file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
+			const t = table('gen1singles', { list: names, games: inOrder(names), file: { header: { showdown: PIN, formats: {} }, scenarios: list, sha: 'x' }, status: { gen1: { engine: 'e', file: 'x', ran: list.length, failing: '', ...st } } });
 			return t.engine ? t.pass.length : 0;
 		};
 		const cases = [[all.length - 1, count(scenarios), 'one without an effect'], [0, count(scenarios, { file: 'y' }), 'another file'], [0, count(scenarios, { ran: 0 }), 'none ran'], [0, count([]), 'no scenarios'], [0, count(scenarios, { engine: null }), 'no engine commit'],
@@ -142,6 +150,24 @@ const MACHINERY = {
 		if (wrong) return `${wrong[1]} count, not ${wrong[0]}: ${wrong[2]}`;
 		const none = spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--engine', process.execPath, '--sets', 'gen1', '--match', 'move:nosuchmove'], { encoding: 'utf8' });
 		return none.status && /no scenario ran/.test(none.stderr) ? null : 'the gate passes without running anything';
+	},
+	'a game that ran out of time still misses, wherever that was, and a crash only at the same write': () => {
+		const at = (kind, write) => ({ failure: { kind, text: '', write } });
+		const said = [missedGames.still(at('timeout', 3), at('timeout', 9), {}), missedGames.still(at('crash', 3), at('crash', 9), {}), missedGames.still(at('crash', 3), at('crash', 3), {}), missedGames.still(at('timeout', 3), at('crash', 3), {})].join();
+		return said === 'misses,unsure,misses,unsure' ? null : said;
+	},
+	'a stand-in shows an effect, however the move or ability has it': () => {
+		// In code, in a condition of its own, and in plain data.
+		const same = ['move:wish', 'move:trickroom', 'move:gravity', 'move:raindance', 'move:recover', 'move:uturn', 'move:stealthrock', 'ability:intimidate', 'ability:healer'].filter(x => !standIn('gen8singles', x, { count: 100, enough: 1 }).differ);
+		return same.length ? `nothing differs without ${same.join(', ')}` : null;
+	},
+	'a listed name only counts with its games against a stand-in': () => {
+		const l = { name: 'ability:runaway', reason: 'nothing', rows: ['gen3singles'] };
+		const file = { header: { showdown: PIN, formats: {} }, scenarios: [{ t: l.name, r: 'gen3singles', p: 1 }], sha: 'x' };
+		const count = (change, entry = l) => table('gen3singles', { file, status: {}, list: [entry], games: Object.fromEntries(Object.entries(inOrder([l])).map(([k, g]) => [k, k.endsWith('ties') ? { ...g, ...change } : g])) }).listed.length;
+		if (!count({})) return 'it does not count with them';
+		const wrong = Object.entries({ 'too few': count({ used: GAMES - 1 }), 'one that differs': count({ differ: 1 }), 'other code': count({ by: 'x' }), 'no word of the code': count({ by: undefined }), 'another entry': count({}, { ...l, reason: 'fails', code: 'x' }) }).find(([, n]) => n);
+		return wrong ? `it counts with ${wrong[0]}` : null;
 	},
 	'every listed name is proven to have no effect in its rows, and others are not taken': () => {
 		const wrong = proveListed();
@@ -371,7 +397,8 @@ const MACHINERY = {
 		return /tried .*the coordinator \| the branch was dropped \| yes/.test(board) ? null : 'the dismissed one is not there';
 	}),
 	'a listed name counts as listed, whatever it showed in another row': () => {
-		const given = r => ({ file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:afteryou', r, p: 3 }], sha: 'x' }, status: {} });
+		const list = [{ name: 'move:afteryou', rows: ['champnd'] }];
+		const given = r => ({ list, games: inOrder(list), file: { header: { showdown: PIN, formats: {} }, scenarios: [{ t: 'move:afteryou', r, p: 3 }], sha: 'x' }, status: {} });
 		const [there, own] = [table('champnd', given('champnddraft')), table('champnddraft', given('champnddraft'))];
 		return there.listed.length === 1 && !there.proven.length && !own.listed.length && own.proven.length === 1 ? null : `champnd ${there.listed.length}, champnddraft ${own.proven.length}`;
 	},

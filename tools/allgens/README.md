@@ -152,6 +152,11 @@ abilities for allies in a singles row. Each has its reason, and `lib/listed.js` 
 no flag and no other code that names it, or the very line that makes it fail. The self-check runs that proof. The
 scoreboard counts these names apart. `lib/scripted.js` has the few scenarios that random games can't get to.
 
+Reading the code was not enough, so each name is also played against a blank stand-in (`lib/twin.js`): the same game twice,
+3,000 with the name in play, and for an ability 3,000 more that tie on purpose. `allgens.js listed` plays them and keeps the
+counts in `docs/accuracy/stand-ins.json`. A name counts on the scoreboard only while none of its games differs and they were
+made with today's `twin.js` and entry. One that differs comes off the list; `scenarios mine SET --twins` records a game for it.
+
 In doubles, a move or ability that can touch an ally has to be seen doing it (`y`): a spread move hits its whole range, an
 ally ability acts on the partner, a redirection turns a move away. `SCENARIOS.md` names those never seen to, mostly ones
 whose code only mentions allies to leave them out.

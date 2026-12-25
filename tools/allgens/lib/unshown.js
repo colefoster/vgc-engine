@@ -1,18 +1,23 @@
 // The effect handlers of a set's rows that none of its scenarios shows: found by replaying them all on Showdown, because
-// a set changes in more ways than by mining it whole. The answers are kept in docs/accuracy/unshown.json by the set's hash.
+// a set changes in more ways than by mining it whole. The answers are kept in docs/accuracy/unshown.json by the hash of the
+// set, the Showdown commit and the code that finds them.
 'use strict';
 const { spawnSync } = require('child_process');
+const { createHash } = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { load, writes } = require('./gate.js');
+const { PIN } = require('./ps.js');
 const { DOCS, loadRow, SETS } = require('./rows.js');
 
 const FILE = path.join(DOCS, 'unshown.json');
 
 function unshown(set) {
 	const known = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : {};
-	const { scenarios, sha } = load(set);
-	if (known[set]?.file !== sha) {
+	const { scenarios, sha: file } = load(set);
+	const code = ['handlers.js', 'mine.js', 'unshown.js'].map(f => fs.readFileSync(path.join(__dirname, f), 'utf8'));
+	const sha = createHash('sha256').update(JSON.stringify([file, PIN, ...code])).digest('hex').slice(0, 12);
+	if (known[set]?.by !== sha) {
 		const [wanted, shown] = [new Set(), new Set()];
 		// Rows of one mod share Showdown's data, and only one recorder can watch it, so each has a process of its own.
 		for (const row of new Set([...SETS[set].mine, ...scenarios.map(s => s.r)])) {
@@ -22,7 +27,7 @@ function unshown(set) {
 			for (const h of SETS[set].mine.includes(row) ? said.all : []) wanted.add(h);
 			for (const h of said.shown) shown.add(h);
 		}
-		known[set] = { file: sha, handlers: [...wanted].filter(h => !shown.has(h)).sort() };
+		known[set] = { by: sha, handlers: [...wanted].filter(h => !shown.has(h)).sort() };
 		fs.writeFileSync(FILE, `${JSON.stringify(Object.fromEntries(Object.entries(known).sort()), null, 1)}\n`);
 	}
 	return known[set].handlers;

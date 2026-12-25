@@ -97,7 +97,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 /**
  * Per row, which legal moves and abilities have a scenario, how good it is and whether it passes. pass holds only those
  * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now, and
- * the names of listed.json, which have none to show, with any scenario that has them in play. The self-check gives a file and a status of its own.
+ * the names of listed.json, which have none to show and the games of stand-ins.json to prove it, with any scenario that has them in play. The self-check gives a file and a status of its own.
  */
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
@@ -114,7 +114,7 @@ function table(rowId, given = {}) {
 	const nameOf = t => (by.has(t) ? by.get(t).t : t);
 	const run = result(from, file, given.status);
 	const passing = t => !!run && !run.failing.has(nameOf(t));
-	const names = listed(rowId, given.list);
+	const names = listed(rowId, given.list, given.games);
 	const at = p => all.filter(t => by.has(t) && by.get(t).p === p);
 	// A mode is part of what a row is, so a scenario from the other one shows nothing about it.
 	const wrongMode = scenarios.find(s => !row.clauses && loadRow(s.r).doubles !== row.doubles);
@@ -140,7 +140,7 @@ function table(rowId, given = {}) {
 async function twins(set, { budget = 1500, jobs = 6 } = {}) {
 	const todo = [...SETS[set].mine, ...(SETS[set].also || [])].filter(r => !loadRow(r).doubles).flatMap(r => {
 		const t = table(r);
-		return [...t.idle, ...t.missing].map(name => [r, name, LIST.find(l => l.name === name && l.rows.includes(r))]);
+		return [...t.idle, ...t.missing].map(name => [r, name, LIST.find(l => l.name === name && l.rows.includes(r))]).filter(([, name, entry]) => !entry || t.missing.includes(name));
 	});
 	const found = [];
 	await Promise.all(Array.from({ length: jobs }, async () => {
@@ -205,7 +205,7 @@ function report() {
 		'- **Proven:** the move worked and its own code had an effect, or the ability\'s code did.',
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
 		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
-		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
+		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code and from games against a blank stand-in (`stand-ins.json`) that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
 		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`). A row does not need them to pass; those never shown are listed below.', '',
 		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Handlers never shown | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];

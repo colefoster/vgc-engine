@@ -14,12 +14,13 @@ const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, ENGINES, UNRAID } = require('./lib/build.js');
 const { finalsOf, unfit } = require('./lib/finals.js');
-const { check: checkListed, prove } = require('./lib/listed.js');
+const { check: checkListed, GAMES, prove } = require('./lib/listed.js');
 const ledger = require('./lib/ledger.js');
 const missed = require('./lib/missed.js');
 const { summarize, summarizeHandlers } = require('./lib/coverage.js');
 const { prepare } = require('./lib/team.js');
 const { seal, unseal } = require('./lib/seal.js');
+const { watchPasses } = require('./lib/unrepeated.js');
 const { toolVersion } = require('./lib/version.js');
 const { gameOptions } = require('./lib/play.js');
 const { wanted } = require('./lib/want.js');
@@ -139,7 +140,10 @@ function heavy(needed) {
 	if (!needed || process.env.ALLGENS_LOCKED || process.platform !== 'darwin') return;
 	const check = [path.join(os.homedir(), 'Dev/headquarters/bin/harvest'), path.join(os.homedir(), 'Dev/headquarters/operations/harvest/bin/harvest')].find(f => fs.existsSync(f));
 	if (check && run(check, ['bot-check'], { stdio: ['ignore', 'ignore', 'inherit'] })) throw new Error('bot-check says no heavy jobs on this Mac now');
-	if (underLock()) return os.setPriority(10); // as nice does; the lock is held already
+	if (underLock()) { // the lock is held already
+		if (os.getPriority() < 10) os.setPriority(10); // as nice does
+		return;
+	}
 	process.exit(run('lockf', ['/tmp/sp_heavy.lock', 'nice', process.execPath, ...process.argv.slice(1)], { env: { ...process.env, ALLGENS_LOCKED: '1' } }));
 }
 
@@ -458,6 +462,7 @@ const commands = {
 				return;
 			}
 			if (has('twins')) {
+				heavy(true);
 				for (const set of sets) await twins(set, { jobs });
 				return;
 			}
@@ -481,7 +486,8 @@ const commands = {
 	},
 
 	async listed() {
-		await prove({ jobs: +flag('jobs', 6), games: +flag('games', 1000) });
+		heavy(true);
+		await prove({ jobs: +flag('jobs', 6), games: +flag('games', GAMES) });
 		const wrong = checkListed();
 		console.log(wrong.length ? wrong.join('\n') : 'every listed name is proven');
 		if (wrong.length) process.exitCode = 1;
@@ -633,8 +639,10 @@ function misses(id, giveUp) {
 async function runBatch(b, vgc, jobs) {
 	if (!b.part) throw new Error(`${b.batch} is from before games had parts`);
 	const game = { row: b.row, prefix: ledger.prefix(b), from: b.from, count: b.count, command: [vgc, 'sim'], dir: batchDir(b.batch), jobs, options: { part: b.part } };
+	const seen = watchPasses(game.dir);
 	try {
-		const s = await (b.space === 'final' ? runFinal(game, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true, lines: true } }));
+		const s = await (b.space === 'final' ? runFinal({ ...game, onWorker: seen.watch }, b.salt) : runGames({ ...game, options: { ...game.options, handlers: true, lines: true } }));
+		if (b.space === 'final') seen.write(b.salt);
 		if (b.space === 'final') await playAgain(b, vgc).catch(e => console.error(`${b.batch}: its timeouts could not be played again: ${e.message}`));
 		if (s.pool !== b.pool) throw new Error(`the pool changed since ${b.batch} was opened`);
 	} catch (e) {
@@ -721,8 +729,10 @@ function score(b) {
 	const coverage = Object.fromEntries(Object.entries(kinds).map(([k, c]) => [k, [c.exercised, c.legal]]));
 	const { games, identical, showdownCrashes, toolErrors, refused, crash, timeout, seconds, gamesPerSecond, jobs, turns, coverageErrors } = s;
 	// A final batch's causes stay out of the ledger: reading them would make it a development batch.
+	const other = path.join(batchDir(b.batch), 'unrepeated.json');
+	const unrepeated = fs.existsSync(other) ? readJson(other).slice(0, 100) : undefined;
 	const causes = b.space === 'final' ? undefined : Object.entries(s.buckets).slice(0, 5);
-	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors });
+	ledger.scored(b.batch, { games, identical, ...(b.space === 'final' ? keepMissed(b) : {}), showdownCrashes, toolErrors, refused, crash, timeout, turns, seconds, gamesPerSecond, jobs, coverage, mechanics, causes, coverageErrors, unrepeated });
 	writeNever(b, kinds);
 	recordLines(b.row, b.batch);
 	console.log(`${b.batch}: ${identical}/${games} (${(100 * identical / games).toFixed(2)}%), ${gamesPerSecond} games/s on ${jobs} jobs${refused ? `, ${refused} refused` : ''}${crash ? `, ${crash} engine crashes` : ''}${timeout ? `, ${timeout} timeouts` : ''}${showdownCrashes ? `, ${showdownCrashes} Showdown crashes` : ''}${toolErrors ? `, ${toolErrors} TOOL ERRORS` : ''}`);
