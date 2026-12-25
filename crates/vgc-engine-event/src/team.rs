@@ -8,7 +8,7 @@ use crate::prng::Prng;
 use crate::state::*;
 use crate::val::*;
 use vgc_engine_core::ps_json::Json;
-use vgc_engine_core::ps_teams::{display_name, to_id};
+use vgc_engine_core::ps_teams::{display_name, species_of, to_id};
 
 fn find(names: &[&str], id: &str, what: &str) -> Result<u16, String> {
     names.iter().position(|n| *n == id).map(|i| i as u16).ok_or_else(|| format!("Unidentified {what}: {id}"))
@@ -102,7 +102,7 @@ pub fn battle(dex: &'static Dex, format: &'static FormatData, seed: &str, teams:
 
 fn mon(b: &mut Battle, p: P, set: &Json) -> Result<(), String> {
     let name = |k: &str| to_id(set.str_of(k));
-    let key = if set.str_of("species").is_empty() { name("name") } else { name("species") };
+    let key = to_id(&species_of(set));
     let species = find(&sp::NAMES, &key, "species")?;
     let d = &b.dex.species[species as usize];
     if !d.eff.exists {

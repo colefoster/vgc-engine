@@ -3290,3 +3290,11 @@ See [2026-12-23-standard-moves.md](2026-12-23-standard-moves.md) for the per-mov
 ## 2026-12-24: Rare cases
 
 See [2026-12-24-rare-cases.md](2026-12-24-rare-cases.md) for the results, the groups of fixes and what is left. Each commit names its Showdown source.
+
+## 2026-12-25: Gen 9 and Champions rows of the all-generations work
+
+See [gen9-rounds.md](gen9-rounds.md) for the rounds. Each commit names its Showdown source.
+
+One difference from Showdown is on purpose: a team with a move or a Tera type the engine doesn't know is refused, with an
+error that names the word (`unknown move: notamove`). Showdown keeps such a move in the set and does nothing with it.
+Names Showdown finds through data/aliases.ts are read the same way here ("Vice Grip", "eq", "ttar").

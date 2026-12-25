@@ -95,6 +95,17 @@ fn alias(t: Table, name: &str) -> Option<String> {
     names().aliases[t as usize].get(&to_id(name)).cloned()
 }
 
+/// The species of a set, by the name `Dex.species.get` finds: a nickname field alone may
+/// hold an alias, as in "ttar" (sim/teams.ts unpack, sim/pokemon.ts).
+pub fn species_of(set: &Json) -> String {
+    let s = set.str_of("species");
+    let s = if s.is_empty() { set.str_of("name") } else { s };
+    if names().species.contains_key(&species_key_id(s)) {
+        return s.to_string();
+    }
+    alias(Table::Species, s).unwrap_or_else(|| s.to_string())
+}
+
 /// Whether `id` is a species, item, ability, move or nature.
 pub(crate) fn is_dex_name(id: &str) -> bool {
     [Table::Species, Table::Items, Table::Abilities, Table::Moves, Table::Natures].into_iter().any(|t| dex_name(t, id).is_some())
@@ -218,7 +229,7 @@ pub fn unpack(buf: &str) -> Option<Vec<Json>> {
         let ability = &buf[i..j];
         let ab = if ["", "0", "1", "H", "S"].contains(&ability) {
             let slot = if ability.is_empty() { "0" } else { ability };
-            let species_id = species_key_id(set.str_of("species"));
+            let species_id = species_key_id(&species_of(&set));
             let found = names().species.get(&species_id).and_then(|e| e.2.iter().find(|(k, _)| k == slot).map(|(_, n)| n.clone()));
             match found {
                 Some(n) if !n.is_empty() => n,
@@ -433,10 +444,7 @@ fn clamp_int(v: Option<&Json>, min: f64, max: f64) -> f64 {
 /// type, and the EV / IV tables filled in and clamped. `Err` names a set
 /// PS would reject (unknown species, no moves).
 pub fn normalize_set(set: &mut Json) -> Result<(), String> {
-    let species_key = {
-        let s = set.str_of("species");
-        if s.is_empty() { set.str_of("name").to_string() } else { s.to_string() }
-    };
+    let species_key = species_of(set);
     let Some((_, base, _)) = names().species.get(&species_key_id(&species_key)).cloned() else {
         return Err(format!("Unidentified species: {species_key}"));
     };
@@ -517,10 +525,7 @@ fn stat_spread(v: Option<&Json>, default: u8) -> StatSpread {
 /// does (sim/pokemon.ts `if (!move.id) continue`). PS keeps a name it doesn't know as a move
 /// of its own, which the engine can't play: building the member refuses it.
 pub fn to_member(set: &Json) -> TeamMember {
-    let species = {
-        let s = set.str_of("species");
-        if s.is_empty() { set.str_of("name").to_string() } else { s.to_string() }
-    };
+    let species = species_of(set);
     let opt = |k: &str| Some(set.str_of(k).to_string()).filter(|s| !s.is_empty());
     let moves = match set.get("moves") {
         Some(Json::Arr(m)) => m.iter().map(|x| js_string(Some(x))).filter(|m| !to_id(m).is_empty()).map(|m| alias(Table::Moves, &m).unwrap_or(m)).collect(),
@@ -593,6 +598,9 @@ mod tests {
         let m = build("Kingler||leftovers|sheerforce|vicegrip,hjk,Faint Attack|Serious||||||").unwrap();
         let slugs: Vec<_> = m.moves.iter().take(3).map(|&x| crate::data::MOVES[x as usize].slug).collect();
         assert_eq!(slugs, ["visegrip", "highjumpkick", "feintattack"]);
+        let mut ttar = unpack("ttar||||rest|Serious||||||").unwrap().remove(0);
+        normalize_set(&mut ttar).unwrap();
+        assert_eq!((to_member(&ttar).species.as_str(), ttar.str_of("name"), ttar.str_of("ability")), ("Tyranitar", "Tyranitar", "Sand Stream"));
         assert_eq!(build("Kingler||||tackle,notamove|Serious||||||").unwrap_err().to_string(), "unknown move: notamove");
         assert_eq!(build("Kingler||||tackle|Serious||||||,,,,,Bogus").unwrap_err().to_string(), "unknown Tera type: Bogus");
     }
