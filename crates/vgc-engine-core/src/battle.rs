@@ -26901,6 +26901,15 @@ impl Battle {
             // So does the move each one still has queued: Champions Encore compares
             // it with the Encored move (data/mods/champions/moves.ts encore).
             self.queued_move_slot[sw_side as usize].swap(0, 1);
+            // ...and a queued 'recharge' goes with its mon.
+            let two = |bits: u8| (bits & 1) << 1 | (bits >> 1) & 1;
+            let at = sw_side as u8 * 2;
+            self.recharge_queued = self.recharge_queued & !(3 << at) | two(self.recharge_queued >> at) << at;
+            #[cfg(feature = "ps-rng")]
+            {
+                self.ps_recharge_changed[sw_side as usize] = two(self.ps_recharge_changed[sw_side as usize]);
+                self.ps_lock_lent[sw_side as usize].swap(0, 1);
+            }
             let k = &mut self.turn_keys;
             k.qc_bump[sw_side as usize].swap(0, 1);
             k.frac[sw_side as usize].swap(0, 1);
