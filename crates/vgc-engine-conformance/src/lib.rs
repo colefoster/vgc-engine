@@ -28,6 +28,16 @@ use vgc_engine_core::{
     Status, StepResult, Target, Terrain, Weather,
 };
 
+/// A text file, unpacked if its name ends in `.br` (brotli).
+pub fn read_text(path: &std::path::Path) -> std::io::Result<String> {
+    if path.extension().is_none_or(|e| e != "br") {
+        return std::fs::read_to_string(path);
+    }
+    let mut text = Vec::new();
+    brotli_decompressor::BrotliDecompress(&mut std::fs::File::open(path)?, &mut text)?;
+    String::from_utf8(text).map_err(std::io::Error::other)
+}
+
 // ---------------------------------------------------------------------------
 // Input schema (mirrors the conformance driver's JSON; see contract doc).
 // ---------------------------------------------------------------------------

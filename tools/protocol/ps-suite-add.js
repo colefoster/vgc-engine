@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Adds scenarios to ps-suite/extra.jsonl and the gate (scenarios.jsonl) without a fresh capture of Showdown's own tests.
+// Adds scenarios to ps-suite/extra.jsonl and the gate (recent.jsonl) without a fresh capture of Showdown's own tests.
 //
 //   PS_DIST=<ps>/dist/sim VGC_BIN=<vgc> [VGC_OLD=<vgc before the fix>] node tools/protocol/ps-suite-add.js FILE.js
 //
@@ -13,6 +13,7 @@ const fs = require('fs');
 const path = require('path');
 const { Teams } = require(path.join(process.env.PS_DIST, 'index.js'));
 const { flat, runEngine, runShowdown } = require('./ps-run.js');
+const { addRecent, readSuite } = require('./ps-suite-files.js');
 
 const OUT = path.join(__dirname, 'ps-suite');
 const EVS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
@@ -45,7 +46,7 @@ const engine = async (bin, log) => {
 
 (async () => {
 	const added = [];
-	const known = new Set(fs.readFileSync(path.join(OUT, 'scenarios.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).game));
+	const known = new Set(readSuite().map(s => s.game));
 	for (const x of require(path.resolve(process.argv[2]))) {
 		let kept = 0;
 		let differed = 0;
@@ -80,6 +81,6 @@ const engine = async (bin, log) => {
 		console.log(`${kept ? 'added' : 'NOT ADDED'}  ${x.name} (${differed} seeds differed)`);
 		if (!kept || process.env.SHOW) console.log(`    ${shown.slice(shown.indexOf('|start')).join('\n    ')}`);
 	}
-	fs.appendFileSync(path.join(OUT, 'scenarios.jsonl'), added.map(s => `${JSON.stringify(s)}\n`).join(''));
+	addRecent(added);
 	fs.appendFileSync(path.join(OUT, 'extra.jsonl'), added.map(({ expected, ...s }) => `${JSON.stringify(s)}\n`).join(''));
 })();

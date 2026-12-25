@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds tools/protocol/ps-suite/scenarios.jsonl: battles from Showdown's own test suite and
+// Builds tools/protocol/ps-suite/scenarios.jsonl.br: battles from Showdown's own test suite and
 // extra.jsonl, with Showdown's output, for the conformance test ps_suite.rs.
 //
 // 1. Capture (once per Showdown build), from the Showdown checkout:
@@ -19,6 +19,7 @@ const PS_DIST = process.env.PS_DIST;
 if (!PS_DIST) throw new Error('set PS_DIST');
 const { Dex, Teams } = require(path.join(PS_DIST, 'index.js'));
 const { flat, runEngine, runShowdown } = require('./ps-run.js');
+const { readSuite, writeSuite } = require('./ps-suite-files.js');
 const OUT = path.join(__dirname, 'ps-suite');
 
 const dex = Dex.forFormat(Dex.formats.get('gen9championsvgc2026regmc'));
@@ -79,8 +80,7 @@ function reproduces(scenario, capturedLog) {
 (async () => {
 	const rows = fs.readFileSync(process.argv[2], 'utf8').split('\n').filter(Boolean).map(JSON.parse);
 	const seen = new Set();
-	const gate = path.join(OUT, 'scenarios.jsonl');
-	const kept = new Set(fs.existsSync(gate) ? fs.readFileSync(gate, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).game) : []);
+	const kept = new Set(readSuite().map(s => s.game));
 	const scenarios = [];
 	const skipped = {};
 	const skip = (why, names) => {
@@ -127,7 +127,7 @@ function reproduces(scenario, capturedLog) {
 		}
 		fs.writeFileSync(process.env.PS_SUITE_REPORT, rows.map(x => JSON.stringify(x)).join('\n') + '\n');
 	}
-	fs.writeFileSync(path.join(OUT, 'scenarios.jsonl'), pass.map(x => JSON.stringify(x)).join('\n') + '\n');
+	writeSuite(pass);
 	fs.writeFileSync(path.join(OUT, 'known-gaps.jsonl'), gaps.map(x => JSON.stringify({ game: x.game, format: x.format })).join('\n') + '\n');
 	console.log(`${pass.length} scenarios in the gate, ${gaps.length} known gaps`);
 	console.log(`${rows.length} battles captured; not in the gate:`);

@@ -65,10 +65,8 @@ game plays differently after a reload; it counts two games as failed that Showdo
 ## Next
 
 1. The six open misses, each fix with its game in the same commit.
-2. `tools/protocol/ps-suite/scenarios.jsonl` (58 MB): store it compressed and drop games that catch nothing the others don't. Report
-   the size and what the branch adds to the pack.
-3. A game, or the reason none can exist, for `df1aef10`, `ee202b87`, `f7abebdb`, `21626a66` and `3120899a`.
-4. The checks not run yet. The review can start now that speed is within the limit.
+2. A game, or the reason none can exist, for `df1aef10`, `ee202b87`, `f7abebdb`, `21626a66` and `3120899a`.
+3. The checks not run yet. The review can start now that speed is within the limit.
 5. 20,000 games per part for every row.
 
 From now on every commit is built both with and without `ps-rng`.

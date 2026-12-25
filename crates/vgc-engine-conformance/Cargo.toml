@@ -13,6 +13,7 @@ vgc-engine-replay = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 bincode = "1"
+brotli-decompressor = "6.3"
 
 [features]
 # Enables the `accuracy psrng` mode (engine on PS's own PRNG). See

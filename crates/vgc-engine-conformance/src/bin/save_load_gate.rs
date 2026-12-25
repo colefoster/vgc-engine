@@ -25,7 +25,7 @@ fn main() -> ExitCode {
     }
     let mut games = Vec::new();
     for f in &files {
-        games.extend(parse_inputs(&std::fs::read_to_string(f).expect("read inputs")));
+        games.extend(parse_inputs(&vgc_engine_conformance::read_text(f.as_ref()).expect("read inputs")));
     }
     let next = AtomicUsize::new(0);
     let total = Mutex::new((0u64, BTreeMap::<String, u64>::new(), BTreeMap::<String, u64>::new(), 0u64));

@@ -7,6 +7,7 @@
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
+use vgc_engine_conformance::read_text;
 use vgc_engine_core::ps_stream::{BattleStream, StreamOptions};
 
 fn flatten(messages: &[String]) -> Value {
@@ -43,8 +44,9 @@ fn flatten(messages: &[String]) -> Value {
 
 #[test]
 fn engine_matches_showdown_on_the_suite() {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/protocol/ps-suite/scenarios.jsonl");
-    let text = std::fs::read_to_string(&path).expect("scenarios.jsonl");
+    // The packed suite, and the games added since it was packed (tools/protocol/ps-suite-files.js).
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/protocol/ps-suite");
+    let text = ["scenarios.jsonl.br", "recent.jsonl"].map(|f| read_text(&dir.join(f)).expect(f)).concat();
     let mut failures = Vec::new();
     let mut total = 0;
     for line in text.lines().filter(|l| !l.is_empty()) {
