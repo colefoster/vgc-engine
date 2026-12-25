@@ -1513,6 +1513,8 @@ pub(crate) const RISES_LATE: u8 = 3;
 const RISES_SELF_BOOST: u8 = 4;
 /// [`Battle::rises_at`]: the caller passes them on.
 const RISES_HELD: u8 = 5;
+/// [`Battle::rises_at`]: an absorbing ability's onTryHit, ahead of what the move's earlier targets raised.
+const RISES_FIRST: u8 = 6;
 
 /// In [`Rises::order`]: Opportunist's record exists, though it may be empty (`ps-rng` only: it draws, no more).
 pub(crate) const RISES_HEARD: u32 = 1 << 31;
@@ -1530,6 +1532,14 @@ impl Rises {
             }
             self.by[stat as usize] = self.by[stat as usize].saturating_add(by);
         }
+    }
+
+    /// [`Rises::add`] for a rise that came before all of these.
+    fn add_first(&mut self, stat: u8, by: i8) {
+        let (rises, n) = self.in_order();
+        *self = Rises { by: [0; 7], order: self.order & RISES_HEARD };
+        self.add(stat, by);
+        rises[..n].iter().for_each(|&(i, d)| self.add(i, d));
     }
 
     fn in_order(self) -> ([(u8, i8); 7], usize) {
@@ -4432,6 +4442,7 @@ impl Battle {
     /// hears it now; otherwise only one that has.
     fn record_foe_rises(&mut self, boosted_side: SideRef, deltas: &[(u8, i8)], herbs: bool) {
         let opp = boosted_side.opposing();
+        let first = self.rises_at == RISES_FIRST;
         for slot in 0..self.format().active_count() {
             if let Some(m) = self.side_mut(opp).active_mon_mut(slot) {
                 // A suppressed Mirror Herb (Magic Room, Klutz, Embargo) runs no handler.
@@ -4439,7 +4450,7 @@ impl Battle {
                 if m.is_alive() && (m.effective_ability_id() == data::ability_id::OPPORTUNIST || herb) {
                     m.foe_boosts_herb |= herb;
                     let mut heard = Rises { by: m.foe_boosts_pending, order: m.foe_boosts_order };
-                    deltas.iter().for_each(|&(i, d)| heard.add(i, d));
+                    deltas.iter().for_each(|&(i, d)| if first { heard.add_first(i, d) } else { heard.add(i, d) });
                     (m.foe_boosts_pending, m.foe_boosts_order) = (heard.by, heard.order);
                 }
             }
@@ -4663,6 +4674,17 @@ impl Battle {
         }
         self.p_boost_lines(side, slot, &eff[..n], before, crate::protocol::BoostFx::Item(data::item_id::MIRRORHERB));
         crate::ability::on_item_consumed(self, side, slot);
+    }
+
+    /// The rise of an ability that absorbs the move in the TryHit step, which every target goes through before the
+    /// first is hit (sim/battle-actions.ts trySpreadMoveHit): ahead of what a target already hit raised.
+    fn absorb_boost(&mut self, side: SideRef, slot: u8, stat: u8, by: i8, after_a_hit: bool) {
+        let at = self.rises_at;
+        if after_a_hit {
+            self.rises_at = RISES_FIRST;
+        }
+        self.apply_boosts(side, slot, &[(stat, by)], side, slot);
+        self.rises_at = at;
     }
 
     fn forget_foe_boosts(&mut self, side: SideRef, slot: u8) {
@@ -15863,7 +15885,7 @@ impl Battle {
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                     self.p_absorb_boost_fx(tside, tslot, def_ability, 0, 1);
                     // Self-boost (+1 Atk) on absorbing a wind move.
-                    self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
+                    self.absorb_boost(tside, tslot, 0, 1, any_damage_dealt > 0);
                     continue;
                 }
             }
@@ -15899,7 +15921,7 @@ impl Battle {
                             self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                             self.p_absorb_boost_fx(tside, tslot, def_ability, 4, 1);
                             // <https://bulbapedia.bulbagarden.net/wiki/Motor_Drive_(Ability)>
-                            self.apply_boosts(tside, tslot, &[(4, 1)], tside, tslot);
+                            self.absorb_boost(tside, tslot, 4, 1, any_damage_dealt > 0);
                             continue;
                         }
                         data::ability_id::VOLTABSORB => {
@@ -15929,7 +15951,7 @@ impl Battle {
                             // above. Pikachu / Marowak-Alola / Rhyperior.
                             // Bulbapedia:
                             // <https://bulbapedia.bulbagarden.net/wiki/Lightning_Rod_(Ability)>.
-                            self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
+                            self.absorb_boost(tside, tslot, 2, 1, any_damage_dealt > 0);
                             continue;
                         }
                         _ => {}
@@ -15948,7 +15970,7 @@ impl Battle {
                 if def_ability == data::ability_id::STORMDRAIN && !attacker_breaks_mold {
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                     self.p_absorb_boost_fx(tside, tslot, def_ability, 2, 1);
-                    self.apply_boosts(tside, tslot, &[(2, 1)], tside, tslot);
+                    self.absorb_boost(tside, tslot, 2, 1, any_damage_dealt > 0);
                     continue;
                 }
             }
@@ -15993,7 +16015,7 @@ impl Battle {
                 if def_ability == data::ability_id::WELLBAKEDBODY && !attacker_breaks_mold {
                     self.p_tag(crate::protocol::step::TRYHIT, tside, tslot);
                     self.p_absorb_boost_fx(tside, tslot, def_ability, 1, 2);
-                    self.apply_boosts(tside, tslot, &[(1, 2)], tside, tslot);
+                    self.absorb_boost(tside, tslot, 1, 2, any_damage_dealt > 0);
                     continue;
                 }
             }
@@ -16094,7 +16116,7 @@ impl Battle {
                     // onTryHitPriority 1 (data/abilities.ts sapsipper).
                     self.p_tag_tryhit(2, tside, tslot);
                     self.p_absorb_boost_fx(tside, tslot, def_ability, 0, 1);
-                    self.apply_boosts(tside, tslot, &[(0, 1)], tside, tslot);
+                    self.absorb_boost(tside, tslot, 0, 1, any_damage_dealt > 0);
                     continue;
                 }
             }
