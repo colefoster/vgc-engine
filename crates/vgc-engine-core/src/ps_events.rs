@@ -536,10 +536,32 @@ impl Battle {
                 let Some(m) = self.side(side).active_mon(slot).filter(|m| m.current_hp > 0 || pending) else { continue };
                 let n = [V::Attract, V::SyrupBomb, V::Telekinesis].iter().filter(|&&k| m.volatiles.has(k)).count() as u32
                     + gone[side as usize * 2 + slot] as u32;
+                // Its Berry's onUpdate asks to eat at every Update.
+                let hungry = m.current_hp > 0 && crate::item::berry_asks_at_update(m);
                 for i in 0..n.saturating_sub(1) {
                     let _ = self.rng.ps_random_range("shuffle", i, n);
                 }
+                if hungry {
+                    self.ps_try_eat_ties(side);
+                }
             }
+        }
+    }
+
+    /// eatItem's runEvent('TryEatItem') for a mon on `side`: two foes' Unnerve or As One
+    /// (onFoeTryEatItem) at one Speed shuffle (sim/pokemon.ts eatItem, data/abilities.ts
+    /// unnerve).
+    #[track_caller]
+    pub(crate) fn ps_try_eat_ties(&mut self, side: SideRef) {
+        let foe = side.opposing();
+        let speed = |b: &Self, slot: usize| {
+            b.side(foe)
+                .active_mon(slot)
+                .filter(|m| m.current_hp > 0 && crate::ability::unnerves(crate::ability::current_ability(m)))
+                .and_then(|_| b.ps_speed(foe, slot))
+        };
+        if self.format().active_count() > 1 && speed(self, 0).is_some_and(|s| speed(self, 1) == Some(s)) {
+            let _ = self.rng.ps_random_range("shuffle", 0, 2);
         }
     }
 

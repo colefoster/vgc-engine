@@ -535,6 +535,29 @@ pub(crate) fn drawing_berry_due(m: &crate::pokemon::Pokemon) -> bool {
     in_mask(&DRAWING_BERRIES, m.item_id) && m.is_alive() && in_a_pinch(m)
 }
 
+/// The holder's Berry calls eatItem at this Update: an HP Berry in range, a cure with
+/// something to cure, a Leppa Berry with a move out of PP (data/items.ts onUpdate).
+#[cfg(feature = "ps-rng")]
+pub(crate) fn berry_asks_at_update(m: &crate::pokemon::Pokemon) -> bool {
+    use crate::pokemon::Status;
+    use data::item_id as I;
+    let confused = m.volatiles.has(crate::pokemon::VolatileKind::Confusion);
+    match m.effective_item_id() {
+        I::SITRUSBERRY | I::ORANBERRY => m.current_hp * 2 <= m.stats.hp,
+        I::CHERIBERRY => m.status == Status::Paralysis,
+        I::CHESTOBERRY => m.status == Status::Sleep,
+        I::PECHABERRY => matches!(m.status, Status::Poison | Status::Toxic),
+        I::RAWSTBERRY => m.status == Status::Burn,
+        I::ASPEARBERRY => m.status == Status::Freeze,
+        I::LUMBERRY => m.status != Status::None || confused,
+        I::PERSIMBERRY => confused,
+        I::LEPPABERRY => m.moves.iter().zip(&m.pp).any(|(&id, &pp)| id != u16::MAX && pp == 0),
+        // Micle Berry asks in the residual.
+        I::MICLEBERRY => false,
+        id => in_mask(&HP_BERRIES, id) && in_a_pinch(m),
+    }
+}
+
 /// An HP berry its holder would eat at the next Update, by its HP alone.
 #[inline]
 pub(crate) fn hp_berry_due(m: &crate::pokemon::Pokemon) -> bool {
