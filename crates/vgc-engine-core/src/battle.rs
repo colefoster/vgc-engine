@@ -3059,7 +3059,7 @@ impl Battle {
         // includes an added type (Trick-or-Treat, Forest's Curse).
         let (types, num) = a.effective_types();
         let added = !a.terastallized && a.added_type != 255 && a.added_type != types[0];
-        if move_type == u8::MAX || (num == 1 && types[0] == move_type && !added) {
+        if move_type == u8::MAX || (num == 1 && types[0] == move_type && !added && !a.lost_a_type()) {
             return None;
         }
         if let Some(a) = self.side_mut(side).active_mon_mut(slot as usize) {
@@ -37728,7 +37728,7 @@ impl Battle {
                     let fails = self.side(opp).active_mon(slot as usize).is_some_and(|t| {
                         let (types, n) = t.effective_types();
                         // `getTypes().join() === 'Water'`: an added type counts.
-                        t.is_alive() && (!t.can_set_type() || (n == 1 && types[0] == 2 && t.added_type == 255))
+                        t.is_alive() && (!t.can_set_type() || (n == 1 && types[0] == 2 && t.added_type == 255 && !t.lost_a_type()))
                     });
                     if fails {
                         pmon!(self, "-fail", opp, slot);
@@ -37893,7 +37893,7 @@ impl Battle {
                 let behind_sub = self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot);
                 let ok = !behind_sub && self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
                     let (types, n) = t.effective_types();
-                    t.is_alive() && t.can_set_type() && !(n == 1 && types[0] == 10 && t.added_type == 255)
+                    t.is_alive() && t.can_set_type() && !(n == 1 && types[0] == 10 && t.added_type == 255 && !t.lost_a_type())
                 });
                 if !ok {
                     self.ps_status_failed();

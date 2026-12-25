@@ -1706,7 +1706,7 @@ impl Pokemon {
         } else {
             let (types, n) = if self.type_override[0] != 255 {
                 // Runtime type override (Protean / Color Change / ...).
-                if self.type_override[1] == 255 {
+                if self.type_override[1] >= TYPELESS {
                     ([self.type_override[0], 0], 1)
                 } else {
                     (self.type_override, 2)
@@ -1755,10 +1755,16 @@ impl Pokemon {
         }
         let (types, n) = self.effective_types();
         match (n, types) {
-            (2, [a, other]) | (2, [other, a]) if a == ty => self.set_type_override(other, None),
+            (2, [a, other]) | (2, [other, a]) if a == ty => self.set_type_override(other, Some(TYPELESS)),
             (1, [a, _]) if a == ty => self.set_type_override(TYPELESS, None),
             _ => {}
         }
+    }
+
+    /// Whether getTypes still lists a '???' beside the type left (Burn Up, Double Shock): such a mon
+    /// isn't of one type to Protean, Soak or Magic Powder (`getTypes().join()`, data/moves.ts burnup).
+    pub(crate) fn lost_a_type(&self) -> bool {
+        self.type_override[1] == TYPELESS && !(self.terastallized && self.tera_type != 255)
     }
 
     /// Remove any runtime type override, reverting to the species types.
