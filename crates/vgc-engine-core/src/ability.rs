@@ -3149,7 +3149,8 @@ pub(crate) fn on_damaging_hit_parts(
                     }
                 }
             }
-            if !gorging {
+            // boost() does nothing for a mon the missile took down (sim/battle.ts boost).
+            if !gorging && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive()) {
                 // The ability is the effect, no move secondary: a veto prints its line.
                 battle.p_drop_blocked(attacker_side, attacker_slot, &[1]);
             }
