@@ -551,7 +551,7 @@ fn ripened(battle: &Battle, side: SideRef, slot: u8) -> i8 {
 /// eater whose nature lowers the stat of the flavor (data/items.ts figyberry et al.).
 /// <https://bulbapedia.bulbagarden.net/wiki/Figy_Berry>.
 #[inline(never)]
-fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
+fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16, of: Option<(SideRef, u8)>) {
     use crate::pokemon::Stat;
     let stat = match berry_id {
         data::item_id::FIGYBERRY => Stat::Atk,
@@ -563,7 +563,7 @@ fn disliked_berry(battle: &mut Battle, side: SideRef, slot: u8, berry_id: u16) {
     if battle.side(side).active_mon(slot as usize)
         .is_some_and(|m| m.is_alive() && crate::pokemon::nature_by_id(m.nature_id).minus == Some(stat))
     {
-        battle.confuse_from_berry(side, slot);
+        battle.confuse_from_berry(side, slot, of);
     }
 }
 
@@ -780,7 +780,7 @@ fn hp_berries_on_update(
         }
         battle.p_berry_heal(side, slot, item_id, current);
         std::mem::swap(&mut battle.rng, rng);
-        disliked_berry(battle, side, slot, item_id);
+        disliked_berry(battle, side, slot, item_id, None);
         std::mem::swap(&mut battle.rng, rng);
     }
     // Starf Berry — PS data/items.ts:starfberry (line 5984): onUpdate eats
@@ -1220,7 +1220,7 @@ pub(crate) fn eat_effect(
         let heal = battle.side(side).active_mon(slot as usize).map_or(1, |m| (m.stats.hp / 3).max(1));
         eat_heal(battle, side, slot, heal, crate::battle_protocol::item_name(berry_id), of, false);
         std::mem::swap(&mut battle.rng, rng);
-        disliked_berry(battle, side, slot, berry_id);
+        disliked_berry(battle, side, slot, berry_id, of);
         std::mem::swap(&mut battle.rng, rng);
         return;
     }

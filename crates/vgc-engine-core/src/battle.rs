@@ -26885,11 +26885,15 @@ impl Battle {
 
     /// addVolatile('confusion') from a disliked Figy-type Berry: Own Tempo and Misty
     /// Terrain veto it silently, and the line names nothing (data/conditions.ts confusion).
-    pub(crate) fn confuse_from_berry(&mut self, side: SideRef, slot: u8) {
+    /// `of` threw it: Safeguard, which only stops another mon's confusion, vetoes that too
+    /// (data/moves.ts fling, safeguard onTryAddVolatile; the effect is the item, so Infiltrator is no help).
+    pub(crate) fn confuse_from_berry(&mut self, side: SideRef, slot: u8, of: Option<(SideRef, u8)>) {
+        let source = of.unwrap_or((side, slot));
         use crate::pokemon::VolatileKind as V;
         let Some(t) = self.side(side).active_mon(slot as usize).filter(|t| t.is_alive()) else { return };
         let vetoed = self.unbroken_ability(side, slot) == data::ability_id::OWNTEMPO
-            || (matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(self.suppressed(side, slot)) && t.semi_invuln == 0);
+            || (matches!(self.terrain, crate::terrain::Terrain::Misty) && t.is_grounded_against(self.suppressed(side, slot)) && t.semi_invuln == 0)
+            || (source != (side, slot) && self.side(side).conditions.safeguard_turns > 0);
         if t.volatiles.has(V::Confusion) {
             return;
         }
@@ -26902,7 +26906,7 @@ impl Battle {
             }
         }
         #[cfg(feature = "ps-rng")]
-        self.ps_try_add_volatile_ties((side, slot), (side, slot));
+        self.ps_try_add_volatile_ties((side, slot), source);
         let dur = if vetoed { 0 } else { 2 + self.rng.range(4) };
         #[cfg(feature = "ps-rng")]
         if let Some(p) = self.rng.ps_mut() {
