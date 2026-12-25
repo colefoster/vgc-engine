@@ -1818,21 +1818,6 @@ pub(crate) fn on_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // `onSwitchInPriority: -2` ordering. If Sun/E-Terrain already activated
     // the volatile above, the item is preserved.
     try_activate_booster_energy(battle, side, slot);
-    // Also re-check the OPPOSING side's actives: if this switch-in
-    // brought up Sun, an opposing Protosynthesis user can flip on.
-    // (Opposing-side Booster Energy is unaffected by our weather change
-    // because Booster Energy only consumes when the trigger is ABSENT —
-    // a fresh Sun would simply leave their item alone.)
-    // The ally's too (Hadron Engine beside a Quark Drive holder).
-    let n = battle.format().active_count() as u8;
-    let opp = side.opposing();
-    for s in 0..n {
-        if s != slot {
-            refresh_paradox_booster(battle, side, s);
-        }
-        refresh_paradox_booster(battle, opp, s);
-    }
-
     // Commander (Tatsugiri): re-evaluate the pairing on this side whenever
     // either half enters. PS routes this through `onAnySwitchIn` /`onStart`
     // → `onUpdate`; we check the whole side so the trigger is independent of
