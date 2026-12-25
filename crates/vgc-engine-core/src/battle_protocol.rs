@@ -1650,7 +1650,6 @@ impl Battle {
     #[cold]
     #[inline(never)]
     fn p_cure_team_lines_cold(&mut self, side: SideRef, user_slot: u8, heal_bell: bool) {
-        let user_idx = self.side(side).active.get(user_slot as usize).copied().unwrap_or(255);
         let order = self.side(side).ps_order;
         let n = self.side(side).team.len().min(6);
         for &i in order.iter().take(n) {
@@ -1659,16 +1658,11 @@ impl Battle {
                 continue;
             }
             // hasAbility is false off the field (sim/pokemon.ts ignoringAbility).
-            let blocked = heal_bell && i != user_idx && self.heal_bell_blocked(side, i);
-            if blocked && mon.effective_ability_id() == data::ability_id::SOUNDPROOF {
-                let id = self.p_ident_idx(side, i);
-                self.p_push(format!("|-immune|{id}|[from] ability: Soundproof"));
-                continue;
-            }
-            // healbell onHit's Good as Gold check (data/moves.ts healbell).
-            if blocked && mon.effective_ability_id() == data::ability_id::GOODASGOLD {
-                let id = self.p_ident_idx(side, i);
-                self.p_push(format!("|-immune|{id}|[from] ability: Good as Gold"));
+            if let Some(ability) = self.team_cure_block(side, user_slot, i, heal_bell) {
+                if ability != u16::MAX {
+                    let id = self.p_ident_idx(side, i);
+                    self.p_push(format!("|-immune|{id}|[from] ability: {}", ability_name(ability)));
+                }
                 continue;
             }
             let st = status_id(mon.status);

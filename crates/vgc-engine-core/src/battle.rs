@@ -31794,13 +31794,22 @@ self.trigger_emergency_exits();
         })
     }
 
-    /// Heal Bell passes over the user's ally `idx`: Soundproof or Good as Gold, on the field and not ignored
-    /// (data/moves.ts healbell onHit).
-    pub(crate) fn heal_bell_blocked(&self, side: SideRef, idx: u8) -> bool {
-        (0..self.format().active_count() as u8).any(|s| {
-            self.side(side).active[s as usize] == idx
-                && matches!(self.unbroken_ability(side, s), data::ability_id::SOUNDPROOF | data::ability_id::GOODASGOLD)
-        })
+    /// Why Heal Bell (`bell`) or Aromatherapy passes over the user's ally `idx`, on the field and with its ability
+    /// not ignored: that ability, or `u16::MAX` for the Substitute only Aromatherapy stops at (data/moves.ts
+    /// healbell, aromatherapy onHit). <https://bulbapedia.bulbagarden.net/wiki/Aromatherapy_(move)>
+    pub(crate) fn team_cure_block(&self, side: SideRef, user_slot: u8, idx: u8, bell: bool) -> Option<u16> {
+        use data::ability_id as a;
+        let slot = (0..self.format().active_count() as u8).find(|&s| s != user_slot && self.side(side).active[s as usize] == idx)?;
+        if self.suppressed(side, slot) {
+            return None;
+        }
+        let m = self.side(side).active_mon(slot as usize)?;
+        let ability = m.effective_ability_id();
+        if ability == a::GOODASGOLD || ability == if bell { a::SOUNDPROOF } else { a::SAPSIPPER } {
+            return Some(ability);
+        }
+        let infiltrates = self.side(side).active_mon(user_slot as usize).is_some_and(|u| u.effective_ability_id() == a::INFILTRATOR);
+        (!bell && m.substitute_hp() > 0 && !infiltrates).then_some(u16::MAX)
     }
 
     /// Whether Uproar's onAnySetStatus runs ahead of Sweet Veil's
@@ -33133,12 +33142,22 @@ self.trigger_emergency_exits();
                         }
                     }
                 }
+                // sapsipper onAllyTryHitSide: the user's Grass move raises its ally's Attack
+                // (data/abilities.ts sapsipper).
+                let ally = actor_slot ^ 1;
+                if !sound_gated
+                    && (ally as usize) < self.format().active_count()
+                    && self.side(actor_side).active_mon(ally as usize).is_some_and(|t| t.is_alive())
+                    && self.unbroken_ability(actor_side, ally) == data::ability_id::SAPSIPPER
+                {
+                    self.p_boost_fx(crate::protocol::BoostFx::Ability(data::ability_id::SAPSIPPER));
+                    self.apply_boosts(actor_side, ally, &[(0, 1)], actor_side, ally);
+                }
                 pmon!(self, "-activate", actor_side, actor_slot, "|move: {}", m.name);
                 self.p_cure_team_lines(actor_side, actor_slot, sound_gated);
                 // onHit returns `success`: nobody cured means `-fail` and `[still]`.
-                let heal_bell = sound_gated;
+                let blocked: [bool; 6] = std::array::from_fn(|i| self.team_cure_block(actor_side, actor_slot, i as u8, sound_gated).is_some());
                 let team = &self.side(actor_side).team;
-                let user_idx = self.side(actor_side).active.get(actor_slot as usize).copied().unwrap_or(255) as usize;
                 // cureStatus is false for a fainted member, whatever status it
                 // went down with (sim/pokemon.ts cureStatus).
                 // Soundproof only counts on the field: a benched ally ignores its
@@ -33146,7 +33165,7 @@ self.trigger_emergency_exits();
                 let any = team.iter().enumerate().any(|(i, t)| {
                     t.is_alive()
                         && !matches!(t.status, Status::None)
-                        && (i == user_idx || !heal_bell || !self.heal_bell_blocked(actor_side, i as u8))
+                        && !blocked.get(i).copied().unwrap_or(false)
                 });
                 if !any {
                     self.p_try_fail(actor_side, actor_slot);
@@ -33167,25 +33186,17 @@ self.trigger_emergency_exits();
                 // `effective_ability_id()`
                 // returns `u16::MAX` when the ability is suppressed (Gastro
                 // Acid), so a suppressed Soundproof correctly stops blocking.
-                // Aromatherapy has no sound flag, so Soundproof never gates
-                // it. (PS also checks Good as Gold / Sap Sipper / Substitute;
-                // those are out of scope for this party-cure handler and are
-                // not modelled here.)
+                // Aromatherapy has no sound flag: Sap Sipper, Good as Gold or a
+                // Substitute stops it instead (`team_cure_block`).
                 //
                 // Bulbapedia: <https://bulbapedia.bulbagarden.net/wiki/Heal_Bell_(move)>
                 //             <https://bulbapedia.bulbagarden.net/wiki/Aromatherapy_(move)>
-                let is_heal_bell = sound_gated;
-                let source_idx = self.side(actor_side).active[actor_slot as usize] as usize;
-                let blocked: [bool; 6] = std::array::from_fn(|i| self.heal_bell_blocked(actor_side, i as u8));
                 let side = self.side_mut(actor_side);
                 for (idx, mon) in side.team.iter_mut().enumerate() {
                     if !mon.is_alive() {
                         continue;
                     }
-                    if is_heal_bell
-                        && idx != source_idx
-                        && blocked.get(idx).copied().unwrap_or(false)
-                    {
+                    if blocked.get(idx).copied().unwrap_or(false) {
                         continue;
                     }
                     mon.status = Status::None;
