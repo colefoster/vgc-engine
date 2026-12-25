@@ -10192,6 +10192,10 @@ self.trigger_emergency_exits();
         let seat = side as usize * 2 + (actor_slot as usize).min(1);
         self.eject_pack_due &= !(1 << seat);
         self.gas_ended &= !(1 << seat);
+        // One its entry hazards took never announced: the mark isn't its replacement's.
+        if let Some(l) = self.protocol.log_mut() {
+            l.balloon_announced &= !(1 << seat);
+        }
         self.ps_damaged_by[seat] = 0;
         // A Chilly Reception / Counter volatile leaves with its mon, dragged back in
         // the same turn or not (sim/pokemon.ts clearVolatile).
