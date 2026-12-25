@@ -1,28 +1,26 @@
 # State of the all-generations work
 
-As of 2026-12-24, 19:50 EST. Work ledger item: w86b7bfc3. Nothing is pushed; pushing needs Cole's yes.
+As of 2026-12-24, 22:25 EST. Work ledger item: w86b7bfc3. Nothing is pushed; pushing needs Cole's yes.
 
 ## Branches
 | Branch | At | What it is |
 |---|---|---|
-| main | f0101f1b | Gen 9 and Champions, reviewed. No Gens 1-8 yet |
-| allgens/freeze | 59072fe3 | Gens 1-8 finals engine **8a333eb6** plus scenario files and records. main is its ancestor |
-| allgens/natdex | 8c0a3834 | Champions National Dex on the event core, engine 3fe8aaac, reviewed. Finals come after Gens 1-8 |
+| main | allgens/freeze and this file | Gens 1-8 on the event core, all 14 rows passed on engine **8a333eb6**; Gen 9 and Champions as before |
+| allgens/freeze | e622e06f | Merged into main |
+| allgens/natdex | d44744b8 | Champions National Dex on the event core, engine 3fe8aaac, reviewed. Finals come after Gens 1-8 |
 | allgens/gen9 | moving | Gen 9 and Champions fixes. Not reviewed since 9cac1bfa; about +7.5% instructions, must be +3% or less |
 | allgens/oracle | moving | Scorer. 98953e6a scores the first finals; 0c756df2 is approved for retries |
 | allgens/rare | fdd1ab3b | Tests and tools only for Gens 3-8; merge after the finals |
 
-## Running
-First finals of the 14 Gens 1-8 rows, since 19:04, on unraid, from the worktree allgens-freeze-run (leave it alone).
-The Oracle PM's note is docs/all-gens/state-oracle.md on allgens/oracle; a cut-off final is ended with `allgens.js finish BATCH`.
-
 ## Next
-1. Oracle: correct the list of names that can't act in singles (Commander, Receiver, Power of Alchemy, tie shuffles), by playing
-   each name against a stand-in. No affected singles row counts as passed before that.
-2. Gens 1-8 finals done and scenarios gated: publish the scoreboard, then merge allgens/freeze into local main.
-3. National Dex finals on 3fe8aaac, after `tests` with Python and the scenario gate on that commit.
-4. Gen 9: speed, last misses, review, merge, then 20,000 games per part, then finals for 13 rows.
-5. Merge allgens/rare's tests, recheck finished rows for regressions, remove the allgens-* worktrees and unraid folders.
+1. National Dex finals on 3fe8aaac, after `tests` with Python and the scenario gate on that commit. Then merge allgens/natdex.
+2. Causes of the three misses in the Gens 1-8 finals (gen7doubles mechanics 12392, gen6doubles mechanics 15151 and 18059).
+3. Gen 9 (allgens/gen9): Slow Start regression, Dancer, Future Sight, speed at +3% or less, review, merge, then finals for
+   Gen 9 singles and doubles and the ten Champions rows.
+4. Merge allgens/calc-hp (calculator and joint_actions fixes, in review), harvest/2026-12-24-engine-launch (Python packaging and
+   docs, reviewed) and allgens/rare (tests only). Then recheck every finished row, since the engine commit changes.
+5. Measure the README's speed figures again on unraid. Update the README Status section.
+6. Remove the allgens-* worktrees and our unraid folders.
 
 ## Waiting for Cole
 - Decision 6f504ebbb10e: Embody Aspect and Teraform Zero in the two National Dex rows, which no legal game can contain.
