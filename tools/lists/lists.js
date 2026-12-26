@@ -45,14 +45,14 @@ module.exports = [
 	// Move properties.
 	moves(B, 'will_crit', 'wickedblow', 'willCrit', m => m.willCrit),
 	moves(B, 'resolve_move_inner', 'wickedblow', 'willCrit', m => m.willCrit),
-	moves('ability.rs', 'on_start', 'fissure', 'ohko', m => m.ohko),
+	moves('ability.rs', 'run_start', 'fissure', 'ohko', m => m.ohko),
 	moves(B, 'resolve_move_inner', 'fissure', 'ohko', m => m.ohko, { without: 'dragondarts' }),
 	moves(B, 'apply_self_effects', 'fissure', 'ohko', m => m.ohko),
 	moves('item.rs', 'is_fixed_damage_move', 'superfang', 'damage or damageCallback', m => m.damage || m.damageCallback),
 	moves(B, 'resolve_move_inner', 'highjumpkick', 'hasCrashDamage', m => m.hasCrashDamage),
 	moves('damage.rs', 'ignores_defensive_boosts', 'sacredsword', 'ignoreDefensive', m => m.ignoreDefensive),
 	moves('ps_events.rs', 'ps_accuracy_boost_ties', 'sacredsword', 'ignoreDefensive', m => m.ignoreDefensive),
-	moves(B, 'resolve_move_inner', 'sunsteelstrike', 'ignoreAbility', m => m.ignoreAbility),
+	moves(B, 'set_ignore_ability', 'sunsteelstrike', 'ignoreAbility', m => m.ignoreAbility),
 	moves(B, 'resolve_move_inner', 'psyshock', 'overrideDefensiveStat', m => m.overrideDefensiveStat),
 	moves(B, 'roll_multiaccuracy_or_break', 'tripleaxel', 'multiaccuracy', m => m.multiaccuracy),
 	moves(B, 'apply_partial_trap', 'infestation', "volatileStatus 'partiallytrapped'", m => m.volatileStatus === 'partiallytrapped'),
@@ -70,7 +70,9 @@ module.exports = [
 	moves(B, 'priority_block_holder', 'perishsong', "Dazzling's targetAllExceptions", inHandler('dazzling', 'onFoeTryMove', 'targetAllExceptions')),
 	// Ability flags.
 	abilities('ability.rs', 'is_untraceable_ability', 'imposter', 'flags.notrace', flag('notrace')),
-	abilities('ability.rs', 'is_unsuppressable_ability', 'disguise', 'flags.cantsuppress', flag('cantsuppress')),
+	abilities('ability.rs', 'is_unsuppressable_ability', 'disguise', 'flags.cantsuppress', flag('cantsuppress'),
+		// Pokemon#ignoringAbility spares the gas holder by name (sim/pokemon.ts:888).
+		{ allow: a => a.id === 'neutralizinggas' }),
 	abilities(B, 'ps_cantsuppress', 'disguise', 'flags.cantsuppress', flag('cantsuppress')),
 	abilities(B, 'ps_noentrain', 'disguise', 'flags.noentrain', flag('noentrain')),
 	abilities(B, 'ps_noentrain', 'disguise', 'flags.noreceiver', flag('noreceiver')),
