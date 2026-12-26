@@ -19298,6 +19298,29 @@ impl Battle {
         }
     }
 
+    /// The Speed of a mon with an onSideConditionStart (data/abilities.ts windpower, windrider).
+    #[cfg(feature = "ps-rng")]
+    fn ps_wind_speed(&self, side: SideRef, sl: usize) -> Option<i64> {
+        self.side(side)
+            .active_mon(sl)
+            .filter(|m| matches!(current_ability(m), data::ability_id::WINDPOWER | data::ability_id::WINDRIDER))
+            .and_then(|m| if m.is_alive() { self.ps_speed(side, sl) } else { Some(m.stats.spe as i64) })
+    }
+
+    /// addSideCondition's runEvent('SideConditionStart') sorts Wind Power and Wind Rider partners for any
+    /// new condition, though they answer Tailwind only (sim/side.ts addSideCondition). `first`: not a restart.
+    #[inline(always)]
+    pub(crate) fn side_condition_ties(&mut self, _side: SideRef, _first: bool) {
+        #[cfg(feature = "ps-rng")]
+        if _first && self.rng.is_ps() && self.format().active_count() > 1 {
+            if let Some(s) = self.ps_wind_speed(_side, 0) {
+                if self.ps_wind_speed(_side, 1) == Some(s) {
+                    let _ = self.rng.ps_random_range("shuffle", 0, 2);
+                }
+            }
+        }
+    }
+
     /// windpower / windrider onSideConditionStart, for every holder on the side
     /// Tailwind went up on (data/abilities.ts; sim/side.ts addSideCondition).
     /// <https://bulbapedia.bulbagarden.net/wiki/Wind_Power_(Ability)>
@@ -19311,10 +19334,7 @@ impl Battle {
         if self.rng.is_ps() && self.format().active_count() > 1 {
             let speed = |b: &Self, sl: usize| {
                 // (A fainted one's too, on the plain Speed its faint left it: a side's event takes every active slot.)
-                b.side(side)
-                    .active_mon(sl)
-                    .filter(|m| matches!(current_ability(m), data::ability_id::WINDPOWER | data::ability_id::WINDRIDER))
-                    .and_then(|m| if m.is_alive() { b.ps_speed(side, sl) } else { Some(m.stats.spe as i64) })
+                b.ps_wind_speed(side, sl)
             };
             if speed(self, 0).is_some_and(|s| speed(self, 1) == Some(s)) {
                 let mut first = self.rng.ps_random_range("shuffle", 0, 2) as u8;
@@ -35113,6 +35133,7 @@ impl Battle {
             }
             data::move_id::SAFEGUARD => {
                 self.p_side_start(actor_side, self.side(actor_side).conditions.safeguard_turns == 0, "Safeguard", actor_slot);
+                self.side_condition_ties(actor_side, self.side(actor_side).conditions.safeguard_turns == 0);
                 // Side condition: 5-turn timer. Fails if already up.
                 // PS data/moves.ts:safeguard `sideCondition` with
                 // `condition.duration: 5`. NOT extended by Light Clay
@@ -35127,6 +35148,7 @@ impl Battle {
             }
             data::move_id::MIST => {
                 self.p_side_start(actor_side, self.side(actor_side).conditions.mist_turns == 0, "Mist", actor_slot);
+                self.side_condition_ties(actor_side, self.side(actor_side).conditions.mist_turns == 0);
                 // Side condition: 5-turn timer. Fails if already up. PS
                 // data/moves.ts:mist `sideCondition` with `condition.
                 // duration: 5`. The negative-boost veto fires in
@@ -35155,7 +35177,13 @@ impl Battle {
                     self.ps_status_failed();
                     return;
                 }
+                #[cfg(feature = "ps-rng")]
+                let mut new_stall = false;
                 if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
+                    #[cfg(feature = "ps-rng")]
+                    {
+                        new_stall = a.stall_counter() == 0;
+                    }
                     a.mark_used_stall_this_turn();
                 } else {
                     return;
@@ -35168,6 +35196,12 @@ impl Battle {
                 let conds = &self.side(actor_side).conditions;
                 if !(if is_wide { conds.wide_guard_this_turn } else { conds.quick_guard_this_turn }) {
                     pmon!(self, "-singleturn", actor_side, actor_slot, "|{}", m.name);
+                    self.side_condition_ties(actor_side, true);
+                }
+                // onHitSide's addVolatile('stall') (data/moves.ts quickguard, wideguard).
+                #[cfg(feature = "ps-rng")]
+                if new_stall {
+                    self.ps_try_add_volatile_ties((actor_side, actor_slot), (actor_side, actor_slot));
                 }
                 let s = self.side_mut(actor_side);
                 if is_wide {
@@ -35201,6 +35235,7 @@ impl Battle {
                     }
                     return;
                 }
+                self.side_condition_ties(actor_side, !self.side(actor_side).conditions.mat_block_this_turn);
                 self.side_mut(actor_side).conditions.mat_block_this_turn = true;
                 pmon!(self, "-singleturn", actor_side, actor_slot, "|Mat Block");
             }
@@ -35209,6 +35244,7 @@ impl Battle {
                 // `!!this.queue.willAct()` — no first-turn restriction and
                 // no stall counter (no `onHitSide`). We always set the flag;
                 // the block fires at incoming-status-move dispatch.
+                self.side_condition_ties(actor_side, !self.side(actor_side).conditions.crafty_shield_this_turn);
                 self.side_mut(actor_side).conditions.crafty_shield_this_turn = true;
                 pmon!(self, "-singleturn", actor_side, actor_slot, "|Crafty Shield");
             }
@@ -35610,6 +35646,7 @@ impl Battle {
                 // holds it.
                 let dur = self.screen_duration(actor_side, actor_slot);
                 self.p_side_start(actor_side, self.side(actor_side).conditions.reflect_turns == 0, "Reflect", actor_slot);
+                self.side_condition_ties(actor_side, self.side(actor_side).conditions.reflect_turns == 0);
                 let s = self.side_mut(actor_side);
                 if s.conditions.reflect_turns == 0 {
                     s.conditions.reflect_turns = dur;
@@ -35621,6 +35658,7 @@ impl Battle {
                 // Light Clay). PS data/conditions.ts:lightscreen.
                 let dur = self.screen_duration(actor_side, actor_slot);
                 self.p_side_start(actor_side, self.side(actor_side).conditions.light_screen_turns == 0, "move: Light Screen", actor_slot);
+                self.side_condition_ties(actor_side, self.side(actor_side).conditions.light_screen_turns == 0);
                 let s = self.side_mut(actor_side);
                 if s.conditions.light_screen_turns == 0 {
                     s.conditions.light_screen_turns = dur;
@@ -35677,6 +35715,7 @@ impl Battle {
                 }
                 let dur = self.screen_duration(actor_side, actor_slot);
                 self.p_side_start(actor_side, self.side(actor_side).conditions.aurora_veil_turns == 0, "move: Aurora Veil", actor_slot);
+                self.side_condition_ties(actor_side, self.side(actor_side).conditions.aurora_veil_turns == 0);
                 let s = self.side_mut(actor_side);
                 if s.conditions.aurora_veil_turns == 0 {
                     s.conditions.aurora_veil_turns = dur;
@@ -35710,6 +35749,7 @@ impl Battle {
             }
             data::move_id::STEALTHROCK => {
                 self.p_side_start(opp_side, !self.side(opp_side).conditions.stealth_rock, "move: Stealth Rock", actor_slot);
+                self.side_condition_ties(opp_side, !self.side(opp_side).conditions.stealth_rock);
                 // PS data/moves.ts:stealthrock — `sideCondition` on the
                 // foe side. Idempotent: re-setting an already-up rock
                 // doesn't stack. Damage application happens at
@@ -35721,6 +35761,7 @@ impl Battle {
             }
             data::move_id::TOXICSPIKES => {
                 self.p_side_start(opp_side, self.side(opp_side).conditions.toxic_spikes_layers < 2, "move: Toxic Spikes", actor_slot);
+                self.side_condition_ties(opp_side, self.side(opp_side).conditions.toxic_spikes_layers == 0);
                 // PS data/moves.ts:toxicspikes — `sideCondition` on the
                 // foe side, `effectState.layers` caps at 2 (onSideRestart
                 // returns false once 2 layers are down). Poison-on-switch-in
@@ -35735,6 +35776,7 @@ impl Battle {
             }
             data::move_id::SPIKES => {
                 self.p_side_start(opp_side, self.side(opp_side).conditions.spikes_layers < 3, "Spikes", actor_slot);
+                self.side_condition_ties(opp_side, self.side(opp_side).conditions.spikes_layers == 0);
                 // PS data/moves.ts:spikes — `sideCondition` on the foe
                 // side, `effectState.layers` caps at 3 (onSideRestart
                 // returns false once 3 layers are down). Switch-in chip
@@ -35749,6 +35791,7 @@ impl Battle {
             }
             data::move_id::STICKYWEB => {
                 self.p_side_start(opp_side, !self.side(opp_side).conditions.sticky_web, "move: Sticky Web", actor_slot);
+                self.side_condition_ties(opp_side, !self.side(opp_side).conditions.sticky_web);
                 // PS data/moves.ts:stickyweb — single-layer `sideCondition`
                 // on the foe side (no stacking; re-use is idempotent).
                 // Speed-drop on switch-in happens at `apply_sticky_web_to`,
