@@ -886,6 +886,7 @@ dependencies = [
  "pyo3",
  "serde_json",
  "vgc-engine-core",
+ "vgc-engine-event",
  "vgc-engine-replay",
  "vgc-solver",
 ]

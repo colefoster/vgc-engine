@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "regmd-dev-uniform-32400",
-  "games": 5000,
+  "batch": "regmd-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Hydration, Slush Rush",
+  "abilities": "",
   "items": "",
-  "formes": "Blastoise-Mega, Beedrill-Mega, Raichu-Mega-X, Raichu-Mega-Y, Alakazam-Mega, Victreebel-Mega, Kangaskhan-Mega, Starmie-Mega, Pinsir-Mega, Gyarados-Mega, Dragonite-Mega, Ampharos-Mega, Scizor-Mega, Skarmory-Mega, Sceptile-Mega, Blaziken-Mega, Sableye-Mega, Aggron-Mega, Medicham-Mega, Sharpedo-Mega, Camerupt-Mega, Banette-Mega, Chimecho-Mega, Absol-Mega-Z, Glalie-Mega, Metagross-Mega, Latias-Mega, Latios-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Lucario-Mega, Froslass-Mega, Emboar-Mega, Excadrill-Mega, Audino-Mega, Scolipede-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Chesnaught-Mega, Pyroar-Mega, Meowstic-M-Mega, Malamar-Mega, Barbaracle-Mega, Hawlucha-Mega, Drampa-Mega, Falinks-Mega, Scovillain-Mega, Glimmora-Mega, Tatsugiri-Droopy-Mega, Baxcalibur-Mega",
-  "formeAbilities": "Innards Out, Parental Bond, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Spicy Spray"
+  "formes": "Golurk-Mega",
+  "formeAbilities": "Dragonize, Water Compaction, Piercing Drill, Eelevate, Unseen Fist"
  },
  "mechanics": {
-  "batch": "regmd-dev-mechanics-32400",
-  "games": 5000,
+  "batch": "regmd-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Poison Heal, Run Away",
+  "abilities": "",
   "items": "",
   "formes": "",
-  "formeAbilities": "Piercing Drill"
+  "formeAbilities": ""
  }
 }

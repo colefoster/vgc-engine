@@ -371,9 +371,9 @@ pub struct ProtocolLog {
     /// A future move whose user is down ended the battle: its hit loop's resolveFaints
     /// checked the win ahead of its Update (sim/battle-actions.ts hitStepMoveHitLoop).
     pub(crate) future_win_first: bool,
-    /// The last two lines end Attract on these two mons (`side << 4 | slot`) at one Speed:
-    /// the Update's shuffle, drawn next, may turn them round.
-    pub(crate) attract_tie: Option<[u8; 2]>,
+    /// The last lines end Attract on these mons (`side << 4 | slot`; 255: none), two of them
+    /// at one Speed: the Update's shuffle, drawn next, may turn them round.
+    pub(crate) attract_tie: Option<[u8; 4]>,
     /// `[side*8 + team index]` bits: a formeRegression applied before the
     /// mon's `|faint|` printed (a residual faint): its `detailschange` is
     /// still owed.
@@ -381,6 +381,9 @@ pub struct ProtocolLog {
     /// The ability a downed mon had, by seat, when its faint is printed after `forme_regression`
     /// gave it its own back (u16::MAX: its own).
     pub(crate) faint_ability: [u16; 4],
+    /// The fallen count, by seat, that the last faint's gas End gave a mon still in the faint
+    /// queue (u8::MAX: none).
+    pub(crate) faint_fallen: [u8; 4],
     /// The hit loop's end (faintMessages, `-hitcount`) already printed.
     pub(crate) loop_ended: bool,
     /// Lines printed right before a mon's `|faint|` (Destiny Bond).
@@ -690,6 +693,7 @@ impl ProtocolLog {
             attract_tie: None,
             faint_regressed: 0,
             faint_ability: [u16::MAX; 4],
+            faint_fallen: [u8::MAX; 4],
             loop_ended: false,
             faint_prefix: Vec::new(),
             faint_chain: Vec::new(),

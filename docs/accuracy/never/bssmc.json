@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "bssmc-dev-uniform-27400",
-  "games": 5000,
+  "batch": "bssmc-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Curious Medicine, Telepathy, Magma Armor, Healer, Flower Veil, Symbiosis, Receiver, Hospitality",
+  "abilities": "Curious Medicine, Receiver",
   "items": "",
-  "formes": "Venusaur-Mega, Blastoise-Mega, Beedrill-Mega, Raichu-Mega-X, Clefable-Mega, Alakazam-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Aerodactyl-Mega, Meganium-Mega, Feraligatr-Mega, Scizor-Mega, Heracross-Mega, Houndoom-Mega, Tyranitar-Mega, Swampert-Mega, Gardevoir-Mega, Sableye-Mega, Absol-Mega, Absol-Mega-Z, Salamence-Mega, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Emboar-Mega, Excadrill-Mega, Audino-Mega, Scrafty-Mega, Chesnaught-Mega, Delphox-Mega, Floette-Mega, Meowstic-F-Mega, Malamar-Mega, Barbaracle-Mega, Dragalge-Mega, Golisopod-Mega, Falinks-Mega, Scovillain-Mega",
-  "formeAbilities": "Shadow Tag, Parental Bond, Mega Sol, Dragonize, Piercing Drill, Unseen Fist, Fairy Aura, Spicy Spray"
+  "formes": "Charizard-Mega-X, Clefable-Mega, Heracross-Mega, Houndoom-Mega, Blaziken-Mega, Chimecho-Mega, Absol-Mega, Lopunny-Mega, Malamar-Mega, Crabominable-Mega",
+  "formeAbilities": "Piercing Drill, Unseen Fist"
  },
  "mechanics": {
-  "batch": "bssmc-dev-mechanics-27400",
-  "games": 5000,
+  "batch": "bssmc-final-mechanics-0",
+  "games": 20000,
   "species": "",
-  "moves": "Forest's Curse",
-  "abilities": "Big Pecks, Curious Medicine, Telepathy, Minus, Liquid Ooze, Magma Armor, Receiver",
+  "moves": "",
+  "abilities": "Magma Armor, Receiver",
   "items": "",
   "formes": "",
   "formeAbilities": ""

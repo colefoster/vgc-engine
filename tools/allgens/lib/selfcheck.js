@@ -652,7 +652,27 @@ process.exit(${exit});
 		tries['a binary changed after its build'] = gate('--engine', path.join(dir, 'engine-changed/vgc'));
 		for (const [what, r] of Object.entries(tries)) if (r.status === 0 || fs.existsSync(results)) return `${what} was recorded`;
 		const r = gate('--engine', own);
-		return r.status === 0 && JSON.parse(fs.readFileSync(results)).clauses.engine === 'c'.repeat(40) ? null : `a built engine was not recorded: ${r.stderr}`;
+		return r.status === 0 && JSON.parse(fs.readFileSync(results)).clauses.at(-1).engine === 'c'.repeat(40) ? null : `a built engine was not recorded: ${r.stderr}`;
+	}),
+	'each engine keeps its own record of the scenarios': () => throwaway(({ env, dir, engine }) => {
+		const results = path.join(dir, 'docs/scenarios.json');
+		const [a, b] = ['a'.repeat(40), 'b'.repeat(40)];
+		const { sha, scenarios } = load('clauses');
+		// One from before there was a record for each engine, with a scenario that failed.
+		fs.mkdirSync(path.dirname(results), { recursive: true });
+		fs.writeFileSync(results, JSON.stringify({ clauses: { engine: a, file: sha, ran: scenarios.length, date: '2026-01-01', failing: scenarios[0].t } }));
+		const gate = commit => spawnSync(process.execPath, [path.join(__dirname, 'gate.js'), '--sets', 'clauses', '--update', '--jobs', '2', '--engine', engine(`of-${commit[0]}`, { commit })], { env, encoding: 'utf8' });
+		const now = () => JSON.parse(fs.readFileSync(results)).clauses.map(r => `${r.engine[0]}${r.failing ? '!' : ''}`).join(' ');
+		const seen = [b, a].map(c => { const r = gate(c); return r.status === 0 ? now() : r.stderr; });
+		if (seen.join(', ') !== 'a! b, b a') return `the records were ${seen.join(', ')}`;
+		const file = load('gen1');
+		const st = (engine, date, failing) => ({ engine, file: file.sha, ran: file.scenarios.length, date, failing });
+		const name = file.scenarios.find(s => s.t === 'move:surf').t;
+		const status = { gen1: [st(b, '2026-01-02T01:00:00Z', name), st(a, '2026-01-02', ''), { ...st('c', '2026-01-03', name), file: 'x' }] };
+		const [on, other] = [table('gen1singles', { status, engine: a }), table('gen1singles', { status, engine: 'd' })];
+		if (on.engine !== a || on.pass.length !== on.all.length) return `on its own engine ${on.engine} ${on.pass.length}/${on.all.length}`;
+		if (other.engine !== b || other.pass.length !== other.all.length - 1) return `without one on its engine ${other.engine} ${other.pass.length}`;
+		return JSON.stringify(on.runs.map(r => [r.engine[0], r.fail])) === JSON.stringify([['a', []], ['b', [name]]]) ? null : JSON.stringify(on.runs);
 	}),
 	'only a change of the engine\'s code is a newer engine': () => {
 		const code = 'fn a() -> &\'static str { "// no comment" } // one\n';
@@ -749,10 +769,16 @@ process.exit(${exit});
 		const git = { contains: (b, a) => (a === 's' ? b === 's' : b === 'main' ? a <= 'c' : b >= a), changed: () => true };
 		const suite = { ok: true, results: COMMANDS.map(command => ({ command, status: 0, passed: 1, failed: 0 })) };
 		const judge = (all, more = {}) => verdict({ all, row: 'x', parts: ['uniform', 'mechanics'], scenarios, tests: { e: suite }, current: made, ...more }, git).state;
+		// Runs of the scenarios, oldest first, on the engines named; one with a capital letter is where a scenario failed.
+		const runs = said => ({ scenarios: { ...scenarios, runs: said.split(' ').map(x => ({ engine: x.toLowerCase(), fail: x === x.toLowerCase() ? [] : ['a'] })) } });
 		const dev = (identical, more = {}) => batch('uniform', { space: 'dev', count: 400, identical, engine: 'f', scored: '2', ...more });
 		const cases = {
-			yes: { 'everything is there': [[u, m]], 'a later development batch is clean': [[u, m, dev(400)]], 'a bad batch is on an older engine': [[u, m, dev(300, { engine: 'd' })]], 'a full clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3' })]], 'the bad one is on an abandoned branch': [[u, m, dev(390, { engine: 's', batch: 's', dismissed: { at: '5' } }), dev(400, { opened: '3' })]] },
+			yes: { 'everything is there': [[u, m]], 'a later development batch is clean': [[u, m, dev(400)]], 'a bad batch is on an older engine': [[u, m, dev(300, { engine: 'd' })]], 'a full clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3' })]], 'the bad one is on an abandoned branch': [[u, m, dev(390, { engine: 's', batch: 's', dismissed: { at: '5' } }), dev(400, { opened: '3' })]],
+				'the scenarios passed on a later engine too': [[u, m], runs('e f')], 'they failed on an older engine before': [[u, m], runs('D e')], 'they failed on an older engine after that': [[u, m], runs('e D')], 'they failed on a later engine and pass on the next': [[u, m], runs('e F g')], 'they failed on an engine without all of the finals\' one, but not last': [[u, m], runs('e Main f')] },
 			regressed: {
+				'a scenario fails on a later engine': [[u, m], runs('e F')], 'it does, and they ran again on the engine that passed': [[u, m], runs('F e')], 'it does, and they passed on an older engine after that': [[u, m], runs('e F d')], 'it does, and they passed on an engine between the two': [[u, m], runs('e G f')],
+				'it does, and they passed on one with uncommitted files': [[u, m], runs('e F g-dirty')], 'it does, and the pass on the next came first': [[u, m], runs('e g F')], 'two did, and only the first is cleared': [[u, m], runs('e F H g')],
+				'the newest run, on another branch, fails': [[u, m], runs('e f S')], 'it is on an engine without all of the finals\' one': [[u, m], runs('e Main')], 'the next engine fails too': [[u, m], runs('e F G')],
 				'the clean one is on the engine that passed': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', engine: 'e' })]], 'the clean one is on another branch': [[u, m, dev(390, { engine: 's' }), dev(NEED, { count: NEED, scored: '3' })]],
 				'a batch that was opened before the last bad one was scored after the clean one': [[u, m, dev(390, { scored: '4' }), dev(390), dev(NEED, { count: NEED, scored: '3' })]], 'the dismissed one is on the newest engine': [[u, m, dev(390, { engine: 's', batch: 's', opened: '3', dismissed: { at: '5' } })]], 'the dismissed one is on main': [[batch('uniform', { engine: 'b' }), batch('mechanics', { engine: 'b' }), dev(390, { engine: 'c', batch: 's', dismissed: { at: '5' } }), dev(400, { engine: 'b', opened: '3' })], { tests: { b: suite }, scenarios: { ...scenarios, engine: 'b' } }], 'the abandoned branch is in use again': [[u, m, dev(390, { engine: 's', batch: 's', dismissed: { at: '5' } }), dev(400, { engine: 's', opened: '6', scored: '7' })]],
 				'a later development batch is bad': [[u, m, dev(390)]], 'the bad batch was voided': [[u, m, dev(390, { void: true })]], 'a voided clean batch followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', void: true })]], 'a clean batch of uncommitted files followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', engine: 'e-dirty' })]], 'a clean batch by another tool followed the bad one': [[u, m, dev(390), dev(NEED, { count: NEED, scored: '3', version: 'old' })]], 'a small clean batch followed the bad one': [[u, m, dev(390), dev(400, { scored: '3' })]] },
@@ -761,7 +787,7 @@ process.exit(${exit});
 				'one was read': [[{ ...u, status: 'read' }, m]], 'one is unfinished': [[{ ...u, scored: undefined, status: 'open' }, m]], 'a failed one on this engine came first': [[batch('uniform', { identical: 0, opened: '0' }), u, m]],
 				'the parts are from two tools': [[{ ...u, version: 'w' }, m]], 'the tool has changed': [[u, m], { current: { ...made, version: 'w' } }], 'the pool has changed': [[u, m], { current: { ...made, pool: 'w' } }],
 				'Showdown was built differently': [[{ ...u, dist: 'w' }, { ...m, dist: 'w' }]], 'a scenario fails': [[u, m], { scenarios: { ...scenarios, pass: ['a'] } }], 'no scenario ran': [[u, m], { scenarios: { engine: 'e', all: [], pass: [] } }],
-				'the scenarios ran on another engine': [[u, m], { scenarios: { ...scenarios, engine: 'f' } }], 'the test suite did not run': [[u, m], { tests: {} }], 'the test suite fails': [[u, m], { tests: { e: { ...suite, ok: false } } }], 'the Python job did not run': [[u, m], { tests: { e: { ok: true, results: suite.results.slice(0, -2) } } }],
+				'the scenarios ran on another engine': [[u, m], { scenarios: { ...scenarios, engine: 'f' } }], 'one fails on this engine and none on a later one': [[u, m], { scenarios: { ...runs('E f').scenarios, pass: ['a'] } }], 'the test suite did not run': [[u, m], { tests: {} }], 'the test suite fails': [[u, m], { tests: { e: { ...suite, ok: false } } }], 'the Python job did not run': [[u, m], { tests: { e: { ok: true, results: suite.results.slice(0, -2) } } }],
 			},
 		};
 		const playing = verdict({ all: [u, { ...m, scored: undefined, status: 'open' }], row: 'x', parts: ['uniform', 'mechanics'], scenarios, tests: { e: suite }, current: made }, git).why.join('; ');

@@ -14,6 +14,9 @@ crate-type = ["cdylib"]
 
 [dependencies]
 vgc-engine-core = { workspace = true }
+# Gens 1 to 8, for BattleStream. It turns on core's ps-rng, so only `ps-rng` may bring it in: a wheel without that
+# feature must keep the engine's own dice.
+vgc-engine-event = { workspace = true, optional = true }
 vgc-engine-replay = { workspace = true }
 vgc-solver = { workspace = true }
 pyo3 = { workspace = true }
@@ -22,4 +25,4 @@ serde_json = { workspace = true }
 
 [features]
 # Showdown-compatible RNG (docs/accuracy/ps-rng.md): enables `ps_seed`.
-ps-rng = ["vgc-engine-core/ps-rng", "vgc-engine-replay/ps-rng"]
+ps-rng = ["vgc-engine-core/ps-rng", "vgc-engine-replay/ps-rng", "dep:vgc-engine-event"]

@@ -1,17 +1,18 @@
 # State: Gen 9 and Champions rows
 
-Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-26.
+Showdown `fffbaec2`. Updated 2026-12-26.
 
-- **Frozen**: `7c8d7914` for every row but champdou; `794de2b2` for champdou, whose deciding batch passed (4 and 1 of 20,000) and whose final passed (4 and 5).
-- **`allgens/gen9-next`** (engine `794de2b2`) is merged with main as `53b94b86` on `allgens/final-trial`. Paired games against `7c8d7914` show nothing new in any of the 13 rows; gen9doubles, champdou, regmb, regmc and champ4v4draft played them on `bbd29758`, the engine commit before it.
-- **Version after that**: `allgens/gen9-three` (`58a46380` 0 PP, `a0abb89f` Magic Room, `8618a29c` Baton Pass and Ally Switch) and the Core PM's `allgens/gen9-after-c`. On `8618a29c` the core and solver tests pass, each commit builds with and without `ps-rng`, `step_digest` is unchanged and a step takes 40,625 instructions. Still to do: merge `53b94b86` first, then a review, the scenario and reload gates and paired games.
+- **Finals**: all 13 rows passed, with at most 5 misses in any part of 20,000. Twelve were played on `9d9728a8` (the core of `7c8d7914`), champdou on `53b94b86` (the core of `794de2b2`; 4 and 5 misses).
+- **Now**: `9c9141c9`, merged with main as `604abf02` on `allgens/final-trial`. The recheck of all 29 rows runs there before it goes to main. It holds `794de2b2`, `allgens/gen9-three` (0 PP, Magic Room, Baton Pass and Ally Switch), the Core PM's `allgens/gen9-after-c` and the review's three fixes. By the Core PM's runs: 4,964 tests passed, none failed; 40,194 instructions a step.
+- **Paired games** of `9c9141c9` against `794de2b2` show nothing new in gen9doubles, champdou, champ4v4draft, gen9singles and champdraft. regmb, regmc, regmd, champ4v4uu and champou played `4794ff5e`, the version before the three fixes; champuu, bssmc and bssmd neither.
+- **No fix is in work.** What is left is under "Known differences".
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
 ## For the merge note
 
-- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle). After `7c8d7914`: `f2b04083` (17 of 10,125; in exactly those a mon uses Burn Up and keeps the `???` half) and `c431b3cb` (2).
-- Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after`, `chain_ignores`, `gem_lit`, `gluttony_off` and `show_cure` among them. JSON saves from before load; bincode saves don't carry over.
+- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle). After `7c8d7914`: `f2b04083` (17 of 10,125; in exactly those a mon uses Burn Up and keeps the `???` half) and `c431b3cb` (2). The three commits of `allgens/gen9-three` change none; the other commits after `794de2b2` weren't measured one by one.
+- Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after`, `chain_ignores`, `gem_lit`, `gluttony_off` and `show_cure`, `revive_waiting` and `ps_charge_after` among them. JSON saves from before load; bincode saves don't carry over.
 - Solver results could be wrong before. The key by which the solver merges positions left out fields that change play, so
   two different positions could be treated as one. For the release notes:
   - With a speed tie and a Copycat user, "A moved last" and "B moved last" were treated as one position.
@@ -27,6 +28,16 @@ Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-26.
 - `step()` without a log no longer allocates (`step_allocations` in vgc-engine-golden).
 - An unknown move or Tera type is refused on purpose ([fix-log.md](../accuracy/fix-log.md)).
 
+- A caller that drives `step_one` itself with `Rng::ps` misses the end-of-turn draws: since `78a4ff37` `step()` makes them after the turn's last phase (`ps_disable_move_ties`), no longer at the start of the next turn.
+
+## Release-note text
+
+> - Gen 9 and the Champions formats follow Showdown's battle log line by line. In the final test of each of the 13 formats at most 5 of 20,000 random games differed, in uniform and in mechanics-heavy games alike.
+> - **Saved battles**: JSON saves from earlier versions still load. Bincode saves don't; play those battles to the end first, or save them as JSON.
+> - **Solver**: earlier results can be wrong. Positions that play differently could be treated as one, for example with a speed tie and a Copycat user, a type added by Forest's Curse or Trick-or-Treat, an active Illusion, a revived team member with Last Respects, or a Defense Curl before Rollout. Solve such positions again.
+> - **Rust, `step_one` with `Rng::ps`**: Showdown's end-of-turn draws are now made by `step()`. If you drive `step_one` yourself, you miss them, and later rolls differ from Showdown's.
+> - An unknown move or Tera type is refused instead of ignored.
+
 ## Solver key
 
 `05b9a4db` against `b04e2946`: hashing a state takes about 650 to 700 ns, before 555 to 586 ns; over 630,823 states the fast and
@@ -34,6 +45,9 @@ the reference key merge the same ones. On 8 of 12 bench positions values, merges
 more nodes. The four doubles positions are unmeasured: they ran past 15 minutes.
 
 ## Known differences, for the next version
+
+The saved games were replayed on `9c9141c9`: 57 of 78 still differ, and the 21 that match are gone from the file and from this list.
+The points without a game number weren't tested again.
 
 From the reviews:
 
@@ -54,20 +68,16 @@ From the reviews:
 
 From games:
 
-- Two tied Syrup Bombs that end in one Update (regmd uniform 37322); the target a spread move names (regmd uniform 35215).
+- Two tied Syrup Bombs that end in one Update (regmd uniform 37322).
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
 - A Pickup holder at 0 HP after Perish Song.
-- From the deciding batches on `7c8d7914`, with the Core PM: a tied Moody or Update sort (77323, 72949, 80650, regmb 35255); a gas that ends as its holder faints (106987, 107294 of gen9doubles).
 - From the paired games against `7c8d7914` (probe games from 400000; the newer engine differs on them too). Read from the logs and Showdown's source, not yet traced in the engine:
   - A Magic Bounce holder under Throat Chop can't bounce a sound move: Showdown prints `cant` for the holder and lists the targets left in `[spread]` (`data/moves.ts` throatchop onModifyMove; gen9doubles mechanics 403706, uniform 404889).
   - Gulp Missile set off by an ally: its Defense drop comes from an ally, so Defiant stays quiet (gen9doubles mechanics 402640).
   - Unnerve holds nothing back before its own start: a poisoned mon that comes in beside it eats its Lum Berry first (`data/abilities.ts` unnerve onFoeTryEatItem; champdou mechanics 401958).
-  - A partner's move used without a partner through Encore or Copycat: the line `null` lacks its `[notarget]` (Helping Hand, regmb mechanics 401854; Dragon Cheer, regmc mechanics 403873).
   - An Eject Pack at the end of the turn is a request of its own, ahead of the one for the fainted (gen9doubles mechanics 400650).
-  - Instruct on a Stalwart or Propeller Tail mon's spread move, when the foe picked at the start of the turn has switched out: Instruct's resolveAction takes whoever stands there now as `originalTarget`, so runMove's getTarget draws nothing (`sim/battle-queue.ts` resolveAction, `sim/battle.ts` getTarget). `instructed_track_orig` renews `track_orig` but not `ps_original_idx`, so we draw once more and the damage roll shifts, 64 for 60 (regmc uniform 401409; Showdown's draws read, ours only from the code).
 - From champdou's probe games on `794de2b2` (from 500000). Read from the logs, the draws and Showdown's source, not proven by a fix:
   - Mimicry onto the type the mon already has clears `type_unseen`, so Reflect Type's silent line at the end of the turn is missing (mechanics 508519).
-  - Reflect Type on an ally whose type is unknown, such as a Ditto that copied a foe, must leave the new type unseen as off a foe (`data/moves.ts` reflecttype; uniform 529123).
   - Seed Sower's terrain is up before a spread move's secondary statuses, so Misty Terrain no longer stops them (mechanics 534904).
   - Corrosive Gas with nobody left to hit lacks `[notarget]` (mechanics 544690).
   - A repeated Destiny Bond fails in its own onPrepareHit, before Protean's (mechanics 545154).
@@ -76,10 +86,9 @@ From games:
 - From champdou's deciding batch on `794de2b2` (from 89400):
   - A Persim Berry on a mon Baton Pass brought confused is eaten before its Snow Warning (uniform 91212).
   - Cotton Spore whose only target is digging lacks `[miss]` on its `|move|` line (uniform 100674; champuu mechanics 400089).
-  - With the Core PM: one tied Update too few in the hit loop before a Red Card (uniform 96431).
 - From the paired games on `794de2b2` (from 400000; `7c8d7914` misses them too, none is traced in the engine):
   - A Rowap Berry isn't eaten after a Stellar Tera Blast that lowers its user's Attack and Sp. Atk (gen9singles mechanics 401245). Likely cause: `retaliation_berry` asks `hit_category` again, which reads the boosts after the drop, while Showdown fixes the category in onModifyMove.
-  - Tie games: a wrong order the turn after a failed Electrify, twice (champou 402751, champ4v4uu 403055); a damage roll (champuu 400321).
+  - A damage roll in a tie game (champuu 400321).
 - From the recheck of `53b94b86`; `9c9141c9` still misses both, read from the logs and both sources:
   - A type added by Forest's Curse or Trick-or-Treat stays on a mon that Terastallizes into Stellar; Showdown clears `addedType` (`sim/battle-actions.ts` terastallize), so an Ice Punch on Dodrio does double the damage (gen9doubles uniform 273717). `terastallized = true` in `battle.rs` clears no `added_type`.
   - Misty Terrain must halve Dragon moves from the hit after the one that pops an Air Balloon: the later hits of Scale Shot are at full damage (`data/moves.ts` mistyterrain onBasePower; regmd mechanics 46287).
@@ -88,7 +97,7 @@ From games:
   - No cause looked for: champdou mechanics 600314, 601136 and 704073, regmc uniform 601810, champ4v4draft uniform 700146, gen9singles mechanics 703198, and twelve tie games.
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
-- The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
+- The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update. The Core PM worked on both; the gas of a holder that faints to Curse still ends ahead of its `|faint|` line (gen9doubles tie game 603018).
 - A slower mon's Attract that ends in the Update after a faster mon's Berry prints first. The fix (one Update, mon by mon) was written but left out: it costs time in every Update. Tied mons take the drawn order.
 - Milk Drink beside a swallowed Tatsugiri; a second dancer after a win; a Dancer's target after Armor Tail.
 - Anger Shell before the Berry on a Future Sight hit; Yawn's end in Champions' Trick Room.

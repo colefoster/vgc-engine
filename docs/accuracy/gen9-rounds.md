@@ -206,3 +206,5 @@ Paired games against `794de2b2` from 700000, as before, had nothing new:
 | champdraft | 0 | 0 | 0 (1) |
 
 No refusal, crash or timeout. The other eight rows weren't played on it.
+
+It is merged with main as `604abf02` on `allgens/final-trial`; the recheck of all 29 rows plays there.

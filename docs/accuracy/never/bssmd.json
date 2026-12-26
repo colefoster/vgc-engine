@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "bssmd-dev-uniform-27400",
-  "games": 5000,
+  "batch": "bssmd-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Hydration, Curious Medicine, Magma Armor, Grass Pelt, Queenly Majesty, Receiver, Costar, Water Veil, Commander, Hospitality",
+  "abilities": "Curious Medicine, Receiver, Costar, Commander",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-Y, Beedrill-Mega, Pidgeot-Mega, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Victreebel-Mega, Gengar-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Dragonite-Mega, Feraligatr-Mega, Ampharos-Mega, Scizor-Mega, Skarmory-Mega, Houndoom-Mega, Gardevoir-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Manectric-Mega, Sharpedo-Mega, Camerupt-Mega, Altaria-Mega, Banette-Mega, Chimecho-Mega, Absol-Mega, Absol-Mega-Z, Glalie-Mega, Salamence-Mega, Metagross-Mega, Latios-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Garchomp-Mega-Z, Gallade-Mega, Froslass-Mega, Heatran-Mega, Emboar-Mega, Audino-Mega, Scolipede-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Chesnaught-Mega, Pyroar-Mega, Floette-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Barbaracle-Mega, Dragalge-Mega, Hawlucha-Mega, Crabominable-Mega, Golisopod-Mega, Scovillain-Mega, Glimmora-Mega, Tatsugiri-Curly-Mega, Tatsugiri-Stretchy-Mega",
-  "formeAbilities": "Innards Out, Shadow Tag, Parental Bond, Aerilate, Dragonize, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Spicy Spray"
+  "formes": "Clefable-Mega, Slowbro-Mega, Meganium-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Gardevoir-Mega, Medicham-Mega, Sharpedo-Mega, Absol-Mega, Metagross-Mega, Lopunny-Mega, Gallade-Mega, Scolipede-Mega, Eelektross-Mega, Chandelure-Mega, Delphox-Mega, Meowstic-M-Mega, Barbaracle-Mega, Hawlucha-Mega",
+  "formeAbilities": "Mega Sol, Water Compaction, Piercing Drill, Eelevate, Unseen Fist"
  },
  "mechanics": {
-  "batch": "bssmd-dev-mechanics-27400",
-  "games": 5000,
+  "batch": "bssmd-final-mechanics-0",
+  "games": 20000,
   "species": "",
-  "moves": "Mist Ball",
-  "abilities": "Big Pecks, Curious Medicine, Magma Armor, Flower Veil, Symbiosis, Receiver, Costar, Commander, Hospitality",
+  "moves": "",
+  "abilities": "Curious Medicine, Receiver, Costar, Commander",
   "items": "",
   "formes": "",
   "formeAbilities": ""

@@ -1,56 +1,61 @@
 # vgc-engine
 
-A from-scratch, data-oriented Pokémon battle simulator in Rust, with Python bindings. It targets Gen 9 doubles, including the Champions VGC rules, and is built for code that clones a battle and plays out turns thousands of times.
+A fast Pokémon battle simulator for bots, search and reinforcement learning, written in Rust with Python bindings. It plays every generation from 1 to 9 and Pokémon Champions, singles and doubles, follows Pokémon Showdown, and needs no server.
 
-**Product page:** https://vgc-engine.colefoster.ca
-
-## Who it's for
-
-- **Search and planning:** MCTS rollouts, endgame solvers. A `Battle` is a fixed-size struct with no shared state, so `clone()` gives an independent branch. The bundled endgame solvers take a wall-clock budget and return when it runs out.
-- **ML pipelines:** self-play and evaluation data from Python via the `vgc_engine` module.
-- **Mechanics tooling:** damage, speed and EV questions from the `vgc` CLI, and Champions team legality checks.
-
-It is not a bot. It simulates the turns your code chooses.
+[Python guide](docs/python.md) · [With poke-env](docs/poke-env.md) · [Examples](examples/README.md) · [Speed test](benchmarks/README.md) · [Accuracy](docs/accuracy/ALL-GENS.md) · [Website](https://vgc-engine.colefoster.ca)
 
 ## Quickstart
 
-Nothing is published yet: there is no PyPI, crates.io or npm package and no GitHub release, so build from source. You need git, Rust (stable), Python 3.9 to 3.13 (the pinned PyO3 does not build for 3.14) and `curl`. On Debian and Ubuntu, also install the `python3-venv` package. The data build reads the `@pkmn/dex` JSON from `$VGC_DEX_DIR` and fails without it; the steps below fetch the pinned copy CI uses.
+You need Python 3.9 or newer, git, and a current stable [Rust](https://rustup.rs). Nothing is on PyPI yet, so this builds from source, which takes a minute or two.
 
 ```sh
-git clone https://github.com/colefoster/vgc-engine.git
-cd vgc-engine
-
-# @pkmn/dex JSON for build.rs (localdex 0.1.1, as in CI)
-mkdir -p .dex
-curl -fsSL https://registry.npmjs.org/localdex/-/localdex-0.1.1.tgz | tar xz -C .dex
-export VGC_DEX_DIR="$PWD/.dex/package/data"
-
-# Build and install the Python module.
-# --features ps-rng enables ps_seed and Showdown sessions; without it they raise.
-python3 -m venv .venv
-.venv/bin/pip install maturin
-.venv/bin/maturin build --release -m crates/vgc-engine-py/Cargo.toml \
-    --features ps-rng -i .venv/bin/python -o dist
-.venv/bin/pip install --force-reinstall --no-index --find-links dist vgc-engine
-.venv/bin/python -c "import vgc_engine; print('ok')"
-
-# Optional: the vgc CLI
-cargo build --release -p vgc-engine-cli --bin vgc
-./target/release/vgc calc chomp rillaboom eq
+python3 -m venv .venv          # Windows: py -m venv .venv
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install "git+https://github.com/colefoster/vgc-engine#subdirectory=crates/vgc-engine-py"
 ```
 
-Verified at 0.8.0 on macOS arm64 with Python 3.9.6 and 3.13.18 (2026-12-05), and in a clean Debian 12 container on x86_64 with Python 3.11 (2026-12-20). On Linux, CI runs `cargo test` and the Python tests on 3.9 and 3.13, and wheels for x86_64 serving hosts are built natively with `--features ps-rng` (see [`docs/releases.md`](docs/releases.md)). A wheel built without the flag is missing the Showdown-RNG entry points that bots and replay tooling call.
+Play a battle:
+
+```python
+import json, random, vgc_engine
+
+team1 = json.dumps([{"species": "Garchomp", "ability": "Rough Skin", "moves": ["Earthquake", "Dragon Claw", "Protect"]},
+                    {"species": "Whimsicott", "ability": "Prankster", "moves": ["Tailwind", "Moonblast", "Protect"]}])
+team2 = json.dumps([{"species": "Incineroar", "ability": "Intimidate", "moves": ["Fake Out", "Flare Blitz", "Protect"]},
+                    {"species": "Rillaboom", "ability": "Grassy Surge", "moves": ["Wood Hammer", "Fake Out", "Protect"]}])
+
+battle = vgc_engine.Battle.from_teams(team1, team2, format="gen9championsvgc2026regmd", seed=7, decision_phases=True)
+result = "continue"
+while result == "continue":
+    p1 = random.choice(vgc_engine.joint_actions(battle, "p1"))   # every legal action of a side
+    p2 = random.choice(vgc_engine.joint_actions(battle, "p2"))
+    result = battle.step_move(p1, p2)
+print(result, "after", battle.turn, "turns")
+```
+
+To measure it against Pokémon Showdown on your machine, see [`benchmarks/`](benchmarks/README.md).
+
+## What you can do with it
+
+- Search from any position. Copying a battle is one call, and each copy can have its own dice. [`from_position.py`](examples/from_position.py) tries every action from a position you describe.
+- Play many battles for training. [`parallel_battles.py`](examples/parallel_battles.py) uses every core, and [`rl_env.py`](examples/rl_env.py) is a Gymnasium environment with an action mask.
+- Solve endgames: both sides' best mixed strategy inside a time limit, for one position or over several guesses of the opponent's hidden sets.
+- Stand in for a local Showdown: the same requests, choice strings, log and random numbers. It can also rebuild positions from real replays.
+- Run your [poke-env](https://github.com/hsahovic/poke-env) players and training environments without a server, [with two small changes](docs/poke-env.md). You bring the teams.
+- Look up damage rolls and knockout chances, from Python or the `vgc` command.
+
+It is not a bot, has no trained model, and doesn't generate random-battle teams.
 
 ## Status
 
-**Version 0.9.0, pre-1.0.** Gen 9 doubles only, and a format id of another generation is refused; earlier generations have not been started. The API is still wire-level (choices are plain tuples) and may change before 1.0.
+**Version 0.9.0, pre-1.0.** `Battle`, search and the solvers play Gen 9 and Champions. Gens 1 to 8 play through [`BattleStream`](docs/python.md#older-generations) and poke-env only. The API is still wire-level (choices are plain tuples) and may change before 1.0.
 
-- **Accuracy on random games:** on fresh batches, 14,992 of 15,000 random Reg M-D games (99.95%) and 3,990 of 4,000 random Reg I games (99.75%) were identical line by line to Pokémon Showdown `fffbaec2`. Every scenario in the Showdown-suite gate (`tools/protocol/ps-suite/scenarios.jsonl`, over 1,900) passes, with no known gaps. See [`docs/accuracy/2026-12-24-rare-cases.md`](docs/accuracy/2026-12-24-rare-cases.md).
-- **Accuracy on real battles:** on a sealed sample of 1,300 real Reg M-C ladder battles (Nov 20-29), 99.8% replayed identically on Showdown's PRNG, and 98.9% with random outcomes forced to match. This was measured at 0.7.0 against Showdown `16db150a`. See [`docs/accuracy/2026-12-01-parity-rounds.md`](docs/accuracy/2026-12-01-parity-rounds.md).
-- **Standard Gen 9:** all 685 legal moves are played against Showdown in two or three short battles each, and match line by line ([`ps-moves.js`](tools/protocol/ps-moves.js)).
-- **What hasn't passed yet:** about 0.05% of random Reg M-D games and 0.2% of random Reg I games still differ from Showdown. Moves that are Past in Champions can do nothing or lack an effect in Champions custom games; `vgc_engine.unimplemented_moves(format)` lists the ones that do nothing. The original phase gates in [`docs/PLAN.md`](docs/PLAN.md) are still formally open; see the [finish-line checklist](docs/finish-line-2026-10-06.md).
-- **Speed:** about 330x Pokémon Showdown's per-turn speed on one thread with fresh random teams per battle (7.1 µs per step against 2.4 ms per turn, same machine), about 500x on fixed teams, and 560-740x in aggregate on 16 cores. After 0.7.0, output-neutral fixes took 26% off the time per step; it is about 5% above 0.6.0, with the same instructions per step. CI fails a PR that adds more than 5% instructions per step. See [`docs/perf/2026-12-perf-recovery.md`](docs/perf/2026-12-perf-recovery.md).
-- **Since 0.9.0:** the differences from Showdown that random games still turned up, most of them abilities and items outside Champions. Same-seed results change. 9% fewer instructions per step than 0.9.0.
+- **Accuracy on random games:** in 1,160,000 random legal games, 36 differed from Pokémon Showdown `fffbaec2` anywhere in the battle log (99.997% identical). That is 40,000 games on unused seeds for each of 29 formats: singles in Gens 1 to 9, doubles in Gens 3 to 9 and 13 Champions formats. The worst format had 9. [The table](docs/accuracy/ALL-GENS.md) has every format, how it is scored and what is missing.
+- **What hasn't passed yet:** the two Champions National Dex formats. Their games are within the limit, but five abilities that Showdown allows there by name (Embody Aspect, four forms, and Teraform Zero) have no scenario, because we found no legal team that can use them.
+- **What random games don't show:** they rarely reach long, planned lines of play. The games built around rare situations, such as Speed ties, still turn up differences; the known ones are in [`docs/all-gens/state-gen9.md`](docs/all-gens/state-gen9.md). Outside the listed formats, moves that are Past in Champions can do nothing or lack an effect in Champions custom games; `vgc_engine.unimplemented_moves(format)` lists the ones that do nothing.
+- **Accuracy on real battles:** on a sealed sample of 1,300 real Reg M-C ladder battles (Nov 20-29), 99.8% replayed identically on Showdown's PRNG, and 98.9% with random outcomes forced to match. This was measured at 0.7.0 against Showdown `16db150a` and not since. See [`docs/accuracy/2026-12-01-parity-rounds.md`](docs/accuracy/2026-12-01-parity-rounds.md).
+- **Speed:** about 330x Pokémon Showdown's per-turn speed on one thread with fresh random teams per battle (7.1 µs per step against 2.4 ms per turn, same machine), about 500x on fixed teams, and 560-740x in aggregate on 16 cores. After 0.7.0, output-neutral fixes took 26% off the time per step; it is about 5% above 0.6.0, with the same instructions per step. CI fails a PR that adds more than 5% instructions per step. These times were measured before the all-generations work, for Gen 9 and Champions only. See [`docs/perf/2026-12-perf-recovery.md`](docs/perf/2026-12-perf-recovery.md).
+- **Since 0.9.0:** Gens 1 to 8, on a core of their own, and `vgc_engine.poke_env`. For Gen 9 and Champions, the differences from Showdown that random games still turned up. Same-seed results change, and saved battles have new keys: older JSON saves still load, `to_bytes` ones don't. See [`docs/releases.md`](docs/releases.md).
 - **0.9.0** implements 50 standard Gen 9 moves that lost an effect or did nothing (Sacred Fire, Bleakwind Storm, Metronome, Rollout and others) and the Unnerve half of As One, checks `step_move` and `step_switch` arguments, refuses corrupted snapshots and other generations' formats with `ValueError`, and adds `vgc_engine.__commit__`. Champions results don't change. Snapshots from older builds don't load with `from_bytes`; JSON ones do. See [`docs/accuracy/2026-12-23-standard-moves.md`](docs/accuracy/2026-12-23-standard-moves.md).
 - **0.8.0** moves the Showdown reference to `4d52ec0f` (2026-12-03) and adds Pokémon Champions Regulation M-D (`gen9championsvgc2026regmd`): 24 new Pokémon, the Latias, Latios, Heatran and Tatsugiri Megas, Special Order, Greninja-Bond and eight items. Champions' 1.3.0 balance patch (Rock Slide, Screech, Metal Sound, Steel Wing, Frost Breath, Flash Fire, Stalwart) applies to every Champions format but Reg M-B, which Showdown keeps on the old rules. Same-seed results change. On fresh uniform random legal M-D games, 99.71% replay byte-identically, and the stored M-C batches replay as before against the new pin. See [`docs/accuracy/2026-12-03-regmd.md`](docs/accuracy/2026-12-03-regmd.md).
 - **0.7.0** fixes the Showdown differences found in six fuzz rounds, Showdown's own suite and real replays, and matches Showdown's PRNG draw order (new `ps_events.rs` handler sorts). Same-seed results change. The default build took about 41% longer per step than 0.6.0 (zero allocations, as before); see the report. Most of that was recovered since (above).
@@ -72,54 +77,22 @@ Verified at 0.8.0 on macOS arm64 with Python 3.9.6 and 3.13.18 (2026-12-05), and
 - `ps-rng` feature: a bit-exact port of Showdown's PRNG and draw order, for seeded differential testing ([`docs/accuracy/ps-rng.md`](docs/accuracy/ps-rng.md)).
 - Showdown protocol output, and `vgc sim`, a local stand-in for `pokemon-showdown simulate-battle` ([`docs/protocol.md`](docs/protocol.md)).
 
-## Example
+## Command line and Rust
 
-Python, after the quickstart:
-
-```python
-import json, vgc_engine
-
-team1 = json.dumps([{"species": "garchomp", "moves": ["earthquake", "protect"]},
-                    {"species": "rillaboom", "moves": ["woodhammer", "protect"]}])
-team2 = json.dumps([{"species": "incineroar", "moves": ["flareblitz", "protect"]},
-                    {"species": "kingambit", "moves": ["ironhead", "protect"]}])
-b = vgc_engine.Battle.from_teams(team1, team2, format="gen9doublescustomgame", seed=7)
-
-# Choices are (kind, actor_slot, move_or_team_idx, target_side, target_slot)
-p1 = [b.legal_choices(0, s)[0] for s in (0, 1)]
-p2 = [b.legal_choices(1, s)[0] for s in (0, 1)]
-
-branch = b.clone()                  # independent copy; same PRNG state, same dice
-result = branch.step_move(p1, p2)   # "continue" | "p1_win" | "p2_win" | "tie"
-# Raises ValueError for lists that can't be a turn, like two actions for one slot.
-# step_move(p1, p2, strict=True) also requires every action to be legal.
-again = vgc_engine.Battle.from_bytes(branch.to_bytes())   # same build only; to_json loads in later versions
-rollout = b.clone(seed=1)           # copy with its own dice (= b.clone() then .reseed(1))
-
-r = vgc_engine.calc("chomp", "rillaboom", "eq")   # r["min"], r["max"]
-
-# Endgame solve with a 1.5 s budget. This position is too big to finish, so you get
-# the deepest completed depth, with truncated=True.
-sol = vgc_engine.solve_endgame_anytime(b, time_budget_ms=1500)
-sol["value"], sol["depth_completed"], sol["truncated"], sol["truncation_reason"]
-
-# Same budget split across sampled opponent sets (e.g. from position_from_replay).
-w = vgc_engine.solve_endgame_worlds([b, b.clone()], side="p1", time_budget_ms=1500)
-w["chosen"], w["chosen_ev_own"], w["robust"]   # None until some world finishes depth 1
-```
-
-CLI and Rust tests (with `VGC_DEX_DIR` set):
+In a clone of this repository:
 
 ```sh
+cargo build --release -p vgc-engine-cli --bin vgc
+./target/release/vgc calc chomp rillaboom eq
 ./target/release/vgc survives chomp lando eq
 ./target/release/vgc outspeeds chomp lando
-cargo test --workspace --exclude vgc-engine-py    # what CI runs for Rust
-cargo test -p vgc-engine-core --features chance
 ```
+
+Tests: `cargo test --workspace --exclude vgc-engine-py` is what CI runs for Rust.
 
 ### Using the Rust crate
 
-Add it as a git dependency. Pin a `rev`, since the API may change, and keep `VGC_DEX_DIR` set when you build.
+Add it as a git dependency, and pin a `rev`, since the API may change. A build outside this repository also needs the data tables: set `VGC_DEX_DIR` to a copy of [`data/dex`](data/dex).
 
 ```toml
 [dependencies]
@@ -172,6 +145,8 @@ Showdown is the correctness oracle. vgc-engine reimplements its mechanics and pr
 | `crates/vgc-engine-replay` | Showdown replay parser |
 | `crates/vgc-engine-golden`, `vgc-engine-conformance` | Differential harnesses against Showdown |
 | `crates/vgc-engine-calc-oracle-web` | Local web page that compares damage rolls with `@smogon/calc` |
+| `examples/`, `benchmarks/` | Python examples, and the speed test against Showdown |
+| `data/dex` | The `@pkmn/dex` tables the build reads |
 | `tools/` | Accuracy, protocol and perf tooling |
 | `docs/` | Plan, design, accuracy reports, protocol |
 | `product-page/` | The static site at vgc-engine.colefoster.ca (Cloudflare Pages, deployed on push to `main`) |
@@ -184,6 +159,6 @@ Read [`docs/AGENTS.md`](docs/AGENTS.md) first. In short: one mechanic per PR, ad
 
 Licensed under either of [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your option.
 
-Built binaries include data from `@pkmn/dex` and Pokémon Showdown (both MIT). See [`NOTICE`](NOTICE) and [`ATTRIBUTION.md`](ATTRIBUTION.md) for every third-party source.
+Built binaries include data from `@pkmn/dex` and Pokémon Showdown (both MIT), and usage statistics from Smogon and Bring Four. See [`NOTICE`](NOTICE) and [`ATTRIBUTION.md`](ATTRIBUTION.md) for every third-party source.
 
 Pokémon is a trademark of Nintendo, Creatures and GAME FREAK. This is an independent project.
