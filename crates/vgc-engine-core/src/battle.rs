@@ -27866,6 +27866,17 @@ impl Battle {
                         now.boost_changes = before.boost_changes;
                     }
                 }
+                // Nor is Sap Sipper's boost Cotton Spore's effect (data/abilities.ts sapsipper onTryHit).
+                if m.slug == "cottonspore" {
+                    for s in [SideRef::P1, SideRef::P2] {
+                        for sl in 0..self.format().active_count().min(2) {
+                            if self.side(s).active_mon(sl).is_some() && self.unbroken_ability(s, sl as u8) == data::ability_id::SAPSIPPER {
+                                now.mons[s as usize][sl] = before.mons[s as usize][sl];
+                                now.boost_changes = before.boost_changes;
+                            }
+                        }
+                    }
+                }
                 // Nor what a Magic Bounce sent back to the user's side.
                 if m.target == 6
                     && m.is_reflectable
