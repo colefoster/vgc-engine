@@ -9,7 +9,7 @@ Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
 
 ## For the merge note
 
-- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle).
+- These commits change `step_digest` battles: `90fed6e8`, `b67b62b6`, `88862fc6`, `530aa781`, `e44657a7`, `0d3d4b56`, `c8e91f96`, `15c1e67c`, `75f79be1`, `4bc0e85e` (98 battles), `fb7dca3d` and `3c1dd555` (every battle). After `7c8d7914`: `f2b04083` (17 of 10,125; in exactly those a mon uses Burn Up and keeps the `???` half) and `c431b3cb` (2).
 - Saves have new keys, `hit_by`, `wish_swapped`, `recharge_after`, `chain_ignores`, `gem_lit`, `gluttony_off` and `show_cure` among them. JSON saves from before load; bincode saves don't carry over.
 - Solver results could be wrong before. The key by which the solver merges positions left out fields that change play, so
   two different positions could be treated as one. For the release notes:
@@ -57,6 +57,13 @@ From games:
 - A Slow Start that a gas's end sets off on a mon queued to faint in the same faintMessages prints its `-end` twice.
 - A Pickup holder at 0 HP after Perish Song.
 - From the deciding batches on `7c8d7914`, with the Core PM: a tied Moody or Update sort (77323, 72949, 80650, regmb 35255); a gas that ends as its holder faints (106987, 107294 of gen9doubles).
+- From the paired games against `7c8d7914` (probe games from 400000; the newer engine differs on them too). Read from the logs and Showdown's source, not yet traced in the engine:
+  - A Magic Bounce holder under Throat Chop can't bounce a sound move: Showdown prints `cant` for the holder and lists the targets left in `[spread]` (`data/moves.ts` throatchop onModifyMove; gen9doubles mechanics 403706, uniform 404889).
+  - Gulp Missile set off by an ally: its Defense drop comes from an ally, so Defiant stays quiet (gen9doubles mechanics 402640).
+  - Unnerve holds nothing back before its own start: a poisoned mon that comes in beside it eats its Lum Berry first (`data/abilities.ts` unnerve onFoeTryEatItem; champdou mechanics 401958).
+  - A partner's move used without a partner through Encore or Copycat: the line `null` lacks its `[notarget]` (Helping Hand, regmb mechanics 401854; Dragon Cheer, regmc mechanics 403873).
+  - An Eject Pack at the end of the turn is a request of its own, ahead of the one for the fainted (gen9doubles mechanics 400650).
+  - Instruct on a Stalwart or Propeller Tail mon's spread move, when the foe picked at the start of the turn has switched out: Instruct's resolveAction takes whoever stands there now as `originalTarget`, so runMove's getTarget draws nothing (`sim/battle-queue.ts` resolveAction, `sim/battle.ts` getTarget). `instructed_track_orig` renews `track_orig` but not `ps_original_idx`, so we draw once more and the damage roll shifts, 64 for 60 (regmc uniform 401409; Showdown's draws read, ours only from the code).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).

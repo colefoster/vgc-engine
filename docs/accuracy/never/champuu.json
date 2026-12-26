@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champuu-dev-uniform-27400",
-  "games": 5000,
+  "batch": "champuu-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor, Symbiosis, Receiver",
+  "abilities": "Receiver",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Raichu-Mega-X, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Pinsir-Mega, Gyarados-Mega, Meganium-Mega, Ampharos-Mega, Steelix-Mega, Heracross-Mega, Tyranitar-Mega, Gardevoir-Mega, Sableye-Mega, Medicham-Mega, Altaria-Mega, Absol-Mega-Z, Salamence-Mega, Metagross-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Froslass-Mega, Audino-Mega, Scrafty-Mega, Floette-Mega, Meowstic-M-Mega, Malamar-Mega, Barbaracle-Mega, Golisopod-Mega",
-  "formeAbilities": "Drought, Shadow Tag, Aerilate, Mega Sol, Aura Guard, Unseen Fist, Fairy Aura"
+  "formes": "Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Meganium-Mega, Gardevoir-Mega, Medicham-Mega, Absol-Mega-Z, Salamence-Mega, Metagross-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Froslass-Mega, Floette-Mega, Barbaracle-Mega, Golisopod-Mega",
+  "formeAbilities": "Drought, Shadow Tag, Mega Sol, Aura Guard, Fairy Aura"
  },
  "mechanics": {
-  "batch": "champuu-dev-mechanics-27400",
-  "games": 5000,
+  "batch": "champuu-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Receiver, Run Away, Hospitality",
+  "abilities": "Receiver",
   "items": "",
   "formes": "Charizard-Mega-X, Charizard-Mega-Y, Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Meganium-Mega, Gardevoir-Mega, Medicham-Mega, Absol-Mega-Z, Salamence-Mega, Metagross-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Froslass-Mega, Floette-Mega, Barbaracle-Mega, Golisopod-Mega",
   "formeAbilities": "Drought, Shadow Tag, Mega Sol, Aura Guard, Fairy Aura"

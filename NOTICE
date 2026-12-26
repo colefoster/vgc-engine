@@ -35,8 +35,8 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 -------------------------------------------------------------------------------
 @pkmn/dex (https://github.com/pkmn/ps)
-Used for: the species, move, item, ability, learnset and type-chart tables that
-crates/vgc-engine-data/build.rs compiles into vgc-engine-data.
+Used for: the species, move, item, ability, learnset and type-chart tables in data/dex,
+which crates/vgc-engine-data/build.rs compiles into vgc-engine-data.
 
 MIT License
 
@@ -89,3 +89,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 Pokémon and all Pokémon names are trademarks and © of Nintendo, Creatures Inc.,
 GAME FREAK inc. and The Pokémon Company. This project is unofficial and is not
 affiliated with or endorsed by them.
+
+-------------------------------------------------------------------------------
+Usage statistics
+crates/vgc-engine-replay compiles in trimmed usage statistics from Smogon
+(https://www.smogon.com/stats/, no licence stated) and shares of revealed moves
+and items from Bring Four (https://bringfour.com), both in data/smogon-stats.
+They are aggregate numbers. See ATTRIBUTION.md.

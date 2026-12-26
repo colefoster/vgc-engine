@@ -19,3 +19,7 @@ Cargo.lock.bak
 # Quickstart build artefacts (README / product page)
 /.dex/
 /.venv/
+
+# What `maturin develop` builds
+/crates/vgc-engine-py/python/vgc_engine/*.so
+/crates/vgc-engine-py/python/vgc_engine/*.pyd

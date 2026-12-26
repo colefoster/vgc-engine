@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "gen9singles-dev-uniform-28400",
-  "games": 5000,
+  "batch": "gen9singles-final-uniform-0",
+  "games": 20000,
   "species": "",
-  "moves": "Behemoth Bash, Behemoth Blade, Sketch, Revival Blessing",
-  "abilities": "Power of Alchemy, Magma Armor, Flare Boost, Flower Veil, Receiver, Power Spot, Costar, Commander, Hospitality",
+  "moves": "Behemoth Blade, Sketch",
+  "abilities": "Power of Alchemy, Curious Medicine, Receiver, Power Spot, Costar, Commander",
   "items": "",
-  "formes": "Zacian-Crowned",
-  "formeAbilities": "Teraform Zero"
+  "formes": "",
+  "formeAbilities": ""
  },
  "mechanics": {
-  "batch": "gen9singles-dev-mechanics-28400",
-  "games": 5000,
+  "batch": "gen9singles-final-mechanics-0",
+  "games": 20000,
   "species": "",
-  "moves": "Clangorous Soul, Rising Voltage, Sketch, Thunderclap, Torch Song",
-  "abilities": "Power of Alchemy, Curious Medicine, Honey Gather, Magma Armor, Flare Boost, Symbiosis, Suction Cups, Battery, Receiver, Costar, Commander",
+  "moves": "",
+  "abilities": "Power of Alchemy, Honey Gather, Receiver, Costar, Commander",
   "items": "",
   "formes": "",
   "formeAbilities": ""

@@ -4,9 +4,10 @@
 //   node tools/allgens/lib/gate.js --engine <vgc> [--sets gen9,champions] [--match move:surf] [--jobs N] [--update]
 //   node tools/allgens/lib/gate.js --engine showdown    checks the recordings (this one does need Showdown)
 //
-// Each scenario stores a hash of what Showdown answered to every write. docs/accuracy/scenarios.json lists the ones that
-// fail today, with the hash of the scenario file and the engine commit they were run on; the gate fails when any other one
-// does, or when a listed one passes. --update rewrites that list; the commit comes from the engine.json that `build` put next
+// Each scenario stores a hash of what Showdown answered to every write. docs/accuracy/scenarios.json has a record for
+// each set and engine commit: the ones that failed, with the hash of the scenario file. The gate fails when any other one
+// than in the newest record does, or when one of those passes. --update writes this engine's record and leaves those of
+// other engines, which rows with finals on them need; the commit comes from the engine.json that `build` put next
 // to the binary, and Showdown's own answers are never recorded. `allgens.js scenario ROW TARGET` shows a failure next to
 // Showdown's text.
 'use strict';
@@ -44,12 +45,14 @@ const status = () => {
 	const file = [STATUS, RESULTS].find(f => fs.existsSync(f));
 	return file ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
 };
-/** What the last recorded run says about a set as it is now: { engine, failing: Set }, or null when it says nothing. */
-function result(set, { scenarios, sha }, all = status()) {
-	const st = all[set];
-	if (!st || !st.engine || st.file !== sha || !scenarios.length || st.ran !== scenarios.length) return null;
-	return { engine: st.engine, failing: new Set(st.failing === 'all' ? scenarios.map(s => s.t) : st.failing.split(' ').filter(Boolean)) };
-}
+/** A set's records, oldest first. A file from before there was one for each engine has just the last. */
+const recordsOf = (set, all) => [all[set] || []].flat().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+/** The recorded runs of a set as it is now, oldest first: [{ engine, failing: Set }]. A run on other scenarios says nothing. */
+const results = (set, { scenarios, sha }, all = status()) => recordsOf(set, all)
+	.filter(st => st.engine && st.file === sha && scenarios.length && st.ran === scenarios.length)
+	.map(st => ({ engine: st.engine, failing: new Set(st.failing === 'all' ? scenarios.map(s => s.t) : st.failing.split(' ').filter(Boolean)) }));
+/** The run on an engine, or without one the newest; null when there is none. */
+const result = (set, file, all, engine) => results(set, file, all).filter(r => !engine || r.engine === engine).at(-1) || null;
 
 /** The writes a scenario stands for. */
 function writes(header, s) {
@@ -133,18 +136,18 @@ async function main() {
 		for (const w of Object.values(failing)) why[w.replace(/ \d+$/, '')] = (why[w.replace(/ \d+$/, '')] || 0) + 1;
 		if (names.length) console.log(`  because: ${Object.entries(why).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w === 'write' ? 'another answer' : w} ${n}`).join(', ')}`);
 		bad += fresh.length + fixed.length;
-		known[set] = { engine: commit, file: file.sha, ran, date: new Date().toISOString().slice(0, 10), failing: names.length === ran ? 'all' : names.join(' ') };
+		known[set] = [...recordsOf(set, known).filter(r => r.engine !== commit), { engine: commit, file: file.sha, ran, date: new Date().toISOString(), failing: names.length === ran ? 'all' : names.join(' ') }];
 	}
 	if (!total) throw new Error('no scenario ran');
 	if (update) fs.mkdirSync(path.dirname(STATUS), { recursive: true });
-	if (update) fs.writeFileSync(STATUS, `{\n${Object.keys(known).sort().map(k => ` ${JSON.stringify(k)}: ${JSON.stringify(known[k])}`).join(',\n')}\n}\n`);
+	if (update) fs.writeFileSync(STATUS, `{\n${Object.keys(known).sort().map(k => ` ${JSON.stringify(k)}: [\n${recordsOf(k, known).map(r => `  ${JSON.stringify(r)}`).join(',\n')}\n ]`).join(',\n')}\n}\n`);
 	else if (bad) {
 		console.log('not as docs/accuracy/scenarios.json has it');
 		process.exitCode = 1;
 	}
 }
 
-module.exports = { check, DIR, draftOf, fileOf, gate, load, recorded, result, store, writes };
+module.exports = { check, DIR, draftOf, fileOf, gate, load, recorded, result, results, store, writes };
 
 if (require.main === module) {
 	main().catch(e => {

@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "regmb-dev-uniform-27400",
-  "games": 5000,
+  "batch": "regmb-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Minus, Magma Armor",
+  "abilities": "",
   "items": "",
-  "formes": "Blastoise-Mega, Pidgeot-Mega, Clefable-Mega, Alakazam-Mega, Slowbro-Mega, Kangaskhan-Mega, Pinsir-Mega, Gyarados-Mega, Aerodactyl-Mega, Steelix-Mega, Skarmory-Mega, Houndoom-Mega, Tyranitar-Mega, Swampert-Mega, Sableye-Mega, Aggron-Mega, Medicham-Mega, Altaria-Mega, Chimecho-Mega, Staraptor-Mega, Lucario-Mega, Gallade-Mega, Scolipede-Mega, Chesnaught-Mega, Greninja-Mega, Pyroar-Mega, Floette-Mega, Meowstic-M-Mega, Malamar-Mega, Falinks-Mega, Scovillain-Mega",
-  "formeAbilities": "Parental Bond, Aerilate, Dragonize, Filter, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Spicy Spray"
+  "formes": "Ampharos-Mega",
+  "formeAbilities": "Piercing Drill, Unseen Fist"
  },
  "mechanics": {
-  "batch": "regmb-dev-mechanics-27400",
-  "games": 5000,
+  "batch": "regmb-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor",
+  "abilities": "",
   "items": "",
   "formes": "",
   "formeAbilities": ""
