@@ -23702,6 +23702,8 @@ impl Battle {
                 .active_mon(tslot as usize)
                 .map(|d| d.effective_ability_id() == data::ability_id::LIQUIDOOZE)
                 .unwrap_or(false);
+            #[cfg(feature = "ps-rng")]
+            self.ps_heal_ties((actor_side, actor_slot), (tside, tslot));
             let hp_before_drain = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
             let mut healed = 0;
             if target_has_liquid_ooze
@@ -27171,6 +27173,10 @@ impl Battle {
         if attacker_item_id == data::item_id::SHELLBELL && real_damage > 0 && (damaging || ohko) && !sheer
             && !self.force_switch_flags[actor_side as usize][(actor_slot as usize).min(1)]
         {
+            #[cfg(feature = "ps-rng")]
+            if let Some(t) = self.run_move_target {
+                self.ps_heal_ties((actor_side, actor_slot), (t.side, t.slot));
+            }
             let hp_before = self.side(actor_side).active_mon(actor_slot as usize).map_or(0, |a| a.current_hp);
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 // Heal Block vetoes the Shell Bell recovery (PS `onTryHeal`).
@@ -32823,6 +32829,10 @@ impl Battle {
                 let ooze = actual > 0
                     && self.side(target_side).active_mon(target_slot as usize)
                         .is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
+                #[cfg(feature = "ps-rng")]
+                if actual > 0 {
+                    self.ps_heal_ties((source_side, source_slot), (target_side, target_slot));
+                }
                 let mut ooze_guarded = false;
                 if ooze {
                     self.ps_damage_event((source_side, source_slot));
@@ -39465,6 +39475,8 @@ impl Battle {
                 // (data/items.ts bigroot, data/abilities.ts liquidooze).
                 let ooze = self.side(opp).active_mon(ts as usize).is_some_and(|t| t.effective_ability_id() == data::ability_id::LIQUIDOOZE);
                 let big_root = self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.effective_item_id() == data::item_id::BIGROOT);
+                #[cfg(feature = "ps-rng")]
+                self.ps_heal_ties((actor_side, actor_slot), (opp, ts));
                 let mut healed = false;
                 let ooze_guarded = ooze
                     && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(crate::ability::has_magic_guard);
