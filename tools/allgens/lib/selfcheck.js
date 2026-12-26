@@ -491,13 +491,17 @@ process.exit(${exit});
 			['a place left out', proof('champnd', five, { list: known.slice(1) }), /is not explained/],
 			['a place that is not there', proof('champnd', five, { list: [...known, ['sim/battle.js', 'x', 'x']] }), /no such line/],
 			['a place without a reason', proof('champnd', five, { list: known.map((k, i) => (i ? k : [k[0], k[1], ''])) }), /is not explained/],
-			['what games of a row that can Terastallize show', watch('gen9singles', five), /in game/],
+			['what games of a row that can Terastallize show', watch('gen9singles', five), / has (embodyaspect|teraformzero)/],
 		];
 		const taken = bad.find(([, p, why]) => !p.wrong.some(w => why.test(w)));
 		if (taken) return `${taken[0]} is taken: ${taken[1].wrong[0]}`;
+		// One place less, and the proof exempts nothing.
+		const empty = { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' };
+		const without = table('champnd', { file: empty, status: {}, places: known.slice(1) });
+		if (without.impossible.length || without.all.length !== targets(loadRow('champnd')).length) return `a proof that fails still exempts ${without.impossible}`;
 		// They are out of what the row needs, and nothing else is.
 		for (const row of ['champnd', 'champnddraft', 'gen9singles']) {
-			const t = table(row, { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
+			const t = table(row, { file: empty, status: {} });
 			const mine = IMPOSSIBLE.filter(l => l.rows.includes(row)).map(l => l.name);
 			if ([...t.all, ...mine].sort().join() !== targets(loadRow(row)).sort().join() || t.impossible.join() !== mine.join()) return `${row} needs ${t.all.length}, without ${t.impossible}`;
 		}

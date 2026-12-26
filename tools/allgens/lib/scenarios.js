@@ -109,7 +109,7 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
 	const from = setOf(rowId);
-	const never = row.clauses ? [] : impossible(rowId);
+	const never = row.clauses ? [] : impossible(rowId, given.places);
 	const all = row.clauses ? targets(row).map(t => `${t}@${rowId}`) : targets(row).filter(t => !never.includes(t));
 	if (!given.file && !recorded().includes(from)) return { from, all, missing: all, impossible: never };
 	const file = given.file || load(from);

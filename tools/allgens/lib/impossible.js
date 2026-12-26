@@ -72,7 +72,7 @@ function sets(row, ids, formes) {
 	return { wrong, asked };
 }
 
-const WRITES = /\.(ability|baseAbility|species|baseSpecies|canTerastallize|terastallized)\s*=(?![=>])|\.(setAbility|formeChange|setSpecies|transformInto|terastallize)\(/;
+const WRITES = /\.(ability|baseAbility|species|baseSpecies|canTerastallize|terastallized|canMegaEvo[XY]?|canUltraBurst)\s*=(?![=>])|\.(setAbility|formeChange|setSpecies|transformInto|terastallize)\(/;
 const OUTRIGHT = /\.(setAbility|formeChange|setSpecies)\("([^"]*)"\s*[,)]/;
 
 /** The code a battle of the row can go through: [where, line], from sim/ and from its dex, as the mods leave it. */
@@ -116,12 +116,13 @@ function places(row, ids, formes, list = KNOWN) {
 		if (line.startsWith('//')) continue;
 		if (WRITES.test(line)) {
 			found++;
+			const told = explained(where, line);
 			const [, call, to] = OUTRIGHT.exec(line) || [];
 			// One write on the line, to a name it gives itself.
 			if (call && line.match(new RegExp(WRITES, 'g')).length === 1) {
 				if (call === 'setAbility' ? !ids.has(dex.abilities.get(to).id) : !formeIds.has(dex.species.get(to).id)) continue;
 			}
-			if (!explained(where, line)) wrong.push(`${where} is not explained: ${line}`);
+			if (!told) wrong.push(`${where} is not explained: ${line}`);
 		} else if (names(line)) {
 			// Their own handlers ask for the forme. Anything else that names one could make one.
 			if (![...ids].some(id => where.startsWith(`Abilities.${id}.`)) && !explained(where, line)) wrong.push(`${where} names one: ${line}`);
@@ -142,6 +143,8 @@ function places(row, ids, formes, list = KNOWN) {
 	// The one way left: terastallize(). canTerastallize has to say no whatever it is asked.
 	const can = `${(row.dex.data.Scripts.actions || {}).canTerastallize || ''}`.replace(/\s+/g, ' ');
 	if (can !== 'canTerastallize(pokemon) { return null; }') wrong.push(`a Pokemon of the row can Terastallize: ${can || 'the mod has no canTerastallize of its own'}`);
+	// A format's own goes over the mod's (sim/battle-actions.ts, the constructor).
+	if (row.psFormat.actions && row.psFormat.actions.canTerastallize) wrong.push('the format has a canTerastallize of its own');
 	return { wrong: [...new Set(wrong)], found };
 }
 
@@ -231,12 +234,14 @@ const watch = (rowId, ids, count = 20) => {
 };
 
 const proven = new Map();
-/** The names, as targets() gives them, that a row does not need: those of impossible.json, while the proof holds for all of them. */
-function impossible(rowId) {
-	if (!proven.has(rowId)) {
+/** The names, as targets() gives them, that a row does not need: those of impossible.json, while the proof holds for all of them. The self-check gives a list of places of its own. */
+function impossible(rowId, list) {
+	const ask = () => {
 		const names = LIST.filter(l => l.rows.includes(rowId)).map(l => l.name);
-		proven.set(rowId, names.length && !proof(rowId, names.map(n => n.split(':')[1])).wrong.length ? names : []);
-	}
+		return names.length && !proof(rowId, names.map(n => n.split(':')[1]), { list }).wrong.length ? names : [];
+	};
+	if (list) return ask();
+	if (!proven.has(rowId)) proven.set(rowId, ask());
 	return proven.get(rowId);
 }
 

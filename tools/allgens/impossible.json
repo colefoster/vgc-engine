@@ -41,7 +41,7 @@
   ["sim/pokemon.js", "this.ability = \"\";", "It has no ability for a moment."],
   ["sim/pokemon.js", "this.setSpecies(this.baseSpecies);", "clearVolatile: back to the forme it had."],
   ["sim/pokemon.js", "this.ability = ability.id;", "setAbility itself. Its callers are on this list."],
-  ["sim/side.js", "req.canTerastallize = void 0;", "It takes the right to Terastallize away."],
+  ["sim/side.js", "req.canTerastallize = void 0;", "Writes to the request for the player, not to a Pokemon."],
   ["Scripts.pokemon.formeChange", "const species = this.setSpecies(rawSpecies, source);", "formeChange itself: the forme it is called with, and that forme's own ability. Its callers are on this list."],
   ["Scripts.pokemon.formeChange", "this.baseSpecies = rawSpecies;", "formeChange itself: the forme it is called with, and that forme's own ability. Its callers are on this list."],
   ["Scripts.pokemon.formeChange", "if (source || !this.getAbility().flags[\"cantsuppress\"]) this.setAbility(ability, null, null, true);", "formeChange itself: the forme it is called with, and that forme's own ability. Its callers are on this list."],
@@ -81,6 +81,21 @@
   ["Moves.entrainment.onHit", "const oldAbility = target.setAbility(source.ability, source);", "The ability that the user has."],
   ["Moves.pursuit.condition.onFoeBeforeSwitchOut", "this.actions.terastallize(source);", "Only when the source has canTerastallize or a Mega to go to, and has chosen to Terastallize. That choice is refused."],
   ["Rulesets.natdexmod.onBegin", "pokemon.canTerastallize = null;", "It takes the right to Terastallize away."],
-  ["Rulesets.terastalclause.onBegin", "pokemon.canTerastallize = null;", "It takes the right to Terastallize away."]
+  ["Rulesets.terastalclause.onBegin", "pokemon.canTerastallize = null;", "It takes the right to Terastallize away."],
+  ["sim/battle-actions.js", "ally.canMegaEvo = false;", "It takes the right to Mega Evolve away."],
+  ["sim/battle-actions.js", "ally.canUltraBurst = null;", "It takes the right to Ultra Burst away."],
+  ["sim/pokemon.js", "this.canMegaEvo = this.battle.actions.canMegaEvo(this);", "The forme of a Mega Stone, or Rayquaza-Mega. No Mega Stone leads to one of these formes, and none of them is a Mega."],
+  ["sim/pokemon.js", "this.canMegaEvoX = this.battle.actions.canMegaEvoX?.(this);", "Neither sim/ nor the mod has that function, so it stays empty."],
+  ["sim/pokemon.js", "this.canMegaEvoY = this.battle.actions.canMegaEvoY?.(this);", "Neither sim/ nor the mod has that function, so it stays empty."],
+  ["sim/pokemon.js", "this.canUltraBurst = this.battle.actions.canUltraBurst(this);", "Necrozma-Ultra, or nothing."],
+  ["sim/pokemon.js", "if (this.canMegaEvo) data.canMegaEvo = true;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/side.js", "req.canMegaEvo = false;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/pokemon.js", "if (this.canMegaEvoX) data.canMegaEvoX = true;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/side.js", "req.canMegaEvoX = false;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/pokemon.js", "if (this.canMegaEvoY) data.canMegaEvoY = true;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/side.js", "req.canMegaEvoY = false;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/pokemon.js", "if (this.canUltraBurst) data.canUltraBurst = true;", "Writes to the request for the player, not to a Pokemon."],
+  ["sim/side.js", "req.canUltraBurst = false;", "Writes to the request for the player, not to a Pokemon."],
+  ["Abilities.powerconstruct.onResidual", "pokemon.canMegaEvo = pokemon.canMegaEvo === false ? false : this.actions.canMegaEvo(pokemon);", "The forme of a Mega Stone, or Rayquaza-Mega. No Mega Stone leads to one of these formes, and none of them is a Mega."]
  ]
 }

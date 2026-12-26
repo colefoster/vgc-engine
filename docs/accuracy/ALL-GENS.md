@@ -54,17 +54,17 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 
 Showdown allows these names in the row, but no legal team can ever have them in play, so the row needs no scenario for them and they are not in its numbers. `tools/allgens/lib/impossible.js` checks that on the pinned Showdown each time this file is written: its validator refuses the ability on every species and forme, nothing in the code of a battle can hand it out, and it never turns up in aimed games. If the check fails, the names count as missing again.
 
-| Row | Name | | Why |
-|---|---|---|---|
-| Champions National Dex | `embodyaspectteal` | Showdown allows the name, no legal team can have it | Only Ogerpon-Teal-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions National Dex | `embodyaspectwellspring` | Showdown allows the name, no legal team can have it | Only Ogerpon-Wellspring-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions National Dex | `embodyaspectcornerstone` | Showdown allows the name, no legal team can have it | Only Ogerpon-Cornerstone-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions National Dex | `teraformzero` | Showdown allows the name, no legal team can have it | Only Terapagos-Stellar has it, a forme that Terapagos takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions NatDex Draft | `embodyaspectteal` | Showdown allows the name, no legal team can have it | Only Ogerpon-Teal-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions NatDex Draft | `embodyaspectwellspring` | Showdown allows the name, no legal team can have it | Only Ogerpon-Wellspring-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions NatDex Draft | `embodyaspecthearthflame` | Showdown allows the name, no legal team can have it | Only Ogerpon-Hearthflame-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions NatDex Draft | `embodyaspectcornerstone` | Showdown allows the name, no legal team can have it | Only Ogerpon-Cornerstone-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
-| Champions NatDex Draft | `teraformzero` | Showdown allows the name, no legal team can have it | Only Terapagos-Stellar has it, a forme that Terapagos takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Row | Name | Why |
+|---|---|---|
+| Champions National Dex | `embodyaspectteal` | Showdown allows the name, no legal team can have it. Only Ogerpon-Teal-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions National Dex | `embodyaspectwellspring` | Showdown allows the name, no legal team can have it. Only Ogerpon-Wellspring-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions National Dex | `embodyaspectcornerstone` | Showdown allows the name, no legal team can have it. Only Ogerpon-Cornerstone-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions National Dex | `teraformzero` | Showdown allows the name, no legal team can have it. Only Terapagos-Stellar has it, a forme that Terapagos takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspectteal` | Showdown allows the name, no legal team can have it. Only Ogerpon-Teal-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspectwellspring` | Showdown allows the name, no legal team can have it. Only Ogerpon-Wellspring-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspecthearthflame` | Showdown allows the name, no legal team can have it. Only Ogerpon-Hearthflame-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspectcornerstone` | Showdown allows the name, no legal team can have it. Only Ogerpon-Cornerstone-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `teraformzero` | Showdown allows the name, no legal team can have it. Only Terapagos-Stellar has it, a forme that Terapagos takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
 
 ## Finals
 
