@@ -25283,6 +25283,21 @@ impl Battle {
             }
         }
 
+        // deductPP fails at 0 PP before useMove (sim/battle-actions.ts runMove): the
+        // caller prints `cant|nopp`. Only BeforeMove and beforeMoveCallback come first.
+        if attacker.pp.get(move_slot as usize).copied() == Some(0)
+            && self.called_from == u16::MAX
+            && move_id != data::move_id::STRUGGLE
+            && !(attacker.lockin_turns > 0 && attacker.lockin_move_slot == move_slot)
+            && !(attacker.charging_turns > 0 && attacker.charging_move_slot == move_slot)
+            && !(self.gravity_turns > 0 && gravity_stops_move(move_id))
+            && !(move_id == data::move_id::FOCUSPUNCH && attacker.lost_focus && attacker.counter_armed & 4 != 0)
+        {
+            self.user_up_after_loop = false;
+            self.move_stopped = false;
+            return MoveIdentityOutcome::Proceed;
+        }
+
         // 1e-bis. Stance Change — PS `data/abilities.ts:stancechange`
         //   onModifyMove(move, attacker) {
         //     if (attacker.species.baseSpecies !== 'Aegislash' ||
