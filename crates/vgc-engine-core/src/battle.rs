@@ -7800,7 +7800,7 @@ impl Battle {
     /// 7, Item 8) and the speed its holder's (none for a side condition).
     /// Ties shuffle (resolvePriority :950, comparePriority :404).
     #[cfg(feature = "ps-rng")]
-    fn ps_modify_damage_ties(&mut self, atk_side: SideRef, atk_slot: u8, def_side: SideRef, def_slot: u8, off_field: Option<&Pokemon>) {
+    fn ps_modify_damage_ties(&mut self, atk_side: SideRef, atk_slot: u8, def_side: SideRef, def_slot: u8, off_field: Option<usize>) {
         if !self.rng.is_ps() {
             return;
         }
@@ -7833,7 +7833,7 @@ impl Battle {
             if a.effective_item_id() == I::METRONOME && a.metronome_move != crate::pokemon::METRONOME_GONE {
                 push(&mut h, (0, spe, 2));
             }
-        } else if let Some(a) = off_field {
+        } else if let Some(a) = off_field.and_then(|i| self.side(atk_side).team.get(i)) {
             // The event is the attacker's own, so its handlers are found on the bench too, on its
             // plain Speed (sim/battle.ts findEventHandlers).
             if matches!(current_ability(a), A::NEUROFORCE | A::SNIPER | A::TINTEDLENS) {
@@ -31189,7 +31189,7 @@ impl Battle {
             } else {
                 255
             };
-            self.ps_modify_damage_ties(src_side, src_slot, tside, tslot, Some(&src_mon));
+            self.ps_modify_damage_ties(src_side, src_slot, tside, tslot, Some(src_idx));
         }
 
         // A Normal landing uses up its caster's Normal Gem, whose boost `src_mon` still has
