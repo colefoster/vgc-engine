@@ -37829,10 +37829,20 @@ impl Battle {
                         }
                         // The Ends run first: a Cloud Nine's lets the weather through until its new
                         // holder's Start (sim/battle.ts skillSwap, data/abilities.ts cloudnine onEnd).
+                        let mut ended = false;
                         for (s, sl, ab) in [(actor_side, actor_slot, source_eff_id), (ts, tslot, target_eff_id)] {
                             if self.weather != crate::weather::Weather::None && matches!(ab, data::ability_id::CLOUDNINE | data::ability_id::AIRLOCK) {
                                 self.suppressor_ends(s, sl);
+                                // The user's has ended when the target's does.
+                                if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize).filter(|a| !a.ability_suppressed) {
+                                    a.ability_suppressed = true;
+                                    a.sync_ability();
+                                    ended = true;
+                                }
                             }
+                        }
+                        if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize).filter(|_| ended) {
+                            a.ability_suppressed = false;
                         }
                         if let Some(s) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                             s.ability_override = target_eff_id;
