@@ -3,110 +3,131 @@
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-25","failing":"line:data/items.ts:7695:7@champdraft"},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-25","failing":""},
   {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-26T03:22:10.767Z","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-26T07:55:02.853Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-26T07:55:02.853Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-26T09:43:24.228Z","failing":""}
  ],
  "champions-doubles": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"5056406ba57e","ran":1244,"date":"2026-12-25","failing":"line:data/mods/champions/scripts.ts:71:34 line:sim/side.ts:468:27"},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"5056406ba57e","ran":1244,"date":"2026-12-25","failing":""},
   {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"5056406ba57e","ran":1244,"date":"2026-12-26T03:22:12.289Z","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"5056406ba57e","ran":1244,"date":"2026-12-26T07:55:04.451Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"5056406ba57e","ran":1244,"date":"2026-12-26T07:55:04.451Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"5056406ba57e","ran":1244,"date":"2026-12-26T09:43:25.777Z","failing":""}
  ],
  "champions-natdex": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"458274f92049","ran":1814,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"458274f92049","ran":1814,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"458274f92049","ran":1814,"date":"2026-12-26T07:55:10.770Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"458274f92049","ran":1814,"date":"2026-12-26T07:55:10.770Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"458274f92049","ran":1814,"date":"2026-12-26T09:43:31.881Z","failing":""}
  ],
  "champions-regmb": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"d7d187d3b413","ran":1047,"date":"2026-12-25","failing":"line:data/mods/champions/scripts.ts:71:34"},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"d7d187d3b413","ran":1047,"date":"2026-12-25","failing":""},
   {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"d7d187d3b413","ran":1047,"date":"2026-12-26T03:22:13.471Z","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"d7d187d3b413","ran":1047,"date":"2026-12-26T07:55:05.713Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"d7d187d3b413","ran":1047,"date":"2026-12-26T07:55:05.713Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"d7d187d3b413","ran":1047,"date":"2026-12-26T09:43:27.000Z","failing":""}
  ],
  "clauses": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-26T07:55:10.808Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-26T07:55:10.808Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-26T09:43:31.918Z","failing":""}
  ],
  "gen1": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"00f85d44ba6b","ran":178,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"00f85d44ba6b","ran":178,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"00f85d44ba6b","ran":178,"date":"2026-12-26T07:54:22.457Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"00f85d44ba6b","ran":178,"date":"2026-12-26T07:54:22.457Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"00f85d44ba6b","ran":178,"date":"2026-12-26T09:42:45.964Z","failing":""}
  ],
  "gen2": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"9f9b284762de","ran":343,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"9f9b284762de","ran":343,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"9f9b284762de","ran":343,"date":"2026-12-26T07:54:23.372Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"9f9b284762de","ran":343,"date":"2026-12-26T07:54:23.372Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"9f9b284762de","ran":343,"date":"2026-12-26T09:42:46.806Z","failing":""}
  ],
  "gen3": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"7919867e59f8","ran":587,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"7919867e59f8","ran":587,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"7919867e59f8","ran":587,"date":"2026-12-26T07:54:24.989Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"7919867e59f8","ran":587,"date":"2026-12-26T07:54:24.989Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"7919867e59f8","ran":587,"date":"2026-12-26T09:42:48.301Z","failing":""}
  ],
  "gen3-doubles": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"9826e62fb4a8","ran":573,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"9826e62fb4a8","ran":573,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"9826e62fb4a8","ran":573,"date":"2026-12-26T07:54:26.608Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"9826e62fb4a8","ran":573,"date":"2026-12-26T07:54:26.608Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"9826e62fb4a8","ran":573,"date":"2026-12-26T09:42:49.744Z","failing":""}
  ],
  "gen4": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"a553fab6e51c","ran":859,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"a553fab6e51c","ran":859,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"a553fab6e51c","ran":859,"date":"2026-12-26T07:54:28.951Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"a553fab6e51c","ran":859,"date":"2026-12-26T07:54:28.951Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"a553fab6e51c","ran":859,"date":"2026-12-26T09:42:51.870Z","failing":""}
  ],
  "gen4-doubles": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"9db13c7391c2","ran":838,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"9db13c7391c2","ran":838,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"9db13c7391c2","ran":838,"date":"2026-12-26T07:54:31.279Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"9db13c7391c2","ran":838,"date":"2026-12-26T07:54:31.279Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"9db13c7391c2","ran":838,"date":"2026-12-26T09:42:53.959Z","failing":""}
  ],
  "gen5": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"48099f274c62","ran":1071,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"48099f274c62","ran":1071,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"48099f274c62","ran":1071,"date":"2026-12-26T07:54:34.123Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"48099f274c62","ran":1071,"date":"2026-12-26T07:54:34.123Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"48099f274c62","ran":1071,"date":"2026-12-26T09:42:56.729Z","failing":""}
  ],
  "gen5-doubles": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"3d93d93f1230","ran":1023,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"3d93d93f1230","ran":1023,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"3d93d93f1230","ran":1023,"date":"2026-12-26T07:54:37.099Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"3d93d93f1230","ran":1023,"date":"2026-12-26T07:54:37.099Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"3d93d93f1230","ran":1023,"date":"2026-12-26T09:42:59.454Z","failing":""}
  ],
  "gen6": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"11911774683f","ran":1226,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"11911774683f","ran":1226,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"11911774683f","ran":1226,"date":"2026-12-26T07:54:40.486Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"11911774683f","ran":1226,"date":"2026-12-26T07:54:40.486Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"11911774683f","ran":1226,"date":"2026-12-26T09:43:02.549Z","failing":""}
  ],
  "gen6-doubles": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"4909c6f3ec3d","ran":1189,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"4909c6f3ec3d","ran":1189,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"4909c6f3ec3d","ran":1189,"date":"2026-12-26T07:54:43.692Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"4909c6f3ec3d","ran":1189,"date":"2026-12-26T07:54:43.692Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"4909c6f3ec3d","ran":1189,"date":"2026-12-26T09:43:05.587Z","failing":""}
  ],
  "gen7": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"424346bbb31d","ran":1430,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"424346bbb31d","ran":1430,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"424346bbb31d","ran":1430,"date":"2026-12-26T07:54:47.452Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"424346bbb31d","ran":1430,"date":"2026-12-26T07:54:47.452Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"424346bbb31d","ran":1430,"date":"2026-12-26T09:43:09.217Z","failing":""}
  ],
  "gen7-doubles": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"23e75cf69f07","ran":1418,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"23e75cf69f07","ran":1418,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"23e75cf69f07","ran":1418,"date":"2026-12-26T07:54:51.180Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"23e75cf69f07","ran":1418,"date":"2026-12-26T07:54:51.180Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"23e75cf69f07","ran":1418,"date":"2026-12-26T09:43:12.837Z","failing":""}
  ],
  "gen8": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"5ff30eaefbc9","ran":1328,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"5ff30eaefbc9","ran":1328,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"5ff30eaefbc9","ran":1328,"date":"2026-12-26T07:54:54.688Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"5ff30eaefbc9","ran":1328,"date":"2026-12-26T07:54:54.688Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"5ff30eaefbc9","ran":1328,"date":"2026-12-26T09:43:16.242Z","failing":""}
  ],
  "gen8-doubles": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"5f9bd7e57a2d","ran":1297,"date":"2026-12-25","failing":""},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"5f9bd7e57a2d","ran":1297,"date":"2026-12-25","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"5f9bd7e57a2d","ran":1297,"date":"2026-12-26T07:54:58.088Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"5f9bd7e57a2d","ran":1297,"date":"2026-12-26T07:54:58.088Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"5f9bd7e57a2d","ran":1297,"date":"2026-12-26T09:43:19.602Z","failing":""}
  ],
  "gen9": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"64f9b198ba02","ran":1426,"date":"2026-12-25","failing":"ability:angershell.onTryEatItem ability:steadfast item:destinyknot.onAttract line:data/abilities.ts:3066:4 line:data/conditions.ts:305:6 line:sim/pokemon.ts:1940:82"},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"64f9b198ba02","ran":1426,"date":"2026-12-25","failing":""},
   {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"64f9b198ba02","ran":1426,"date":"2026-12-26T03:22:07.534Z","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"64f9b198ba02","ran":1426,"date":"2026-12-26T07:54:59.611Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"64f9b198ba02","ran":1426,"date":"2026-12-26T07:54:59.611Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"64f9b198ba02","ran":1426,"date":"2026-12-26T09:43:21.072Z","failing":""}
  ],
  "gen9-doubles": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-25","failing":"ability:angershell.onTryEatItem ability:embodyaspectwellspring ability:iceface.onStart ability:opportunist.onAnyAfterTerastallization line:data/moves.ts:3836:6 line:data/moves.ts:731:6 line:sim/side.ts:524:86 move:mortalspin.onAfterSubDamage"},
   {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-25","failing":""},
   {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-26T03:22:09.151Z","failing":""},
-  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-26T07:55:01.232Z","failing":""}
+  {"engine":"53b94b868b91b0c933040411608e6c9e575e7d74","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-26T07:55:01.232Z","failing":""},
+  {"engine":"9c9141c9ca13f9a9ace122237c87296feadb736c","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-26T09:43:22.642Z","failing":""}
  ]
 }

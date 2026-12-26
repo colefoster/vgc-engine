@@ -228,10 +228,10 @@ First differences in the newest development batches. The causes of a final are n
 | Gen 6 doubles |  |  |
 | Gen 7 doubles |  |  |
 | Gen 8 doubles |  |  |
-| Gen 9 doubles | log: \|-damage\| differs: 1 |  |
-| Champions Reg M-B VGC |  |  |
+| Gen 9 doubles |  |  |
+| Champions Reg M-B VGC |  | log: \|-unboost\| vs \|-ability\| (atk): 1 |
 | Champions Reg M-C VGC |  |  |
-| Champions Reg M-D VGC |  | log: \|-damage\| differs: 1 |
+| Champions Reg M-D VGC |  |  |
 | Champions Reg M-C BSS |  |  |
 | Champions Reg M-D BSS |  |  |
 | Champions OU |  |  |
