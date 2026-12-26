@@ -882,6 +882,23 @@ fn hp_berries_on_update(
     }
 
     after_berry_eaten(battle, side, slot, item_id);
+    // AfterUseItem's ties draw from the battle's stream, lent out as `rng`, in this Update's place.
+    #[cfg(feature = "ps-rng")]
+    if rng.is_ps() {
+        use crate::ps_rng::phase;
+        let (step, first) = if battle.closing_update { (phase::LOOP_END, 1) } else { (phase::LOOP_UPDATE, 0) };
+        let rank = first + battle.ps_update_rank(side, slot);
+        if let Some(p) = rng.ps_mut() {
+            p.window_force_ranked(step, rank);
+        }
+        std::mem::swap(battle.rng_mut(), rng);
+        maybe_on_item_consumed(battle, side, slot, item_id);
+        std::mem::swap(battle.rng_mut(), rng);
+        if let Some(p) = rng.ps_mut() {
+            p.window_force_phase(None);
+        }
+        return;
+    }
     // Unburden speed latch / Symbiosis ally hand-off — fire once if a real
     // item was just consumed.
     maybe_on_item_consumed(battle, side, slot, item_id);
@@ -1564,13 +1581,21 @@ fn hit_is_super_effective(
         // A future move whose source has left the field hits with its own type.
         (None, Some(d)) => {
             use crate::damage::TypeEff;
+            let own = data::MOVES[move_id as usize].type_;
             matches!(
-                crate::damage::effectiveness_for_attack(d, move_id, data::MOVES[move_id as usize].type_, d),
+                crate::damage::effectiveness_for_attack(d, move_id, if battle.landing_type != 0 { battle.landing_type - 1 } else { own }, d),
                 TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
             )
         }
         // Tera Shell made the hit resisted (sim/pokemon.ts runEffectiveness).
         (_, Some(_)) if battle.hit_shelled => false,
+        (Some(a), Some(d)) if battle.landing_type != 0 => {
+            use crate::damage::TypeEff;
+            matches!(
+                crate::damage::effectiveness_for_attack(a, move_id, battle.landing_type - 1, d),
+                TypeEff::DoubleX | TypeEff::QuadrupleX | TypeEff::OctupleX
+            )
+        }
         (Some(a), Some(d)) => {
             let move_type = crate::damage::move_type_in_ctx(a, move_id, &crate::damage::DamageContext {
                 weather: battle.effective_weather(),
@@ -1609,6 +1634,13 @@ fn retaliation_berry(
     item_id: u16,
 ) {
     let wanted = if item_id == data::item_id::JABOCABERRY { 0 } else { 1 };
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps()
+        && battle.hit_category(attacker_side, attacker_slot, move_id) == wanted
+        && battle.side(attacker_side).active_mon(attacker_slot as usize).is_some_and(|a| a.is_alive() && !crate::ability::has_magic_guard(a))
+    {
+        battle.ps_try_eat_ties(side, slot);
+    }
     if battle.hit_category(attacker_side, attacker_slot, move_id) != wanted
         || !can_eat_berry(battle, side, item_id)
         || !battle
@@ -1665,10 +1697,15 @@ pub(crate) fn enigma_berry(
             .is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id
                 // (Not the Heal Block this very hit's Psychic Noise put up: a secondary.)
                 && !battle.enigma_status_before.map_or(t.is_heal_blocked(), |b| b.1))
-        || !can_eat_berry(battle, side, item_id)
-        || battle.awaits_berserk_check(side, slot, attacker_side, attacker_slot, move_id)
         || !hit_is_super_effective(battle, side, slot, attacker_side, attacker_slot, move_id)
     {
+        return;
+    }
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps() {
+        battle.ps_try_eat_ties(side, slot);
+    }
+    if !can_eat_berry(battle, side, item_id) || battle.awaits_berserk_check(side, slot, attacker_side, attacker_slot, move_id) {
         return;
     }
     battle.p_tag(crate::protocol::step::EFFECTS, side, slot);
@@ -1725,6 +1762,10 @@ pub(crate) fn maranga_berry_future(battle: &mut Battle, side: SideRef, slot: u8)
 }
 
 fn eat_kee_or_maranga(battle: &mut Battle, side: SideRef, slot: u8, item_id: u16, stat: u8) {
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps() && battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id) {
+        battle.ps_try_eat_ties(side, slot);
+    }
     if !battle.side(side).active_mon(slot as usize).is_some_and(|t| t.is_alive() && t.effective_item_id() == item_id)
         || !can_eat_berry(battle, side, item_id)
         // The faints before AfterMoveSecondary ended the gas: a foe's Unnerve is back
@@ -1767,6 +1808,14 @@ pub(crate) fn in_a_pinch(m: &crate::pokemon::Pokemon) -> bool {
 pub(crate) fn eat_custap(battle: &mut Battle, side: SideRef, slot: u8, move_id: u16) -> bool {
     let item_id = data::item_id::CUSTAPBERRY;
     let status = move_id != u16::MAX && data::MOVES[move_id as usize].category == 2;
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps()
+        && battle.side(side).active_mon(slot as usize).is_some_and(|m| {
+            m.is_alive() && m.effective_item_id() == item_id && in_a_pinch(m) && !(status && m.effective_ability_id() == data::ability_id::MYCELIUMMIGHT)
+        })
+    {
+        battle.ps_try_eat_ties(side, slot);
+    }
     if !battle.side(side).active_mon(slot as usize).is_some_and(|m| {
         m.is_alive()
             && m.effective_item_id() == item_id
@@ -1954,6 +2003,9 @@ pub fn on_switch_in(battle: &mut Battle, side: SideRef, slot: u8) {
     // HP-threshold berries (Sitrus et al. onUpdate) in runSwitch's Update.
     // A batch of replacements has its own pass after all of it.
     if battle.defer_white_herb_batch() && battle.turn() > 0 {
+        return;
+    }
+    if battle.ps_entry_berries_wait {
         return;
     }
     let mut rng = battle.lend_rng();
@@ -2337,8 +2389,12 @@ pub(crate) fn try_consume_eject_button(
             // switch action sorts on.
             t.unburden_active |= t.effective_ability_id() == data::ability_id::UNBURDEN;
             t.set_pending_forced_switch();
-            return true;
         }
+    }
+    // Symbiosis passes over a mon that is about to leave, but its handler sorts (data/abilities.ts symbiosis).
+    if phases {
+        crate::ability::after_use_item_ties(battle, target_side, target_slot);
+        return true;
     }
     battle.force_switch_auto(target_side, target_slot)
 }
