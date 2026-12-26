@@ -2074,6 +2074,10 @@ impl Battle {
             return b;
         }
         plog!(b, "|turn|{}", b.turn + 1);
+        #[cfg(feature = "ps-rng")]
+        if b.rng.is_ps() {
+            b.ps_disable_move_ties();
+        }
         b.p_sync(crate::protocol::SyncKind::Move);
         b
     }
@@ -5980,6 +5984,8 @@ impl Battle {
                     if matches!(r, StepResult::Ended { .. }) {
                         // An Update after the win may run for the log alone.
                         self.ps_update_gone = [0; 4];
+                    } else if self.rng.is_ps() && !(self.decision_phases && self.needs_replacements()) {
+                        self.ps_disable_move_ties();
                     }
                     self.p_step_sync(r);
                     return r;
@@ -7071,7 +7077,7 @@ impl Battle {
     }
 
     /// `ps-rng` only: endTurn's `runEvent('DisableMove', pokemon)` for each
-    /// active (sim/battle.js:1400), before the next turn's commitChoices.
+    /// active (sim/battle.js:1400), before the next turn's request.
     /// Its handlers: the mon's own volatiles (Taunt, Disable, Encore, Heal
     /// Block, Throat Chop, Torment, a Choice item's `choicelock`; subOrder
     /// 2), Gorilla Tactics (7), Assault Vest (8), and each foe's Imprison
@@ -8316,7 +8322,6 @@ impl Battle {
     /// stream advance. Sides commit p1 then p2, slots in order.
     #[cfg(feature = "ps-rng")]
     fn ps_resolve_action_draws(&mut self, p1: &[Choice], p2: &[Choice]) {
-        self.ps_disable_move_ties();
         // commitChoices starts with updateSpeed() (sim/battle.ts:2999).
         self.ps_update_speed_all();
         self.ps_scripted_pick = [[255; 2]; 2];
