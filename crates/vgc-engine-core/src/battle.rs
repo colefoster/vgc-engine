@@ -37301,7 +37301,7 @@ impl Battle {
                     // the next turn (data/moves.ts reflecttype).
                     let (new, n_new) = a.effective_types();
                     a.type_unknown = unknown;
-                    a.type_unseen = ts != actor_side && (was_unseen || old[..n_old as usize] != new[..n_new as usize]);
+                    a.type_unseen = unknown && (was_unseen || old[..n_old as usize] != new[..n_new as usize]);
                 }
             }
             data::move_id::LOCKON => {
