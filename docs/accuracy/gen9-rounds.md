@@ -169,5 +169,5 @@ Deciding batches of champdou, at most 5 a part:
 No crash, refusal or timeout.
 
 Paired games against `7c8d7914` from 400000 (5,000 uniform, 5,000 mechanics and 4,000 tie games a row), misses on `794de2b2`:
-regmd none; champ4v4uu 1 tie game; gen9singles 1 mechanics; champou 1 tie game; champuu 1 mechanics and 1 tie game. The older
-engine misses each of them too.
+regmd none; champ4v4uu 1 tie game; gen9singles 1 mechanics; champou 1 tie game; champuu 1 mechanics and 1 tie game; champdraft 1 tie game;
+bssmc and bssmd none. The older engine misses each of them too.
