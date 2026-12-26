@@ -953,10 +953,17 @@ impl Battle {
                         self.refresh_weather_formes(false);
                     }
                     let ended = self.gas_ended & !before.gas_ended;
+                    let fallen = |b: &Self| [(SideRef::P1, 0), (SideRef::P1, 1), (SideRef::P2, 0), (SideRef::P2, 1)]
+                        .map(|(s, sl)| b.side(s).active_mon(sl).map_or(u8::MAX, |m| m.supreme_overlord_fallen));
+                    let started = fallen(self);
                     std::mem::swap(&mut before.protocol, &mut self.protocol);
                     *self = before;
+                    let had = fallen(self);
                     if let Some(l) = self.protocol.log_mut() {
                         l.gas_end_printed |= ended;
+                        for (i, n) in started.into_iter().enumerate().filter(|&(i, n)| n != had[i]) {
+                            l.faint_fallen[i] = n;
+                        }
                     }
                 }
                 // A Receiver's lines wait in the window already, under the Faint event:
@@ -1603,7 +1610,8 @@ impl Battle {
             _ if fainting && current == data::ability_id::SUPREMEOVERLORD => {
                 // No line without fallen allies (data/abilities.ts supremeoverlord
                 // onEnd, PS d39cea805).
-                let n = m.supreme_overlord_fallen;
+                let given = self.protocol.log().map_or(u8::MAX, |l| l.faint_fallen[side as usize * 2 + (slot as usize).min(1)]);
+                let n = if given != u8::MAX { given } else { m.supreme_overlord_fallen };
                 if n != 0 && n != u8::MAX {
                     pmon!(self, "-end", side, slot, "|fallen{n}|[silent]");
                 }
