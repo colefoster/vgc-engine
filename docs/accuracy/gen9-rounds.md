@@ -171,3 +171,23 @@ No crash, refusal or timeout.
 Paired games against `7c8d7914` from 400000 (5,000 uniform, 5,000 mechanics and 4,000 tie games a row), misses on `794de2b2`:
 regmd none; champ4v4uu 1 tie game; gen9singles 1 mechanics; champou 1 tie game; champuu 1 mechanics and 1 tie game; champdraft 1 tie game;
 bssmc and bssmd none. The older engine misses each of them too.
+
+## `4794ff5e`
+
+The version after `794de2b2`: `allgens/gen9-after-c` with main and `allgens/gen9-three` merged in. The review found three rare
+regressions in it (Trace with Truant, Trace beside Gulp Missile, Castform's name), so another commit replaces it. Paired games
+against `794de2b2` from 600000 (5,000 uniform, 5,000 mechanics and 4,000 tie games a row) had nothing new in nine rows:
+
+| Row | Uniform | Mechanics | Tie games (`794de2b2`) |
+|---|---|---|---|
+| gen9doubles | 0 | 0 | 1 (1) |
+| champdou | 0 | 2 | 2 (3) |
+| regmb | 0 | 0 | 0 (1) |
+| champ4v4draft | 0 | 0 | 1 (2) |
+| regmc | 1 | 0 | 2 (2) |
+| regmd | 0 | 0 | 2 (2) |
+| champ4v4uu | 1 | 0 | 0 (1) |
+| gen9singles | 0 | 0 | 0 (0) |
+| champou | 0 | 0 | 0 (1) |
+
+No refusal, crash or timeout. champuu, champdraft, bssmc and bssmd weren't played.
