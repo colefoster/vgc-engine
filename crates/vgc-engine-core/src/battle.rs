@@ -20848,6 +20848,13 @@ impl Battle {
             (2, _) => (side, slot ^ 1),
             _ => return,
         };
+        // The loop's Update comes first: a Berry may heal it past half (sim/battle-actions.ts
+        // hitStepMoveHitLoop).
+        if self.side(ts).active_mon(tsl as usize).is_some_and(|t| {
+            t.is_alive() && t.effective_ability_id() == data::ability_id::EMERGENCYEXIT && crate::item::hp_berry_due(t)
+        }) {
+            self.update_hp_berries();
+        }
         let fires = self.side(ts).active_mon(tsl as usize).is_some_and(|t| {
             let half = t.stats.hp / 2;
             t.is_alive()
