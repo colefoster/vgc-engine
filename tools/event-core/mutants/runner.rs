@@ -5,8 +5,10 @@
 //! First each game without a mutant, which gives the answers to compare with and the mutants each game reaches; a game whose
 //! answers are not Showdown's is reported and left out. Then each mutant (of the shard) on the games that reach it, until one
 //! answers differently. OUT gets `id \t caught|timeout|survived|unreached \t games that reach it \t catching game` lines, and
-//! is continued when it is there already: a mutant that hangs ends the process with status 9.
+//! is continued when it is there already: a mutant that hangs or takes more than 300 MB ends the process with status 9, and one
+//! that overflows the stack aborts it. OUT.now names the mutant being played, so the next start can tell which one it was.
 
+use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
@@ -22,6 +24,22 @@ fn text(messages: &[String]) -> String {
 fn fnv(s: &str) -> u32 {
     s.bytes().fold(0x811c_9dc5, |h, b| (h ^ b as u32).wrapping_mul(0x0100_0193))
 }
+/// Counts what is allocated: a mutant that never stops writing its log must not take the machine's memory.
+struct Counting;
+static LIVE: AtomicU64 = AtomicU64::new(0);
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
+        LIVE.fetch_add(l.size() as u64, Relaxed);
+        unsafe { System.alloc(l) }
+    }
+    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
+        LIVE.fetch_sub(l.size() as u64, Relaxed);
+        unsafe { System.dealloc(p, l) }
+    }
+}
+#[global_allocator]
+static ALLOC: Counting = Counting;
+
 struct Game {
     key: String,
     writes: Vec<String>,
@@ -82,15 +100,21 @@ fn main() {
     println!("{} games agree with Showdown", games.len());
     let ids: Vec<usize> = std::fs::read_to_string(&arg[4]).unwrap().lines().map(|l| l.split('\t').next().unwrap().parse().unwrap()).collect();
     let done = std::fs::read_to_string(&arg[2]).unwrap_or_default();
-    let last = done.lines().last().map_or(0, |l| l.split('\t').next().unwrap().parse::<usize>().unwrap());
+    let mut last = done.lines().last().map_or(0, |l| l.split('\t').next().unwrap().parse::<usize>().unwrap());
     let mut out = std::fs::OpenOptions::new().append(true).create(true).open(&arg[2]).unwrap();
+    let at = format!("{}.now", arg[2]);
+    if let Some(n) = std::fs::read_to_string(&at).ok().and_then(|s| s.parse::<usize>().ok()).filter(|&n| n > last) {
+        writeln!(out, "{n}\ttimeout\t1\tcrash").unwrap();
+        last = n;
+    }
+    let base = LIVE.load(Relaxed);
     static ID: AtomicU64 = AtomicU64::new(0);
     let path = arg[2].clone();
     std::thread::spawn(move || {
         loop {
-            std::thread::sleep(std::time::Duration::from_millis(500));
+            std::thread::sleep(std::time::Duration::from_millis(20));
             let s = SINCE.load(Relaxed);
-            if s != 0 && now() > s + 8000 {
+            if s != 0 && (now() > s + 5000 || LIVE.load(Relaxed) > base + (300 << 20)) {
                 let mut o = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
                 writeln!(o, "{}\ttimeout\t1\t-", ID.load(Relaxed)).unwrap();
                 std::process::exit(9);
@@ -100,6 +124,7 @@ fn main() {
     for (_, id) in ids.iter().copied().enumerate().filter(|(i, id)| i % shards == shard && *id > last) {
         let r = &reach[id];
         ID.store(id as u64, Relaxed);
+        std::fs::write(&at, id.to_string()).unwrap();
         ACTIVE.store(id as u32, Relaxed);
         let mut by = None;
         for &g in r {
