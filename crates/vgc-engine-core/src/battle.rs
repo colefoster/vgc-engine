@@ -20454,7 +20454,9 @@ impl Battle {
                         }
                     }
                 }
-                // hitStepTryImmunity's Prankster check (sim/battle-actions.ts:676-683).
+                // hitStepTryImmunity's Prankster check (sim/battle-actions.ts:676-683). The move failed:
+                // the next Stomping Tantrum doubles.
+                self.status_try_hit_absorbed = true;
                 if self.plog() {
                     let opp2 = actor_side.opposing();
                     let tgt = target.filter(|t| t.side == opp2 && matches!(m.target, 0 | 4 | 10)).map(|t| t.slot)
@@ -20532,6 +20534,7 @@ impl Battle {
                         .active_mon(tslot as usize)
                         .is_some_and(|t| t.is_alive() && t.is_grounded_against(breaks) && t.semi_invuln == 0);
                 if blocked {
+                    self.status_try_hit_absorbed = true;
                     pmon!(self, "-activate", tside, tslot, "|move: Psychic Terrain");
                     return;
                 }
