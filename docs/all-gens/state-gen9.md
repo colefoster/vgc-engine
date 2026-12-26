@@ -1,9 +1,10 @@
 # State: Gen 9 and Champions rows
 
-Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-25.
+Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-26.
 
-- **Frozen**: `7c8d7914`, for every row but champdou, which missed 6 of 20,000 mechanics games (limit 5).
-- **Next version**: `allgens/gen9-next`, to be merged with `allgens/gen9-mine-c`. It must regress none of the twelve rows (paired games against `7c8d7914`); then champdou plays its deciding batch and its final on it.
+- **Frozen**: `7c8d7914` for every row but champdou; `794de2b2` for champdou, whose deciding batch passed (4 and 1 of 20,000). Its final is still to be played.
+- **`allgens/gen9-next`** (engine `794de2b2`) is merged with main as `53b94b86` on `allgens/final-trial`. Paired games against `7c8d7914` show nothing new in any of the 13 rows; gen9doubles, champdou, regmb, regmc and champ4v4draft played them on `bbd29758`, the engine commit before it.
+- **Version after that**: `allgens/gen9-three` (`58a46380` 0 PP, `a0abb89f` Magic Room, `8618a29c` Baton Pass and Ally Switch) and the Core PM's `allgens/gen9-after-c`. On `8618a29c` the core and solver tests pass, each commit builds with and without `ps-rng`, `step_digest` is unchanged and a step takes 40,625 instructions. Still to do: merge `53b94b86` first, then a review, the scenario and reload gates and paired games.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
 - **Commits that don't build without `ps-rng`**: `c18b613d`, `179ef412`, `492adc3c`, `3d5d8d7f`. Skip them in a bisect. `28068cb0` up to, not including, `421e0c61` need the feature too.
 
