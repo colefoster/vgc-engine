@@ -3446,7 +3446,7 @@ impl Battle {
     #[cfg(feature = "ps-rng")]
     fn ps_note_charge_after(&mut self, side: SideRef, i: usize) {
         if i < 8 {
-            let had = self.side(side).team.get(i).map_or(0, |m| m.volatiles.len.min(15)) as u32;
+            let had = self.side(side).team.get(i).map_or(0, |m| m.volatiles.residual_ahead(m.volatiles.len).min(15)) as u32;
             let after = &mut self.ps_charge_after[side as usize];
             *after = *after & !(15 << (4 * i)) | had << (4 * i);
         }
@@ -7601,7 +7601,7 @@ impl Battle {
                     let released = ti < 8 && self.ps_twoturn_release[side as usize] & (1 << ti) != 0;
                     let twoturn = (m.charging_turns > 0) as u16 + (m.semi_invuln != 0) as u16 + released as u16;
                     let charges = charges + twoturn;
-                    let charge_at = if charges != 0 && ti < 8 { ((self.ps_charge_after[side as usize] >> (4 * ti) & 15) as u8).min(vols.len) } else { u8::MAX };
+                    let charge_at = if charges != 0 && ti < 8 { vols.after_residual((self.ps_charge_after[side as usize] >> (4 * ti) & 15) as u8) } else { u8::MAX };
                     for (i, v) in vols.items[..vols.len as usize].iter().enumerate() {
                         if i == charge_at as usize {
                             for _ in 0..charges {
@@ -10296,9 +10296,9 @@ impl Battle {
                     self.ps_charge_after[side as usize] = self.side(side).team.iter().enumerate().take(8)
                         .filter(|(_, m)| m.charging_turns > 0)
                         .fold(0u32, |k, (i, m)| {
-                            let ahead = ((was >> (4 * i) & 15) as u8).min(m.volatiles.len) as usize;
+                            let ahead = m.volatiles.after_residual((was >> (4 * i) & 15) as u8) as usize;
                             let stay = m.volatiles.items[..ahead].iter().filter(|v| {
-                                !matches!(v.kind, V::Protect | V::Flinch | V::HelpingHand | V::Redirect | V::DamagedThisTurn | V::JustSwitchedIn
+                                v.kind.in_residual() && !matches!(v.kind, V::Protect | V::Flinch | V::HelpingHand | V::Redirect | V::DamagedThisTurn | V::JustSwitchedIn
                                     | V::PendingSelfSwitch | V::Endure | V::Roost | V::BeakBlast)
                             });
                             k | (stay.count() as u32) << (4 * i)

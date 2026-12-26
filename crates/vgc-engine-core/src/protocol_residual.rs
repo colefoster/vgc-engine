@@ -231,7 +231,7 @@ impl Battle {
                     if (idx as usize) < 8 {
                         // A released two-turn move's `twoturnmove` and the duration-1 ones too: no line, same sort.
                         charges += (self.ps_twoturn_release[side as usize] >> idx & 1) as u16 + self.ps_charge_volatiles(side, idx as usize);
-                        charge_at = ((self.ps_charge_after[side as usize] >> (4 * idx) & 15) as u8).min(vols.len);
+                        charge_at = vols.after_residual((self.ps_charge_after[side as usize] >> (4 * idx) & 15) as u8);
                     }
                     for i in 0..=vols.len {
                         if i == charge_at {

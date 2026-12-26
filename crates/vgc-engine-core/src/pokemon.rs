@@ -564,6 +564,34 @@ pub struct VolatileSet {
     pub present: u64,
 }
 
+#[cfg(feature = "ps-rng")]
+impl VolatileKind {
+    /// A volatile whose condition has a duration or an onResidual, so that the residual's
+    /// list holds it (sim/battle.ts fieldEvent). The others are Showdown's without either,
+    /// or the engine's own notes.
+    pub(crate) fn in_residual(self) -> bool {
+        use VolatileKind as V;
+        matches!(self, V::Taunt | V::Disable | V::Yawn | V::HealBlock | V::Embargo | V::LeechSeed | V::Curse | V::Nightmare
+            | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise | V::Telekinesis | V::Roost | V::SyrupBomb | V::SaltCure
+            | V::Encore | V::ThroatChop | V::PartialTrap | V::Octolock | V::Uproar | V::FuryCutter | V::Rollout | V::PowderShield
+            | V::LaserFocus | V::Endure | V::HelpingHand | V::Flinch | V::Protect | V::Stall | V::Redirect | V::AllySwitch
+            | V::BeakBlast | V::LockOn | V::Electrify)
+    }
+}
+
+#[cfg(feature = "ps-rng")]
+impl VolatileSet {
+    /// How many of the first `n` the residual lists.
+    pub(crate) fn residual_ahead(&self, n: u8) -> u8 {
+        self.items[..n.min(self.len) as usize].iter().filter(|v| v.kind.in_residual()).count() as u8
+    }
+
+    /// The place right behind the first `k` the residual lists.
+    pub(crate) fn after_residual(&self, k: u8) -> u8 {
+        (0..self.len).find(|&i| self.residual_ahead(i) == k).unwrap_or(self.len)
+    }
+}
+
 impl VolatileSet {
     /// Find the slot index of the given kind, or `None` if absent.
     #[inline(always)]
