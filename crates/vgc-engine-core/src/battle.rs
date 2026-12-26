@@ -20329,6 +20329,27 @@ impl Battle {
         // An `adjacentAllyOrSelf` move with no target chosen (singles) is at the user
         // (sim/battle.ts getRandomTarget): no foe's ability answers it.
         let target = if m.target == 3 { target.or(Some(Target { side: actor_side, slot: actor_slot })) } else { target };
+        // A called or Encored `adjacentAlly` move (Helping Hand, Dragon Cheer) has getRandomTarget's
+        // pick, the partner: without one `[notarget]`, and no foe's TryHit answers
+        // (sim/battle.ts getRandomTarget, sim/battle-actions.ts useMoveInner).
+        let target = if m.target == 2 && target.is_none() {
+            let ally = actor_slot ^ 1;
+            let up = self.format().active_count() > 1
+                && self.side(actor_side).active_mon(ally as usize).is_some_and(|p| p.is_alive() && !(self.champions && p.commanding));
+            if !up {
+                if self.format().active_count() > 1 {
+                    if let Some(l) = self.protocol.log_mut() {
+                        l.retarget_last_move("null");
+                    }
+                }
+                self.p_attr("[notarget]");
+                pmon!(self, "-fail", actor_side, actor_slot);
+                return;
+            }
+            Some(Target { side: actor_side, slot: ally })
+        } else {
+            target
+        };
         // No living foe to aim a foe-targeting status move at: useMoveInner
         // fails it with `[notarget]` before any accuracy roll
         // (sim/battle-actions.ts:427-431; getMoveTargets drops fainted mons).
