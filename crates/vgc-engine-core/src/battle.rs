@@ -9004,6 +9004,7 @@ impl Battle {
         #[cfg(feature = "ps-rng")]
         if self.rng.is_ps() {
             self.ps_active_ties(false, "shuffle");
+            self.ps_update_volatile_ties();
             let i = self.side(side).active[slot as usize] as usize;
             if i < 8 && mid != data::move_id::BEAKBLAST {
                 self.ps_add_charge_volatile(side, i);
@@ -9637,6 +9638,7 @@ impl Battle {
                     // the Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
                     self.ps_try_add_volatile_ties((side, actor_slot), (side, actor_slot));
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
                     let i = self.side(side).active[actor_slot as usize] as usize;
                     let id = self.side(side).team[i].moves[move_slot as usize];
                     if i < 8 && id != data::move_id::BEAKBLAST {
@@ -10775,6 +10777,7 @@ impl Battle {
                     #[cfg(feature = "ps-rng")]
                     if self.rng.is_ps() {
                         self.ps_active_ties(false, "shuffle");
+                        self.ps_update_volatile_ties();
                     }
                     continue;
                 }
@@ -10817,6 +10820,7 @@ impl Battle {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
+                    self.ps_update_volatile_ties();
                 }
             }
         }
@@ -11660,6 +11664,7 @@ impl Battle {
             let gone = [SideRef::P1, SideRef::P2].iter().map(|&s| (0..2).filter(|&sl| self.side(s).active_mon(sl).is_some_and(leaving)).count()).sum::<usize>();
             for _ in 0..gone {
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
         }
     }
@@ -13146,6 +13151,7 @@ impl Battle {
                         && !matches!(m.moves.get(m.last_used_move_slot as usize), Some(&data::move_id::BATONPASS | &data::move_id::SHEDTAIL))
                     {
                         self.ps_active_ties(false, "shuffle");
+                        self.ps_update_volatile_ties();
                     }
                 }
             }
@@ -13364,6 +13370,7 @@ impl Battle {
                     #[cfg(feature = "ps-rng")]
                     if benched && self.rng.is_ps() {
                         self.ps_active_ties(false, "shuffle");
+                        self.ps_update_volatile_ties();
                     }
                     continue;
                 }
@@ -29108,6 +29115,7 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             if self.rng.is_ps() {
                 self.ps_active_ties(false, "shuffle");
+                self.ps_update_volatile_ties();
             }
         }
     }
