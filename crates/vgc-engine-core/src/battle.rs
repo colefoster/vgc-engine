@@ -12486,11 +12486,16 @@ impl Battle {
     /// no longer Forecast). Cloud Nine / Air Lock are honored through
     /// `effective_weather_for`, a Utility Umbrella too.
     pub(crate) fn refresh_forecast(&mut self, side: SideRef, slot: u8) {
+        self.refresh_forecast_of(side, slot, false);
+    }
+
+    /// `downed`: a holder at 0 HP whose own faint is still to come answers all the same.
+    fn refresh_forecast_of(&mut self, side: SideRef, slot: u8, downed: bool) {
         let is_forecast_castform = self
             .side(side)
             .active_mon(slot as usize)
             .is_some_and(|m| {
-                m.is_alive()
+                (downed || m.is_alive())
                     && m.effective_ability_id() == data::ability_id::FORECAST
                     && m.transform_base.is_none()
                     && m.species().slug.starts_with("castform")
@@ -12550,7 +12555,7 @@ impl Battle {
                 || m.ability_id == data::ability_id::PROTOSYNTHESIS
                 || matches!(m.effective_ability_id(), data::ability_id::FORECAST | data::ability_id::FLOWERGIFT)
         };
-        if !self.p1.any_active(answers) && !self.p2.any_active(answers) {
+        if n == 0 && !self.p1.any_active(answers) && !self.p2.any_active(answers) {
             return;
         }
         let (order, k) = match n {
@@ -12564,7 +12569,8 @@ impl Battle {
             }
         };
         for &(side, slot) in &order[..k] {
-            self.refresh_forecast(side, slot);
+            // (A sort that was drawn holds the mons still to faint.)
+            self.refresh_forecast_of(side, slot, n > 0);
             // The event passes over an ability the active move ignores (sim/battle.ts runEvent).
             let heard = !self.suppressed(side, slot);
             if heard {
@@ -31727,6 +31733,11 @@ impl Battle {
                 }
             }
         }
+        }
+        // The last handler's faintMessages.
+        #[cfg(feature = "ps-rng")]
+        if self.rng.is_ps() {
+            self.ps_res_suppressor_ends();
         }
         self.res_run_out = false;
         self.flush_foe_boost_copies();
