@@ -505,7 +505,7 @@ fn in_battle(b: &Battle, moves: &[u16]) -> bool {
 /// did, and what it owes to other mons, by nothing that names a place in the team.
 #[derive(Clone, Copy, Default, PartialEq, Serialize)]
 struct Seat {
-    /// `ability_order` as a place among the seats, where two hold an ability whose ties it decides.
+    /// `ability_order` as a place among the seats, where two hold an ability whose ties it decides, or draw moves in.
     ability_order: u8,
     /// 1 for an Illusion that is up, on which Transform fails; 2 for one of an Ogerpon or a Terapagos, which
     /// ends as its holder Terastallizes.
@@ -532,7 +532,7 @@ fn seats(b: &Battle) -> [Seat; 4] {
     let aims = two_a_side(b) && in_battle(b, &[crate::data::move_id::METALBURST, crate::data::move_id::COMEUPPANCE]);
     for (i, (s, slot)) in [(&b.p1, 0), (&b.p1, 1), (&b.p2, 0), (&b.p2, 1)].into_iter().enumerate() {
         let Some(m) = s.active_mon(slot) else { continue };
-        if matches!(crate::ability::current_ability(m), A::LIGHTNINGROD | A::STORMDRAIN | A::DANCER) {
+        if matches!(crate::ability::current_ability(m), A::LIGHTNINGROD | A::STORMDRAIN | A::DANCER) || m.redirecting_this_turn() {
             stamps[i] = Some(m.ability_order);
         }
         out[i] = Seat {

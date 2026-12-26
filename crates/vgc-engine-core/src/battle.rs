@@ -24148,7 +24148,8 @@ impl Battle {
                 };
                 let tw = self.side(opp).conditions.speed_mods();
                 let tr = self.trick_room_turns > 0;
-                let mut redirector: Option<(u8, i32)> = None;
+                // At equal Speed the older abilityState (compareRedirectOrder).
+                let mut redirector: Option<(u8, (i32, std::cmp::Reverse<u32>))> = None;
                 for slot in 0..n {
                     let Some(p) = self.side(opp).active_mon(slot as usize) else { continue };
                     if !p.is_alive() || !p.redirecting_this_turn() {
@@ -24158,7 +24159,7 @@ impl Battle {
                         continue;
                     }
                     let spe = crate::order::effective_speed(p, tw, self.weather, self.terrain) as i32;
-                    let key = if tr { 10000 - spe } else { spe };
+                    let key = (if tr { 10000 - spe } else { spe }, std::cmp::Reverse(p.ability_order as u32));
                     if redirector.is_none_or(|(_, k)| key > k) {
                         redirector = Some((slot, key));
                     }
