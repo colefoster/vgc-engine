@@ -6569,12 +6569,12 @@ impl Battle {
         let _ = self.ps_shuffle_ties(&keys[..n], op);
     }
 
-    /// [`Self::ps_active_ties`] for an Update that ended Attract on two mons of one
-    /// Speed: their lines come in the order drawn (sim/battle.ts eachEvent).
+    /// [`Self::ps_active_ties`] for an Update that ended Attract on several mons, two of
+    /// one Speed: their lines come in the order drawn (sim/battle.ts eachEvent).
     #[cfg(feature = "ps-rng")]
     #[cold]
     #[inline(never)]
-    fn ps_attract_tie(&mut self, pair: [u8; 2]) {
+    fn ps_attract_tie(&mut self, ended: [u8; 4]) {
         let mut keys = [0i64; 4];
         let mut items = [0u8; 4];
         let mut n = 0;
@@ -6587,23 +6587,30 @@ impl Battle {
                 }
             }
         }
-        self.ps_attract_tie_sort(pair, &mut keys[..n], &mut items[..n]);
+        self.ps_attract_tie_sort(ended, &mut keys[..n], &mut items[..n]);
     }
 
-    /// Draws an Update's sort of `items` and puts `pair`'s two Attract lines in its order.
+    /// Draws an Update's sort of `items` and puts the Attract lines of `ended` (255: none) in its order.
     #[cfg(feature = "ps-rng")]
-    fn ps_attract_tie_sort(&mut self, pair: [u8; 2], keys: &mut [i64], items: &mut [u8]) {
+    fn ps_attract_tie_sort(&mut self, ended: [u8; 4], keys: &mut [i64], items: &mut [u8]) {
         crate::order::ps_speed_sort(keys, items, |a, b| self.rng.ps_random_range("shuffle", a, b));
+        let n = ended.iter().filter(|&&x| x != 255).count();
         let at = |x: u8| items.iter().position(|&i| i == x);
-        if at(pair[1]) < at(pair[0]) {
-            if let Some(l) = self.protocol.log_mut() {
-                // A hit loop's Update may have the move's own lines behind it.
-                let of = |s: &String, x: u8| {
-                    let tag = crate::battle_protocol::slot_tag(if x >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, x & 0xF);
-                    s.ends_with("|Attract|[silent]") && s.as_bytes().get(6..9) == Some(&tag[..])
-                };
-                if let Some(k) = l.lines.windows(2).rposition(|w| of(&w[0], pair[0]) && of(&w[1], pair[1])) {
-                    l.lines.swap(k, k + 1);
+        if let Some(l) = self.protocol.log_mut() {
+            // A hit loop's Update may have the move's own lines behind it.
+            let of = |s: &String, x: u8| {
+                let tag = crate::battle_protocol::slot_tag(if x >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, x & 0xF);
+                s.ends_with("|Attract|[silent]") && s.as_bytes().get(6..9) == Some(&tag[..])
+            };
+            if let Some(k) = l.lines.windows(n).rposition(|w| w.iter().zip(ended).all(|(s, x)| of(s, x))) {
+                let mut slots = ended;
+                for i in 1..n {
+                    let mut j = i;
+                    while j > 0 && at(slots[j]) < at(slots[j - 1]) {
+                        slots.swap(j - 1, j);
+                        l.lines.swap(k + j - 1, k + j);
+                        j -= 1;
+                    }
                 }
             }
         }
@@ -7085,8 +7092,8 @@ impl Battle {
             }
         }
         // This Update ended Attract on two mons of one Speed (data/moves.ts attract onUpdate).
-        if let Some(pair) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
-            self.ps_attract_tie_sort(pair, &mut keys[..n], &mut items[..n]);
+        if let Some(ended) = self.protocol.log_mut().and_then(|l| l.attract_tie.take()) {
+            self.ps_attract_tie_sort(ended, &mut keys[..n], &mut items[..n]);
         } else {
             keys[..n].iter_mut().for_each(|k| *k = -*k);
             keys[..n].sort_unstable_by(|a, b| b.cmp(a));
@@ -8973,6 +8980,9 @@ impl Battle {
     fn ps_post_action_update(&mut self) {
         let fling_tie = std::mem::take(&mut self.ps_fling_update_tie);
         let drawn = std::mem::take(&mut self.ps_action_update_drawn);
+        if drawn {
+            self.ps_attract_order = ([0; 4], 0);
+        }
         // runAction's faintMessages ends the battle once a side is out,
         // before the Update (sim/battle.ts:2834-2835).
         if self.p1.is_defeated() || self.p2.is_defeated() {
@@ -8982,7 +8992,7 @@ impl Battle {
         let tie = self.protocol.log_mut().and_then(|l| l.attract_tie.take());
         match tie {
             _ if drawn => {}
-            Some(pair) => self.ps_attract_tie(pair),
+            Some(ended) => self.ps_attract_tie(ended),
             None => self.ps_active_ties(false, "shuffle"),
         }
         self.ps_update_volatile_ties();
@@ -10130,6 +10140,8 @@ impl Battle {
             {
                 let (order, k) = self.ps_update_sort();
                 self.ps_action_update_drawn = true;
+                // The Attracts this Update ends go by it as well.
+                self.ps_attract_order = (order.map(|(s, sl)| (s as u8) << 4 | sl), k as u8);
                 self.hp_berries_in(&order[..k]);
                 return;
             }
@@ -10377,12 +10389,15 @@ impl Battle {
         if self.rng.is_ps() && !(self.p1.is_defeated() || self.p2.is_defeated()) {
             // `run_pending_drags` drew the sort ahead of a Berry's roll.
             let drawn = std::mem::take(&mut self.ps_action_update_drawn);
+            if drawn {
+                self.ps_attract_order = ([0; 4], 0);
+            }
             if !starf {
                 // (As in `ps_post_action_update`: not again for the log's sake.)
                 let tie = self.protocol.log_mut().and_then(|l| l.attract_tie.take());
                 match tie {
                     _ if drawn => {}
-                    Some(pair) => self.ps_attract_tie(pair),
+                    Some(ended) => self.ps_attract_tie(ended),
                     None => self.ps_active_ties(false, "shuffle"),
                 }
                 self.ps_update_volatile_ties();
@@ -33669,7 +33684,7 @@ impl Battle {
             n => (rec.map(|e| (if e >> 4 == 0 { SideRef::P1 } else { SideRef::P2 }, e & 0xF)), n as usize),
         };
         #[cfg(feature = "ps-rng")]
-        let mut last: Option<(i64, u8)> = None;
+        let (mut ended, mut n_ended, mut last, mut tied) = ([255u8; 4], 0, None, false);
         for &(side, slot) in &order[..k] {
             let Some((src_side, src_idx)) = self.side(side).active_mon(slot as usize).filter(|m| m.is_alive()).and_then(|m| m.attract_source()) else { continue };
             let src_down = down_is_gone
@@ -33684,13 +33699,16 @@ impl Battle {
             pmon!(self, "-end", side, slot, "|Attract|[silent]");
             #[cfg(feature = "ps-rng")]
             if n == 0 && self.plog() && self.rng.is_ps() {
-                let (spe, id) = (self.ps_speed(side, slot as usize).unwrap_or(0), (side as u8) << 4 | slot);
-                let tied = last.filter(|l| l.0 == spe).map(|l| [l.1, id]);
-                if let Some(l) = self.protocol.log_mut().filter(|_| tied.is_some()) {
-                    l.attract_tie = tied;
-                }
-                last = Some((spe, id));
+                let spe = self.ps_speed(side, slot as usize);
+                tied |= n_ended > 0 && last == spe;
+                last = spe;
+                ended[n_ended] = (side as u8) << 4 | slot;
+                n_ended += 1;
             }
+        }
+        #[cfg(feature = "ps-rng")]
+        if let Some(l) = self.protocol.log_mut().filter(|_| tied) {
+            l.attract_tie = Some(ended);
         }
     }
 

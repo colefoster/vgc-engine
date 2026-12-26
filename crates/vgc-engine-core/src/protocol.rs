@@ -371,9 +371,9 @@ pub struct ProtocolLog {
     /// A future move whose user is down ended the battle: its hit loop's resolveFaints
     /// checked the win ahead of its Update (sim/battle-actions.ts hitStepMoveHitLoop).
     pub(crate) future_win_first: bool,
-    /// The last two lines end Attract on these two mons (`side << 4 | slot`) at one Speed:
-    /// the Update's shuffle, drawn next, may turn them round.
-    pub(crate) attract_tie: Option<[u8; 2]>,
+    /// The last lines end Attract on these mons (`side << 4 | slot`; 255: none), two of them
+    /// at one Speed: the Update's shuffle, drawn next, may turn them round.
+    pub(crate) attract_tie: Option<[u8; 4]>,
     /// `[side*8 + team index]` bits: a formeRegression applied before the
     /// mon's `|faint|` printed (a residual faint): its `detailschange` is
     /// still owed.
