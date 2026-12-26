@@ -31,7 +31,7 @@ Limits:
 
 ## After the new games
 
-Engine: 2f1cfd99, which joins allgens/handlers add7ec4f and allgens/limits eff2ae34. Functions of Gens 1-2 are left out, and the code and the recorded games
+Engine: an engine commit of that branch, which joins allgens/handlers add7ec4f and allgens/limits eff2ae34. Functions of Gens 1-2 are left out, and the code and the recorded games
 (7,595) are not those of the first table, so the two tables do not subtract.
 
 | | Planted | Not reached | Noticed by recorded games | Not noticed |
