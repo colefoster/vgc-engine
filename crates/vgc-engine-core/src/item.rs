@@ -231,8 +231,6 @@ fn resist_berry_allowed(battle: &Battle, target_side: SideRef, target_slot: u8) 
         Some(m) if m.is_alive() => m.effective_item_id(),
         _ => return false,
     };
-    // Unnerve on the opposing side suppresses all Berry effects (resist
-    // berries included). Gate before the type table.
     if !can_eat_berry(battle, target_side, item_id) {
         return false;
     }
@@ -640,6 +638,25 @@ fn berry_focus_energy(battle: &mut Battle, side: SideRef, slot: u8) {
     pmon!(battle, "-start", side, slot, "|move: Focus Energy");
 }
 
+/// Runs `f`, whose events' sorts belong to the hit loop's Update, after every target of a spread move
+/// (sim/battle-actions.ts hitStepMoveHitLoop). `rng` is the battle's, lent out.
+#[inline]
+fn at_update_place(battle: &mut Battle, rng: &mut crate::rng::Rng, _side: SideRef, _slot: u8, f: impl FnOnce(&mut Battle, &mut crate::rng::Rng)) {
+    #[cfg(feature = "ps-rng")]
+    if rng.is_ps() {
+        use crate::ps_rng::phase;
+        let (step, first) = if battle.closing_update { (phase::LOOP_END, 1) } else { (phase::LOOP_UPDATE, 0) };
+        let rank = (first + battle.ps_update_rank(_side, _slot)).min(7);
+        let was = rng.ps_mut().map(|p| p.window_swap_force((step, rank)));
+        f(battle, rng);
+        if let (Some(p), Some(was)) = (rng.ps_mut(), was) {
+            p.window_swap_force(was);
+        }
+        return;
+    }
+    f(battle, rng);
+}
+
 /// Micle Berry's two residual handlers, both without an order, so after every other
 /// one: the volatile's duration (2, counted from the residual after it was eaten)
 /// and the berry's own onResidual, which eats it in a pinch (data/items.ts
@@ -800,7 +817,7 @@ fn hp_berries_on_update(
             // Self-boost (+1) on the pinch-berry holder.
             let n = ripened(battle, side, slot);
             let at = std::mem::replace(&mut battle.rises_at, crate::battle::RISES_UPDATE);
-            battle.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, n)], side, slot);
+            at_update_place(battle, rng, side, slot, |b, rng| b.apply_boosts_lent(rng, false, side, slot, &[(stat_idx as u8, n)], side, slot));
             battle.rises_at = at;
         }
     }
@@ -874,9 +891,7 @@ fn hp_berries_on_update(
             m.consume_item();
         }
         battle.p_item_line("-enditem", side, slot, item_id, "|[eat]");
-        std::mem::swap(&mut battle.rng, rng);
-        berry_focus_energy(battle, side, slot);
-        std::mem::swap(&mut battle.rng, rng);
+        at_update_place(battle, rng, side, slot, |b, rng| b.with_rng_installed(rng, |b| berry_focus_energy(b, side, slot)));
     }
     if item_id == data::item_id::STARFBERRY && quarter {
         let boosts = match battle.side(side).active_mon(slot as usize) {
@@ -915,7 +930,7 @@ fn hp_berries_on_update(
             battle.p_boost_fx(crate::protocol::BoostFx::Item(item_id));
             let n = 2 * ripened(battle, side, slot);
             let at = std::mem::replace(&mut battle.rises_at, crate::battle::RISES_UPDATE);
-            battle.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot);
+            at_update_place(battle, rng, side, slot, |b, rng| b.apply_boosts_lent(rng, false, side, slot, &[(chosen, n)], side, slot));
             battle.rises_at = at;
         }
     }
