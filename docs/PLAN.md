@@ -21,8 +21,8 @@ is measured against Showdown directly instead, on random games and its own test 
 | Phase | Where it stands |
 |---|---|
 | 2, top-50 mechanics | Done, and long passed. Tera came with it, so "No Tera yet" below no longer holds. |
-| 3, long tail | Champions (Reg M-B, M-C, M-D): 99.95% of random Reg M-D games match Showdown line by line. Standard gen 9: every legal move is checked and matches, and 99.75% of random Reg I games do. |
-| 4, performance and integration | About 330x Showdown's per-turn speed on one thread, and mimikyu uses the Python bindings for search and self-play. No integration PR was measured against the gate. |
+| 3, long tail | Every generation, singles and doubles, and the Champions formats have played 40,000 random legal games against Showdown; 36 of 1,160,000 differed. The [accuracy table](accuracy/ALL-GENS.md) has each format. |
+| 4, performance and integration | 11x Showdown's speed on one thread for the same battles with full output, and mimikyu uses the Python bindings for search and self-play. No integration PR was measured against the gate. |
 
 The [README's status section](../README.md#status) has the current figures and their
 sources, and `tools/protocol/ps-moves/known-failures.json` the known move gaps.
