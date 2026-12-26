@@ -9053,6 +9053,15 @@ impl Battle {
                 && !self.replaced_mid_turn[a.side as usize][(a.actor_slot as usize).min(1)]
         });
         let saved_orig = self.instructed_track_orig(action);
+        // A move without a chosen target, the same way: Stalwart keeps whoever stands now where
+        // the turn's pick stood (sim/battle-queue.ts resolveAction, sim/battle.ts getTarget).
+        let (si, sl) = (action.side as usize, (action.actor_slot as usize).min(1));
+        let saved_idx = self.ps_original_idx[si][sl];
+        let pick = self.ps_scripted_pick[si][sl];
+        if pick != 255 {
+            let on = if pick >= 2 { action.side } else { action.side.opposing() };
+            self.ps_original_idx[si][sl] = self.side(on).active.get(pick as usize & 1).copied().unwrap_or(255);
+        }
         // An Emergency Exit answers the instructed move's own damage too
         // (sim/battle-actions.ts hitStepMoveHitLoop).
         self.snapshot_hp_before_action(action.side, action.actor_slot, action.choice);
@@ -9087,6 +9096,7 @@ impl Battle {
             self.apply_pending_yield(pending, event);
         }
         self.track_orig[action.side as usize][(action.actor_slot as usize).min(1)] = saved_orig;
+        self.ps_original_idx[si][sl] = saved_idx;
         // An instructed move reorders the queue like any other: Round's onTry (the
         // instructed mon's own Round included), After You, Quash, Encore, Ally Switch.
         self.finalize_move_resolution(order, idx, pending_kind);
