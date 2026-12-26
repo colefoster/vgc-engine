@@ -10028,7 +10028,11 @@ impl Battle {
         // The Speed sort is the cost here, and few battles have a Trace.
         let trace = |m: &Pokemon| m.effective_ability_id() == data::ability_id::TRACE;
         if self.p1.any_active(trace) || self.p2.any_active(trace) {
+            // Ahead of the runSwitch, whose onAnySwitchIn gives a White Herb its turn (data/items.ts whiteherb).
+            let defer = self.defer_white_herb;
+            self.defer_white_herb |= !unstarted.is_empty();
             self.trace_updates_cold(unstarted);
+            self.defer_white_herb = defer;
         }
     }
 
