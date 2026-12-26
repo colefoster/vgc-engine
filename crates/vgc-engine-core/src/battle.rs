@@ -12604,7 +12604,12 @@ impl Battle {
             }
             // formeChange(forme, this.effect, false, '0', '[msg]') (data/abilities.ts forecast).
             if self.plog() {
+                // One still to faint has its position (sim/pokemon.ts toString), though its line is written.
+                let was = self.protocol.log_mut().and_then(|l| if downed { l.start_at_zero.replace((side as u8, slot)) } else { l.start_at_zero });
                 pmon!(self, "-formechange", side, slot, "|{}|[msg]|[from] ability: Forecast", data::SPECIES[target_id as usize].name);
+                if let Some(l) = self.protocol.log_mut() {
+                    l.start_at_zero = was;
+                }
             }
         }
     }
