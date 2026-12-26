@@ -132,3 +132,21 @@ Two parts were over, so it wasn't frozen. No crash, refusal or timeout. regmb, r
 
 Probe games of champdou (no score) on the same engine: mechanics from 100000, 21 of 80,000 differ (5, 3, 7 and 6 a block
 of 20,000); uniform from 100000, 7 of 40,000 (5 and 2).
+
+## `7c8d7914`
+
+The candidate after `1b3c9476`. The limits were 5 a part for champdou, 10 and 5 for gen9doubles, 3 a part for the rest.
+
+| Batch | Differ |
+|---|---|
+| champdou-dev-uniform-69400 | 4 of 20,000 |
+| champdou-dev-mechanics-69400 | 6 of 20,000, over |
+| gen9doubles-dev-uniform-250400 | 0 of 20,000 |
+| gen9doubles-dev-mechanics-90400 | 3 of 20,000 |
+| regmb, from 32400, uniform / mechanics | 1 / 0 of 5,000 |
+| regmc, from 27400 | 0 / 0 of 5,000 |
+| regmd, from 37400 | 1 / 0 of 5,000 |
+
+No crash, refusal or timeout. It is the frozen engine of every row but champdou, whose final waits for the next version.
+gen9singles, champou, champuu, champdraft, champ4v4draft, champ4v4uu, bssmc and bssmd had their batches on `1b3c9476`.
+The 13 games champdou and gen9doubles missed differ on `1b3c9476` too, so none is a regression.
