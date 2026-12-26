@@ -2,7 +2,7 @@
 
 Branch `allgens/gen9`, Showdown `fffbaec2`. Updated 2026-12-26.
 
-- **Frozen**: `7c8d7914` for every row but champdou; `794de2b2` for champdou, whose deciding batch passed (4 and 1 of 20,000). Its final is still to be played.
+- **Frozen**: `7c8d7914` for every row but champdou; `794de2b2` for champdou, whose deciding batch passed (4 and 1 of 20,000) and whose final passed (4 and 5).
 - **`allgens/gen9-next`** (engine `794de2b2`) is merged with main as `53b94b86` on `allgens/final-trial`. Paired games against `7c8d7914` show nothing new in any of the 13 rows; gen9doubles, champdou, regmb, regmc and champ4v4draft played them on `bbd29758`, the engine commit before it.
 - **Version after that**: `allgens/gen9-three` (`58a46380` 0 PP, `a0abb89f` Magic Room, `8618a29c` Baton Pass and Ally Switch) and the Core PM's `allgens/gen9-after-c`. On `8618a29c` the core and solver tests pass, each commit builds with and without `ps-rng`, `step_digest` is unchanged and a step takes 40,625 instructions. Still to do: merge `53b94b86` first, then a review, the scenario and reload gates and paired games.
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
@@ -80,6 +80,9 @@ From games:
 - From the paired games on `794de2b2` (from 400000; `7c8d7914` misses them too, none is traced in the engine):
   - A Rowap Berry isn't eaten after a Stellar Tera Blast that lowers its user's Attack and Sp. Atk (gen9singles mechanics 401245). Likely cause: `retaliation_berry` asks `hit_category` again, which reads the boosts after the drop, while Showdown fixes the category in onModifyMove.
   - Tie games: a wrong order the turn after a failed Electrify, twice (champou 402751, champ4v4uu 403055); a damage roll (champuu 400321).
+- From the recheck of `53b94b86`; `9c9141c9` still misses both, read from the logs and both sources:
+  - A type added by Forest's Curse or Trick-or-Treat stays on a mon that Terastallizes into Stellar; Showdown clears `addedType` (`sim/battle-actions.ts` terastallize), so an Ice Punch on Dodrio does double the damage (gen9doubles uniform 273717). `terastallized = true` in `battle.rs` clears no `added_type`.
+  - Misty Terrain must halve Dragon moves from the hit after the one that pops an Air Balloon: the later hits of Scale Shot are at full damage (`data/moves.ts` mistyterrain onBasePower; regmd mechanics 46287).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
