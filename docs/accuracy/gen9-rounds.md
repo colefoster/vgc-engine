@@ -150,3 +150,61 @@ The candidate after `1b3c9476`. The limits were 5 a part for champdou, 10 and 5 
 No crash, refusal or timeout. It is the frozen engine of every row but champdou, whose final waits for the next version.
 gen9singles, champou, champuu, champdraft, champ4v4draft, champ4v4uu, bssmc and bssmd had their batches on `1b3c9476`.
 The 13 games champdou and gen9doubles missed differ on `1b3c9476` too, so none is a regression.
+
+## `794de2b2`
+
+The candidate for champdou's final. Scenario gate 21,563 of 21,563; reload gate no lost field.
+
+Probe games of champdou (no score): mechanics from 500000, 10 of 60,000 differ (1, 3 and 6 a block of 20,000); uniform from
+500000, 3 of 40,000 (1 and 2). No crash, refusal or timeout. Causes seen twice: a 0 PP Burn Up (mechanics 551773, uniform 517928),
+Magic Room's setter fallen to Perish Song (mechanics 527358, 536986), Ally Switch handed on by Baton Pass (mechanics 548299, 552470).
+
+Deciding batches of champdou, at most 5 a part:
+
+| Batch | Differ |
+|---|---|
+| champdou-dev-uniform-89400 | 4 of 20,000 |
+| champdou-dev-mechanics-89400 | 1 of 20,000 |
+
+No crash, refusal or timeout.
+
+Paired games against `7c8d7914` from 400000 (5,000 uniform, 5,000 mechanics and 4,000 tie games a row), misses on `794de2b2`:
+regmd none; champ4v4uu 1 tie game; gen9singles 1 mechanics; champou 1 tie game; champuu 1 mechanics and 1 tie game; champdraft 1 tie game;
+bssmc and bssmd none. The older engine misses each of them too.
+
+## `4794ff5e`
+
+The version after `794de2b2`: `allgens/gen9-after-c` with main and `allgens/gen9-three` merged in. The review found three rare
+regressions in it (Trace with Truant, Trace beside Gulp Missile, Castform's name), so another commit replaces it. Paired games
+against `794de2b2` from 600000 (5,000 uniform, 5,000 mechanics and 4,000 tie games a row) had nothing new in nine rows:
+
+| Row | Uniform | Mechanics | Tie games (`794de2b2`) |
+|---|---|---|---|
+| gen9doubles | 0 | 0 | 1 (1) |
+| champdou | 0 | 2 | 2 (3) |
+| regmb | 0 | 0 | 0 (1) |
+| champ4v4draft | 0 | 0 | 1 (2) |
+| regmc | 1 | 0 | 2 (2) |
+| regmd | 0 | 0 | 2 (2) |
+| champ4v4uu | 1 | 0 | 0 (1) |
+| gen9singles | 0 | 0 | 0 (0) |
+| champou | 0 | 0 | 0 (1) |
+
+No refusal, crash or timeout. champuu, champdraft, bssmc and bssmd weren't played.
+
+## `9c9141c9`
+
+`4794ff5e` with the review's three fixes. The reviewer's 42 cases: 29 match, the other 13 (Gulp Missile) differ on `794de2b2` too.
+Paired games against `794de2b2` from 700000, as before, had nothing new:
+
+| Row | Uniform | Mechanics | Tie games (`794de2b2`) |
+|---|---|---|---|
+| gen9doubles | 0 | 1 | 1 (2) |
+| champdou | 0 | 1 | 2 (2) |
+| champ4v4draft | 1 | 0 | 1 (1) |
+| gen9singles | 0 | 1 | 0 (0) |
+| champdraft | 0 | 0 | 0 (1) |
+
+No refusal, crash or timeout. The other eight rows weren't played on it.
+
+It is merged with main as `604abf02` on `allgens/final-trial`; the recheck of all 29 rows plays there.

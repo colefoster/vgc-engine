@@ -812,6 +812,31 @@ mod tests {
         s
     }
 
+    /// The generator stands where Showdown's does at every request: Taunt and a Choice Band's
+    /// lock tie in endTurn's DisableMove (sim/battle.ts endTurn). Seeds from Showdown's getSeed().
+    #[cfg(feature = "ps-rng")]
+    #[test]
+    fn end_turn_ties_are_drawn_before_the_request() {
+        let mut s = BattleStream::new(StreamOptions { timestamp: Some(1), ..Default::default() });
+        s.write(r#">start {"formatid":"gen9customgame","seed":"sodium,00000000000000000000000000000001"}"#).unwrap();
+        s.write(r#">player p1 {"name":"A","team":"Snorlax||ChoiceBand|ThickFat|Tackle||||||50|"}"#).unwrap();
+        s.write(r#">player p2 {"name":"B","team":"Blissey|||NaturalCure|Taunt,Splash||||||50|"}"#).unwrap();
+        s.write(">p1 team 1\n>p2 team 1").unwrap();
+        let mut seeds = Vec::new();
+        for turn in [">p1 move 1\n>p2 move 1", ">p1 move 1\n>p2 move 2"] {
+            s.write(turn).unwrap();
+            let crate::rng::Rng::Ps(p) = s.session().unwrap().battle().rng() else { panic!("not Showdown's generator") };
+            seeds.push(p.seed_string());
+        }
+        assert_eq!(
+            seeds,
+            [
+                "sodium,0522fa4395cb31fec21ac24d5a7a82b909501f53f70a1ee1ef256de2cbed3ce9",
+                "sodium,cc92385788247725f87296b4d108ed9c6d51837a7c52c7ec3a671db7042c9846"
+            ]
+        );
+    }
+
     #[test]
     fn framing_preamble_and_requests() {
         let mut s = stream();

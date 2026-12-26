@@ -1055,6 +1055,18 @@ fn white_herbs_after_ability(battle: &mut Battle, side: SideRef) {
     }
 }
 
+/// trySetStatus from a DamagingHit handler, with the battle's stream lent to the caller: its events'
+/// sorts draw in that step (sim/pokemon.ts setStatus).
+fn set_status_lent(battle: &mut Battle, rng: &mut crate::rng::Rng, target: (SideRef, u8), status: crate::pokemon::Status, source: (SideRef, u8)) {
+    #[cfg(feature = "ps-rng")]
+    let was = rng.ps_mut().map(|p| p.window_swap_force((crate::ps_rng::phase::ABILITY, 0)));
+    battle.with_rng_installed(rng, |b| b.try_set_status_from_src(target.0, target.1, status, source.0, source.1));
+    #[cfg(feature = "ps-rng")]
+    if let (Some(p), Some(was)) = (rng.ps_mut(), was) {
+        p.window_swap_force(was);
+    }
+}
+
 /// Unnerve, and As One's Unnerve half (data/abilities.ts asoneglastrier,
 /// asonespectrier `onFoeTryEatItem`).
 #[inline]
@@ -1741,10 +1753,15 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // flag to false (uses move turn 1) and flip in the before-move
     // path. Reset on switch-out alongside the rest of per-mon state.
     // truant onStart (data/abilities.ts): a mon already out this turn that
-    // has acted (moveThisTurnResult set; Mega Evolution counts) loafs next.
+    // has acted (moveThisTurnResult set; Mega Evolution counts) loafs next, and so
+    // does one that gets Truant when nothing is left to move (a Trace as replacements come in),
+    // unless it came in this turn: `turns_active` has counted that turn already, but it has had
+    // no move action (Showdown's `activeTurns` goes up only after the replacements).
     if ability_id == data::ability_id::TRUANT {
+        let over = battle.between_turns;
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-            m.truant_loafing = !m.switched_in_this_turn() && m.move_this_turn_result != crate::pokemon::MoveResult::None;
+            m.truant_loafing = !m.switched_in_this_turn() && m.move_this_turn_result != crate::pokemon::MoveResult::None
+                || over && (m.turns_active > 1 || m.move_actions > 0);
         }
     }
 
@@ -3072,13 +3089,7 @@ pub(crate) fn on_damaging_hit_parts(
                     // trySetStatus gets the move as its effect: a plain line.
                     // The holder is the status source (trySetStatus('par',
                     // target)), so the attacker's Synchronize reflects onto it.
-                    battle.try_set_status_from_src(
-                        attacker_side,
-                        attacker_slot,
-                        crate::pokemon::Status::Paralysis,
-                        target_side,
-                        target_slot,
-                    );
+                    set_status_lent(battle, rng, (attacker_side, attacker_slot), crate::pokemon::Status::Paralysis, (target_side, target_slot));
                     // safeguard onSetStatus: its line comes unless the running move has
                     // secondaries (data/moves.ts safeguard).
                     if source_ok
@@ -3203,13 +3214,7 @@ pub(crate) fn on_damaging_hit_parts(
                 // Contact-ability status (Static/Flame Body/Poison Point):
                 // the ABILITY HOLDER (the defender) is the source, so
                 // Safeguard on the attacker's side vetoes it.
-                battle.try_set_status_from_src(
-                    attacker_side,
-                    attacker_slot,
-                    status,
-                    target_side,
-                    target_slot,
-                );
+                set_status_lent(battle, rng, (attacker_side, attacker_slot), status, (target_side, target_slot));
             }
         }
     }
@@ -3233,13 +3238,7 @@ pub(crate) fn on_damaging_hit_parts(
             .is_some_and(|a| a.is_alive());
         if attacker_alive {
             battle.p_status_fx(crate::protocol::StatusFx::Ability(ability_id, target_side as u8, target_slot));
-            battle.try_set_status_from_src(
-                attacker_side,
-                attacker_slot,
-                crate::pokemon::Status::Burn,
-                target_side,
-                target_slot,
-            );
+            set_status_lent(battle, rng, (attacker_side, attacker_slot), crate::pokemon::Status::Burn, (target_side, target_slot));
         }
     }
     // Cute Charm — PS `data/abilities.ts:788` `onDamagingHit`:
@@ -3442,9 +3441,7 @@ pub(crate) fn on_damaging_hit_parts(
                     battle.p_status_fx(crate::protocol::StatusFx::Ability(ability_id, target_side as u8, target_slot));
                     // Effect Spore: the holder (defender) is the source, so
                     // Safeguard on the attacker's side vetoes it.
-                    battle.with_rng_installed(rng, |b| {
-                        b.try_set_status_from_src(attacker_side, attacker_slot, s, target_side, target_slot)
-                    });
+                    set_status_lent(battle, rng, (attacker_side, attacker_slot), s, (target_side, target_slot));
                 }
             }
         }
@@ -3674,13 +3671,7 @@ pub(crate) fn on_damaging_hit_parts(
         battle.p_status_fx(crate::protocol::StatusFx::Ability(attacker_ability_id, attacker_side as u8, attacker_slot));
         // Poison Touch: the ATTACKER holds it and is the source, so
         // Safeguard on the target's side vetoes it.
-        battle.try_set_status_from_src(
-            target_side,
-            target_slot,
-            crate::pokemon::Status::Poison,
-            attacker_side,
-            attacker_slot,
-        );
+        set_status_lent(battle, rng, (target_side, target_slot), crate::pokemon::Status::Poison, (attacker_side, attacker_slot));
     }
 
     // Toxic Chain — PS `data/abilities.ts:5082`:
@@ -3706,7 +3697,7 @@ pub(crate) fn on_damaging_hit_parts(
             });
         if !blocked && proc_chance(battle, rng, (attacker_side, attacker_slot), attacker_ability_id, 3, 10) {
             battle.p_status_fx(crate::protocol::StatusFx::Ability(attacker_ability_id, attacker_side as u8, attacker_slot));
-            battle.try_set_status_from_src(target_side, target_slot, crate::pokemon::Status::Toxic, attacker_side, attacker_slot);
+            set_status_lent(battle, rng, (target_side, target_slot), crate::pokemon::Status::Toxic, (attacker_side, attacker_slot));
         }
     }
 

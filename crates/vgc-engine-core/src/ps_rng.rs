@@ -509,6 +509,15 @@ impl PsRng {
         }
     }
 
+    /// Force a phase and rank and get the ones before, to put back the same way.
+    pub fn window_swap_force(&mut self, at: (u8, u8)) -> (u8, u8) {
+        match self.window.as_mut() {
+            Some(w) if !w.held => (std::mem::replace(&mut w.force, at.0), std::mem::replace(&mut w.force_rank, at.1)),
+            Some(w) => (w.force, w.force_rank),
+            None => (0xFF, 0),
+        }
+    }
+
     /// [`PsRng::window_force_ranked`] for a handler that runs others, which may name phases of
     /// their own; `None` lets go, back to what was forced before.
     pub fn window_hold(&mut self, at: Option<(u8, u8)>) {
