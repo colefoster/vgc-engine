@@ -3,7 +3,7 @@
 Showdown `fffbaec2`. Updated 2026-12-26.
 
 - **Finals**: all 13 rows passed, with at most 5 misses in any part of 20,000. Twelve were played on `9d9728a8` (the core of `7c8d7914`), champdou on `53b94b86` (the core of `794de2b2`; 4 and 5 misses).
-- **Now**: `9c9141c9`, merged with main as `604abf02` on `allgens/final-trial`. The recheck of all 29 rows runs there before it goes to main. It holds `794de2b2`, `allgens/gen9-three` (0 PP, Magic Room, Baton Pass and Ally Switch), the Core PM's `allgens/gen9-after-c` and the review's three fixes. By the Core PM's runs: 4,964 tests passed, none failed; 40,194 instructions a step.
+- **Now**: `9c9141c9`, merged with main as `604abf02` on `allgens/final-trial`. It is on main: the recheck of all 29 rows had 1 miss in 116,000 development games (regmb mechanics 42489, under "Known differences"). It holds `794de2b2`, `allgens/gen9-three` (0 PP, Magic Room, Baton Pass and Ally Switch), the Core PM's `allgens/gen9-after-c` and the review's three fixes. By the Core PM's runs: 4,964 tests passed, none failed; 40,194 instructions a step.
 - **Paired games** of `9c9141c9` against `794de2b2` show nothing new in gen9doubles, champdou, champ4v4draft, gen9singles and champdraft. regmb, regmc, regmd, champ4v4uu and champou played `4794ff5e`, the version before the three fixes; champuu, bssmc and bssmd neither.
 - **No fix is in work.** What is left is under "Known differences".
 - **Results per row**: [gen9-rounds.md](../accuracy/gen9-rounds.md). Scores and engines: `docs/accuracy/seeds.jsonl`.
@@ -46,7 +46,7 @@ more nodes. The four doubles positions are unmeasured: they ran past 15 minutes.
 
 ## Known differences, for the next version
 
-The saved games were replayed on `9c9141c9`: 57 of 78 still differ, and the 21 that match are gone from the file and from this list.
+The saved games were replayed on `9c9141c9`: 57 of 78 still differ, and the 21 that match are gone from the file and from this list. The recheck's one miss was added since, so the file holds 58.
 The points without a game number weren't tested again.
 
 From the reviews:
@@ -95,6 +95,8 @@ From games:
 - From the paired games of `4794ff5e` (from 600000) and `9c9141c9` (from 700000); `794de2b2` misses them too:
   - Charge at +6 Sp. Def counts as a failed move for us, so the next Stomping Tantrum is doubled; Showdown starts the volatile and it succeeds. Twice (champ4v4uu uniform 601681, gen9doubles mechanics 700679). Read from the logs, not traced in the engine.
   - No cause looked for: champdou mechanics 600314, 601136 and 704073, regmc uniform 601810, champ4v4draft uniform 700146, gen9singles mechanics 703198, and twelve tie games.
+- From the recheck of `9c9141c9` on all 29 rows:
+  - Mirror Armor must send nothing back to a source at 0 HP: Showdown deletes the drop, then prints and reflects only `if (source.hp)` (`data/abilities.ts` mirrorarmor onTryBoost). Gyarados knocks out its partner Runerigus, whose Wandering Spirit takes Intimidate; Corviknight's Mirror Armor then prints and lowers the downed Runerigus for us. `start_at_zero_hp` (`ability.rs:828`) lends the holder 1 HP for its start, so `source_alive` in `apply_boosts` (`battle.rs`, near line 4591) is true (regmb mechanics 42489).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update. The Core PM worked on both; the gas of a holder that faints to Curse still ends ahead of its `|faint|` line (gen9doubles tie game 603018).
