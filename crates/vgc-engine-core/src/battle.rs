@@ -7823,6 +7823,10 @@ impl Battle {
             if matches!(flung.unwrap_or(a.item_id), I::LIFEORB | I::EXPERTBELT) {
                 push(&mut h, (0, spe, 8));
             }
+            // The Metronome's is its volatile's (data/items.ts metronome).
+            if a.effective_item_id() == I::METRONOME && a.metronome_move != crate::pokemon::METRONOME_GONE {
+                push(&mut h, (0, spe, 2));
+            }
         } else if let Some(a) = off_field {
             // The event is the attacker's own, so its handlers are found on the bench too, on its
             // plain Speed (sim/battle.ts findEventHandlers).
