@@ -736,6 +736,19 @@ impl Battle {
                 }
             }
             self.p_faint_print(false, true);
+            // Magic Room's end (27) names its setter as it is after these faints
+            // (data/moves.ts magicroom onFieldEnd, sim/pokemon.ts toString).
+            let setter = self.protocol.log().and_then(|l| l.magic_room_holder);
+            if groups[i..j].iter().any(|g| Some(g.2) == setter) {
+                let of = self.p_magic_room_source();
+                for (k, e) in self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).into_iter().flat_map(|w| w.entries.iter_mut()) {
+                    if let crate::protocol::WinEntry::Line(x) = e {
+                        if *k > key && x.starts_with("|-fieldend|move: Magic Room|") {
+                            *x = format!("|-fieldend|move: Magic Room|[of] {of}");
+                        }
+                    }
+                }
+            }
             // faintMessages' checkWin: the battle ends here, and nothing a
             // later handler did prints.
             let last = self.protocol.log().and_then(|l| l.last_faint).map(|s| if s == 0 { SideRef::P1 } else { SideRef::P2 });

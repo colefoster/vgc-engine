@@ -12203,7 +12203,7 @@ impl Battle {
                     if matches!(v.kind, V::PowerTrick | V::ThroatChop | V::PartialTrap | V::Octolock | V::Substitute | V::Confusion | V::Taunt | V::HealBlock | V::Embargo
                         | V::LeechSeed | V::Curse | V::PerishSong | V::Ingrain | V::AquaRing | V::MagnetRise
                         | V::Telekinesis | V::GastroAcid | V::FocusEnergy | V::LaserFocus | V::Charge
-                        | V::Tarshot | V::DragonCheer | V::Stall | V::Flinch | V::HelpingHand | V::NoRetreat | V::Electrify)
+                        | V::Tarshot | V::DragonCheer | V::Stall | V::Flinch | V::HelpingHand | V::NoRetreat | V::Electrify | V::AllySwitch)
                     {
                         let mut v = *v;
                         // Its `trapped` has noCopy (data/conditions.ts trapped).
@@ -25433,6 +25433,21 @@ impl Battle {
             if let Some(a) = self.side_mut(actor_side).active_mon_mut(actor_slot as usize) {
                 a.volatiles.remove(crate::pokemon::VolatileKind::DestinyBond);
             }
+        }
+
+        // deductPP fails at 0 PP before useMove (sim/battle-actions.ts runMove): the
+        // caller prints `cant|nopp`. Only BeforeMove and beforeMoveCallback come first.
+        if attacker.pp.get(move_slot as usize).copied() == Some(0)
+            && self.called_from == u16::MAX
+            && move_id != data::move_id::STRUGGLE
+            && !(attacker.lockin_turns > 0 && attacker.lockin_move_slot == move_slot)
+            && !(attacker.charging_turns > 0 && attacker.charging_move_slot == move_slot)
+            && !(self.gravity_turns > 0 && gravity_stops_move(move_id))
+            && !(move_id == data::move_id::FOCUSPUNCH && attacker.lost_focus && attacker.counter_armed & 4 != 0)
+        {
+            self.user_up_after_loop = false;
+            self.move_stopped = false;
+            return MoveIdentityOutcome::Proceed;
         }
 
         // 1e-bis. Stance Change — PS `data/abilities.ts:stancechange`
