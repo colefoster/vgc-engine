@@ -64,6 +64,14 @@ From games:
   - A partner's move used without a partner through Encore or Copycat: the line `null` lacks its `[notarget]` (Helping Hand, regmb mechanics 401854; Dragon Cheer, regmc mechanics 403873).
   - An Eject Pack at the end of the turn is a request of its own, ahead of the one for the fainted (gen9doubles mechanics 400650).
   - Instruct on a Stalwart or Propeller Tail mon's spread move, when the foe picked at the start of the turn has switched out: Instruct's resolveAction takes whoever stands there now as `originalTarget`, so runMove's getTarget draws nothing (`sim/battle-queue.ts` resolveAction, `sim/battle.ts` getTarget). `instructed_track_orig` renews `track_orig` but not `ps_original_idx`, so we draw once more and the damage roll shifts, 64 for 60 (regmc uniform 401409; Showdown's draws read, ours only from the code).
+- From champdou's probe games on `794de2b2` (from 500000). Read from the logs, the draws and Showdown's source, not proven by a fix:
+  - Mimicry onto the type the mon already has clears `type_unseen`, so Reflect Type's silent line at the end of the turn is missing (mechanics 508519).
+  - Reflect Type on an ally whose type is unknown, such as a Ditto that copied a foe, must leave the new type unseen as off a foe (`data/moves.ts` reflecttype; uniform 529123).
+  - Seed Sower's terrain is up before a spread move's secondary statuses, so Misty Terrain no longer stops them (mechanics 534904).
+  - Corrosive Gas with nobody left to hit lacks `[notarget]` (mechanics 544690).
+  - A repeated Destiny Bond fails in its own onPrepareHit, before Protean's (mechanics 545154).
+  - A Curse chosen as a Ghost by Trick-or-Treat still draws a target once its user has fainted (mechanics 558571; the least certain).
+  - Friend Guard of an attacker hitting its partner ends with the hit on which Mummy replaces it; we keep it for the whole move (uniform 538154).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
