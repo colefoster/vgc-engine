@@ -95,7 +95,14 @@ pub fn try_consume_type_resist_berry(
     }
     let breaks_mold = battle.suppressed(target_side, target_slot);
     let category = attacker.map_or(battle.moves()[move_id as usize].category, |(s, sl)| battle.hit_category(s, sl, move_id));
-    if !type_resist_berry_fires(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold, category) {
+    if !resist_berry_asks(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold, category) {
+        return false;
+    }
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps() {
+        battle.ps_try_eat_ties(target_side, target_slot);
+    }
+    if !resist_berry_allowed(battle, target_side, target_slot) {
         return false;
     }
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
@@ -214,6 +221,12 @@ pub fn type_resist_berry_fires(
     breaks_mold: bool,
     category: u8,
 ) -> bool {
+    resist_berry_allowed(battle, target_side, target_slot)
+        && resist_berry_asks(battle, target_side, target_slot, move_id, move_type, defender, breaks_mold, category)
+}
+
+/// eatItem's TryEatItem lets the holder eat: no foe's Unnerve is in the way.
+fn resist_berry_allowed(battle: &Battle, target_side: SideRef, target_slot: u8) -> bool {
     let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
         Some(m) if m.is_alive() => m.effective_item_id(),
         _ => return false,
@@ -236,6 +249,25 @@ pub fn type_resist_berry_fires(
     {
         return false;
     }
+    true
+}
+
+/// The hit is one the holder's resist Berry calls eatItem for, Unnerve or not.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn resist_berry_asks(
+    battle: &Battle,
+    target_side: SideRef,
+    target_slot: u8,
+    move_id: u16,
+    move_type: u8,
+    defender: &crate::pokemon::Pokemon,
+    breaks_mold: bool,
+    category: u8,
+) -> bool {
+    let item_id = match battle.side(target_side).active_mon(target_slot as usize) {
+        Some(m) if m.is_alive() => m.effective_item_id(),
+        _ => return false,
+    };
     // (item id, type_code, requires_se). Type codes match
     // `vgc-engine-data` TYPE_NAMES — 0=Normal, 1=Fire, 2=Water, 3=Electric,
     // 4=Grass, 5=Ice, 6=Fighting, 7=Poison, 8=Ground, 9=Flying, 10=Psychic,
@@ -627,7 +659,14 @@ pub(crate) fn micle_residual(battle: &mut Battle, side: SideRef, slot: u8) {
         return;
     }
     let Some(m) = battle.side(side).active_mon(slot as usize) else { return };
-    if !m.is_alive() || m.effective_item_id() != item_id || !in_a_pinch(m) || !can_eat_berry(battle, side, item_id) {
+    if !m.is_alive() || m.effective_item_id() != item_id || !in_a_pinch(m) {
+        return;
+    }
+    #[cfg(feature = "ps-rng")]
+    if battle.rng_mut().is_ps() {
+        battle.ps_try_eat_ties(side, slot);
+    }
+    if !can_eat_berry(battle, side, item_id) {
         return;
     }
     battle.p_res(255, 8, Some((side, slot)));

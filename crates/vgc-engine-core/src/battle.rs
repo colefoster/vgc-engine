@@ -22016,8 +22016,12 @@ impl Battle {
                             champions: self.champions,
                             ..DamageContext::default()
                         });
-                        fires = crate::item::type_resist_berry_fires(self, ctx.tside, ctx.tslot, ctx.move_id, ty, d, ctx.attacker_breaks_mold, self.hit_category(ctx.actor_side, ctx.actor_slot, ctx.move_id));
-                        if fires {
+                        let category = self.hit_category(ctx.actor_side, ctx.actor_slot, ctx.move_id);
+                        fires = crate::item::type_resist_berry_fires(self, ctx.tside, ctx.tslot, ctx.move_id, ty, d, ctx.attacker_breaks_mold, category);
+                        // One that Unnerve holds back asks at every hit.
+                        if fires || crate::item::is_resist_berry(d.item_id)
+                            && crate::item::resist_berry_asks(self, ctx.tside, ctx.tslot, ctx.move_id, ty, d, ctx.attacker_breaks_mold, category)
+                        {
                             later_berry = Some((ty, d.clone()));
                         }
                     }
