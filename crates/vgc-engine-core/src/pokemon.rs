@@ -1366,7 +1366,7 @@ pub struct Pokemon {
     pub type_unseen: bool,
     /// `!knownType`: transformed into a foe or given its types by Reflect Type, and not hit
     /// since (sim/pokemon.ts transformInto, data/moves.ts reflecttype, sim/battle.ts endTurn).
-    /// Only `maybeTrapped` reads it.
+    /// `maybeTrapped` reads it, and Reflect Type off an ally.
     #[serde(default)]
     pub type_unknown: bool,
     /// The mons whose moves have hit this one since it came in, while they stay on the
