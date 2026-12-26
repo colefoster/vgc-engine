@@ -1,19 +1,19 @@
 {
  "uniform": {
-  "batch": "gen9doubles-dev-uniform-210400",
-  "games": 40000,
+  "batch": "gen9doubles-final-uniform-0",
+  "games": 20000,
   "species": "",
-  "moves": "",
+  "moves": "Behemoth Bash",
   "abilities": "",
   "items": "",
-  "formes": "Zamazenta-Crowned",
+  "formes": "Zacian-Crowned, Zamazenta-Crowned",
   "formeAbilities": ""
  },
  "mechanics": {
-  "batch": "gen9doubles-dev-mechanics-70400",
+  "batch": "gen9doubles-final-mechanics-0",
   "games": 20000,
   "species": "",
-  "moves": "Sketch",
+  "moves": "",
   "abilities": "Commander",
   "items": "",
   "formes": "",

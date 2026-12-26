@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champ4v4uu-dev-uniform-22400",
-  "games": 5000,
+  "batch": "champ4v4uu-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor, Harvest",
+  "abilities": "",
   "items": "",
-  "formes": "Charizard-Mega-Y, Clefable-Mega, Victreebel-Mega, Slowbro-Mega, Gengar-Mega, Starmie-Mega, Pinsir-Mega, Meganium-Mega, Steelix-Mega, Scizor-Mega, Skarmory-Mega, Tyranitar-Mega, Gardevoir-Mega, Sableye-Mega, Medicham-Mega, Manectric-Mega, Camerupt-Mega, Abomasnow-Mega, Gallade-Mega, Froslass-Mega, Audino-Mega, Eelektross-Mega, Chandelure-Mega, Delphox-Mega, Floette-Mega, Meowstic-F-Mega, Scovillain-Mega",
-  "formeAbilities": "Innards Out, Shadow Tag, Aerilate, Mega Sol, Stalwart, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Spicy Spray"
+  "formes": "Charizard-Mega-Y, Gengar-Mega, Meganium-Mega, Feraligatr-Mega, Scizor-Mega, Tyranitar-Mega, Swampert-Mega, Gardevoir-Mega, Glalie-Mega, Froslass-Mega, Delphox-Mega, Floette-Mega, Scovillain-Mega",
+  "formeAbilities": "Shadow Tag, Mega Sol, Dragonize, Unseen Fist, Fairy Aura, Spicy Spray"
  },
  "mechanics": {
-  "batch": "champ4v4uu-dev-mechanics-22400",
-  "games": 5000,
+  "batch": "champ4v4uu-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Big Pecks, Magma Armor",
+  "abilities": "",
   "items": "",
   "formes": "Charizard-Mega-Y, Gengar-Mega, Meganium-Mega, Scizor-Mega, Tyranitar-Mega, Gardevoir-Mega, Froslass-Mega, Delphox-Mega, Floette-Mega, Scovillain-Mega",
   "formeAbilities": "Shadow Tag, Mega Sol, Fairy Aura, Spicy Spray"

@@ -1,22 +1,22 @@
 {
  "uniform": {
-  "batch": "champ4v4draft-dev-uniform-22400",
-  "games": 5000,
-  "species": "",
-  "moves": "Clangorous Soul",
-  "abilities": "Sticky Hold, Water Veil",
-  "items": "",
-  "formes": "Charizard-Mega-Y, Blastoise-Mega, Pidgeot-Mega, Raichu-Mega-Y, Clefable-Mega, Alakazam-Mega, Victreebel-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Gyarados-Mega, Meganium-Mega, Steelix-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Tyranitar-Mega, Blaziken-Mega, Gardevoir-Mega, Mawile-Mega, Aggron-Mega, Medicham-Mega, Camerupt-Mega, Absol-Mega, Absol-Mega-Z, Latios-Mega, Lopunny-Mega, Garchomp-Mega-Z, Lucario-Mega-Z, Abomasnow-Mega, Froslass-Mega, Excadrill-Mega, Audino-Mega, Scolipede-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Delphox-Mega, Floette-Mega, Malamar-Mega, Barbaracle-Mega, Crabominable-Mega, Drampa-Mega, Glimmora-Mega, Tatsugiri-Stretchy-Mega",
-  "formeAbilities": "Innards Out, Shadow Tag, Parental Bond, Mega Sol, Dragonize, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Spicy Spray"
- },
- "mechanics": {
-  "batch": "champ4v4draft-dev-mechanics-22400",
-  "games": 5000,
+  "batch": "champ4v4draft-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor, Suction Cups, Water Veil, Commander",
+  "abilities": "",
+  "items": "",
+  "formes": "Raichu-Mega-X, Clefable-Mega, Latias-Mega, Tatsugiri-Stretchy-Mega",
+  "formeAbilities": "Dragonize, Water Compaction, Piercing Drill, Unseen Fist"
+ },
+ "mechanics": {
+  "batch": "champ4v4draft-final-mechanics-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "",
   "items": "",
   "formes": "",
-  "formeAbilities": "Piercing Drill"
+  "formeAbilities": ""
  }
 }

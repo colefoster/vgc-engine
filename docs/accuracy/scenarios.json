@@ -1,11 +1,13 @@
 {
  "champions": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-25","failing":"line:data/items.ts:7695:7@champdraft"},
-  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-25","failing":""}
+  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-25","failing":""},
+  {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"8b950a0e4e2e","ran":1267,"date":"2026-12-26T03:22:10.767Z","failing":""}
  ],
  "champions-doubles": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"5056406ba57e","ran":1244,"date":"2026-12-25","failing":"line:data/mods/champions/scripts.ts:71:34 line:sim/side.ts:468:27"},
-  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"5056406ba57e","ran":1244,"date":"2026-12-25","failing":""}
+  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"5056406ba57e","ran":1244,"date":"2026-12-25","failing":""},
+  {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"5056406ba57e","ran":1244,"date":"2026-12-26T03:22:12.289Z","failing":""}
  ],
  "champions-natdex": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"458274f92049","ran":1814,"date":"2026-12-25","failing":""},
@@ -13,7 +15,8 @@
  ],
  "champions-regmb": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"d7d187d3b413","ran":1047,"date":"2026-12-25","failing":"line:data/mods/champions/scripts.ts:71:34"},
-  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"d7d187d3b413","ran":1047,"date":"2026-12-25","failing":""}
+  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"d7d187d3b413","ran":1047,"date":"2026-12-25","failing":""},
+  {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"d7d187d3b413","ran":1047,"date":"2026-12-26T03:22:13.471Z","failing":""}
  ],
  "clauses": [
   {"engine":"8a333eb69c595b59e2c22af169fb0dabcbdaee4a","file":"1ccec5cd9ac3","ran":14,"date":"2026-12-25","failing":""},
@@ -77,10 +80,12 @@
  ],
  "gen9": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"64f9b198ba02","ran":1426,"date":"2026-12-25","failing":"ability:angershell.onTryEatItem ability:steadfast item:destinyknot.onAttract line:data/abilities.ts:3066:4 line:data/conditions.ts:305:6 line:sim/pokemon.ts:1940:82"},
-  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"64f9b198ba02","ran":1426,"date":"2026-12-25","failing":""}
+  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"64f9b198ba02","ran":1426,"date":"2026-12-25","failing":""},
+  {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"64f9b198ba02","ran":1426,"date":"2026-12-26T03:22:07.534Z","failing":""}
  ],
  "gen9-doubles": [
   {"engine":"3fe8aaac768dc1bcebe560cefec84b32b261ecfa","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-25","failing":"ability:angershell.onTryEatItem ability:embodyaspectwellspring ability:iceface.onStart ability:opportunist.onAnyAfterTerastallization line:data/moves.ts:3836:6 line:data/moves.ts:731:6 line:sim/side.ts:524:86 move:mortalspin.onAfterSubDamage"},
-  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-25","failing":""}
+  {"engine":"1b3c94764924b90d5d819c0b1724c4a9aa225d97","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-25","failing":""},
+  {"engine":"9d9728a8ab756a48d2310a474a6c38fc23aefa51","file":"15c2fbb27cc5","ran":1391,"date":"2026-12-26T03:22:09.151Z","failing":""}
  ]
 }

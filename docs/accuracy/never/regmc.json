@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "regmc-dev-uniform-22400",
-  "games": 5000,
-  "species": "",
-  "moves": "Water Spout, Rock Wrecker",
-  "abilities": "Poison Heal, Suction Cups",
-  "items": "",
-  "formes": "Blastoise-Mega, Pidgeot-Mega, Raichu-Mega-X, Alakazam-Mega, Victreebel-Mega, Kangaskhan-Mega, Pinsir-Mega, Aerodactyl-Mega, Meganium-Mega, Feraligatr-Mega, Ampharos-Mega, Scizor-Mega, Heracross-Mega, Skarmory-Mega, Houndoom-Mega, Sceptile-Mega, Blaziken-Mega, Swampert-Mega, Mawile-Mega, Aggron-Mega, Camerupt-Mega, Banette-Mega, Absol-Mega, Absol-Mega-Z, Metagross-Mega, Garchomp-Mega, Garchomp-Mega-Z, Abomasnow-Mega, Scolipede-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Pyroar-Mega, Meowstic-M-Mega, Meowstic-F-Mega, Crabominable-Mega, Drampa-Mega, Falinks-Mega, Baxcalibur-Mega",
-  "formeAbilities": "Innards Out, Parental Bond, Aerilate, Dragonize, Piercing Drill, Eelevate, Unseen Fist, Fire Mane"
- },
- "mechanics": {
-  "batch": "regmc-dev-mechanics-22400",
-  "games": 5000,
+  "batch": "regmc-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor",
+  "abilities": "",
+  "items": "",
+  "formes": "Pidgeot-Mega, Manectric-Mega",
+  "formeAbilities": ""
+ },
+ "mechanics": {
+  "batch": "regmc-final-mechanics-0",
+  "games": 20000,
+  "species": "",
+  "moves": "",
+  "abilities": "",
   "items": "",
   "formes": "",
   "formeAbilities": ""

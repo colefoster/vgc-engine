@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champou-dev-uniform-27400",
-  "games": 5000,
+  "batch": "champou-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Curious Medicine, Magma Armor, Toxic Boost, Receiver, Commander, Hospitality",
+  "abilities": "Receiver, Commander",
   "items": "",
-  "formes": "Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Slowbro-Mega, Gengar-Mega, Kangaskhan-Mega, Starmie-Mega, Dragonite-Mega, Meganium-Mega, Steelix-Mega, Scizor-Mega, Houndoom-Mega, Tyranitar-Mega, Blaziken-Mega, Medicham-Mega, Sharpedo-Mega, Absol-Mega, Salamence-Mega, Latios-Mega, Lopunny-Mega, Lucario-Mega, Lucario-Mega-Z, Abomasnow-Mega, Froslass-Mega, Eelektross-Mega, Chesnaught-Mega, Pyroar-Mega, Floette-Mega, Malamar-Mega, Dragalge-Mega, Drampa-Mega, Tatsugiri-Curly-Mega, Tatsugiri-Droopy-Mega, Tatsugiri-Stretchy-Mega",
-  "formeAbilities": "Shadow Tag, Parental Bond, Mega Sol, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Fire Mane, Fairy Aura, Special Order"
+  "formes": "Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Blaziken-Mega, Salamence-Mega, Garchomp-Mega, Lucario-Mega, Lucario-Mega-Z",
+  "formeAbilities": "Shadow Tag, Aura Guard, Water Compaction, Piercing Drill, Unseen Fist"
  },
  "mechanics": {
-  "batch": "champou-dev-mechanics-27400",
-  "games": 5000,
+  "batch": "champou-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Heavy Metal, Magma Armor, Receiver, Commander",
+  "abilities": "Curious Medicine, Receiver, Commander",
   "items": "",
   "formes": "Blastoise-Mega, Raichu-Mega-Y, Alakazam-Mega, Gengar-Mega, Starmie-Mega, Blaziken-Mega, Salamence-Mega, Lucario-Mega, Lucario-Mega-Z",
   "formeAbilities": "Shadow Tag, Aura Guard"

@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champdraft-dev-uniform-32400",
-  "games": 5000,
+  "batch": "champdraft-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Damp, Curious Medicine, Symbiosis, Receiver, Run Away, Costar, Commander",
+  "abilities": "Magma Armor, Receiver, Commander",
   "items": "",
-  "formes": "Venusaur-Mega, Charizard-Mega-Y, Pidgeot-Mega, Clefable-Mega, Starmie-Mega, Feraligatr-Mega, Steelix-Mega, Tyranitar-Mega, Blaziken-Mega, Sableye-Mega, Medicham-Mega, Banette-Mega, Absol-Mega, Glalie-Mega, Latias-Mega, Latios-Mega, Staraptor-Mega, Lopunny-Mega, Garchomp-Mega, Garchomp-Mega-Z, Lucario-Mega, Lucario-Mega-Z, Gallade-Mega, Froslass-Mega, Heatran-Mega, Audino-Mega, Scrafty-Mega, Eelektross-Mega, Chandelure-Mega, Golurk-Mega, Greninja-Mega, Meowstic-M-Mega, Malamar-Mega, Hawlucha-Mega, Scovillain-Mega, Tatsugiri-Droopy-Mega, Tatsugiri-Stretchy-Mega, Baxcalibur-Mega",
-  "formeAbilities": "Dragonize, Aura Guard, Water Compaction, Piercing Drill, Eelevate, Unseen Fist, Spicy Spray"
+  "formes": "",
+  "formeAbilities": "Water Compaction, Piercing Drill, Unseen Fist"
  },
  "mechanics": {
-  "batch": "champdraft-dev-mechanics-32400",
-  "games": 5000,
+  "batch": "champdraft-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Curious Medicine, Magma Armor, Symbiosis, Receiver, Costar, Commander",
+  "abilities": "Receiver, Commander",
   "items": "",
   "formes": "",
   "formeAbilities": ""
