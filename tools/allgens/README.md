@@ -172,8 +172,11 @@ whose code only mentions allies to leave them out.
 node tools/allgens/lib/gate.js --engine <vgc> --sets gen4 --match move:surf
 ```
 
-It fails when a scenario changes from what `docs/accuracy/scenarios.json` records, in either direction. `--update` records
-the new state with the hash of the scenario file and the engine commit, taken from the `engine.json` next to the binary; a record for another file counts for nothing.
+It fails when a scenario changes from the newest record in `docs/accuracy/scenarios.json`, in either direction. `--update`
+records the new state with the hash of the scenario file and the engine commit, taken from the `engine.json` next to the
+binary; a record for another file counts for nothing. Each set has one record for each engine, and other engines' records
+stay: a row counts on the record of its finals' engine, and is `regressed` when a scenario it needs fails in the newest
+record, or in the newest one on an engine that has all of the finals' one.
 `--engine showdown` checks the recordings themselves. `docs/accuracy/SCENARIOS.md` lists, for each row, what passes, what
 fails and what has no scenario. Mine again after moving the Showdown pin.
 

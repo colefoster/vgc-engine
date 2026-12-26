@@ -4,7 +4,7 @@ const { execFile, fork } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
-const { draftOf, fileOf, gate, load, recorded, result, store } = require('./gate.js');
+const { draftOf, fileOf, gate, load, recorded, results, store } = require('./gate.js');
 const { CACHE } = require('./pool.js');
 const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
@@ -99,6 +99,8 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
  * Per row, which legal moves and abilities have a scenario, how good it is and whether it passes. pass holds only those
  * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now, and
  * the names of listed.json, which have none to show and the games of stand-ins.json to prove it, with any scenario that has them in play. The self-check gives a file and a status of its own.
+ * The run is the one on given.engine, or the newest when there is none on it. runs has all of them, oldest first, each with
+ * the names that count here and failed.
  */
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
@@ -113,7 +115,8 @@ function table(rowId, given = {}) {
 	const usable = s => s.r === rowId || !(row.rules.has('zmoveclause') && /\[zeffect\]$/.test(s.w || ''));
 	const by = new Map([...scenarios.filter(usable).map(s => [s.t, s]), ...(row.clauses ? [] : scenarios.filter(s => s.t.endsWith(`@${rowId}`)).map(s => [s.t.split('@')[0], s]))]);
 	const nameOf = t => (by.has(t) ? by.get(t).t : t);
-	const run = result(from, file, given.status);
+	const ran = results(from, file, given.status);
+	const run = ran.filter(r => r.engine === given.engine).at(-1) || ran.at(-1);
 	const passing = t => !!run && !run.failing.has(nameOf(t));
 	const entered = new Set((given.list || LIST).filter(l => l.rows.includes(rowId)).map(l => l.name));
 	const proven = listed(rowId, given.list, given.games);
@@ -128,7 +131,7 @@ function table(rowId, given = {}) {
 	const own = p => at(p).filter(t => !only(t));
 	const shown = [...own(3), ...own(2), ...excused];
 	return {
-		from, all, shown, engine: run && run.engine, missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
+		from, all, shown, engine: run && run.engine, runs: ran.map(r => ({ engine: r.engine, fail: shown.filter(t => r.failing.has(nameOf(t))) })), missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
 		proven: own(3), workedOnly: own(2), idle: all.filter(t => by.has(t) && !excused.includes(t) && (by.get(t).p === 1 || only(t))), listed: excused,
 		listedPass: excused.filter(passing).length,
 		alone: header.alone || [], handlers: extra.length, handlersPass: run ? extra.filter(s => !run.failing.has(s.t)).length : 0, handlersFail: run ? extra.map(s => s.t).filter(t => run.failing.has(t)) : [],

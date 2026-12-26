@@ -47,7 +47,7 @@ function write() {
 		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"',
 		'- the full test suite, with the Python wheel\'s', '',
 		'**Other scenarios** are the extra ones, for effect handlers and for rare lines of Showdown\'s code, that pass on the engine named under Scenarios. A row does not need them to pass, so look here too when it says "yes"; `SCENARIOS.md` has the names of those that fail.', '',
-		'A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses.', '',
+		'A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses, or when a scenario it needs fails in the newest run on another engine.', '',
 		'| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Other scenarios | Passes | Date | What is missing |',
 		'|---|---:|---:|---|---|---|---:|---:|---|---|---|',
 	];
@@ -57,8 +57,9 @@ function write() {
 	const coverage = ['', '## Coverage', '', 'Out of what is legal in the row, how much the batch above exercised: species seen on the field, moves used, abilities and items whose code had an effect or that the log named. Then formes that exist only in battle, Z-Moves and Max Moves by name, and how often each mechanic was used.', '', '| Row | Part | Species, moves, abilities, items | Mechanics |', '|---|---|---|---|'];
 	if (!all.some(b => b.space === 'final')) finals.splice(4, Infinity, 'None yet.');
 	for (const row of rows) {
-		const t = table(row.id);
 		const parts = scores(all, row.id);
+		// The scenarios count on the engine of the finals. Without a final, the newest run is shown.
+		const t = table(row.id, { engine: (parts[0].finals.at(-1) || {}).engine });
 		const shown = parts.map(({ finals: f, dev }) => {
 			const last = f.at(-1);
 			// A newer development batch says more about today's engine than a final that didn't pass.
