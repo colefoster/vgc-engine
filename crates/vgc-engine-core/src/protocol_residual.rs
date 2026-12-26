@@ -231,7 +231,7 @@ impl Battle {
                     if (idx as usize) < 8 {
                         // A released two-turn move's `twoturnmove` and the duration-1 ones too: no line, same sort.
                         charges += (self.ps_twoturn_release[side as usize] >> idx & 1) as u16 + self.ps_charge_volatiles(side, idx as usize);
-                        charge_at = ((self.ps_charge_after[side as usize] >> (4 * idx) & 15) as u8).min(vols.len);
+                        charge_at = vols.after_residual((self.ps_charge_after[side as usize] >> (4 * idx) & 15) as u8);
                     }
                     for i in 0..=vols.len {
                         if i == charge_at {
@@ -334,10 +334,15 @@ impl Battle {
                 // by duration when they land; never skipped.
                 // (A future move's hit loop runs its own faintMessages, data/conditions.ts
                 // futuremove onEnd.)
+                let wish = self.wish_pending[side as usize][slot as usize];
+                let wish_first = self.wish_before_future(side, slot as usize);
+                if let Some(w) = wish.filter(|_| wish_first) {
+                    push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
+                }
                 if self.future_pending[side as usize][slot as usize].is_some() {
                     push(&mut e, (3, 0, spe, 3), mon(3, 3), false, false);
                 }
-                if let Some(w) = self.wish_pending[side as usize][slot as usize] {
+                if let Some(w) = wish.filter(|_| !wish_first) {
                     push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
                 }
                 // The Fire Pledge side condition's per-mon onResidual (5, subOrder 1).
@@ -731,6 +736,19 @@ impl Battle {
                 }
             }
             self.p_faint_print(false, true);
+            // Magic Room's end (27) names its setter as it is after these faints
+            // (data/moves.ts magicroom onFieldEnd, sim/pokemon.ts toString).
+            let setter = self.protocol.log().and_then(|l| l.magic_room_holder);
+            if groups[i..j].iter().any(|g| Some(g.2) == setter) {
+                let of = self.p_magic_room_source();
+                for (k, e) in self.protocol.log_mut().and_then(|l| l.window.as_deref_mut()).into_iter().flat_map(|w| w.entries.iter_mut()) {
+                    if let crate::protocol::WinEntry::Line(x) = e {
+                        if *k > key && x.starts_with("|-fieldend|move: Magic Room|") {
+                            *x = format!("|-fieldend|move: Magic Room|[of] {of}");
+                        }
+                    }
+                }
+            }
             // faintMessages' checkWin: the battle ends here, and nothing a
             // later handler did prints.
             let last = self.protocol.log().and_then(|l| l.last_faint).map(|s| if s == 0 { SideRef::P1 } else { SideRef::P2 });

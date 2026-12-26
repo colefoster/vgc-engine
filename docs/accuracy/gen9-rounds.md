@@ -150,3 +150,11 @@ The candidate after `1b3c9476`. The limits were 5 a part for champdou, 10 and 5 
 No crash, refusal or timeout. It is the frozen engine of every row but champdou, whose final waits for the next version.
 gen9singles, champou, champuu, champdraft, champ4v4draft, champ4v4uu, bssmc and bssmd had their batches on `1b3c9476`.
 The 13 games champdou and gen9doubles missed differ on `1b3c9476` too, so none is a regression.
+
+## `794de2b2`
+
+The candidate for champdou's final. Scenario gate 21,563 of 21,563; reload gate no lost field.
+
+Probe games of champdou (no score): mechanics from 500000, 10 of 60,000 differ (1, 3 and 6 a block of 20,000); uniform from
+500000, 3 of 40,000 (1 and 2). No crash, refusal or timeout. Causes seen twice: a 0 PP Burn Up (mechanics 551773, uniform 517928),
+Magic Room's setter fallen to Perish Song (mechanics 527358, 536986), Ally Switch handed on by Baton Pass (mechanics 548299, 552470).

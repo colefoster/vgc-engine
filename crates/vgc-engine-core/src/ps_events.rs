@@ -449,6 +449,24 @@ impl Battle {
         }
     }
 
+    /// heal()'s runEvent('TryHeal', target, source): Ripen on the healed mon and Liquid Ooze on
+    /// the source, fainted or not, tie at one Speed, behind Heal Block and Big Root
+    /// (sim/battle.ts heal, data/abilities.ts ripen, liquidooze, data/items.ts bigroot).
+    #[track_caller]
+    pub(crate) fn ps_heal_ties(&mut self, target: (SideRef, u8), source: (SideRef, u8)) {
+        if !self.rng.is_ps() {
+            return;
+        }
+        let (Some(t), Some(s)) = (self.side(target.0).active_mon(target.1 as usize), self.side(source.0).active_mon(source.1 as usize)) else { return };
+        if crate::ability::current_ability(t) != data::ability_id::RIPEN || crate::ability::current_ability(s) != data::ability_id::LIQUIDOOZE {
+            return;
+        }
+        let ahead = t.is_heal_blocked() as u32 + (t.item_id == data::item_id::BIGROOT) as u32;
+        if self.ps_speed(target.0, target.1 as usize) == self.ps_speed(source.0, source.1 as usize) {
+            let _ = self.rng.ps_random_range("shuffle", ahead, ahead + 2);
+        }
+    }
+
     /// [`Battle::ps_try_add_volatile_ties`] on an rng the caller has moved
     /// out of the battle.
     #[track_caller]
