@@ -120,13 +120,17 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	else if (engine && !tests[engine].ok) why.push('test suite fails');
 	else if (engine && !complete(tests[engine])) why.push('test suite ran without all of its jobs');
 	if (why.length) return { state: 'no', why };
-	// A newer engine can't hide that it broke something: neither the newest run of the scenarios nor the newest one on an
-	// engine that has all of this one may fail. Running them again on this engine, or on an older one, does not help.
-	const others = (scenarios.runs || []).filter(r => r.engine !== engine);
-	const newest = (scenarios.runs || []).at(-1);
-	for (const r of new Set([newest, others.filter(x => git.contains(x.engine, engine)).at(-1)])) {
-		if (r && r.engine !== engine && r.fail.length) why.push(`${r.fail.length} scenarios fail on ${r.engine.slice(0, 8)}, run later: ${r.fail.slice(0, 5).join(', ')}${r.fail.length > 5 ? ' ...' : ''}`);
-	}
+	// A newer engine can't hide that it broke something. A failure on an engine that has all of this one stays until a later
+	// run passes on a clean engine that has all of the failing one; a run on this engine, an older one or another branch
+	// clears nothing. The newest run may not fail either, whatever its engine, unless this engine has all of that one. A
+	// failing record from an abandoned branch goes by a commit that says why.
+	const runs = scenarios.runs || [];
+	const cleared = (r, i) => runs.slice(i + 1).some(x => !x.fail.length && !/-dirty$/.test(x.engine) && git.contains(x.engine, r.engine));
+	runs.forEach((r, i) => {
+		if (r.engine === engine || !r.fail.length) return;
+		if (git.contains(r.engine, engine) ? cleared(r, i) : i < runs.length - 1 || git.contains(engine, r.engine)) return;
+		why.push(`${r.fail.length} scenarios fail on ${r.engine.slice(0, 8)}: ${r.fail.slice(0, 5).join(', ')}${r.fail.length > 5 ? ' ...' : ''}`);
+	});
 	// Below the bar later, on an engine that has all of this one. Only a full clean batch after it, by today's tool on a
 	// committed engine that has the bad one's changes, makes up for it. Voiding the bad batch does not help, and a voided
 	// good one doesn't either.
@@ -139,4 +143,7 @@ function verdict({ all, row, parts, scenarios, tests, current }, git = repo) {
 	return { state: why.length ? 'regressed' : 'yes', why };
 }
 
-module.exports = { abandoned, ALLOWED, finalsOf, inLine, inUse, mayOpen, misses, NEED, state, unfit, verdict };
+/** The engine that a row's scenarios have to pass on: that of its newest final. */
+const finalEngine = (all, row, part) => (finalsOf(all, row, part).at(-1) || {}).engine;
+
+module.exports = { abandoned, ALLOWED, finalEngine, finalsOf, inLine, inUse, mayOpen, misses, NEED, state, unfit, verdict };

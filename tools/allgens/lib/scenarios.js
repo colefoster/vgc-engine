@@ -5,6 +5,8 @@ const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
 const { draftOf, fileOf, gate, load, recorded, results, store } = require('./gate.js');
+const { finalEngine } = require('./finals.js');
+const { batches, PARTS } = require('./ledger.js');
 const { CACHE } = require('./pool.js');
 const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
@@ -243,7 +245,7 @@ function report() {
 	const lines = [
 		'# Scenarios: every legal move and ability', '',
 		'Written by `node tools/allgens/allgens.js scenarios report`. Do not edit by hand.', '',
-		'A scenario is a short random battle recorded from Showdown, kept because Showdown was seen to run the move or ability in it. `tools/allgens/lib/mine.js` finds them, `tools/allgens/lib/gate.js` runs them. Rows of the same game type on the same mod share a set.', '',
+		'A scenario is a short random battle recorded from Showdown, kept because Showdown was seen to run the move or ability in it. `tools/allgens/lib/mine.js` finds them, `tools/allgens/lib/gate.js` runs them. Rows of the same game type on the same mod share a set. A row with a final is shown as run on the engine of its final, the others as run last.', '',
 		'- **Proven:** the move worked and its own code had an effect, or the ability\'s code did.',
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
 		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
@@ -253,8 +255,9 @@ function report() {
 	];
 	const details = [];
 	const told = new Set();
+	const all = batches();
 	for (const r of ROWS.filter(x => x.scoreboard !== false || x.clauses)) {
-		const t = table(r.id);
+		const t = table(r.id, { engine: finalEngine(all, r.id, PARTS[0]) });
 		if (!t.shown) {
 			lines.push(`| ${r.label} | ${t.all.length} | 0 | | | | | ${t.missing.length} | | | not recorded |`);
 			continue;
