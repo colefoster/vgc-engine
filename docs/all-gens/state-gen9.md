@@ -74,8 +74,11 @@ From games:
   - Friend Guard of an attacker hitting its partner ends with the hit on which Mummy replaces it; we keep it for the whole move (uniform 538154).
 - From champdou's deciding batch on `794de2b2` (from 89400):
   - A Persim Berry on a mon Baton Pass brought confused is eaten before its Snow Warning (uniform 91212).
-  - Cotton Spore whose only target is digging lacks `[miss]` on its `|move|` line (uniform 100674).
-  - With the Core PM: one tied Update too few in the hit loop before a Red Card (uniform 96431); a Moody pick (mechanics 102616, not traced).
+  - Cotton Spore whose only target is digging lacks `[miss]` on its `|move|` line (uniform 100674; champuu mechanics 400089).
+  - With the Core PM: one tied Update too few in the hit loop before a Red Card (uniform 96431).
+- From the paired games on `794de2b2` (from 400000; `7c8d7914` misses them too, none is traced in the engine):
+  - A Rowap Berry isn't eaten after a Stellar Tera Blast that lowers its user's Attack and Sp. Atk (gen9singles mechanics 401245). Likely cause: `retaliation_berry` asks `hit_category` again, which reads the boosts after the drop, while Showdown fixes the category in onModifyMove.
+  - Tie games: a wrong order the turn after a failed Electrify, twice (champou 402751, champ4v4uu 403055); a damage roll (champuu 400321).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
