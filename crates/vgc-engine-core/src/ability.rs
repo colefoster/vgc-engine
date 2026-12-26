@@ -1753,10 +1753,13 @@ fn run_start(battle: &mut Battle, side: SideRef, slot: u8) {
     // flag to false (uses move turn 1) and flip in the before-move
     // path. Reset on switch-out alongside the rest of per-mon state.
     // truant onStart (data/abilities.ts): a mon already out this turn that
-    // has acted (moveThisTurnResult set; Mega Evolution counts) loafs next.
+    // has acted (moveThisTurnResult set; Mega Evolution counts) loafs next, and so
+    // does one that gets Truant when nothing is left to move (a Trace as replacements come in).
     if ability_id == data::ability_id::TRUANT {
+        let over = battle.between_turns;
         if let Some(m) = battle.side_mut(side).active_mon_mut(slot as usize) {
-            m.truant_loafing = !m.switched_in_this_turn() && m.move_this_turn_result != crate::pokemon::MoveResult::None;
+            m.truant_loafing = !m.switched_in_this_turn() && m.move_this_turn_result != crate::pokemon::MoveResult::None
+                || over && m.turns_active > 0;
         }
     }
 
