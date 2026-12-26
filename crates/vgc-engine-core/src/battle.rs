@@ -9702,7 +9702,10 @@ impl Battle {
                     // the Immunity and TryAddVolatile sorts (sim/pokemon.ts addVolatile).
                     self.ps_try_add_volatile_ties((side, actor_slot), (side, actor_slot));
                     self.ps_active_ties(false, "shuffle");
+                    // (A Trace beside Gulp Missile has its sample in `trace_updates`.)
+                    self.trace_later = true;
                     self.ps_update_volatile_ties();
+                    self.trace_later = false;
                     let i = self.side(side).active[actor_slot as usize] as usize;
                     let id = self.side(side).team[i].moves[move_slot as usize];
                     if i < 8 && id != data::move_id::BEAKBLAST {
@@ -10893,7 +10896,9 @@ impl Battle {
                 #[cfg(feature = "ps-rng")]
                 if self.rng.is_ps() {
                     self.ps_active_ties(false, "shuffle");
+                    self.trace_later = true;
                     self.ps_update_volatile_ties();
+                    self.trace_later = false;
                 }
             }
         }
