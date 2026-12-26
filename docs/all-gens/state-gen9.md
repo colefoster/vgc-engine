@@ -83,6 +83,9 @@ From games:
 - From the recheck of `53b94b86`; `9c9141c9` still misses both, read from the logs and both sources:
   - A type added by Forest's Curse or Trick-or-Treat stays on a mon that Terastallizes into Stellar; Showdown clears `addedType` (`sim/battle-actions.ts` terastallize), so an Ice Punch on Dodrio does double the damage (gen9doubles uniform 273717). `terastallized = true` in `battle.rs` clears no `added_type`.
   - Misty Terrain must halve Dragon moves from the hit after the one that pops an Air Balloon: the later hits of Scale Shot are at full damage (`data/moves.ts` mistyterrain onBasePower; regmd mechanics 46287).
+- From the paired games of `4794ff5e` (from 600000) and `9c9141c9` (from 700000); `794de2b2` misses them too:
+  - Charge at +6 Sp. Def counts as a failed move for us, so the next Stomping Tantrum is doubled; Showdown starts the volatile and it succeeds. Twice (champ4v4uu uniform 601681, gen9doubles mechanics 700679). Read from the logs, not traced in the engine.
+  - No cause looked for: champdou mechanics 600314, 601136 and 704073, regmc uniform 601810, champ4v4draft uniform 700146, gen9singles mechanics 703198, and twelve tie games.
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).

@@ -191,3 +191,18 @@ against `794de2b2` from 600000 (5,000 uniform, 5,000 mechanics and 4,000 tie gam
 | champou | 0 | 0 | 0 (1) |
 
 No refusal, crash or timeout. champuu, champdraft, bssmc and bssmd weren't played.
+
+## `9c9141c9`
+
+`4794ff5e` with the review's three fixes. The reviewer's 42 cases: 29 match, the other 13 (Gulp Missile) differ on `794de2b2` too.
+Paired games against `794de2b2` from 700000, as before, had nothing new:
+
+| Row | Uniform | Mechanics | Tie games (`794de2b2`) |
+|---|---|---|---|
+| gen9doubles | 0 | 1 | 1 (2) |
+| champdou | 0 | 1 | 2 (2) |
+| champ4v4draft | 1 | 0 | 1 (1) |
+| gen9singles | 0 | 1 | 0 (0) |
+| champdraft | 0 | 0 | 0 (1) |
+
+No refusal, crash or timeout. The other eight rows weren't played on it.
