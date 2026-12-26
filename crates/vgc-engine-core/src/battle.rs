@@ -1406,6 +1406,10 @@ pub struct Battle {
     /// turn's epilogue.
     #[serde(default)]
     pub(crate) tera_shifted: u8,
+    /// The mons of the switch-in batch whose own handler has run with their hazards and
+    /// Air Balloon: a copied ability of another priority brings neither back.
+    #[serde(skip)]
+    batch_ran: u8,
     /// `ps-rng` only: team indices (bit per index, per side) that released
     /// a two-turn move this turn; their `twoturnmove` volatile lasts to the
     /// residual. See [`Battle::ps_residual_ties`].
@@ -1945,6 +1949,7 @@ impl Battle {
             #[cfg(feature = "ps-rng")]
             ps_update_gone: [0; 4],
             tera_shifted: 0,
+            batch_ran: 0,
             #[cfg(feature = "ps-rng")]
             ps_twoturn_release: [0; 2],
             #[cfg(feature = "ps-rng")]
@@ -2256,7 +2261,8 @@ impl Battle {
             0
         };
         for &(s2, sl2) in &speed[..upto] {
-            if prio(self, s2, sl2) != 0 || self.tera_shifted & (1u8 << (s2 as u8 * 2 + sl2.min(1))) != 0 {
+            let bit = 1u8 << (s2 as u8 * 2 + sl2.min(1));
+            if prio(self, s2, sl2) != 0 && self.batch_ran & bit == 0 || self.tera_shifted & bit != 0 {
                 self.run_pending_hazards(s2, sl2);
                 if self.plog() {
                     self.p_air_balloon_early(s2, sl2);
@@ -2328,6 +2334,7 @@ impl Battle {
         let early = self.tera_shifted & bit != 0
             || self.side(side).active_mon(slot as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0);
         let held = if early { self.hazards_pending & bit } else { 0 };
+        self.batch_ran |= if early { 0 } else { bit };
         self.hazards_pending &= !held;
         crate::ability::on_switch_in(self, side, slot);
         self.hazards_pending |= held;
@@ -2337,14 +2344,15 @@ impl Battle {
     /// not yet run (no slower priority-0 or negative-priority handler followed),
     /// in Speed order.
     pub(crate) fn batch_balloons_end(&mut self, speed: &[(SideRef, u8)]) {
+        let ran = std::mem::take(&mut self.batch_ran);
         for &(s, sl) in speed {
-            if self.tera_shifted & (1u8 << (s as u8 * 2 + sl.min(1))) != 0
-                || self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0)
+            let bit = 1u8 << (s as u8 * 2 + sl.min(1));
+            if self.tera_shifted & bit != 0
+                || ran & bit == 0 && self.side(s).active_mon(sl as usize).is_some_and(|m| crate::ability::switch_in_priority(m.effective_ability_id()) > 0)
             {
                 self.run_pending_hazards(s, sl);
                 if self.plog() {
                     self.p_air_balloon_early(s, sl);
-                    let bit = 1u8 << (s as u8 * 2 + sl.min(1));
                     if let Some(l) = self.protocol.log_mut() {
                         l.balloon_announced &= !bit;
                     }
