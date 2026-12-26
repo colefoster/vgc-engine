@@ -42214,7 +42214,7 @@ fn apply_move_secondary(
     // data/typechart.ts). The condition's onStart prints `-activate|trapped`
     // (data/conditions.ts trapped). The 100% roll above can't fail.
     if move_id == data::move_id::SPIRITSHACKLE {
-        battle.apply_move_trap(target_side, target_slot, attacker_side, attacker_slot);
+        battle.with_rng_installed(rng, |b| b.apply_move_trap(target_side, target_slot, attacker_side, attacker_slot));
     }
     // PS rolls each secondary independently in `secondaries[]` array
     // order — sim/battle-actions.ts:1363 `for (const secondary of
