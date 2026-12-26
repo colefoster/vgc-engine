@@ -16295,6 +16295,11 @@ impl Battle {
                         continue;
                     }
                 }
+                // hitStepTryImmunity, as for any move a Prankster's status move calls.
+                if self.prankster_stopped_by_dark(&attacker, &defender, m.category, tside != actor_side) {
+                    self.p_prankster_immune(tside, tslot);
+                    continue;
+                }
                 // hitStepAccuracy's gate, after TryHit and type immunity: the user
                 // must be >= the target's level, and Sheer Cold never hits an Ice type.
                 if attacker.level < defender.level || (move_id == data::move_id::SHEERCOLD && is_ice) {
@@ -17145,20 +17150,8 @@ impl Battle {
 
             // hitStepTryImmunity: a move called by a Prankster-boosted status move, or that
             // Encore swapped in for one, inherits pranksterBoosted (sim/battle-actions.ts:478-479, :674-684).
-            if damaging
-                && (self.called_from != u16::MAX || self.encore_swapped != u16::MAX)
-                && tside != actor_side
-                && self.prankster_boosted(&attacker, m.category)
-                && {
-                    let (t, n) = defender.effective_types();
-                    t[..n as usize].contains(&15)
-                }
-            {
-                self.p_tag(crate::protocol::step::TYPE_IMMUNE, tside, tslot);
-                if self.plog() {
-                    self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
-                }
-                pmon!(self, "-immune", tside, tslot);
+            if damaging && self.prankster_stopped_by_dark(&attacker, &defender, m.category, tside != actor_side) {
+                self.p_prankster_immune(tside, tslot);
                 continue;
             }
 
@@ -27600,6 +27593,26 @@ impl Battle {
         let from = if self.encore_swapped != u16::MAX { self.encore_swapped } else { self.called_from };
         let category = if from != u16::MAX { self.moves()[from as usize].category } else { category };
         category == 2 && attacker.effective_ability_id() == data::ability_id::PRANKSTER
+    }
+
+    /// A damaging move that inherits pranksterBoosted from the status move that called it, or that
+    /// Encore replaced, against a Dark foe (sim/battle-actions.ts hitStepTryImmunity).
+    #[inline]
+    fn prankster_stopped_by_dark(&self, attacker: &Pokemon, defender: &Pokemon, category: u8, foe: bool) -> bool {
+        (self.called_from != u16::MAX || self.encore_swapped != u16::MAX) && foe && self.prankster_boosted(attacker, category) && {
+            let (t, n) = defender.effective_types();
+            t[..n as usize].contains(&15)
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn p_prankster_immune(&mut self, side: SideRef, slot: u8) {
+        self.p_tag(crate::protocol::step::TYPE_IMMUNE, side, slot);
+        if self.plog() {
+            self.p_push("|-hint|Since gen 7, Dark is immune to Prankster moves.".to_string());
+        }
+        pmon!(self, "-immune", side, slot);
     }
 
     /// PS getTarget (sim/battle.ts): an adjacentAlly / any / normal move whose
