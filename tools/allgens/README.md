@@ -162,6 +162,15 @@ Reading the code was not enough, so each name is also played against a blank sta
 counts in `docs/accuracy/stand-ins.json`. A name counts on the scoreboard only while none of its games differs and they were
 made with today's `twin.js` and entry. One that differs comes off the list; `scenarios mine SET --twins` records a game for it.
 
+`impossible.json` has the abilities that a row allows by name and that no legal team can ever have in play. A row counts
+an ability when a forme that only exists in battle has it and Showdown allows the forme. In the Champions mod nothing can
+Terastallize, so Ogerpon's Tera formes (Embody Aspect) and Terapagos-Stellar (Teraform Zero) never come about. Such a name
+needs no scenario, as long as `lib/impossible.js` proves it on the pinned Showdown. It does so whenever the scoreboard is
+written: the validator is asked about every species and forme, every place in the code that gives a Pokemon an ability or a
+forme has to be on the list with a reason, and 300 aimed games per row are watched. Its head says what that does not cover.
+`allgens.js impossible champnd terashell` asks about any other name. Ogerpon-Hearthflame is banned from Champions National
+Dex, so only the Draft row names its Embody Aspect.
+
 In doubles, a move or ability that can touch an ally has to be seen doing it (`y`): a spread move hits its whole range, an
 ally ability acts on the partner, a redirection turns a move away. `SCENARIOS.md` names those never seen to, mostly ones
 whose code only mentions allies to leave them out.

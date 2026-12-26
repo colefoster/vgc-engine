@@ -14,6 +14,7 @@ const { CACHE, file: poolFile, loadPool } = require('./lib/pool.js');
 const { readResults, runFinal, runGames } = require('./lib/batch.js');
 const { build, DEX, engineCommit, ENGINES, UNRAID } = require('./lib/build.js');
 const { finalsOf, unfit } = require('./lib/finals.js');
+const { check: checkImpossible, proof } = require('./lib/impossible.js');
 const { check: checkListed, GAMES, prove } = require('./lib/listed.js');
 const ledger = require('./lib/ledger.js');
 const missed = require('./lib/missed.js');
@@ -76,6 +77,7 @@ const HELP = `node tools/allgens/allgens.js <command>
   seeds ROWS --engine DIR [--count N] [--from N] [--jobs N] [--where mac|unraid]
                                              compare the random generators after every input, on games of their own; not a
                                              score. "seeds --build [--src DIR] [--where mac|unraid]" makes the engine for it
+  impossible [ROW ABILITY...]                check that no legal team can have the names of impossible.json, or these
   listed [--games N] [--jobs N]              play every name of listed.json against a blank stand-in, and keep the counts
                                              in docs/accuracy/stand-ins.json. A name that makes a difference can't be listed
   scenario ROW TARGET --engine DIR           one scenario next to Showdown, e.g. gen9singles ability:trace
@@ -613,6 +615,22 @@ const commands = {
 		await prove({ jobs: +flag('jobs', 6), games: +flag('games', GAMES) });
 		const wrong = checkListed();
 		console.log(wrong.length ? wrong.join('\n') : 'every listed name is proven');
+		if (wrong.length) process.exitCode = 1;
+	},
+
+	async impossible() {
+		const row = argv[1];
+		if (row) {
+			const ids = argv.slice(2).filter(a => !a.startsWith('--'));
+			if (!ids.length) throw new Error('impossible ROW ABILITY...');
+			const { wrong, played, ...looked } = proof(row, ids);
+			console.log(JSON.stringify(looked));
+			console.log(wrong.length ? wrong.join('\n') : `no legal team of ${row} can have ${ids.join(', ')}`);
+			if (wrong.length) process.exitCode = 1;
+			return;
+		}
+		const wrong = checkImpossible();
+		console.log(wrong.length ? wrong.join('\n') : 'no legal team can have any name of impossible.json');
 		if (wrong.length) process.exitCode = 1;
 	},
 
