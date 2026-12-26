@@ -34850,10 +34850,17 @@ impl Battle {
                     let cur = self.side(ts).active_mon(tslot as usize).map(current_ability).unwrap_or(u16::MAX);
                     cur == src || ps_cantsuppress(cur) || cur == data::ability_id::TRUANT || ps_noentrain(src)
                 };
+                // electrify onTryHit, too: the target has moved.
+                let electrify_fails = move_id == data::move_id::ELECTRIFY
+                    && !self.will_move(pending_kind, ts, tslot)
+                    && self.side(ts).active_mon(tslot as usize).is_some_and(|t| {
+                        t.move_actions > 0 || !t.volatiles.has(crate::pokemon::VolatileKind::JustSwitchedIn)
+                    });
                 if self.status_blocked_by_substitute(ts, tslot, actor_side, actor_slot)
                     && !(m.is_powder && self.target_is_powder_immune(ts, tslot))
                     && !self.status_gate_has_own_immunity(move_id, ts, tslot)
                     && !entrain_fails
+                    && !electrify_fails
                     // lockon onTryHit, the same way: the user still has its last one.
                     && !(move_id == data::move_id::LOCKON
                         && self.side(actor_side).active_mon(actor_slot as usize).is_some_and(|a| a.volatiles.has(crate::pokemon::VolatileKind::LockOn)))
