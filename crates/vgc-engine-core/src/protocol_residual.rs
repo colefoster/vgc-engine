@@ -334,10 +334,15 @@ impl Battle {
                 // by duration when they land; never skipped.
                 // (A future move's hit loop runs its own faintMessages, data/conditions.ts
                 // futuremove onEnd.)
+                let wish = self.wish_pending[side as usize][slot as usize];
+                let wish_first = self.wish_before_future(side, slot as usize);
+                if let Some(w) = wish.filter(|_| wish_first) {
+                    push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
+                }
                 if self.future_pending[side as usize][slot as usize].is_some() {
                     push(&mut e, (3, 0, spe, 3), mon(3, 3), false, false);
                 }
-                if let Some(w) = self.wish_pending[side as usize][slot as usize] {
+                if let Some(w) = wish.filter(|_| !wish_first) {
                     push(&mut e, (4, 0, spe, 3), mon(4, 3), w.turns <= 1, false);
                 }
                 // The Fire Pledge side condition's per-mon onResidual (5, subOrder 1).

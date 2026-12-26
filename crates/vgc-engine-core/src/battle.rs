@@ -3432,6 +3432,17 @@ impl Battle {
         }
     }
 
+    /// A Wish older than the Future Sight on the same slot: the residual lists the slot's
+    /// conditions as they were added, and its sort's swaps depend on that
+    /// (sim/battle.ts findSideEventHandlers, speedSort).
+    pub(crate) fn wish_before_future(&self, side: SideRef, slot: usize) -> bool {
+        match (&self.wish_pending[side as usize][slot.min(1)], &self.future_pending[side as usize][slot.min(1)]) {
+            // Set to 2 and 3 when used.
+            (Some(w), Some(f)) => 2u8.saturating_sub(w.turns) > 3u8.saturating_sub(f.turns),
+            _ => false,
+        }
+    }
+
     #[cfg(feature = "ps-rng")]
     fn ps_note_charge_after(&mut self, side: SideRef, i: usize) {
         if i < 8 {
@@ -7669,9 +7680,12 @@ impl Battle {
                     _ => None,
                 };
                 if let Some((o, sub, fam)) = item { push(&mut h, (o, 0, spe, sub), fam, pos, false); }
-                // Slot conditions: Future Sight (3), Wish (4); subOrder 3.
+                // Slot conditions: Future Sight (3), Wish (4); subOrder 3. The older one first.
+                let wish = self.wish_pending[side as usize][slot.min(1)].is_some();
+                let wish_first = self.wish_before_future(side, slot);
+                if wish && wish_first { push(&mut h, (4, 0, spe, 3), rf::WISH, pos, false); }
                 if self.future_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (3, 0, spe, 3), rf::FUTURE, pos, false); }
-                if self.wish_pending[side as usize][slot.min(1)].is_some() { push(&mut h, (4, 0, spe, 3), rf::WISH, pos, false); }
+                if wish && !wish_first { push(&mut h, (4, 0, spe, 3), rf::WISH, pos, false); }
                 if c.fire_pledge_turns > 0 { push(&mut h, (5, 0, spe, 1), rf::FIRE, pos, false); }
                 if grassy { push(&mut h, (5, 0, spe, 2), rf::GRASSY, pos, false); }
             }
