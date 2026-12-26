@@ -46,7 +46,7 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 | Champions Draft | 99.99% final | 100.00% final | 20000 | `fffbaec2` | `9d9728a8` | 739/739 `9d9728a8`, 9 of them listed | 392/392 | **yes** | 2026-12-26 |  |
 | Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `3fe8aaac`, 11 of them listed | 675/675 | no | 2026-12-25 | scenarios 1098/1102 |
 | Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `3fe8aaac`, 9 of them listed | 675/675 | no | 2026-12-25 | scenarios 1132/1137 |
-| Champions Doubles OU | 99.98% dev | 99.97% dev | 20000 | `fffbaec2` | `7c8d7914` | 736/736 `9d9728a8` | 357/357 | no | 2026-12-25 | no uniform final; no mechanics final |
+| Champions Doubles OU | 99.98% final | 99.97% final | 20000 | `fffbaec2` | `53b94b86` | 736/736 `53b94b86` | 357/357 | **yes** | 2026-12-26 |  |
 | Champions 4v4 Doubles Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `9d9728a8` | 748/748 `9d9728a8` | 382/382 | **yes** | 2026-12-26 |  |
 | Champions 4v4 Doubles UU | 99.99% final | 100.00% final | 20000 | `fffbaec2` | `9d9728a8` | 668/668 `9d9728a8` | 312/312 | **yes** | 2026-12-26 |  |
 
@@ -108,6 +108,8 @@ Every final ever opened, whatever became of it.
 | Champions National Dex | mechanics | 1 | `3fe8aaac` | 2026-12-25 | passed | 0 of 20000 |  |
 | Champions NatDex Draft | uniform | 1 | `3fe8aaac` | 2026-12-25 | passed | 0 of 20000 |  |
 | Champions NatDex Draft | mechanics | 1 | `3fe8aaac` | 2026-12-25 | passed | 1 of 20000 |  |
+| Champions Doubles OU | uniform | 1 | `53b94b86` | 2026-12-26 | passed | 4 of 20000 |  |
+| Champions Doubles OU | mechanics | 1 | `53b94b86` | 2026-12-26 | passed | 5 of 20000 |  |
 | Champions 4v4 Doubles Draft | uniform | 1 | `9d9728a8` | 2026-12-26 | passed | 0 of 20000 |  |
 | Champions 4v4 Doubles Draft | mechanics | 1 | `9d9728a8` | 2026-12-26 | passed | 1 of 20000 |  |
 | Champions 4v4 Doubles UU | uniform | 1 | `9d9728a8` | 2026-12-26 | passed | 1 of 20000 |  |
@@ -226,19 +228,19 @@ First differences in the newest development batches. The causes of a final are n
 | Gen 6 doubles |  |  |
 | Gen 7 doubles |  |  |
 | Gen 8 doubles |  |  |
-| Gen 9 doubles |  |  |
+| Gen 9 doubles | log: \|-damage\| differs: 1 |  |
 | Champions Reg M-B VGC |  |  |
 | Champions Reg M-C VGC |  |  |
-| Champions Reg M-D VGC |  |  |
+| Champions Reg M-D VGC |  | log: \|-damage\| differs: 1 |
 | Champions Reg M-C BSS |  |  |
-| Champions Reg M-D BSS |  | log: \|-damage\| differs: 1 |
+| Champions Reg M-D BSS |  |  |
 | Champions OU |  |  |
 | Champions UU |  |  |
-| Champions Draft |  | log: \|-message\| vs \|-fail\| (Uproar): 1 |
+| Champions Draft |  |  |
 | Champions National Dex |  |  |
 | Champions NatDex Draft |  |  |
-| Champions Doubles OU | log: \|-boost\| differs (spa): 1; log: \|-start\| differs (typechange): 1; log: \|move\| vs \|cant\| (Ally Switch): 1 | log: \|-start\| vs \|-activate\| (ability: Protean): 1; log: \|split\| vs \|-crit\|: 1; log: \|-unboost\| vs \|-end\| (def): 1 |
-| Champions 4v4 Doubles Draft | log: \|turn\| vs \|-item\| (Air Balloon): 1 |  |
+| Champions Doubles OU |  |  |
+| Champions 4v4 Doubles Draft |  |  |
 | Champions 4v4 Doubles UU |  |  |
 
 ## Coverage
@@ -299,8 +301,8 @@ Out of what is legal in the row, how much the batch above exercised: species see
 | Champions National Dex | mechanics | 1172/1172, 790/809, 270/276, 490/490 | formes 96/111, mega 4517 |
 | Champions NatDex Draft | uniform | 1234/1234, 819/821, 291/296, 528/528 | formes 45/121, zmove 1063, mega 34, ultraburst 2, primal 1 |
 | Champions NatDex Draft | mechanics | 1234/1234, 818/821, 292/296, 528/528 | formes 115/121, zmove 32654, mega 1564, primal 42, ultraburst 3 |
-| Champions Doubles OU | uniform | 316/316, 511/511, 209/209, 178/178 | formes 94/95, swap 1102, mega 360 |
-| Champions Doubles OU | mechanics | 316/316, 511/511, 209/209, 178/178 | formes 95/95, mega 17644, swap 2074 |
+| Champions Doubles OU | uniform | 316/316, 511/511, 209/209, 178/178 | formes 94/95, swap 1132, mega 352 |
+| Champions Doubles OU | mechanics | 316/316, 511/511, 209/209, 178/178 | formes 95/95, mega 17972, swap 2176 |
 | Champions 4v4 Doubles Draft | uniform | 319/319, 520/520, 213/213, 178/178 | formes 91/95, swap 769, mega 239 |
 | Champions 4v4 Doubles Draft | mechanics | 319/319, 520/520, 213/213, 178/178 | formes 95/95, mega 13042, swap 1320 |
 | Champions 4v4 Doubles UU | uniform | 242/242, 478/478, 176/176, 144/144 | formes 65/78, swap 852, mega 246 |

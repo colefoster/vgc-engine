@@ -1,20 +1,20 @@
 {
  "uniform": {
-  "batch": "champdou-dev-uniform-59400",
-  "games": 10000,
+  "batch": "champdou-final-uniform-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor",
+  "abilities": "",
   "items": "",
-  "formes": "Blastoise-Mega, Scizor-Mega, Skarmory-Mega, Swampert-Mega, Sableye-Mega, Latios-Mega, Malamar-Mega, Barbaracle-Mega",
-  "formeAbilities": "Stalwart, Eelevate, Unseen Fist"
+  "formes": "Meganium-Mega",
+  "formeAbilities": "Mega Sol, Aura Guard, Piercing Drill, Unseen Fist"
  },
  "mechanics": {
-  "batch": "champdou-dev-mechanics-59400",
-  "games": 10000,
+  "batch": "champdou-final-mechanics-0",
+  "games": 20000,
   "species": "",
   "moves": "",
-  "abilities": "Magma Armor",
+  "abilities": "",
   "items": "",
   "formes": "",
   "formeAbilities": ""
