@@ -23,7 +23,12 @@ function writeSuite(scenarios) {
 	fs.writeFileSync(RECENT, '');
 }
 
-const addRecent = scenarios => fs.appendFileSync(RECENT, scenarios.map(s => `${JSON.stringify(s)}\n`).join(''));
+function addRecent(scenarios) {
+	fs.appendFileSync(RECENT, scenarios.map(s => `${JSON.stringify(s)}\n`).join(''));
+	// Git needs gigabytes of memory to push many versions of a big file, and GitHub refuses one over 100 MB.
+	const mb = fs.statSync(RECENT).size / 1e6;
+	if (mb > 10) console.warn(`recent.jsonl has ${mb.toFixed(0)} MB: run \`node tools/protocol/ps-suite-files.js pack\` before you commit`);
+}
 
 module.exports = { readSuite, writeSuite, addRecent };
 
