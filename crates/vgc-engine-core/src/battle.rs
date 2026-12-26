@@ -4885,7 +4885,18 @@ impl Battle {
         }
     }
 
+    #[inline]
     fn collect_late_rises(&mut self) {
+        // Most moves raise nothing late.
+        let mut any = self.late_ties as u32;
+        self.late_rises_of.iter().chain(self.late_rises.iter().flatten()).for_each(|r| any |= r.order);
+        if any != 0 {
+            self.collect_late_rises_cold();
+        }
+    }
+
+    #[inline(never)]
+    fn collect_late_rises_cold(&mut self) {
         for side in [SideRef::P1, SideRef::P2] {
             self.place_late_rises(side, 0);
             self.place_late_rises(side, 1);
@@ -12492,6 +12503,10 @@ impl Battle {
     /// Protosynthesis and Quark Drive's onWeatherChange / onTerrainChange: eachEvent goes by
     /// `pokemon.speed`, read before a booster ends (sim/battle.ts eachEvent).
     fn refresh_paradox_boosters(&mut self) {
+        let holds = |m: &Pokemon| matches!(m.ability_id, data::ability_id::PROTOSYNTHESIS | data::ability_id::QUARKDRIVE);
+        if !self.p1.any_active(holds) && !self.p2.any_active(holds) {
+            return;
+        }
         let (order, k) = self.update_event_order();
         for &(s, slot) in &order[..k] {
             crate::ability::refresh_paradox_booster(self, s, slot);
@@ -19635,7 +19650,18 @@ impl Battle {
     }
 
     /// sim/battle.ts nextTurn: types that changed unseen show now, `[silent]`.
+    #[inline]
     fn p_type_unseen_lines(&mut self) {
+        // Nearly always nothing: no Illusion up, no type changed unseen.
+        let due = |m: &Pokemon| m.type_unseen | (m.illusion != 255);
+        if self.p1.any_active(due) || self.p2.any_active(due) {
+            self.p_type_unseen_lines_cold();
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn p_type_unseen_lines_cold(&mut self) {
         for side in [SideRef::P1, SideRef::P2] {
             for slot in 0..self.format().active_count() as u8 {
                 // An Illusion shows its disguise's real types: a Tera type the
@@ -29332,8 +29358,15 @@ impl Battle {
     /// Update): entry hazards took the newcomer from above half HP to half or less.
     /// `entered` holds each newcomer and its HP before them; a batch is one action,
     /// its first (fastest) mon's. Returns whether a switch request is now open.
-    #[inline(never)]
+    #[inline]
     fn switch_in_emergency_exit(&mut self, entered: &[(SideRef, u8, u16)]) -> bool {
+        let holds = |m: &Pokemon| m.effective_ability_id() == data::ability_id::EMERGENCYEXIT;
+        (self.p1.any_active(holds) || self.p2.any_active(holds)) && self.switch_in_emergency_exit_cold(entered)
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn switch_in_emergency_exit_cold(&mut self, entered: &[(SideRef, u8, u16)]) -> bool {
         let Some(&(side, slot, before)) = entered.iter().max_by_key(|&&(s, sl, _)| self.handler_speed(s, sl)) else { return false };
         let fires = self.side(side).active_mon(slot as usize).is_some_and(|m| {
             let half = m.stats.hp / 2;
@@ -37349,8 +37382,8 @@ impl Battle {
                     let was_unseen = a.type_unseen;
                     a.set_type_override(first, second);
                     a.added_type = added;
-                    // `source.knownType` stays false off a foe, restoring the old
-                    // apparentType: sim/battle.ts nextTurn shows a real change at
+                    // `source.knownType` stays false off a foe or an ally transformed into one,
+                    // restoring the old apparentType: sim/battle.ts nextTurn shows a real change at
                     // the next turn (data/moves.ts reflecttype).
                     let (new, n_new) = a.effective_types();
                     a.type_unknown = unknown;
