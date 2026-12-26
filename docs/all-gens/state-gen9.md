@@ -72,6 +72,10 @@ From games:
   - A repeated Destiny Bond fails in its own onPrepareHit, before Protean's (mechanics 545154).
   - A Curse chosen as a Ghost by Trick-or-Treat still draws a target once its user has fainted (mechanics 558571; the least certain).
   - Friend Guard of an attacker hitting its partner ends with the hit on which Mummy replaces it; we keep it for the whole move (uniform 538154).
+- From champdou's deciding batch on `794de2b2` (from 89400):
+  - A Persim Berry on a mon Baton Pass brought confused is eaten before its Snow Warning (uniform 91212).
+  - Cotton Spore whose only target is digging lacks `[miss]` on its `|move|` line (uniform 100674).
+  - With the Core PM: one tied Update too few in the hit loop before a Red Card (uniform 96431); a Moody pick (mechanics 102616, not traced).
 - Weakness Policy, Enigma Berry and Cell Battery judge an Electrified caster's landing Future Sight as Electric (`item.rs:1548`, `ability.rs:2608`); a Normalize caster's Normal Gem boosts the landing but isn't used up (`battle.rs:30452`).
 - Sand's upkeep sort right after a Revival Blessing (`battle.rs`, near line 6545); three Receiver and Shed Skin games of the review (`receiver_shedskin_1`, `_3`, `_5`).
 - The whole End of Neutralizing Gas on its holder's faint; Trace answering a new ability later in the same Update (the Core PM has both in work).
