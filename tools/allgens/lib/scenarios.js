@@ -8,6 +8,7 @@ const { draftOf, fileOf, gate, load, recorded, results, store } = require('./gat
 const { finalEngine } = require('./finals.js');
 const { batches, PARTS } = require('./ledger.js');
 const { CACHE } = require('./pool.js');
+const { impossible } = require('./impossible.js');
 const { LIST, listed } = require('./listed.js');
 const { handlersOf, targets } = require('./mine.js');
 const { unshown } = require('./unshown.js');
@@ -102,13 +103,15 @@ async function mine(set, { budget = 600, jobs = 6, only } = {}) {
  * that had their effect (or, for a move with no visible one, worked), in a run on the scenarios as they are now, and
  * the names of listed.json, which have none to show and the games of stand-ins.json to prove it, with any scenario that has them in play. The self-check gives a file and a status of its own.
  * The run is the one on given.engine, or the newest when there is none on it. runs has all of them, oldest first, each with
- * the names that count here and failed.
+ * the names that count here and failed. impossible has the names that Showdown allows and no legal team can have, which
+ * are not in all.
  */
 function table(rowId, given = {}) {
 	const row = loadRow(rowId);
 	const from = setOf(rowId);
-	const all = row.clauses ? targets(row).map(t => `${t}@${rowId}`) : targets(row);
-	if (!given.file && !recorded().includes(from)) return { from, all, missing: all };
+	const never = row.clauses ? [] : impossible(rowId);
+	const all = row.clauses ? targets(row).map(t => `${t}@${rowId}`) : targets(row).filter(t => !never.includes(t));
+	if (!given.file && !recorded().includes(from)) return { from, all, missing: all, impossible: never };
 	const file = given.file || load(from);
 	const { header, scenarios } = file;
 	if (header.showdown !== PIN) throw new Error(`the ${from} scenarios are from another Showdown: mine them again`);
@@ -133,7 +136,7 @@ function table(rowId, given = {}) {
 	const own = p => at(p).filter(t => !only(t));
 	const shown = [...own(3), ...own(2), ...excused];
 	return {
-		from, all, shown, engine: run && run.engine, runs: ran.map(r => ({ engine: r.engine, fail: shown.filter(t => r.failing.has(nameOf(t))) })), missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
+		from, all, impossible: never, shown, engine: run && run.engine, runs: ran.map(r => ({ engine: r.engine, fail: shown.filter(t => r.failing.has(nameOf(t))) })), missing: all.filter(t => !by.has(t)), pass: shown.filter(passing),
 		proven: own(3), workedOnly: own(2), idle: all.filter(t => by.has(t) && !excused.includes(t) && (by.get(t).p === 1 || only(t))), listed: excused,
 		listedPass: excused.filter(passing).length,
 		alone: header.alone || [], handlers: extra.length, handlersPass: run ? extra.filter(s => !run.failing.has(s.t)).length : 0, handlersFail: run ? extra.map(s => s.t).filter(t => run.failing.has(t)) : [],
@@ -250,6 +253,7 @@ function report() {
 		'- **Worked only:** the move worked, but none of its own code had an effect that could be seen.',
 		'- **No effect seen:** the move was only seen to fail, or the ability was on an active Pokemon and nothing came of it. These never count as passing.',
 		'- **Listed:** the same, but `tools/allgens/listed.json` has the name for this row, with the proof from Showdown\'s code and from games against a blank stand-in (`stand-ins.json`) that it has no effect to show there. These count when the game matches: the ability was on an active Pokemon, or the move was used.',
+		'- **Not needed:** Showdown allows the name, but no legal team can have it. `tools/allgens/impossible.json` has these with the reason, and `tools/allgens/lib/impossible.js` checks it on Showdown each time this is written. They are not in the numbers.',
 		'- **Handlers:** extra scenarios for effect handlers of moves, abilities and items that none of the others showed, and for lines of Showdown that no batch ran (`blind/`). A row does not need them to pass; those never shown are listed below.', '',
 		'| Row | Moves and abilities | Pass | Proven | Worked only | No effect seen | Listed | None | Handler scenarios passing | Handlers never shown | Set |', '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|',
 	];
@@ -271,6 +275,7 @@ function report() {
 		else say('Failing', failing, 200);
 		say('Handler scenarios failing', t.handlersFail, 200);
 		say('No scenario', t.missing);
+		say('Not needed, as Showdown allows the name and no legal team can have it', t.impossible);
 		say('Worked only', t.workedOnly);
 		say('No effect seen', t.idle);
 		say('Listed', t.listed);

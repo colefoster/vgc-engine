@@ -11,7 +11,7 @@ A row has two scores, and passes only if both do:
 
 Each needs a final: 20,000 games on seeds nobody has used or read, with at most 12 misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:
 
-- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"
+- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed". A name that Showdown allows but no legal team can have needs none, and is named under "Names no legal team can have"
 - the full test suite, with the Python wheel's
 
 **Other scenarios** are the extra ones, for effect handlers and for rare lines of Showdown's code, that pass on the engine named under Scenarios. A row does not need them to pass, so look here too when it says "yes"; `SCENARIOS.md` has the names of those that fail.
@@ -44,11 +44,27 @@ A `dev` score comes from a smaller batch whose misses may be read, and never pas
 | Champions OU | 99.99% final | 100.00% final | 20000 | `fffbaec2` | `9d9728a8` | 724/724 `9d9728a8`, 9 of them listed | 376/376 | **yes** | 2026-12-26 |  |
 | Champions UU | 99.98% final | 100.00% final | 20000 | `fffbaec2` | `9d9728a8` | 664/664 `9d9728a8`, 7 of them listed | 378/378 | **yes** | 2026-12-26 |  |
 | Champions Draft | 99.99% final | 100.00% final | 20000 | `fffbaec2` | `9d9728a8` | 739/739 `9d9728a8`, 9 of them listed | 392/392 | **yes** | 2026-12-26 |  |
-| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1102 `3fe8aaac`, 11 of them listed | 675/675 | no | 2026-12-25 | scenarios 1098/1102 |
-| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1137 `3fe8aaac`, 9 of them listed | 675/675 | no | 2026-12-25 | scenarios 1132/1137 |
+| Champions National Dex | 100.00% final | 100.00% final | 20000 | `fffbaec2` | `3fe8aaac` | 1098/1098 `3fe8aaac`, 11 of them listed; 4 names not needed | 675/675 | **yes** | 2026-12-25 |  |
+| Champions NatDex Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `3fe8aaac` | 1132/1132 `3fe8aaac`, 9 of them listed; 5 names not needed | 675/675 | **yes** | 2026-12-25 |  |
 | Champions Doubles OU | 99.98% final | 99.97% final | 20000 | `fffbaec2` | `53b94b86` | 736/736 `53b94b86` | 357/357 | **yes** | 2026-12-26 |  |
 | Champions 4v4 Doubles Draft | 100.00% final | 99.99% final | 20000 | `fffbaec2` | `9d9728a8` | 748/748 `9d9728a8` | 382/382 | **yes** | 2026-12-26 |  |
 | Champions 4v4 Doubles UU | 99.99% final | 100.00% final | 20000 | `fffbaec2` | `9d9728a8` | 668/668 `9d9728a8` | 312/312 | **yes** | 2026-12-26 |  |
+
+## Names no legal team can have
+
+Showdown allows these names in the row, but no legal team can ever have them in play, so the row needs no scenario for them and they are not in its numbers. `tools/allgens/lib/impossible.js` checks that on the pinned Showdown each time this file is written: its validator refuses the ability on every species and forme, nothing in the code of a battle can hand it out, and it never turns up in aimed games. If the check fails, the names count as missing again.
+
+| Row | Name | | Why |
+|---|---|---|---|
+| Champions National Dex | `embodyaspectteal` | Showdown allows the name, no legal team can have it | Only Ogerpon-Teal-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions National Dex | `embodyaspectwellspring` | Showdown allows the name, no legal team can have it | Only Ogerpon-Wellspring-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions National Dex | `embodyaspectcornerstone` | Showdown allows the name, no legal team can have it | Only Ogerpon-Cornerstone-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions National Dex | `teraformzero` | Showdown allows the name, no legal team can have it | Only Terapagos-Stellar has it, a forme that Terapagos takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspectteal` | Showdown allows the name, no legal team can have it | Only Ogerpon-Teal-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspectwellspring` | Showdown allows the name, no legal team can have it | Only Ogerpon-Wellspring-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspecthearthflame` | Showdown allows the name, no legal team can have it | Only Ogerpon-Hearthflame-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `embodyaspectcornerstone` | Showdown allows the name, no legal team can have it | Only Ogerpon-Cornerstone-Tera has it, a forme that Ogerpon takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
+| Champions NatDex Draft | `teraformzero` | Showdown allows the name, no legal team can have it | Only Terapagos-Stellar has it, a forme that Terapagos takes when it Terastallizes, and nothing can Terastallize in the Champions mod. |
 
 ## Finals
 

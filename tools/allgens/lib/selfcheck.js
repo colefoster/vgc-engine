@@ -22,7 +22,9 @@ const { realChanges } = require('./rust.js');
 const { mayOpen, NEED, state, unfit, verdict } = require('./finals.js');
 const { live, shut } = require('./blind.js');
 const { addLines, blind, countAt } = require('./lines.js');
+const { check: proveImpossible, LIST: IMPOSSIBLE, proof, watch } = require('./impossible.js');
 const { check: proveListed, GAMES, stamp } = require('./listed.js');
+const { targets } = require('./mine.js');
 const { test: standIn } = require('./twin.js');
 const { DIST_SHA, PIN, PS_DIR } = require('./ps.js');
 const { drafted, table } = require('./scenarios.js');
@@ -475,6 +477,31 @@ process.exit(${exit});
 			entry('move:followme', 'fails', ['gen9doubles'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['champnddraft'], { code: 'return this.activePerHalf > 1;' }), entry('move:followme', 'fails', ['gen8singles'], { code: 'return this.activePerHalf > 1;' }), entry('ability:lightningrod', 'event', ['gen5singles'], { event: 'RedirectTarget', code: 'if (this.battle.activePerHalf > 1 && !move.tracksTarget) {' }), entry('ability:lightningrod', 'event', ['gen4doubles'], { event: 'RedirectTarget', code: 'if (this.battle.activePerHalf > 1 && !move.tracksTarget) {' }), entry('ability:sturdy', 'event', ['gen4singles'], { event: 'TryHit', code: 'x' }), entry('ability:battery', 'fails', ['gen7singles'], { code: 'attacker !== this.effectState.target' }), entry('ability:powerspot', 'fails', ['gen8singles'], { code: 'attacker !== this.effectState.target' }), entry('move:followme', 'fails', ['gen7singles'], { code: 'return this.activePerHalf > 1;' }), entry('move:tackle', 'fails', ['champnd'], { code: 'target: adjacentAlly' }), entry('ability:flowerveil', 'fails', ['champnd'], { code: 'adjacentAllies' })];
 		const taken = bad.find(l => !proveListed([l]).length);
 		return taken ? `${taken.name} was taken for ${taken.rows}` : null;
+	},
+	'no legal team can have the names a row does not need, and others are not taken': () => {
+		const wrong = proveImpossible();
+		if (wrong.length) return wrong[0];
+		const five = [...new Set(IMPOSSIBLE.map(l => l.name.split(':')[1]))];
+		const known = require('../impossible.json').writes;
+		const bad = [
+			['an ability to start with', proof('champnd', ['waterabsorb']), /^the validator lets/],
+			['one a forme gets in battle', proof('champnd', ['terashell']), /Terapagos-Terastal/],
+			['one of a Mega', proof('champnddraft', ['deltastream']), /is a Mega/],
+			['a row that can Terastallize', proof('gen9singles', five), /can Terastallize/],
+			['a place left out', proof('champnd', five, { list: known.slice(1) }), /is not explained/],
+			['a place that is not there', proof('champnd', five, { list: [...known, ['sim/battle.js', 'x', 'x']] }), /no such line/],
+			['a place without a reason', proof('champnd', five, { list: known.map((k, i) => (i ? k : [k[0], k[1], ''])) }), /is not explained/],
+			['what games of a row that can Terastallize show', watch('gen9singles', five), /in game/],
+		];
+		const taken = bad.find(([, p, why]) => !p.wrong.some(w => why.test(w)));
+		if (taken) return `${taken[0]} is taken: ${taken[1].wrong[0]}`;
+		// They are out of what the row needs, and nothing else is.
+		for (const row of ['champnd', 'champnddraft', 'gen9singles']) {
+			const t = table(row, { file: { header: { showdown: PIN, formats: {} }, scenarios: [], sha: 'x' }, status: {} });
+			const mine = IMPOSSIBLE.filter(l => l.rows.includes(row)).map(l => l.name);
+			if ([...t.all, ...mine].sort().join() !== targets(loadRow(row)).sort().join() || t.impossible.join() !== mine.join()) return `${row} needs ${t.all.length}, without ${t.impossible}`;
+		}
+		return null;
 	},
 	'finishing a final asks what opening one does, and only takes that batch\'s own result': () => {
 		// Through the real commands, with a final opened on this engine commit.

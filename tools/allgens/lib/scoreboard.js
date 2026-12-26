@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { abandoned, ALLOWED, finalEngine, finalsOf, misses, NEED, verdict } = require('./finals.js');
+const { LIST: IMPOSSIBLE } = require('./impossible.js');
 const { batches, PARTS, tests } = require('./ledger.js');
 const { loadPool } = require('./pool.js');
 const { DIST_SHA, PIN } = require('./ps.js');
@@ -44,13 +45,14 @@ function write() {
 		'- **Uniform:** species, ability, moves and item are each uniform over what is legal for the Pokemon, and choices are uniform over everything Showdown accepts.',
 		'- **Mechanics:** teams lean on items that go with the species, and players use Megas, Z-Moves, Dynamax and so on at set rates, because uniform games rarely get to them.', '',
 		`Each needs a final: ${NEED.toLocaleString('en-US')} games on seeds nobody has used or read, with at most ${ALLOWED} misses. There is one final for each part and engine commit. After one that didn't pass, the next needs a newer engine commit and a development batch as large and as good. The row also needs, on the same engine commit and with today's tool, pool and Showdown:`, '',
-		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed"',
+		'- a passing scenario for every legal move and ability, in which it had its effect (`SCENARIOS.md`). Names proven to have none in the row, in `tools/allgens/listed.json`, need a matching game with them in play, and are counted apart as "listed". A name that Showdown allows but no legal team can have needs none, and is named under "Names no legal team can have"',
 		'- the full test suite, with the Python wheel\'s', '',
 		'**Other scenarios** are the extra ones, for effect handlers and for rare lines of Showdown\'s code, that pass on the engine named under Scenarios. A row does not need them to pass, so look here too when it says "yes"; `SCENARIOS.md` has the names of those that fail.', '',
 		'A `dev` score comes from a smaller batch whose misses may be read, and never passes. A row that passed turns to `regressed` when a later development batch, on an engine that includes the one that passed, has too many misses, or when a scenario it needs fails on an engine that includes it, until one that includes the failing engine passes, or in the newest run of all.', '',
 		'| Row | Uniform | Mechanics | Games | Showdown | Engine | Scenarios | Other scenarios | Passes | Date | What is missing |',
 		'|---|---:|---:|---|---|---|---:|---:|---|---|---|',
 	];
+	const never = [];
 	const finals = ['', '## Finals', '', 'Every final ever opened, whatever became of it.', '', '| Row | Part | Attempt | Engine | Opened | Result | Misses | Fixed before it |', '|---|---|---:|---|---|---|---:|---|'];
 	const voids = all.filter(b => b.void).map(b => `| ${b.batch} | ${short(b.engine)} | ${b.scored ? `${misses(b)} of ${b.count}` : 'no score'} | ${b.voidedAt.slice(0, 10)} | ${cell(`${b.why}`)} |`);
 	const causes = ['', '## Top causes', '', 'First differences in the newest development batches. The causes of a final are not listed: reading them would spend its seeds.', '', '| Row | Uniform | Mechanics |', '|---|---|---|'];
@@ -70,8 +72,9 @@ function write() {
 		const each = f => [...new Set(some.map(f))].join(', ');
 		const current = { showdown: PIN, dist: DIST_SHA, version: toolVersion(), pool: loadPool(loadRow(row.id)).sha };
 		const { state, why } = verdict({ all, row: row.id, parts: PARTS, scenarios: t, tests: suite, current });
-		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}` : `none of ${t.all.length}`;
+		const scenarios = t.pass ? `${t.pass.length}/${t.all.length}${t.engine ? ` ${short(t.engine)}` : ' (not run)'}${t.listed.length ? `, ${t.listedPass} of them listed` : ''}${t.impossible.length ? `; ${t.impossible.length} names not needed` : ''}` : `none of ${t.all.length}`;
 		const others = t.engine ? `${t.handlersPass}/${t.handlers}${t.handlersFail.length ? `, **${t.handlersFail.length} fail**` : ''}` : t.handlers ? `0/${t.handlers} (not run)` : '';
+		for (const name of t.impossible) never.push(`| ${row.label} | \`${name.split(':')[1]}\` | Showdown allows the name, no legal team can have it | ${cell(IMPOSSIBLE.find(l => l.name === name).why)} |`);
 		lines.push(`| ${row.label} | ${said.join(' | ')} | ${each(b => b.count)} | ${each(b => short(b.showdown))} | ${each(b => short(b.engine))} | ${scenarios} | ${others} | ${state === 'no' ? 'no' : `**${state}**`} | ${each(b => b.scored.slice(0, 10))} | ${why.join('; ')} |`);
 		for (const b of parts.flatMap(p => p.finals)) finals.push(`| ${row.label} | ${b.part} | ${b.attempt} | ${short(b.engine)} | ${b.opened.slice(0, 10)} | ${b.state}${b.failed && !b.scored ? `: ${cell(b.failed)}` : ''}${b.reopened ? `; another was approved by ${cell(b.reopened.by)}: ${cell(b.reopened.why)} (${b.reopened.games ? Object.entries(b.reopened.games).map(([k, n]) => `${n} ${k}`).join(', ') : 'games not counted'})` : ''} | ${b.scored ? `${misses(b)} of ${b.count}` : ''} | ${b.fixes ? `game ${b.fixes.game} of ${b.fixes.batch}` : ''} |`);
 		causes.push(`| ${row.label} | ${parts.map(p => ((p.dev || {}).causes || []).slice(0, 3).map(([k, n]) => `${cell(k)}: ${n}`).join('; ')).join(' | ')} |`);
@@ -82,6 +85,7 @@ function write() {
 	const dismissed = all.filter(b => b.dismissed).map(b => `| ${b.batch} | ${short(b.engine)} | ${misses(b)} of ${b.count} | ${b.dismissed.at.slice(0, 10)} | ${cell(b.dismissed.by)} | ${cell(b.dismissed.why)} | ${abandoned(all, b) ? 'yes' : 'no: its changes are in use again'} |`);
 	if (dismissed.length) finals.push('', '## Dismissed batches', '', 'Bad development batches on branches that were given up. They do not count against a row, until an engine with their changes is used again.', '', '| Batch | Engine | Misses | Dismissed | By | Why | In force |', '|---|---|---:|---|---|---|---|', ...dismissed);
 	fs.mkdirSync(DOCS, { recursive: true });
+	if (never.length) lines.push('', '## Names no legal team can have', '', 'Showdown allows these names in the row, but no legal team can ever have them in play, so the row needs no scenario for them and they are not in its numbers. `tools/allgens/lib/impossible.js` checks that on the pinned Showdown each time this file is written: its validator refuses the ability on every species and forme, nothing in the code of a battle can hand it out, and it never turns up in aimed games. If the check fails, the names count as missing again.', '', '| Row | Name | | Why |', '|---|---|---|---|', ...never);
 	fs.writeFileSync(FILE, `${[...lines, ...finals, ...causes, ...coverage, ...formats].join('\n')}\n`);
 	console.log(FILE);
 }
