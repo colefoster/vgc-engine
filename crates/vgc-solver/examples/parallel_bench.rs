@@ -7,7 +7,8 @@
 //!
 //! Fixtures are the ones of `endgame_anytime_bench`. Chance settings are the
 //! Python default (`compress`, 0.02, 64). `--belief K` runs the belief search
-//! over K copies of the position instead. One JSON line per solve.
+//! over K copies of the position instead, our side cut to its `--menu` best
+//! actions one turn deep (default 8). One JSON line per solve.
 use std::collections::HashMap;
 use std::io::BufRead;
 use std::time::{Duration, Instant};
@@ -25,6 +26,7 @@ fn main() {
     let mons = ints(get("--mons", "2,2"));
     let limit: usize = get("--limit", "1000000").parse().unwrap();
     let worlds: usize = get("--belief", "0").parse().unwrap();
+    let menu: usize = get("--menu", "8").parse().unwrap();
     let leaf = get("--leaf", "hp");
     let net = (leaf != "hp").then(|| ValueNet::load(std::path::Path::new(&leaf)).expect("value net"));
     let make = || -> Box<dyn FnMut(&Battle) -> f64> {
@@ -46,6 +48,15 @@ fn main() {
         v["rng"] = serde_json::to_value(vgc_engine_core::Rng::new(0)).unwrap();
         let mut b: Battle = serde_json::from_value(v).unwrap();
         b.rehydrate_caches();
+        let side = if rec["side"] == "p2" { SideRef::P2 } else { SideRef::P1 };
+        let ws: Vec<(&Battle, f64)> = (0..worlds).map(|_| (&b, 1.0)).collect();
+        let own_menu = (worlds > 0).then(|| {
+            let solver = SolverConfig { max_depth: 1, chance_compression: Some(ChanceCompression::default()), ..SolverConfig::default() };
+            let cfg = BeliefConfig { solver, ..Default::default() };
+            let mut best = belief::belief_solve(&ws[..1], side, &cfg, &mut belief::batch_leaf(make())).action_values;
+            best.sort_by(|a, b| b.1.total_cmp(&a.1));
+            best.into_iter().take(menu).map(|x| x.0).collect::<Vec<_>>()
+        });
         for &n in &threads {
             let t0 = Instant::now();
             let cfg = SolverConfig {
@@ -57,9 +68,7 @@ fn main() {
             };
             let (st, reached, value, top, answer);
             if worlds > 0 {
-                let side = if rec["side"] == "p2" { SideRef::P2 } else { SideRef::P1 };
-                let ws: Vec<(&Battle, f64)> = (0..worlds).map(|_| (&b, 1.0)).collect();
-                let cfg = BeliefConfig { solver: cfg, anytime: true, ..Default::default() };
+                let cfg = BeliefConfig { solver: cfg, own_menu: own_menu.clone(), anytime: true, ..Default::default() };
                 let r = belief::belief_solve_threaded(&ws, side, &cfg, n, &|| Box::new(belief::batch_leaf(make())));
                 (st, reached, value) = (r.stats.solver, r.depth_completed, r.value.unwrap_or(f64::NAN));
                 top = format!("{:?}", r.chosen);

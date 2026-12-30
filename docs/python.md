@@ -273,7 +273,7 @@ solved["depth_completed"], solved["truncated"]
 
 - `step_move`, `clone` and `legal_choices` are cheap. `joint_actions` and `observe` build large Python objects and can take longer than the turn itself. For fast random rollouts, pick from `legal_choices` for each slot, and leave out the pairs that can't go together: two switches to one Pokémon, two Mega Evolutions, two Terastallizations. `pick` in [`compare.py`](../benchmarks/compare.py) handles the first; its teams can't do the others.
 - Leave `protocol` and `ps_session` off unless you need the log.
-- `step_move` holds the global interpreter lock: run battles in processes, as [`parallel_battles.py`](../examples/parallel_battles.py) does. Most solvers release it, so they also run in threads.
+- `step_move` holds the global interpreter lock: run battles in processes, as [`parallel_battles.py`](../examples/parallel_battles.py) does. Most solvers release it, so they also run in threads. `solve_endgame_anytime` and `solve_belief` can also spend several cores on one position: `threads=8` finishes each depth sooner, with the same result.
 - [`benchmarks/`](../benchmarks/README.md) times the engine next to Pokémon Showdown on your machine.
 
 ## Reference

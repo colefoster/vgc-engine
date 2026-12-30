@@ -124,6 +124,7 @@ solver.
   callable gets `list[observation]` and returns P1-perspective scores (the `solve_endgame` contract).
   `value_net=vgc_engine.ValueNet(path)` scores the leaves with the `vn` state-only value net in Rust
   (`docs/solver/value-net.md`), GIL released.
+  `threads=N` spreads the search over cores at any depth ([`parallel-deep.md`](parallel-deep.md)).
 
 The engine's default path is untouched: no `vgc-engine-core` change; the recursive solver's only change is the
 `cell_frontier` extraction.
