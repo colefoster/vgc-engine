@@ -173,6 +173,23 @@ pub fn take_class_stats() -> ClassStats {
     STATS.with(|s| s.replace(ClassStats::default()))
 }
 
+/// This thread's counters, not cleared.
+pub(crate) fn class_stats() -> ClassStats {
+    STATS.with(|s| s.get())
+}
+
+/// Add what another thread counted between two reads to this thread's counters.
+pub(crate) fn credit(assumed: u64, after: ClassStats, before: ClassStats) {
+    ASSUMED.with(|c| c.set(c.get() + assumed));
+    bump(|s| {
+        s.cells += after.cells - before.cells;
+        s.replays += after.replays - before.replays;
+        s.probes += after.probes - before.probes;
+        s.refinements += after.refinements - before.refinements;
+        s.pop_bomb_ten += after.pop_bomb_ten - before.pop_bomb_ten;
+    });
+}
+
 fn bump(f: impl FnOnce(&mut ClassStats)) {
     STATS.with(|s| {
         let mut v = s.get();

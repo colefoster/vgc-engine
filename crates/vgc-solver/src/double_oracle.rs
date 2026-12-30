@@ -33,7 +33,7 @@
 //! For VGC the impl wraps `enumerate_outcomes` + a leaf evaluator (or a
 //! TT lookup); the DO wrapper itself stays game-agnostic.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::nash::solve_zero_sum;
 #[cfg(feature = "instrumentation")]
@@ -51,6 +51,14 @@ pub trait MatrixGame {
     /// Expected payoff to the row player when row plays action `i` and
     /// column plays action `j`. Same value on repeat calls.
     fn payoff(&mut self, i: usize, j: usize) -> f64;
+    /// Whether [`Self::prefetch`] does anything (the cell list costs a pass).
+    fn wants_prefetch(&self) -> bool {
+        false
+    }
+    /// The cells this iteration is about to read for the first time, in the
+    /// order it reads them. A game may compute them ahead (in parallel, say)
+    /// as long as `payoff` then returns the same values.
+    fn prefetch(&mut self, _cells: &[(usize, usize)]) {}
     /// Polled once per DO iteration; `true` stops the solve (returns
     /// `None`). Lets a solve budget cut the loop short.
     fn should_abort(&mut self) -> bool {
@@ -178,6 +186,17 @@ pub fn double_oracle<G: MatrixGame>(
             #[cfg(feature = "instrumentation")]
             let _ = instrumentation::pop_frame();
             return None;
+        }
+        if game.wants_prefetch() {
+            // Steps 1, 3 and 4 below read these whatever the LP says.
+            let sub = row_support.iter().flat_map(|&r| col_support.iter().map(move |&c| (r, c)));
+            let rows = (0..rc).flat_map(|i| col_support.iter().map(move |&c| (i, c)));
+            let cols = (0..cc).flat_map(|j| row_support.iter().map(move |&r| (r, j)));
+            let mut seen = HashSet::new();
+            let want: Vec<_> = sub.chain(rows).chain(cols).filter(|c| !cache.contains_key(c) && seen.insert(*c)).collect();
+            if !want.is_empty() {
+                game.prefetch(&want);
+            }
         }
         // 1. Build the sub-matrix payoff over the current supports.
         let mut sub = vec![vec![0.0_f64; col_support.len()]; row_support.len()];

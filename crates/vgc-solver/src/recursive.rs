@@ -47,6 +47,7 @@ use vgc_engine_core::{set_ko_split_disabled, Battle, Choice, SideRef};
 
 use crate::budget::{self, BudgetGuard, StopReason};
 use crate::double_oracle::{double_oracle, MatrixGame};
+use crate::parallel::{with_pool, Pool, ScalarLeafFactory};
 use crate::{
     enumerate_outcomes_factored, enumerate_outcomes_with, set_joint_collapse_disabled,
     EnumerateOpts,
@@ -110,6 +111,14 @@ pub struct SolvedNode {
     pub col_joint_policy: Vec<(Vec<Choice>, f64)>,
     pub provenance: Provenance,
     pub depth_remaining: u32,
+}
+
+impl SolvedNode {
+    /// This entry answers a request at `depth`: it is at least as deep, or it
+    /// bottomed out on terminals only, so its value holds at any depth.
+    fn answers(&self, depth: u32) -> bool {
+        self.depth_remaining >= depth || self.provenance == Provenance::Exact
+    }
 }
 
 /// Knobs the recursive solver consults at every node.
@@ -287,7 +296,7 @@ pub fn endgame_solve(
     let _budget = BudgetGuard::install(cfg.deadline, cfg.replay_budget);
     let mut tt: HashMap<u64, SolvedNode> = HashMap::new();
     let mut stats = SolverStats::default();
-    let mut state = SolverState { cfg, leaf: &mut leaf, tt: &mut tt, nodes: 0, stats: &mut stats, root_pending: cfg.root_menu.is_some(), root_values: None };
+    let mut state = SolverState { root_pending: cfg.root_menu.is_some(), ..SolverState::new(cfg, &mut leaf, &mut tt, &mut stats, None) };
     solve(battle, cfg.max_depth, &mut state)
 }
 
@@ -339,7 +348,7 @@ pub fn endgame_solve_with_tt(
     let _guard = ExactHpGuard::activate(cfg.exact_hp);
     let _budget = BudgetGuard::install(cfg.deadline, cfg.replay_budget);
     let mut stats = SolverStats::default();
-    let mut state = SolverState { cfg, leaf: &mut leaf, tt, nodes: 0, stats: &mut stats, root_pending: cfg.root_menu.is_some(), root_values: None };
+    let mut state = SolverState { root_pending: cfg.root_menu.is_some(), ..SolverState::new(cfg, &mut leaf, tt, &mut stats, None) };
     solve(battle, cfg.max_depth, &mut state)
 }
 
@@ -356,7 +365,7 @@ pub fn endgame_solve_with_tt_stats(
 ) -> SolvedNode {
     let _guard = ExactHpGuard::activate(cfg.exact_hp);
     let _budget = BudgetGuard::install(cfg.deadline, cfg.replay_budget);
-    let mut state = SolverState { cfg, leaf: &mut leaf, tt, nodes: 0, stats, root_pending: cfg.root_menu.is_some(), root_values: None };
+    let mut state = SolverState { root_pending: cfg.root_menu.is_some(), ..SolverState::new(cfg, &mut leaf, tt, stats, None) };
     solve(battle, cfg.max_depth, &mut state)
 }
 
@@ -431,20 +440,104 @@ pub struct SolverStats {
     pub menu_cols: u64,
     /// Root menus that had no legal entry (the full list was used).
     pub menu_fallbacks: u64,
+    /// Work sent to the worker pool ([`crate::parallel`]; 0 on one thread):
+    /// batches, tasks, time inside tasks summed over threads, and wall time
+    /// inside batches. `enumerate_ns` is summed over threads too.
+    pub par_batches: u64,
+    pub par_tasks: u64,
+    pub par_busy_ns: u64,
+    pub par_wall_ns: u64,
+}
+
+impl SolverStats {
+    /// Add another solve's counters (not its stop reason or root menu).
+    pub(crate) fn add(&mut self, b: &SolverStats) {
+        self.tt_lookups += b.tt_lookups;
+        self.tt_hits += b.tt_hits;
+        self.nodes_visited += b.nodes_visited;
+        self.chance_cutoffs += b.chance_cutoffs;
+        self.cells += b.cells;
+        self.outcomes += b.outcomes;
+        self.raw_combos += b.raw_combos;
+        self.enumerate_ns += b.enumerate_ns;
+        self.leaf_calls += b.leaf_calls;
+        self.node_limit_hits += b.node_limit_hits;
+        self.chance_mass_dropped_max = self.chance_mass_dropped_max.max(b.chance_mass_dropped_max);
+        self.chance_mass_dropped_sum += b.chance_mass_dropped_sum;
+        self.cells_dropped_over_5pct += b.cells_dropped_over_5pct;
+        self.pop_bomb_ten_cells += b.pop_bomb_ten_cells;
+        self.class_cells += b.class_cells;
+        self.class_sites += b.class_sites;
+        self.class_count += b.class_count;
+        self.class_fallbacks += b.class_fallbacks;
+        self.class_fallback_unclassified += b.class_fallback_unclassified;
+        self.class_fallback_focus += b.class_fallback_focus;
+        self.class_fallback_roll_hp += b.class_fallback_roll_hp;
+        self.class_fallback_damage_reading += b.class_fallback_damage_reading;
+        self.class_lazy_unclassified += b.class_lazy_unclassified;
+        self.sampled_cells += b.sampled_cells;
+        self.samples += b.samples;
+        self.par_batches += b.par_batches;
+        self.par_tasks += b.par_tasks;
+        self.par_busy_ns += b.par_busy_ns;
+        self.par_wall_ns += b.par_wall_ns;
+    }
 }
 
 /// Borrowed bag of mutable state threaded through the recursion. Kept
 /// out of the public API so consumers don't have to construct one.
-struct SolverState<'a> {
-    cfg: &'a SolverConfig,
-    leaf: &'a mut dyn FnMut(&Battle) -> f64,
-    tt: &'a mut HashMap<u64, SolvedNode>,
-    nodes: u64,
-    stats: &'a mut SolverStats,
+pub(crate) struct SolverState<'a> {
+    pub(crate) cfg: &'a SolverConfig,
+    pub(crate) leaf: &'a mut dyn FnMut(&Battle) -> f64,
+    pub(crate) tt: &'a mut HashMap<u64, SolvedNode>,
+    pub(crate) nodes: u64,
+    pub(crate) stats: &'a mut SolverStats,
+    /// Workers for the nodes just above the depth limit; `None` = one thread.
+    pool: Option<&'a Pool>,
     /// Set by the caller before the root `solve()`; the root takes it on entry.
     root_pending: bool,
     /// The root's per-action values, captured when `root_pending` was set.
     root_values: Option<RootValues>,
+}
+
+impl<'a> SolverState<'a> {
+    pub(crate) fn new(
+        cfg: &'a SolverConfig,
+        leaf: &'a mut dyn FnMut(&Battle) -> f64,
+        tt: &'a mut HashMap<u64, SolvedNode>,
+        stats: &'a mut SolverStats,
+        pool: Option<&'a Pool>,
+    ) -> Self {
+        SolverState { cfg, leaf, tt, nodes: 0, stats, pool, root_pending: false, root_values: None }
+    }
+
+    pub(crate) fn leaf_eval(&mut self, battle: &Battle) -> f64 {
+        leaf_eval(self, battle)
+    }
+
+    /// `(value, estimated)` when the table answers `hash` at this depth.
+    pub(crate) fn table_value(&self, hash: u64, depth: u32) -> Option<(f64, bool)> {
+        if self.cfg.exact_hp {
+            return None;
+        }
+        self.tt.get(&hash).filter(|c| c.answers(depth)).map(|c| (c.value, matches!(c.provenance, Provenance::Estimated(_))))
+    }
+
+    /// [`solve`] for a child whose canonical hash is known: `(value,
+    /// estimated)`, without copying a table hit's policies.
+    pub(crate) fn child_value(&mut self, battle: &Battle, hash: u64, depth: u32) -> (f64, bool) {
+        if self.nodes + 1 < self.cfg.node_budget && !battle.is_terminal() {
+            if let Some(hit) = self.table_value(hash, depth) {
+                self.nodes += 1;
+                self.stats.nodes_visited += 1;
+                self.stats.tt_lookups += 1;
+                self.stats.tt_hits += 1;
+                return hit;
+            }
+        }
+        let n = solve(battle, depth, self);
+        (n.value, matches!(n.provenance, Provenance::Estimated(_)))
+    }
 }
 
 /// Each side's payoff for every one of its root joint actions against the
@@ -652,7 +745,7 @@ fn past_deadline(state: &mut SolverState) -> bool {
     state.stats.stop_reason.is_some()
 }
 
-fn solve(battle: &Battle, depth_remaining: u32, state: &mut SolverState) -> SolvedNode {
+pub(crate) fn solve(battle: &Battle, depth_remaining: u32, state: &mut SolverState) -> SolvedNode {
     let is_root = std::mem::take(&mut state.root_pending);
     state.nodes += 1;
     state.stats.nodes_visited += 1;
@@ -705,9 +798,7 @@ fn solve(battle: &Battle, depth_remaining: u32, state: &mut SolverState) -> Solv
     if !state.cfg.exact_hp {
         state.stats.tt_lookups += 1;
         if let Some(cached) = state.tt.get(&hash) {
-            // An Exact entry bottomed out on terminals only, so its value
-            // holds at any remaining depth.
-            if cached.depth_remaining >= depth_remaining || cached.provenance == Provenance::Exact {
+            if cached.answers(depth_remaining) {
                 state.stats.tt_hits += 1;
                 return cached.clone();
             }
@@ -753,6 +844,7 @@ fn solve(battle: &Battle, depth_remaining: u32, state: &mut SolverState) -> Solv
         node_hash,
         state,
         any_estimated_child: false,
+        ahead: HashMap::new(),
     };
     // Seed double-oracle with the support a shallower solve of this state
     // found (iterative deepening): it is usually most of the deeper support.
@@ -861,13 +953,24 @@ pub fn endgame_solve_anytime(
     tt: &mut HashMap<u64, SolvedNode>,
     stats: &mut SolverStats,
 ) -> AnytimeSolve {
+    anytime_inner(battle, cfg, &mut leaf, tt, stats, None)
+}
+
+fn anytime_inner(
+    battle: &Battle,
+    cfg: &SolverConfig,
+    leaf: &mut dyn FnMut(&Battle) -> f64,
+    tt: &mut HashMap<u64, SolvedNode>,
+    stats: &mut SolverStats,
+    pool: Option<&Pool>,
+) -> AnytimeSolve {
     let _guard = ExactHpGuard::activate(cfg.exact_hp);
     let _budget = BudgetGuard::install(cfg.deadline, cfg.replay_budget);
     let mut best: Option<SolvedNode> = None;
     let mut best_values: Option<RootValues> = None;
     let mut depth_completed = 0;
     for depth in 1..=cfg.max_depth.max(1) {
-        let mut state = SolverState { cfg, leaf: &mut leaf, tt: &mut *tt, nodes: 0, stats: &mut *stats, root_pending: true, root_values: None };
+        let mut state = SolverState { root_pending: true, ..SolverState::new(cfg, &mut *leaf, &mut *tt, &mut *stats, pool) };
         let node = solve(battle, depth, &mut state);
         let values = state.root_values.take();
         if stats.stop_reason.is_some() {
@@ -957,8 +1060,36 @@ pub fn endgame_solve_bounded(
     stats: &mut SolverStats,
     anytime: bool,
 ) -> BoundedSolve {
+    bounded_inner(battle, cfg, &mut leaf, tt, stats, anytime, None)
+}
+
+/// [`endgame_solve_bounded`]'s iterative deepening on `threads` cores (0 or 1 =
+/// the calling thread alone). A depth finished on several cores gives the same
+/// node, bit for bit, as on one; more cores only finish more of them before
+/// the deadline. `make_leaf` makes each core's leaf. See [`crate::parallel`].
+pub fn endgame_solve_bounded_threaded(
+    battle: &Battle,
+    cfg: &SolverConfig,
+    threads: usize,
+    make_leaf: &ScalarLeafFactory<'_>,
+    tt: &mut HashMap<u64, SolvedNode>,
+    stats: &mut SolverStats,
+) -> BoundedSolve {
+    let mut leaf = make_leaf();
+    with_pool(threads, cfg, make_leaf, |pool| bounded_inner(battle, cfg, &mut *leaf, tt, stats, true, pool))
+}
+
+fn bounded_inner(
+    battle: &Battle,
+    cfg: &SolverConfig,
+    mut leaf: &mut dyn FnMut(&Battle) -> f64,
+    tt: &mut HashMap<u64, SolvedNode>,
+    stats: &mut SolverStats,
+    anytime: bool,
+    pool: Option<&Pool>,
+) -> BoundedSolve {
     let (node, depth_completed, root_values) = if anytime {
-        let r = endgame_solve_anytime(battle, cfg, &mut leaf, tt, stats);
+        let r = anytime_inner(battle, cfg, leaf, tt, stats, pool);
         (r.node, r.depth_completed, r.root_values)
     } else {
         let n = endgame_solve_with_tt_stats(battle, cfg, &mut leaf, tt, stats);
@@ -996,6 +1127,8 @@ struct RecursiveGame<'a, 'b> {
     /// Propagates up so a node whose payoffs depend on any leaf-evaluated
     /// subtree is itself tagged Estimated.
     any_estimated_child: bool,
+    /// Cells computed by [`MatrixGame::prefetch`]: `(value, estimated)`.
+    ahead: HashMap<(usize, usize), (f64, bool)>,
 }
 
 impl<'a, 'b> MatrixGame for RecursiveGame<'a, 'b> {
@@ -1012,27 +1145,45 @@ impl<'a, 'b> MatrixGame for RecursiveGame<'a, 'b> {
         if past_deadline(self.state) {
             return 0.0;
         }
-        let Some(frontier) = cell_frontier(self.state, self.battle, self.node_hash, &self.row_choices[i], &self.col_choices[j]) else {
-            self.any_estimated_child = true;
-            return leaf_eval(self.state, self.battle);
+        let (v, estimated) = match self.ahead.remove(&(i, j)) {
+            Some(x) => x,
+            None => cell_value(self.state, self.battle, self.node_hash, &self.row_choices[i], &self.col_choices[j], self.depth_remaining),
         };
-        let mut acc = 0.0;
-        for outcome in &frontier.outcomes {
-            let child = solve(&outcome.battle, self.depth_remaining, self.state);
-            if matches!(child.provenance, Provenance::Estimated(_)) {
-                self.any_estimated_child = true;
-            }
-            acc += outcome.prob * child.value;
-        }
-        acc
+        self.any_estimated_child |= estimated;
+        v
     }
+    fn wants_prefetch(&self) -> bool {
+        self.state.pool.is_some() && self.depth_remaining <= 1
+    }
+    fn prefetch(&mut self, cells: &[(usize, usize)]) {
+        let Some(pool) = self.state.pool else { return };
+        let joints = cells.iter().map(|&(i, j)| (self.row_choices[i].clone(), self.col_choices[j].clone())).collect();
+        if let Some(vals) = pool.cell_values(self.state, self.battle, self.node_hash, joints, self.depth_remaining) {
+            self.ahead.extend(cells.iter().copied().zip(vals));
+        }
+    }
+}
+
+/// `(value, estimated)` of one matrix cell: the outcomes of `row` x `col` at
+/// `battle`, each solved `depth` more plies.
+pub(crate) fn cell_value(state: &mut SolverState, battle: &Battle, node_hash: u64, row: &[Choice], col: &[Choice], depth: u32) -> (f64, bool) {
+    let Some(frontier) = cell_frontier(state, battle, node_hash, row, col) else {
+        return (leaf_eval(state, battle), true);
+    };
+    let (mut acc, mut estimated) = (0.0, false);
+    for outcome in &frontier.outcomes {
+        let child = solve(&outcome.battle, depth, state);
+        estimated |= matches!(child.provenance, Provenance::Estimated(_));
+        acc += outcome.prob * child.value;
+    }
+    (acc, estimated)
 }
 
 /// The outcome frontier of one matrix cell (`row_joint` x `col_joint` at
 /// `battle`) under the configured chance mode, with its stats recorded.
 /// `None` = `max_chance_combinations` refused the cell (the caller
 /// leaf-evaluates `battle` and marks the node estimated).
-fn cell_frontier(
+pub(crate) fn cell_frontier(
     state: &mut SolverState,
     battle: &Battle,
     node_hash: u64,
@@ -1133,18 +1284,14 @@ pub(crate) struct CellCtx<'a> {
     pub tt: &'a mut HashMap<u64, SolvedNode>,
     pub stats: &'a mut SolverStats,
     pub nodes: &'a mut u64,
+    pub pool: Option<&'a Pool>,
 }
 
 impl CellCtx<'_> {
     fn with_state<R>(&mut self, f: impl FnOnce(&mut SolverState) -> R) -> R {
         let mut state = SolverState {
-            cfg: self.cfg,
-            leaf: &mut *self.leaf,
-            tt: &mut *self.tt,
             nodes: *self.nodes,
-            stats: &mut *self.stats,
-            root_pending: false,
-            root_values: None,
+            ..SolverState::new(self.cfg, &mut *self.leaf, &mut *self.tt, &mut *self.stats, self.pool)
         };
         let r = f(&mut state);
         *self.nodes = state.nodes;
@@ -1167,6 +1314,12 @@ impl CellCtx<'_> {
             let n = solve(battle, depth, s);
             (n.value, matches!(n.provenance, Provenance::Estimated(_)))
         })
+    }
+
+    /// [`Pool::cell_values`] with this world's table; `None` also without a pool.
+    pub(crate) fn cell_values(&mut self, battle: &Battle, node_hash: u64, cells: Vec<(Vec<Choice>, Vec<Choice>)>, depth_below: u32) -> Option<Vec<(f64, bool)>> {
+        let pool = self.pool?;
+        self.with_state(|s| pool.cell_values(s, battle, node_hash, cells, depth_below))
     }
 
     /// The scalar leaf (chance-limit fallback).

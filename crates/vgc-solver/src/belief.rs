@@ -37,11 +37,12 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use vgc_engine_core::{Battle, Choice, SideRef};
 
 use crate::budget::{self, BudgetGuard, StopReason};
+use crate::parallel::{with_pool, Pool, Settings};
 use crate::recursive::{joint_actions, CellCtx, SolvedNode, SolverConfig, SolverStats, Truncation};
 
 const EPS: f64 = 1e-9;
@@ -562,6 +563,8 @@ struct EngineGame<'a, 'l> {
     counters: BeliefStats,
     /// Worker count and leaf factory for [`BayesGame::prefetch`].
     workers: Option<(usize, &'a LeafFactory<'a>)>,
+    /// The same workers for deeper plies (see [`crate::parallel`]).
+    pool: Option<&'l Pool>,
     /// P1 values computed ahead, taken by `payoff`.
     ahead: HashMap<(usize, usize, usize), f64>,
 }
@@ -575,6 +578,44 @@ fn winner_value(b: &Battle) -> Option<f64> {
 }
 
 impl EngineGame<'_, '_> {
+    /// Two-ply root cells on the pool, world by world: each world has its own
+    /// table, so only the order inside a world matters.
+    fn prefetch_children(&mut self, cells: &[(usize, usize, usize)]) {
+        for w in 0..self.worlds.len() {
+            let mine: Vec<_> = cells.iter().copied().filter(|c| c.0 == w).collect();
+            if mine.is_empty() {
+                continue;
+            }
+            let wc = &mut self.worlds[w];
+            let joints = mine
+                .iter()
+                .map(|&(_, i, j)| {
+                    let (own, opp) = (self.own[i].clone(), wc.opp[j].clone());
+                    if self.side == SideRef::P1 { (own, opp) } else { (opp, own) }
+                })
+                .collect();
+            let leaf = self.leaf;
+            let mut scored = 0;
+            let mut scalar = |b: &Battle| match winner_value(b) {
+                Some(v) => v,
+                None => {
+                    scored += 1;
+                    (leaf.borrow_mut())(&[b])[0]
+                }
+            };
+            let mut ctx = CellCtx { cfg: self.cfg, leaf: &mut scalar, tt: &mut wc.tt, stats: &mut wc.stats, nodes: &mut wc.nodes, pool: self.pool };
+            let vals = ctx.cell_values(wc.battle, wc.hash, joints, self.depth_below);
+            self.counters.leaf_states += scored;
+            self.counters.leaf_batches += scored;
+            let Some(vals) = vals else { return };
+            self.counters.root_cells += mine.len() as u64;
+            for (c, (v, estimated)) in mine.into_iter().zip(vals) {
+                self.estimated |= estimated;
+                self.ahead.insert(c, v);
+            }
+        }
+    }
+
     /// P1 value of `(row, col)` in world `w`.
     fn cell_p1(&mut self, w: usize, own_i: usize, opp_j: usize) -> f64 {
         let leaf = self.leaf;
@@ -606,7 +647,7 @@ impl EngineGame<'_, '_> {
             }
             v
         };
-        let mut ctx = CellCtx { cfg, leaf: &mut scalar, tt: &mut wc.tt, stats: &mut wc.stats, nodes: &mut wc.nodes };
+        let mut ctx = CellCtx { cfg, leaf: &mut scalar, tt: &mut wc.tt, stats: &mut wc.stats, nodes: &mut wc.nodes, pool: self.pool };
         if ctx.aborted() {
             return 0.0;
         }
@@ -683,16 +724,21 @@ impl BayesGame for EngineGame<'_, '_> {
         sign * v
     }
     fn prefetch(&mut self, cells: &[(usize, usize, usize)]) {
+        if self.depth_below == 1 && self.pool.is_some() {
+            return self.prefetch_children(cells);
+        }
         let Some((threads, make_leaf)) = self.workers else { return };
         let n = threads.min(cells.len());
         if n < 2 || self.depth_below > 0 || self.memo_leaf {
             return;
         }
         let next = AtomicUsize::new(0);
+        let settings = Settings::capture();
         let shared: Vec<(&Battle, u64, &Vec<Vec<Choice>>)> = self.worlds.iter().map(|w| (w.battle, w.hash, &w.opp)).collect();
         let (shared, next, p, own, side, cfg) = (&shared, &next, &self.p, &self.own, self.side, self.cfg);
         let done = std::thread::scope(|s| {
             let work = move || {
+                settings.install();
                 // The budget is thread-local: same deadline, so a worker that
                 // trips it has tripped it for the caller too.
                 let _budget = BudgetGuard::install(cfg.deadline, None);
@@ -721,6 +767,7 @@ impl BayesGame for EngineGame<'_, '_> {
                     estimated: false,
                     counters: BeliefStats::default(),
                     workers: None,
+                    pool: None,
                     ahead: HashMap::new(),
                 };
                 let mut vals = Vec::new();
@@ -744,7 +791,7 @@ impl BayesGame for EngineGame<'_, '_> {
             self.counters.leaf_states += counters.leaf_states;
             self.counters.leaf_batches += counters.leaf_batches;
             for (wc, (st, nodes)) in self.worlds.iter_mut().zip(stats) {
-                add_stats(&mut wc.stats, &st);
+                wc.stats.add(&st);
                 wc.nodes += nodes;
             }
         }
@@ -854,14 +901,14 @@ pub fn belief_solve(
     cfg: &BeliefConfig,
     leaf: &mut dyn FnMut(&[&Battle]) -> Vec<f64>,
 ) -> BeliefSolve {
-    solve_inner(worlds, side, cfg, leaf, None)
+    solve_inner(worlds, side, cfg, leaf, None, None)
 }
 
-/// [`belief_solve`] with the depth-1 root cells spread over `threads` workers
-/// (0 or 1 = none), each scoring with its own leaf from `make_leaf`. Cells are
-/// independent there, so the result is the same at any count. One thread is
-/// used with `replay_budget` or `memo_leaf` (one shared running state) and
-/// for deeper plies.
+/// [`belief_solve`] on `threads` cores (0 or 1 = the calling thread alone),
+/// each scoring with its own leaf from `make_leaf`. Depth 1 spreads the root
+/// cells, deeper plies the solves one ply above the depth limit
+/// ([`crate::parallel`]); the result is the same at any count. One thread is
+/// used with `replay_budget` or `memo_leaf` (one shared running state).
 pub fn belief_solve_threaded<'a>(
     worlds: &[(&'a Battle, f64)],
     side: SideRef,
@@ -871,7 +918,23 @@ pub fn belief_solve_threaded<'a>(
 ) -> BeliefSolve {
     let mut leaf = make_leaf();
     let workers = (threads > 1 && cfg.solver.replay_budget.is_none()).then_some((threads, make_leaf));
-    solve_inner(worlds, side, cfg, &mut *leaf, workers)
+    // Leaf calls of the pool's workers; the caller's own are counted as usual.
+    let scored = AtomicU64::new(0);
+    let scalar = || {
+        let (mut leaf, scored) = (make_leaf(), &scored);
+        Box::new(move |b: &Battle| match winner_value(b) {
+            Some(v) => v,
+            None => {
+                scored.fetch_add(1, Ordering::Relaxed);
+                leaf(&[b])[0]
+            }
+        }) as Box<dyn FnMut(&Battle) -> f64>
+    };
+    let deep = if workers.is_some() && !cfg.memo_leaf && cfg.solver.max_depth > 1 { threads } else { 1 };
+    let mut out = with_pool(deep, &cfg.solver, &scalar, |pool| solve_inner(worlds, side, cfg, &mut *leaf, workers, pool));
+    out.stats.leaf_states += scored.load(Ordering::Relaxed);
+    out.stats.leaf_batches += scored.load(Ordering::Relaxed);
+    out
 }
 
 fn solve_inner<'a>(
@@ -880,6 +943,7 @@ fn solve_inner<'a>(
     cfg: &'a BeliefConfig,
     leaf: &mut dyn FnMut(&[&Battle]) -> Vec<f64>,
     workers: Option<(usize, &'a LeafFactory<'a>)>,
+    pool: Option<&Pool>,
 ) -> BeliefSolve {
     let _budget = BudgetGuard::install(cfg.solver.deadline, cfg.solver.replay_budget);
     let opp_side = if side == SideRef::P1 { SideRef::P2 } else { SideRef::P1 };
@@ -941,6 +1005,7 @@ fn solve_inner<'a>(
         estimated: false,
         counters: BeliefStats::default(),
         workers,
+        pool,
         ahead: HashMap::new(),
     };
     let a = if cfg.opp_prior_weight.is_finite() { cfg.opp_prior_weight.clamp(0.0, 1.0) } else { 0.0 };
@@ -1004,7 +1069,7 @@ fn solve_inner<'a>(
     };
     let mut stats = std::mem::take(&mut game.counters);
     for wc in &game.worlds {
-        add_stats(&mut stats.solver, &wc.stats);
+        stats.solver.add(&wc.stats);
     }
     out.stats = stats;
     let Some((sol, depth, exact)) = result else { return out };
@@ -1027,26 +1092,6 @@ fn solve_inner<'a>(
         out.world_values[k] = sol.world_values[u];
     }
     out
-}
-
-fn add_stats(a: &mut SolverStats, b: &SolverStats) {
-    a.tt_lookups += b.tt_lookups;
-    a.tt_hits += b.tt_hits;
-    a.nodes_visited += b.nodes_visited;
-    a.chance_cutoffs += b.chance_cutoffs;
-    a.cells += b.cells;
-    a.outcomes += b.outcomes;
-    a.raw_combos += b.raw_combos;
-    a.enumerate_ns += b.enumerate_ns;
-    a.leaf_calls += b.leaf_calls;
-    a.chance_mass_dropped_max = a.chance_mass_dropped_max.max(b.chance_mass_dropped_max);
-    a.chance_mass_dropped_sum += b.chance_mass_dropped_sum;
-    a.cells_dropped_over_5pct += b.cells_dropped_over_5pct;
-    a.pop_bomb_ten_cells += b.pop_bomb_ten_cells;
-    a.class_cells += b.class_cells;
-    a.class_fallbacks += b.class_fallbacks;
-    a.sampled_cells += b.sampled_cells;
-    a.samples += b.samples;
 }
 
 #[cfg(test)]

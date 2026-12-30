@@ -9,6 +9,7 @@ import json
 import threading
 import time
 
+import pytest
 import vgc_engine
 
 P1 = """[
@@ -114,3 +115,48 @@ def test_readme_speed_tie_example_respects_time_budget():
     assert w["truncated"] and w["truncation_reason"] == "deadline"
     for world in w["worlds"]:
         assert world["elapsed_ms"] <= world["budget_ms"] + SLACK_S * 1000, world
+
+
+def _same_result(a, b):
+    """Equal but for the clock and the last bits of a mean summed in another order."""
+    mean = "chance_mass_dropped_mean"
+    assert a.get(mean, 0) == pytest.approx(b.get(mean, 0))
+    drop = lambda r: {k: v for k, v in r.items() if k not in ("elapsed_ms", mean)}  # noqa: E731
+    assert drop(a) == drop(b)
+
+
+@pytest.mark.parametrize("leaf", ["hp", "net"])
+def test_threads_do_not_change_a_two_turn_solve(tmp_path, leaf):
+    from test_value_net import synthetic_net
+    net = vgc_engine.ValueNet(str(synthetic_net(tmp_path / "n.vnet"))) if leaf == "net" else None
+    b = _battle()
+    menus = {k: vgc_engine.joint_actions(b, s)[::9] for k, s in (("row_menu", "p1"), ("col_menu", "p2"))}
+    kw = dict(time_budget_ms=300_000, max_depth=2, mass_eps=0.4, max_combos=2, value_net=net)
+    one, four = (vgc_engine.solve_endgame_anytime(b, threads=n, **menus, **kw) for n in (1, 4))
+    assert one["depth_completed"] == 2
+    _same_result(one, four)
+    own = menus["row_menu"][:3]
+    one, four = (vgc_engine.solve_belief([b, b], own_menu=own, opp_menus=[menus["col_menu"][:3]] * 2, threads=n, **kw) for n in (1, 4))
+    assert one["depth_completed"] == 2
+    _same_result(one, four)
+
+
+def test_threads_keep_the_deadline_and_release_the_gil():
+    b = _battle()
+    ticks, stop = [], threading.Event()
+
+    def ticker():
+        while not stop.wait(0.005):
+            ticks.append(1)
+
+    t = threading.Thread(target=ticker)
+    t.start()
+    t0 = time.perf_counter()
+    r = vgc_engine.solve_endgame_anytime(b, time_budget_ms=400, threads=4)
+    el = time.perf_counter() - t0
+    stop.set()
+    t.join()
+    assert el < 0.4 + SLACK_S, el
+    assert r["timed_out"] and r["depth_completed"] < 16
+    _assert_well_formed(b, r)
+    assert len(ticks) > 20, len(ticks)

@@ -253,6 +253,7 @@ def solve_endgame_anytime(
     row_support: Sequence[Sequence[_Choice]] | None = None,
     col_support: Sequence[Sequence[_Choice]] | None = None,
     value_net: ValueNet | None = None,
+    threads: int = 1,
 ) -> dict[str, Any]: ...
 def solve_endgame_worlds(
     battles: Sequence[Battle],

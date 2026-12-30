@@ -187,6 +187,7 @@ pub mod double_oracle;
 pub mod endgame;
 pub mod factored;
 pub mod factoring;
+pub mod parallel;
 pub mod recursive;
 pub mod worlds;
 pub mod belief;
@@ -205,10 +206,11 @@ pub use compress::{enumerate_outcomes_classes, enumerate_outcomes_compressed, Ch
 pub use sampled::enumerate_outcomes_sampled;
 pub use nash::{solve_zero_sum, NashSolution};
 pub use recursive::{
-    endgame_solve, endgame_solve_anytime, endgame_solve_bounded, endgame_solve_with_tt, endgame_solve_with_tt_stats,
+    endgame_solve, endgame_solve_anytime, endgame_solve_bounded, endgame_solve_bounded_threaded, endgame_solve_with_tt, endgame_solve_with_tt_stats,
     fallback_node, joint_actions, AnytimeSolve, BoundedSolve, EstReason, Provenance, RootMenu, RootValues, SolvedNode, SolverConfig,
     SolverStats, Truncation,
 };
+pub use parallel::ScalarLeafFactory;
 pub use worlds::{endgame_solve_worlds, WorldResult, WorldsSolve};
 pub use belief::{bayes_double_oracle, belief_solve, solve_bayes_lp, BayesGame, BayesSolution, BeliefConfig, BeliefSolve, BeliefStats};
 pub use value_net::ValueNet;

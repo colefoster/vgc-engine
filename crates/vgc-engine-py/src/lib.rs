@@ -1703,7 +1703,7 @@ fn solve_endgame_exact<'py>(
         replay_budget,
         ..vgc_solver::SolverConfig::default()
     };
-    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, false, None) {
+    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, false, None, 1) {
         Ok(x) => x,
         Err(msg) => return solver_error_dict(py, &msg, t0),
     };
@@ -1737,14 +1737,18 @@ fn bounded_solve(
     cfg: &vgc_solver::SolverConfig,
     anytime: bool,
     net: Option<&vgc_solver::ValueNet>,
+    threads: usize,
 ) -> Result<(vgc_solver::BoundedSolve, vgc_solver::SolverStats), String> {
     let b = battle.clone();
     py.allow_threads(|| {
         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut stats = vgc_solver::SolverStats::default();
-            let mut leaf = leaf_for(net);
-            let r = vgc_solver::endgame_solve_bounded(&b, cfg, &mut leaf,
-                &mut std::collections::HashMap::new(), &mut stats, anytime);
+            let mut tt = std::collections::HashMap::new();
+            let r = if anytime {
+                vgc_solver::endgame_solve_bounded_threaded(&b, cfg, threads.min(64), &|| leaf_for(net), &mut tt, &mut stats)
+            } else {
+                vgc_solver::endgame_solve_bounded(&b, cfg, leaf_for(net), &mut tt, &mut stats, false)
+            };
             (r, stats)
         }))
         .map_err(|e| {
@@ -1813,6 +1817,9 @@ fn solver_error_dict<'py>(py: Python<'py>, msg: &str, t0: std::time::Instant) ->
 /// `solve_endgame_exact` plus `timed_out`, `chance_mass_dropped_max`,
 /// `cells`, `outcomes`, `raw_combos`.
 ///
+/// `threads`: cores to spend on this one position. A depth finished on several
+/// gives the same result, bit for bit, as on one; it is only finished sooner.
+///
 /// Opt-in lossy modes (all off by default; see
 /// `docs/perf/lossy-moves-2026-11-12.md`):
 /// - `outcome_classes=True`: unsegmented damage rolls split by the
@@ -1827,7 +1834,7 @@ fn solver_error_dict<'py>(py: Python<'py>, msg: &str, t0: std::time::Instant) ->
 ///   oracle. Reports `menu_rows`, `menu_cols`, `menu_fallbacks` (a menu with
 ///   no legal entry is ignored).
 #[pyfunction]
-#[pyo3(signature = (battle, time_budget_ms = 2000, max_depth = 16, compress = true, mass_eps = 0.02, max_combos = 64, replay_budget = None, outcome_classes = false, chance_samples = None, row_menu = None, col_menu = None, row_support = None, col_support = None, value_net = None))]
+#[pyo3(signature = (battle, time_budget_ms = 2000, max_depth = 16, compress = true, mass_eps = 0.02, max_combos = 64, replay_budget = None, outcome_classes = false, chance_samples = None, row_menu = None, col_menu = None, row_support = None, col_support = None, value_net = None, threads = 1))]
 #[allow(clippy::too_many_arguments)]
 fn solve_endgame_anytime<'py>(
     py: Python<'py>,
@@ -1845,6 +1852,7 @@ fn solve_endgame_anytime<'py>(
     row_support: Option<Vec<Vec<LegalChoice>>>,
     col_support: Option<Vec<Vec<LegalChoice>>>,
     value_net: Option<PyRef<'py, PyValueNet>>,
+    threads: usize,
 ) -> PyResult<Bound<'py, PyDict>> {
     let t0 = std::time::Instant::now();
     let joints = |v: Option<Vec<Vec<LegalChoice>>>| -> PyResult<Option<Vec<Vec<core::Choice>>>> {
@@ -1874,7 +1882,7 @@ fn solve_endgame_anytime<'py>(
         root_menu,
         ..vgc_solver::SolverConfig::default()
     };
-    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, true, value_net.as_deref().map(|n| &*n.inner)) {
+    let (r, stats) = match bounded_solve(py, &battle.inner, &cfg, true, value_net.as_deref().map(|n| &*n.inner), threads) {
         Ok(x) => x,
         Err(msg) => return solver_error_dict(py, &msg, t0),
     };
@@ -2109,8 +2117,8 @@ fn panic_text(e: Box<dyn std::any::Any + Send>) -> String {
 /// world. Menus use `row_joint_policy`-style joints; entries illegal in a
 /// world are dropped, and a menu with no legal entry means full width.
 ///
-/// `threads`: worker threads for the depth-1 root cells with `value_net` (the
-/// result does not depend on it; ignored for `leaf` and `replay_budget`).
+/// `threads`: cores to spend on the search, at any depth (the result does not
+/// depend on it; ignored for `leaf` and `replay_budget`).
 ///
 /// `opp_prior`: per battle, `[(joint, probability), ...]` (or `None`), a model of
 /// how the opponent plays. It plays the model with probability
@@ -2232,18 +2240,16 @@ fn solve_belief<'py>(
         .map_err(panic_text)
     };
     let r = match &leaf {
-        None if net.is_some() => py.allow_threads(|| {
-            let net = net.as_deref().unwrap();
+        None => py.allow_threads(|| {
+            let net = net.as_deref();
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let worlds: Vec<(&core::Battle, f64)> = owned.iter().zip(w.iter().copied()).collect();
                 vgc_solver::belief::belief_solve_threaded(&worlds, side_ref, &cfg, threads.min(64), &|| {
-                    let mut scratch = net.new_scratch();
-                    Box::new(move |states: &[&core::Battle]| states.iter().map(|b| net.value(b, &mut scratch)).collect())
+                    Box::new(vgc_solver::belief::batch_leaf(leaf_for(net)))
                 })
             }))
             .map_err(panic_text)
         }),
-        None => py.allow_threads(|| run(&mut vgc_solver::belief::batch_leaf(vgc_solver::hp_ratio_leaf))),
         Some(cb) => {
             let mut f = |states: &[&core::Battle]| -> Vec<f64> {
                 if callback_err.borrow().is_some() {

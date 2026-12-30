@@ -62,6 +62,11 @@ pub fn set_crit_refine_disabled(disabled: bool) {
     CRIT_REFINE_DISABLED.with(|d| d.set(disabled));
 }
 
+/// The current [`set_crit_refine_disabled`] flag, to carry it to another thread.
+pub fn crit_refine_disabled_state() -> bool {
+    crit_refine_disabled()
+}
+
 fn crit_refine_disabled() -> bool {
     CRIT_REFINE_DISABLED.with(|d| d.get())
 }
